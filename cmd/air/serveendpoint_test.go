@@ -948,9 +948,13 @@ func TestUpdateFailure(t *testing.T) {
 	servedAlready := failed("3", serving.ServedModelStateDeploymentDeploymentFailed)
 	servedAlready.Config = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("3"))}}
 	// Without a reason, the endpoint has no message of its own to point at the logs.
-	silent := failed("3", serving.ServedModelStateDeploymentDeploymentFailed)
-	silent.Config = servedAlready.Config
-	silent.PendingConfig.ServedEntities[0].State.DeploymentStateMessage = ""
+	silentPending := observe(testEntity("3"))
+	silentPending.State = &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentFailed}
+	silent := &servingEndpoint{
+		Name:          "qwen-chat",
+		Config:        &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("3"))}},
+		PendingConfig: &endpointConfig{ServedEntities: []observedEntity{silentPending}},
+	}
 	for _, tt := range []struct {
 		name      string
 		endpoint  *servingEndpoint
@@ -1029,12 +1033,6 @@ func TestUpdateFailure(t *testing.T) {
 	}
 }
 
-// wantLogsHint is the hint for version qwen-3 of qwen-chat, with args after each command.
-func wantLogsHint(args string) string {
-	return "To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3" + args +
-		"\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3" + args
-}
-
 func TestServedModelLogsHint(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -1046,25 +1044,29 @@ func TestServedModelLogsHint(t *testing.T) {
 			name:    "a POSIX shell quotes a profile with a space",
 			goos:    "linux",
 			profile: "my dev",
-			want:    wantLogsHint(" -p 'my dev'"),
+			want: "To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p 'my dev'\n" +
+				"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p 'my dev'",
 		},
 		{
 			name:    "cmd.exe and PowerShell quote it in double quotes",
 			goos:    "windows",
 			profile: "my dev",
-			want:    wantLogsHint(` -p "my dev"`),
+			want: "To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p \"my dev\"\n" +
+				"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p \"my dev\"",
 		},
 		{
-			name:    "a control character is left out of the profile",
+			// Stripping the character would name another profile, so no hint is printed.
+			name:    "a profile with a control character gets no hint",
 			goos:    "linux",
 			profile: "dev\x1b[31m",
-			want:    wantLogsHint(" -p dev"),
+			want:    "",
 		},
 		{
 			name:    "no profile",
 			goos:    "linux",
 			profile: "",
-			want:    wantLogsHint(""),
+			want: "To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3\n" +
+				"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3",
 		},
 		{
 			// PowerShell expands $ inside double quotes, so no quoting keeps it literal.

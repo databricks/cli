@@ -440,13 +440,13 @@ func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving
 		reason = stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " "))
 		failed = served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
 		// The logs commands read the current config when the served name is in it, so
-		// they would show that version, not this failed one. An aborted deployment names
-		// no logs: the state doesn't say that it started a server, and its reason is
-		// already in the message.
+		// they would show that version, not this failed one. An aborted deployment gets no
+		// logs commands: it may never have started a server, and its reason is already in
+		// the message.
 		running := slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
 		hint = ""
 		if failed && !running {
-			hint = servedModelLogsHint(goos, profile, stripControl(endpoint.Name), stripControl(served.Name))
+			hint = servedModelLogsHint(goos, profile, endpoint.Name, served.Name)
 		}
 	}
 	message := fmt.Sprintf("the endpoint's update ended in %s", state)
@@ -481,7 +481,7 @@ func servedModelLogsHint(goos, profile, endpoint, served string) string {
 		args = append(args, quoted)
 	}
 	if profile != "" {
-		quoted, ok := shellquote.Arg(goos, stripControl(profile))
+		quoted, ok := shellquote.Arg(goos, profile)
 		if !ok {
 			return ""
 		}
