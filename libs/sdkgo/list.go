@@ -37,10 +37,10 @@ func WithPaginationUserAgent(ctx context.Context) context.Context {
 // which a command's prompt selects from, as the classic SDK's <Item>NameTo<Id>Map methods
 // build it: list's requests carry the same User-Agent segment, a missing name or id reads
 // as its zero value, two items with one name are an error that names nameField, the Go
-// path of the name, such as "Settings.Name", and a list body that isn't JSON fails with
-// the classic decode error, which the prompt's own text wraps. Each id is the text that
-// fmt.Sprint writes, which is how cmdio.Select shows the id of a classic map, such as a
-// map[string]int64.
+// path of the name, such as "Settings.Name", and an error of list has the classic SDK's
+// text (see classicError and replaceDecodeError), since the prompt wraps it in its own
+// text. Each id is the text that fmt.Sprint writes, which is how cmdio.Select shows the
+// id of a classic map, such as a map[string]int64.
 func NameToIDMap[T any, ID string | int64](
 	ctx context.Context,
 	list func(context.Context) iter.Seq2[*T, error],
@@ -52,7 +52,7 @@ func NameToIDMap[T any, ID string | int64](
 	mapping := map[string]string{}
 	for item, err := range list(ctx) {
 		if err != nil {
-			return nil, replaceDecodeError(ctx, err)
+			return nil, classicError(ctx, replaceDecodeError(ctx, err))
 		}
 		key := valueOf(name(item))
 		if _, duplicate := mapping[key]; duplicate {

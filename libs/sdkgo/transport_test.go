@@ -464,7 +464,7 @@ func modularResult(
 	ctx := withDecodeErrorSlot(t.Context())
 	value, err := call(ctx, w)
 	if err != nil {
-		err = DescribeAPIError(UnwrapTransportError(replaceDecodeError(ctx, err)))
+		err = describeLikeExecute(ctx, replaceDecodeError(ctx, err))
 	}
 	return resultOf(value, err)
 }

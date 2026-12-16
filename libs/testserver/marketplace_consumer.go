@@ -126,10 +126,12 @@ var marketplaceListings = []marketplaceListing{
 	},
 }
 
-func findMarketplaceListing(id string) (marketplaceListing, bool) {
+// findMarketplaceListing finds a listing of the catalog, or else a published listing of the
+// caller's provider profiles (marketplace_listings.go).
+func (s *FakeWorkspace) findMarketplaceListing(id string) (marketplaceListing, bool) {
 	i := slices.IndexFunc(marketplaceListings, func(l marketplaceListing) bool { return l.id == id })
 	if i < 0 {
-		return marketplaceListing{}, false
+		return s.publishedMarketplaceListing(id)
 	}
 	return marketplaceListings[i], true
 }
@@ -175,8 +177,8 @@ func MarketplaceProvidersBatchGet(req Request) Response {
 	return Response{Body: response}
 }
 
-func MarketplaceFulfillmentsList(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+func (s *FakeWorkspace) MarketplaceFulfillmentsList(req Request, listingID string) Response {
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -187,8 +189,8 @@ func MarketplaceFulfillmentsList(req Request, listingID string) Response {
 	return Response{Body: marketplace.ListFulfillmentsResponse{Fulfillments: page, NextPageToken: nextPageToken}}
 }
 
-func MarketplaceListingContentGet(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+func (s *FakeWorkspace) MarketplaceListingContentGet(req Request, listingID string) Response {
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -200,7 +202,7 @@ func MarketplaceListingContentGet(req Request, listingID string) Response {
 }
 
 func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -264,7 +266,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsList(req Request) Response {
 }
 
 func (s *FakeWorkspace) MarketplaceListingInstallationsList(req Request, listingID string) Response {
-	if _, ok := findMarketplaceListing(listingID); !ok {
+	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
 	defer s.LockUnlock()()
@@ -313,7 +315,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID
 }
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -378,7 +380,7 @@ func (s *FakeWorkspace) marketplacePersonalizationRequests(req Request, listingI
 }
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsGet(req Request, listingID string) Response {
-	if _, ok := findMarketplaceListing(listingID); !ok {
+	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
 	defer s.LockUnlock()()
