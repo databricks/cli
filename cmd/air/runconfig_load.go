@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -180,15 +181,171 @@ func checkUnknownConfigFields(path string, root *yaml.Node) error {
 // checkUnknownConfigFields does for the run config. command is the command whose
 // -h lists schema's fields.
 func checkUnknownSchemaFields(path string, root *yaml.Node, schema configField, command string) error {
-	unknown := unknownConfigFields(root, schema, schema.path, nil, command)
-	switch len(unknown) {
+	return configProblemsError(path, unknownConfigFields(root, schema, schema.path, nil, command))
+}
+
+// configProblemsError reports the problems with a config file, one per line when there are several.
+func configProblemsError(path string, problems []string) error {
+	switch len(problems) {
 	case 0:
 		return nil
 	case 1:
-		return fmt.Errorf("invalid config %s: %s", path, unknown[0])
+		return fmt.Errorf("invalid config %s: %s", path, problems[0])
 	default:
-		return fmt.Errorf("invalid config %s:\n  %s", path, strings.Join(unknown, "\n  "))
+		return fmt.Errorf("invalid config %s:\n  %s", path, strings.Join(problems, "\n  "))
 	}
+}
+
+// checkConfigValueTypes rejects a value that doesn't fit its field: a scalar where a
+// block or a list goes, or text where a whole number goes. The decoder reports these
+// with Go type names; this names the field's path and what it takes. It runs after
+// checkUnknownSchemaFields, so every key it meets is in the schema. validationYAML is
+// the text the decoder reads and is parsed again here: marshaling an override's tree
+// clears the tags that tell a scalar's type, and the lines match the decoder's.
+func checkConfigValueTypes(path string, validationYAML []byte, schema configField) error {
+	var document yaml.Node
+	if err := yaml.Unmarshal(validationYAML, &document); err != nil {
+		return fmt.Errorf("invalid config %s: %w", path, err)
+	}
+	root := document.Content[0]
+	if isNullNode(root) {
+		return nil
+	}
+	if root.Kind != yaml.MappingNode {
+		return configProblemsError(path, []string{blockProblem(root, schema, schema.path)})
+	}
+	return configProblemsError(path, blockProblems(root, schema, nil))
+}
+
+// blockProblems describes each value in the block node that doesn't fit its field.
+func blockProblems(node *yaml.Node, field configField, keys []string) []string {
+	var problems []string
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		// A merge key pulls in another mapping's values; the decoder checks those.
+		if key.Tag == "!!merge" {
+			continue
+		}
+		child, ok := findConfigChild(field.children, key.Value)
+		if !ok {
+			// unknownConfigFields reports keys the schema doesn't define.
+			continue
+		}
+		problems = append(problems, valueProblems(value, child, append(slices.Clone(keys), key.Value))...)
+	}
+	return problems
+}
+
+// valueProblems describes why node, the value of the field at keys, doesn't fit field.
+// A list of blocks is checked item by item, as unknownConfigFields checks it. Merge
+// keys and aliases are left to the decoder, which expands them.
+func valueProblems(node *yaml.Node, field configField, keys []string) []string {
+	if hasAlias(node) || isNullNode(node) {
+		return nil
+	}
+	name := strings.Join(keys, ".")
+	t := indirectType(field.goType)
+	switch {
+	case len(field.children) > 0 && t.Kind() == reflect.Slice:
+		if node.Kind != yaml.SequenceNode {
+			return []string{fmt.Sprintf("line %d: %s must be a list", node.Line, name)}
+		}
+		var problems []string
+		for _, item := range node.Content {
+			if item.Kind == yaml.MappingNode {
+				problems = append(problems, blockProblems(item, field, keys)...)
+			}
+		}
+		return problems
+	case len(field.children) > 0:
+		if node.Kind != yaml.MappingNode {
+			return []string{blockProblem(node, field, name)}
+		}
+		return blockProblems(node, field, keys)
+	}
+	// A scalar or a list of scalars, or a free-form map: the decoder's own rules decide.
+	if err := node.Decode(reflect.New(field.goType).Interface()); err == nil {
+		return nil
+	}
+	if t.Kind() == reflect.Int && node.Kind == yaml.ScalarNode {
+		return []string{numberProblem(node, name)}
+	}
+	return []string{fmt.Sprintf("line %d: %s must be %s", node.Line, name, configKindText(t))}
+}
+
+// numberProblem says why a scalar that isn't a whole number doesn't fit an integer
+// field: it is quoted, out of range, or not whole. The range check reads the value,
+// because a whole number too large for an int resolves as a float.
+func numberProblem(node *yaml.Node, name string) string {
+	var whole wholeNumber
+	if (&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: node.Value}).Decode(&whole) == nil {
+		return fmt.Sprintf("line %d: %s is quoted: write %s without quotes", node.Line, name, node.Value)
+	}
+	if _, err := strconv.ParseInt(node.Value, 10, 0); errors.Is(err, strconv.ErrRange) {
+		side := "large"
+		if strings.HasPrefix(node.Value, "-") {
+			side = "small"
+		}
+		return fmt.Sprintf("line %d: %s is too %s for a whole number", node.Line, name, side)
+	}
+	return fmt.Sprintf("line %d: %s: %s is not a whole number", node.Line, name, echoed(node.Value))
+}
+
+// echoed quotes a value for an error: its first 40 characters at most, with a newline
+// shown as \n, so a long or multi-line value doesn't flood the message.
+func echoed(value string) string {
+	const limit = 40
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return strconv.Quote(value)
+	}
+	return strconv.Quote(string(runes[:limit])) + "..."
+}
+
+// blockProblem says that node should be a block, and lists the fields it may set.
+func blockProblem(node *yaml.Node, field configField, name string) string {
+	return fmt.Sprintf("line %d: %s must be a block with fields %s", node.Line, name, strings.Join(visibleConfigChildNames(field), ", "))
+}
+
+// configKindText says what a field of Go type t takes, in words a customer uses.
+func configKindText(t reflect.Type) string {
+	switch t.Kind() {
+	case reflect.String:
+		return "text"
+	case reflect.Int:
+		return "a whole number"
+	case reflect.Bool:
+		return "true or false"
+	case reflect.Map:
+		return "a block of name and value pairs"
+	case reflect.Slice:
+		if t.Elem().Kind() == reflect.Int {
+			return "a list of whole numbers"
+		}
+		return "a list of text"
+	case reflect.Struct:
+		// stringOrInt, the version of a register environment, is the only struct without fields.
+		return "text or a whole number"
+	default:
+		return "a value of another kind"
+	}
+}
+
+// hasAlias reports whether node or anything under it is an alias.
+func hasAlias(node *yaml.Node) bool {
+	return node.Kind == yaml.AliasNode || slices.ContainsFunc(node.Content, hasAlias)
+}
+
+func isNullNode(node *yaml.Node) bool {
+	return node.Kind == yaml.ScalarNode && node.ShortTag() == "!!null"
+}
+
+// indirectType returns the type a pointer points to, or t itself.
+func indirectType(t reflect.Type) reflect.Type {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t
 }
 
 // unknownConfigFields describes each key under node that field's schema does not

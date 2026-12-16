@@ -305,16 +305,26 @@ func loadModelConfig[T any](ctx context.Context, path string, overrides []string
 	if err := checkUnknownSchemaFields(name, document.Content[0], schema, command); err != nil {
 		return nil, nil, err
 	}
-	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), name)
-	if err != nil && path == "" {
-		// The line is of the YAML built from the overrides, which the user never saw.
-		err = errors.New(overrideLineRe().ReplaceAllString(err.Error(), ""))
+	// A line number is kept only for a file as written. With overrides the decoder reads
+	// YAML rebuilt from the file, whose lines differ; without a file that YAML was never written.
+	keepLines := path != "" && len(overrides) == 0
+	if err := checkConfigValueTypes(name, validationYAML, schema); err != nil {
+		return nil, nil, dropLines(keepLines, err)
 	}
-	return cfg, document, err
+	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), name)
+	return cfg, document, dropLines(keepLines, err)
 }
 
-// overrideLineRe matches the line number a YAML error carries.
-var overrideLineRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\bline \d+: `) })
+// dropLines removes the line numbers from err unless keep is set.
+func dropLines(keep bool, err error) error {
+	if keep || err == nil {
+		return err
+	}
+	return errors.New(lineNumberRe().ReplaceAllString(err.Error(), ""))
+}
+
+// lineNumberRe matches the line number a YAML error or a config error carries.
+var lineNumberRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\bline \d+: `) })
 
 // overridesConfig builds a config from --override KEY=VALUE entries alone, checked
 // against schema, for a command run without --file. It returns the YAML tree and
