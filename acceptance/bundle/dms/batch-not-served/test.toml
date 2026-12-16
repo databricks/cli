@@ -1,4 +1,5 @@
-# Local only: a cloud workspace and Litebox both serve BatchUpdateOperations, and fault.py
-# registers its rule on the fake, which neither has.
+# A cloud workspace serves BatchUpdateOperations and has no fault.py route, so it can't
+# answer 404 here. Skip Litebox too: Litebox runs share roots, and databricks.yml has no
+# $UNIQUE_NAME to keep this deployment apart.
 Cloud = false
 Litebox = false
