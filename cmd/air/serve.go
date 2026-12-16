@@ -173,12 +173,19 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		return nil, err
 	}
 	cfg := &serveConfig{}
+	blankVersion := false
 	switch {
 	case opts.file != "":
-		loaded, _, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
+		loaded, document, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
 		if err != nil {
 			return nil, err
 		}
+		// YAML reads a model_version with no value as no model_version, which would
+		// serve the newest READY version in place of the one a template left blank.
+		// This field picks which version is served, and the newest one changes with
+		// every registration.
+		node, _ := mappingValue(document.Content[0], "model_version")
+		blankVersion = loaded.ModelVersion == nil && node != nil && opts.modelVersion == ""
 		cfg = loaded
 	case len(opts.overrides) > 0:
 		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
@@ -194,7 +201,13 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	if opts.modelVersion != "" {
 		cfg.ModelVersion = &opts.modelVersion
 	}
-	return cfg, cfg.validate()
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	if blankVersion {
+		return nil, errors.New("model_version is empty: set it to a version number such as 3, pass --model-version, or remove it to serve the newest READY version")
+	}
+	return cfg, nil
 }
 
 func runServe(cmd *cobra.Command, opts serveOptions) error {
@@ -215,7 +228,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	w := cmdctx.WorkspaceClient(ctx)
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)
 	defer cancel()
-	ctx, stop := notifyInterrupt(ctx)
+	ctx, stop := notifyStop(ctx)
 	defer stop()
 
 	version, err := resolveModelVersion(ctx, w, cfg)
@@ -235,10 +248,10 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	}
 
 	ready, err := serveVersion(ctx, w, cfg.Endpoint, entity, opts.watch, !jsonOut)
-	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut)
+	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut, nil)
 	if err != nil {
 		if stopped := stoppedWaiting(ctx, err); stopped != nil {
-			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, resume)
+			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, serveResumeCommand(w.Config.Profile, opts, version, jsonOut, stopped))
 		}
 		if errors.Is(err, errEndpointNotReady) {
 			return err
@@ -410,10 +423,12 @@ func stoppedBeforeServing(ctx context.Context, cfg *serveConfig, err error) erro
 }
 
 // serveResumeCommand is the command that waits for this update: the same config
-// (by absolute path, so it runs from any directory), overrides, flags, timeout,
-// output format and profile, with the version served, so a newer one registered
-// meanwhile isn't picked.
-func serveResumeCommand(profile string, opts serveOptions, version string, jsonOut bool) string {
+// (by absolute path, so it runs from any directory), overrides, flags, output
+// format and profile, with the version served, so a newer one registered
+// meanwhile isn't picked. The timeout is repeated too, except one that ran out
+// while shorter than the default, which the default replaces: see
+// resumeTimeoutArgs.
+func serveResumeCommand(profile string, opts serveOptions, version string, jsonOut bool, stopped error) string {
 	args := []string{serveCommandPath}
 	if opts.file != "" {
 		file := opts.file
@@ -432,9 +447,7 @@ func serveResumeCommand(profile string, opts serveOptions, version string, jsonO
 		args = append(args, "--endpoint-name", shellquote.BashArg(opts.endpoint))
 	}
 	args = append(args, "--model-version", shellquote.BashArg(version), "--watch")
-	if opts.timeout > 0 && opts.timeout != defaultServeTimeout {
-		args = append(args, "--timeout", opts.timeout.String())
-	}
+	args = append(args, resumeTimeoutArgs(stopped, opts.timeout, defaultServeTimeout)...)
 	if jsonOut {
 		args = append(args, "-o", "json")
 	}

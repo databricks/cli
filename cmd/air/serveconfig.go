@@ -77,7 +77,7 @@ const replicaLimit = math.MaxInt32 / concurrencyPerReplica
 type serveConfig struct {
 	UCModel      string  `yaml:"uc_model" help:"Unity Catalog model to serve a version of, as <catalog>.<schema>.<model>." required:"yes"`
 	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, with the compute in this file replacing what it has; air serve doesn't change an endpoint that serves anything else." required:"yes"`
-	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve (default: its newest READY version)."`
+	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve. Leave it out to serve its newest READY version."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
 	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Every field defaults from what the version was registered for."`
@@ -94,7 +94,7 @@ type serveComputeConfig struct {
 // serveGPUConfig is the `compute.gpu` block.
 type serveGPUConfig struct {
 	AcceleratorType *string      `yaml:"accelerator_type" json:"accelerator_type,omitempty" help:"What each replica runs on: GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, or CPU for a version not registered with a command (default: GPU_1xA10 for a version registered with a command, CPU for any other)."`
-	MinReplicas     *wholeNumber `yaml:"min_replicas" json:"min_replicas,omitempty" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
+	MinReplicas     *wholeNumber `yaml:"min_replicas" json:"min_replicas,omitempty" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. A version registered with a command runs on a fixed number of replicas, so it must equal max_replicas; 0 is accepted only where Model Serving lets such an endpoint scale to zero. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
 	MaxReplicas     *wholeNumber `yaml:"max_replicas" json:"max_replicas,omitempty" help:"Most replicas the endpoint scales up to: at least 1, and at least min_replicas (default: min_replicas, or 1). Model Serving allows 128 unless your workspace's limit was raised."`
 }
 
@@ -278,6 +278,12 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 	serving, err := compute.GPU.shape(accelerator)
 	if err != nil {
 		return servedEntity{}, err
+	}
+	// Model Serving runs a version served by its command on a fixed number of
+	// replicas. Some workspaces also let it scale between none and all of them,
+	// which only the server knows, so a minimum of 0 is left for it to judge.
+	if pkg.command && serving.MinConcurrency != 0 && serving.MinConcurrency != serving.MaxConcurrency {
+		return servedEntity{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas, got %d and %d: %s is served by its command, which Model Serving runs on a fixed number of replicas", serving.MinConcurrency/concurrencyPerReplica, serving.MaxConcurrency/concurrencyPerReplica, described)
 	}
 	entity.Serving = serving
 	return entity, nil

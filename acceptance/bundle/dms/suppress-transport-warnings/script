@@ -8,8 +8,10 @@ echo "Warn: Could not delete deployment history: response body: stream error: st
 echo "Warn: Failed to record deployment history: context deadline exceeded"
 
 echo "Warn: Failed to record deployment history for bind: unexpected EOF"
+echo "Warn: Could not check whether this workspace records deployment history, so this bind records it only if the bundle already did: checking enrollments: context deadline exceeded"
 
 # Kept: errors the service returns, and transport errors outside deployment history.
+echo "Warn: Could not check whether this workspace records deployment history, so this unbind records it only if the bundle already did: checking enrollments: Internal error"
 echo "Warn: Could not enable deployment history for this deploy: failed to create deployment: "
 echo "Warn: Could not enable deployment history for this deploy: failed to create deployment version: operations.resource_key must have a known resource type"
 echo "Warn: Failed to complete deployment history version: Internal error"

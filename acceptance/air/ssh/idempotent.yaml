@@ -1,0 +1,5 @@
+experiment_name: smoke-test
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: 1
+idempotency_token: "repeat-me"

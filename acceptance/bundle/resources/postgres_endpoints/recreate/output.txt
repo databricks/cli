@@ -32,7 +32,7 @@ resources:
       autoscaling_limit_min_cu: 0.5
       autoscaling_limit_max_cu: 2
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create postgres_branches.main
 create postgres_endpoints.my_endpoint
 create postgres_projects.my_project
@@ -128,7 +128,7 @@ resources:
       autoscaling_limit_min_cu: 0.5
       autoscaling_limit_max_cu: 2
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate postgres_endpoints.my_endpoint
 
 Plan: 1 to add, 0 to change, 1 to delete, 2 unchanged

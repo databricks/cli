@@ -17,11 +17,11 @@ print_requests.py //unity-catalog &> LOG.deploy_requests
 
 title "Rename the schema. UC moves the model and the secret with it, and both follow the rename without a request"
 trace update_file.py databricks.yml test-schema- test-schema-renamed-
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy --auto-approve
 trace print_requests.py --sort //unity-catalog
 trace $CLI registered-models get "$NEW_SCHEMA.mymodel" | jq '{full_name}'
 trace $CLI secrets-uc get-secret "$NEW_SCHEMA.mysecret" | jq '{full_name}'
 
 title "Redeploy is a no-op"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

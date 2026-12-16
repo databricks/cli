@@ -1,0 +1,51 @@
+
+>>> [CLI] policy-families list
+[
+  {
+    "definition": "{\"policy_family\":{\"type\":\"fixed\",\"value\":\"personal-vm\"}}",
+    "name": "Personal Compute",
+    "policy_family_id": "personal-vm"
+  },
+  {
+    "definition": "{\"policy_family\":{\"type\":\"fixed\",\"value\":\"job-cluster\"}}",
+    "name": "Job Compute",
+    "policy_family_id": "job-cluster"
+  }
+]
+
+>>> [CLI] policy-families list --max-results 1
+[
+  {
+    "definition": "{\"policy_family\":{\"type\":\"fixed\",\"value\":\"personal-vm\"}}",
+    "name": "Personal Compute",
+    "policy_family_id": "personal-vm"
+  },
+  {
+    "definition": "{\"policy_family\":{\"type\":\"fixed\",\"value\":\"job-cluster\"}}",
+    "name": "Job Compute",
+    "policy_family_id": "job-cluster"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //policy-families
+{
+  "method": "GET",
+  "path": "/api/2.0/policy-families"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policy-families",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policy-families",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}

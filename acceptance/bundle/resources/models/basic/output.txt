@@ -5,7 +5,7 @@
 
 === create a model
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create models.my_model
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -28,7 +28,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 === update the description, this should update the description remotely as well
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update models.my_model
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -51,7 +51,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === update the name, this should recreate the model with the new name
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate models.my_model
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
@@ -72,7 +72,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 === add a new tag, this should be a no-op; terraform does make an update request but since update request has no tags in it, it does nothing; direct skips request completely
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 
 >>> [CLI] bundle deploy -qq
 
