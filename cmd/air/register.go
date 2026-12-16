@@ -72,10 +72,20 @@ func newModelsCommand() *cobra.Command {
 		Short: "Register model versions in Unity Catalog",
 		// Hidden until the registration API is available in every workspace.
 		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+		RunE:   runModels,
 	}
 	cmd.AddCommand(newRegisterCommand())
 	return cmd
+}
+
+// runModels runs `air models` itself, which only lists its subcommands. An unknown
+// subcommand is reported as root reports it, and as the JSON error envelope in JSON mode.
+func runModels(cmd *cobra.Command, args []string) error {
+	err := root.ReportUnknownSubcommand(cmd, args)
+	if err == nil || root.OutputType(cmd) != flags.OutputJSON {
+		return err
+	}
+	return renderInvalidArgs(cmd, err)
 }
 
 func newRegisterCommand() *cobra.Command {
@@ -86,7 +96,7 @@ func newRegisterCommandWithPollInterval(pollInterval time.Duration) *cobra.Comma
 	var opts registerOptions
 	cmd := &cobra.Command{
 		Use:   "register",
-		Args:  root.NoArgs,
+		Args:  noModelArgs,
 		Short: "Register a checkpoint or logged model as a model version in Unity Catalog",
 		Long: `Register a checkpoint in a Unity Catalog volume, or a logged model, as a new
 version of a Unity Catalog model, ready to serve with databricks air serve.
@@ -118,6 +128,7 @@ separate argument:
   databricks air models register -f register.yaml --idempotency-key 3f6c0b52-4c7e-4d0b-9b8e-0f7ad6a4c2d1`,
 	}
 	cmd.SetHelpFunc(schemaHelp(registerSchema, registerCommandPath, false, nil))
+	cmd.SetFlagErrorFunc(modelFlagErrorFunc)
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
