@@ -1,0 +1,25 @@
+bundle:
+  name: test-bundle
+
+resources:
+  #ADD_APP#apps:
+  #ADD_APP#  reference_app:
+  #ADD_APP#    name: reference-app-${var.unique_name}
+  #ADD_APP#    source_code_path: ./app
+
+  schemas:
+    foo:
+      catalog_name: main
+      name: test-schema-${var.unique_name}
+      comment: This is a test schema
+      grants:
+        #ADD_APP#- principal: ${resources.apps.reference_app.service_principal_client_id}
+        #ADD_APP#  privileges:
+        #ADD_APP#    - USE_SCHEMA
+        - principal: account users
+          privileges:
+            - USE_SCHEMA
+
+variables:
+  unique_name:
+    description: Set via BUNDLE_VAR_unique_name

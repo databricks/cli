@@ -103,6 +103,18 @@ type ModularFieldJSON struct {
 	// type, a qualified enum type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
+
+	// Parents are the messages that hold the field of a nested path parameter through a
+	// pointer, outermost first, which the command allocates when they are nil.
+	Parents []ModularParentJSON
+}
+
+// ModularParentJSON is a message that holds a request field through a pointer.
+type ModularParentJSON struct {
+	// Target is the pointer as a Go expression, such as "createReq.Budget", and Type is
+	// the qualified type of its message.
+	Target string
+	Type   string
 }
 
 // ModularFlagJSON is a request field that a flag sets.
@@ -231,11 +243,22 @@ func newModularJSON(
 		if fp.InBody {
 			holder = mod.Body
 		}
+		var parents []ModularParentJSON
+		for _, parent := range fp.Parents {
+			holder += "." + parent.Go
+			if parent.Pointer {
+				parents = append(parents, ModularParentJSON{
+					Target: holder,
+					Type:   imports.qualify(parent.Ref),
+				})
+			}
+		}
 		f := ModularFieldJSON{
 			Field:   fp.Field,
 			Target:  holder + "." + fp.Climod.Go,
 			Pointer: fp.Climod.Pointer,
 			GoType:  fp.GoType,
+			Parents: parents,
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
