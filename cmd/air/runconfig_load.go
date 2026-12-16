@@ -222,7 +222,7 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 			child, ok := findConfigChild(field.children, key.Value)
 			if !ok {
 				msg := fmt.Sprintf("line %d: unknown field %q", key.Line, strings.Join(keyPath, "."))
-				if suggestion, ok := closestConfigField(key.Value, visibleConfigChildNames(field)); ok {
+				if suggestion, ok := suggestConfigField(key.Value, visibleConfigChildNames(field), command); ok {
 					msg += fmt.Sprintf("; did you mean %q? Run", suggestion)
 				} else {
 					msg += "; run"
@@ -240,6 +240,43 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 		// Scalars hold no keys, and aliases are left to the decoder.
 	}
 	return unknown
+}
+
+// suggestConfigField suggests the field an unknown key was meant to be: the nearest
+// by edit distance, as closestConfigField picks it, or, for register and serve, the
+// one field whose "_" parts hold the key's parts in a row.
+func suggestConfigField(name string, candidates []string, command string) (string, bool) {
+	suggestion, ok := closestConfigField(name, candidates)
+	if ok || (command != registerCommandPath && command != serveCommandPath) {
+		return suggestion, ok
+	}
+	return partFieldMatch(name, candidates)
+}
+
+// partFieldMatch returns the one candidate whose "_" parts hold name's parts in a row,
+// as model is in uc_model, model_version and model_source. Two candidates give no
+// suggestion, since either could be meant.
+func partFieldMatch(name string, candidates []string) (string, bool) {
+	var matches []string
+	for _, c := range candidates {
+		if containsRun(strings.Split(c, "_"), strings.Split(name, "_")) {
+			matches = append(matches, c)
+		}
+	}
+	if len(matches) != 1 {
+		return "", false
+	}
+	return matches[0], true
+}
+
+// containsRun reports whether want appears in parts as consecutive elements.
+func containsRun(parts, want []string) bool {
+	for i := 0; i+len(want) <= len(parts); i++ {
+		if slices.Equal(parts[i:i+len(want)], want) {
+			return true
+		}
+	}
+	return false
 }
 
 func codeSourceFieldPresent(document *yaml.Node, field string) bool {

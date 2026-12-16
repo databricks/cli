@@ -430,6 +430,138 @@ func TestLoadRunConfig_UnknownFieldErrors(t *testing.T) {
 	})
 }
 
+func TestClosestConfigField(t *testing.T) {
+	tests := []struct {
+		name       string
+		field      string
+		candidates []string
+		want       string
+	}{
+		{
+			name:       "an edit away keeps its suggestion",
+			field:      "engin",
+			candidates: []string{"engine", "model_source", "uc_model"},
+			want:       "engine",
+		},
+		{
+			name:       "the renamed pool selector keeps its suggestion",
+			field:      "pool_id",
+			candidates: []string{"accelerator_pool_id", "num_accelerators"},
+			want:       "accelerator_pool_id",
+		},
+		{
+			name:       "a shortened name is not an edit away",
+			field:      "endpoint",
+			candidates: []string{"endpoint_name", "uc_model"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := closestConfigField(tt.field, tt.candidates)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want != "", ok)
+		})
+	}
+}
+
+// TestSuggestConfigField checks that a key made of whole "_" parts of a field is
+// suggested only by register and serve. Run keeps its suggestions as they were.
+func TestSuggestConfigField(t *testing.T) {
+	serveFields := []string{"compute", "endpoint_name", "model_version", "uc_model"}
+	registerFields := []string{"engine", "model_source", "uc_model"}
+	runFields := []string{"env_variables", "environment", "timeout_minutes"}
+	tests := []struct {
+		name       string
+		field      string
+		candidates []string
+		command    string
+		want       string
+	}{
+		{
+			name:       "a shortened name suggests the field it starts",
+			field:      "endpoint",
+			candidates: serveFields,
+			command:    serveCommandPath,
+			want:       "endpoint_name",
+		},
+		{
+			name:       "a name that is the end of a field suggests it",
+			field:      "source",
+			candidates: registerFields,
+			command:    registerCommandPath,
+			want:       "model_source",
+		},
+		{
+			name:       "a name in the middle of a field suggests it",
+			field:      "b",
+			candidates: []string{"a_b_c", "compute"},
+			command:    serveCommandPath,
+			want:       "a_b_c",
+		},
+		{
+			name:       "a name in two fields gives no suggestion on serve",
+			field:      "model",
+			candidates: serveFields,
+			command:    serveCommandPath,
+		},
+		{
+			name:       "a name in two fields gives no suggestion on register",
+			field:      "model",
+			candidates: registerFields,
+			command:    registerCommandPath,
+		},
+		{
+			name:       "parts that are not in a row give no suggestion",
+			field:      "a_c",
+			candidates: []string{"a_b_c"},
+			command:    serveCommandPath,
+		},
+		{
+			name:       "a longer name than any field gives no suggestion",
+			field:      "model_version_identifier",
+			candidates: serveFields,
+			command:    serveCommandPath,
+		},
+		{
+			name:       "a name that is part of a longer word gives no suggestion",
+			field:      "endpoints",
+			candidates: serveFields,
+			command:    serveCommandPath,
+		},
+		{
+			name:       "run gives no part suggestion",
+			field:      "env",
+			candidates: runFields,
+			command:    runCommandPath,
+		},
+		{
+			name:       "run keeps timeout unsuggested",
+			field:      "timeout",
+			candidates: runFields,
+			command:    runCommandPath,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := suggestConfigField(tt.field, tt.candidates, tt.command)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want != "", ok)
+		})
+	}
+}
+
+// TestLoadRunConfig_UnknownFieldSuggestionsUnchanged pins that run gets no suggestion
+// by parts: its unknown keys get only the suggestions they had.
+func TestLoadRunConfig_UnknownFieldSuggestionsUnchanged(t *testing.T) {
+	_, err := loadRunConfig(writeConfig(t, minimalConfig+"timeout: 5\n"))
+	require.ErrorContains(t, err, `line 7: unknown field "timeout"; run "databricks air run -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+
+	_, err = loadRunConfig(writeConfig(t, minimalConfig+"env: x\n"))
+	require.ErrorContains(t, err, `line 7: unknown field "env"; run "databricks air run -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+}
+
 func TestLoadRunConfig_Errors(t *testing.T) {
 	tests := []struct {
 		name    string
