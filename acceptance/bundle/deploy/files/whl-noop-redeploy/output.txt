@@ -7,7 +7,7 @@ Created jobs.test_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== The first deploy uploads the wheel to artifacts/.internal, and with the bundle files
+=== The first deploy uploads the wheel to artifacts/.internal and again to files/dist with the bundle files
 
 >>> print_file_writes default/(artifacts|files)(/|$)
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
