@@ -6,6 +6,7 @@ json.plan.resources.internal_files.bundle.action = "update";
 json.plan.resources.internal_files.bundle.new_state.value.remote_path = "/Workspace/Users/[USERNAME]/.bundle/secret-scope-basic-[UNIQUE_NAME]/default/files";
 json.plan.resources.internal_files.bundle.new_state.value.content_hash = "[CONTENT_HASH][0]";
 json.plan.resources.internal_files.bundle.remote_state.remote_path = "/Workspace/Users/[USERNAME]/.bundle/secret-scope-basic-[UNIQUE_NAME]/default/files";
+json.plan.resources.internal_files.bundle.remote_state.files_changed = true;
 json.plan.resources.internal_files.bundle.changes.content_hash.action = "update";
 json.plan.resources.internal_files.bundle.changes.content_hash.old = "[CONTENT_HASH][1]";
 json.plan.resources.internal_files.bundle.changes.content_hash.new = "[CONTENT_HASH][0]";

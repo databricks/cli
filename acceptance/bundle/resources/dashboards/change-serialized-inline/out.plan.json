@@ -79,7 +79,8 @@
         }
       },
       "remote_state": {
-        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/change-serialized-inline-[UNIQUE_NAME]/default/files"
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/change-serialized-inline-[UNIQUE_NAME]/default/files",
+        "files_changed": true
       },
       "changes": {
         "content_hash": {

@@ -13,7 +13,8 @@
         }
       },
       "remote_state": {
-        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files"
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+        "files_changed": true
       },
       "changes": {
         "content_hash": {
@@ -36,7 +37,7 @@
         "edit_mode": "UI_LOCKED",
         "email_notifications": {},
         "format": "MULTI_TASK",
-        "job_id": [BAR_ID],
+        "job_id": [BAR_ID_2],
         "max_concurrent_runs": 1,
         "name": "job bar",
         "queue": {
@@ -77,7 +78,7 @@
             "email_notifications": {},
             "run_if": "ALL_SUCCESS",
             "run_job_task": {
-              "job_id": [BAR_ID]
+              "job_id": [BAR_ID_2]
             },
             "task_key": "job_task",
             "timeout_seconds": 0

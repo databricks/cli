@@ -86,7 +86,8 @@
         }
       },
       "remote_state": {
-        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/unpublish-out-of-band-[UNIQUE_NAME]/default/files"
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/unpublish-out-of-band-[UNIQUE_NAME]/default/files",
+        "files_changed": true
       },
       "changes": {
         "content_hash": {

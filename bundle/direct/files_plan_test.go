@@ -33,34 +33,53 @@ func planFiles(t *testing.T, saved, local *dresources.FilesState, remote *dresou
 
 func TestFilesPlan(t *testing.T) {
 	const path = "/Workspace/Users/someone/.bundle/files"
-	remote := &dresources.FilesRemote{RemotePath: path}
 	saved := &dresources.FilesState{RemotePath: path, ContentHash: "hash1"}
+	unchanged := &dresources.FilesRemote{RemotePath: path, FilesChanged: false}
+	filesChanged := &dresources.FilesRemote{RemotePath: path, FilesChanged: true}
 
 	tests := []struct {
 		name   string
 		local  *dresources.FilesState
+		remote *dresources.FilesRemote
 		action deployplan.ActionType
 	}{
 		{
 			// The remote side has no content hash, which must not read as drift.
-			name:   "unchanged",
+			name:   "nothing changed",
 			local:  &dresources.FilesState{RemotePath: path, ContentHash: "hash1"},
+			remote: unchanged,
 			action: deployplan.Skip,
 		},
 		{
+			// The sync would upload a file whose modification time moved, even with the same bytes.
+			name:   "synced files changed by modification time",
+			local:  &dresources.FilesState{RemotePath: path, ContentHash: "hash1"},
+			remote: filesChanged,
+			action: deployplan.Update,
+		},
+		{
+			// As for an artifact with new bytes.
 			name:   "content hash changed",
 			local:  &dresources.FilesState{RemotePath: path, ContentHash: "hash2"},
+			remote: unchanged,
+			action: deployplan.Update,
+		},
+		{
+			name:   "synced files and content hash changed",
+			local:  &dresources.FilesState{RemotePath: path, ContentHash: "hash2"},
+			remote: filesChanged,
 			action: deployplan.Update,
 		},
 		{
 			name:   "remote path changed",
 			local:  &dresources.FilesState{RemotePath: path + "2", ContentHash: "hash1"},
+			remote: unchanged,
 			action: deployplan.Recreate,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			action, changes := planFiles(t, saved, tc.local, remote)
+			action, changes := planFiles(t, saved, tc.local, tc.remote)
 			assert.Equal(t, tc.action, action, "changes: %v", changes)
 		})
 	}
@@ -75,4 +94,13 @@ func TestFilesPlanContentHashIsNotRemoteDrift(t *testing.T) {
 	require.Contains(t, changes, "content_hash")
 	assert.Equal(t, deployplan.Skip, changes["content_hash"].Action)
 	assert.Equal(t, deployplan.ReasonMissingInRemote, changes["content_hash"].Reason)
+}
+
+func TestFilesPlanFilesChangedReason(t *testing.T) {
+	state := &dresources.FilesState{RemotePath: "/p", ContentHash: "hash1"}
+	_, changes := planFiles(t, state, state, &dresources.FilesRemote{RemotePath: "/p", FilesChanged: true})
+
+	require.Contains(t, changes, "content_hash")
+	assert.Equal(t, deployplan.Update, changes["content_hash"].Action)
+	assert.Equal(t, "files_changed", changes["content_hash"].Reason)
 }

@@ -12,13 +12,12 @@ import (
 
 // Source-linked deployments need the Databricks Runtime, which acceptance tests can't run in, so
 // the skip is tested here.
-func TestPlanSyncSkipsWhenFilesAreNotCopied(t *testing.T) {
+func TestRegisterFilesNodeSkipsWhenFilesAreNotCopied(t *testing.T) {
 	b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{
 		FilePath: "/Workspace/Users/u/.bundle/b/default/files",
 		SyncMode: config.SyncModeInPlace,
 	}}}
-	diags := bundle.Apply(t.Context(), b, files.PlanSync(nil))
-	require.NoError(t, diags.Error())
+	_, err := files.RegisterFilesNode(t.Context(), b, nil, nil)
+	require.NoError(t, err)
 	assert.Empty(t, b.Config.Resources.Files)
-	assert.Empty(t, b.Files)
 }

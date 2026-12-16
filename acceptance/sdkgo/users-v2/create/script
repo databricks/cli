@@ -1,0 +1,18 @@
+title "create with flags"
+trace $CLI users-v2 create --user-name flags@example.com --display-name Flags --external-id ext-1 --active | tee LOG.flags
+add_repl "$(jq -r .id LOG.flags)" FLAGS_ID
+
+title "create with --json"
+trace $CLI users-v2 create --json '{"userName": "json@example.com", "name": {"givenName": "Json", "familyName": "User"}, "emails": [{"value": "json@example.com", "type": "work", "primary": true}], "entitlements": [{"value": "allow-cluster-create"}]}' | tee LOG.json
+add_repl "$(jq -r .id LOG.json)" JSON_ID
+
+title "--active=false"
+trace $CLI users-v2 create --user-name inactive@example.com --active=false | tee LOG.inactive
+add_repl "$(jq -r .id LOG.inactive)" INACTIVE_ID
+
+title "--json sets its keys over the flags, a false value included"
+trace $CLI users-v2 create --user-name from-flag@example.com --display-name from-flag --active --json '{"userName": "from-json@example.com", "active": false}' | tee LOG.from-json
+add_repl "$(jq -r .id LOG.from-json)" FROM_JSON_ID
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/Users

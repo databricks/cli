@@ -3,8 +3,8 @@
 
 >>> [CLI] bundle deploy
 Bundle "dms-version-never-created" path: /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default
-Warn: Could not enable deployment history for this deploy: failed to create deployment version: Version rejected by test.
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
+Warn: Could not enable deployment history for this deploy: failed to create deployment version: Version rejected by test.
 Created jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -44,8 +44,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> update_file.py databricks.yml name: foo name: renamed
 
 >>> [CLI] bundle deploy
-Warn: Could not enable deployment history for this deploy: failed to create deployment version: Version rejected by test.
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
+Warn: Could not enable deployment history for this deploy: failed to create deployment version: Version rejected by test.
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged

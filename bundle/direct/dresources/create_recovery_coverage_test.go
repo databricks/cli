@@ -193,7 +193,6 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 	for resourceType, resource := range SupportedResources {
 		t.Run(resourceType, func(t *testing.T) {
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-			ctx, _ = withTestFilesSyncOptions(t, ctx)
 			ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 
 			// Find the create request: the first mutating request a successful DoCreate sends. DoCreate
@@ -208,6 +207,11 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 			_, _, err = adapter.DoCreate(ctx, state)
 			require.NoError(t, err)
 			requests := transport.recorded()
+			if resourceType == "internal_files" {
+				// DoCreate only records the state, so there is no request to fail.
+				require.Empty(t, requests)
+				return
+			}
 			require.NotEmpty(t, requests, "DoCreate sent no mutating request")
 			createReq := requests[0]
 			failAt, occurrences := 0, 0

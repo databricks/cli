@@ -2,171 +2,113 @@ package dresources
 
 import (
 	"context"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
-	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 var testFilesRemotePath = "/Workspace/Users/" + testserver.TestUser.UserName + "/.bundle/test/files"
 
-// withTestFilesSyncOptions attaches sync options for a new local root that holds a.txt, and
-// returns the root.
-func withTestFilesSyncOptions(t *testing.T, ctx context.Context) (context.Context, string) {
+// testFilesSyncOptions returns sync options for a new local root that holds a.txt, and the root.
+func testFilesSyncOptions(t *testing.T, client *databricks.WorkspaceClient) (sync.SyncOptions, string) {
 	root := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("a"), 0o600))
 	localRoot := vfs.MustNew(root)
-	return WithFilesSyncOptions(ctx, sync.SyncOptions{
+	return sync.SyncOptions{
 		WorktreeRoot:     localRoot,
 		LocalRoot:        localRoot,
 		Paths:            []string{"."},
 		RemotePath:       testFilesRemotePath,
 		SnapshotBasePath: t.TempDir(),
 		CurrentUser:      &testserver.TestUser,
-	}), root
+		WorkspaceClient:  client,
+	}, root
 }
 
-func readRemoteFile(t *testing.T, client *databricks.WorkspaceClient, name string) string {
-	f, err := filer.NewWorkspaceFilesClient(client, testFilesRemotePath)
+// runSync uploads the files as the deploy's own sync does, which saves the local sync snapshot.
+func runSync(t *testing.T, opts sync.SyncOptions) {
+	s, err := sync.New(t.Context(), opts)
 	require.NoError(t, err)
-	r, err := f.Read(t.Context(), name)
+	defer s.Close()
+	_, err = s.RunOnce(t.Context())
 	require.NoError(t, err)
-	defer r.Close()
-	b, err := io.ReadAll(r)
-	require.NoError(t, err)
-	return string(b)
 }
 
-func TestFilesCreateAndUpdateSyncFiles(t *testing.T) {
-	_, client := setupTestServerClient(t)
-	ctx, root := withTestFilesSyncOptions(t, t.Context())
-	r := (*ResourceFiles)(nil).New(client)
+func filesChanged(t *testing.T, ctx context.Context) bool {
+	remote, err := (*ResourceFiles)(nil).New(nil).DoRead(ctx, testFilesRemotePath)
+	require.NoError(t, err)
+	assert.Equal(t, &FilesState{RemotePath: testFilesRemotePath}, (*ResourceFiles)(nil).RemapState(remote))
+	return remote.FilesChanged
+}
+
+// The node uploads nothing: with no workspace client, any workspace call would fail.
+func TestFilesCreateAndUpdateOnlyRecordState(t *testing.T) {
+	r := (*ResourceFiles)(nil).New(nil)
 	state := r.PrepareState(&resources.Files{RemotePath: testFilesRemotePath, ContentHash: "hash1"})
 
-	id, _, err := r.DoCreate(ctx, state)
+	id, remote, err := r.DoCreate(t.Context(), state)
 	require.NoError(t, err)
 	assert.Equal(t, testFilesRemotePath, id)
-	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
+	assert.Nil(t, remote)
 
-	remote, err := r.DoRead(ctx, id)
+	state.ContentHash = "hash2"
+	remote, err = r.DoUpdate(t.Context(), id, state, &PlanEntry{})
 	require.NoError(t, err)
-	assert.Equal(t, &FilesState{RemotePath: testFilesRemotePath}, r.RemapState(remote))
+	assert.Nil(t, remote)
+}
 
-	require.NoError(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("changed"), 0o600))
-	// The incremental sync uploads a file only when its mtime moved past the snapshot's, which a
-	// coarse filesystem clock may not show for two writes this close together.
+func TestFilesDoReadWithoutSyncOptions(t *testing.T) {
+	assert.False(t, filesChanged(t, t.Context()))
+}
+
+func TestFilesDoReadFollowsLocalSyncSnapshot(t *testing.T) {
+	_, client := setupTestServerClient(t)
+	opts, root := testFilesSyncOptions(t, client)
+	ctx := WithFilesSyncOptions(t.Context(), opts, "")
+
+	// No snapshot yet: the deploy's sync uploads every file.
+	assert.True(t, filesChanged(t, ctx))
+
+	runSync(t, opts)
+	assert.False(t, filesChanged(t, ctx))
+
+	// The sync picks files by modification time, so a newer one counts even with the same bytes.
 	later := time.Now().Add(time.Hour)
 	require.NoError(t, os.Chtimes(filepath.Join(root, "a.txt"), later, later))
+	assert.True(t, filesChanged(t, ctx))
+
+	runSync(t, opts)
 	require.NoError(t, os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o600))
-	state.ContentHash = "hash2"
-	_, err = r.DoUpdate(ctx, id, state, &PlanEntry{})
-	require.NoError(t, err)
-	assert.Equal(t, "changed", readRemoteFile(t, client, "a.txt"))
-	assert.Equal(t, "b", readRemoteFile(t, client, "b.txt"))
-}
+	assert.True(t, filesChanged(t, ctx))
 
-// The local sync snapshot still lists the files of a deleted remote directory as uploaded, so a
-// create there must upload every file.
-func TestFilesCreateAfterRemoteDirectoryDeleted(t *testing.T) {
-	_, client := setupTestServerClient(t)
-	ctx, _ := withTestFilesSyncOptions(t, t.Context())
-	r := (*ResourceFiles)(nil).New(client)
-	state := r.PrepareState(&resources.Files{RemotePath: testFilesRemotePath, ContentHash: "hash1"})
-
-	_, _, err := r.DoCreate(ctx, state)
-	require.NoError(t, err)
-	require.NoError(t, client.Workspace.Delete(ctx, workspace.Delete{Path: testFilesRemotePath, Recursive: true}))
-	_, err = r.DoRead(ctx, testFilesRemotePath)
-	require.True(t, apierr.IsMissing(err), "DoRead after delete: %v", err)
-
-	_, _, err = r.DoCreate(ctx, state)
-	require.NoError(t, err)
-	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
-}
-
-// A create over an existing directory, such as a deployment's first after files.Upload, syncs from
-// the snapshot, so it removes the remote copy of a file deleted locally. A full sync would keep it,
-// since it starts from no snapshot.
-func TestFilesCreateOverExistingDirectoryRemovesDeletedFiles(t *testing.T) {
-	_, client := setupTestServerClient(t)
-	ctx, root := withTestFilesSyncOptions(t, t.Context())
-	r := (*ResourceFiles)(nil).New(client)
-	state := r.PrepareState(&resources.Files{RemotePath: testFilesRemotePath, ContentHash: "hash1"})
-
-	require.NoError(t, os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o600))
-	_, _, err := r.DoCreate(ctx, state)
-	require.NoError(t, err)
-	require.Equal(t, "b", readRemoteFile(t, client, "b.txt"))
-
+	runSync(t, opts)
 	require.NoError(t, os.Remove(filepath.Join(root, "b.txt")))
-	_, _, err = r.DoCreate(ctx, state)
-	require.NoError(t, err)
-
-	f, err := filer.NewWorkspaceFilesClient(client, testFilesRemotePath)
-	require.NoError(t, err)
-	_, err = f.Stat(t.Context(), "b.txt")
-	assert.ErrorIs(t, err, fs.ErrNotExist)
-	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
+	assert.True(t, filesChanged(t, ctx))
 }
 
-// A full sync removes the stale snapshot before it can fail, so a later create that finds the
-// directory and syncs incrementally still uploads every file.
-func TestFilesCreateRetryAfterFailedFullSync(t *testing.T) {
+func TestFilesDoReadIgnoresGivenFile(t *testing.T) {
 	_, client := setupTestServerClient(t)
-	ctx, _ := withTestFilesSyncOptions(t, t.Context())
-	r := (*ResourceFiles)(nil).New(client)
-	state := r.PrepareState(&resources.Files{RemotePath: testFilesRemotePath, ContentHash: "hash1"})
+	opts, root := testFilesSyncOptions(t, client)
+	runSync(t, opts)
 
-	_, _, err := r.DoCreate(ctx, state)
-	require.NoError(t, err)
-	require.NoError(t, client.Workspace.Delete(ctx, workspace.Delete{Path: testFilesRemotePath, Recursive: true}))
-
-	// The full sync fails locally, on a local root that is gone, before it uploads or creates
-	// anything. The directory a partial upload would leave is then recreated by hand.
-	opts := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
-	opts.LocalRoot = vfs.MustNew(filepath.Join(t.TempDir(), "missing"))
-	opts.WorktreeRoot = opts.LocalRoot
-	_, err = r.sync(WithFilesSyncOptions(ctx, opts), testFilesRemotePath, true)
-	require.Error(t, err)
-	require.NoError(t, client.Workspace.MkdirsByPath(ctx, testFilesRemotePath))
-
-	_, _, err = r.DoCreate(ctx, state)
-	require.NoError(t, err)
-	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "plan.json"), []byte("{}"), 0o600))
+	assert.True(t, filesChanged(t, WithFilesSyncOptions(t.Context(), opts, "")))
+	assert.False(t, filesChanged(t, WithFilesSyncOptions(t.Context(), opts, "plan.json")))
 }
 
-func TestFilesDoReadMissingDirectory(t *testing.T) {
+// Options for another path, such as a stale attach, don't decide for this node.
+func TestFilesDoReadIgnoresOptionsForAnotherPath(t *testing.T) {
 	_, client := setupTestServerClient(t)
-	r := (*ResourceFiles)(nil).New(client)
-	_, err := r.DoRead(t.Context(), testFilesRemotePath)
-	assert.True(t, apierr.IsMissing(err), "DoRead: %v", err)
-}
-
-func TestFilesSyncWithoutOptionsFails(t *testing.T) {
-	_, client := setupTestServerClient(t)
-	r := (*ResourceFiles)(nil).New(client)
-	_, _, err := r.DoCreate(t.Context(), &FilesState{RemotePath: testFilesRemotePath})
-	assert.ErrorContains(t, err, "no sync options")
-}
-
-// The options' ProtectedPaths are relative to their RemotePath, so a sync elsewhere is refused.
-func TestFilesSyncToAnotherPathFails(t *testing.T) {
-	_, client := setupTestServerClient(t)
-	ctx, _ := withTestFilesSyncOptions(t, t.Context())
-	r := (*ResourceFiles)(nil).New(client)
-	_, _, err := r.DoCreate(ctx, &FilesState{RemotePath: testFilesRemotePath + "2"})
-	assert.ErrorContains(t, err, "the sync options are for")
+	opts, _ := testFilesSyncOptions(t, client)
+	opts.RemotePath += "2"
+	assert.False(t, filesChanged(t, WithFilesSyncOptions(t.Context(), opts, "")))
 }

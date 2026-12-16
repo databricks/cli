@@ -72,7 +72,8 @@
         }
       },
       "remote_state": {
-        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/catalog-grants-[UNIQUE_NAME]/default/files"
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/catalog-grants-[UNIQUE_NAME]/default/files",
+        "files_changed": true
       },
       "changes": {
         "content_hash": {
