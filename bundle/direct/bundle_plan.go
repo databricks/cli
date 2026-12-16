@@ -1679,7 +1679,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		maps.Copy(refs, inputStructVar.Refs)
 
 		var dependsOn []deployplan.DependsOnEntry
-		for _, reference := range refs {
+		for fieldPath, reference := range refs {
 			ref, ok := dynvar.NewRef(dyn.V(reference))
 			if !ok {
 				continue
@@ -1711,7 +1711,10 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 				}
 				nodeType := config.GetResourceTypeFromKey(node)
 				if !strings.HasSuffix(nodeType, ".permissions") && nodeType != "service_principals" {
-					if _, isPrincipal := resources.ServicePrincipalApplicationIDReference(fullRef); isPrincipal {
+					// Only a resource that runs as the principal waits for its role grants;
+					// a reference elsewhere in its config does not, and ordering one would
+					// make a cycle when the principal's own permissions reference it back.
+					if _, isPrincipal := resources.ServicePrincipalApplicationIDReference(fullRef); isPrincipal && isRunAsField(fieldPath) {
 						dep := deployplan.DependsOnEntry{Node: targetNode + ".permissions", Label: servicePrincipalPermissionsDependencyLabel}
 						if !slices.Contains(dependsOn, dep) {
 							dependsOn = append(dependsOn, dep)
@@ -1855,6 +1858,14 @@ func extractReferences(root dyn.Value, node string, stateType reflect.Type) (map
 		return nil, fmt.Errorf("parsing refs: %w", err)
 	}
 	return refs, nil
+}
+
+// isRunAsField reports whether the field path is the resource's run_as field: a resource
+// that runs as the principal needs its role grants before it runs, which the dependency on
+// the principal's permissions node orders.
+func isRunAsField(fieldPath string) bool {
+	first, _, _ := strings.Cut(fieldPath, ".")
+	return first == "run_as"
 }
 
 // dynPathToStructPath converts a dyn.Path to a structpath.PathNode.

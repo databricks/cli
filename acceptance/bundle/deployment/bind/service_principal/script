@@ -12,6 +12,12 @@ trace $CLI bundle deployment bind sp1 "$SP_ID" --auto-approve
 # Bind copies the remote principal into state, so the first plan after bind must be clean.
 trace $CLI bundle plan
 
+# The job's run_as reference resolves from the state the bind wrote: without the
+# application ID copy, the reference would not resolve.
+trace update_file.py databricks.yml '#ADD_JOB#' ''
+title "The bound principal's application ID resolves from state"
+trace $CLI bundle plan -o json | jq -r '.plan["resources.jobs.uses-principal"].new_state.value.run_as.service_principal_name'
+
 trace $CLI bundle deploy
 
 trace $CLI bundle deployment unbind sp1
