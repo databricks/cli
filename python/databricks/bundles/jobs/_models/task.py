@@ -121,7 +121,7 @@ class Task:
 
     ai_runtime_task: VariableOrOptional[AiRuntimeTask] = None
     """
-    [Public Preview] The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify
+    The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify
     the accelerator type and count, the command to run, and where the workload's
     code and MLflow output are stored.
     """
@@ -373,7 +373,7 @@ class TaskDict(TypedDict, total=False):
 
     ai_runtime_task: VariableOrOptional[AiRuntimeTaskParam]
     """
-    [Public Preview] The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify
+    The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify
     the accelerator type and count, the command to run, and where the workload's
     code and MLflow output are stored.
     """

@@ -82,6 +82,14 @@ jobs:
       pull-requests: write
 
     steps:
+      # Some runners in this group have a 72 GB disk with only 4 GB free once the build environment
+      # is set up, less than the builds of this branch and of main write. The image ships toolchains
+      # this job never uses; deleting them frees about 25 GB. That takes about 3 minutes, so it runs
+      # while the build environment is set up. Its output is detached, as the step would otherwise
+      # wait for it.
+      - name: Free disk space
+        run: nohup bash -c 'sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /usr/share/swift; touch "$RUNNER_TEMP/disk-freed"' > /dev/null 2>&1 &
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -99,6 +107,17 @@ jobs:
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
             git fetch --no-tags --unshallow origin
+          fi
+
+      - name: Wait for the disk space to be freed
+        timeout-minutes: 10
+        run: |
+          until [ -e "$RUNNER_TEMP/disk-freed" ]; do sleep 5; done
+          df -h /
+          # Fail here rather than in the middle of a build when the delete did not free enough.
+          if [ "$(df --output=avail -k / | tail -1)" -lt 10000000 ]; then
+            echo "::error::Less than 10 GB free on /; the builds of this job need more."
+            exit 1
           fi
 
       - name: Run regression tests

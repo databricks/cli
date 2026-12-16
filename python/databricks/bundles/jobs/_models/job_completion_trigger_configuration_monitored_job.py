@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
-from databricks.bundles.core._variable import VariableOr
+from databricks.bundles.core._variable import VariableOr, VariableOrOptional
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -14,14 +14,7 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class JobCompletionTriggerConfigurationMonitoredJob:
     """
-    An upstream job to monitor.
-    """
-
-    job_id: VariableOr[str]
-    """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] The ID of the upstream job.
+    An upstream job to monitor by ID.
     """
 
     workspace_id: VariableOr[str]
@@ -31,6 +24,13 @@ class JobCompletionTriggerConfigurationMonitoredJob:
     [Beta] The ID of the workspace containing the upstream job.
     This can differ from the caller's workspace and downstream services enforce
     correct entitlements and CAN_VIEW permissions for the user + job combination.
+    """
+
+    job_id: VariableOrOptional[str] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] The ID of the upstream job.
     """
 
     @classmethod
@@ -46,13 +46,6 @@ class JobCompletionTriggerConfigurationMonitoredJob:
 class JobCompletionTriggerConfigurationMonitoredJobDict(TypedDict, total=False):
     """"""
 
-    job_id: VariableOr[str]
-    """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] The ID of the upstream job.
-    """
-
     workspace_id: VariableOr[str]
     """
     :meta private: [EXPERIMENTAL]
@@ -60,6 +53,13 @@ class JobCompletionTriggerConfigurationMonitoredJobDict(TypedDict, total=False):
     [Beta] The ID of the workspace containing the upstream job.
     This can differ from the caller's workspace and downstream services enforce
     correct entitlements and CAN_VIEW permissions for the user + job combination.
+    """
+
+    job_id: VariableOrOptional[str]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] The ID of the upstream job.
     """
 
 

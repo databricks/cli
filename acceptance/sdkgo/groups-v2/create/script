@@ -1,0 +1,18 @@
+title "create with flags"
+trace $CLI groups-v2 create --display-name flags --external-id ext-1 --id 42 | tee LOG.flags
+add_repl "$(jq -r .id LOG.flags)" FLAGS_ID
+
+title "create with --json"
+trace $CLI groups-v2 create --json '{"displayName": "json", "members": [{"value": "100", "display": "member"}], "entitlements": [{"value": "workspace-access"}], "meta": {"resourceType": "WorkspaceGroup"}}' | tee LOG.json
+add_repl "$(jq -r .id LOG.json)" JSON_ID
+
+title "--json sets its keys over the flags"
+trace $CLI groups-v2 create --display-name from-flag --external-id from-flag --json '{"displayName": "from-json"}' | tee LOG.from-json
+add_repl "$(jq -r .id LOG.from-json)" FROM_JSON_ID
+
+title "an unknown field in --json warns"
+trace $CLI groups-v2 create --json '{"displayName": "unknown", "not_a_field": true}' | tee LOG.unknown
+add_repl "$(jq -r .id LOG.unknown)" UNKNOWN_ID
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/Groups
