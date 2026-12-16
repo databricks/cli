@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -24,12 +25,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// What the service ends up holding - the version a deploy claims, the operations it stages, the
-// completion it reports - is asserted end to end by acceptance/bundle/dms. What is left here is
-// what a deploy cannot reach: the queue's coalescing, batch composition and the size limit, which
-// depend on scheduling during a deployment, and a failed write's read-back, retry and resend,
-// whose edge cases a deploy cannot reach - the queue is driven directly, so nothing waits on a
-// request.
+// acceptance/bundle/dms covers what the service ends up holding. These tests cover what a deploy
+// can't reach: coalescing, batch composition and size, and a failed write's read-back, retry and resend.
 
 // queued builds a buffer whose queue nothing drains, so a test drives record and take itself.
 func queued() *OperationBuffer {
@@ -42,6 +39,8 @@ func queuedWithCapacity(capacity int) *OperationBuffer {
 		pending:     make(map[string]*bufferedUpdate),
 		latestState: make(map[string]OperationUpdate),
 		operations:  make(map[string]*bufferedUpdate),
+		sequenceIDs: make(map[string]int64),
+		failedKeys:  make(map[string]bool),
 	}
 }
 
@@ -216,8 +215,6 @@ func statefulBuffer(t *testing.T, batch, patch writeHook) (context.Context, *Ope
 	b := queued()
 	b.deploymentID = "dep-1"
 	b.versionNum = 1
-	b.sequenceIDs = make(map[string]int64)
-	b.failedKeys = make(map[string]bool)
 	b.heartbeat = startVersionHeartbeat(ctx, b.deploymentID, b.versionNum)
 	t.Cleanup(b.heartbeat.Stop)
 	return ctx, b, s
@@ -258,7 +255,7 @@ func TestRejectedBatchRecordsEachUpdateOnItsOwn(t *testing.T) {
 	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
 
 	err := b.Err()
-	assert.ErrorContains(t, err, "recording operation for "+batchFoo+": ")
+	require.ErrorContains(t, err, "recording operation for "+batchFoo+": ")
 	assert.NotContains(t, err.Error(), batchBar, "names only the resource that failed")
 	assert.Equal(t, recordingFailed, b.operations[batchFoo].state)
 	assert.Equal(t, recordingSucceeded, b.operations[batchBar].state)
@@ -357,7 +354,7 @@ func TestUnappliedBatchIsRetriedWholeThenResentPerUpdate(t *testing.T) {
 	assert.Equal(t, recordingFailed, b.operations[batchBaz].state)
 	assert.Equal(t, map[string]int64{batchFoo: 1, batchBar: 1}, b.sequenceIDs)
 	assert.Equal(t, map[string]bool{batchBaz: true}, b.failedKeys)
-	assert.ErrorContains(t, b.Err(), "recording operation for "+batchBaz+": bad")
+	require.ErrorContains(t, b.Err(), "recording operation for "+batchBaz+": bad")
 	assert.NotContains(t, b.Err().Error(), "recording operation for "+batchBar)
 }
 
@@ -418,6 +415,66 @@ func TestIsSharedLeavesOutErrorsSomeUpdatesMayNotShare(t *testing.T) {
 	}
 	assert.True(t, isShared(t.Context(), &apierr.APIError{StatusCode: 400, Message: "deadline exceeded"}), "the SDK retried it")
 	assert.False(t, isShared(t.Context(), io.ErrUnexpectedEOF), "a cut response")
+	reset := &url.Error{Op: "Post", URL: "https://dms.test", Err: errors.New("read: connection reset by peer")}
+	assert.True(t, isShared(t.Context(), reset), "the SDK retried a reset connection")
+	lost := &url.Error{Op: "Post", URL: "https://dms.test", Err: errors.New("http2: client connection lost")}
+	assert.False(t, isShared(t.Context(), lost), "the SDK leaves a lost connection to the caller")
+}
+
+// A batch every update would fail the same way, such as a 403, fails whole without a resend.
+func TestSharedBatchFailureFailsEveryUpdateWithoutAResend(t *testing.T) {
+	ctx, b, s := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
+		return apiErrorResponse(http.StatusForbidden, "PERMISSION_DENIED", "denied")
+	}, nil)
+
+	err := b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar))
+
+	assert.EqualError(t, err, "recording operations for "+batchFoo+", "+batchBar+": denied")
+	assert.Equal(t, recordingFailed, b.operations[batchFoo].state)
+	assert.Equal(t, recordingFailed, b.operations[batchBar].state)
+	assert.Equal(t, map[string]bool{batchFoo: true, batchBar: true}, b.failedKeys)
+	batches, patches := s.requests()
+	assert.Len(t, batches, 1)
+	assert.Empty(t, patches)
+}
+
+// A batch that ran out of attempts is resent per update, one attempt each. Resends that succeed
+// leave later writes their retries.
+func TestResentBatchGivesUpOnlyWhenAResendFails(t *testing.T) {
+	ctx, b, s := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	}, nil)
+
+	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
+
+	require.NoError(t, b.Err())
+	assert.False(t, b.gaveUp)
+	assert.Equal(t, map[string]int64{batchFoo: 1, batchBar: 1}, b.sequenceIDs)
+	batches, patches := s.requests()
+	assert.Len(t, batches, retry.MaxRetries+1)
+	assert.Equal(t, []string{"jobs.foo", "jobs.bar"}, patches)
+}
+
+// After a lost response, the batch is read back through a resource with no failed write: the
+// service may hold a failed write's update in place of this one.
+func TestReadBackSkipsAResourceWhoseEarlierWriteFailed(t *testing.T) {
+	ctx, b, s := statefulBuffer(t, func(call int, _ testserver.Request, apply func() testserver.Response) any {
+		resp := apply()
+		if call == 1 {
+			assert.Zero(t, resp.StatusCode, "the batch must apply")
+			return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+		}
+		return resp
+	}, nil)
+	b.failedKeys[batchFoo] = true
+
+	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
+
+	require.NoError(t, b.Err())
+	assert.Equal(t, map[string]int64{batchFoo: 1, batchBar: 1}, b.sequenceIDs)
+	batches, patches := s.requests()
+	assert.Len(t, batches, 1, "the read-back settled the batch")
+	assert.Empty(t, patches)
 }
 
 // A batch response that doesn't hold the updates sent, in order, may still mean the batch was
@@ -523,7 +580,7 @@ func TestReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
 			ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
 			var entries []batchEntry
 			for _, key := range []string{"resources.jobs.foo", "resources.jobs.bar"} {
-				e, err := b.entry(queuedWrite{key: key, entry: &bufferedUpdate{update: stateUpdate(t, key)}})
+				e, err := b.newBatchEntry(queuedWrite{key: key, entry: &bufferedUpdate{update: stateUpdate(t, key)}})
 				require.NoError(t, err)
 				entries = append(entries, e)
 			}
@@ -557,6 +614,39 @@ func TestBatchStaysUnderTheSizeCap(t *testing.T) {
 	assert.LessOrEqual(t, len(body), maxBatchBytes)
 	assert.Less(t, len(batch), maxBatchOperations)
 	assert.NotNil(t, carried, "the update past the cap starts the next batch")
+}
+
+// run sends the update a batch left past the size cap in the next batch.
+func TestRunSendsTheUpdateCarriedPastTheSizeCap(t *testing.T) {
+	ctx, b, s := statefulBuffer(t, nil, nil)
+	state := json.RawMessage(`{"state":"` + strings.Repeat("x", maxStateSize-16) + `"}`)
+	n := maxBatchBytes/maxStateSize + 1
+	b.queue = make(chan string, n)
+	var keys []string
+	for i := range n {
+		key := fmt.Sprintf("resources.jobs.job_%d", i)
+		keys = append(keys, key)
+		name := OperationName("dep-1", 1, key)
+		s.deployment.Operations[name] = &bundledeployments.Operation{
+			Name:        name,
+			ResourceKey: strings.TrimPrefix(key, StatePrefix),
+			ActionType:  bundledeployments.OperationActionTypeOperationActionTypeCreate,
+			Status:      StatusPending,
+		}
+		b.RecordOperation(ctx, key, false, "id-1", state)
+	}
+	close(b.queue)
+	b.done = make(chan struct{})
+	ctx, b.cancel = context.WithCancel(ctx)
+
+	b.run(ctx)
+
+	require.NoError(t, b.Err())
+	for _, key := range keys {
+		assert.Equal(t, recordingSucceeded, b.operations[key].state, key)
+	}
+	batches, _ := s.requests()
+	assert.Len(t, batches, 2)
 }
 
 func TestBufferFailsOnOversizedState(t *testing.T) {
@@ -697,8 +787,6 @@ func writerFor(t *testing.T, server *testserver.Server) (context.Context, *Opera
 	b.versionNum = 2
 	b.heartbeat = startHeartbeat(ctx, func(context.Context) error { return nil })
 	t.Cleanup(b.heartbeat.Stop)
-	b.sequenceIDs = map[string]int64{}
-	b.failedKeys = map[string]bool{}
 	return ctx, b
 }
 
@@ -743,7 +831,7 @@ func (p writePath) ok(operation bundledeployments.Operation) any {
 // writeFoo sends a write of foo through the path and returns the error it records.
 func (p writePath) writeFoo(t *testing.T, ctx context.Context, b *OperationBuffer) error {
 	t.Helper()
-	e, err := b.entry(queuedWrite{key: "resources.jobs.foo", entry: &bufferedUpdate{update: stateUpdate(t, "foo")}})
+	e, err := b.newBatchEntry(queuedWrite{key: "resources.jobs.foo", entry: &bufferedUpdate{update: stateUpdate(t, "foo")}})
 	require.NoError(t, err)
 	if p.batch {
 		return errors.Join(b.write(ctx, []batchEntry{e}), b.Err())
