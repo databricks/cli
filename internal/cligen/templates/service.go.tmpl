@@ -698,6 +698,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $optionalIfJsonIsUsed }}
 			if !cmd.Flags().Changed("json") {
 		{{- end }}
+		{{- range $a.Parents }}
+			if {{.Target}} == nil {
+				{{.Target}} = &{{.Type}}{}
+			}
+		{{- end }}
 		{{- if $a.FieldMask }}
 		{{- /* The classic command leaves an empty field mask unset, and sends an empty
 		       string as "". */}}
