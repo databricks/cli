@@ -6,8 +6,7 @@ Host my-alias
 
 === ssh my-alias runs the remote command through the generated block
 
-=== A normal exit prints no termination message
-0
+=== A normal exit prints no termination message, though the proxy got the hangup
 
 === Without HostKeyAlias, strict checking rejects the key pinned under the cluster ID
 Host key verification failed.

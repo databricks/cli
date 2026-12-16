@@ -25,8 +25,9 @@ title "The host block is named after the alias and pins the key under the cluste
 grep -E '^ *(Host|StrictHostKeyChecking|HostKeyAlias) ' "$HOST_CONFIG"
 
 # `ssh setup` has no --releases-dir, so the ProxyCommand would download the release over
-# the network. Point it at the stand-in archives instead; nothing else changes.
-update_file.py "$HOST_CONFIG" " ssh connect --proxy " " ssh connect --proxy --releases-dir=$PWD/releases "
+# the network. Point it at the stand-in archives instead. --debug only adds stderr lines, which
+# the exit check below reads.
+update_file.py "$HOST_CONFIG" " ssh connect --proxy " " ssh connect --proxy --debug --releases-dir=$PWD/releases "
 
 # OpenSSH reads ~/.ssh/config from the passwd home, not $HOME, so pass the config sethome
 # isolated. The block logs in as root, which a non-root sshd cannot serve, so -l overrides
@@ -34,10 +35,14 @@ update_file.py "$HOST_CONFIG" " ssh connect --proxy " " ssh connect --proxy --re
 title "ssh my-alias runs the remote command through the generated block"
 ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" >out.connect.txt 2>LOG.connect
 
-# ssh hangs up on its ProxyCommand at every exit; a normal one must not read as an error.
-title "A normal exit prints no termination message"
-# grep -c exits 1 when it counts nothing, which is the expected result here.
-grep -c "Received termination signal" LOG.connect || true
+# OpenSSH hangs up on its ProxyCommand on the way out without waiting for it, so wait for the
+# proxy to exit before reading what it wrote.
+for _ in $(seq 100); do
+  pgrep -f -- "--releases-dir=$PWD/releases" >/dev/null || break
+  sleep 0.1
+done
+title "A normal exit prints no termination message, though the proxy got the hangup"
+contains.py "ProxyCommand received hangup" "!Received termination signal" <LOG.connect >/dev/null
 
 title "Without HostKeyAlias, strict checking rejects the key pinned under the cluster ID"
 update_file.py "$HOST_CONFIG" $'    HostKeyAlias '"$TEST_DEFAULT_CLUSTER_ID"$'\n' ""
