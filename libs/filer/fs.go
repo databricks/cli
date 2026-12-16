@@ -40,6 +40,7 @@ func (fs *filerFS) ReadFile(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer reader.Close()
 
 	var buf bytes.Buffer
 	_, err = io.Copy(&buf, reader)
@@ -60,7 +61,7 @@ type fsFile struct {
 	name string
 	stat fs.FileInfo
 
-	reader io.Reader
+	reader io.ReadCloser
 }
 
 func (f *fsFile) Stat() (fs.FileInfo, error) {
@@ -83,8 +84,9 @@ func (f *fsFile) Close() error {
 	if f.reader == nil {
 		return fs.ErrClosed
 	}
+	err := f.reader.Close()
 	f.reader = nil
-	return nil
+	return err
 }
 
 // Type that implements fs.ReadDirFile for a filer-backed fs.FS.
