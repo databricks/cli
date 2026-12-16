@@ -5,9 +5,8 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"testing"
 	"time"
-
-	"github.com/databricks/cli/internal/testutil"
 )
 
 type killRuleKey struct {
@@ -37,7 +36,7 @@ func (kr *killRules) set(token, pattern string, offset, times int) {
 
 // check returns true if the caller should be killed for this request.
 // It also performs the kill.
-func (kr *killRules) check(t testutil.TestingT, method, path, token string, headers http.Header) bool {
+func (kr *killRules) check(t testing.TB, method, path, token string, headers http.Header) bool {
 	pattern := method + " " + path
 	key := killRuleKey{token: token, pattern: pattern}
 
@@ -67,7 +66,7 @@ func (kr *killRules) check(t testutil.TestingT, method, path, token string, head
 	return true
 }
 
-func killProcess(t testutil.TestingT, pattern string, headers http.Header) {
+func killProcess(t testing.TB, pattern string, headers http.Header) {
 	pid := ExtractPidFromHeaders(headers)
 	if pid == 0 {
 		t.Errorf("kill rule matched %q but test-pid not found in User-Agent", pattern)

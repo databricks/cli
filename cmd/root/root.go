@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -153,9 +154,8 @@ func globalPluginRecorded(ctx context.Context, agentName string) bool {
 type caughtSignalKey struct{}
 
 // deferredHintKey is the context key of the *func(failed bool) that execute puts
-// in the context. It holds the agent hint that prints once the command has
-// ended, given whether it failed: with skill hints on every hint, else one
-// withheld for auto-install (see agents.MaybeHint).
+// in the context. It holds an install hint withheld until the command ends
+// (see startAgentHint and agents.MaybeHint).
 type deferredHintKey struct{}
 
 // raise is process.Raise; tests replace it.
@@ -172,6 +172,9 @@ func flagErrorFunc(c *cobra.Command, err error) error {
 // [cobra.Command.SetArgs], nil args mean no arguments rather than the process
 // arguments.
 func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error) {
+	// The command the args select, for a panic, which unwinds past the command
+	// ExecuteContextC returns. Nil when the args select none.
+	var active *cobra.Command
 	defer func() {
 		r := recover()
 
@@ -186,7 +189,8 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 		// Set the error so that the CLI exits with a non-zero exit code.
 		err = fmt.Errorf("panic: %v", r)
 
-		fmt.Fprintf(cmd.ErrOrStderr(), `The Databricks CLI unexpectedly had a fatal error.
+		stderr := cmd.ErrOrStderr()
+		fmt.Fprintf(stderr, `The Databricks CLI unexpectedly had a fatal error.
 Please report this issue to Databricks in the form of a GitHub issue at:
 https://github.com/databricks/cli
 
@@ -196,7 +200,18 @@ Panic Payload: %v
 
 Stack Trace:
 %s`, version, r, string(trace))
+
+		// A supported coding agent also gets the pointer to `databricks feedback`,
+		// after the diagnostic, so that the cache read cannot delay or hide it.
+		if agents.ClaimFeedbackNotice(ctx, active) {
+			fmt.Fprintln(stderr, agents.FeedbackNoticeText)
+		}
 	}()
+
+	// Resolved first, so a panic in the setup below still knows the command.
+	if found, _, findErr := cmd.Find(args); findErr == nil {
+		active = found
+	}
 
 	// Configure a telemetry logger and store it in the context.
 	ctx = telemetry.WithNewLogger(ctx)
@@ -253,7 +268,11 @@ Stack Trace:
 
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
+	// The error as the command returned it, before the enrichment below.
+	failure := suggestsFeedback(err)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
+		err = sdkgo.UnwrapTransportError(err)
+		err = sdkgo.DescribeAPIError(err)
 		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {
 			cfg := cmdctx.ConfigUsed(cmd.Context())
@@ -266,6 +285,14 @@ Stack Trace:
 			err = auth.AppendAccountHostHint(cmdctx.WorkspaceClient(cmd.Context()).Config, err)
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
+	}
+
+	// A coding agent that hits a CLI defect or a server error gets the pointer to `databricks
+	// feedback` after the diagnostic. It drops the skills hint that is still deferred;
+	// a hint printed before the command ran stays.
+	if failure && agents.ClaimFeedbackNotice(cmd.Context(), cmd) {
+		fmt.Fprintln(cmd.ErrOrStderr(), agents.FeedbackNoticeText)
+		deferredHint = nil
 	}
 
 	// After auto-install, which runs only when the command succeeded, and
@@ -340,7 +367,7 @@ func ReportUnknownSubcommand(cmd *cobra.Command, args []string) error {
 }
 
 // helpFallbackExempt reports whether help for c gets no coding-agent fallback
-// line. The exempt list is the first-use hint's (see agents.HelpFallbackExempt);
+// line. The exempt list comes from the install hint (see agents.HelpFallbackExempt);
 // help.go reaches it through here, as the agents package is imported only here.
 func helpFallbackExempt(c *cobra.Command) bool {
 	return agents.HelpFallbackExempt(c)
@@ -357,28 +384,9 @@ func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {
 // slot (see deferredHintKey), it stores the hint to print once the command has
 // ended. Without one, it prints the hint now, unless it is withheld for auto-install.
 func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func(failed bool)) {
-	hasSlot := slot != nil
-	// With skill hints on, the whole hint is decided and printed once the
-	// command has ended, failed or not: an agent reads the end of a
-	// command's output, and a line above a long output is easy to miss.
-	// MayHint comes first, so a person's run never reads the manifest cache
-	// for the hints value.
-	if hasSlot && agents.MayHint(ctx) && skills.HintsEnabled(ctx) {
-		*slot = func(failed bool) {
-			if deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded); deferred != nil {
-				deferred(failed)
-			}
-		}
-		return
-	}
 	deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded)
-	// A hint withheld for auto-install prints once the command has ended.
-	// Commands run without execute have no slot, and then it is dropped. The
-	// skills hint is not withheld, and with no slot nothing ends the command, so
-	// it prints now.
-	if hasSlot {
+	// A hint withheld for auto-install is dropped when there is no slot.
+	if slot != nil {
 		*slot = deferred
-	} else if deferred != nil && skills.ContextualHintEnabled(ctx) {
-		deferred(false)
 	}
 }

@@ -123,23 +123,31 @@ func runDecodedKeys(ctx context.Context, in io.Reader, out io.Writer, timeout ti
 	}
 	p = cmdio.NewTeaProgram(&keysModel{out: out, eol: eol}, in, out, nil,
 		append(cmdio.TeaContextOptions(ctx, out), tea.WithoutSignalHandler())...)
-	// Bubbletea's own signal handler is disabled, so forward the signals to Quit
-	// to let Run return and restore the terminal.
+	// Bubbletea's own signal handler is disabled, so SIGTERM and SIGINT are
+	// turned into a quit message (see sendQuit) to let Run return and restore
+	// the terminal.
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
 		select {
 		case <-signals:
-			p.Quit()
+			sendQuit(p)
 		case <-stop:
 		}
 	}()
 	if timeout > 0 {
-		timer := time.AfterFunc(timeout, p.Quit)
+		timer := time.AfterFunc(timeout, func() { sendQuit(p) })
 		defer timer.Stop()
 	}
 	_, err := p.Run()
 	return err
+}
+
+// sendQuit asks p to quit, even when Run has not started yet: p.Quit drops the
+// request until then, so a signal pending at startup would be lost. Send waits
+// for the event loop, and returns once Run ends without reaching it.
+func sendQuit(p *tea.Program) {
+	p.Send(tea.Quit())
 }
 
 // eofQuitReader calls quit when the wrapped reader reports EOF.
