@@ -56,8 +56,11 @@ func TestFromError(t *testing.T) {
 		{"no credentials", fmt.Errorf("w: %w", config.ErrCannotConfigureDefault), Auth},
 		{"no cached login", fmt.Errorf("w: %w", storage.ErrNotFound), Auth},
 		{"expired login", &u2m.InvalidRefreshTokenError{}, Auth},
+		// A rejected refresh token comes as an HTTP 400 from the token endpoint; it needs a login.
+		{"login with an http 400", errors.Join(&httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusBadRequest}}, storage.ErrNotFound), Auth},
 		{"skills fetch 500", &skills.FetchError{StatusCode: 500, Err: errors.New("m")}, Transient},
 		{"skills fetch rate limited", &skills.FetchError{StatusCode: 403, RateLimited: true, Err: errors.New("m")}, Transient},
+		{"skills fetch without a response", &skills.FetchError{Err: &url.Error{Op: "Get", URL: "https://x.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}}, Transient},
 		{"401", apiError(401), Auth},
 		{"403", apiError(403), Auth},
 

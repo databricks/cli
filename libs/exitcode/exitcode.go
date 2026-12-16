@@ -72,6 +72,12 @@ func FromError(err error) int {
 		return Usage
 	}
 
+	// Before the HTTP status: a rejected U2M refresh token is an HTTP 400 from the
+	// token endpoint, which needs a login rather than a different request.
+	if errors.Is(err, config.ErrCannotConfigureDefault) || u2m.NeedsLogin(err) {
+		return Auth
+	}
+
 	// A service's answer decides first, even when a wrapper around it also
 	// matches a file system condition below.
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
@@ -82,16 +88,14 @@ func FromError(err error) int {
 	if statusErr, ok := errors.AsType[interface {
 		error
 		HTTPStatusCode() int
-	}](err); ok {
+	}](err); ok && statusErr.HTTPStatusCode() > 0 {
+		// A status of 0 or less means the request got no response; the network
+		// conditions below classify it.
 		return fromStatus(statusErr.HTTPStatusCode())
 	}
 	// An HTTP answer that is not a Databricks API error, such as one from the OAuth token endpoint.
 	if httpErr, ok := errors.AsType[*httpclient.HttpError](err); ok && httpErr.Response != nil {
 		return fromStatus(httpErr.StatusCode)
-	}
-
-	if errors.Is(err, config.ErrCannotConfigureDefault) || u2m.NeedsLogin(err) {
-		return Auth
 	}
 
 	if errors.Is(err, context.DeadlineExceeded) {

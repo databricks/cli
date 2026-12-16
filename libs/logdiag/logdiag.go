@@ -174,7 +174,11 @@ func FirstError(ctx context.Context) (d diag.Diagnostic, fromConfiguration, ok b
 // loading or validating the configuration, for a caller that has just done that. An error with no
 // class of its own (an unset variable, a reference cycle) then exits as a usage error.
 func MarkConfigurationErrors(ctx context.Context) {
-	val := read(ctx)
+	// A caller may load a configuration without diagnostics state: it found no bundle and logged nothing.
+	val, ok := ctx.Value(key).(*LogDiagData)
+	if !ok {
+		return
+	}
 	val.mu.Lock()
 	defer val.mu.Unlock()
 

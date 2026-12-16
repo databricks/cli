@@ -27,6 +27,14 @@ trace musterr $CLI bundle generate job --existing-job-id 1 -t missing > /dev/nul
 code
 cd ..
 
+title "2: no bundle where a bundle command needs one"
+trace musterr $CLI bundle debug list-targets > /dev/null 2>&1
+code
+
+title "2: flags a command rejects in its body"
+trace musterr $CLI aitools install --skills-only --path ./skills > /dev/null 2>&1
+code
+
 title "3: a file the command reads is missing"
 trace musterr $CLI jobs create --json @no-such-file.json
 code
