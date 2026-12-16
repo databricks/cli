@@ -1788,6 +1788,8 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 	}
 
 	// The real API returns neither create_time nor update_time for a catalog.
+	catalog.CreateTime = nil
+	catalog.UpdateTime = nil
 	catalog.Name = name
 	catalog.CatalogId = catalogID
 	catalog.Uid = nextUUID()
