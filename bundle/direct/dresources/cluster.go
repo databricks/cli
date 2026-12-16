@@ -232,8 +232,6 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (s
 	return wait.ClusterId, nil, nil
 }
 
-// hasClusterSpecChanges reports whether the plan entry changes a Cluster Edit API field —
-// anything other than lifecycle (start/stop) and libraries (handled via the Libraries API).
 // changedTopLevelFields returns the top-level fields that entry changes.
 func changedTopLevelFields(entry *PlanEntry) map[string]bool {
 	fields := make(map[string]bool)
@@ -251,6 +249,8 @@ func changedTopLevelFields(entry *PlanEntry) map[string]bool {
 	return fields
 }
 
+// hasClusterSpecChanges reports whether the plan entry changes a Cluster Edit API field —
+// anything other than lifecycle (start/stop) and libraries (handled via the Libraries API).
 func hasClusterSpecChanges(entry *PlanEntry) bool {
 	for top := range changedTopLevelFields(entry) {
 		if top != "lifecycle" && top != "libraries" {
