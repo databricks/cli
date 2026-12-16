@@ -50,6 +50,8 @@ func (c configureAppThumbnail) Apply(_ context.Context, b *bundle.Bundle) diag.D
 					Severity:  diag.Error,
 					Summary:   fmt.Sprintf("failed to read app thumbnail %s: %s", thumbnailPath, err),
 					Locations: pathValue.Locations(),
+					// A file that can't be read is a file system error, not a configuration that does not validate.
+					Err: err,
 				})
 				return v, nil
 			}

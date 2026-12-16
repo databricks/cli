@@ -35,8 +35,8 @@ We try to adhere to the following rules:
 A request that failed with 6 may still have taken effect, so retry a command
 that creates or changes something only if repeating it is safe.
 
-A rate limit exits 6 whatever status the service answered with, such as a
-403 that a service uses for one.
+A rate limit that the CLI recognizes exits 6 even when the service answered
+with another status, such as a 403.
 
 A failure that the CLI can't classify exits 1, so a script should treat any
 non-zero code as a failure. A command that hands the process over to another

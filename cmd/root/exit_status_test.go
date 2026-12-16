@@ -2,6 +2,9 @@ package root
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"os/exec"
 	"reflect"
 	"testing"
 
@@ -162,4 +165,19 @@ func TestTrackPhaseRestores(t *testing.T) {
 	restore()
 	assert.Equal(t, hook, pointer(root.PersistentPreRunE))
 	assert.Equal(t, body, pointer(sub.RunE))
+}
+
+func TestDiagnosticExitStatus(t *testing.T) {
+	located := diag.Diagnostic{Summary: "x", Locations: []diag.Location{{File: "databricks.yml", Line: 1, Column: 1}}}
+	assert.Equal(t, exitcode.Usage, diagnosticExitStatus(located, false))
+	assert.Equal(t, exitcode.Failure, diagnosticExitStatus(diag.Diagnostic{Summary: "x"}, false))
+
+	// An unclassified error from loading the configuration is a configuration error...
+	assert.Equal(t, exitcode.Usage, diagnosticExitStatus(diag.FromErr(errors.New("cycle"))[0], true))
+	// ...but not a program the configuration runs that exits non-zero, such as a preinit script.
+	// The test binary exits non-zero on a flag it doesn't know, on every platform.
+	script := exec.Command(os.Args[0], "-test.no-such-flag")
+	err := script.Run()
+	require.Error(t, err)
+	assert.Equal(t, exitcode.Failure, diagnosticExitStatus(diag.FromErr(fmt.Errorf("failed to execute script: %w", err))[0], true))
 }

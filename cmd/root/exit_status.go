@@ -3,6 +3,7 @@ package root
 import (
 	"context"
 	"errors"
+	"os/exec"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/exitcode"
@@ -132,7 +133,10 @@ func diagnosticExitStatus(d diag.Diagnostic, fromConfiguration bool) int {
 	case len(d.Locations) > 0 || len(d.Paths) > 0:
 		status = exitcode.Usage
 	}
-	if fromConfiguration && status == exitcode.Failure {
+	// A program the configuration runs, such as a preinit script, that exits non-zero failed; it says nothing about the
+	// configuration itself.
+	_, programFailed := errors.AsType[*exec.ExitError](d.Err)
+	if fromConfiguration && status == exitcode.Failure && !programFailed {
 		status = exitcode.Usage
 	}
 	return status
