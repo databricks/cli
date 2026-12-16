@@ -15,6 +15,7 @@ API error_code: INTERNAL_ERROR
 API message: Fault injected by test.
 
 Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> permission_puts
 PUT /api/2.0/permissions/jobs/[JOB_ID]
@@ -35,6 +36,7 @@ API error_code: INTERNAL_ERROR
 API message: Fault injected by test.
 
 Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 >>> permission_puts
 PUT /api/2.0/permissions/jobs/[JOB_ID]
@@ -81,6 +83,7 @@ HTTP Status: 500 Internal Server Error
 API error_code: INTERNAL_ERROR
 API message: Fault injected by test.
 
+Destroy: 0 deleted, 1 failed
 
 >>> print_requests.py --get //jobs/delete --del-field headers --del-field body --oneline
 {"method": "POST", "path": "/api/2.2/jobs/delete"}

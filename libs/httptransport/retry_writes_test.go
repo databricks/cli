@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -261,4 +262,30 @@ func TestRetryReadsLeavesWritesTheCallerRetriesButNotItsReads(t *testing.T) {
 	resp.Body.Close()
 	assert.Equal(t, 200, resp.StatusCode)
 	assert.Len(t, *bodies, 3, "the read is retried")
+}
+
+func TestRetryReadsRetriesTheReadsOfARetriedDelete(t *testing.T) {
+	// A delete that first checks that its target exists, as the DBFS filer does. A one-off 500 on
+	// that check is retried by the transport, so the delete reports the missing target rather than
+	// taking it for one that an earlier attempt deleted.
+	base, received := scriptedTransport(t, statuses(500, 404)...)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+
+	errMissing := errors.New("missing")
+	err := retry.Delete(ctx, func(err error) bool { return errors.Is(err, errMissing) }, func(ctx context.Context) error {
+		resp, err := sendTo(t, ctx, cfg.HTTPTransport, http.MethodGet, "/api/2.0/dbfs/get-status", nil)
+		require.NoError(t, err)
+		resp.Body.Close()
+		switch resp.StatusCode {
+		case http.StatusOK:
+			return nil
+		case http.StatusNotFound:
+			return errMissing
+		}
+		return &apierr.APIError{StatusCode: resp.StatusCode}
+	})
+	assert.ErrorIs(t, err, errMissing)
+	assert.Len(t, *received, 2)
 }

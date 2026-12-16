@@ -214,8 +214,10 @@ func RetriedByCaller(ctx context.Context) bool {
 // the target before its response was lost. On the first attempt that error is returned, since
 // nothing says the target was ever deleted.
 //
-// fn sends the delete with the context it is given, as a read under With does, so that the
-// transport leaves its retries to Delete.
+// fn sends the delete with the context it is given, which [WithWritesRetried] marks: the transport
+// leaves the retries of the delete to Delete, and still retries the reads fn makes along the way,
+// such as checking that the target exists. Without them, a one-off failure on such a read would be
+// repeated by Delete, whose retry then takes a missing target for one the first attempt deleted.
 func Delete(ctx context.Context, isMissing func(error) bool, fn func(context.Context) error) error {
 	// A delete leaves the same result however often it is applied, so the transport errors of a
 	// read are worth repeating too, such as a response cut off after the backend applied it.
@@ -226,8 +228,8 @@ func Delete(ctx context.Context, isMissing func(error) bool, fn func(context.Con
 // that someone else may create again in the meantime, so that fewer failures are repeated.
 func DeleteWith(ctx context.Context, check func(context.Context, error) bool, isMissing func(error) bool, fn func(context.Context) error) error {
 	retried := false
-	_, err := With(ctx, check, func(ctx context.Context) (struct{}, error) {
-		err := fn(ctx)
+	_, err := With(ctx, check, func(context.Context) (struct{}, error) {
+		err := fn(WithWritesRetried(ctx))
 		if retried && isMissing(err) {
 			return struct{}{}, nil
 		}
