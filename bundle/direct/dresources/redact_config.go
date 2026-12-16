@@ -52,8 +52,7 @@ const sensitiveRedactedMarker = "[redacted]"
 // redacted too: it may reference another sensitive variable and has been resolved
 // to the secret by the time the config is rendered. It works on the dynamic value
 // because a default or value can be of any type (a complex variable holds a map or
-// a list): replacing it with a string in the typed config makes the conversion fail
-// with an error that quotes the secret.
+// a list), which the typed config can't hold as a string.
 func redactSensitiveVariables(v dyn.Value, sensitiveVariables map[string]bool) (dyn.Value, error) {
 	for name := range sensitiveVariables {
 		for _, field := range []string{"default", "value"} {

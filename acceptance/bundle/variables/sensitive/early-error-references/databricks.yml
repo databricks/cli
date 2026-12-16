@@ -1,0 +1,18 @@
+bundle:
+  name: sensitive-early-error-references
+
+variables:
+  env:
+    default: dev
+  credential:
+    # A default is rejected for a variable used as a secret's value, which stops
+    # initialization before the variable is marked sensitive.
+    default: dummy-credential-${var.env}
+
+resources:
+  secrets:
+    example_secret:
+      name: example_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.credential}
