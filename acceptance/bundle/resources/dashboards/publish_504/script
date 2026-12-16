@@ -2,6 +2,7 @@
 # Windows; see the same workaround in acceptance/script.prepare.
 fault.py() { env -u MSYS_NO_PATHCONV "$(type -P fault.py)" "$@"; }
 print_requests.py() { env -u MSYS_NO_PATHCONV "$(type -P print_requests.py)" "$@"; }
+update_file.py() { env -u MSYS_NO_PATHCONV "$(type -P update_file.py)" "$@"; }
 
 # Every publish request carries the configured warehouse and embed_credentials.
 show_requests() {
