@@ -91,7 +91,6 @@ func TestGetRunNotFound(t *testing.T) {
 	assert.Contains(t, err.Error(), "run 5 not found")
 }
 
-// identityMeConfig returns a config whose identity/me call answers with resp.
 // identityMeConfig answers both current-user APIs with resp: a probe reads identity/me first
 // and falls back to SCIM /Me on any failure, so both must answer for the failure to surface.
 func identityMeConfig(t *testing.T, resp testserver.Response) *config.Config {

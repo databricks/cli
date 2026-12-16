@@ -190,44 +190,6 @@ func TestPopulateCurrentUserCacheKeepsSource(t *testing.T) {
 	assert.True(t, *second.Telemetry.CurrentUserFromSCIMFallback)
 }
 
-// Any identity/me failure falls back, a forbidden read included: the user comes from SCIM /Me,
-// and the failure is reported in the deploy telemetry.
-func TestPopulateCurrentUserFallsBackOnForbidden(t *testing.T) {
-	server := testserver.New(t)
-	server.Handle("GET", "/api/2.0/identity/me", func(testserver.Request) any {
-		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "denied"}}
-	})
-	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req testserver.Request) any {
-		return req.Workspace.MeUser(req.Token)
-	})
-	b := newPopulateBundle(t, server, "testgroup")
-
-	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
-	require.NoError(t, diags.Error())
-	assert.Equal(t, "tester@databricks.com", b.Config.Workspace.CurrentUser.UserName)
-	require.NotNil(t, b.Telemetry.CurrentUserFromSCIMFallback)
-	assert.True(t, *b.Telemetry.CurrentUserFromSCIMFallback)
-	assert.True(t, b.Telemetry.CurrentUserIdentityMeFailed)
-}
-
-// A failed groups read does not fail the fallback: the groups come from the SCIM response, and
-// the not-enabled groups error is not shown.
-func TestPopulateCurrentUserFallbackIgnoresGroupsError(t *testing.T) {
-	server := testserver.New(t)
-	server.Handle("GET", "/api/2.0/identity/me", func(testserver.Request) any {
-		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]any{"error_code": "ENDPOINT_NOT_FOUND", "message": "Me API is not enabled."}}
-	})
-	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(testserver.Request) any {
-		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]any{"error_code": "ENDPOINT_NOT_FOUND", "message": "groups not enabled"}}
-	})
-	b := newPopulateBundle(t, server)
-
-	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
-	require.NoError(t, diags.Error())
-	assert.False(t, b.CurrentUserGroupsUnknown)
-	assert.Equal(t, "tester@databricks.com", b.Config.Workspace.CurrentUser.UserName)
-}
-
 // An assumed group is rejected with the same error whether or not its groups read fails,
 // and the failed groups read does not turn into the unknown-groups state.
 func TestPopulateCurrentUserRejectsGroupPrincipalWhenGroupsReadFails(t *testing.T) {

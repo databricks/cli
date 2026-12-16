@@ -279,7 +279,7 @@ func AddDefaultHandlers(server *Server) {
 		// SCIM /Me answers an assumed-group caller with a 400, as the server does: a group does
 		// not fit the user-only response schema. Other SCIM endpoints still serve that caller.
 		if isAssumedGroupToken(req.Token) {
-			return scimGroupCallerResponse()
+			return SCIMGroupCallerResponse()
 		}
 		return Response{
 			Headers: map[string][]string{"X-Databricks-Org-Id": {strconv.Itoa(TestWorkspaceID)}},
@@ -2099,10 +2099,10 @@ func identityMeNotEnabledResponse() Response {
 	return Response{StatusCode: http.StatusNotImplemented, Body: map[string]any{"error_code": "NOT_IMPLEMENTED", "message": "Me API is not enabled."}}
 }
 
-// scimGroupCallerResponse is SCIM /Me rejecting an assumed-group caller. The message rides in
+// SCIMGroupCallerResponse is SCIM /Me rejecting an assumed-group caller. The message rides in
 // scimType and the detail is the schema-generic bad-request text, as the server's SCIM error
 // encoder writes them; the SDK joins both into the error message.
-func scimGroupCallerResponse() Response {
+func SCIMGroupCallerResponse() Response {
 	return Response{
 		StatusCode: http.StatusBadRequest,
 		Body: map[string]string{

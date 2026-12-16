@@ -494,7 +494,7 @@ func TestGetAuthStatusVerificationFallback(t *testing.T) {
 		isAccount     bool
 		primaryErr    *apierr.APIError // the primary check error that is reported when both checks fail
 		meStatus      int
-		scimStatus    int
+		scimSucceeds  bool
 		listStatus    int
 		accountID     string
 		wantStatus    string
@@ -502,17 +502,16 @@ func TestGetAuthStatusVerificationFallback(t *testing.T) {
 		wantAccountID string
 	}{
 		{
-			name:       "identity check falls back to SCIM and succeeds",
-			meStatus:   http.StatusNotFound,
-			scimStatus: http.StatusOK,
-			wantStatus: "success",
+			name:         "identity check falls back to SCIM and succeeds",
+			meStatus:     http.StatusNotFound,
+			scimSucceeds: true,
+			wantStatus:   "success",
 			// The SCIM /Me user is the verified identity, and no account check runs.
 			wantUsername: "fallback-user",
 		},
 		{
 			name:          "workspace check fails, account check succeeds",
 			meStatus:      http.StatusNotFound,
-			scimStatus:    http.StatusNotFound,
 			listStatus:    http.StatusOK,
 			accountID:     "test-acct",
 			wantStatus:    "success",
@@ -522,7 +521,6 @@ func TestGetAuthStatusVerificationFallback(t *testing.T) {
 			name:       "no second call without an account id",
 			primaryErr: &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "/api/2.0/preview/scim/v2/Me failed"},
 			meStatus:   http.StatusBadRequest,
-			scimStatus: http.StatusBadRequest,
 			wantStatus: "error",
 		},
 		{
@@ -539,7 +537,6 @@ func TestGetAuthStatusVerificationFallback(t *testing.T) {
 			name:       "workspace branch, both checks fail",
 			primaryErr: &apierr.APIError{StatusCode: http.StatusUnauthorized, Message: "/api/2.0/preview/scim/v2/Me failed"},
 			meStatus:   http.StatusUnauthorized,
-			scimStatus: http.StatusUnauthorized,
 			listStatus: http.StatusUnauthorized,
 			accountID:  "test-acct",
 			wantStatus: "error",
@@ -549,7 +546,6 @@ func TestGetAuthStatusVerificationFallback(t *testing.T) {
 			isAccount:  true,
 			primaryErr: &apierr.APIError{StatusCode: http.StatusUnauthorized, Message: "credentials expired"},
 			meStatus:   http.StatusUnauthorized,
-			scimStatus: http.StatusUnauthorized,
 			listStatus: http.StatusNotFound,
 			accountID:  "test-acct",
 			wantStatus: "error",
@@ -559,7 +555,11 @@ func TestGetAuthStatusVerificationFallback(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("DATABRICKS_ACCOUNT_ID", "")
-			server := describeVerifyServer(t, tc.accountID, tc.meStatus, tc.scimStatus, tc.listStatus)
+			scimStatus := tc.meStatus
+			if tc.scimSucceeds {
+				scimStatus = http.StatusOK
+			}
+			server := describeVerifyServer(t, tc.accountID, tc.meStatus, scimStatus, tc.listStatus)
 			cfg := &config.Config{}
 			var cmd *cobra.Command
 			if tc.isAccount {

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
@@ -63,16 +62,15 @@ var errNoPrincipal = errors.New("identity/me returned no principal")
 // identity/me again.
 var errParentGroupsRemembered = errors.New("identity/me parent groups are remembered as failed")
 
-// identityMeFailed records that an identity/me read was attempted and failed in this process.
-// Deploy telemetry reports it (IdentityMeFailedInProcess), so a SCIM fallback caused by a
-// failure can be told apart from one served from the per-workspace memo or the current-user
-// cache.
-var identityMeFailed atomic.Bool
-
-// IdentityMeFailedInProcess reports whether an identity/me read was attempted and failed in
-// this process.
+// IdentityMeFailedInProcess distinguishes a failure-caused fallback from a cached SCIM user.
+// It reports whether identity/me or its parent-groups endpoint failed in this process.
 func IdentityMeFailedInProcess() bool {
-	return identityMeFailed.Load()
+	failed := false
+	scimFallbackMemo.Range(func(_, _ any) bool {
+		failed = true
+		return false
+	})
+	return failed
 }
 
 // ErrGroupPrincipal is returned by the GetUserPrincipal* functions when the current request is
@@ -95,15 +93,9 @@ type currentPrincipal struct {
 	group bool
 }
 
-// GetCurrentUser returns the current user. It reads the authorizing principal of the current
-// request from GET /api/2.0/identity/me, which also resolves an assumed group, and falls back
-// to SCIM /Me on any identity/me failure, since this read starts nearly every command and
-// SCIM /Me is the proven path. An assumed group is returned as the group it
-// is from identity/me; on the SCIM fallback the server rejects a group caller, so the read
-// fails with ErrGroupPrincipal. A user from identity/me has no Groups, Roles
-// or Entitlements; GetUserPrincipalAndGroups reads the groups. A user from the SCIM fallback
-// is the SCIM response as SCIM returns it, so its fields depend on the API that answered.
-// Transient read failures are retried on both APIs.
+// GetCurrentUser reads identity/me, falling back to SCIM /Me on failure. Identity/me returns
+// assumed groups as groups and omits Groups, Roles and Entitlements. SCIM rejects assumed
+// groups and returns ErrGroupPrincipal. The SCIM fallback retries transient read failures.
 func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	p, err := readPrincipal(ctx, w, true, "")
 	if err != nil {
@@ -112,8 +104,7 @@ func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.Us
 	return p.user, nil
 }
 
-// GetCurrentUserOnce is GetCurrentUser with a single attempt per API, for probes that should
-// fail fast rather than retry transient read failures.
+// GetCurrentUserOnce is GetCurrentUser without CLI retries on the SCIM fallback.
 func GetCurrentUserOnce(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	p, err := readPrincipal(ctx, w, false, "")
 	if err != nil {
@@ -122,16 +113,13 @@ func GetCurrentUserOnce(ctx context.Context, w *databricks.WorkspaceClient) (*ia
 	return p.user, nil
 }
 
-// GetUserPrincipal is GetCurrentUser for commands that act as the current user, such
-// as bundle deployments and paths under /Workspace/Users. It returns ErrGroupPrincipal
-// when the caller is an assumed group: identity/me reports the group, and the SCIM
-// fallback's rejection of a group caller is reported the same way.
+// GetUserPrincipal is GetCurrentUser for commands that act as a user or service principal,
+// such as bundle deployments and paths under /Workspace/Users. It rejects assumed groups.
 func GetUserPrincipal(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	return userPrincipal(ctx, w, true, "")
 }
 
-// GetUserPrincipalOnce is GetUserPrincipal with a single attempt, for probes that should
-// fail fast rather than retry transient read failures.
+// GetUserPrincipalOnce is GetUserPrincipal without CLI retries on the SCIM fallback.
 func GetUserPrincipalOnce(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	return userPrincipal(ctx, w, false, "")
 }
@@ -154,31 +142,21 @@ func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRet
 	return p.user, nil
 }
 
-// readPrincipal reads the authorizing principal from identity/me, retrying transient read
-// failures when shouldRetry is set, and falls back to SCIM /Me on any other failure: any
-// answer but a 200 naming a principal, a transport error, a timeout or an undecodable body.
-// The caller's canceled context is returned as-is, so a Ctrl-C starts no SCIM request. A
-// fallen-back read is remembered per workspace, so the rest of the process reads SCIM at once.
+// readPrincipal remembers failures per workspace; a canceled caller never starts a fallback.
 func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes string) (*currentPrincipal, error) {
+	reason := fallbackReasonMemo
 	if !isSCIMFallbackRemembered(w, apiIdentityMe) {
-		p, err := readIdentityMe(ctx, w, shouldRetry)
+		p, err := readIdentityMe(ctx, w)
 		if err == nil {
 			return p, nil
 		}
 		if ctx.Err() != nil {
-			return nil, err
+			return nil, ctx.Err()
 		}
 		rememberSCIMFallback(w, apiIdentityMe)
-		identityMeFailed.Store(true)
 		log.Debugf(ctx, "identity/me failed (%v); reading the current user from SCIM /Me", err)
-		return scimFallbackPrincipal(ctx, w, shouldRetry, attributes, fallbackReason(err))
+		reason = fallbackReason(err)
 	}
-	log.Debugf(ctx, "identity/me failed earlier in this process; reading the current user from SCIM /Me")
-	return scimFallbackPrincipal(ctx, w, shouldRetry, attributes, fallbackReasonMemo)
-}
-
-// scimFallbackPrincipal reads the user from the SCIM /Me fallback for readPrincipal.
-func scimFallbackPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes, reason string) (*currentPrincipal, error) {
 	u, err := scimMeFallback(ctx, w, shouldRetry, attributes, reason)
 	if err != nil {
 		return nil, err
@@ -186,25 +164,15 @@ func scimFallbackPrincipal(ctx context.Context, w *databricks.WorkspaceClient, s
 	return &currentPrincipal{user: u}, nil
 }
 
-// readIdentityMe reads the principal from identity/me, retrying transient read failures when
-// shouldRetry is set. One retry loop: the transient failures it covers are retried here and by
-// nothing below it.
-func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool) (*currentPrincipal, error) {
-	c, err := newIdentityClient(w)
+func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient) (*currentPrincipal, error) {
+	c, err := newIdentityClient(w, false)
 	if err != nil {
 		return nil, err
 	}
-	return withRetry(ctx, shouldRetry, func(ctx context.Context) (*currentPrincipal, error) {
-		return getIdentityMe(ctx, c)
-	})
+	return getIdentityMe(ctx, c)
 }
 
-// scimMeFallback reads the current user from the SCIM /Me API, the fallback for an identity/me
-// read that failed; reason names that failure in the request's user agent. attributes, when
-// set, limits the response to those SCIM attributes. The request carries the workspace routing
-// header, as on identity/me, and is tagged so it is told apart from the SCIM calls that stay
-// on SCIM by design. A caller authorized by an assumed group is rejected by the server, so
-// that rejection is reported as ErrGroupPrincipal, as identity/me reports the group.
+// scimMeFallback reads the requested SCIM attributes and maps a group caller's rejection.
 func scimMeFallback(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes, reason string) (*iam.User, error) {
 	c, err := newSDKClient(w, false)
 	if err != nil {
@@ -220,14 +188,14 @@ func scimMeFallback(ctx context.Context, w *databricks.WorkspaceClient, shouldRe
 	return u, nil
 }
 
-// fallbackReason classifies an identity/me failure for the fallback request's user agent. The
-// values are a small set - the HTTP status code, transport, timeout or decode - so server
-// request logs can count failures without cardinality explosions.
 func fallbackReason(err error) string {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		return strconv.Itoa(apiErr.StatusCode)
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, errParentGroupsRemembered) {
+		return fallbackReasonMemo
+	}
+	if errors.Is(err, context.DeadlineExceeded) || retry.IsInactivityTimeout(err) {
 		return "timeout"
 	}
 	if errors.Is(err, errNoPrincipal) || strings.Contains(err.Error(), "failed to unmarshal response body") {
@@ -247,9 +215,7 @@ func scimGroupCaller(err error) bool {
 	return apiErr.StatusCode == http.StatusBadRequest && strings.Contains(apiErr.Message, scimGroupCallerMessage)
 }
 
-// scimGroupsRead reads the groups from SCIM /Me in a single attempt, for the advisory groups
-// read of a workspace whose parent-groups endpoint failed; reason names that failure in the
-// request's user agent.
+// scimGroupsRead makes a single attempt because groups are advisory.
 func scimGroupsRead(ctx context.Context, w *databricks.WorkspaceClient, reason string) (*iam.User, error) {
 	c, err := newSDKClient(w, true)
 	if err != nil {
@@ -258,9 +224,6 @@ func scimGroupsRead(ctx context.Context, w *databricks.WorkspaceClient, reason s
 	return scimMeWith(ctx, c, w, false, "", reason)
 }
 
-// scimMeWith reads /Me with c, retrying transient read failures when shouldRetry is set. The
-// request's user agent carries reason, which names the identity/me failure this read falls
-// back from.
 func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *databricks.WorkspaceClient, shouldRetry bool, attributes, reason string) (*iam.User, error) {
 	var query map[string]any
 	if attributes != "" {
@@ -278,68 +241,29 @@ func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *da
 	})
 }
 
-// withRetry runs get once, or retries transient read failures when shouldRetry is set.
-// One retry loop per API: the transport is told that With retries, so the two never stack.
 func withRetry[T any](ctx context.Context, shouldRetry bool, get func(context.Context) (T, error)) (T, error) {
 	if !shouldRetry {
 		return get(ctx)
 	}
-	return retry.With(ctx, isTransientUserRead, get)
+	return retry.With(ctx, retry.IsTransientRead, get)
 }
 
-// Not-enabled answers fall back to SCIM at once instead of spending the retry window on an
-// endpoint the workspace does not serve.
-func isTransientUserRead(ctx context.Context, err error) bool {
-	return !meNotEnabled(err) && retry.IsTransientRead(ctx, err)
-}
-
-// meNotEnabled reports whether err means identity/me, or its parent-groups endpoint, is not
-// enabled in the workspace. The status is matched rather than the error code: a 404 whose
-// body is not JSON comes back from the SDK with the code UNKNOWN, which would not match.
-func meNotEnabled(err error) bool {
-	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	if !ok {
-		return false
-	}
-	return apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusNotImplemented ||
-		slices.Contains(meNotEnabledCodes, apiErr.ErrorCode)
-}
-
-// meNotEnabledCodes are the error codes identity/me and its parent-groups endpoint return in
-// a workspace that does not serve them yet, when the status is not 404 or 501. Those two
-// statuses fall back whatever the body, since a gateway may answer them with a body the SDK
-// cannot parse.
-var meNotEnabledCodes = []string{"ENDPOINT_NOT_FOUND", "FEATURE_DISABLED", "NOT_IMPLEMENTED"}
-
-// identityClient sends GETs to the identity endpoints. Build one per command and reuse it
-// across retries and pages.
+// identityClient sends GETs to the identity endpoints and is reused across pages.
 type identityClient struct {
 	client  *databricksclient.DatabricksClient
 	headers map[string]string
 }
 
-func newIdentityClient(w *databricks.WorkspaceClient) (*identityClient, error) {
-	c, err := newSDKClient(w, false)
+func newIdentityClient(w *databricks.WorkspaceClient, singleAttempt bool) (*identityClient, error) {
+	c, err := newSDKClient(w, singleAttempt)
 	if err != nil {
 		return nil, err
 	}
 	return &identityClient{client: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
 }
 
-// newSingleAttemptIdentityClient is newIdentityClient for the advisory groups reads: one attempt
-// per request. The SDK would otherwise retry 429, 503 and some transport errors until the
-// groups timeout, holding the command for that long.
-func newSingleAttemptIdentityClient(w *databricks.WorkspaceClient) (*identityClient, error) {
-	c, err := newSDKClient(w, true)
-	if err != nil {
-		return nil, err
-	}
-	return &identityClient{client: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
-}
-
-// newSDKClient removes the CLI transport's read retrier so the single-attempt reads make one attempt;
-// the retried reads run in retry.With.
-// For advisory groups reads it also disables the SDK retry layer.
+// newSDKClient removes the transport's read retrier; SCIM user retries are managed above it.
+// Advisory groups reads also disable SDK retries to keep them within their timeout.
 func newSDKClient(w *databricks.WorkspaceClient, singleAttempt bool) (*databricksclient.DatabricksClient, error) {
 	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
 	if err != nil {
@@ -427,7 +351,7 @@ type parentGroup struct {
 // directly or through parent groups, following every page. The response also names
 // workspace-local groups such as admins and users, which the account group list lacks.
 func listCurrentUserParentGroups(ctx context.Context, w *databricks.WorkspaceClient) ([]parentGroup, error) {
-	c, err := newSingleAttemptIdentityClient(w)
+	c, err := newIdentityClient(w, true)
 	if err != nil {
 		return nil, err
 	}
@@ -478,25 +402,14 @@ type CurrentUserAndGroups struct {
 	Groups []iam.ComplexValue
 	// GroupsErr is set when only the groups read failed. User is still set and Groups is nil.
 	GroupsErr error
-	// UserFromSCIM is set when identity/me is not enabled and User is the SCIM /Me user.
-	UserFromSCIM bool
-	// GroupsFromSCIM is set when Groups come from the SCIM /Me response, because identity/me
-	// or its parent-groups endpoint is not enabled.
+	// UserFromSCIM and GroupsFromSCIM report which values came from SCIM /Me.
+	UserFromSCIM   bool
 	GroupsFromSCIM bool
 }
 
-// GetUserPrincipalAndGroups is GetUserPrincipal and the groups read run concurrently, so a
-// command pays one round trip for both reads instead of two. The user read retries transient
-// failures; the groups read is a single attempt bounded by groupsReadTimeout, since the groups
-// are advisory.
-//
-// Only identity/me's 200 answer decides the result, and it is returned as-is, including
-// ErrGroupPrincipal for an assumed group; the groups read is canceled and waited for before
-// returning, so no request outlives the call. Any other identity/me failure falls back to one
-// SCIM /Me call for the user and the groups, as before identity/me. When only the parent-groups
-// endpoint fails, the groups come from SCIM /Me. The server rejects an assumed-group caller on
-// SCIM /Me, so a fallback read fails with ErrGroupPrincipal as identity/me does. A groups
-// failure is reported in GroupsErr and never as the returned error.
+// GetUserPrincipalAndGroups reads the principal and advisory groups concurrently. The groups
+// read is bounded by groupsReadTimeout. If the user read fails, SCIM supplies both; if only
+// the groups read fails, SCIM supplies the groups. A failed groups fallback sets GroupsErr.
 func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClient) (*CurrentUserAndGroups, error) {
 	if isSCIMFallbackRemembered(w, apiIdentityMe) {
 		log.Debugf(ctx, "identity/me failed earlier in this process; reading the current user from SCIM /Me")
@@ -512,7 +425,7 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 
 	var principal *currentPrincipal
 	g.Go(func() error {
-		p, err := readIdentityMe(gctx, w, true)
+		p, err := readIdentityMe(gctx, w)
 		if err != nil {
 			return err
 		}
@@ -544,10 +457,9 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		}
 		// The caller's context is done: a Ctrl-C must not start the SCIM read.
 		if ctx.Err() != nil {
-			return nil, err
+			return nil, ctx.Err()
 		}
 		rememberSCIMFallback(w, apiIdentityMe)
-		identityMeFailed.Store(true)
 		log.Debugf(ctx, "identity/me failed (%v); reading the current user from SCIM /Me", err)
 		return scimUserAndGroups(ctx, w, fallbackReason(err))
 	}
@@ -559,14 +471,10 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 	case ctx.Err() != nil:
 		res.GroupsErr = groupsErr
 	default:
-		// A remembered failure names the memo in the request's user agent: this read did not
-		// itself see the failure that fell back.
 		reason := fallbackReason(groupsErr)
-		if errors.Is(groupsErr, errParentGroupsRemembered) {
-			reason = fallbackReasonMemo
+		if reason != fallbackReasonMemo {
+			rememberSCIMFallback(w, apiParentGroups)
 		}
-		rememberSCIMFallback(w, apiParentGroups)
-		identityMeFailed.Store(true)
 		log.Debugf(ctx, "the identity/me parent groups failed (%v); reading the groups from SCIM /Me", groupsErr)
 		gc, cancel := context.WithTimeout(ctx, groupsReadTimeout)
 		defer cancel()

@@ -41,7 +41,7 @@ func isSCIMFallbackRemembered(w *databricks.WorkspaceClient, api identityAPI) bo
 	return ok
 }
 
-// ForgetSCIMFallback empties the memo of fallen-back reads and the process-wide failure flag.
+// ForgetSCIMFallback empties the memo of fallen-back reads.
 // Tests that stub identity/me call it (through iamutil/iamutiltest) so that one test's answers
 // do not reach another test whose server has the same address.
 func ForgetSCIMFallback() {
@@ -49,5 +49,4 @@ func ForgetSCIMFallback() {
 		scimFallbackMemo.Delete(k)
 		return true
 	})
-	identityMeFailed.Store(false)
 }
