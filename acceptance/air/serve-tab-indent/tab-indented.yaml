@@ -1,5 +1,0 @@
-uc_model: main.models.qwen
-endpoint_name: qwen-chat
-compute:
-	gpu:
-		accelerator_type: GPU_1xA10
