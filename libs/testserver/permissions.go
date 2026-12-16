@@ -204,7 +204,10 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	// returns 404 once the parent is gone. V1 APIs (jobs, pipelines, etc.)
 	// retain ACL data after delete via async/soft delete; for those, we
 	// fall through to the "empty ACL on miss" branch below, which is close
-	// enough. New V2 resources should add a case to permissionsParentExists.
+	// enough. New V2 resources should add a case to permissionsParentExists,
+	// which answers GET only. A type whose PUT and PATCH on a missing object
+	// also fail, with the error verified against the backend, goes in
+	// permissionsObjectMissing instead, which answers all three.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
 		return Response{
 			StatusCode: 404,
