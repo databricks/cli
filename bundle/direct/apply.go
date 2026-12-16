@@ -231,7 +231,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, id, newState)
+		return d.Adapter.WaitAfterUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
@@ -284,7 +284,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 	}
 
 	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, newID, newState)
+		return d.Adapter.WaitAfterUpdate(ctx, newID, newState, planEntry)
 	})
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", newID, err)

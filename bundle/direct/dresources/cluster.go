@@ -234,7 +234,9 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (s
 
 // hasClusterSpecChanges reports whether the plan entry changes a Cluster Edit API field —
 // anything other than lifecycle (start/stop) and libraries (handled via the Libraries API).
-func hasClusterSpecChanges(entry *PlanEntry) bool {
+// changedTopLevelFields returns the top-level fields that entry changes.
+func changedTopLevelFields(entry *PlanEntry) map[string]bool {
+	fields := make(map[string]bool)
 	for field, change := range entry.Changes {
 		if change.Action == deployplan.Skip {
 			continue
@@ -244,6 +246,13 @@ func hasClusterSpecChanges(entry *PlanEntry) bool {
 			continue
 		}
 		top, _ := node.Prefix(1).StringKey()
+		fields[top] = true
+	}
+	return fields
+}
+
+func hasClusterSpecChanges(entry *PlanEntry) bool {
+	for top := range changedTopLevelFields(entry) {
 		if top != "lifecycle" && top != "libraries" {
 			return true
 		}
@@ -251,32 +260,23 @@ func hasClusterSpecChanges(entry *PlanEntry) bool {
 	return false
 }
 
-// hasOnlyResizeChanges reports whether entry changes nothing but the cluster size, which the resize
-// API can apply.
-func hasOnlyResizeChanges(entry *PlanEntry) bool {
-	found := false
-	for field, change := range entry.Changes {
-		if change.Action == deployplan.Skip {
-			continue
-		}
-		node, err := structpath.ParsePath(field)
-		if err != nil {
-			return false
-		}
-		top, _ := node.Prefix(1).StringKey()
+// isResize reports whether entry changes nothing but the size of a cluster that was running when
+// planned, which the resize API can apply.
+func isResize(entry *PlanEntry) bool {
+	fields := changedTopLevelFields(entry)
+	for top := range fields {
 		if top != "num_workers" && top != "autoscale" {
 			return false
 		}
-		found = true
 	}
-	return found
+	return len(fields) > 0 && remoteClusterIsRunning(entry)
 }
 
 // resize applies a change of only the size of a cluster that was running when planned through the
 // resize API, which, unlike clusters/edit, does not restart it. It returns false when the change
 // is left to clusters/edit.
 func (r *ResourceCluster) resize(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (bool, error) {
-	if !remoteClusterIsRunning(entry) || !hasOnlyResizeChanges(entry) {
+	if !isResize(entry) {
 		return false, nil
 	}
 
@@ -362,8 +362,15 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 }
 
 // WaitAfterUpdate waits for the cluster to reach the desired lifecycle state after DoUpdate.
-func (r *ResourceCluster) WaitAfterUpdate(ctx context.Context, id string, config *ClusterState) (*ClusterRemote, error) {
+func (r *ResourceCluster) WaitAfterUpdate(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (*ClusterRemote, error) {
 	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
+		return nil, nil
+	}
+
+	// A resize is not waited for: the cluster stays usable while it resizes. If resize fell back to
+	// clusters/edit, the cluster had stopped after the plan read it as running, so DoUpdate did not
+	// start it and waiting for RUNNING would fail.
+	if isResize(entry) {
 		return nil, nil
 	}
 
