@@ -160,9 +160,21 @@ func TestFileListExcludesUnderSymlinkedPath(t *testing.T) {
 		exclude []string
 		want    []string
 	}{
-		{[]string{"link", "linkfile.log"}, []string{"*.log"}, []string{"link/a.py"}},
-		{[]string{"link/sub"}, []string{"*.log"}, []string{}},
-		{[]string{"link"}, []string{"link"}, []string{}},
+		{
+			paths:   []string{"link", "linkfile.log"},
+			exclude: []string{"*.log"},
+			want:    []string{"link/a.py"},
+		},
+		{
+			paths:   []string{"link/sub"},
+			exclude: []string{"*.log"},
+			want:    []string{},
+		},
+		{
+			paths:   []string{"link"},
+			exclude: []string{"link"},
+			want:    []string{},
+		},
 	} {
 		l, err := NewFileList(t.Context(), root, root, tc.paths, nil, tc.exclude)
 		require.NoError(t, err)
