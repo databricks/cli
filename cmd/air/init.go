@@ -17,12 +17,11 @@ func newInitCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init [GIT_URL]",
 		Short: "Create the AI Runtime quickstart or copy a recipe from Git",
-		Long: `Create an AI Runtime project. With neither GIT_URL nor --recipe, write the
+		Long: `Create an AI Runtime project. Without --recipe, write the
 built-in air-basic quickstart to python-quickstart/ with README.md, main.py,
-and workload.yaml. This needs no authentication, download, or input prompts.
+and workload.yaml. This needs no authentication.
 
-Use --recipe to copy a directory from the AI Runtime Cookbook, or pass GIT_URL
-to copy from another Git repository; both require workspace authentication.
+Use --recipe to copy a directory from the AI Runtime Cookbook.
 Files are copied as-is into a source-named folder in the current directory, or
 under --output-dir when specified.
 
