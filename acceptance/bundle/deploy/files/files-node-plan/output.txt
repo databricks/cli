@@ -68,6 +68,7 @@ POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/fil
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/metadata.json overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/resources.json overwrite=true
 hash unchanged
+state not written
 
 === Changing only a synced file shows the files update, and the deploy records a new hash
 
@@ -107,11 +108,17 @@ hash changed
 
 >>> [CLI] bundle plan
 Warn: unable to get spark version for cluster 0101-120000-aaaaaaaa, err: Cluster 0101-120000-aaaaaaaa does not exist
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][1]"
+      + "[CONTENT_HASH][2]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json
 Warn: unable to get spark version for cluster 0101-120000-aaaaaaaa, err: Cluster 0101-120000-aaaaaaaa does not exist
-json.action = "skip";
+json.action = "update";
 
 >>> [CLI] bundle deploy
 Warn: unable to get spark version for cluster 0101-120000-aaaaaaaa, err: Cluster 0101-120000-aaaaaaaa does not exist
@@ -122,6 +129,37 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --summary --sort //files-node/default
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/artifacts/.internal/my_lib-0.0.1-py3-none-any.whl overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/deploy.lock overwrite=false
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/deployment.json overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/metadata.json overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/resources.json overwrite=true
+hash changed
+
+=== Touching a synced file without changing its bytes shows the files update, and the deploy records it
+
+>>> [CLI] bundle plan
+Warn: unable to get spark version for cluster 0101-120000-aaaaaaaa, err: Cluster 0101-120000-aaaaaaaa does not exist
+update internal_files.bundle
+  ~ content_hash:
+      = "[CONTENT_HASH][2]"
+      @ ""
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+Warn: unable to get spark version for cluster 0101-120000-aaaaaaaa, err: Cluster 0101-120000-aaaaaaaa does not exist
+json.action = "update";
+
+>>> [CLI] bundle deploy
+Warn: unable to get spark version for cluster 0101-120000-aaaaaaaa, err: Cluster 0101-120000-aaaaaaaa does not exist
+Uploading dist/my_lib-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --summary --sort //files-node/default
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/artifacts/.internal/my_lib-0.0.1-py3-none-any.whl overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/deploy.lock overwrite=false
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/deployment.json overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/metadata.json overwrite=true

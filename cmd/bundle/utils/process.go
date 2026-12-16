@@ -628,11 +628,16 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// deploy uploads, so both compute the same node. A deploy from a saved plan applies the hash
 	// the plan holds.
 	if opts.Deploy || opts.PreDeployChecks {
-		ctx, err = files.RegisterFilesNode(ctx, b, libs, opts.PlanOutput)
-		if err != nil {
-			logdiag.LogError(ctx, err)
+		var attachSyncOptions func(context.Context) context.Context
+		var registerErr error
+		bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+			attachSyncOptions, registerErr = files.RegisterFilesNode(ctx, b, libs, opts.PlanOutput)
+		})
+		if registerErr != nil {
+			logdiag.LogError(ctx, registerErr)
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}
+		ctx = attachSyncOptions(ctx)
 		cmd.SetContext(ctx)
 	}
 

@@ -62,6 +62,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 === redeploy with unchanged ids plans nothing
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 >>> [CLI] bundle deploy

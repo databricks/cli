@@ -5,16 +5,21 @@
   "serial": 1,
   "plan": {
     "resources.internal_files.bundle": {
-      "action": "skip",
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files",
+          "content_hash": "[CONTENT_HASH][0]"
+        }
+      },
       "remote_state": {
         "remote_path": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files"
       },
       "changes": {
         "content_hash": {
-          "action": "skip",
-          "reason": "missing_in_remote",
-          "old": "[CONTENT_HASH]",
-          "new": "[CONTENT_HASH]",
+          "action": "update",
+          "old": "[CONTENT_HASH][1]",
+          "new": "[CONTENT_HASH][0]",
           "remote": ""
         }
       }

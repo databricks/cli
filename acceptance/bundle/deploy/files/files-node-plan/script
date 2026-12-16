@@ -21,9 +21,11 @@ trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle 
 
 title "A deploy without changes uploads nothing and records the same hash"
 hash_before=$(files_hash)
+serial_before=$(jq .serial "$STATE")
 trace $CLI bundle deploy
 trace print_requests.py --summary --sort //files-node/default
 [ "$(files_hash)" = "$hash_before" ] && echo "hash unchanged"
+[ "$(jq .serial "$STATE")" = "$serial_before" ] && echo "state not written"
 
 title "Changing only a synced file shows the files update, and the deploy records a new hash"
 trace update_file.py lib.py '"a"' '"b"'
@@ -42,6 +44,15 @@ hash_before=$(files_hash)
 trace $CLI bundle deploy
 trace print_requests.py --summary --sort //files-node/default
 [ "$(files_hash)" != "$hash_before" ] && echo "hash changed"
+
+title "Touching a synced file without changing its bytes shows the files update, and the deploy records it"
+touch lib.py
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'
+serial_before=$(jq .serial "$STATE")
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files-node/default
+[ "$(jq .serial "$STATE")" -gt "$serial_before" ] && echo "state recorded"
 
 title "After those deploys the plan shows no files change again"
 trace $CLI bundle plan

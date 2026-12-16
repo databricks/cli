@@ -131,6 +131,12 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 === editing a gitignored file does not re-fire
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[FILE_HASH][6]"
+      + "[FILE_HASH][7]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === removing one pattern does not re-fire
@@ -139,7 +145,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 update internal_files.bundle
   ~ content_hash:
       - "[FILE_HASH][6]"
-      + "[FILE_HASH][7]"
+      + "[FILE_HASH][8]"
       @ ""
 
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

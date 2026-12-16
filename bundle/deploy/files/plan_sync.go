@@ -19,31 +19,33 @@ import (
 //
 // planFile is the file "bundle plan -o json" writes its plan to, if its output is one: it is
 // still empty while the hash is computed, so neither the hash nor the check of the local sync
-// snapshot counts it. It returns ctx with the sync options attached, which the node reads the
-// snapshot with when it is planned.
-func RegisterFilesNode(ctx context.Context, b *bundle.Bundle, libs map[string][]libraries.LocationToUpdate, planFile os.FileInfo) (context.Context, error) {
+// snapshot counts it. Run it as a mutator, so the node reaches the configuration the plan reads.
+// It returns a function that attaches the sync options, which the node reads the snapshot with
+// when it is planned, to the command's context.
+func RegisterFilesNode(ctx context.Context, b *bundle.Bundle, libs map[string][]libraries.LocationToUpdate, planFile os.FileInfo) (func(context.Context) context.Context, error) {
+	none := func(ctx context.Context) context.Context { return ctx }
 	// An immutable folder deployment uploads the files in its snapshot, and a source-linked one
 	// doesn't copy them.
 	if b.IsImmutableFolder() || b.IsSourceLinkedDeployment() {
-		return ctx, nil
+		return none, nil
 	}
 	// The deployment metadata service has no type for the node yet (see dms.FilesStateKey), so
 	// where it holds the state, the node would be planned as a create on every deploy.
 	if b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
-		return ctx, nil
+		return none, nil
 	}
 
 	opts, err := GetSyncOptions(ctx, b)
 	if err != nil {
-		return ctx, err
+		return none, err
 	}
 	ignore, err := syncedPath(ctx, b, *opts, planFile)
 	if err != nil {
-		return ctx, err
+		return none, err
 	}
 	hash, err := ContentHash(ctx, b, libs, ignore)
 	if err != nil {
-		return ctx, err
+		return none, err
 	}
 
 	if b.Config.Resources.Files == nil {
@@ -53,7 +55,9 @@ func RegisterFilesNode(ctx context.Context, b *bundle.Bundle, libs map[string][]
 		RemotePath:  b.Config.Workspace.FilePath,
 		ContentHash: hash,
 	}
-	return dresources.WithFilesSyncOptions(ctx, *opts, ignore), nil
+	return func(ctx context.Context) context.Context {
+		return dresources.WithFilesSyncOptions(ctx, *opts, ignore)
+	}, nil
 }
 
 // syncedPath returns the slash-separated path, relative to the sync root, of the synced file

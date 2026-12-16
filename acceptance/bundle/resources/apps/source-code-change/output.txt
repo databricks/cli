@@ -140,6 +140,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 === Fresh checkout as in CI (no local state, no sync snapshot): every file is uploaded again, still no new app deployment
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
