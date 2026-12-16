@@ -31,6 +31,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/cli/acceptance/fixtures/oldcli"
+
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/databricks/cli/cmd"
@@ -414,7 +416,8 @@ func newInvariantRunner(
 		return s
 	})
 	r.getCLI293 = sync.OnceValues(func() (string, error) {
-		p, err := downloadCLI(buildDir, "0.293.0")
+		// The cli_293 fixture's cache, so both suites share one download.
+		p, err := oldcli.Download(t.Context(), "0.293.0", filepath.Join(buildDir, "fixtures", "cli_293", "0.293.0"))
 		if err != nil {
 			return "", err
 		}
