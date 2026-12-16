@@ -1,0 +1,24 @@
+# A proxy or a login page can answer with a 2xx that isn't JSON, which the test server never
+# does, so these are stubs.
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.Body = '<html><body>Sign in</body></html>'
+Response.Headers = { "Content-Type" = ["text/html"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Response.Body = '{"policies": oops}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+# The legacy error holds the request log, whose headers change with each run and the OS.
+[[Repls]]
+Old = "Date: .*"
+New = "Date: (redacted)"
+
+[[Repls]]
+Old = "Traceparent: .*"
+New = "Traceparent: (redacted)"
+
+[[Repls]]
+Old = "User-Agent: .*"
+New = "User-Agent: (redacted)"

@@ -12,6 +12,7 @@ Databricks Workspace
   repos                                  The Repos API allows users to manage their git repos.
   secrets                                The Secrets API allows you to manage secrets, secret scopes, and access permissions.
   workspace                              The Workspace API allows you to list, import, export, and delete workspace objects such as notebooks, files, folders, and dashboards.
+  workspace-files-v2                     *Beta* Lists the objects in a workspace directory, one page at a time.
 
 Compute
   cluster-policies                       You can use cluster policies to control users' ability to configure clusters based on a set of rules.
@@ -47,7 +48,7 @@ AI Search
   ai-search                              **AI Search Endpoint**: Represents the compute resources to host AI Search indexes.
 
 Identity and Access Management
-  assume-group                           *Public Preview* Manage the workspace's restricted sharing groups.
+  assume-group                           Manage the workspace's restricted sharing groups.
   current-user                           *Public Preview* This API allows retrieving information about currently authenticated user or service principal.
   groups                                 Groups simplify identity management, making it easier to assign access to Databricks workspace, data, and other securable objects.
   groups-v2                              *Public Preview* Groups simplify identity management, making it easier to assign access to Databricks workspace, data, and other securable objects.
@@ -72,6 +73,7 @@ Databricks SQL
 
 AI/BI
   genie                                  Genie provides a no-code experience for business users, powered by AI/BI.
+  genie-agents                           Genie provides a no-code experience for business users, powered by AI/BI.
   lakeview                               These APIs provide specific management operations for Lakeview dashboards.
   lakeview-embedded                      Token-based Lakeview APIs for embedding dashboards in external applications.
 
@@ -188,7 +190,7 @@ Migration
 Developer Tools
   air                                    Run and manage AI Runtime workloads on serverless GPU compute
   bundle                                 Declarative Automation Bundles let you express data/AI/analytics projects as code.
-  feedback                               Send feedback about the Databricks CLI to Databricks
+  feedback                               Report a CLI issue or suggestion to Databricks
   sandbox                                *Beta* Manage Databricks Sandbox environments
   ssh                                    Connect to your Databricks compute and workspace via SSH
   sync                                   Synchronize a local directory to a workspace directory

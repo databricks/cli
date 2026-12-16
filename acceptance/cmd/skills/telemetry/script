@@ -18,6 +18,10 @@ title "skills read from a folder: the name is not sent, the release version and 
 trace $CLI skills read guide-skill > LOG.read
 trace print_skills
 
+title "a read of a file is sent as a read-file event"
+trace $CLI skills read guide-skill references/guide.md > LOG.readfile
+trace print_skills
+
 title "a failed read sends the error category and the version"
 musterr trace $CLI skills read no-such-skill
 trace print_skills

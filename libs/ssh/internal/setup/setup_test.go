@@ -2,17 +2,25 @@ package setup
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/ssh/internal/client"
+	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/termemu"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
@@ -351,6 +359,46 @@ func TestSetup_RejectsUnusableServerLifecycleFlags(t *testing.T) {
 	}
 }
 
+// The setup event describes the machine, so it is logged even when setup rejects its flags.
+func TestSetup_LogsLocalSSHClientTelemetry(t *testing.T) {
+	orig := startLocalSSHClientProbe
+	t.Cleanup(func() { startLocalSSHClientProbe = orig })
+	startLocalSSHClientProbe = func(context.Context) func() openssh.Client {
+		return func() openssh.Client {
+			return openssh.Client{Version: "9.6p1", Kex: []string{"curve25519-sha256", openssh.KexSNTRUP761X25519}}
+		}
+	}
+
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+
+	var body telemetry.RequestBody
+	server.Handle("POST", "/telemetry-ext", func(req testserver.Request) any {
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		return telemetry.ResponseBody{NumProtoSuccess: 1}
+	})
+
+	ctx := cmdio.MockDiscard(t.Context())
+	ctx = telemetry.WithNewLogger(ctx)
+	ctx = cmdctx.SetConfigUsed(ctx, &config.Config{Host: server.URL, Token: "token"})
+
+	m := mocks.NewMockWorkspaceClient(t)
+	err := Setup(ctx, m.WorkspaceClient, SetupOptions{HostName: "test-host", ClusterID: "cluster-123"})
+	require.EqualError(t, err, "--max-clients must be at least 1, got 0")
+	require.NoError(t, telemetry.Upload(ctx, protos.ExecutionContext{}))
+
+	require.Len(t, body.ProtoLogs, 1)
+	var logged protos.FrontendLog
+	require.NoError(t, json.Unmarshal([]byte(body.ProtoLogs[0]), &logged))
+	assert.Nil(t, logged.Entry.DatabricksCliLog.SshTunnelEvent)
+	require.NotNil(t, logged.Entry.DatabricksCliLog.SshSetupEvent)
+	assert.Equal(t, &protos.SshLocalClient{
+		OpensshVersion:           "9.6p1",
+		KexMlkem768x25519Sha256:  protos.SshKexSupportUnsupported,
+		KexSntrup761x25519Sha512: protos.SshKexSupportSupported,
+	}, logged.Entry.DatabricksCliLog.SshSetupEvent.LocalSshClient)
+}
+
 func TestSetup_PromptsForClusterWhenNotProvided(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	tmpDir := t.TempDir()
@@ -471,14 +519,14 @@ func TestClusterSelectionPromptSelectsEachOfSameNamedClusters(t *testing.T) {
 	// Items are sorted by name: "alpha", "dup (id-1)", "dup (id-2)".
 	for i, want := range []string{"id-3", "id-1", "id-2"} {
 		m := sameNamedClustersClient(t)
-		tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+		tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 			return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 		})
-		tm.WaitFor("dup (id-2)")
+		tm.WaitForScreen("dup (id-2)")
 		for range i {
-			tm.Type(termtest.KeyDown)
+			tm.Type(termemu.KeyDown)
 		}
-		tm.Type(termtest.KeyEnter)
+		tm.Type(termemu.KeyEnter)
 		got, err := tm.Result()
 		require.NoError(t, err)
 		assert.Equal(t, want, got)
@@ -487,12 +535,12 @@ func TestClusterSelectionPromptSelectsEachOfSameNamedClusters(t *testing.T) {
 
 func TestClusterSelectionPromptDisambiguatesOnlyCollidingNames(t *testing.T) {
 	m := sameNamedClustersClient(t)
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 	})
-	tm.WaitFor("dup (id-2)")
-	screen := tm.Snapshot()
-	tm.Type(termtest.KeyCtrlC)
+	tm.WaitForScreen("dup (id-2)")
+	screen := tm.Snapshot().Text()
+	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.ErrorIs(t, err, cmdio.ErrCtrlC)
 
@@ -506,12 +554,12 @@ func TestClusterSelectionPromptDisambiguatesOnlyCollidingNames(t *testing.T) {
 
 func TestClusterSelectionPromptSearchFindsSameNamedClusterByID(t *testing.T) {
 	m := sameNamedClustersClient(t)
-	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 		return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
 	})
-	tm.WaitFor("dup (id-2)")
+	tm.WaitForScreen("dup (id-2)")
 	tm.Type("id-2")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	got, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "id-2", got)

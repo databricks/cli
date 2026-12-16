@@ -33,7 +33,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
   limits. For more information on resource quotas see the [Unity Catalog
   documentation].
 
-  [Unity Catalog documentation]: https://docs.databricks.com/en/data-governance/unity-catalog/index.html#resource-quotas`
+  [Unity Catalog documentation]: https://docs.databricks.com/aws/en/resources/manage-resource-quotas`
 	cmd.RunE = root.ReportUnknownSubcommand
 
 	cmd.Annotations = map[string]string{
@@ -75,11 +75,12 @@ func newGetQuota() *cobra.Command {
   might not be returned in the first call.
 
   Arguments:
-    PARENT_SECURABLE_TYPE: Securable type of the quota parent.
+    PARENT_SECURABLE_TYPE: Securable type of the quota parent, in lowercase, such as schema or
+      metastore.
     PARENT_FULL_NAME: Full name of the parent resource. Provide the metastore ID if the parent
       is a metastore.
-    QUOTA_NAME: Name of the quota. Follows the pattern of the quota type, with "-quota"
-      added as a suffix.`
+    QUOTA_NAME: Name of the quota: the lowercase securable type followed by "-quota", such
+      as table-quota or schema-quota.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -137,7 +138,7 @@ func newListQuotas() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listQuotasLimit int
 
-	cmd.Flags().IntVar(&listQuotasReq.MaxResults, "max-results", listQuotasReq.MaxResults, `The number of quotas to return.`)
+	cmd.Flags().IntVar(&listQuotasReq.MaxResults, "max-results", listQuotasReq.MaxResults, `The maximum number of quotas to return in one page.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listQuotasLimit, "limit", 0, `Maximum number of results to return.`)

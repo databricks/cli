@@ -1,0 +1,16 @@
+create_policy_jobs
+
+title "a job whose cluster no longer matches its policy"
+trace $CLI policy-compliance-for-jobs get-compliance $JOB_A
+
+title "a job that complies"
+trace $CLI policy-compliance-for-jobs get-compliance $JOB_B
+
+title "a job that doesn't exist"
+trace musterr $CLI policy-compliance-for-jobs get-compliance 1
+
+title "a job ID that isn't an integer"
+trace musterr $CLI policy-compliance-for-jobs get-compliance abc
+
+title "Recorded requests"
+trace print_requests.py --get //policies/jobs
