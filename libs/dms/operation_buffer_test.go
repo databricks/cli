@@ -330,6 +330,26 @@ func TestBatchRecoversAnAppliedBatchWhoseResponseWasLost(t *testing.T) {
 	}
 }
 
+// A batch response that does not hold one operation per update sent is read back, since the
+// service may have applied the batch.
+func TestMismatchedBatchResponseIsReadBack(t *testing.T) {
+	for name, response := range map[string]bundledeployments.BatchUpdateOperationsResponse{
+		"short":     {},
+		"reordered": {Operations: []bundledeployments.Operation{{Name: "deployments/1/versions/2/operations/jobs.bar", SequenceId: 7}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := testserver.New(t)
+			server.Handle("POST", fooBatchPath, func(testserver.Request) any { return response })
+			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+				return bundledeployments.Operation{SequenceId: 1, Status: bundledeployments.OperationStatusOperationStatusSucceeded}
+			})
+			ctx, b := writerFor(t, server)
+			require.NoError(t, writePaths[0].writeFoo(t, ctx, b))
+			assert.Equal(t, int64(1), b.sequenceIDs["resources.jobs.foo"])
+		})
+	}
+}
+
 // A batch the read-back finds not applied is retried whole. When the retry is rejected, the
 // updates are resent one by one, and one that still fails is reported with its own error.
 func TestUnappliedBatchIsRetriedWholeThenResentPerUpdate(t *testing.T) {
@@ -410,6 +430,8 @@ func TestIsSharedLeavesOutErrorsSomeUpdatesMayNotShare(t *testing.T) {
 	assert.True(t, isShared(t.Context(), transport(os.NewSyscallError("connect", syscall.ECONNREFUSED))), "refused")
 	assert.True(t, isShared(t.Context(), transport(os.ErrDeadlineExceeded)), "timeout")
 	// These reach the caller on the first attempt, and may hit one request only.
+	windowsReset := transport(errors.New("wsarecv: An existing connection was forcibly closed by the remote host."))
+	assert.False(t, isShared(t.Context(), windowsReset), "a reset in Windows' wording, which the SDK does not retry")
 	goaway := &url.Error{Op: "Post", URL: "https://dms.test", Err: errors.New("http2: server sent GOAWAY and closed the connection")}
 	assert.False(t, isShared(t.Context(), goaway), "GOAWAY")
 	lost := &url.Error{Op: "Post", URL: "https://dms.test", Err: errors.New("http2: client connection lost")}

@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdctx"
@@ -573,13 +572,24 @@ func isBatchNotServed(err error) bool {
 	return ok && apiErr.ErrorCode == "ENDPOINT_NOT_FOUND"
 }
 
+// sdkRetriedTransportMessages are the transport errors the SDK retries for its whole RetryTimeout.
+// The SDK matches them by message inside a *url.Error, so they are matched the same way here: a
+// platform's own wording, such as Windows' for a reset, is one the SDK did not retry either.
+var sdkRetriedTransportMessages = []string{
+	"connection reset by peer",
+	"TLS handshake timeout",
+	"connection refused",
+	"Unexpected error",
+	"i/o timeout",
+}
+
 // isShared reports whether every update of a failed batch would fail with err on its own, so a
 // resend per update would only multiply it: credentials, permissions, or an error the SDK already
 // retried, as it does throttling, transient messages and a reset, refused or timed-out connection.
 func isShared(ctx context.Context, err error) bool {
 	// A response body cut off mid-read is not a *url.Error, and the SDK did not retry it.
-	if urlErr, ok := errors.AsType[*url.Error](err); ok &&
-		(urlErr.Timeout() || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED)) {
+	if _, ok := errors.AsType[*url.Error](err); ok &&
+		slices.ContainsFunc(sdkRetriedTransportMessages, func(m string) bool { return strings.Contains(err.Error(), m) }) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
