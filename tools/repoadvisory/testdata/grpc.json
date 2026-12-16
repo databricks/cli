@@ -1,0 +1,799 @@
+[
+  {
+    "ghsa_id": "GHSA-c8wq-grc8-qgrw",
+    "cve_id": null,
+    "url": "https://api.github.com/repos/grpc/grpc-go/security-advisories/GHSA-c8wq-grc8-qgrw",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-c8wq-grc8-qgrw",
+    "summary": "gRPC-Go servers using `InTapHandle`: Denial of Service (DoS) via memory retention of rejected RPCs    ",
+    "description": "### Summary\r\n\r\ngRPC-Go servers configured with `grpc.InTapHandle` leak the stream context of any RPC that the tap handler rejects if that RPC carries a deadline. A remote client can send many such RPCs with long deadlines, growing the server's memory until it is exhausted and causing a Denial of Service (DoS).\r\n\r\nWhen the HTTP/2 server transport receives the headers of a new RPC, it creates the stream context before calling the tap handler. If the request includes a `grpc-timeout` header, the context is created with `context.WithTimeout`, which starts a timer for the client-chosen duration. If the tap handler then returns an error, or returns a context that is already done, the server sends an early abort and returns without cancelling the stream context. Because the stream was never registered with the transport, closing the connection doesn't clean it up either. The pending timer keeps the context and its associated stream state reachable, so they can't be garbage collected until the deadline fires. The client can set that deadline hours or even days in the future.\r\n\r\nRPCs without a deadline are not affected: their stream context has no timer and is garbage collected after the rejection.\r\n\r\n### Impact\r\n\r\nThis affects gRPC-Go servers that use `grpc.InTapHandle` to reject RPCs. Servers that don't configure `grpc.InTapHandle` are not affected.\r\n\r\nBecause the tap handler runs before interceptors and service handlers, it's commonly used to reject unauthenticated or rate-limited callers. Those are exactly the callers an attacker controls. Requests reach the tap handler only after the transport credentials handshake (TLS, mTLS, or ALTS) completes, so exposure depends on the server's transport security:\r\n\r\n- **Insecure or standard TLS:** any remote client that can reach the server can trigger the leak.\r\n- **mTLS or ALTS:** the attacker must hold valid transport credentials.\r\n\r\nBy sending a steady stream of RPCs with long deadlines that the tap handler rejects, an attacker can grow the server's memory without limit until the process runs out of memory.\r\n\r\n### Patches\r\n\r\nThe issue is fixed in master and backported to the 1.84.1 and 1.85.1 releases. Users should upgrade to one of these versions or later.",
+    "severity": "high",
+    "author": null,
+    "publisher": {
+      "login": "mbissa",
+      "id": 48023579,
+      "node_id": "MDQ6VXNlcjQ4MDIzNTc5",
+      "avatar_url": "https://avatars.githubusercontent.com/u/48023579?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/mbissa",
+      "html_url": "https://github.com/mbissa",
+      "followers_url": "https://api.github.com/users/mbissa/followers",
+      "following_url": "https://api.github.com/users/mbissa/following{/other_user}",
+      "gists_url": "https://api.github.com/users/mbissa/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/mbissa/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/mbissa/subscriptions",
+      "organizations_url": "https://api.github.com/users/mbissa/orgs",
+      "repos_url": "https://api.github.com/users/mbissa/repos",
+      "events_url": "https://api.github.com/users/mbissa/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/mbissa/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-c8wq-grc8-qgrw",
+        "type": "GHSA"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-12-14T06:40:48Z",
+    "published_at": "2026-12-14T06:40:48Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "< 1.84.1",
+        "patched_versions": "1.84.1, 1.85.1, 1.86.0",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+        "score": 8.7
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [
+      {
+        "login": "selynn0122",
+        "type": "reporter"
+      }
+    ],
+    "credits_detailed": [
+      {
+        "user": {
+          "login": "selynn0122",
+          "id": 90075590,
+          "node_id": "MDQ6VXNlcjkwMDc1NTkw",
+          "avatar_url": "https://avatars.githubusercontent.com/u/90075590?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/selynn0122",
+          "html_url": "https://github.com/selynn0122",
+          "followers_url": "https://api.github.com/users/selynn0122/followers",
+          "following_url": "https://api.github.com/users/selynn0122/following{/other_user}",
+          "gists_url": "https://api.github.com/users/selynn0122/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/selynn0122/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/selynn0122/subscriptions",
+          "organizations_url": "https://api.github.com/users/selynn0122/orgs",
+          "repos_url": "https://api.github.com/users/selynn0122/repos",
+          "events_url": "https://api.github.com/users/selynn0122/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/selynn0122/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "type": "reporter",
+        "state": "accepted"
+      }
+    ],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 1,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  },
+  {
+    "ghsa_id": "GHSA-2v4p-qf9q-27wj",
+    "cve_id": "CVE-2026-84445",
+    "url": "https://api.github.com/repos/grpc/grpc-go/security-advisories/GHSA-2v4p-qf9q-27wj",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-2v4p-qf9q-27wj",
+    "summary": "Denial of Service (DoS) via crash due to missing `:authority` and `Host` headers in gRPC-Go xDS servers",
+    "description": "A vulnerability exists in gRPC-Go servers configured with `xds.NewGRPCServer()` where a crafted request missing both `:authority` and `Host` headers can cause a server panic, resulting in a Denial of Service (DoS).\r\n\r\nServers built with `xds.NewGRPCServer` install an xDS routing interceptor on every RPC. This interceptor looks up the request\u2019s `:authority` header to pick a virtual host. The HTTP/2 server transport previously accepted requests that had neither `:authority` nor `Host`. When this happened, the xDS routing interceptor attempted to access the first element of an empty slice of authorities, leading to an index out of bounds panic. Since the per-RPC goroutine does not recover from panics, the entire server process would terminate.\r\n\r\nThis panic occurs in the interceptor pipeline, meaning the transport credentials handshake (TLS, mTLS, or ALTS) and HTTP/2 connection establishment must complete successfully before the crafted request can reach this logic.\r\n- Insecure/Standard TLS: If the server permits insecure (plaintext) connections or standard credentials (where client certs are not checked), any unauthenticated remote attacker can trigger the crash.\r\n- mTLS / ALTS: If strict transport-level authentication is enforced at the network edge or transport layer (e.g., requiring a valid client certificate), the attacker must possess valid transport credentials to initiate the stream and trigger the panic.\r\n\r\n### Impact\r\nAn attacker can cause a complete outage of the gRPC server by sending a request missing both `:authority` and `Host` headers, provided they can successfully establish a transport connection.\r\n\r\n### Patches\r\nThe issue has been addressed in `master` (and backported to `1.84.0`, `1.83.2` and `1.82.2`). The fix updates the HTTP/2 transport layer to reject requests missing both `:authority` and `Host` headers early, maintaining consistency with and other gRPC language implementations.",
+    "severity": "high",
+    "author": null,
+    "publisher": {
+      "login": "easwars",
+      "id": 1638487,
+      "node_id": "MDQ6VXNlcjE2Mzg0ODc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1638487?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/easwars",
+      "html_url": "https://github.com/easwars",
+      "followers_url": "https://api.github.com/users/easwars/followers",
+      "following_url": "https://api.github.com/users/easwars/following{/other_user}",
+      "gists_url": "https://api.github.com/users/easwars/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/easwars/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/easwars/subscriptions",
+      "organizations_url": "https://api.github.com/users/easwars/orgs",
+      "repos_url": "https://api.github.com/users/easwars/repos",
+      "events_url": "https://api.github.com/users/easwars/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/easwars/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-2v4p-qf9q-27wj",
+        "type": "GHSA"
+      },
+      {
+        "value": "CVE-2026-84445",
+        "type": "CVE"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-09-24T17:26:38Z",
+    "published_at": "2026-08-25T16:41:44Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<=1.83.1",
+        "patched_versions": "1.84.0 1.83.2 1.82.2",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [
+      {
+        "login": "matiasinsaurralde",
+        "type": "reporter"
+      }
+    ],
+    "credits_detailed": [
+      {
+        "user": {
+          "login": "matiasinsaurralde",
+          "id": 20110,
+          "node_id": "MDQ6VXNlcjIwMTEw",
+          "avatar_url": "https://avatars.githubusercontent.com/u/20110?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/matiasinsaurralde",
+          "html_url": "https://github.com/matiasinsaurralde",
+          "followers_url": "https://api.github.com/users/matiasinsaurralde/followers",
+          "following_url": "https://api.github.com/users/matiasinsaurralde/following{/other_user}",
+          "gists_url": "https://api.github.com/users/matiasinsaurralde/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/matiasinsaurralde/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/matiasinsaurralde/subscriptions",
+          "organizations_url": "https://api.github.com/users/matiasinsaurralde/orgs",
+          "repos_url": "https://api.github.com/users/matiasinsaurralde/repos",
+          "events_url": "https://api.github.com/users/matiasinsaurralde/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/matiasinsaurralde/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "type": "reporter",
+        "state": "accepted"
+      }
+    ],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 1,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  },
+  {
+    "ghsa_id": "GHSA-qc2q-p7wx-3px3",
+    "cve_id": "CVE-2026-84303",
+    "url": "https://api.github.com/repos/grpc/grpc-go/security-advisories/GHSA-qc2q-p7wx-3px3",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-qc2q-p7wx-3px3",
+    "summary": "xDS RBAC HTTP Filter bypass via mixed-case Header Matching and gRFC A41 validation evasion",
+    "description": "### Summary\r\nA vulnerability in the xDS RBAC HTTP filter implementation in grpc-go allows remote attackers to bypass authorization policies (specifically DENY rules) by using mixed-case or canonical-case header matchers (e.g., X-Role instead of x-role). Additionally, the safety guards introduced by gRFC A41 to block grpc- prefixed headers can be evaded via variations in casing (e.g., Grpc-Status).\r\n\r\n### Impact\r\nWhen an operator defines an RBAC policy referencing headers containing uppercase letters (e.g. X-Role), grpc-go fails to match incoming metadata keys because they are unconditionally lowercased. Because of this case-sensitivity mismatch, a policy designed to block requests containing specific header values fails open: the rule is evaluated as a non-match, and traffic that should have been rejected is served.\r\n\r\nFurthermore, gRFC A41 requires rejecting configuration schemas specifying header matchers starting with grpc-. Because this check is executed case-sensitively in grpc-go, attackers can bypass the validation by specifying titles like Grpc-Status.\r\n\r\n### Patches\r\nThe problem is fixed in `master` and in the 1.83.1 release.",
+    "severity": "medium",
+    "author": null,
+    "publisher": {
+      "login": "easwars",
+      "id": 1638487,
+      "node_id": "MDQ6VXNlcjE2Mzg0ODc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1638487?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/easwars",
+      "html_url": "https://github.com/easwars",
+      "followers_url": "https://api.github.com/users/easwars/followers",
+      "following_url": "https://api.github.com/users/easwars/following{/other_user}",
+      "gists_url": "https://api.github.com/users/easwars/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/easwars/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/easwars/subscriptions",
+      "organizations_url": "https://api.github.com/users/easwars/orgs",
+      "repos_url": "https://api.github.com/users/easwars/repos",
+      "events_url": "https://api.github.com/users/easwars/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/easwars/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-qc2q-p7wx-3px3",
+        "type": "GHSA"
+      },
+      {
+        "value": "CVE-2026-84303",
+        "type": "CVE"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-09-01T18:13:10Z",
+    "published_at": "2026-08-19T07:22:03Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<=1.83.0",
+        "patched_versions": "1.83.1",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [
+      {
+        "cwe_id": "CWE-178",
+        "name": "Improper Handling of Case Sensitivity"
+      },
+      {
+        "cwe_id": "CWE-863",
+        "name": "Incorrect Authorization"
+      }
+    ],
+    "cwe_ids": [
+      "CWE-178",
+      "CWE-863"
+    ],
+    "credits": [
+      {
+        "login": "alimony",
+        "type": "reporter"
+      }
+    ],
+    "credits_detailed": [
+      {
+        "user": {
+          "login": "alimony",
+          "id": 331091,
+          "node_id": "MDQ6VXNlcjMzMTA5MQ==",
+          "avatar_url": "https://avatars.githubusercontent.com/u/331091?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/alimony",
+          "html_url": "https://github.com/alimony",
+          "followers_url": "https://api.github.com/users/alimony/followers",
+          "following_url": "https://api.github.com/users/alimony/following{/other_user}",
+          "gists_url": "https://api.github.com/users/alimony/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/alimony/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/alimony/subscriptions",
+          "organizations_url": "https://api.github.com/users/alimony/orgs",
+          "repos_url": "https://api.github.com/users/alimony/repos",
+          "events_url": "https://api.github.com/users/alimony/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/alimony/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "type": "reporter",
+        "state": "accepted"
+      }
+    ],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 1,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  },
+  {
+    "ghsa_id": "GHSA-vp52-pcj8-j9qc",
+    "cve_id": "CVE-2026-84304",
+    "url": "https://api.github.com/repos/grpc/grpc-go/security-advisories/GHSA-vp52-pcj8-j9qc",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-vp52-pcj8-j9qc",
+    "summary": "Heap Memory Exhaustion (OOM) via HTTP/2 DATA Frame Fragmentation in gRPC-Go",
+    "description": "### Impact\r\nAn unauthenticated remote attacker can initiate a gRPC stream and purposefully fragment their payload into millions of tiny (e.g., 1-byte) HTTP/2 DATA frames. Even if the total payload volume falls within the configured connection and stream flow-control windows, each independent fragment incurs memory overhead due to internal tracking structures and queue allocation.\r\n\r\nRepeated fragmentation massively inflates the heap space consumed by the stream. An attacker multiplexing multiple concurrent streams can exhaust the memory bounds of the runtime, forcing a runtime panic or OutOfMemory condition and leading to a remote Denial of Service (DoS).\r\n\r\n### Patches\r\nThe change to fix this issue is merged in `master` and a patch release, 1.83.1, has been published that contains this fix.\r\n\r\n### Workarounds\r\nThis vulnerability is mitigated by implementing receive buffer compaction. Consecutive small data buffers are automatically coalesced into larger buffers from a shared pool once the overhead is perceived to be excessive relative to actual payload data, drastically minimizing per-frame memory overheads.\r\n\r\nThis behavior is enabled by default. A temporary escape hatch is provided via the environment variable `GRPC_GO_EXPERIMENTAL_ENABLE_RECEIVE_BUFFER_COMPACTION=false` to disable the feature if unforeseen issues arise, but it will be removed in a future release.\r\n",
+    "severity": "high",
+    "author": null,
+    "publisher": {
+      "login": "easwars",
+      "id": 1638487,
+      "node_id": "MDQ6VXNlcjE2Mzg0ODc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1638487?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/easwars",
+      "html_url": "https://github.com/easwars",
+      "followers_url": "https://api.github.com/users/easwars/followers",
+      "following_url": "https://api.github.com/users/easwars/following{/other_user}",
+      "gists_url": "https://api.github.com/users/easwars/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/easwars/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/easwars/subscriptions",
+      "organizations_url": "https://api.github.com/users/easwars/orgs",
+      "repos_url": "https://api.github.com/users/easwars/repos",
+      "events_url": "https://api.github.com/users/easwars/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/easwars/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-vp52-pcj8-j9qc",
+        "type": "GHSA"
+      },
+      {
+        "value": "CVE-2026-84304",
+        "type": "CVE"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-09-01T18:18:07Z",
+    "published_at": "2026-08-19T07:21:14Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<=1.83.0",
+        "patched_versions": "1.83.1",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [
+      {
+        "cwe_id": "CWE-400",
+        "name": "Uncontrolled Resource Consumption"
+      }
+    ],
+    "cwe_ids": [
+      "CWE-400"
+    ],
+    "credits": [],
+    "credits_detailed": [],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 1,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  },
+  {
+    "ghsa_id": "GHSA-hrxh-6v49-42gf",
+    "cve_id": null,
+    "url": "https://api.github.com/repos/grpc/grpc-go/security-advisories/GHSA-hrxh-6v49-42gf",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-hrxh-6v49-42gf",
+    "summary": "xDS RBAC and HTTP/2 Vulnerabilities",
+    "description": "Multiple security vulnerabilities have been identified and addressed in grpc-go affecting the xDS RBAC authorization engine (internal/xds/rbac) and the HTTP/2 transport server implementation (internal/transport). These vulnerabilities could result in:\r\n\r\n- Authorization Bypass (Fail-Open) when translating xDS RBAC policies containing `Metadata` or `RequestedServerName` fields.\r\n- Denial of Service (High CPU Consumption) due to an HTTP/2 Rapid Reset mitigation bypass during client-initiated stream resets.\r\n- Denial of Service (Server Panic) when parsing crafted xDS RBAC policies containing `NOT` rules around unsupported fields.\r\n\r\n\r\n### Impact\r\n_What kind of vulnerability is it? Who is impacted?_\r\n\r\n#### xDS RBAC Authorization Bypass via `Metadata` & `RequestedServerName` matchers\r\n\r\n- Affected Component: xDS RBAC \r\n- Impact: When building policy matchers for gRPC RBAC from xDS configurations, unsupported `permission` and `principal` rules (specifically `Metadata` and `RequestedServerName`) were silently ignored and treated as no-ops.\r\n  - If an authorization policy relied purely on these matchers for access control, treating those rules as no-ops effectively removed the restrictions.\r\n- If these unsupported rules were nested inside logical `NOT` rules (`Permission_NotRule` / `Principal_NotId`) or multi-condition `OR/AND` rules, silently dropping them changed the boolean logic flow of the authorization engine.\r\n\r\nAs a result, policy evaluation decisions could fail open, allowing unauthorized clients to access protected gRPC services or resources.\r\n\r\n#### HTTP/2 Rapid Reset Mitigation Bypass / Denial of Service via Stream Aborts\r\n\r\n- Affected Component: HTTP/2 transport\r\n- Impact: Earlier mitigations in grpc-go for HTTP/2 Rapid Reset only applied threshold checks to items that directly resulted in control frames being written back to the wire, such as `SETTINGS` ACKs or server-initiated `RST_STREAM`s.\r\n\r\nWhen a client initiated a rapid flood of stream creation (`HEADERS`) immediately followed by stream termination `RST_STREAM`, items queued up in the control buffer without counting against the transport response frame threshold. An attacker can repeatedly trigger this flood sequence to bypass reader blocking, resulting in high CPU usage, and Denial of Service (DoS).\r\n\r\n#### Denial of Service (Panic) in xDS RBAC Engine via Unsupported Fields inside NOT Rules\r\n\r\n- Affected Component: xDS RBAC \r\n- Impact: The xDS RBAC policy translators recursively generate matchers for nested rules. When a `NOT` rule wrapped an unsupported or unhandled field (such as `SourcedMetadata`), the recursive step returned an empty matcher. This could result in a runtime panic when the RBAC engine attempts to authorize an incoming request.\r\n\r\nAn attacker or misconfigured/malicious xDS management server delivering an LDS/RDS update containing a `NOT` rule around an unhandled field causes the gRPC server process to crash immediately (CWE-248 / Denial of Service).\r\n\r\n### Patches\r\n_Has the problem been patched? What versions should users upgrade to?_\r\n\r\nAll three issues have been fixed in `master` and will be released in 1.82.1 shortly.\r\n\r\n### Workarounds\r\n_Is there a way for users to fix or remediate the vulnerability without upgrading?_\r\n\r\nIf upgrading grpc-go immediately is not possible, apply the following workarounds based on your deployment architecture:\r\n\r\n* For xDS RBAC Vulnerabilities & Panics: Ensure that upstream xDS management servers do not push RBAC policies containing `Metadata`, `RequestedServerName`, or `NOT` rules wrapping unsupported fields (such as `SourcedMetadata`) to grpc-go servers.\r\n* For HTTP/2 Rapid Reset DOS: Configure upstream reverse proxies or load balancers (such as Envoy) with strict HTTP/2 `max_concurrent_streams` limits and active rate limiting on `RST_STREAM` frequency per connection.\r\n\r\n### Severity\r\n\r\n  | Vulnerability | Qualitative Severity | Approximate CVSS v3.1 Score | Primary Impact |\r\n  | :--- | :--- | :--- | :--- |\r\n  | **xDS RBAC Authorization Bypass** | **High** | `8.2` | Unauthorized Access / Fail-Open |\r\n  | **HTTP/2 Rapid Reset DOS Bypass** | **High** | `7.5` | High CPU Consumption / Denial of Service |\r\n  | **xDS RBAC Engine Server Panic** | **Medium** | `5.9` | Process Crash / Denial of Service |\r\n",
+    "severity": "high",
+    "author": null,
+    "publisher": {
+      "login": "easwars",
+      "id": 1638487,
+      "node_id": "MDQ6VXNlcjE2Mzg0ODc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1638487?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/easwars",
+      "html_url": "https://github.com/easwars",
+      "followers_url": "https://api.github.com/users/easwars/followers",
+      "following_url": "https://api.github.com/users/easwars/following{/other_user}",
+      "gists_url": "https://api.github.com/users/easwars/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/easwars/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/easwars/subscriptions",
+      "organizations_url": "https://api.github.com/users/easwars/orgs",
+      "repos_url": "https://api.github.com/users/easwars/repos",
+      "events_url": "https://api.github.com/users/easwars/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/easwars/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-hrxh-6v49-42gf",
+        "type": "GHSA"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-07-15T21:01:22Z",
+    "published_at": "2026-07-15T21:01:22Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<1.82.1",
+        "patched_versions": "1.82.1",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [],
+    "credits_detailed": [],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 1,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  },
+  {
+    "ghsa_id": "GHSA-p77j-4mvh-x3m3",
+    "cve_id": "CVE-2026-33186",
+    "url": "https://api.github.com/repos/grpc/grpc-go/security-advisories/GHSA-p77j-4mvh-x3m3",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-p77j-4mvh-x3m3",
+    "summary": "Authorization bypass via missing leading slash in :path",
+    "description": "### Impact\r\n_What kind of vulnerability is it? Who is impacted?_\r\n\r\nIt is an **Authorization Bypass** (CWE-285) resulting from **Improper Input Validation** (CWE-20) of the HTTP/2 `:path` pseudo-header.\r\n\r\nThe gRPC-Go server was too lenient in its routing logic, accepting requests where the `:path` omitted the mandatory leading slash (e.g., `Service/Method` instead of `/Service/Method`). While the server successfully routed these requests to the correct handler, authorization interceptors (including the official `grpc/authz` package) evaluated the raw, non-canonical path string. Consequently, \"deny\" rules defined using canonical paths (starting with `/`) failed to match the incoming request, allowing it to bypass the policy if a fallback \"allow\" rule was present.\r\n\r\n**Who is impacted?**\r\nThis affects gRPC-Go servers that meet both of the following criteria:\r\n1. They use path-based authorization interceptors, such as the official RBAC implementation in `google.golang.org/grpc/authz` or custom interceptors relying on `info.FullMethod` or `grpc.Method(ctx)`.\r\n2. Their security policy contains specific \"deny\" rules for canonical paths but allows other requests by default (a fallback \"allow\" rule).\r\n\r\nThe vulnerability is exploitable by an attacker who can send raw HTTP/2 frames with malformed `:path` headers directly to the gRPC server.\r\n\r\n### Patches\r\n_Has the problem been patched? What versions should users upgrade to?_\r\n\r\nYes, the issue has been patched. The fix ensures that any request with a `:path` that does not start with a leading slash is immediately rejected with a `codes.Unimplemented` error, preventing it from reaching authorization interceptors or handlers with a non-canonical path string.\r\n\r\nUsers should upgrade to the following versions (or newer):\r\n* **v1.79.3**\r\n* The latest **master** branch.\r\n\r\nIt is recommended that all users employing path-based authorization (especially `grpc/authz`) upgrade as soon as the patch is available in a tagged release.\r\n\r\n### Workarounds\r\n_Is there a way for users to fix or remediate the vulnerability without upgrading?_\r\n\r\nWhile upgrading is the most secure and recommended path, users can mitigate the vulnerability using one of the following methods:\r\n\r\n#### 1. Use a Validating Interceptor (Recommended Mitigation)\r\nAdd an \"outermost\" interceptor to your server that validates the path before any other authorization logic runs:\r\n\r\n```go\r\nfunc pathValidationInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {\r\n    if info.FullMethod == \"\" || info.FullMethod[0] != '/' {\r\n        return nil, status.Errorf(codes.Unimplemented, \"malformed method name\")\r\n    }   \r\n    return handler(ctx, req)\r\n}\r\n\r\n// Ensure this is the FIRST interceptor in your chain\r\ns := grpc.NewServer(\r\n    grpc.ChainUnaryInterceptor(pathValidationInterceptor, authzInterceptor),\r\n)\r\n```\r\n\r\n#### 2. Infrastructure-Level Normalization\r\nIf your gRPC server is behind a reverse proxy or load balancer (such as Envoy, NGINX, or an L7 Cloud Load Balancer), ensure it is configured to enforce strict HTTP/2 compliance for pseudo-headers and reject or normalize requests where the `:path` header does not start with a leading slash.\r\n\r\n#### 3. Policy Hardening\r\nSwitch to a \"default deny\" posture in your authorization policies (explicitly listing all allowed paths and denying everything else) to reduce the risk of bypasses via malformed inputs.\r\n\r\n### References\r\n_Are there any links users can visit to find out more?_\r\n\r\n* [gRPC over HTTP2 Specification](https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md)\r\n* [gRPC-Go Authorization Documentation](https://pkg.go.dev/google.golang.org/grpc/authz)\r\n* [gRPC Security Best Practices](https://grpc.io/docs/guides/auth/)\r\n* [gRPC-Go Security Advisories](https://github.com/grpc/grpc-go/security/advisories)\r\n",
+    "severity": "critical",
+    "author": null,
+    "publisher": {
+      "login": "easwars",
+      "id": 1638487,
+      "node_id": "MDQ6VXNlcjE2Mzg0ODc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1638487?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/easwars",
+      "html_url": "https://github.com/easwars",
+      "followers_url": "https://api.github.com/users/easwars/followers",
+      "following_url": "https://api.github.com/users/easwars/following{/other_user}",
+      "gists_url": "https://api.github.com/users/easwars/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/easwars/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/easwars/subscriptions",
+      "organizations_url": "https://api.github.com/users/easwars/orgs",
+      "repos_url": "https://api.github.com/users/easwars/repos",
+      "events_url": "https://api.github.com/users/easwars/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/easwars/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-p77j-4mvh-x3m3",
+        "type": "GHSA"
+      },
+      {
+        "value": "CVE-2026-33186",
+        "type": "CVE"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-03-18T00:07:52Z",
+    "published_at": "2026-03-17T23:45:53Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<1.79.3",
+        "patched_versions": "1.79.3",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+        "score": 9.1
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [
+      {
+        "login": "MariuszMaik",
+        "type": "reporter"
+      }
+    ],
+    "credits_detailed": [
+      {
+        "user": {
+          "login": "MariuszMaik",
+          "id": 46796561,
+          "node_id": "MDQ6VXNlcjQ2Nzk2NTYx",
+          "avatar_url": "https://avatars.githubusercontent.com/u/46796561?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/MariuszMaik",
+          "html_url": "https://github.com/MariuszMaik",
+          "followers_url": "https://api.github.com/users/MariuszMaik/followers",
+          "following_url": "https://api.github.com/users/MariuszMaik/following{/other_user}",
+          "gists_url": "https://api.github.com/users/MariuszMaik/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/MariuszMaik/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/MariuszMaik/subscriptions",
+          "organizations_url": "https://api.github.com/users/MariuszMaik/orgs",
+          "repos_url": "https://api.github.com/users/MariuszMaik/repos",
+          "events_url": "https://api.github.com/users/MariuszMaik/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/MariuszMaik/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "type": "reporter",
+        "state": "accepted"
+      }
+    ],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 1,
+    "cvss": {
+      "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+      "score": 9.1
+    }
+  },
+  {
+    "ghsa_id": "GHSA-xr7q-jx4m-x55m",
+    "cve_id": null,
+    "url": "https://api.github.com/repos/grpc/grpc-go/security-advisories/GHSA-xr7q-jx4m-x55m",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-xr7q-jx4m-x55m",
+    "summary": "Private tokens could appear in logs if context containing gRPC metadata is logged",
+    "description": "### Impact\r\nThis issue represents a potential PII concern.  If applications were printing or logging a context containing gRPC metadata, the affected versions will contain all the metadata, which may include private information.\r\n\r\n### Patches\r\nThe issue first appeared in 1.64.0 and is patched in 1.64.1 and 1.65.0\r\n\r\n### Workarounds\r\nIf using an affected version and upgrading is not possible, ensuring you do not log or print contexts will avoid the problem.\r\n",
+    "severity": "low",
+    "author": null,
+    "publisher": {
+      "login": "dfawley",
+      "id": 26072277,
+      "node_id": "MDQ6VXNlcjI2MDcyMjc3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/26072277?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/dfawley",
+      "html_url": "https://github.com/dfawley",
+      "followers_url": "https://api.github.com/users/dfawley/followers",
+      "following_url": "https://api.github.com/users/dfawley/following{/other_user}",
+      "gists_url": "https://api.github.com/users/dfawley/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/dfawley/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/dfawley/subscriptions",
+      "organizations_url": "https://api.github.com/users/dfawley/orgs",
+      "repos_url": "https://api.github.com/users/dfawley/repos",
+      "events_url": "https://api.github.com/users/dfawley/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/dfawley/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-xr7q-jx4m-x55m",
+        "type": "GHSA"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2024-07-03T20:39:44Z",
+    "published_at": "2024-07-03T20:39:44Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": ""
+        },
+        "vulnerable_version_range": "1.64.0",
+        "patched_versions": ">1.64.0",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [],
+    "credits_detailed": [],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 0,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  },
+  {
+    "ghsa_id": "GHSA-m425-mq94-257g",
+    "cve_id": "CVE-2023-44487",
+    "url": "https://api.github.com/repos/grpc/grpc-go/security-advisories/GHSA-m425-mq94-257g",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-m425-mq94-257g",
+    "summary": "gRPC-Go HTTP/2 Rapid Reset vulnerability",
+    "description": "### Impact\r\nIn affected releases of gRPC-Go, it is possible for an attacker to send HTTP/2 requests, cancel them, and send subsequent requests, which is valid by the HTTP/2 protocol, but would cause the gRPC-Go server to launch more concurrent method handlers than the configured maximum stream limit.\r\n\r\n### Patches\r\nThis vulnerability was addressed by #6703 and has been included in patch releases: 1.56.3, 1.57.1, 1.58.3.  It is also included in the latest release, 1.59.0.\r\n\r\nAlong with applying the patch, users should also ensure they are using the `grpc.MaxConcurrentStreams` server option to apply a limit to the server's resources used for any single connection.\r\n\r\n### Workarounds\r\nNone.\r\n\r\n### References\r\n#6703\r\n",
+    "severity": "high",
+    "author": null,
+    "publisher": {
+      "login": "dfawley",
+      "id": 26072277,
+      "node_id": "MDQ6VXNlcjI2MDcyMjc3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/26072277?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/dfawley",
+      "html_url": "https://github.com/dfawley",
+      "followers_url": "https://api.github.com/users/dfawley/followers",
+      "following_url": "https://api.github.com/users/dfawley/following{/other_user}",
+      "gists_url": "https://api.github.com/users/dfawley/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/dfawley/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/dfawley/subscriptions",
+      "organizations_url": "https://api.github.com/users/dfawley/orgs",
+      "repos_url": "https://api.github.com/users/dfawley/repos",
+      "events_url": "https://api.github.com/users/dfawley/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/dfawley/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-m425-mq94-257g",
+        "type": "GHSA"
+      },
+      {
+        "value": "CVE-2023-44487",
+        "type": "CVE"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2023-10-25T16:45:15Z",
+    "published_at": "2023-10-25T16:45:15Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<1.56.3",
+        "patched_versions": "1.56.3",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<1.57.1",
+        "patched_versions": "1.57.1",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<1.58.3",
+        "patched_versions": "1.58.3",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+        "score": 7.5
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [],
+    "credits_detailed": [],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 0,
+    "cvss": {
+      "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "score": 7.5
+    }
+  }
+]
