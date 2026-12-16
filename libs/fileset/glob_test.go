@@ -221,7 +221,16 @@ func TestPatternCanMatchUnderAgreesWithGitignore(t *testing.T) {
 
 func TestIncluderIgnoreDirectory(t *testing.T) {
 	i := newIncluder([]string{".databricks/bundle/dev/*.*"})
-	for dir, want := range map[string]bool{".": false, ".databricks": false, ".databricks/bundle": false, ".databricks/bundle/dev": false, ".databricks/bundle/dev/x": false, ".venv": true, "src": true, ".databricks/other": true} {
+	for dir, want := range map[string]bool{
+		".":                        false,
+		".databricks":              false,
+		".databricks/bundle":       false,
+		".databricks/bundle/dev":   false,
+		".databricks/bundle/dev/x": false,
+		".venv":                    true,
+		"src":                      true,
+		".databricks/other":        true,
+	} {
 		got, err := i.IgnoreDirectory(dir)
 		require.NoError(t, err)
 		assert.Equal(t, want, got, dir)
