@@ -65,7 +65,7 @@ class KnownFailuresConfig:
             match = rule.matches(package_name, test_name)
             if match == "direct":
                 return "direct"
-            if match == "ancestor" and ancestor is None:
+            if match == "ancestor":
                 ancestor = "ancestor"
         return ancestor
 
@@ -197,7 +197,7 @@ def _test_parse_known_failures():
     # Table of test cases: (input, package_name, testcase, expected) where
     # expected is "direct", "ancestor" or None. Rows where the Go testrunner
     # does not match a parent of the listed test expect "ancestor" here; the
-    # parent's cascading failure is handled separately (see TestCheckFailures).
+    # parent's cascading failure is handled separately (see mark_known_failures).
     test_cases = [
         # Exact matches
         ("bundle TestDeploy", "bundle", "TestDeploy", "direct"),
@@ -435,6 +435,16 @@ def mark_known_failures(results, known_failures_config):
     >>> mark_known_failures({("pkg", "TestA"): FAIL, ("pkg", "TestA/sub"): FAIL}, cfg) == {
     ...     ("pkg", "TestA"): KNOWN_FAILURE,
     ...     ("pkg", "TestA/sub"): KNOWN_FAILURE,
+    ... }
+    True
+    >>> mark_known_failures({("pkg", "TestA"): FAIL, ("pkg", "TestA/sub"): PASS}, cfg) == {
+    ...     ("pkg", "TestA"): FAIL,
+    ...     ("pkg", "TestA/sub"): RECOVERED,
+    ... }
+    True
+    >>> mark_known_failures({("pkg", "TestA"): FAIL, ("other", "TestA/sub"): FAIL}, cfg) == {
+    ...     ("pkg", "TestA"): FAIL,
+    ...     ("other", "TestA/sub"): FAIL,
     ... }
     True
 
