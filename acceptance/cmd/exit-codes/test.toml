@@ -1,0 +1,4 @@
+# Normalize the Windows os.Open error, so the missing-file case reads the same on all platforms.
+[[Repls]]
+Old = "open no-such-file.json: The system cannot find the file specified."
+New = "open no-such-file.json: no such file or directory"

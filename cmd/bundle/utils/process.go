@@ -31,7 +31,6 @@ import (
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynref"
-	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
@@ -663,7 +662,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 // initializing the configuration that has no class of its own, such as an unset variable or a reference cycle, is a
 // configuration that does not validate; errors with a class (an API call, credentials, a file) keep it.
 func configError(ctx context.Context) error {
-	logdiag.ClassifyFirstError(ctx, exitcode.Usage)
+	logdiag.MarkConfigurationErrors(ctx)
 	return root.ErrAlreadyPrinted
 }
 

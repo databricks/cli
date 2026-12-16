@@ -214,6 +214,8 @@ func MustConfigureBundle(cmd *cobra.Command) *bundle.Bundle {
 	if b != nil {
 		configureBundle(cmd, b)
 	}
+	// Errors from loading the configuration and selecting its target are configuration errors.
+	logdiag.MarkConfigurationErrors(cmd.Context())
 	return b
 }
 
@@ -231,10 +233,14 @@ func TryConfigureBundle(cmd *cobra.Command) *bundle.Bundle {
 	b = bundle.TryLoad(ctx)
 	// No bundle is fine in this case.
 	if b == nil || logdiag.HasError(ctx) {
+		// An error here is from loading the configuration.
+		logdiag.MarkConfigurationErrors(ctx)
 		return nil
 	}
 
 	configureBundle(cmd, b)
+	// Errors from loading the configuration and selecting its target are configuration errors.
+	logdiag.MarkConfigurationErrors(cmd.Context())
 	return b
 }
 

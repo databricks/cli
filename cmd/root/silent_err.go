@@ -3,7 +3,6 @@ package root
 import (
 	"errors"
 
-	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/exitcode"
 )
 
@@ -28,11 +27,6 @@ func (e *ExitStatusError) Unwrap() error { return e.Err }
 func ExitStatus(err error) int {
 	if es, ok := errors.AsType[*ExitStatusError](err); ok {
 		return es.Status
-	}
-	// A U2M login that is missing or expired, checked here because libs/exitcode cannot import libs/auth/u2m: u2m
-	// depends on libs/diag, which depends on libs/exitcode.
-	if u2m.NeedsLogin(err) {
-		return exitcode.Auth
 	}
 	return exitcode.FromError(err)
 }

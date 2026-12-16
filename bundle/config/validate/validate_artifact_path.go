@@ -13,7 +13,6 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
-	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
@@ -129,11 +128,11 @@ the artifact_path.`,
 	return nil
 }
 
-// withErrorExitCode gives diags the exit status of err: they point at artifact_path, which would otherwise make them
-// a configuration that does not validate, while a failed request is the service's answer.
+// withErrorExitCode records err on diags, so they exit with its status: they point at artifact_path, which would
+// otherwise make them a configuration that does not validate, while a failed request is the service's answer.
 func withErrorExitCode(diags diag.Diagnostics, err error) diag.Diagnostics {
 	for i := range diags {
-		diags[i].ExitCode = exitcode.FromError(err)
+		diags[i].Err = err
 	}
 	return diags
 }

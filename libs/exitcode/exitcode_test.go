@@ -12,6 +12,9 @@ import (
 	"os/exec"
 	"testing"
 
+	"github.com/databricks/cli/libs/auth/storage"
+	"github.com/databricks/cli/libs/auth/u2m"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -51,6 +54,10 @@ func TestFromError(t *testing.T) {
 		{"program not installed", &exec.Error{Name: "terraform", Err: exec.ErrNotFound}, FileSystem},
 
 		{"no credentials", fmt.Errorf("w: %w", config.ErrCannotConfigureDefault), Auth},
+		{"no cached login", fmt.Errorf("w: %w", storage.ErrNotFound), Auth},
+		{"expired login", &u2m.InvalidRefreshTokenError{}, Auth},
+		{"skills fetch 500", &skills.FetchError{StatusCode: 500, Err: errors.New("m")}, Transient},
+		{"skills fetch rate limited", &skills.FetchError{StatusCode: 403, RateLimited: true, Err: errors.New("m")}, Transient},
 		{"401", apiError(401), Auth},
 		{"403", apiError(403), Auth},
 

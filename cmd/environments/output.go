@@ -72,8 +72,9 @@ func renderResult(ctx context.Context, cmd *cobra.Command, res *libslocalenv.Res
 		cmdio.LogString(ctx, "")
 		cmdio.LogString(ctx, "Re-run with --debug for details, or --output json for a structured report.")
 		// The failing message is already surfaced above; ErrAlreadyPrinted exits
-		// non-zero without root re-printing "Error: ...".
-		return root.ErrAlreadyPrinted
+		// non-zero without root re-printing "Error: ...". The cause stays in the
+		// chain for the exit status.
+		return errors.Join(root.ErrAlreadyPrinted, pipelineErr)
 	}
 
 	if res.DryRun {

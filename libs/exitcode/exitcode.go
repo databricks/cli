@@ -13,10 +13,10 @@ import (
 	"net/url"
 	"os/exec"
 
+	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
-	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
 const (
@@ -33,7 +33,8 @@ const (
 	FileSystem = 3
 
 	// Auth is missing or rejected credentials: no authentication is
-	// configured, or a service answered 401 or 403.
+	// configured, a login is missing or expired, or a service answered 401 or
+	// 403.
 	Auth = 4
 
 	// Rejected is a request a service refused for a reason a retry won't fix:
@@ -76,15 +77,20 @@ func FromError(err error) int {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		return fromStatus(apiErr.StatusCode)
 	}
-	if apiErr, ok := errors.AsType[*sdkgoapierr.APIError](err); ok {
-		return fromStatus(apiErr.HTTPStatusCode())
+	// The newer SDK's API error (sdk-go/core/apierr), and other errors that carry the status of an HTTP
+	// response, such as libs/skills.FetchError.
+	if statusErr, ok := errors.AsType[interface {
+		error
+		HTTPStatusCode() int
+	}](err); ok {
+		return fromStatus(statusErr.HTTPStatusCode())
 	}
 	// An HTTP answer that is not a Databricks API error, such as one from the OAuth token endpoint.
 	if httpErr, ok := errors.AsType[*httpclient.HttpError](err); ok && httpErr.Response != nil {
 		return fromStatus(httpErr.StatusCode)
 	}
 
-	if errors.Is(err, config.ErrCannotConfigureDefault) {
+	if errors.Is(err, config.ErrCannotConfigureDefault) || u2m.NeedsLogin(err) {
 		return Auth
 	}
 

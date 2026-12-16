@@ -9,7 +9,6 @@ import (
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
@@ -79,14 +78,14 @@ func TestValidateArtifactPath(t *testing.T) {
 	}
 
 	bundletest.SetLocation(b, "workspace.artifact_path", []diag.Location{{File: "file", Line: 1, Column: 1}})
-	assertDiags := func(t *testing.T, diags diag.Diagnostics, expected string, exitCode int) {
+	assertDiags := func(t *testing.T, diags diag.Diagnostics, expected string, cause error) {
 		assert.Len(t, diags, 1)
 		assert.Equal(t, diag.Diagnostics{{
 			Severity:  diag.Error,
 			Summary:   expected,
 			Locations: []diag.Location{{File: "file", Line: 1, Column: 1}},
 			Paths:     structpath.NewPathSlice("workspace", "artifact_path"),
-			ExitCode:  exitCode,
+			Err:       cause,
 		}}, diags)
 	}
 
@@ -95,17 +94,17 @@ func TestValidateArtifactPath(t *testing.T) {
 	tcases := []struct {
 		err             error
 		expectedSummary string
-		// A failed request keeps its class; a volume the path names that does not exist is a
-		// configuration error, which the diagnostic's location reports.
-		expectedExitCode int
+		// A failed request is recorded, so it exits with its own class; a volume the path names
+		// that does not exist is a configuration error, which the diagnostic's location reports.
+		recordsCause bool
 	}{
 		{
 			err: &apierr.APIError{
 				StatusCode: 403,
 				Message:    "User does not have USE SCHEMA on Schema 'catalogN.schemaN'",
 			},
-			expectedSummary:  "cannot access volume catalogN.schemaN.volumeN: User does not have USE SCHEMA on Schema 'catalogN.schemaN'",
-			expectedExitCode: exitcode.Auth,
+			expectedSummary: "cannot access volume catalogN.schemaN.volumeN: User does not have USE SCHEMA on Schema 'catalogN.schemaN'",
+			recordsCause:    true,
 		},
 		{
 			err: &apierr.APIError{
@@ -118,8 +117,8 @@ func TestValidateArtifactPath(t *testing.T) {
 				StatusCode: 500,
 				Message:    "Internal Server Error",
 			},
-			expectedSummary:  "cannot read volume catalogN.schemaN.volumeN: Internal Server Error",
-			expectedExitCode: exitcode.Transient,
+			expectedSummary: "cannot read volume catalogN.schemaN.volumeN: Internal Server Error",
+			recordsCause:    true,
 		},
 	}
 
@@ -130,7 +129,11 @@ func TestValidateArtifactPath(t *testing.T) {
 		b.SetWorkpaceClient(m.WorkspaceClient)
 
 		diags := ValidateArtifactPath().Apply(ctx, b)
-		assertDiags(t, diags, tc.expectedSummary, tc.expectedExitCode)
+		var cause error
+		if tc.recordsCause {
+			cause = tc.err
+		}
+		assertDiags(t, diags, tc.expectedSummary, cause)
 	}
 }
 

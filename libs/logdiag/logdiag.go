@@ -8,7 +8,6 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/exitcode"
 )
 
 type keyType int
@@ -33,10 +32,14 @@ type LogDiagData struct {
 	Collect   bool
 	Collected []diag.Diagnostic
 
-	// Summary, ID and exit status of the first error diagnostic logged, if any.
-	FirstErrorSummary  string
-	FirstErrorID       diag.ID
-	FirstErrorExitCode int
+	// Summary and ID of the first error diagnostic logged, if any.
+	FirstErrorSummary string
+	FirstErrorID      diag.ID
+
+	// The first error diagnostic logged, if any, and whether it came from loading or validating the
+	// configuration (see MarkConfigurationErrors). The exit status comes from them.
+	FirstError                  *diag.Diagnostic
+	FirstErrorFromConfiguration bool
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -150,29 +153,33 @@ func GetFirstErrorID(ctx context.Context) diag.ID {
 	return val.FirstErrorID
 }
 
-// FirstErrorExitCode returns the exit status of the first error diagnostic logged, or 0 if none
-// was logged or ctx has no diagnostics state: a command that reports its errors as diagnostics
-// returns only that it failed, and this says how.
-func FirstErrorExitCode(ctx context.Context) int {
-	val, ok := ctx.Value(key).(*LogDiagData)
-	if !ok {
-		return 0
+// FirstError returns the first error diagnostic logged and whether it came from loading or validating
+// the configuration. ok is false if none was logged or ctx has no diagnostics state: a command that
+// reports its errors as diagnostics returns only that it failed, and this says how.
+func FirstError(ctx context.Context) (d diag.Diagnostic, fromConfiguration, ok bool) {
+	val, isSet := ctx.Value(key).(*LogDiagData)
+	if !isSet {
+		return diag.Diagnostic{}, false, false
 	}
 	val.mu.Lock()
 	defer val.mu.Unlock()
 
-	return val.FirstErrorExitCode
+	if val.FirstError == nil {
+		return diag.Diagnostic{}, false, false
+	}
+	return *val.FirstError, val.FirstErrorFromConfiguration, true
 }
 
-// ClassifyFirstError sets the exit status of the first error diagnostic logged to code if it has the generic failure
-// status, for a caller that knows what kind of failure an unclassified error is at that point.
-func ClassifyFirstError(ctx context.Context, code int) {
+// MarkConfigurationErrors records that the first error diagnostic, if one was logged, came from
+// loading or validating the configuration, for a caller that has just done that. An error with no
+// class of its own (an unset variable, a reference cycle) then exits as a usage error.
+func MarkConfigurationErrors(ctx context.Context) {
 	val := read(ctx)
 	val.mu.Lock()
 	defer val.mu.Unlock()
 
-	if val.FirstErrorExitCode == exitcode.Failure {
-		val.FirstErrorExitCode = code
+	if val.FirstError != nil {
+		val.FirstErrorFromConfiguration = true
 	}
 }
 
@@ -187,7 +194,8 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 		if val.FirstErrorSummary == "" {
 			val.FirstErrorSummary = d.Summary
 			val.FirstErrorID = d.ID
-			val.FirstErrorExitCode = d.ExitStatus()
+			first := d
+			val.FirstError = &first
 		}
 	case diag.Warning:
 		val.Warnings += 1

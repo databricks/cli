@@ -1,0 +1,6 @@
+bundle:
+  name: exit-codes
+
+targets:
+  dev:
+    default: true

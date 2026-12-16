@@ -19,6 +19,14 @@ title "2: missing required flag"
 trace musterr $CLI bundle generate job > /dev/null 2>&1
 code
 
+title "2: a target the bundle does not define, from any bundle command"
+cd bundle
+trace musterr $CLI bundle validate -t missing > /dev/null 2>&1
+code
+trace musterr $CLI bundle generate job --existing-job-id 1 -t missing > /dev/null 2>&1
+code
+cd ..
+
 title "3: a file the command reads is missing"
 trace musterr $CLI jobs create --json @no-such-file.json
 code
@@ -27,6 +35,10 @@ title "4: no cached login for a databricks-cli profile"
 mkdir -p home
 trace musterr env HOME="$PWD/home" DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI current-user me > /dev/null 2>&1
 code
+cd bundle
+trace musterr env HOME="$PWD/../home" DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI bundle deploy > /dev/null 2>&1
+code
+cd ..
 rm -rf home
 
 title "4: the service rejects the credentials"

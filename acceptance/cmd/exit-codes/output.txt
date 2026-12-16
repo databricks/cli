@@ -11,6 +11,10 @@ Exit code: 2
 === 2: missing required flag
 Exit code: 2
 
+=== 2: a target the bundle does not define, from any bundle command
+Exit code: 2
+Exit code: 2
+
 === 3: a file the command reads is missing
 
 >>> musterr [CLI] jobs create --json @no-such-file.json
@@ -32,6 +36,7 @@ Global Flags:
 Exit code: 3
 
 === 4: no cached login for a databricks-cli profile
+Exit code: 4
 Exit code: 4
 
 === 4: the service rejects the credentials

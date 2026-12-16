@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
@@ -105,8 +106,8 @@ func withExitStatus(ctx context.Context, cmd *cobra.Command, err error, p phase)
 		return &ExitStatusError{Status: exitcode.Failure, Err: err}
 	}
 	if errors.Is(err, ErrAlreadyPrinted) {
-		if code := logdiag.FirstErrorExitCode(ctx); code != 0 {
-			return &ExitStatusError{Status: code, Err: err}
+		if d, fromConfiguration, ok := logdiag.FirstError(ctx); ok {
+			return &ExitStatusError{Status: diagnosticExitStatus(d, fromConfiguration), Err: err}
 		}
 	}
 	// The CLI's own argument errors are usage errors wherever they are raised: a command group's body reports an
@@ -118,4 +119,21 @@ func withExitStatus(ctx context.Context, cmd *cobra.Command, err error, p phase)
 		return exitcode.AsUsage(err)
 	}
 	return err
+}
+
+// diagnosticExitStatus returns the exit status for a command that reported its failure as d. A diagnostic made from
+// an error exits as that error would. One that was not, but points into the configuration, reports a configuration
+// that does not validate. An unclassified failure from loading or validating the configuration is a usage error too.
+func diagnosticExitStatus(d diag.Diagnostic, fromConfiguration bool) int {
+	status := exitcode.Failure
+	switch {
+	case d.Err != nil:
+		status = ExitStatus(d.Err)
+	case len(d.Locations) > 0 || len(d.Paths) > 0:
+		status = exitcode.Usage
+	}
+	if fromConfiguration && status == exitcode.Failure {
+		status = exitcode.Usage
+	}
+	return status
 }

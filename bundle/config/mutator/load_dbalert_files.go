@@ -13,7 +13,6 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
-	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -89,7 +88,7 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 					Detail:    "When a .dbalert.json is specified, only the following fields are allowed in the bundle configuration: " + strings.Join(allowedInYAML, ", "),
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, k),
 					Locations: v.Locations(),
-					ExitCode:  0,
+					Err:       nil,
 				},
 			}
 		}
@@ -113,7 +112,7 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
 					// A file that can't be read is a file system error, not a configuration that does not validate.
-					ExitCode: exitcode.FromError(err),
+					Err: err,
 				},
 			}
 		}
@@ -129,7 +128,7 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 					Detail:    "",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
-					ExitCode:  0,
+					Err:       nil,
 				},
 			}
 		}
@@ -144,7 +143,7 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 					Detail:    "Please inline the alert configuration in the bundle configuration to use variables",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
-					ExitCode:  0,
+					Err:       nil,
 				},
 			}
 		}
@@ -225,7 +224,7 @@ func invalidAlertFileDiag(alertKey, filePath string, alertV dyn.Value, err error
 			Detail:    "",
 			Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 			Locations: alertV.Get("file_path").Locations(),
-			ExitCode:  0,
+			Err:       nil,
 		},
 	}
 }
