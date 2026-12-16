@@ -25,27 +25,27 @@ func TestDescribeAPIError(t *testing.T) {
 		},
 		{
 			name: "has a message",
-			err:  sdkgoapierr.FromHTTPError(403, nil, []byte(`{"error_code": "PERMISSION_DENIED", "message": "no access"}`)),
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "PERMISSION_DENIED", "message": "no access"}`)}),
 			want: "no access",
 		},
 		{
 			name: "empty message",
-			err:  sdkgoapierr.FromHTTPError(500, nil, []byte(`{"error_code": "INTERNAL_ERROR"}`)),
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500, Body: []byte(`{"error_code": "INTERNAL_ERROR"}`)}),
 			want: "API request failed with 500 Internal Server Error (INTERNAL_ERROR)",
 		},
 		{
 			name: "legacy integer error code",
-			err:  sdkgoapierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`)),
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 400, Body: []byte(`{"error_code": 400}`)}),
 			want: "API request failed with 400 Bad Request (400)",
 		},
 		{
 			name: "no error code",
-			err:  sdkgoapierr.FromHTTPError(499, nil, []byte(`{}`)),
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 499, Body: []byte(`{}`)}),
 			want: "API request failed with 499",
 		},
 		{
 			name: "whitespace message",
-			err:  sdkgoapierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`)),
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500, Body: []byte(`{"message": "\n"}`)}),
 			want: "API request failed with 500 Internal Server Error",
 		},
 		{
@@ -55,13 +55,13 @@ func TestDescribeAPIError(t *testing.T) {
 		},
 		{
 			name: "body isn't JSON",
-			err:  sdkgoapierr.FromHTTPError(502, nil, []byte(`<html></html>`)),
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 502, Body: []byte(`<html></html>`)}),
 			want: "API request failed with 502 Bad Gateway",
 		},
 		{
 			name: "wrapped with own text",
-			err:  fmt.Errorf("creating thing: %w", sdkgoapierr.FromHTTPError(500, nil, nil)),
-			want: "creating thing: " + sdkgoapierr.FromHTTPError(500, nil, nil).Error(),
+			err:  fmt.Errorf("creating thing: %w", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500})),
+			want: "creating thing: " + sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500}).Error(),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
