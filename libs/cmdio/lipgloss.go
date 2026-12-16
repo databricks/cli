@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"io"
 	"strings"
-	"sync"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -114,7 +113,6 @@ func Hyperlink(url, label string) string {
 // of the rewritten output, which io.Copy and friends would treat as a short
 // write whenever escapes were stripped or downsampled.
 type profileWriter struct {
-	mu      sync.Mutex
 	w       io.Writer
 	profile colorprofile.Profile
 }
@@ -125,8 +123,6 @@ func (p *profileWriter) Write(b []byte) (int, error) {
 		return 0, err
 	}
 	out := buf.Bytes()
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	// Nothing was rewritten, so the inner count maps onto b and a short write
 	// stays reportable as one.
 	if bytes.Equal(out, b) {
