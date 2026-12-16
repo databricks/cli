@@ -112,7 +112,7 @@ func TestApplyClusterPolicy(t *testing.T) {
 			wantErr:  `Validation failed for spark_conf, spark.sql.shuffle.partitions must be 200 (is "8")`,
 		},
 		{
-			name:          "a path that names no field of a cluster spec leaves the spec alone",
+			name:          "paths that name no cluster spec field are skipped and other fixed values still fill in",
 			policyID:      "no-field",
 			spec:          compute.ClusterSpec{PolicyId: "no-field"},
 			want:          `{"policy_id":"no-field","spark_version":"policy-version"}`,
