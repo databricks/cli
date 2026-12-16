@@ -141,12 +141,12 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	}
 }
 
-// schemaExists reports whether a schema other than the one under ownKey holds the lowercased
-// name in catalogName, which UC matches in any case (checked on AWS). ownKey is the key of the
-// schema being renamed, and empty for a create. The caller must hold the lock.
-func (s *FakeWorkspace) schemaExists(catalogName, name, ownKey string) bool {
+// schemaExists reports whether a schema other than the one stored under except holds the
+// lowercased name in catalogName, which UC matches in any case (checked on AWS). except
+// is empty for a create. The caller must hold the lock.
+func (s *FakeWorkspace) schemaExists(catalogName, name, except string) bool {
 	for key, schema := range s.Schemas {
-		if key != ownKey && schema.Name == name && strings.EqualFold(schema.CatalogName, catalogName) {
+		if key != except && schema.Name == name && strings.EqualFold(schema.CatalogName, catalogName) {
 			return true
 		}
 	}

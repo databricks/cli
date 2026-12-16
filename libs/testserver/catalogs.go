@@ -121,8 +121,8 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
-		// UC's error names the new name lowercased. A rename to the catalog's own name, in
-		// any case, is no collision.
+		// UC's error is expected to name the catalog lowercased, as UC stores it; this is
+		// taken from UC's server code and not checked on a workspace.
 		if s.catalogExists(updateRequest.NewName, name) {
 			return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
 		}
@@ -145,12 +145,12 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// catalogExists reports whether a catalog other than the one under ownKey holds name in any
-// case, since UC lowercases the catalog names that the fake keeps as given. ownKey is the
-// key of the catalog being renamed, and empty for a create. The caller must hold the lock.
-func (s *FakeWorkspace) catalogExists(name, ownKey string) bool {
+// catalogExists reports whether a catalog other than the one stored under except holds
+// name in any case, since UC stores catalog names lowercased while the fake keeps them as
+// given. except is empty for a create. The caller must hold the lock.
+func (s *FakeWorkspace) catalogExists(name, except string) bool {
 	for key := range s.Catalogs {
-		if key != ownKey && strings.EqualFold(key, name) {
+		if key != except && strings.EqualFold(key, name) {
 			return true
 		}
 	}
