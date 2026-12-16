@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -257,9 +258,8 @@ func TestRejectedBatchRecordsEachUpdateOnItsOwn(t *testing.T) {
 	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
 
 	err := b.Err()
-	assert.ErrorContains(t, err, "recording the batch: ", "keeps the batch's own error")
-	assert.NotContains(t, err.Error(), batchBar, "names only the resource that failed")
 	assert.ErrorContains(t, err, "recording operation for "+batchFoo+": ")
+	assert.NotContains(t, err.Error(), batchBar, "names only the resource that failed")
 	assert.Equal(t, recordingFailed, b.operations[batchFoo].state)
 	assert.Equal(t, recordingSucceeded, b.operations[batchBar].state)
 	assert.Equal(t, int64(1), b.sequenceIDs[batchBar])
@@ -411,12 +411,13 @@ func TestRejectedSingleUpdateBatchIsNotResent(t *testing.T) {
 	assert.Empty(t, patches)
 }
 
-// A batch is resent per update only for a 4xx that some updates may not share.
-func TestIsRejectedLeavesOutErrorsEveryUpdateShares(t *testing.T) {
-	for status, want := range map[int]bool{400: true, 404: true, 409: true, 401: false, 403: false, 408: false, 429: false} {
-		assert.Equal(t, want, isRejected(t.Context(), &apierr.APIError{StatusCode: status}), status)
+// A failed batch is resent per update unless every update would fail the same way.
+func TestIsSharedLeavesOutErrorsSomeUpdatesMayNotShare(t *testing.T) {
+	for status, want := range map[int]bool{400: false, 404: false, 408: false, 500: false, 401: true, 403: true, 429: true, 503: true} {
+		assert.Equal(t, want, isShared(t.Context(), &apierr.APIError{StatusCode: status}), status)
 	}
-	assert.False(t, isRejected(t.Context(), &apierr.APIError{StatusCode: 400, Message: "deadline exceeded"}), "the SDK retried it")
+	assert.True(t, isShared(t.Context(), &apierr.APIError{StatusCode: 400, Message: "deadline exceeded"}), "the SDK retried it")
+	assert.False(t, isShared(t.Context(), io.ErrUnexpectedEOF), "a cut response")
 }
 
 // A batch response that doesn't hold the updates sent, in order, may still mean the batch was
@@ -484,10 +485,12 @@ func TestReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
 		wantGets    []string
 	}{
 		{
-			// The first attempt's read retries; each of the two retried batches reads once.
-			name:     "batch retried",
-			batch:    boom,
-			wantGets: []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo"},
+			// The first attempt's read retries; each of the two retried batches reads once. Out of
+			// attempts, each update is resent once, and read back once after it fails.
+			name:        "batch retried, then resent per update",
+			batch:       boom,
+			wantPatches: []string{"jobs.foo", "jobs.bar"},
+			wantGets:    []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.bar"},
 		},
 		{
 			// The reads after each update's resend don't restart the retries either.

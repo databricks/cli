@@ -375,7 +375,8 @@ var errBatchResponse = errors.New("the batch response does not match the updates
 // one per request record their own errors, and write returns nil. A batch that
 // fails with a transient error is retried. After a failure that may have been applied, one update
 // is read back to tell whether the batch was. The service applies a batch all or none, so a batch
-// it rejected is resent one update per request: one bad update then costs only its own resource.
+// that still failed is resent one update per request, unless every update would fail the same
+// way: one bad update, or one lost request, then costs only its own resource.
 func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	if len(batch) == 0 {
 		return nil
@@ -387,7 +388,7 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 
 	w := cmdctx.WorkspaceClient(ctx)
 	if b.batchNotServed {
-		b.writeEach(ctx, w, batch, nil)
+		b.writeEach(ctx, w, batch)
 		return nil
 	}
 
@@ -425,28 +426,30 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	case isBatchNotServed(err):
 		b.batchNotServed = true
 		log.Infof(ctx, "Deployment history does not serve batch updates here, recording each update on its own: %v", err)
-		b.writeEach(ctx, w, rest, nil)
+		b.writeEach(ctx, w, rest)
 		return nil
-	case len(rest) > 1 && isRejected(ctx, err):
-		// Names no resources: most of them may record fine on their own.
-		batchErr := fmt.Errorf("recording the batch: %w", err)
+	case len(rest) > 1 && !isShared(ctx, err):
+		if retry.IsTransient(ctx, err) {
+			// The attempts ran out, so each update gets one, as any write after giving up does.
+			b.gaveUp = true
+		}
 		log.Debugf(ctx, "Recording %s as one batch failed, recording each on its own: %v", batchKeys(rest), err)
-		b.writeEach(ctx, w, rest, batchErr)
+		b.writeEach(ctx, w, rest)
 		return nil
 	}
-	// A resend can't help: the batch failed for a reason its updates share, or, for a single
-	// update, it would carry the same update at the same sequence id.
+	// A resend can't help: every update would fail the same way, or, for a single update, it
+	// would carry the same update at the same sequence id.
 	b.fail(ctx, rest, err)
 	return recordingError(rest, err)
 }
 
 // writeEach sends each update in its own UpdateOperation request. Each failure is recorded as it
-// happens, joined with batchErr, the batch's own failure if one led here: the apply reads the
-// error before it changes the next resource, so it must not wait for the rest of the resend.
-func (b *OperationBuffer) writeEach(ctx context.Context, w *databricks.WorkspaceClient, entries []batchEntry, batchErr error) {
+// happens: the apply reads the error before it changes the next resource, so it must not wait for
+// the rest of the resend.
+func (b *OperationBuffer) writeEach(ctx context.Context, w *databricks.WorkspaceClient, entries []batchEntry) {
 	for _, e := range entries {
 		if err := b.writeOne(ctx, w, e); err != nil {
-			b.setErr(errors.Join(batchErr, err))
+			b.setErr(err)
 			// The error is final, so WaitErr need not wait for the rest of the resend.
 			b.settleRetry()
 		}
@@ -593,15 +596,13 @@ func isBatchNotServed(err error) bool {
 	return ok && (apiErr.ErrorCode == "ENDPOINT_NOT_FOUND" || apiErr.StatusCode == http.StatusNotImplemented)
 }
 
-// isRejected reports whether the service refused a batch without applying it, so its updates can
-// be resent one by one: a 4xx other than one every update would share, so that a resend per update
-// would only multiply it, such as credentials, permissions, or one the SDK already retried, as it
-// does throttling and transient messages on any status.
-func isRejected(ctx context.Context, err error) bool {
+// isShared reports whether every update of a failed batch would fail with err on its own, so a
+// resend per update would only multiply it: credentials, permissions, or an error the SDK already
+// retried, as it does throttling and transient messages on any status.
+func isShared(ctx context.Context, err error) bool {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	return ok && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 &&
-		apiErr.StatusCode != http.StatusUnauthorized && apiErr.StatusCode != http.StatusForbidden &&
-		!apiErr.IsRetriable(ctx) && !retry.IsTransient(ctx, err)
+	return ok && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden ||
+		apiErr.IsRetriable(ctx))
 }
 
 // finish records the outcome of the upload for each update in batch.
