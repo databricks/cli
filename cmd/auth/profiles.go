@@ -113,7 +113,7 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 		_, err = iamutil.GetCurrentUserOnce(callCtx, w)
 		c.Host = cfg.Host
 		c.AuthType = cfg.AuthType
-		if err != nil {
+		if err != nil && !errors.Is(err, iamutil.ErrGroupPrincipal) {
 			return
 		}
 		c.Valid = true

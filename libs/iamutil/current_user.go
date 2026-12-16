@@ -58,12 +58,11 @@ const (
 var errNoPrincipal = errors.New("identity/me returned no principal")
 
 // errParentGroupsRemembered stands in for the parent-groups read when an earlier read in this
-// process already saw that endpoint fail, so the groups come from SCIM /Me without asking
-// identity/me again.
+// process already saw that endpoint was not enabled, so the groups come from SCIM /Me.
 var errParentGroupsRemembered = errors.New("identity/me parent groups are remembered as failed")
 
 // IdentityMeFailedInProcess distinguishes a failure-caused fallback from a cached SCIM user.
-// It reports whether identity/me or its parent-groups endpoint failed in this process.
+// It reports whether the user read failed or the parent-groups endpoint was not enabled in this process.
 func IdentityMeFailedInProcess() bool {
 	failed := false
 	scimFallbackMemo.Range(func(_, _ any) bool {
@@ -73,7 +72,7 @@ func IdentityMeFailedInProcess() bool {
 	return failed
 }
 
-// ErrGroupPrincipal is returned by the GetUserPrincipal* functions when the current request is
+// ErrGroupPrincipal is returned when the current request is
 // authorized by an assumed group, which has no user identity to deploy as. Identity/me reports
 // the group; on the SCIM /Me fallback the server rejects a group caller, and that rejection is
 // reported as this error too.
@@ -408,8 +407,9 @@ type CurrentUserAndGroups struct {
 }
 
 // GetUserPrincipalAndGroups reads the principal and advisory groups concurrently. The groups
-// read is bounded by groupsReadTimeout. If the user read fails, SCIM supplies both; if only
-// the groups read fails, SCIM supplies the groups. A failed groups fallback sets GroupsErr.
+// read is bounded by groupsReadTimeout. If the user read fails, SCIM supplies both; if the
+// groups endpoint is not enabled, SCIM supplies the groups. Other groups failures set GroupsErr.
+// Assumed groups are rejected, including when SCIM rejects the caller on fallback.
 func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClient) (*CurrentUserAndGroups, error) {
 	if isSCIMFallbackRemembered(w, apiIdentityMe) {
 		log.Debugf(ctx, "identity/me failed earlier in this process; reading the current user from SCIM /Me")
@@ -464,21 +464,27 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		return scimUserAndGroups(ctx, w, fallbackReason(err))
 	}
 
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	res := &CurrentUserAndGroups{User: principal.user}
 	switch {
 	case groupsErr == nil:
 		res.Groups = groupValues(parents)
-	case ctx.Err() != nil:
+	case !parentGroupsNotEnabled(groupsErr):
 		res.GroupsErr = groupsErr
 	default:
 		reason := fallbackReason(groupsErr)
-		if reason != fallbackReasonMemo {
-			rememberSCIMFallback(w, apiParentGroups)
-		}
 		log.Debugf(ctx, "the identity/me parent groups failed (%v); reading the groups from SCIM /Me", groupsErr)
 		gc, cancel := context.WithTimeout(ctx, groupsReadTimeout)
 		defer cancel()
 		u, err := scimGroupsRead(gc, w, reason)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if reason != fallbackReasonMemo {
+			rememberSCIMFallback(w, apiParentGroups)
+		}
 		if err != nil {
 			res.GroupsErr = err
 		} else {
@@ -487,6 +493,18 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		}
 	}
 	return res, nil
+}
+
+func parentGroupsNotEnabled(err error) bool {
+	if errors.Is(err, errParentGroupsRemembered) {
+		return true
+	}
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok {
+		return false
+	}
+	return apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusNotImplemented ||
+		slices.Contains([]string{"ENDPOINT_NOT_FOUND", "FEATURE_DISABLED", "NOT_IMPLEMENTED"}, apiErr.ErrorCode)
 }
 
 // scimUserAndGroups reads the user and the groups from one SCIM /Me call, the fallback for a

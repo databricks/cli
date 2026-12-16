@@ -753,7 +753,7 @@ func TestFallbackRequestsCarryTheIdentityMeFailureReason(t *testing.T) {
 				return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}}
 			},
 			func(testserver.Request) any {
-				return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+				return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]any{"error_code": "ENDPOINT_NOT_FOUND"}}
 			},
 			func(req testserver.Request) any {
 				scimUA = req.Headers.Get("User-Agent")
@@ -763,7 +763,7 @@ func TestFallbackRequestsCarryTheIdentityMeFailureReason(t *testing.T) {
 		res, err := GetUserPrincipalAndGroups(t.Context(), w)
 		require.NoError(t, err)
 		require.NoError(t, res.GroupsErr)
-		assert.Contains(t, scimUA, "current-user-fallback-reason/500")
+		assert.Contains(t, scimUA, "current-user-fallback-reason/404")
 	})
 }
 
@@ -1043,30 +1043,133 @@ func TestGetUserPrincipalAndGroupsFallsBackToSCIMForUserAndGroups(t *testing.T) 
 	assert.Equal(t, int32(1), scimCalls.Load())
 }
 
-// Any parent-groups failure, not only a not-enabled answer, falls back to the SCIM groups
-// read, so the user still gets its groups when SCIM /Me can serve them.
-func TestGetUserPrincipalAndGroupsFallsBackToSCIMGroupsOnAnyFailure(t *testing.T) {
-	var scimCalls atomic.Int32
-	w := newWorkspaceWithSCIM(t,
-		func(testserver.Request) any {
-			return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}}
-		},
-		func(testserver.Request) any {
-			return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "groups denied"}}
-		},
-		func(testserver.Request) any {
-			scimCalls.Add(1)
-			return scimUserBody
+// SCIM groups are complete enough only when the parent-groups endpoint is unavailable.
+func TestGetUserPrincipalAndGroupsGroupsFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		status   int
+		code     string
+		fallback bool
+	}{
+		{"forbidden", http.StatusForbidden, "PERMISSION_DENIED", false},
+		{"server error", http.StatusInternalServerError, "INTERNAL_ERROR", false},
+		{"not found", http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", true},
+		{"not implemented", http.StatusNotImplemented, "TEST_ERROR", true},
+		{"endpoint code", http.StatusBadRequest, "ENDPOINT_NOT_FOUND", true},
+		{"feature code", http.StatusBadRequest, "FEATURE_DISABLED", true},
+		{"implementation code", http.StatusBadRequest, "NOT_IMPLEMENTED", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateSCIMFallbackMemo(t)
+			var scimCalls atomic.Int32
+			w := newWorkspaceWithSCIM(t, func(testserver.Request) any { return identityMeUserBody },
+				func(testserver.Request) any { return errorResponse(tc.status, tc.code) },
+				func(testserver.Request) any { scimCalls.Add(1); return scimUserBody })
+			res, err := GetUserPrincipalAndGroups(t.Context(), w)
+			require.NoError(t, err)
+			assert.Equal(t, "test-user", res.User.UserName)
+			assert.False(t, res.UserFromSCIM)
+			if tc.fallback {
+				require.NoError(t, res.GroupsErr)
+				assert.Equal(t, []string{"2 zeta", "1 alpha"}, groupPairs(res.Groups))
+				assert.True(t, res.GroupsFromSCIM)
+				assert.Equal(t, int32(1), scimCalls.Load())
+				assert.True(t, IdentityMeFailedInProcess())
+			} else {
+				require.Error(t, res.GroupsErr)
+				assert.Nil(t, res.Groups)
+				assert.False(t, res.GroupsFromSCIM)
+				assert.Zero(t, scimCalls.Load())
+				assert.False(t, IdentityMeFailedInProcess())
+			}
 		})
+	}
+}
 
+func TestParentGroupsTimeoutIsNotFallback(t *testing.T) {
+	w := newWorkspaceWithSCIM(t,
+		func(testserver.Request) any { return identityMeUserBody },
+		func(req testserver.Request) any { blockUntilCanceled(req); return nil },
+		func(testserver.Request) any { t.Error("unexpected SCIM request"); return scimUserBody })
 	res, err := GetUserPrincipalAndGroups(t.Context(), w)
 	require.NoError(t, err)
-	require.NoError(t, res.GroupsErr)
-	assert.Equal(t, "test-user", res.User.UserName)
-	assert.Equal(t, []string{"2 zeta", "1 alpha"}, groupPairs(res.Groups))
-	assert.False(t, res.UserFromSCIM)
-	assert.True(t, res.GroupsFromSCIM)
-	assert.Equal(t, int32(1), scimCalls.Load())
+	require.Error(t, res.GroupsErr)
+	assert.Nil(t, res.Groups)
+	assert.False(t, res.GroupsFromSCIM)
+}
+
+func TestGetUserPrincipalAndGroupsCanceledDuringGroupsRead(t *testing.T) {
+	isolateSCIMFallbackMemo(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	userDone := make(chan struct{})
+	server.Handle("GET", identityMePath, func(testserver.Request) any {
+		defer close(userDone)
+		return identityMeUserBody
+	})
+	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(req testserver.Request) any {
+		<-userDone
+		// Let the successful user response reach the client before canceling the groups read.
+		<-time.After(100 * time.Millisecond)
+		cancel()
+		blockUntilCanceled(req)
+		return nil
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	res, err := GetUserPrincipalAndGroups(ctx, w)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, res)
+	assert.False(t, IdentityMeFailedInProcess())
+}
+
+func TestParentGroupsFailureIsNotRemembered(t *testing.T) {
+	isolateSCIMFallbackMemo(t)
+	var calls atomic.Int32
+	w := newWorkspaceWithSCIM(t, func(testserver.Request) any { return identityMeUserBody },
+		func(testserver.Request) any {
+			if calls.Add(1) == 1 {
+				return errorResponse(http.StatusForbidden, "PERMISSION_DENIED")
+			}
+			return map[string]any{"me_transitive_parent_groups": []map[string]any{{"group_id": "1", "group_name": "recovered"}}}
+		}, func(testserver.Request) any { t.Error("unexpected SCIM request"); return nil })
+	first, err := GetUserPrincipalAndGroups(t.Context(), w)
+	require.NoError(t, err)
+	require.Error(t, first.GroupsErr)
+	second, err := GetUserPrincipalAndGroups(t.Context(), w)
+	require.NoError(t, err)
+	require.NoError(t, second.GroupsErr)
+	assert.Equal(t, []string{"1 recovered"}, groupPairs(second.Groups))
+	assert.Equal(t, int32(2), calls.Load())
+}
+
+func TestSCIMGroupsFallbackFailure(t *testing.T) {
+	var calls atomic.Int32
+	w := newWorkspaceWithSCIM(t, func(testserver.Request) any { return identityMeUserBody }, identityMeNotFound,
+		func(testserver.Request) any {
+			calls.Add(1)
+			return errorResponse(http.StatusServiceUnavailable, "TEMPORARILY_UNAVAILABLE")
+		})
+	res, err := GetUserPrincipalAndGroups(t.Context(), w)
+	require.NoError(t, err)
+	require.Error(t, res.GroupsErr)
+	assert.Nil(t, res.Groups)
+	assert.False(t, res.GroupsFromSCIM)
+	assert.Equal(t, int32(1), calls.Load())
+}
+
+func TestSCIMGroupsFallbackCanceled(t *testing.T) {
+	isolateSCIMFallbackMemo(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	w := newWorkspaceWithSCIM(t, func(testserver.Request) any { return identityMeUserBody }, identityMeNotFound,
+		func(req testserver.Request) any { cancel(); blockUntilCanceled(req); return nil })
+	res, err := GetUserPrincipalAndGroups(ctx, w)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, res)
+	assert.False(t, IdentityMeFailedInProcess())
 }
 
 // An assumed group is rejected even when the groups read fails, and the groups read is
@@ -1188,9 +1291,7 @@ func TestSCIMFallbackMemoIsSafeForConcurrentLookups(t *testing.T) {
 	}
 }
 
-// The advisory groups reads make one attempt, and so does the SCIM groups read they fall back
-// to. The SDK would retry a 429 or a 503 until the groups timeout, so a throttled endpoint
-// would hold the command for the whole window.
+// A throttled groups endpoint is tried once so it cannot hold the command for the SDK retry window.
 func TestGroupsReadsMakeOneAttempt(t *testing.T) {
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
@@ -1217,7 +1318,7 @@ func TestGroupsReadsMakeOneAttempt(t *testing.T) {
 			assert.Nil(t, res.Groups)
 			assert.False(t, res.GroupsFromSCIM)
 			assert.Equal(t, int32(1), parentCalls.Load())
-			assert.Equal(t, int32(1), scimCalls.Load())
+			assert.Zero(t, scimCalls.Load())
 		})
 	}
 }

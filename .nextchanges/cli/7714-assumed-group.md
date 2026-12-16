@@ -1,1 +1,1 @@
-* `psql`, `apps import`, `apps run-local`, and `sync` to a missing `/Repos/` path fail with a clear error when the caller is an assumed group, since they act as a user. Workspaces that serve identity/me are the ones where this applies. ([#7714](https://github.com/databricks/cli/pull/7714))
+* `psql`, `apps import`, `apps run-local`, and `sync` to a missing `/Repos/` path report an error when the caller is an assumed group, because they act as a user. ([#7714](https://github.com/databricks/cli/pull/7714))

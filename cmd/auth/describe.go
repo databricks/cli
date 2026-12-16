@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -27,6 +28,9 @@ var authTemplate = `{{"Host:" | bold}} {{.Status.Details.Host}}
 {{- end}}
 {{- if .Status.Username}}
 {{"User:" | bold}} {{.Status.Username}}
+{{- end}}
+{{- if .Status.AssumedGroup}}
+Credentials authenticate as an assumed group whose name could not be read.
 {{- end}}
 {{"Authenticated with:" | bold}} {{.Status.Details.AuthType}}
 {{- if .Status.TokenStorage}}
@@ -144,6 +148,11 @@ func getAuthStatus(cmd *cobra.Command, args []string, showSensitive bool, fn try
 		if meErr == nil {
 			return successAuthStatus(ctx, cmd, a.Config, showSensitive, me.UserName, ""), nil
 		}
+		if errors.Is(meErr, iamutil.ErrGroupPrincipal) {
+			status := successAuthStatus(ctx, cmd, a.Config, showSensitive, "", "")
+			status.AssumedGroup = true
+			return status, nil
+		}
 		return errorAuthStatus(ctx, cmd, cfg, showSensitive, err), nil
 	}
 
@@ -151,6 +160,11 @@ func getAuthStatus(cmd *cobra.Command, args []string, showSensitive bool, fn try
 	me, err := iamutil.GetCurrentUserOnce(ctx, w)
 	if err == nil {
 		return successAuthStatus(ctx, cmd, w.Config, showSensitive, me.UserName, ""), nil
+	}
+	if errors.Is(err, iamutil.ErrGroupPrincipal) {
+		status := successAuthStatus(ctx, cmd, w.Config, showSensitive, "", "")
+		status.AssumedGroup = true
+		return status, nil
 	}
 
 	// Account console profiles that also carry a workspace_id resolve to a
@@ -244,6 +258,7 @@ type authStatus struct {
 	Status       string             `json:"status"`
 	Error        error              `json:"error,omitempty"`
 	Username     string             `json:"username,omitempty"`
+	AssumedGroup bool               `json:"assumed_group,omitempty"`
 	AccountID    string             `json:"account_id,omitempty"`
 	Details      config.AuthDetails `json:"details"`
 	TokenStorage *tokenStorageInfo  `json:"token_storage,omitempty"`

@@ -327,3 +327,26 @@ func TestProfileLoadTimesOutOnUnresponsiveHost(t *testing.T) {
 	// package would then hit the go test -timeout instead.
 	assert.Less(t, elapsed, 60*time.Second, "Load must be bounded by profileValidationTimeout, not the SDK default")
 }
+
+func TestProfileLoadAssumedGroupFallback(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error_code":"BAD_REQUEST","message":"scim/Me is not supported when the caller is a group identity"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", dir)
+	}
+	configFile := filepath.Join(dir, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile, []byte("[group]\nhost = "+server.URL+"\ntoken = test-token\n"), 0o600))
+	p := &profileMetadata{Name: "group"}
+	p.Load(t.Context(), configFile, false, profileValidationTimeout)
+	assert.True(t, p.Valid)
+}

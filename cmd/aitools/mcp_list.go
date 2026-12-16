@@ -491,7 +491,7 @@ func checkProfileToken(ctx context.Context, p *mcpListProfile, login string) (*d
 	_, err = withRequestTimeout(ctx, func(ctx context.Context) (*iam.User, error) {
 		return iamutil.GetCurrentUserOnce(ctx, w)
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, iamutil.ErrGroupPrincipal) {
 		return nil, describeRequestError(p.Profile, login, err)
 	}
 	return w, nil

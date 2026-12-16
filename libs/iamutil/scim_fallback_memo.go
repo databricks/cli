@@ -7,10 +7,9 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 )
 
-// scimFallbackMemo remembers, per workspace, that identity/me or its parent-groups endpoint
-// failed and the current-user read fell back to SCIM /Me. Callers outside bundles read the
-// current user once per command, so without it each lookup would pay the failing read and then
-// the SCIM fallback. It lives for the process only and is never persisted: a workspace that
+// scimFallbackMemo remembers, per workspace, that identity/me failed or its parent-groups
+// endpoint was not enabled and the current-user read fell back to SCIM /Me. Without it,
+// each lookup would pay for both the failing read and the SCIM fallback. It lives for the process only and is never persisted: a workspace that
 // serves identity/me again is read through it on the next command.
 var scimFallbackMemo sync.Map
 

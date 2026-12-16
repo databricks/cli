@@ -174,12 +174,12 @@ type Telemetry struct {
 	//   - current_user_from_scim_fallback: the user came from SCIM /Me, because identity/me
 	//     failed or is not enabled in the workspace.
 	//   - current_user_groups_from_scim_fallback: the groups came from the SCIM /Me response,
-	//     because identity/me or its parent-groups endpoint failed. False when the
-	//     parent-groups endpoint served them, or when they could not be read.
+	//     because identity/me failed or its parent-groups endpoint was not enabled. False when
+	//     the parent-groups endpoint served them, or when they could not be read.
 	CurrentUserFromSCIMFallback       *bool
 	CurrentUserGroupsFromSCIMFallback *bool
-	// CurrentUserIdentityMeFailed reports that identity/me or its parent-groups read failed in
-	// this process, distinguishing failure-caused fallbacks from cached SCIM users.
+	// CurrentUserIdentityMeFailed reports that identity/me failed or its parent-groups endpoint
+	// was not enabled in this process, distinguishing fallbacks from cached SCIM users.
 	CurrentUserIdentityMeFailed bool
 }
 

@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -652,4 +653,37 @@ func TestGetAuthStatusAccountProbeDoesNotRetryOn500(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "error", status.Status)
 	assert.Equal(t, int32(1), meCalls.Load())
+}
+
+func TestGetAuthStatusAssumedGroupFallback(t *testing.T) {
+	for _, account := range []bool{false, true} {
+		t.Run(fmt.Sprintf("account=%t", account), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(`{"error_code":"BAD_REQUEST","message":"scim/Me is not supported when the caller is a group identity"}`))
+					return
+				}
+				w.WriteHeader(http.StatusNotFound)
+			}))
+			t.Cleanup(server.Close)
+			cfg := &config.Config{}
+			var cmd *cobra.Command
+			if account {
+				cmd = newDescribeAccountCmd(t, cfg, apierr.ErrPermissionDenied)
+			} else {
+				cmd = newDescribeWorkspaceCmd(t, cfg)
+			}
+			status, err := getAuthStatus(cmd, nil, false, resolveCfg(t, cfg, map[string]string{"host": server.URL, "token": "token", "auth_type": "pat"}, account))
+			require.NoError(t, err)
+			assert.Equal(t, "success", status.Status)
+			assert.True(t, status.AssumedGroup)
+			assert.Empty(t, status.Username)
+			assert.NoError(t, status.Error)
+			data, err := json.Marshal(status)
+			require.NoError(t, err)
+			assert.Contains(t, string(data), `"assumed_group":true`)
+		})
+	}
 }

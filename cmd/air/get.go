@@ -166,6 +166,9 @@ func credentialError(ctx context.Context, w *databricks.WorkspaceClient, err err
 		return nil
 	}
 	_, meErr := iamutil.GetCurrentUserOnce(ctx, w)
+	if errors.Is(meErr, iamutil.ErrGroupPrincipal) {
+		return nil
+	}
 	return meErr
 }
 
