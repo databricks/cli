@@ -55,15 +55,16 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	case deployplan.Recreate:
 		return d.Recreate(ctx, db, oldID, newState)
 	case deployplan.Update:
-		if planEntry.StateOnly {
-			return d.RecordState(ctx, db, oldID, newState, planEntry)
-		}
-		return d.Update(ctx, db, oldID, newState, planEntry)
-	case deployplan.UpdateWithID:
-		if planEntry.StateOnly {
+		switch {
+		case planEntry.ChangesID() && planEntry.StateOnly:
 			return d.Rekey(ctx, db, oldID, newState, planEntry)
+		case planEntry.ChangesID():
+			return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
+		case planEntry.StateOnly:
+			return d.RecordState(ctx, db, oldID, newState, planEntry)
+		default:
+			return d.Update(ctx, db, oldID, newState, planEntry)
 		}
-		return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
 	default:
 		return fmt.Errorf("internal error: unexpected actionType: %#v", actionType)
 	}

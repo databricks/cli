@@ -15,10 +15,12 @@ type Action struct {
 	// StateOnly mirrors PlanEntry.StateOnly: applying the action only changes the state
 	// (a delete of a resource without DoDelete, or a re-key).
 	StateOnly bool
+	// ChangesID mirrors PlanEntry.ChangesID: the update gives the resource a new ID.
+	ChangesID bool
 }
 
 func (a Action) String() string {
-	return fmt.Sprintf("  %s %s", a.ActionType.StringShort(), a.ResourceKey)
+	return fmt.Sprintf("  %s %s", a.ActionType, a.ResourceKey)
 }
 
 // IsStateOnly reports whether applying this action makes no backend call and only changes the
@@ -41,38 +43,21 @@ type ActionType string
 // If case of several options, action with highest severity wins.
 // Note, Create/Delete are handled explicitly and never compared.
 const (
-	Undefined    ActionType = ""
-	Skip         ActionType = "skip"
-	Update       ActionType = "update"
-	UpdateWithID ActionType = "update_id"
-	Create       ActionType = "create"
-	Recreate     ActionType = "recreate"
-	Delete       ActionType = "delete"
+	Undefined ActionType = ""
+	Skip      ActionType = "skip"
+	Update    ActionType = "update"
+	Create    ActionType = "create"
+	Recreate  ActionType = "recreate"
+	Delete    ActionType = "delete"
 )
 
 var actionOrder = map[ActionType]int{
-	Undefined:    0,
-	Skip:         1,
-	Update:       2,
-	UpdateWithID: 3,
-	Create:       4,
-	Recreate:     5,
-	Delete:       6,
-}
-
-func (a ActionType) KeepsID() bool {
-	switch a {
-	case Create, UpdateWithID, Recreate, Delete:
-		return false
-	default:
-		return true
-	}
-}
-
-// StringShort short version of action string, without suffix
-func (a ActionType) StringShort() string {
-	items := strings.SplitN(string(a), "_", 2)
-	return items[0]
+	Undefined: 0,
+	Skip:      1,
+	Update:    2,
+	Create:    3,
+	Recreate:  4,
+	Delete:    5,
 }
 
 // AppliedLine renders the user-facing line reporting that action has been applied
@@ -81,7 +66,7 @@ func (a ActionType) StringShort() string {
 // sentence case of other output. "bundle plan" keeps the lower-case present tense,
 // so the two are still distinguishable at a glance.
 func AppliedLine(resourceKey string, action ActionType) string {
-	verb := action.StringShort() + "d"
+	verb := string(action) + "d"
 	return strings.ToUpper(verb[:1]) + verb[1:] + " " + strings.TrimPrefix(resourceKey, "resources.")
 }
 

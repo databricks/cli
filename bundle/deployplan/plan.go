@@ -18,7 +18,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 3
+const currentPlanVersion = 4
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -59,7 +59,7 @@ func (p *Plan) CountActions() ActionCounts {
 		switch entry.Action {
 		case Create:
 			c.Create++
-		case Update, UpdateWithID:
+		case Update:
 			if entry.StateOnly {
 				// A re-key changes nothing in the backend.
 				c.Unchanged++
@@ -123,7 +123,7 @@ func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool)
 			} else if entry.Attempted {
 				c.Failed++
 			}
-		case Update, UpdateWithID:
+		case Update:
 			switch {
 			case applied && entry.StateOnly:
 				// A re-key changes nothing in the backend.
@@ -229,7 +229,8 @@ type PlanEntry struct {
 	//     textual plan output and the deleted count — but unlike Gone it is a property of
 	//     the resource type, not of the current remote state, so planning skips the remote
 	//     read that Gone detection needs.
-	//   - an UpdateWithID that only follows a parent's rename (or a rename found by the plan):
+	//   - an Update that changes the ID (see ChangesID) only to follow a parent's rename (or a rename
+	//     found by the plan):
 	//     the backend already moved the resource, so applying it records the state under the
 	//     ID IDFromState gives it. The textual plan shows it marked "(state only)" only with -v,
 	//     and it is counted as unchanged.
@@ -281,6 +282,34 @@ func (e *PlanEntry) IsStateOnly() bool {
 	return e.Gone || e.StateOnly
 }
 
+// ChangesID reports whether applying this update gives the resource a new ID: one of its changes
+// does (see ChangeDesc.ChangesID), or the plan found it at another ID than the one in state.
+func (e *PlanEntry) ChangesID() bool {
+	if e.Action != Update {
+		return false
+	}
+	if e.ID != "" {
+		return true
+	}
+	for _, change := range e.Changes {
+		if change.ChangesID {
+			return true
+		}
+	}
+	return false
+}
+
+// KeepsID reports whether the resource has the same ID after this entry is applied, so a
+// reference to its ID can be resolved before deploy.
+func (e *PlanEntry) KeepsID() bool {
+	switch e.Action {
+	case Create, Recreate, Delete:
+		return false
+	default:
+		return !e.ChangesID()
+	}
+}
+
 type DependsOnEntry struct {
 	Node  string `json:"node"`
 	Label string `json:"label,omitempty"`
@@ -290,10 +319,13 @@ type Changes map[string]*ChangeDesc
 
 type ChangeDesc struct {
 	Action ActionType `json:"action"`
-	Reason string     `json:"reason,omitempty"`
-	Old    any        `json:"old,omitempty"`
-	New    any        `json:"new,omitempty"`
-	Remote any        `json:"remote,omitempty"`
+	// ChangesID is set on an Update of a field the resource's ID is made from (updatable_id_fields),
+	// or that follows a parent's rename: applying it gives the resource a new ID.
+	ChangesID bool   `json:"changes_id,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Old       any    `json:"old,omitempty"`
+	New       any    `json:"new,omitempty"`
+	Remote    any    `json:"remote,omitempty"`
 }
 
 // Possible values for Reason field
@@ -393,6 +425,7 @@ func (p *Plan) GetActions() []Action {
 			ActionType:  entry.Action,
 			Gone:        entry.Gone,
 			StateOnly:   entry.StateOnly,
+			ChangesID:   entry.ChangesID(),
 		})
 	}
 
