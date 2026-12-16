@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// minimalServeConfig serves the newest READY version on the compute it was
-// registered for.
+// minimalServeConfig serves the newest READY version on the compute the endpoint
+// has, or the default compute if the endpoint is new.
 const minimalServeConfig = `uc_model: main.models.qwen
 endpoint_name: qwen-chat
 `
@@ -55,17 +55,17 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 		{
 			name: "a command",
 			pkg:  commandPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true, FixedReplicas: true},
 		},
 		{
 			name: "a dedicated checkpoint",
 			pkg:  dedicatedPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}, KeepCompute: true},
 		},
 		{
 			name: "any other version",
 			pkg:  otherPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true},
 		},
 	}
 	for _, tt := range tests {
@@ -75,13 +75,52 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 			assert.Equal(t, tt.want, entity)
 		})
 	}
+
+	// A config that names compute replaces the endpoint's, defaults included. An
+	// override counts as naming it; a compute block with nothing in it doesn't.
+	tests2 := []struct {
+		name      string
+		config    string
+		overrides []string
+		want      bool
+	}{
+		{
+			name:   "a gpu block",
+			config: gpuServeConfig,
+		},
+		{
+			name:      "an override under compute",
+			config:    minimalServeConfig,
+			overrides: []string{"compute.gpu.max_replicas=2"},
+		},
+		{
+			name:   "an empty compute block",
+			config: minimalServeConfig + "compute: {}\n",
+			want:   true,
+		},
+		{
+			name:   "a compute key with no value",
+			config: minimalServeConfig + "compute:\n",
+			want:   true,
+		},
+	}
+	for _, tt := range tests2 {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.config, tt.overrides...)
+			require.NoError(t, err)
+			// A version that isn't served by its command takes the range in gpuServeConfig.
+			entity, err := cfg.servedEntity("3", otherPackage)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, entity.KeepCompute)
+		})
+	}
 }
 
 func TestServeConfigGPU(t *testing.T) {
 	cfg, err := loadServeConfigText(t, gpuServeConfig)
 	require.NoError(t, err)
 	assert.Equal(t, "3", *cfg.ModelVersion)
-	entity, err := cfg.servedEntity("3", commandPackage)
+	entity, err := cfg.servedEntity("3", otherPackage)
 	require.NoError(t, err)
 	assert.Equal(t, servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 8}, entity.Serving)
 	assert.Nil(t, entity.Dedicated)
@@ -144,6 +183,12 @@ func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
 			pkg:  otherPackage,
 			want: servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 20}},
 		},
+		{
+			name: "a command that scales to zero",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 0, max_replicas: 2}}\n",
+			pkg:  commandPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 0, MaxConcurrency: 8, ScaleToZero: true}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -152,6 +197,8 @@ func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
 			entity, err := cfg.servedEntity("3", tt.pkg)
 			require.NoError(t, err)
 			tt.want.EntityName, tt.want.EntityVersion = "main.models.qwen", "3"
+			// A version served by its command runs on a fixed number of replicas.
+			tt.want.FixedReplicas = tt.pkg.command
 			assert.Equal(t, tt.want, entity)
 		})
 	}
@@ -224,6 +271,34 @@ func TestServeConfigRefusesComputeOfTheOtherKind(t *testing.T) {
 			cfg, err := loadServeConfigText(t, tt.text)
 			require.NoError(t, err)
 			_, err = cfg.servedEntity("3", tt.pkg)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestServeConfigRefusesAReplicaRangeForACommand(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantErr string
+	}{
+		{
+			name:    "a range",
+			text:    gpuServeConfig,
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas. Set both to the count you want, or min_replicas to 0 where your workspace lets such an endpoint scale to zero",
+		},
+		{
+			// min_replicas defaults to 1, which the error says: the file never set it.
+			name:    "only max_replicas",
+			text:    minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 (its default) and 5: ",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.text)
+			require.NoError(t, err)
+			_, err = cfg.servedEntity("3", commandPackage)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
@@ -318,12 +393,18 @@ func TestServeConfigValidation(t *testing.T) {
 		{
 			name:    "a range on an H100",
 			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, min_replicas: 1, max_replicas: 2}}\n",
-			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2. Set both to the count you want",
 		},
 		{
 			name:    "scale to zero on an H100",
 			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_8xH100, min_replicas: 0}}\n",
 			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_8xH100",
+		},
+		{
+			// min_replicas defaults to 1, which the error says: the file never set it.
+			name:    "only max_replicas on an H100",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, max_replicas: 5}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 (its default) and 5. Set both to the count you want",
 		},
 		{
 			name:    "half a replica",
@@ -389,8 +470,42 @@ func TestLoadServeConfigNeedsAFileOrBothFlags(t *testing.T) {
 		_, err := loadServeConfig(t.Context(), opts)
 		assert.ErrorContains(t, err, "set --file, or both --uc-model and --endpoint-name")
 	}
-	_, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.mode=x"}})
-	assert.ErrorContains(t, err, "--override applies to a file")
+}
+
+// An agent can size a dedicated-inference endpoint without writing a file.
+func TestLoadServeConfigFromOverridesWithoutAFile(t *testing.T) {
+	units := []string{"compute.model_units.min_units=33", "compute.model_units.max_units=33"}
+	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: units})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.Compute)
+	require.NotNil(t, cfg.Compute.ModelUnits)
+	assert.Equal(t, wholeNumber(33), *cfg.Compute.ModelUnits.MinUnits)
+	assert.Equal(t, wholeNumber(33), *cfg.Compute.ModelUnits.MaxUnits)
+
+	// The overrides can carry every field.
+	cfg, err = loadServeConfig(t.Context(), serveOptions{overrides: []string{"uc_model=a.b.c", "endpoint_name=ep", "model_version=4"}})
+	require.NoError(t, err)
+	assert.Equal(t, "ep", cfg.Endpoint)
+	assert.Equal(t, "4", *cfg.ModelVersion)
+
+	// A flag wins over an override of the same field, as it does over a file.
+	cfg, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"endpoint_name=other"}})
+	require.NoError(t, err)
+	assert.Equal(t, "ep", cfg.Endpoint)
+
+	// Without the model or the endpoint, the error still says how to give them.
+	_, err = loadServeConfig(t.Context(), serveOptions{overrides: units})
+	assert.EqualError(t, err, "set --file, or both --uc-model and --endpoint-name")
+	// What is unknown or mistyped in the overrides is named, without a line number:
+	// there is no file for a line to be in.
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.workers=2"}})
+	assert.ErrorContains(t, err, `"workers" is not a known field`)
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.gpu.min_replicas=abc"}})
+	require.ErrorContains(t, err, "invalid config from --override: ")
+	assert.NotContains(t, err.Error(), "line ")
+	// An empty value unsets a file's field. Without a file it is an empty variable.
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"model_version="}})
+	assert.EqualError(t, err, `invalid --override "model_version": the value is empty, and without --file there is no field to unset`)
 }
 
 func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
@@ -433,10 +548,45 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 	}
 }
 
+// A template that leaves model_version blank must not end up serving the newest version.
+func TestLoadServeConfigRejectsAnEmptyModelVersion(t *testing.T) {
+	const want = "model_version is empty: set it to a version number such as 3, pass --model-version, or remove it to serve the newest READY version"
+	for _, line := range []string{"model_version:", "model_version: # the release", "model_version: ~", "model_version: null"} {
+		t.Run(line, func(t *testing.T) {
+			_, err := loadServeConfigText(t, minimalServeConfig+line+"\n")
+			assert.EqualError(t, err, want)
+		})
+	}
+
+	_, err := loadServeConfigText(t, gpuServeConfig, "model_version=")
+	assert.EqualError(t, err, want)
+
+	// --model-version names the version, so what the file leaves blank doesn't matter.
+	file := writeConfigFile(t, "serve.yaml", minimalServeConfig+"model_version:\n")
+	cfg, err := loadServeConfig(t.Context(), serveOptions{file: file, modelVersion: "7"})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.ModelVersion)
+	assert.Equal(t, "7", *cfg.ModelVersion)
+
+	// So does an override that names one.
+	cfg, err = loadServeConfigText(t, minimalServeConfig+"model_version:\n", "model_version=5")
+	require.NoError(t, err)
+	assert.Equal(t, "5", *cfg.ModelVersion)
+
+	// A file without the field still means the newest READY version.
+	cfg, err = loadServeConfigText(t, minimalServeConfig)
+	require.NoError(t, err)
+	assert.Nil(t, cfg.ModelVersion)
+
+	// Another mistake in the file is reported first, as it is without the blank field.
+	_, err = loadServeConfigText(t, "uc_model: qwen\nendpoint_name: qwen-chat\nmodel_version:\n")
+	assert.ErrorContains(t, err, "uc_model must be")
+}
+
 func TestLoadServeConfigOverride(t *testing.T) {
 	cfg, err := loadServeConfigText(t, gpuServeConfig, "compute.gpu.max_replicas=4")
 	require.NoError(t, err)
-	entity, err := cfg.servedEntity("3", commandPackage)
+	entity, err := cfg.servedEntity("3", otherPackage)
 	require.NoError(t, err)
 	assert.Equal(t, 16, entity.Serving.MaxConcurrency)
 
