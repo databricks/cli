@@ -1,0 +1,13 @@
+bundle:
+  name: deploy-postgres-replace-branch-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+resources:
+  postgres_projects:
+    my_project:
+      project_id: test-pg-proj-$UNIQUE_NAME
+      display_name: "Replace existing branch test"
+      pg_version: 16
+      history_retention_duration: "604800s"

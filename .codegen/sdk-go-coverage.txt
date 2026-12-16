@@ -33,6 +33,7 @@ account disaster-recovery get-failover-group: modular
 account disaster-recovery get-stable-url: modular
 account disaster-recovery list-failover-groups: modular
 account disaster-recovery list-stable-urls: modular
+account disaster-recovery refresh-asset-replication-config: modular
 account disaster-recovery update-failover-group: classic-only: path parameter name is failover_group.name in sdk-go
 account encryption-keys create: modular
 account encryption-keys delete: modular
@@ -303,7 +304,8 @@ ai-search get-endpoint: modular
 ai-search get-index: modular
 ai-search list-endpoints: modular
 ai-search list-indexes: modular
-ai-search query-index: classic-only: request field score_threshold is a float32 in sdk-go, which rounds or refuses some values that the classic float64 keeps, such as 0.30000001 and 1e39
+ai-search metrics-endpoint: classic-only: flag --granularity is a duration, which the modular path doesn't parse yet
+ai-search query-index: classic-only: the items of request field query_vector are float32s in sdk-go, which round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39
 ai-search remove-data: modular
 ai-search scan-index: modular
 ai-search sync-index: modular
@@ -741,14 +743,14 @@ ip-access-lists update: classic-only: path parameter ip_access_list_id is list_i
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs create: modular
-jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs delete-run: modular
+jobs delete: modular
+jobs export-run: modular
 jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
 jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs get: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs get: modular
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
@@ -757,7 +759,7 @@ jobs run-now: classic-only: polled object field iterations isn't in sdk-go's job
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
 jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
-jobs update: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs update: modular
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
@@ -810,6 +812,7 @@ lakewatch get-alert-config: modular
 lakewatch get-builtin-parser-version: modular
 lakewatch get-builtin-parser: modular
 lakewatch get-common-config: modular
+lakewatch get-content-library-rule: modular
 lakewatch get-datasource-config: modular
 lakewatch get-datasource: modular
 lakewatch get-parser-version: modular
@@ -818,6 +821,7 @@ lakewatch get-rule-config: modular
 lakewatch get-rule: modular
 lakewatch list-builtin-parser-versions: modular
 lakewatch list-builtin-parsers: modular
+lakewatch list-content-library-rules: modular
 lakewatch list-datasources: modular
 lakewatch list-parser-versions: modular
 lakewatch list-parsers: modular
@@ -911,11 +915,12 @@ pipelines get-permission-levels: classic-only: no sdk-go method for GET /api/2.0
 pipelines get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}
 pipelines get-update: classic-only: response field update.config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines get: classic-only: response field spec.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines list-graph-elements: modular
 pipelines list-pipeline-events: modular
 pipelines list-pipelines: modular
 pipelines list-updates: classic-only: response field updates[*].config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/pipelines/{}
-pipelines start-update: modular
+pipelines start-update: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
 pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
@@ -996,6 +1001,7 @@ postgres update-migration: classic-only: path parameter name is migration.name i
 postgres update-project: classic-only: path parameter name is project.name in sdk-go
 postgres update-role: classic-only: path parameter name is role.name in sdk-go
 postgres update-snapshot-schedule: classic-only: path parameter name is snapshot_schedule.name in sdk-go
+postgres update-synced-table: classic-only: path parameter name is synced_table.name in sdk-go
 provider-exchange-filters create: modular
 provider-exchange-filters delete: modular
 provider-exchange-filters list: modular
@@ -1032,6 +1038,7 @@ provider-providers update: modular
 providers create: modular
 providers delete: classic-only: path parameter name is name_arg in sdk-go
 providers get: classic-only: path parameter name is name_arg in sdk-go
+providers list-provider-share-asset-global-distribution-statuses: modular
 providers list-provider-share-assets: classic-only: path parameter provider_name is provider_name_arg in sdk-go
 providers list-shares: classic-only: path parameter name is provider_name_arg in sdk-go
 providers list: modular
@@ -1221,7 +1228,10 @@ settings sql-results-download update: classic-only: no sdk-go method for PATCH /
 shares create: modular
 shares delete: modular
 shares get: modular
+shares list-asset-global-distribution-statuses: modular
+shares list-share-global-distribution-regions: modular
 shares list-shares: modular
+shares refresh-global-distribution: modular
 shares share-permissions: modular
 shares update-permissions: modular
 shares update: classic-only: path parameter name is name_arg in sdk-go
@@ -1352,14 +1362,14 @@ warehouses start: classic-only: cli.json gives no failure states or poll binding
 warehouses stop: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go
 warehouses update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/warehouses/{}
-workspace delete: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace delete: modular
 workspace export: classic-only: the override hook in overrides.go has no modular counterpart
 workspace get-permission-levels: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace get-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace get-status: modular
 workspace import: classic-only: the override hook in overrides.go has no modular counterpart
 workspace list: classic-only: the override hook in overrides.go has no modular counterpart
-workspace mkdirs: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace mkdirs: modular
 workspace set-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace update-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace-bindings get-bindings: classic-only: path parameter securable_name is securable_full_name in sdk-go
@@ -1373,6 +1383,7 @@ workspace-entity-tag-assignments delete-tag-assignment: modular
 workspace-entity-tag-assignments get-tag-assignment: modular
 workspace-entity-tag-assignments list-tag-assignments: modular
 workspace-entity-tag-assignments update-tag-assignment: classic-only: path parameter entity_type is tag_assignment.entity_type in sdk-go
+workspace-files-v2 list-objects: modular
 workspace-iam-v2 create-direct-group-member-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 create-group-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/groups
 workspace-iam-v2 create-service-principal-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/service-principals
@@ -1390,6 +1401,8 @@ workspace-iam-v2 get-external-group-proxy: classic-only: no sdk-go method for GE
 workspace-iam-v2 get-external-service-principal-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=external-service-principals/*}
 workspace-iam-v2 get-external-user-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=external-users/*}
 workspace-iam-v2 get-group-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=groups/*}
+workspace-iam-v2 get-me-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me}
+workspace-iam-v2 get-me-transitive-parent-group-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me/transitive-parent-groups/*}
 workspace-iam-v2 get-service-principal-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=service-principals/*}
 workspace-iam-v2 get-user-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=users/*}
 workspace-iam-v2 get-workspace-access-detail-local: classic-only: no sdk-go method for GET /api/2.0/identity/{=workspace-access-details/*}
@@ -1398,6 +1411,7 @@ workspace-iam-v2 get-workspace-assignment-proxy: classic-only: no sdk-go method 
 workspace-iam-v2 get-workspace-identity-detail: classic-only: no sdk-go method for GET /api/2.0/identity/{=principals/*/workspace-identity-detail}
 workspace-iam-v2 list-direct-group-members-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 list-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/groups
+workspace-iam-v2 list-me-transitive-parent-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me}/transitive-parent-groups
 workspace-iam-v2 list-service-principals-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/service-principals
 workspace-iam-v2 list-transitive-parent-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=principals/*}/transitive-parent-groups
 workspace-iam-v2 list-users-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/users
@@ -1415,3 +1429,14 @@ workspace-iam-v2 update-workspace-identity-detail: classic-only: no sdk-go metho
 workspace-settings-v2 get-public-workspace-setting: modular
 workspace-settings-v2 list-workspace-settings-metadata: modular
 workspace-settings-v2 patch-public-workspace-setting: modular
+zero-ops create-zero-ops-agent: modular
+zero-ops delete-zero-ops-agent: modular
+zero-ops get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/zero-ops-agents/{}/permissionLevels
+zero-ops get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/zero-ops-agents/{}
+zero-ops get-zero-ops-agent-notification-subscription: modular
+zero-ops get-zero-ops-agent: modular
+zero-ops list-zero-ops-agents: modular
+zero-ops set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/zero-ops-agents/{}
+zero-ops update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/zero-ops-agents/{}
+zero-ops update-zero-ops-agent-notification-subscription: classic-only: path parameter name is zero_ops_agent_notification_subscription.name in sdk-go
+zero-ops update-zero-ops-agent: classic-only: path parameter name is zero_ops_agent.name in sdk-go

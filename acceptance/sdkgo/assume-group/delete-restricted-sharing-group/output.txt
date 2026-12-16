@@ -1,0 +1,19 @@
+
+>>> [CLI] assume-group delete-restricted-sharing-group restricted-sharing-groups/[GROUP_ID]
+
+=== a restricted sharing group that doesn't exist
+
+>>> musterr [CLI] assume-group delete-restricted-sharing-group restricted-sharing-groups/[GROUP_ID]
+Error: Restricted sharing group [GROUP_ID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py //access-control
+{
+  "method": "DELETE",
+  "path": "/api/2.0/access-control/restricted-sharing-groups/[GROUP_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/access-control/restricted-sharing-groups/[GROUP_ID]"
+}
