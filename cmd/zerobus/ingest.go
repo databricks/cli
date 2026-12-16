@@ -149,8 +149,8 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	if !strings.EqualFold(u.Scheme, "https") {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s must start with https://. Set zerobus_endpoint in the profile %s to a valid https URL", endpoint, profile))
 	}
-	workspaceID, err := zb.WorkspaceIDFromEndpoint(endpoint)
-	if err != nil {
+	workspaceID, ok := zb.WorkspaceIDFromEndpoint(endpoint)
+	if !ok {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s does not start with a numeric workspace ID. Set zerobus_endpoint in the profile %s to https://<workspace-id>.zerobus.<region>.<cloud domain>", endpoint, profile))
 	}
 	if w.Config.WorkspaceID != "" && workspaceID != w.Config.WorkspaceID {

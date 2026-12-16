@@ -8,8 +8,8 @@ import (
 	"io"
 )
 
-// ReadRecords splits a JSON array of objects, or JSON objects separated by
-// whitespace (JSON Lines), into one raw JSON value per record. Only whitespace
+// ReadRecords splits a JSON array of objects, or a sequence of JSON objects
+// (including JSON Lines), into one raw JSON value per record. Only whitespace
 // may follow a top-level array. Values are not re-encoded, so numbers and key
 // order reach the server unchanged. Like the SDK's unary client it only checks
 // that each record is a JSON object; the server checks it against the table
@@ -84,7 +84,7 @@ func peekNonSpace(br *bufio.Reader) (byte, error) {
 
 // JSONArrayLen returns the byte length of the JSON array that joins rows, so the
 // size is known without building the array.
-func JSONArrayLen(rows []json.RawMessage) int {
+func JSONArrayLen[T ~[]byte](rows []T) int {
 	// The brackets take two bytes, and each record after the first adds a comma.
 	n := 2
 	for i, row := range rows {
