@@ -53,19 +53,7 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 
 	s.DatabaseCatalogs[databaseCatalog.Name] = databaseCatalog
 
-	// The catalog is registered in Unity Catalog, which is the only place its create time shows.
-	now := nowMilli()
-	s.Catalogs[databaseCatalog.Name] = catalog.CatalogInfo{
-		Name:        databaseCatalog.Name,
-		FullName:    databaseCatalog.Name,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-		CreatedBy:   s.CurrentUser().UserName,
-		UpdatedBy:   s.CurrentUser().UserName,
-		Owner:       s.CurrentUser().UserName,
-		MetastoreId: nextUUID(),
-		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
-	}
+	s.registerOnlineCatalogLocked(databaseCatalog.Name)
 
 	return Response{
 		Body: databaseCatalog,
@@ -116,4 +104,21 @@ func (s *FakeWorkspace) DatabaseCatalogDelete(name string) Response {
 	delete(s.DatabaseCatalogs, name)
 	delete(s.Catalogs, name)
 	return Response{}
+}
+
+// registerOnlineCatalogLocked registers a catalog that the Database or Postgres API created in Unity
+// Catalog, which is the only place its create time and creator show.
+func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
+	now := nowMilli()
+	s.Catalogs[name] = catalog.CatalogInfo{
+		Name:        name,
+		FullName:    name,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		CreatedBy:   s.CurrentUser().UserName,
+		UpdatedBy:   s.CurrentUser().UserName,
+		Owner:       s.CurrentUser().UserName,
+		MetastoreId: nextUUID(),
+		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
+	}
 }

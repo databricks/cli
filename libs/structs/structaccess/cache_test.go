@@ -73,12 +73,23 @@ func structTypesOf(t reflect.Type) []reflect.Type {
 }
 
 func clearLookupCaches() {
-	structFieldsCache.Clear()
-	forceSendFieldsIndexCache.Clear()
+	structMetaCache.Clear()
 }
 
-// uncachedStructField is the lookup findFieldInStruct did before the cache: a scan of t's
-// fields for the first one key addresses.
+// uncachedForceSendFieldsIndex is the lookup forceSendFields did before the cache: the index
+// of the ForceSendFields field t declares itself, or -1 when it declares none.
+func uncachedForceSendFieldsIndex(t reflect.Type) int {
+	for i := range t.NumField() {
+		field := t.Field(i)
+		if field.Name == "ForceSendFields" && !field.Anonymous {
+			return i
+		}
+	}
+	return -1
+}
+
+// uncachedStructField is the lookup of a struct's direct fields before the cache: a scan of
+// t's fields for the first one key addresses.
 func uncachedStructField(t reflect.Type, key string) (reflect.StructField, bool) {
 	for sf := range t.Fields() {
 		if sf.PkgPath != "" || sf.Anonymous || IsSkippedField(sf) || sf.Name == EmbeddedSliceFieldName {
@@ -107,16 +118,16 @@ func TestCachedLookupsMatchUncached(t *testing.T) {
 	for _, root := range roots {
 		for _, typ := range structTypesOf(root) {
 			keys := keysOf(typ)
-			zero := reflect.New(typ).Elem()
 			// Twice: the first pass fills the cache, the second reads it.
 			for pass := range 2 {
+				meta := getStructMeta(typ)
 				for _, key := range keys {
 					wantField, wantFound := uncachedStructField(typ, key)
-					_, gotField, gotFound := findFieldInStruct(zero, key)
+					got, gotFound := meta.direct[key]
 					assert.Equal(t, wantFound, gotFound, "pass %d: %s.%q", pass, typ, key)
-					assert.Equal(t, wantField, gotField, "pass %d: %s.%q", pass, typ, key)
+					assert.Equal(t, wantField, got.sf, "pass %d: %s.%q", pass, typ, key)
 				}
-				assert.Equal(t, lookupForceSendFieldsIndex(typ), cachedForceSendFieldsIndex(typ), "pass %d: %s", pass, typ)
+				assert.Equal(t, uncachedForceSendFieldsIndex(typ), meta.forceSendIdx, "pass %d: %s", pass, typ)
 			}
 		}
 	}

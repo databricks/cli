@@ -36,6 +36,10 @@ type fakeEndpoints struct {
 	failOnGets     map[int]bool
 	cutOffOnGets   map[int]bool
 	readyAfterGets int
+	// failure, when set, is why every create and config update fails: what it was
+	// deploying goes to the pending config, with this reason in its state, and the
+	// current config stays as it was.
+	failure string
 }
 
 // withDeadline returns the test's context with a deadline, which the model
@@ -68,14 +72,16 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range req.Config.ServedEntities {
 			entities = append(entities, observeServing(e))
 		}
-		f.endpoint = &servingEndpoint{Name: req.Name, Config: &endpointConfig{ServedEntities: entities}, State: &f.finalState}
+		f.endpoint = &servingEndpoint{Name: req.Name, State: &f.finalState}
+		f.deploy(entities)
 	case r.Method == http.MethodPost && r.URL.Path == dedicatedEndpointsPath:
 		var req dedicatedEndpointRequest
 		if !f.decode(w, r, &req) {
 			return
 		}
 		f.writes = append(f.writes, "create dedicated")
-		f.endpoint = &servingEndpoint{Name: req.Name, Config: &endpointConfig{ServedEntities: observeDedicated(req.Config.ServedEntities)}, State: &f.finalState}
+		f.endpoint = &servingEndpoint{Name: req.Name, State: &f.finalState}
+		f.deploy(observeDedicated(req.Config.ServedEntities))
 	case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, dedicatedEndpointsPath+"/"):
 		var req dedicatedEndpointUpdate
 		if !f.decode(w, r, &req) {
@@ -90,8 +96,7 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.writes = append(f.writes, "update dedicated")
-		f.endpoint.Config = &endpointConfig{ServedEntities: observeDedicated(req.Config.ServedEntities)}
-		f.endpoint.PendingConfig = nil
+		f.deploy(observeDedicated(req.Config.ServedEntities))
 		f.endpoint.State = &f.finalState
 	case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/config"):
 		var req serving.EndpointCoreConfigInput
@@ -106,8 +111,7 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range req.ServedEntities {
 			entities = append(entities, observeServing(e))
 		}
-		f.endpoint.Config = &endpointConfig{ServedEntities: entities}
-		f.endpoint.PendingConfig = nil
+		f.deploy(entities)
 		f.endpoint.State = &f.finalState
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, servingEndpointsPath+"/"):
 		if f.endpoint != nil {
@@ -138,6 +142,23 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	assert.NoError(f.t, json.NewEncoder(w).Encode(f.endpoint))
+}
+
+// deploy applies a create or config update of entities: they become the endpoint's
+// config, or, when failure is set, its pending config with the reason.
+func (f *fakeEndpoints) deploy(entities []observedEntity) {
+	if f.failure == "" {
+		f.endpoint.Config = &endpointConfig{ServedEntities: entities}
+		f.endpoint.PendingConfig = nil
+		return
+	}
+	for i := range entities {
+		entities[i].State = &serving.ServedModelState{
+			Deployment:             serving.ServedModelStateDeploymentDeploymentFailed,
+			DeploymentStateMessage: f.failure,
+		}
+	}
+	f.endpoint.PendingConfig = &endpointConfig{ServedEntities: entities}
 }
 
 // updateConflicts answers a config update that arrives while the endpoint is updating.
@@ -418,6 +439,225 @@ func TestServeOnEndpointUpdatesChangedCompute(t *testing.T) {
 	assert.Equal(t, []string{"update"}, fake.writes)
 }
 
+// resizedEntity is version on other compute than testEntity's: two fixed replicas.
+func resizedEntity(version string) servedEntity {
+	entity := testEntity(version)
+	entity.Serving = servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 8, MaxConcurrency: 8}
+	return entity
+}
+
+// A config that names no compute moves the endpoint to the version and leaves the
+// compute it has, which someone sized on purpose.
+func TestServeOnEndpointKeepsTheComputeOfAnEndpointThatExists(t *testing.T) {
+	fake := newFakeEndpoints(t, endpointServing(resizedEntity("2"), readyState))
+	srv := fake.start()
+	entity := testEntity("3")
+	entity.KeepCompute = true
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"update"}, fake.writes)
+	assert.Equal(t, []observedEntity{observe(resizedEntity("3"))}, fake.endpoint.Config.ServedEntities)
+
+	// The version is served now, so serving it again changes nothing, though the
+	// default compute isn't what the endpoint has.
+	_, err = serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"update"}, fake.writes)
+}
+
+func TestServeOnEndpointKeepsTheModelUnitsOfADedicatedEndpoint(t *testing.T) {
+	small := testDedicatedEntity("2")
+	small.Dedicated.ProvisionedModelUnits = 33
+	fake := newFakeEndpoints(t, endpointServing(small, readyState))
+	srv := fake.start()
+	entity := testDedicatedEntity("3")
+	entity.KeepCompute = true
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"update dedicated"}, fake.writes)
+	require.Len(t, fake.rawWrites, 1)
+	assert.JSONEq(t, `{"config": {"served_entities": [{"entity_name": "main.models.qwen", "entity_version": "3", "provisioned_model_units": 33, "compute_profile": "COMPUTE_PROFILE_LOW_LATENCY"}]}}`, fake.rawWrites[0])
+
+	_, err = serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil, nil)
+	require.NoError(t, err)
+	assert.Len(t, fake.writes, 1)
+}
+
+// An update to the version that an earlier air serve started on other compute is
+// the one to wait for, not one to replace.
+func TestServeOnEndpointWaitsForAPendingUpdateOnOtherCompute(t *testing.T) {
+	existing := endpointServing(resizedEntity("2"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(resizedEntity("3"))}}
+	fake := newFakeEndpoints(t, existing)
+	srv := fake.start()
+	entity := testEntity("3")
+	entity.KeepCompute = true
+
+	behindUpdate := func(*servingEndpoint) {
+		assert.Fail(t, "the update in progress is to this version, not another")
+	}
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, behindUpdate, nil, func(*servingEndpoint) {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		fake.endpoint = endpointServing(resizedEntity("3"), readyState)
+	})
+	require.NoError(t, err)
+	assert.Empty(t, fake.writes)
+}
+
+func TestWithComputeOf(t *testing.T) {
+	keep := testEntity("3")
+	keep.KeepCompute = true
+	resized := resizedEntity("3")
+	resized.KeepCompute = true
+	onCPU := servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true}
+	onGPU := onCPU
+	onGPU.Serving = resized.Serving
+	dedicated := testDedicatedEntity("3")
+	dedicated.KeepCompute = true
+	small := dedicated
+	small.Dedicated = &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 33}
+
+	otherCase := observe(resizedEntity("2"))
+	otherCase.EntityName = "Main.Models.Qwen"
+	otherModel := observe(resizedEntity("2"))
+	otherModel.EntityName = "main.models.other"
+	scaledToZero := observe(resizedEntity("2"))
+	scaledToZero.MinProvisionedConcurrency, scaledToZero.ScaleToZeroEnabled = 0, true
+	toZero := resized
+	toZero.Serving.MinConcurrency, toZero.Serving.ScaleToZero = 0, true
+	command := keep
+	command.FixedReplicas = true
+	resizedCommand := resized
+	resizedCommand.FixedReplicas = true
+
+	tests := []struct {
+		name    string
+		entity  servedEntity
+		served  []observedEntity
+		want    servedEntity
+		wantErr string
+	}{
+		{
+			name:   "the endpoint's replicas",
+			entity: keep,
+			served: []observedEntity{observe(resizedEntity("2"))},
+			want:   resized,
+		},
+		{
+			name:   "a name in another case",
+			entity: keep,
+			served: []observedEntity{otherCase},
+			want:   resized,
+		},
+		{
+			name:   "an endpoint that scales to zero",
+			entity: keep,
+			served: []observedEntity{scaledToZero},
+			want:   toZero,
+		},
+		{
+			name:   "a GPU endpoint for a version whose default is CPU",
+			entity: onCPU,
+			served: []observedEntity{observe(resizedEntity("2"))},
+			want:   onGPU,
+		},
+		{
+			name:   "the endpoint's model units",
+			entity: dedicated,
+			served: []observedEntity{{EntityName: "main.models.qwen", EntityVersion: "2", ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 33}},
+			want:   small,
+		},
+		{
+			name:   "a config that names compute",
+			entity: testEntity("3"),
+			served: []observedEntity{observe(resizedEntity("2"))},
+			want:   testEntity("3"),
+		},
+		{
+			name:   "nothing served yet",
+			entity: keep,
+			want:   keep,
+		},
+		{
+			name:   "another model, which air serve refuses elsewhere",
+			entity: keep,
+			served: []observedEntity{otherModel},
+			want:   keep,
+		},
+		{
+			name:   "two entities, which air serve refuses elsewhere",
+			entity: keep,
+			served: []observedEntity{observe(resizedEntity("1")), observe(resizedEntity("2"))},
+			want:   keep,
+		},
+		{
+			name:    "an endpoint sized by a workload size",
+			entity:  keep,
+			served:  []observedEntity{{EntityName: "main.models.qwen", EntityVersion: "2", WorkloadType: "GPU_MEDIUM"}},
+			wantErr: "endpoint qwen-chat isn't sized in replicas, so its compute can't be kept: set compute.gpu to say what it should serve on",
+		},
+		{
+			name:    "a CPU endpoint for a version that needs a GPU",
+			entity:  keep,
+			served:  []observedEntity{{EntityName: "main.models.qwen", EntityVersion: "2", MinProvisionedConcurrency: 4, MaxProvisionedConcurrency: 4}},
+			wantErr: "endpoint qwen-chat serves on CPU, and this version needs a GPU, so the endpoint's compute can't be kept: set compute.gpu to say what it should serve on",
+		},
+		{
+			name:    "a range for a version served by its command",
+			entity:  command,
+			served:  []observedEntity{observe(testEntity("2"))},
+			wantErr: "endpoint qwen-chat scales between 1 and 2 replicas, and this version is served by its command, which Model Serving runs on a fixed number of replicas, so the endpoint's compute can't be kept: set compute.gpu to the count it should serve on",
+		},
+		{
+			name:   "a fixed count for a version served by its command",
+			entity: command,
+			served: []observedEntity{observe(resizedEntity("2"))},
+			want:   resizedCommand,
+		},
+		{
+			name:    "a dedicated endpoint without its units",
+			entity:  dedicated,
+			served:  []observedEntity{{EntityName: "main.models.qwen", ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY"}},
+			wantErr: "endpoint qwen-chat doesn't report its model units, so they can't be kept: set compute.model_units to say what it should serve on",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := tt.entity.withComputeOf("qwen-chat", tt.served)
+			if tt.wantErr != "" {
+				assert.EqualError(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// Falling back to the default compute would resize the endpoint, so air serve asks
+// for compute and sends nothing.
+func TestServeOnEndpointRefusesWhenItCannotKeepTheCompute(t *testing.T) {
+	sized := &servingEndpoint{
+		Name:   "qwen-chat",
+		Config: &endpointConfig{ServedEntities: []observedEntity{{EntityName: "main.models.qwen", EntityVersion: "2", WorkloadType: "GPU_MEDIUM"}}},
+		State:  &readyState,
+	}
+	fake := newFakeEndpoints(t, sized)
+	srv := fake.start()
+	entity := testEntity("3")
+	entity.KeepCompute = true
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, nil, nil, nil)
+	require.ErrorContains(t, err, "endpoint qwen-chat isn't sized in replicas")
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, codeInvalidArgs, code)
+	assert.False(t, retryable)
+	assert.Empty(t, fake.writes)
+}
+
 func TestServeOnEndpointLeavesAServedVersion(t *testing.T) {
 	fake := newFakeEndpoints(t, endpointServing(testEntity("3"), readyState))
 	srv := fake.start()
@@ -636,7 +876,107 @@ func TestServeOnEndpointReportsAFailedUpdate(t *testing.T) {
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
-	assert.ErrorContains(t, err, "UPDATE_FAILED")
+	assert.ErrorContains(t, err, "the endpoint's update ended in UPDATE_FAILED; check its events and logs in the Serving UI")
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
+	assert.False(t, retryable)
+}
+
+func TestServeOnEndpointReportsWhyAnUpdateFailed(t *testing.T) {
+	fake := newFakeEndpoints(t, nil)
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.failure = "Model server crashed before it became ready (exit code 3).\nPlease see service logs.\x1b[31m"
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
+	require.Error(t, err)
+	// The reason is the server's text: it's put on one line, without terminal
+	// escape sequences.
+	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3). Please see service logs.", err.Error())
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
+	assert.False(t, retryable)
+}
+
+func TestServeOnEndpointReportsWhyAnUpdateOfAnEndpointFailed(t *testing.T) {
+	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.failure = "Model server crashed before it became ready (exit code 3)."
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
+	assert.ErrorContains(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).")
+	assert.Equal(t, []string{"update"}, fake.writes)
+	assert.Equal(t, "2", fake.endpoint.Config.ServedEntities[0].EntityVersion)
+}
+
+func TestUpdateFailure(t *testing.T) {
+	failed := func(version string, deployment serving.ServedModelStateDeployment) *servingEndpoint {
+		pending := observe(testEntity(version))
+		pending.State = &serving.ServedModelState{Deployment: deployment, DeploymentStateMessage: "Model server crashed."}
+		return &servingEndpoint{Name: "qwen-chat", PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}}}
+	}
+	const noReason = "; check its events and logs in the Serving UI"
+	for _, tt := range []struct {
+		name      string
+		endpoint  *servingEndpoint
+		state     serving.EndpointStateConfigUpdate
+		message   string
+		code      string
+		retryable bool
+	}{
+		{
+			name:     "the version's deployment failed",
+			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentFailed),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed.",
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "the reason is for another version, left by an earlier update",
+			endpoint: failed("2", serving.ServedModelStateDeploymentDeploymentFailed),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			// Such as no capacity, or a server that didn't start in time.
+			name:     "the version's deployment was aborted",
+			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentAborted),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed.",
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "the version's deployment hadn't ended",
+			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentCreating),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "no pending config",
+			endpoint: &servingEndpoint{Name: "qwen-chat"},
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			// Someone canceled the update, so sending it again can work.
+			name:      "canceled",
+			endpoint:  failed("3", serving.ServedModelStateDeploymentDeploymentAborted),
+			state:     serving.EndpointStateConfigUpdateUpdateCanceled,
+			message:   "the endpoint's update ended in UPDATE_CANCELED" + noReason,
+			code:      "INTERNAL_ERROR",
+			retryable: true,
+		},
+	} {
+		err := updateFailure(tt.endpoint, testEntity("3"), tt.state)
+		assert.EqualError(t, err, tt.message, tt.name)
+		code, retryable := modelErrorCode(err)
+		assert.Equal(t, tt.code, code, tt.name)
+		assert.Equal(t, tt.retryable, retryable, tt.name)
+	}
 }
 
 func TestServeOnEndpointReportsAnEndpointThatIsNotReady(t *testing.T) {

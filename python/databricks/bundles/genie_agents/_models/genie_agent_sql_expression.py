@@ -18,52 +18,38 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSqlExpression:
     """
-    :meta private: [EXPERIMENTAL]
-
     A reusable non-aggregated SQL expression (dimension).
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the expression: 32 lowercase hexadecimal characters, unique within the Genie
+    Identifier of the expression: 32 lowercase hexadecimal characters, unique within the Genie
     Agent.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The SQL of the expression.
+    The SQL of the expression.
     """
 
     alias: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The alias the Genie Agent uses for the expression in generated SQL.
+    The alias the Genie Agent uses for the expression in generated SQL.
     """
 
     display_name: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the expression.
+    Display name of the expression.
     """
 
     instruction: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use the expression.
+    Guidance on when to use the expression.
     """
 
     synonyms: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Synonyms for the expression.
+    Synonyms for the expression.
     """
 
     @classmethod
@@ -79,45 +65,33 @@ class GenieAgentSqlExpressionDict(TypedDict, total=False):
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the expression: 32 lowercase hexadecimal characters, unique within the Genie
+    Identifier of the expression: 32 lowercase hexadecimal characters, unique within the Genie
     Agent.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The SQL of the expression.
+    The SQL of the expression.
     """
 
     alias: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The alias the Genie Agent uses for the expression in generated SQL.
+    The alias the Genie Agent uses for the expression in generated SQL.
     """
 
     display_name: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the expression.
+    Display name of the expression.
     """
 
     instruction: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use the expression.
+    Guidance on when to use the expression.
     """
 
     synonyms: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Synonyms for the expression.
+    Synonyms for the expression.
     """
 
 
