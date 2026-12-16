@@ -18,10 +18,6 @@ title "an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read"
 DATABRICKS_ZEROBUS_ENDPOINT="$ENDPOINT" musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "the profile endpoint is used"
-musterr trace $CLI zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
-
 title "an endpoint without a workspace ID"
 musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile NO_WORKSPACE_ID
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
@@ -58,7 +54,6 @@ title "an endpoint that is not https is refused"
 musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile HTTP_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-
 title "both input sources are rejected"
 musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
@@ -71,10 +66,14 @@ title "unsupported format"
 musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --format csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "JSON input from a file"
+title "a .json file passes the format check"
 musterr trace $CLI zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "JSON input with an explicit format"
+title "an explicit format passes the format check"
 musterr trace $CLI zerobus ingest main.default.events --path rows.data --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "unknown Zerobus subcommand"
+musterr trace $CLI zerobus bogus
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

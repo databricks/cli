@@ -71,8 +71,7 @@ func TestTokenHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
 func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	// A profile without workspace_id gets the ID from the host at authentication
 	// time, so the other-workspace guard only applies when the ID is known. With
-	// no ID the run must reach the input read and fail there with exit 15. The
-	// upper-case scheme also proves that the https check ignores case.
+	// no ID the run must reach the input read and fail there with exit 15.
 	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "")
 	exitErr, ok := errors.AsType[*zb.ExitError](err)
 	require.True(t, ok, "%v", err)
@@ -193,10 +192,11 @@ func TestRunIngestResult(t *testing.T) {
 	}
 }
 
-// newRunCommand returns an ingest command with a service principal client and
-// the records set as --records.
+// newRunCommand writes profile P with zerobus_endpoint and returns an ingest
+// command with a service principal client and the records set as --records.
 func newRunCommand(t *testing.T, records string) *cobra.Command {
 	path := filepath.Join(t.TempDir(), "databrickscfg")
+	// The upper-case scheme checks that the https check ignores case.
 	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
 	w := &databricks.WorkspaceClient{Config: &config.Config{
 		ConfigFile:   path,

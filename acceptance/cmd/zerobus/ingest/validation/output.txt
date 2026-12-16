@@ -92,13 +92,6 @@ Error: the profile SERVICE_PRINCIPAL has no zerobus_endpoint. Add `zerobus_endpo
 
 Exit code: 10
 
-=== the profile endpoint is used
-
->>> [CLI] zerobus ingest main.default.events --records [] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-Error: no records to ingest
-
-Exit code: 15
-
 === an endpoint without a workspace ID
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile NO_WORKSPACE_ID
@@ -183,16 +176,42 @@ Error: unsupported format "csv". Set --format to json (the only supported value)
 
 Exit code: 15
 
-=== JSON input from a file
+=== a .json file passes the format check
 
 >>> [CLI] zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: no records to ingest
 
 Exit code: 15
 
-=== JSON input with an explicit format
+=== an explicit format passes the format check
 
 >>> [CLI] zerobus ingest main.default.events --path rows.data --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: no records to ingest
 
 Exit code: 15
+
+=== unknown Zerobus subcommand
+
+>>> [CLI] zerobus bogus
+Error: unknown command "bogus" for "databricks zerobus"
+
+Usage:
+  databricks zerobus [flags]
+  databricks zerobus [command]
+
+Available Commands:
+  ingest      Load JSON records or a file into a Unity Catalog table, with no SQL warehouse
+
+Flags:
+  -h, --help[=true|false]   help for zerobus
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+Use "databricks zerobus [command] --help" for more information about a command.
+
+
+Exit code: 1

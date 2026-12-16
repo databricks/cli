@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// Exit codes of `databricks ingest`, one per failure class, so a
+// Exit codes of `databricks zerobus ingest`, one per failure class, so a
 // script or an agent can branch without parsing the message. The command help
 // lists them.
 const (
