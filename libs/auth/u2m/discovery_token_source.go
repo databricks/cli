@@ -64,11 +64,12 @@ func BuildDiscoveryAuthorizeURL(redirectAddr, state string, pkce PKCEParams, sco
 	return d.buildDiscoveryAuthorizeURL(state, pkce, scopes, false)
 }
 
-// buildDiscoveryAuthorizeURL trims trailing slashes from d.host (or
-// defaultLoginDatabricksHost if empty) to avoid a double slash before the query.
-// Discovery reads d.target as the top-level target parameter to select a page
-// (e.g. "ACCOUNT" for the account selector), while the authorization endpoint reads
-// the optional assume_group from d.pa.groupID inside destination_url.
+// buildDiscoveryAuthorizeURL builds the discovery URL on d.host, using
+// defaultLoginDatabricksHost if d.host is empty and trimming trailing slashes
+// to avoid a double slash before the query. Discovery reads a nonempty d.target
+// as the top-level target parameter to select a page (e.g. "ACCOUNT" for the
+// account selector), while the nested OIDC authorization request in
+// destination_url carries assume_group when d.pa.groupID is set.
 func (d *discoveryTokenSource) buildDiscoveryAuthorizeURL(state string, pkce PKCEParams, scopes []string, acceptAccountToken bool) string {
 	// Build the nested OIDC authorize path with query parameters.
 	authParams := url.Values{}
