@@ -20,9 +20,10 @@ import (
 
 const currentPlanVersion = 2
 
-// FilesKey is the plan key of the node that syncs the bundle's source files
-// (resources.FilesKey). The deploy reports the sync on its own "Files:" line, so the node is
-// left out of the resource counts, and every deploy syncs the files, so --select keeps it.
+// FilesKey is the plan key of the node that records the hash of the bundle's synced files and
+// artifacts (resources.FilesKey). It uploads nothing: the deploy reports the upload on its own
+// "Files:" line, so the node is left out of the resource counts, and every deploy uploads the
+// files, so --select keeps it.
 const FilesKey = "resources.internal_files.bundle"
 
 type Plan struct {
@@ -634,8 +635,7 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		return errors.New(strings.Join(errs, "\n"))
 	}
 
-	// Selected resources run the synced files without depending on the node in the plan, since
-	// the deploy orders it before every resource (see orderAfterFiles in bundle/direct).
+	// Every deploy uploads the files, --select or not, so the node that records them stays too.
 	p.enqueueReachable(reachable, &queue, FilesKey)
 
 	for key := range p.Plan {

@@ -12,7 +12,7 @@ mv tmp.json "$STATE"
 title "The plan creates the files node"
 trace $CLI bundle plan
 
-title "The deploy syncs incrementally from the local sync snapshot and uploads nothing"
+title "The deploy records the files node and, as before, uploads nothing unchanged"
 trace $CLI bundle deploy
 trace print_requests.py --summary --sort //files-node/default/files
 trace $CLI bundle plan

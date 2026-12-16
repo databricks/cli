@@ -23,20 +23,12 @@ import (
 // configuration, such as global excludes, as it does for sync. A LocalRoot
 // backed by the workspace file system, as bundles use on DBR, reads files
 // through it.
+//
+//deadcode:allow the bundle's sync files resource will record this hash in its state; until then only tests call it.
 func ContentHash(ctx context.Context, opts SyncOptions) (string, error) {
-	files, err := SyncedFiles(ctx, opts)
-	if err != nil {
-		return "", err
-	}
-	return HashFiles(ctx, opts.LocalRoot, files)
-}
-
-// SyncedFiles returns the local files a sync with opts tracks, the list
-// [Sync.RunOnce] returns, without syncing them or calling the workspace.
-func SyncedFiles(ctx context.Context, opts SyncOptions) ([]fileset.File, error) {
 	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	// NewFileList cleans the patterns in place; copy them so the caller's
@@ -45,27 +37,27 @@ func SyncedFiles(ctx context.Context, opts SyncOptions) ([]fileset.File, error) 
 	exclude := slices.Clone(opts.Exclude)
 	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, include, exclude)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	files, err := selectFiles(ctx, fileList, protected)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return files, nil
+
+	return hashFiles(ctx, opts.LocalRoot, files)
 }
 
-// HashFiles is [ContentHash] over files that [SyncedFiles] listed under root.
-// It hashes the files the way a sync with no previous snapshot maps them, in
-// the order of their local paths, so the result doesn't depend on the order
-// they are listed in.
+// hashFiles hashes the files the way a sync with no previous snapshot maps
+// them, in the order of their local paths, so the result doesn't depend on the
+// order they are listed in.
 //
 // The snapshot state leaves out a file whose notebook type can't be read, such
 // as a .ipynb with invalid JSON, and fails when two files map to the same
 // remote name, as sync does. Except for a file removed since it was listed, an
 // incremental sync still keeps the remote copy of an unreadable file that an
 // earlier sync uploaded, which a hash of the local tree can't see.
-func HashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string, error) {
+func hashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string, error) {
 	state, err := NewSnapshotState(files)
 	if err != nil {
 		return "", err

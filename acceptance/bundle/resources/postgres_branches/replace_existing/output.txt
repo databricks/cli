@@ -36,11 +36,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Removing the root branch from config keeps it while the project is retained
 
 >>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-branch-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following Lakebase branches.
 All data stored in them will be permanently lost:
   delete resources.postgres_branches.production
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-branch-[UNIQUE_NAME]/default/files...
 Warn: Removed resources.postgres_branches.production id=projects/test-pg-proj-[UNIQUE_NAME]/branches/production from state because it is managed by its parent, but it still exists
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 removed from state

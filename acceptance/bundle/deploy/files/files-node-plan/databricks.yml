@@ -1,6 +1,11 @@
 bundle:
   name: files-node
 
+# The wheel is an artifact only: the deploy uploads it to artifact_path, not with the files.
+sync:
+  exclude:
+    - dist
+
 resources:
   jobs:
     foo:
@@ -10,3 +15,5 @@ resources:
           existing_cluster_id: "0101-120000-aaaaaaaa"
           notebook_task:
             notebook_path: ./notebook.py
+          libraries:
+            - whl: ./dist/my_lib-0.0.1-py3-none-any.whl

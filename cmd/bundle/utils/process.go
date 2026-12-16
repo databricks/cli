@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy"
+	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
@@ -99,6 +101,10 @@ type ProcessOptions struct {
 	// uploads are handled directly inside Deploy by reading the remote paths from
 	// the plan's new_state and finding the matching local files.
 	ReadPlanPath string
+
+	// PlanOutput is the file "bundle plan" writes its JSON plan to, when its stdout is one. The
+	// files' hash leaves it out, as it does every saved plan (see files.PlanSync).
+	PlanOutput os.FileInfo
 
 	// PostStateFunc is called at the end of ProcessBundleRet, within the state lifecycle scope
 	// (after state is opened and IDs loaded, before deferred Finalize).
@@ -613,6 +619,15 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// the state `bundle deployment bind` records, which deploys nothing.
 	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
 		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// Plan and deploy register the node that records the hash of the files the deploy uploads,
+	// so both compute the same node. A deploy from a saved plan applies the hash the plan holds.
+	if opts.Deploy || opts.PreDeployChecks {
+		bundle.ApplyContext(ctx, b, files.PlanSync(opts.PlanOutput))
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}

@@ -23,8 +23,6 @@ func (m *planSync) Name() string {
 	return "files.PlanSync"
 }
 
-// Apply registers the node and sets b.Files to the files it syncs, which deploy.StateUpdate
-// records once the apply synced them.
 func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// An immutable folder deployment uploads the files in its snapshot, and a source-linked one
 	// doesn't copy them.
@@ -32,8 +30,7 @@ func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		return nil
 	}
 	// The deployment metadata service has no type for the node yet (see dms.FilesStateKey), so
-	// where it holds the state, the node would be planned as a create on every deploy. The deploy
-	// uploads the files with files.Upload instead.
+	// where it holds the state, the node would be planned as a create on every deploy.
 	if b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
 		return nil
 	}
@@ -51,7 +48,6 @@ func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 		return diag.FromErr(err)
 	}
 
-	b.Files = files
 	if b.Config.Resources.Files == nil {
 		b.Config.Resources.Files = make(map[string]*resources.Files)
 	}
@@ -62,29 +58,18 @@ func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	return nil
 }
 
-// PlanSync returns a mutator that registers resources.internal_files.bundle, the node whose
-// create or update syncs the bundle's files to workspace.file_path, so plan and deploy show
-// and apply the sync like any resource.
+// PlanSync returns a mutator that registers resources.internal_files.bundle, the node that
+// records the hash of the files the deploy uploads, so plan shows when they changed. The node
+// uploads nothing: files.Upload does, as before the node existed.
 //
 // The content hash leaves out saved plans in the bundle's directory, as written by
 // "bundle plan -o json > plan.json": every plan rewrites them, so they would make every plan
 // differ from the deployed one. It leaves out each file that holds a plan, and planFile, the file
 // "bundle plan -o json" writes its own output to, which is still empty while it hashes and holds
-// a plan once it is done, so the deploy leaves it out too. They are still synced and recorded
-// like any other file.
+// a plan once it is done, so the deploy leaves it out too. They are still uploaded like any
+// other file.
 func PlanSync(planFile os.FileInfo) bundle.Mutator {
 	return &planSync{planFile: planFile}
-}
-
-// PlanFilePath returns the slash-separated path of planFile relative to the sync root, when it
-// is one of the files PlanSync registered, and "" otherwise.
-func PlanFilePath(b *bundle.Bundle, planFile os.FileInfo) string {
-	for _, f := range b.Files {
-		if isFile(b, f, planFile) {
-			return f.Relative
-		}
-	}
-	return ""
 }
 
 func withoutPlanFile(b *bundle.Bundle, files []fileset.File, planFile os.FileInfo) []fileset.File {

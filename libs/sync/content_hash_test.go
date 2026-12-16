@@ -108,9 +108,9 @@ func TestContentHashNotebookKind(t *testing.T) {
 	require.Len(t, entries, 1)
 
 	// Same path and bytes, so only the notebook kind differs.
-	asFile, err := HashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "x.py")})
+	asFile, err := hashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "x.py")})
 	require.NoError(t, err)
-	asNotebook, err := HashFiles(t.Context(), root, []fileset.File{fileset.NewNotebookFile(root, entries[0], "x.py")})
+	asNotebook, err := hashFiles(t.Context(), root, []fileset.File{fileset.NewNotebookFile(root, entries[0], "x.py")})
 	require.NoError(t, err)
 	assert.NotEqual(t, asFile, asNotebook)
 }
@@ -125,7 +125,7 @@ func TestContentHashFailsOnFileRemovedBeforeRead(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 
-	_, err = HashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")})
+	_, err = hashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")})
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
@@ -142,11 +142,11 @@ func TestContentHashHonorsCanceledContext(t *testing.T) {
 
 	// The check before each file stops the loop before the missing file's
 	// read error.
-	_, err = HashFiles(ctx, root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")})
+	_, err = hashFiles(ctx, root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")})
 	assert.ErrorIs(t, err, context.Canceled)
 
 	// With no file to hash, only the check before the digest sees it.
-	_, err = HashFiles(ctx, root, nil)
+	_, err = hashFiles(ctx, root, nil)
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
@@ -203,9 +203,9 @@ func TestContentHashIgnoresListingOrder(t *testing.T) {
 	reversed := slices.Clone(sorted)
 	slices.Reverse(reversed)
 
-	forward, err := HashFiles(t.Context(), root, sorted)
+	forward, err := hashFiles(t.Context(), root, sorted)
 	require.NoError(t, err)
-	backward, err := HashFiles(t.Context(), root, reversed)
+	backward, err := hashFiles(t.Context(), root, reversed)
 	require.NoError(t, err)
 	assert.Equal(t, forward, backward)
 }

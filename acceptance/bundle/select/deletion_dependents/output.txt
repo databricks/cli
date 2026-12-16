@@ -15,9 +15,10 @@ Error: cannot delete jobs.producer: jobs.consumer still references it; remove th
 
 
 >>> [CLI] bundle deploy --select jobs.producer
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-deldep-[UNIQUE_NAME]/default/files...
 Error: cannot delete jobs.producer: jobs.consumer still references it; remove the reference or also remove jobs.consumer from the config
 
-Files: 0 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 
 >>> [CLI] bundle deploy --plan plan.json --select jobs.producer
 Error: plan.json: cannot delete jobs.producer: jobs.consumer still references it; remove the reference or also remove jobs.consumer from the config
