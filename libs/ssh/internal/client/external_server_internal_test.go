@@ -112,8 +112,8 @@ func TestWaitForExternalServerKeepsTheCauseWhenTheDeadlineCutsAFetch(t *testing.
 }
 
 func TestWaitForExternalServerShowsTheCheckStatus(t *testing.T) {
-	fetch, _ := fetchSequence(notRunningYet, notRunningYet, nil)
-	statuses := []string{"Waiting for compute...", "Waiting for compute...", ""}
+	fetch, _ := fetchSequence(notRunningYet, notRunningYet, notRunningYet, nil)
+	statuses := []string{"Waiting for compute...", "Waiting for compute...", "", ""}
 	check := func(context.Context) (string, error) {
 		status := statuses[0]
 		statuses = statuses[1:]
@@ -156,6 +156,17 @@ func TestWaitStatusUpdaterUpdatesTheSpinnerOnATerminal(t *testing.T) {
 
 	assert.Equal(t, []string{"Waiting for the SSH server to start...", "Waiting for compute..."}, spun)
 	assert.Empty(t, out.String())
+}
+
+func TestWaitForExternalServerShowsNothingWhenTheServerIsUp(t *testing.T) {
+	// A reconnect finds its server on the first fetch: there is no wait to describe.
+	fetch, _ := fetchSequence(nil)
+	var shown []string
+
+	_, err := waitForExternalServer(t.Context(), fetch, runAlive, func(s string) { shown = append(shown, s) }, time.Second, time.Millisecond)
+
+	require.NoError(t, err)
+	assert.Empty(t, shown)
 }
 
 func TestWaitForExternalServerCancelled(t *testing.T) {

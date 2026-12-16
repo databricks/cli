@@ -2309,14 +2309,15 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 			}
 			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
 		}
-		if status == "" {
-			status = externalServerWaitStatus
-		}
-		update(status)
 		meta, err := fetch(waitCtx)
 		if err == nil || errors.Is(err, errDriverProxyForbidden) {
 			return meta, err
 		}
+		// Shown only once a fetch found no server, so a server that is already up prints nothing.
+		if status == "" {
+			status = externalServerWaitStatus
+		}
+		update(status)
 		// A fetch cut off by the deadline says nothing about the server; keep an earlier cause.
 		if waitCtx.Err() == nil || lastErr == nil {
 			lastErr = err
