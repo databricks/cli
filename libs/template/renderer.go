@@ -71,8 +71,8 @@ type renderer struct {
 	// [fs.FS] that holds the template's file tree.
 	srcFS fs.FS
 
-	plain       bool
-	plainPrefix string
+	copyGitDirectory bool
+	gitCopyPrefix    string
 }
 
 func newRenderer(
@@ -83,9 +83,9 @@ func newRenderer(
 	templateDir string,
 	libraryDir string,
 ) (*renderer, error) {
-	ctx = log.NewContext(ctx, log.GetLogger(ctx).With("action", "initialize-template"))
-	if _, ok := templateFS.(plainGitFS); ok {
-		return &renderer{ctx: ctx, baseTemplate: template.New(""), srcFS: templateFS, plain: true}, nil
+	if _, ok := templateFS.(gitCopyFS); ok {
+		ctx = log.NewContext(ctx, log.GetLogger(ctx).With("action", "initialize-template"))
+		return &renderer{ctx: ctx, baseTemplate: template.New(""), srcFS: templateFS, copyGitDirectory: true}, nil
 	}
 
 	// Initialize new template, with helper functions loaded
@@ -107,6 +107,8 @@ func newRenderer(
 	if err != nil {
 		return nil, err
 	}
+
+	ctx = log.NewContext(ctx, log.GetLogger(ctx).With("action", "initialize-template"))
 
 	return &renderer{
 		ctx:          ctx,
@@ -135,7 +137,7 @@ func parseLibrary(tmpl *template.Template, fsys fs.FS, pattern string) (*templat
 // Executes the template by applying config on it. Returns the materialized template
 // as a string
 func (r *renderer) executeTemplate(templateDefinition string) (string, error) {
-	if r.plain {
+	if r.copyGitDirectory {
 		return templateDefinition, nil
 	}
 
@@ -196,12 +198,12 @@ func (r *renderer) computeFile(relPathTemplate string) (file, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.plainPrefix != "" {
-		relPath = path.Join(r.plainPrefix, relPath)
+	if r.gitCopyPrefix != "" {
+		relPath = path.Join(r.gitCopyPrefix, relPath)
 	}
 
-	// Plain directories and files without a .tmpl extension are copied verbatim.
-	if r.plain || !strings.HasSuffix(relPathTemplate, templateExtension) {
+	// Git copies and files without a .tmpl extension are copied verbatim.
+	if r.copyGitDirectory || !strings.HasSuffix(relPathTemplate, templateExtension) {
 		return &copyFile{
 			perm:    perm,
 			relPath: relPath,
@@ -268,8 +270,8 @@ func (r *renderer) walk() error {
 		if err != nil {
 			return err
 		}
-		if r.plainPrefix != "" {
-			instanceDirectory = path.Join(r.plainPrefix, instanceDirectory)
+		if r.gitCopyPrefix != "" {
+			instanceDirectory = path.Join(r.gitCopyPrefix, instanceDirectory)
 		}
 		match, err := isSkipped(instanceDirectory, r.skipPatterns)
 		if err != nil {
@@ -323,11 +325,11 @@ func (r *renderer) walk() error {
 			return cmp.Compare(a.Name(), b.Name())
 		})
 		for _, entry := range entries {
-			if r.plain && entry.Name() == ".git" {
+			if r.copyGitDirectory && entry.Name() == ".git" {
 				continue
 			}
 			// Do not follow links out of the cloned repository.
-			if r.plain && entry.Type()&fs.ModeSymlink != 0 {
+			if r.copyGitDirectory && entry.Type()&fs.ModeSymlink != 0 {
 				return fmt.Errorf("cannot copy symbolic link %s", path.Join(currentDirectory, entry.Name()))
 			}
 			if entry.IsDir() {

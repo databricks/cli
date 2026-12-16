@@ -181,8 +181,8 @@ type Resolver struct {
 	// Directory path within a Git repository containing the template.
 	TemplateDir string
 
-	// Allow a Git directory without a schema to be copied without rendering.
-	AllowPlainGitDirectory bool
+	// Copy a Git directory as-is without loading or rendering a schema.
+	CopyGitDirectory bool
 
 	// Git tag or branch to download the template from. Only one of these can be
 	// specified.
@@ -230,7 +230,7 @@ func (r Resolver) Resolve(ctx context.Context) (*Template, error) {
 			return nil, err
 		}
 		if gitReader, ok := reader.(*gitReader); ok {
-			gitReader.allowPlainDirectory = r.AllowPlainGitDirectory
+			gitReader.copyDirectory = r.CopyGitDirectory
 		}
 		tmpl = &Template{
 			name:   Custom,

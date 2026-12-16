@@ -130,7 +130,7 @@ func TestGitUrlReader(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
-func TestPlainGitDirectoryName(t *testing.T) {
+func TestGitCopyDirectoryName(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		gitURL      string
@@ -194,7 +194,7 @@ func TestPlainGitDirectoryName(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := plainGitDirectoryName(tc.gitURL, tc.templateDir)
+			got, err := gitCopyDirectoryName(tc.gitURL, tc.templateDir)
 			if tc.wantError {
 				assert.EqualError(t, err, "cannot determine the source directory name; specify --output-dir")
 				return
@@ -205,41 +205,53 @@ func TestPlainGitDirectoryName(t *testing.T) {
 	}
 }
 
-func TestGitReaderPlainDirectory(t *testing.T) {
+func TestGitReaderCopyDirectory(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		allowPlain bool
-		schema     string
-		wantPlain  bool
-		wantError  string
+		name          string
+		copyDirectory bool
+		schema        string
+		wantCopy      bool
+		wantWelcome   string
+		wantError     string
 	}{
 		{
 			name:      "missing schema remains an error by default",
 			wantError: "not a bundle template: expected to find a template schema file at databricks_template_schema.json",
 		},
 		{
-			name:       "missing schema is allowed when opted in",
-			allowPlain: true,
-			wantPlain:  true,
+			name:        "existing schema is loaded by default",
+			schema:      `{"welcome_message":"hello"}`,
+			wantWelcome: "hello",
 		},
 		{
-			name:       "existing schema is still loaded",
-			allowPlain: true,
-			schema:     `{"welcome_message":"hello"}`,
+			name:      "invalid schema remains an error by default",
+			schema:    `{invalid`,
+			wantError: "failed to load schema",
 		},
 		{
-			name:       "invalid schema is still an error",
-			allowPlain: true,
-			schema:     `{invalid`,
-			wantError:  "failed to load schema",
+			name:          "copy directory without schema",
+			copyDirectory: true,
+			wantCopy:      true,
+		},
+		{
+			name:          "copy directory with valid schema",
+			copyDirectory: true,
+			schema:        `{"welcome_message":"hello"}`,
+			wantCopy:      true,
+		},
+		{
+			name:          "copy directory with invalid schema",
+			copyDirectory: true,
+			schema:        `{invalid`,
+			wantCopy:      true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := cmdio.MockDiscard(t.Context())
 			r := &gitReader{
-				gitUrl:              "someurl",
-				templateDir:         "nested",
-				allowPlainDirectory: tc.allowPlain,
+				gitUrl:        "someurl",
+				templateDir:   "nested",
+				copyDirectory: tc.copyDirectory,
 				cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
 					testutil.WriteFile(t, filepath.Join(targetPath, "nested", "file"), "content")
 					if tc.schema != "" {
@@ -255,37 +267,43 @@ func TestGitReaderPlainDirectory(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.NotNil(t, schema)
-			_, plain := fsys.(plainGitFS)
-			assert.Equal(t, tc.wantPlain, plain)
+			require.NotNil(t, schema)
+			assert.Equal(t, tc.wantWelcome, schema.WelcomeMessage)
+			_, isCopy := fsys.(gitCopyFS)
+			assert.Equal(t, tc.wantCopy, isCopy)
 			contents, err := fs.ReadFile(fsys, "file")
 			require.NoError(t, err)
 			assert.Equal(t, "content", string(contents))
+			if tc.wantCopy && tc.schema != "" {
+				contents, err := fs.ReadFile(fsys, schemaFileName)
+				require.NoError(t, err)
+				assert.Equal(t, tc.schema, string(contents))
+			}
 		})
 	}
 }
 
-func TestGitReaderRejectsMissingPlainDirectory(t *testing.T) {
+func TestGitReaderRejectsMissingCopyDirectory(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	r := &gitReader{
-		gitUrl:              "someurl",
-		templateDir:         "missing",
-		allowPlainDirectory: true,
+		gitUrl:        "someurl",
+		templateDir:   "missing",
+		copyDirectory: true,
 		cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
 			return nil
 		},
 	}
 	defer r.Cleanup(ctx)
 	_, _, err := r.LoadSchemaAndTemplateFS(ctx)
-	assert.ErrorContains(t, err, "failed to read template directory")
+	assert.ErrorContains(t, err, "failed to read Git directory")
 }
 
 func TestGitReaderRejectsGitMetadataDirectory(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	r := &gitReader{
-		gitUrl:              "someurl",
-		templateDir:         ".git",
-		allowPlainDirectory: true,
+		gitUrl:        "someurl",
+		templateDir:   ".git",
+		copyDirectory: true,
 		cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
 			testutil.WriteFile(t, filepath.Join(targetPath, ".git", "config"), "metadata")
 			return nil
@@ -296,7 +314,7 @@ func TestGitReaderRejectsGitMetadataDirectory(t *testing.T) {
 	assert.EqualError(t, err, "cannot copy Git metadata")
 }
 
-func TestGitReaderRejectsPlainDirectoryOutsideRepository(t *testing.T) {
+func TestGitReaderRejectsCopyDirectoryOutsideRepository(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("creating symbolic links may require elevated permissions on Windows")
 	}
@@ -304,9 +322,9 @@ func TestGitReaderRejectsPlainDirectoryOutsideRepository(t *testing.T) {
 	outside := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(outside, "file"), "outside")
 	r := &gitReader{
-		gitUrl:              "someurl",
-		templateDir:         "nested",
-		allowPlainDirectory: true,
+		gitUrl:        "someurl",
+		templateDir:   "nested",
+		copyDirectory: true,
 		cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
 			return os.Symlink(outside, filepath.Join(targetPath, "nested"))
 		},

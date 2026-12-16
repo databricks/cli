@@ -87,7 +87,7 @@ func TestWriterWithFullTelemetryTemplateEnumArgs(t *testing.T) {
 	}, w.templateEnumArgs())
 }
 
-func TestPlainGitDirectoryOutputPlacement(t *testing.T) {
+func TestGitCopyDirectoryOutputPlacement(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		gitURL      string
@@ -143,9 +143,9 @@ func TestPlainGitDirectoryOutputPlacement(t *testing.T) {
 			t.Chdir(t.TempDir())
 			ctx := cmdio.MockDiscard(t.Context())
 			reader := &gitReader{
-				gitUrl:              tc.gitURL,
-				templateDir:         tc.templateDir,
-				allowPlainDirectory: true,
+				gitUrl:        tc.gitURL,
+				templateDir:   tc.templateDir,
+				copyDirectory: true,
 				cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
 					testutil.WriteFile(t, filepath.Join(targetPath, tc.templateDir, "file.txt"), "content")
 					return nil
@@ -171,14 +171,14 @@ func TestPlainGitDirectoryOutputPlacement(t *testing.T) {
 	}
 }
 
-func TestPlainGitDirectoryUsesCustomTelemetry(t *testing.T) {
+func TestGitCopyDirectoryUsesCustomTelemetry(t *testing.T) {
 	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
 	ctx = cmdctx.SetWorkspaceClient(ctx, &databricks.WorkspaceClient{
 		Config: &workspaceConfig.Config{Host: "https://example.test"},
 	})
 	reader := &gitReader{
-		gitUrl:              "https://github.com/databricks/bundle-examples",
-		allowPlainDirectory: true,
+		gitUrl:        "https://github.com/databricks/bundle-examples",
+		copyDirectory: true,
 		cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
 			testutil.WriteFile(t, filepath.Join(targetPath, "file"), "content")
 			return nil
@@ -196,11 +196,11 @@ func TestPlainGitDirectoryUsesCustomTelemetry(t *testing.T) {
 	assert.Equal(t, "custom", events[0].BundleInitEvent.TemplateName)
 }
 
-func TestPlainGitDirectoryDoesNotWriteBundleMarkers(t *testing.T) {
+func TestGitCopyDirectoryDoesNotWriteBundleMarkers(t *testing.T) {
 	ctx := dbr.MockRuntime(t.Context(), dbr.Environment{IsDbr: true, Version: "15.4"})
 	writer := &defaultWriter{
 		outputDir: "/Workspace/out",
-		renderer:  &renderer{plain: true, persistedPaths: []string{"databricks.yml"}},
+		renderer:  &renderer{copyGitDirectory: true, persistedPaths: []string{"databricks.yml"}},
 	}
 	assert.NotPanics(t, func() { writer.WriteLocalBundleMarkers(ctx) })
 }

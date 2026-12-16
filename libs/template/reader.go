@@ -93,13 +93,13 @@ func (r *builtinReader) SchemaFS(ctx context.Context) (fs.FS, error) {
 
 func (r *builtinReader) Cleanup(ctx context.Context) {}
 
-// gitReader reads a template from a git repository.
+// gitReader reads a template or copies a directory from a Git repository.
 type gitReader struct {
-	gitUrl              string
-	allowPlainDirectory bool
+	gitUrl        string
+	copyDirectory bool
 	// tag or branch to checkout
 	ref string
-	// subdirectory within the repository that contains the template
+	// subdirectory within the repository selected for initialization
 	templateDir string
 	// temporary directory where the repository is cloned
 	tmpRepoDir string
@@ -109,7 +109,7 @@ type gitReader struct {
 	cloneFunc func(ctx context.Context, url, reference, targetPath string) error
 }
 
-// NewGitReader creates a new reader for a git repository template.
+// NewGitReader creates a reader for a Git repository.
 func NewGitReader(gitUrl, ref, templateDir string, cloneFunc func(ctx context.Context, url, reference, targetPath string) error) Reader {
 	return &gitReader{
 		gitUrl:      gitUrl,
@@ -150,7 +150,11 @@ func (r *gitReader) LoadSchemaAndTemplateFS(ctx context.Context) (*jsonschema.Sc
 
 	// start the spinner
 	sp := cmdio.NewSpinner(ctx)
-	sp.Update("Downloading the template\n")
+	if r.copyDirectory {
+		sp.Update("Downloading the repository\n")
+	} else {
+		sp.Update("Downloading the template\n")
+	}
 
 	err = r.cloneFunc(ctx, r.gitUrl, r.ref, repoDir)
 	sp.Close()
@@ -159,31 +163,34 @@ func (r *gitReader) LoadSchemaAndTemplateFS(ctx context.Context) (*jsonschema.Sc
 	}
 
 	templateDir := filepath.Join(repoDir, r.templateDir)
-	schema, templateFS, err := loadSchemaAndResolveTemplateDir(templateDir, r.allowPlainDirectory)
+	if !r.copyDirectory {
+		return loadSchemaAndResolveTemplateDir(templateDir)
+	}
+
+	templateFS := os.DirFS(templateDir)
+	info, err := fs.Stat(templateFS, ".")
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to read Git directory: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, nil, fmt.Errorf("git directory %s is not a directory", templateDir)
+	}
+	root, err := filepath.EvalSymlinks(repoDir)
 	if err != nil {
 		return nil, nil, err
 	}
-	if plain, ok := templateFS.(plainGitFS); ok {
-		root, err := filepath.EvalSymlinks(repoDir)
-		if err != nil {
-			return nil, nil, err
-		}
-		dir, err := filepath.EvalSymlinks(templateDir)
-		if err != nil {
-			return nil, nil, err
-		}
-		rel, err := filepath.Rel(root, dir)
-		if err != nil || !filepath.IsLocal(rel) {
-			return nil, nil, errors.New("plain Git directory must be within the repository")
-		}
-		if slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), ".git") {
-			return nil, nil, errors.New("cannot copy Git metadata")
-		}
-		plain.gitURL = r.gitUrl
-		plain.templateDir = r.templateDir
-		templateFS = plain
+	dir, err := filepath.EvalSymlinks(templateDir)
+	if err != nil {
+		return nil, nil, err
 	}
-	return schema, templateFS, nil
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || !filepath.IsLocal(rel) {
+		return nil, nil, errors.New("plain Git directory must be within the repository")
+	}
+	if slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), ".git") {
+		return nil, nil, errors.New("cannot copy Git metadata")
+	}
+	return &jsonschema.Schema{}, gitCopyFS{FS: templateFS, gitURL: r.gitUrl, templateDir: r.templateDir}, nil
 }
 
 func (r *gitReader) SchemaFS(ctx context.Context) (fs.FS, error) {
@@ -218,7 +225,7 @@ func NewLocalReader(path string) Reader {
 }
 
 func (r *localReader) LoadSchemaAndTemplateFS(ctx context.Context) (*jsonschema.Schema, fs.FS, error) {
-	return loadSchemaAndResolveTemplateDir(r.path, false)
+	return loadSchemaAndResolveTemplateDir(r.path)
 }
 
 func (r *localReader) SchemaFS(ctx context.Context) (fs.FS, error) {
@@ -227,14 +234,14 @@ func (r *localReader) SchemaFS(ctx context.Context) (fs.FS, error) {
 
 func (r *localReader) Cleanup(ctx context.Context) {}
 
-// plainGitFS marks a schema-less Git directory for literal copying.
-type plainGitFS struct {
+// gitCopyFS marks a Git directory for literal copying.
+type gitCopyFS struct {
 	fs.FS
 	gitURL      string
 	templateDir string
 }
 
-func plainGitDirectoryName(gitURL, templateDir string) (string, error) {
+func gitCopyDirectoryName(gitURL, templateDir string) (string, error) {
 	dir := filepath.Clean(templateDir)
 	name := filepath.Base(dir)
 	if dir == "." {
@@ -253,21 +260,11 @@ func plainGitDirectoryName(gitURL, templateDir string) (string, error) {
 
 // loadSchemaAndResolveTemplateDir loads a schema from a local directory path
 // and resolves any template_dir reference.
-func loadSchemaAndResolveTemplateDir(path string, allowPlainDirectory bool) (*jsonschema.Schema, fs.FS, error) {
+func loadSchemaAndResolveTemplateDir(path string) (*jsonschema.Schema, fs.FS, error) {
 	templateFS := os.DirFS(path)
 	schema, err := jsonschema.LoadFS(templateFS, schemaFileName)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			if allowPlainDirectory {
-				info, err := fs.Stat(templateFS, ".")
-				if err != nil {
-					return nil, nil, fmt.Errorf("failed to read template directory: %w", err)
-				}
-				if !info.IsDir() {
-					return nil, nil, fmt.Errorf("template directory %s is not a directory", path)
-				}
-				return &jsonschema.Schema{}, plainGitFS{FS: templateFS}, nil
-			}
 			return nil, nil, fmt.Errorf("not a bundle template: expected to find a template schema file at %s", schemaFileName)
 		}
 		return nil, nil, fmt.Errorf("failed to load schema: %w", err)

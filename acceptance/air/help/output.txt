@@ -12,7 +12,7 @@ Usage:
   databricks air [command]
 
 Run workloads:
-  init            Initialize an AI Runtime project from a template
+  init            Create the AI Runtime quickstart or copy an example from Git
   run             Submit a workload from a YAML config
 
 Manage runs:
@@ -49,33 +49,30 @@ Learn more:
 === init help
 
 >>> [CLI] air init --help
-Initialize an AI Runtime project. By default, use the built-in air-basic
-quickstart template to write README.md, main.py, and workload.yaml to a
-python-quickstart directory. No template download or input prompts are required.
+Create an AI Runtime project. With no argument, write the built-in air-basic
+quickstart to python-quickstart/ with README.md, main.py, and workload.yaml.
+No download or input prompts are required.
 
-TEMPLATE_URL is a Git repository URL. A directory containing a Databricks
-template schema is rendered using its inputs; any other directory is copied
-as-is. Use --template-dir to select a subdirectory. Template inputs can be
-supplied with --config-file. Plain directories are copied into a source-named
-folder by default, or directly into --output-dir when specified.
+With GIT_URL, copy the selected Git repository directory as-is. Use
+--template-dir to select a subdirectory. By default, the files go into a folder
+named after the source; with --output-dir, they go directly into that directory.
 
 Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
 
 Usage:
-  databricks air init [TEMPLATE_URL] [flags]
+  databricks air init [GIT_URL] [flags]
 
 Examples:
   databricks air init
   databricks air init --output-dir projects  # creates projects/python-quickstart
-  databricks air init https://github.com/my/repository --template-dir my-template --config-file input.json
+  databricks air init https://github.com/databricks-solutions/ai-runtime-cookbook --template-dir getting-started/ray/train
 
 Flags:
-      --branch string         Git branch to use for template initialization
-      --config-file string    JSON file containing template input parameters
+      --branch string         Git branch to copy from
   -h, --help[=true|false]     help for init
-      --output-dir string     Directory to write the initialized template to
-      --tag string            Git tag to use for template initialization
-      --template-dir string   Directory within a Git repository containing the template
+      --output-dir string     Directory to write the quickstart or copied files to
+      --tag string            Git tag to copy from
+      --template-dir string   Directory within the Git repository to copy
 
 Global Flags:
       --debug[=true|false]   enable debug logging

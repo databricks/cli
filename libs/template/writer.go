@@ -3,7 +3,6 @@ package template
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -57,7 +56,7 @@ type Writer interface {
 
 	// WriteLocalBundleMarkers writes an empty .databricks/.local_bundle next to
 	// each databricks.yml that Materialize wrote to the workspace on DBR outside
-	// a Git folder. It does nothing for plain Git copies or off DBR. It must be
+	// a Git folder. It does nothing for Git directory copies or off DBR. It must be
 	// called after a successful Materialize.
 	WriteLocalBundleMarkers(ctx context.Context)
 
@@ -124,14 +123,11 @@ func (tmpl *defaultWriter) promptForInput(ctx context.Context, reader Reader) er
 		return err
 	}
 
-	if plain, ok := readerFs.(plainGitFS); ok {
+	if source, ok := readerFs.(gitCopyFS); ok {
 		tmpl.name = Custom
-		if tmpl.configPath != "" {
-			return errors.New("--config-file cannot be used with a plain Git directory: it has no template inputs")
-		}
 		var prefix string
 		if tmpl.outputDir == "" {
-			prefix, err = plainGitDirectoryName(plain.gitURL, plain.templateDir)
+			prefix, err = gitCopyDirectoryName(source.gitURL, source.templateDir)
 			if err != nil {
 				return err
 			}
@@ -140,7 +136,7 @@ func (tmpl *defaultWriter) promptForInput(ctx context.Context, reader Reader) er
 		if err != nil {
 			return err
 		}
-		tmpl.renderer.plainPrefix = prefix
+		tmpl.renderer.gitCopyPrefix = prefix
 		return nil
 	}
 
@@ -226,7 +222,7 @@ const localBundleMarker = ".databricks/.local_bundle"
 // outputs. It is only a hint for the workspace, so failing to write it does not
 // fail the init.
 func (tmpl *defaultWriter) WriteLocalBundleMarkers(ctx context.Context) {
-	if !dbr.RunsOnRuntime(ctx) || tmpl.renderer.plain {
+	if !dbr.RunsOnRuntime(ctx) || tmpl.renderer.copyGitDirectory {
 		return
 	}
 

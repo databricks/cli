@@ -9,7 +9,6 @@ git -C remote config user.name Tester
 git -C remote config user.email tester@example.test
 git -C remote add nested
 git -C remote commit -qm 'Add template'
-git -C remote tag v1
 git config --global url."file://$(pwd)/remote".insteadOf https://example.test/air-template
 
 mkdir plain-remote
@@ -20,6 +19,7 @@ git -C plain-remote config user.name Tester
 git -C plain-remote config user.email tester@example.test
 git -C plain-remote add recipe root.txt
 git -C plain-remote commit -qm 'Add plain recipe'
+git -C plain-remote tag v1
 git config --global url."file://$(pwd)/plain-remote".insteadOf https://example.test/plain-template
 
 mkdir work
@@ -60,28 +60,26 @@ for file in README.md main.py workload.yaml; do
   trace cat "collision/$file/python-quickstart/$file"
 done
 
-title "invalid Git template input is rejected"
-musterr trace $CLI air init https://example.test/air-template --template-dir nested --config-file ../invalid.json --output-dir invalid
-
-title "Git template with config file"
-trace $CLI air init https://example.test/air-template --template-dir nested --config-file ../config.json --output-dir configured-git
-trace cat configured-git/example.txt
+title "Git directory containing a schema is copied literally"
+trace $CLI air init https://example.test/air-template --template-dir nested --output-dir schema-copy -o json
+trace cmp ../custom/databricks_template_schema.json schema-copy/databricks_template_schema.json
+trace cmp ../custom/template/example.txt.tmpl schema-copy/template/example.txt.tmpl
+trace test ! -e schema-copy/example.txt
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "Git template and branch"
-trace $CLI air init https://example.test/air-template --branch main --template-dir nested --output-dir git-output
-trace cat git-output/example.txt
+title "Git directory and branch"
+trace $CLI air init https://example.test/plain-template --branch main --template-dir recipe --output-dir git-output
+trace cmp ../plain/README.md git-output/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "Git template and tag"
-trace $CLI air init https://example.test/air-template --tag v1 --template-dir nested --output-dir git-tag-output
-trace cat git-tag-output/example.txt
+title "Git directory and tag"
+trace $CLI air init https://example.test/plain-template --tag v1 --template-dir recipe --output-dir git-tag-output
+trace cmp ../plain/README.md git-tag-output/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "Git template still initializes directly in the current directory"
-mkdir schema-current
-withdir schema-current trace $CLI air init https://example.test/air-template --template-dir nested -o json
-trace cat schema-current/example.txt
+title "bundle init still renders a Git template"
+trace $CLI bundle init https://example.test/air-template --template-dir nested --output-dir bundle-template
+trace cat bundle-template/example.txt
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "plain Git directory is copied literally"
@@ -140,16 +138,15 @@ trace cat collision-default/recipe/nested/message.tmpl
 trace test ! -e collision-default/recipe/README.md
 trace test ! -e collision-default/recipe/library
 
-title "plain Git directory rejects template inputs"
-musterr trace $CLI air init https://example.test/plain-template --template-dir recipe --config-file ../config.json --output-dir plain-config
-trace test ! -e plain-config
-
 title "bundle init still requires a template schema"
 musterr trace $CLI bundle init https://example.test/plain-template --template-dir recipe --output-dir bundle-plain
 trace test ! -e bundle-plain
 
+title "removed config-file flag"
+musterr trace $CLI air init --config-file input.json --output-dir rejected-config
+trace test ! -e rejected-config
+
 title "incompatible options"
-musterr trace $CLI air init --config-file ../config.json
 musterr trace $CLI air init --branch main
 musterr trace $CLI air init --tag v1
 musterr trace $CLI air init --template-dir nested

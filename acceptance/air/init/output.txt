@@ -118,49 +118,47 @@ workload.yaml
 >>> cat collision/workload.yaml/python-quickstart/workload.yaml
 existing content
 
-=== invalid Git template input is rejected
+=== Git directory containing a schema is copied literally
 
->>> [CLI] air init https://example.test/air-template --template-dir nested --config-file ../invalid.json --output-dir invalid
-Error: failed to load config from file ../invalid.json: incorrect type for property name: expected type string, but value is 123
-
-=== Git template with config file
-
->>> [CLI] air init https://example.test/air-template --template-dir nested --config-file ../config.json --output-dir configured-git
-✨ Successfully initialized template
-
->>> cat configured-git/example.txt
-configured_value
-{"template_name":"custom"}
-
-=== Git template and branch
-
->>> [CLI] air init https://example.test/air-template --branch main --template-dir nested --output-dir git-output
-✨ Successfully initialized template
-
->>> cat git-output/example.txt
-custom_value
-{"template_name":"custom"}
-
-=== Git template and tag
-
->>> [CLI] air init https://example.test/air-template --tag v1 --template-dir nested --output-dir git-tag-output
-✨ Successfully initialized template
-
->>> cat git-tag-output/example.txt
-custom_value
-{"template_name":"custom"}
-
-=== Git template still initializes directly in the current directory
-
->>> [CLI] air init https://example.test/air-template --template-dir nested -o json
+>>> [CLI] air init https://example.test/air-template --template-dir nested --output-dir schema-copy -o json
 ✨ Successfully initialized template
 {
   "outputs": [
-    "example.txt"
+    "databricks_template_schema.json",
+    "template/example.txt.tmpl"
   ]
 }
 
->>> cat schema-current/example.txt
+>>> cmp ../custom/databricks_template_schema.json schema-copy/databricks_template_schema.json
+
+>>> cmp ../custom/template/example.txt.tmpl schema-copy/template/example.txt.tmpl
+
+>>> test ! -e schema-copy/example.txt
+{"template_name":"custom"}
+
+=== Git directory and branch
+
+>>> [CLI] air init https://example.test/plain-template --branch main --template-dir recipe --output-dir git-output
+✨ Successfully initialized template
+
+>>> cmp ../plain/README.md git-output/README.md
+{"template_name":"custom"}
+
+=== Git directory and tag
+
+>>> [CLI] air init https://example.test/plain-template --tag v1 --template-dir recipe --output-dir git-tag-output
+✨ Successfully initialized template
+
+>>> cmp ../plain/README.md git-tag-output/README.md
+{"template_name":"custom"}
+
+=== bundle init still renders a Git template
+
+>>> [CLI] bundle init https://example.test/air-template --template-dir nested --output-dir bundle-template
+Schema welcome
+Schema success
+
+>>> cat bundle-template/example.txt
 custom_value
 {"template_name":"custom"}
 
@@ -304,13 +302,6 @@ existing content
 
 >>> test ! -e collision-default/recipe/library
 
-=== plain Git directory rejects template inputs
-
->>> [CLI] air init https://example.test/plain-template --template-dir recipe --config-file ../config.json --output-dir plain-config
-Error: --config-file cannot be used with a plain Git directory: it has no template inputs
-
->>> test ! -e plain-config
-
 === bundle init still requires a template schema
 
 >>> [CLI] bundle init https://example.test/plain-template --template-dir recipe --output-dir bundle-plain
@@ -318,10 +309,36 @@ Error: not a bundle template: expected to find a template schema file at databri
 
 >>> test ! -e bundle-plain
 
-=== incompatible options
+=== removed config-file flag
 
->>> [CLI] air init --config-file ../config.json
-Error: --config-file cannot be used with air-basic: it has no template inputs
+>>> [CLI] air init --config-file input.json --output-dir rejected-config
+Error: unknown flag: --config-file
+
+Usage:
+  databricks air init [GIT_URL] [flags]
+
+Examples:
+  databricks air init
+  databricks air init --output-dir projects  # creates projects/python-quickstart
+  databricks air init https://github.com/databricks-solutions/ai-runtime-cookbook --template-dir getting-started/ray/train
+
+Flags:
+      --branch string         Git branch to copy from
+  -h, --help[=true|false]     help for init
+      --output-dir string     Directory to write the quickstart or copied files to
+      --tag string            Git tag to copy from
+      --template-dir string   Directory within the Git repository to copy
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> test ! -e rejected-config
+
+=== incompatible options
 
 >>> [CLI] air init --branch main
 Error: --template-dir, --tag, and --branch require a Git repository URL

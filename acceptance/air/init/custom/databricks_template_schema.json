@@ -1,4 +1,6 @@
 {
+  "welcome_message": "Schema welcome",
+  "success_message": "Schema success",
   "properties": {
     "name": {
       "type": "string",

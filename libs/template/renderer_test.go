@@ -30,12 +30,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPlainGitRendererCopiesFilesLiterally(t *testing.T) {
-	input := plainGitFS{FS: fstest.MapFS{
-		"{{.name}}/message.tmpl": {Data: []byte("{{ unclosed"), Mode: 0o644},
-		"library/invalid.tmpl":   {Data: []byte("{{ not a template }}"), Mode: 0o644},
-		"binary.bin":             {Data: []byte{0, 0xff, 0x7b, 0x7d}, Mode: 0o644},
-		".git/config":            {Data: []byte("metadata"), Mode: 0o644},
+func TestGitCopyRendererCopiesFilesLiterally(t *testing.T) {
+	input := gitCopyFS{FS: fstest.MapFS{
+		"{{.name}}/message.tmpl":          {Data: []byte("{{ unclosed"), Mode: 0o644},
+		"library/invalid.tmpl":            {Data: []byte("{{ not a template }}"), Mode: 0o644},
+		"databricks_template_schema.json": {Data: []byte("{invalid"), Mode: 0o644},
+		"binary.bin":                      {Data: []byte{0, 0xff, 0x7b, 0x7d}, Mode: 0o644},
+		".git/config":                     {Data: []byte("metadata"), Mode: 0o644},
 	}}
 	ctx := t.Context()
 	r, err := newRenderer(ctx, nil, nil, input, templateDirName, libraryDirName)
@@ -47,9 +48,10 @@ func TestPlainGitRendererCopiesFilesLiterally(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, r.persistToDisk(ctx, out))
 	for path, want := range map[string][]byte{
-		"{{.name}}/message.tmpl": []byte("{{ unclosed"),
-		"library/invalid.tmpl":   []byte("{{ not a template }}"),
-		"binary.bin":             {0, 0xff, 0x7b, 0x7d},
+		"{{.name}}/message.tmpl":          []byte("{{ unclosed"),
+		"library/invalid.tmpl":            []byte("{{ not a template }}"),
+		"databricks_template_schema.json": []byte("{invalid"),
+		"binary.bin":                      {0, 0xff, 0x7b, 0x7d},
 	} {
 		got, err := os.ReadFile(filepath.Join(outputDir, path))
 		require.NoError(t, err)
@@ -58,8 +60,8 @@ func TestPlainGitRendererCopiesFilesLiterally(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(outputDir, ".git"))
 }
 
-func TestPlainGitRendererDoesNotOverwrite(t *testing.T) {
-	input := plainGitFS{FS: fstest.MapFS{
+func TestGitCopyRendererDoesNotOverwrite(t *testing.T) {
+	input := gitCopyFS{FS: fstest.MapFS{
 		"first.txt":  {Data: []byte("new"), Mode: 0o644},
 		"second.txt": {Data: []byte("new"), Mode: 0o644},
 	}}
@@ -78,8 +80,8 @@ func TestPlainGitRendererDoesNotOverwrite(t *testing.T) {
 	assert.Equal(t, "existing", string(got))
 }
 
-func TestPlainGitRendererRejectsSymlinks(t *testing.T) {
-	input := plainGitFS{FS: fstest.MapFS{
+func TestGitCopyRendererRejectsSymlinks(t *testing.T) {
+	input := gitCopyFS{FS: fstest.MapFS{
 		"sample": {Data: []byte("/outside"), Mode: fs.ModeSymlink | 0o777},
 	}}
 	r, err := newRenderer(t.Context(), nil, nil, input, templateDirName, libraryDirName)
