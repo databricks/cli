@@ -480,6 +480,8 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 
 	request := NewRequest(s.t, r, fakeWorkspace)
 	request.Vars = vars
+	// A presigned URL carries no bearer token; its path names the token instead.
+	request.Token = token
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
