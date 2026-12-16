@@ -82,6 +82,14 @@ jobs:
       pull-requests: write
 
     steps:
+      # Some runners in this group have a 72 GB disk with only 4 GB free, less than the builds of
+      # this branch and of main write. The image ships toolchains this job never uses; deleting
+      # them frees about 25 GB. That takes about 3 minutes, so it runs while the build environment
+      # is set up, which fits in the space that is free before. Its output is detached, as the step
+      # would otherwise wait for it.
+      - name: Free disk space
+        run: nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /usr/share/swift > /dev/null 2>&1 &
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -100,6 +108,11 @@ jobs:
           if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
             git fetch --no-tags --unshallow origin
           fi
+
+      - name: Wait for the disk space to be freed
+        run: |
+          while pgrep -f "rm -rf /usr/local/lib/android" > /dev/null; do sleep 5; done
+          df -h /
 
       - name: Run regression tests
         env:
