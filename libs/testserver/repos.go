@@ -14,6 +14,18 @@ import (
 // prefix marks it as synthetic, so it is not mistaken for a real sha.
 const fakeHeadCommitID = "0a1b2c3d4e5f6a7b8e7dadd73e50a69d8ba47d8f"
 
+// RegisterRepo records a Git folder that another backend owns, under that backend's ID, so
+// the fake serves its files and their Git metadata. A later call for the ID replaces it.
+func (s *FakeWorkspace) RegisterRepo(info workspace.RepoInfo) {
+	defer s.LockUnlock()()
+	id := strconv.FormatInt(info.Id, 10)
+	if old, ok := s.Repos[id]; ok {
+		delete(s.repoIdByPath, old.Path)
+	}
+	s.Repos[id] = info
+	s.repoIdByPath[info.Path] = info.Id
+}
+
 func (s *FakeWorkspace) ReposCreate(req Request) Response {
 	defer s.LockUnlock()()
 
