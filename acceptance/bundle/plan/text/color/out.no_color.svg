@@ -7,6 +7,12 @@
 <div style="height:150px;white-space:pre">update catalogs.sales</div>
 <div style="height:150px;white-space:pre">  ~ name: "sales_dev" → "sales" (changes ID)</div>
 <div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">update internal_files.bundle</div>
+<div style="height:150px;white-space:pre">  ~ content_hash:</div>
+<div style="height:150px;white-space:pre">      - "[CONTENT_HASH][0]"</div>
+<div style="height:150px;white-space:pre">      + "[CONTENT_HASH][1]"</div>
+<div style="height:150px;white-space:pre">      @ ""</div>
+<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">update jobs.etl</div>
 <div style="height:150px;white-space:pre">  ~ description:</div>
 <div style="height:150px;white-space:pre">      - "Nightly ETL for sales data"</div>
@@ -22,12 +28,6 @@
 <div style="height:150px;white-space:pre">  ~ storage: "dbfs:/pipelines/events" → "dbfs:/pipelines/events_v2" (forces recreate)</div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Plan: 2 to add, 3 to change, 2 to delete, 1 unchanged</div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
