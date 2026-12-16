@@ -1,5 +1,5 @@
 export DATABRICKS_BUNDLE_ENGINE=
-export BUNDLE_VAR_unique_name=$UNIQUE_NAME
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
 
 title "Replay a prior terraform deployment of a job with permissions"
 trace replay_tfstate.py terraform-requests.json terraform.tfstate
