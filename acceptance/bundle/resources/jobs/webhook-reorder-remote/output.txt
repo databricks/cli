@@ -14,7 +14,15 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Remote returns webhook destinations in a different order
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -v
+skip jobs.my_job
+    email_notifications: (remote: {}, skipped: empty)
+    tasks[task_key='main']:
+      email_notifications: (remote: {}, skipped: empty)
+      run_if: (remote: "ALL_SUCCESS", skipped: backend_default)
+      timeout_seconds: (remote: 0, skipped: empty)
+    timeout_seconds: (remote: 0, skipped: empty)
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> print_requests.py //jobs --nostamp

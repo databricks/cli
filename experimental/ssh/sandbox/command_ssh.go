@@ -106,6 +106,20 @@ Examples:
 				return err
 			}
 			if expectedIdentity != "" && identity.HostKeyAlias != expectedIdentity {
+				if expectedIdentity == identity.legacyHostKeyAlias {
+					migration := []string{"databricks", "sandbox", "ssh-setup", name, "--name", "<alias>", "--profile", w.Config.Profile, "--overwrite"}
+					if releasesDir != "" {
+						migration = append(migration, "--releases-dir", releasesDir)
+					}
+					for index, argument := range migration {
+						quoted, ok := shellquote.Arg(runtime.GOOS, argument)
+						if !ok {
+							return fmt.Errorf("unsupported SSH migration argument %q", argument)
+						}
+						migration[index] = quoted
+					}
+					return fmt.Errorf("your saved SSH configuration uses an Ed25519 key; sandbox SSH now requires ECDSA P-384.\nRerun with your existing SSH alias in place of <alias>:\n  %s", strings.Join(migration, " "))
+				}
 				return errors.New("SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile")
 			}
 			if proxy {
@@ -115,7 +129,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return execv.Execv(options)
+			return execv.Execv(ctx, options)
 		},
 	}
 	cmd.Flags().BoolVar(&proxy, "proxy", false, "Relay SSH bytes over stdin/stdout without launching ssh")

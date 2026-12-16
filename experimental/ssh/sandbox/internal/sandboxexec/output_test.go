@@ -71,6 +71,8 @@ func TestOutputReattachesWithoutRestartingCommand(t *testing.T) {
 			client, err := sandboxexec.New(workspace, "sandboxes/test")
 			require.NoError(t, err)
 			defer client.Close()
+			// The short lifetime below must not have to cover the connection handshake.
+			require.NoError(t, client.WaitForReady(t.Context()))
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			output, err := client.Follow(ctx, "command-id", "databricks", nil, 200*time.Millisecond)
@@ -138,6 +140,8 @@ func newOutputForAttachTest(t *testing.T, sourceFailure codes.Code, attach grpc.
 	client, err := sandboxexec.New(workspace, "sandboxes/test")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, client.Close()) })
+	// The short lifetime below must not have to cover the connection handshake.
+	require.NoError(t, client.WaitForReady(t.Context()))
 	ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
 	t.Cleanup(cancel)
 	output, err := client.Follow(ctx, "command-id", "databricks", nil, 200*time.Millisecond)

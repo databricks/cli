@@ -1,0 +1,10 @@
+# One installation of each standard listing.
+$CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi --share-name nyc_taxi_trips > LOG.taxi
+$CLI consumer-installations create $WEATHER_LISTING_ID --catalog-name daily_weather > LOG.weather
+rm -f "$OUT_REQUESTS"
+
+trace $CLI consumer-installations list
+trace $CLI consumer-installations list --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

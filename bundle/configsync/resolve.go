@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -240,6 +241,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	targetName := b.Config.Bundle.Target
 	blocks := newBlockResolver(ctx, b)
 	docs := sourceDocs{}
+	configFiles := loadedConfigFiles(b)
 
 	resourceKeys := slices.Sorted(maps.Keys(configChanges))
 
@@ -373,6 +375,16 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// would write the deployed path over the local one.
 			if touchesFields(unresolvedLibraries, mergedIndexPath, configChange.Operation) {
 				leaveUnapplied(ctx, configChange, fullPath, unresolvedLibraryReason)
+				skipped++
+				continue
+			}
+
+			// A value Python code defines or changes is located in a .py file or the virtual
+			// __generated_by_python__.yml, and Python sets it again on the next load. Editing
+			// that file as YAML would fail the whole sync, and writing the value into a YAML
+			// block would not take effect, so the change is left unapplied.
+			if definedOutsideConfig(b.Config.Value(), mergedIndexPath, configChange.Operation, configFiles) {
+				leaveUnapplied(ctx, configChange, fullPath, outsideConfigReason)
 				skipped++
 				continue
 			}
@@ -646,6 +658,8 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 	return false
 }
 
+const outsideConfigReason = "defined outside the YAML configuration, such as by Python code"
+
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
 
 // touchesFields reports whether a change at path, a merged-index path, writes into one of
@@ -824,4 +838,71 @@ func isContainer(value any) bool {
 		return true
 	}
 	return false
+}
+
+// loadedConfigFiles returns the files the configuration was loaded from, named the way
+// their locations name them: the root file and the included files. After
+// ProcessRootIncludes, Include starts with the expanded root includes, followed by the
+// include entries of included files, which are not loaded. Those can name no location
+// unless they also name a loaded file, and only YAML or JSON ones are kept, so a .py
+// entry there cannot make a Python file count as configuration.
+func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
+	files := map[string]bool{}
+	if root, err := config.FileNames.FindInPath(b.BundleRootPath); err == nil {
+		files[root] = true
+	}
+	for _, include := range b.Config.Include {
+		switch filepath.Ext(include) {
+		case ".yml", ".yaml", ".json":
+			files[filepath.Join(b.BundleRootPath, include)] = true
+		}
+	}
+	return files
+}
+
+// definedOutsideConfig reports whether the value at path, or anything under it, comes from
+// a file the configuration was not loaded from. A map or list a Python mutator changes
+// inside keeps its YAML location, so its own location alone would send a replace to YAML,
+// where the mutator overrides it again. A removal is still written: removing the YAML
+// definition, such as a task whose fields a mutator changes, removes what the mutator
+// would have changed. Locations cannot tell that from a value the mutator sets again
+// whatever YAML holds, such as a list it always replaces; removing that one is written
+// too, and the next deploy brings the value back.
+func definedOutsideConfig(root dyn.Value, path *structpath.PatternNode, operation OperationType, configFiles map[string]bool) bool {
+	if file := sourceFile(root, path, operation); file != "" && !configFiles[file] {
+		return true
+	}
+	if operation != OperationReplace {
+		return false
+	}
+	value, ok := preResolvedValueAt(root, path.String())
+	if !ok {
+		return false
+	}
+	outside := false
+	_ = dyn.WalkReadOnly(value, func(_ dyn.Path, v dyn.Value) error {
+		if file := v.Location().File; file != "" && !configFiles[file] {
+			outside = true
+		}
+		return nil
+	})
+	return outside
+}
+
+// sourceFile returns the file the value at path was written in: its own location, or for
+// a value no file writes, such as a field or element the change adds, that of the nearest
+// ancestor that has one. A removal of a value no file writes, such as a CLI default,
+// writes nothing, so it has no source file.
+func sourceFile(root dyn.Value, path *structpath.PatternNode, operation OperationType) string {
+	for node := path; node != nil; node = node.Parent() {
+		if value, ok := preResolvedValueAt(root, node.String()); ok {
+			if file := value.Location().File; file != "" {
+				return file
+			}
+		}
+		if operation == OperationRemove {
+			return ""
+		}
+	}
+	return ""
 }

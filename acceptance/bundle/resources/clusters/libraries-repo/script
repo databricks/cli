@@ -14,8 +14,8 @@ cat LOG.deploy | contains.py "Created clusters.mycluster" > /dev/null
 printf '\n%s\n' "OK: cluster created with pypi library"
 
 title "Plan is a no-op after deploy: the repo round-trips"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Changing only the repo is planned as an update"
 update_file.py databricks.yml "repo: https://pypi.org/simple" "repo: https://example.invalid/simple"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

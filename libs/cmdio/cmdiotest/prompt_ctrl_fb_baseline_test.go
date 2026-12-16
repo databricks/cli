@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,21 +15,21 @@ import (
 // for the arrow keys; this test pins that equivalence.
 func TestPromptBaseline_CtrlFCtrlB(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace name",
 	})
-	tm.WaitFor("Workspace name")
+	tm.WaitForScreen("Workspace name")
 	tm.Type("hello")
 	tm.Golden("01-cursor-end")
 
-	tm.Type(termtest.KeyCtrlB)
-	tm.Type(termtest.KeyCtrlB)
+	tm.Type(termemu.KeyCtrlB)
+	tm.Type(termemu.KeyCtrlB)
 	tm.Golden("02-after-ctrl-b-twice")
 
-	tm.Type(termtest.KeyCtrlF)
+	tm.Type(termemu.KeyCtrlF)
 	tm.Golden("03-after-ctrl-f")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
 	assert.Equal(t, "hello", v)

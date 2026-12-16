@@ -20,7 +20,7 @@ title "Rename the schema"
 trace update_file.py databricks.yml test-schema- test-schema-renamed-
 
 title "The volume's full_name and id change with the schema, so the job is updated too"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Deploy passes the volume's new full_name and id to the job"
 trace $CLI bundle deploy
@@ -28,4 +28,4 @@ trace print_requests.py //unity-catalog
 trace $CLI jobs get "$JOB_ID" | jq .settings.parameters
 
 title "Redeploy is a no-op"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

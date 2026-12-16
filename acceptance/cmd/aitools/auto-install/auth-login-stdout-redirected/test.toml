@@ -1,4 +1,4 @@
 Cloud = false
 RunsOnDbr = false
-# pty_run.py gives the CLI a terminal with Python's pty module, which Windows lacks.
+# Windows has ConPTY, but ptytest has no ConPTY session yet, so the test is gated off there.
 GOOS.windows = false

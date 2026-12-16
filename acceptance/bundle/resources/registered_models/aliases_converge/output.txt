@@ -20,6 +20,9 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> [CLI] bundle plan
 update registered_models.my_registered_model
+  + aliases:
+      = [{alias_name: "champion", version_num: 1}]
+      @ not set
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -51,6 +54,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 update registered_models.my_registered_model
+  ~ comment: "original comment" → "updated comment"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

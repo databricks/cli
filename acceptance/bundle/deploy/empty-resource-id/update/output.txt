@@ -35,7 +35,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === The next plan still updates the existing resource
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update volumes.volume1
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
