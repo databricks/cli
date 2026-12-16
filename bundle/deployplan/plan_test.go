@@ -435,3 +435,54 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 		assert.Equal(t, original, *plan.Plan[key], key)
 	}
 }
+
+func TestPlanEntryChangesIDAndKeepsID(t *testing.T) {
+	idChange := deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Old: "a", New: "b"}}
+	plainChange := deployplan.Changes{"comment": {Action: deployplan.Update, Old: "a", New: "b"}}
+	tests := []struct {
+		name      string
+		entry     deployplan.PlanEntry
+		changesID bool
+		keepsID   bool
+	}{
+		{
+			name:    "skip",
+			entry:   deployplan.PlanEntry{Action: deployplan.Skip},
+			keepsID: true,
+		},
+		{
+			name:    "update",
+			entry:   deployplan.PlanEntry{Action: deployplan.Update, Changes: plainChange},
+			keepsID: true,
+		},
+		{
+			name:      "update of an ID field",
+			entry:     deployplan.PlanEntry{Action: deployplan.Update, Changes: idChange},
+			changesID: true,
+		},
+		{
+			name:      "update of a resource found at another ID",
+			entry:     deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", Changes: plainChange},
+			changesID: true,
+		},
+		{
+			// addParentMoves sets ID on a recreate; the recreate gives a new ID anyway.
+			name:  "recreate at another ID",
+			entry: deployplan.PlanEntry{Action: deployplan.Recreate, ID: "new-id", Changes: idChange},
+		},
+		{
+			name:  "create",
+			entry: deployplan.PlanEntry{Action: deployplan.Create},
+		},
+		{
+			name:  "delete",
+			entry: deployplan.PlanEntry{Action: deployplan.Delete},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.changesID, tt.entry.ChangesID())
+			assert.Equal(t, tt.keepsID, tt.entry.KeepsID())
+		})
+	}
+}
