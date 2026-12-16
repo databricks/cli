@@ -1,10 +1,12 @@
 package zerobus
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 
+	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -55,6 +57,9 @@ func WithExit(code int, err error) error {
 func ingestExitCode(err error) int {
 	if tokenErr, ok := errors.AsType[*TokenError](err); ok {
 		return tokenErr.exitCode()
+	}
+	if errors.Is(err, context.DeadlineExceeded) || sdk.Retryable(err) {
+		return ExitUnavailable
 	}
 	switch status.Code(err) {
 	case codes.InvalidArgument, codes.OutOfRange, codes.FailedPrecondition:
