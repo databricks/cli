@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -1844,20 +1845,35 @@ func TestServerVersion(t *testing.T) {
 	assert.Equal(t, build.GetInfo().Version, serverVersion(ClientOptions{}))
 }
 
-func TestCancelOnSignalLogsOnlyOutsideProxyMode(t *testing.T) {
+func TestCancelOnSignalHidesOnlySSHHangupOfTheProxy(t *testing.T) {
+	const message = "Received termination signal, cleaning up...\n"
 	for _, tc := range []struct {
 		name      string
 		proxyMode bool
+		sig       os.Signal
 		want      string
 	}{
 		{
 			// ssh hangs up on its ProxyCommand at every exit, a plain `exit` included.
-			name:      "proxy",
+			name:      "proxy hangup",
 			proxyMode: true,
+			sig:       syscall.SIGHUP,
 		},
 		{
-			name: "interactive",
-			want: "Received termination signal, cleaning up...\n",
+			name:      "proxy interrupt",
+			proxyMode: true,
+			sig:       os.Interrupt,
+			want:      message,
+		},
+		{
+			name: "interactive hangup",
+			sig:  syscall.SIGHUP,
+			want: message,
+		},
+		{
+			name: "interactive interrupt",
+			sig:  os.Interrupt,
+			want: message,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1865,7 +1881,7 @@ func TestCancelOnSignalLogsOnlyOutsideProxyMode(t *testing.T) {
 			ctx, cancel := context.WithCancel(cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{})))
 			defer cancel()
 			sigCh := make(chan os.Signal, 1)
-			sigCh <- os.Interrupt
+			sigCh <- tc.sig
 
 			cancelOnSignal(ctx, sigCh, tc.proxyMode, cancel)
 

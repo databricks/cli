@@ -437,7 +437,7 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 func cancelOnSignal(ctx context.Context, sigCh <-chan os.Signal, proxyMode bool, cancel context.CancelFunc) {
 	select {
 	case sig := <-sigCh:
-		if proxyMode {
+		if proxyMode && sig == syscall.SIGHUP {
 			// ssh sends its ProxyCommand SIGHUP every time it exits, a normal `exit` included,
 			// and the ProxyCommand's stderr is the user's terminal: nothing went wrong.
 			log.Debugf(ctx, "ProxyCommand received %s, cleaning up", sig)
