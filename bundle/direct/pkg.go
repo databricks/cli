@@ -44,6 +44,7 @@ type DeploymentUnit struct {
 
 	// createNotWaited is set by Create when MaxWait skipped or cut short WaitAfterCreate.
 	createNotWaited bool
+	recreateDeleted bool
 }
 
 // DeploymentBundle holds everything needed to deploy a bundle
@@ -58,9 +59,9 @@ type DeploymentBundle struct {
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map
 
-	// DeployDurations maps a resource key to the time.Duration its create, update or
-	// recreate took. Only successfully deployed resources are recorded; Apply runs
-	// nodes in parallel, hence the sync.Map.
+	// DeployDurations maps a resource key to the time.Duration its operation took.
+	// Only completed operations are recorded; state-only deletes are excluded.
+	// Apply runs nodes in parallel, hence the sync.Map.
 	DeployDurations sync.Map
 
 	// CreatedNotWaited holds the keys of the resources in DeployDurations whose create or

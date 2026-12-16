@@ -1,0 +1,24 @@
+
+=== Replay a prior terraform deployment of an experiment with permissions
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Add a new app and an experiment permission that references its service principal
+
+=== Summary fails: the migrated state does not plan
+
+>>> musterr [CLI] bundle summary
+Warn: migration to direct: cannot plan resources.experiments.foo.permissions: classifying changes: unexpected character ''' in key-value key at position 2
+Error: migrating Terraform state to the direct engine: the migrated state failed its plan check: planning failed
+
+The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+
+
+=== Deploy fails the same way
+
+>>> musterr [CLI] bundle deploy
+Warn: migration to direct: cannot plan resources.experiments.foo.permissions: classifying changes: unexpected character ''' in key-value key at position 2
+Error: migrating Terraform state to the direct engine: the migrated state failed its plan check: planning failed
+
+The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+
