@@ -1,1 +1,1 @@
-* `databricks air ssh` now shows the run's status while the run has not started, such as its wait for compute capacity, instead of `Waiting for the SSH server to start...`. ([#9052](https://github.com/databricks/cli/pull/9052))
+* `databricks air ssh` now shows the run's status while the run has not started, such as its wait for compute capacity, instead of `Waiting for the SSH server to start...`. Without a terminal, each new wait status is printed as its own line. ([#9052](https://github.com/databricks/cli/pull/9052))

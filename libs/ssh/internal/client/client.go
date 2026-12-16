@@ -2270,7 +2270,7 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 const externalServerWaitStatus = "Waiting for the SSH server to start..."
 
 // waitStatusUpdater shows each new wait status on the spinner, which shows only the elapsed time
-// until a check has read the run. A non-interactive stderr (agents, CI, pipes) gets no spinner, so
+// until there is one. A non-interactive stderr (agents, CI, pipes) gets no spinner, so
 // there each new status is printed as one line instead, as `air run --watch` does.
 func waitStatusUpdater(ctx context.Context, spinnerUpdate func(string)) func(string) {
 	interactive := cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone
@@ -2304,15 +2304,18 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 			}
 			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
 		}
+		// The check's own status says what the wait is for as soon as it is known. The default text
+		// waits for a fetch that found no server, so a server that is already up prints nothing.
+		if status != "" {
+			update(status)
+		}
 		meta, err := fetch(waitCtx)
 		if err == nil || errors.Is(err, errDriverProxyForbidden) {
 			return meta, err
 		}
-		// Shown only once a fetch found no server, so a server that is already up prints nothing.
 		if status == "" {
-			status = externalServerWaitStatus
+			update(externalServerWaitStatus)
 		}
-		update(status)
 		// A fetch cut off by the deadline says nothing about the server; keep an earlier cause.
 		if waitCtx.Err() == nil || lastErr == nil {
 			lastErr = err
