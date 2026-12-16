@@ -180,7 +180,9 @@ type ClientOptions struct {
 	// run) instead of submitting one; an error means that server will never come up. The first
 	// metadata under the connection name is accepted, so a name is reused only for a name read
 	// back from a run that is still up and was started by the caller. Serverless only.
-	// A non-empty status replaces the wait's spinner text.
+	// A non-empty status says what the wait is for: on a terminal it replaces the spinner text,
+	// otherwise each new status is printed as a line. An empty status shows the default text once
+	// a fetch finds no server.
 	ExternalServerCheck func(ctx context.Context) (status string, err error)
 	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
