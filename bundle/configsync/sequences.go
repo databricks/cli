@@ -522,12 +522,13 @@ func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestin
 	var overrides []sourceBlock
 	topLevel := false
 	for block := range r.blocks {
-		if !r.defines(block, change.path) {
-			continue
-		}
-		if block.override {
+		value, ok := r.valueAt(block, change.path)
+		switch {
+		case !ok:
+		case block.override:
 			overrides = append(overrides, block)
-		} else {
+		case value.Kind() != dyn.KindNil:
+			// A top-level null sets nothing that would apply once the override is gone.
 			topLevel = true
 		}
 	}
@@ -548,14 +549,19 @@ func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestin
 // defines reports whether block's file defines the value at path, through an alias or a
 // merge key included.
 func (r *blockResolver) defines(block sourceBlock, path *structpath.PatternNode) bool {
-	_, ok := preResolvedValueAt(r.blocks[block], r.candidatePath(block, path))
+	_, ok := r.valueAt(block, path)
 	return ok
+}
+
+// valueAt returns the value block's file defines at path.
+func (r *blockResolver) valueAt(block sourceBlock, path *structpath.PatternNode) (dyn.Value, bool) {
+	return preResolvedValueAt(r.blocks[block], r.candidatePath(block, path))
 }
 
 // newFieldBlock returns the target's override block for a field no block defines yet
 // when an override file holds more of the field's path than any top-level block, such
 // as when only the override defines the resource. When several override files hold as
-// much, the first in file order is taken. Otherwise it returns false and the field is
+// much, preferredOver picks one. Otherwise it returns false and the field is
 // added at the top level, as before blocks were known.
 func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool) {
 	var best sourceBlock
@@ -571,11 +577,21 @@ func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool)
 		switch {
 		case !block.override:
 			topLevelDepth = max(topLevelDepth, depth)
-		case depth > bestDepth, depth == bestDepth && depth > 0 && compareBlocks(block, best) < 0:
+		case depth > bestDepth, depth == bestDepth && depth > 0 && r.preferredOver(block, best, change.path.Prefix(depth)):
 			best, bestDepth = block, depth
 		}
 	}
 	return best, bestDepth > topLevelDepth
+}
+
+// preferredOver breaks a tie between two override files that hold the same part of a
+// new field's path: the one that writes it itself, not through an anchor or a merge key,
+// then the first in file order.
+func (r *blockResolver) preferredOver(block, other sourceBlock, path *structpath.PatternNode) bool {
+	if writes, otherWrites := r.writesKey(block, path), r.writesKey(other, path); writes != otherWrites {
+		return writes
+	}
+	return compareBlocks(block, other) < 0
 }
 
 // writeAddress renders the path to write, plus a fallback to try when the first does not

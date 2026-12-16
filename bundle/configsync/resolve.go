@@ -247,6 +247,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 	for _, resourceKey := range resourceKeys {
 		resourceChanges := configChanges[resourceKey]
+		resourceStart := len(result)
 		// Plan keys are unquoted; only the first two dots separate resource components.
 		var resourcePath *structpath.PathNode
 		for _, key := range strings.SplitN(resourceKey, ".", 3) {
@@ -292,9 +293,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		var removedPaths []*structpath.PathNode
 		var removedInheritedRunAs []string
 		wroteRunAs := false
-		// run_as holds one identity, so a switch is a removal plus an add: when the
-		// removal cannot be written, the add would leave two identities.
-		var runAsResults []int
+		// Set when a change cannot be written without changing other targets: the
+		// resource's other changes can depend on it, such as a switch from schedule to
+		// continuous, so none of them is written.
+		topLevelStillApplies := false
 
 		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
@@ -432,6 +434,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// Applying this change would mean guessing a location. Leave it
 				// unapplied; a later run can pick it up.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
+				if errors.Is(err, errTopLevelStillApplies) {
+					topLevelStillApplies = true
+				}
 				skipped++
 				continue
 			}
@@ -547,14 +552,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					}
 				}
 
-				isRunAs := isInheritedRunAsPath(resourceKey, fieldPath)
 				if destChange.Operation == OperationRemove {
 					wroteRemoval = true
-				} else if isRunAs {
+				} else if isInheritedRunAsPath(resourceKey, fieldPath) {
 					wroteRunAs = true
-				}
-				if isRunAs {
-					runAsResults = append(runAsResults, len(result))
 				}
 				result = append(result, FieldChange{
 					FilePath:     filePath,
@@ -591,18 +592,12 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
-		// run_as holds one identity, so a switch is a removal plus an add: when one of its
-		// changes is left unapplied, writing the others could leave two identities.
-		if reason, blocked := runAsSkipReason(resourceKey, resourceChanges); blocked && len(runAsResults) > 0 {
-			for _, runAsResult := range slices.Backward(runAsResults) {
-				result = slices.Delete(result, runAsResult, runAsResult+1)
-			}
-			removedPaths = slices.DeleteFunc(removedPaths, func(p *structpath.PathNode) bool {
-				return isInheritedRunAsPath(resourceKey, p.String())
-			})
-			for fieldPath, change := range resourceChanges {
-				if isInheritedRunAsPath(resourceKey, fieldPath) && change.Operation != OperationSkip {
-					leaveUnapplied(ctx, change, resourcePath.String()+"."+fieldPath, reason)
+		if topLevelStillApplies {
+			result = result[:resourceStart]
+			removedPaths = nil
+			for _, fieldPath := range slices.Sorted(maps.Keys(resourceChanges)) {
+				if change := resourceChanges[fieldPath]; change.Operation != OperationSkip {
+					leaveUnapplied(ctx, change, resourcePath.String()+"."+fieldPath, "another change to the resource is left unapplied")
 					skipped++
 				}
 			}
@@ -623,17 +618,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	}
 
 	return result, skippedResources, skipped, nil
-}
-
-// runAsSkipReason returns the reason of a run_as change of the resource that is left
-// unapplied, if any.
-func runAsSkipReason(resourceKey string, changes ResourceChanges) (string, bool) {
-	for _, fieldPath := range slices.Sorted(maps.Keys(changes)) {
-		if change := changes[fieldPath]; isInheritedRunAsPath(resourceKey, fieldPath) && change.Operation == OperationSkip {
-			return change.Reason, true
-		}
-	}
-	return "", false
 }
 
 // removesThroughAlias reports whether a removal routed to a block goes through a node an
