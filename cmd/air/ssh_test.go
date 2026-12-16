@@ -652,7 +652,7 @@ func TestRunAliveCheckReadsARequeuedAttemptsStatusAtOnce(t *testing.T) {
 		if polls > 1 {
 			tasks = []jobs.RunTask{
 				{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated}},
-				{RunId: 44, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}},
+				{RunId: 44, AttemptNumber: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}},
 			}
 		}
 		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: tasks}
@@ -684,7 +684,7 @@ func TestRunAliveCheckFollowsARequeuedAttemptUnderARunningRun(t *testing.T) {
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{
 			{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated}},
-			{RunId: 44, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}},
+			{RunId: 44, AttemptNumber: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}},
 		}}
 	})
 	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {

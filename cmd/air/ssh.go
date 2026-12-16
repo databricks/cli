@@ -782,23 +782,6 @@ func validSSHSessionName(name string) bool {
 	return err == nil && len(b) == sshSessionRandomBytes && hex.EncodeToString(b) == digits
 }
 
-// latestAttemptWaits reports whether run's latest attempt has not started yet: the run itself is
-// pending, or it runs while its latest task run waits. Unlike runAppearsPending, which reads the
-// lead task, it follows a preempted attempt's requeued task run, whose status is the one shown.
-func latestAttemptWaits(run *jobs.Run) bool {
-	if run.State == nil || run.State.ResultState != "" {
-		return false
-	}
-	if run.State.LifeCycleState == jobs.RunLifeCycleStatePending {
-		return true
-	}
-	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning || len(run.Tasks) == 0 {
-		return false
-	}
-	task := run.Tasks[len(run.Tasks)-1]
-	return task.State != nil && isWaitingState(task.State.LifeCycleState)
-}
-
 // statusMessageReadTimeout bounds runAliveCheck's read of AIR's status message to about one poll
 // of the server wait, which waits for the check.
 const statusMessageReadTimeout = 2 * time.Second
@@ -838,7 +821,8 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		if err := runEndedError(run); err != nil {
 			return "", err
 		}
-		if !latestAttemptWaits(run) {
+		// As `air run --watch` decides it, from the latest attempt, so a requeued one counts.
+		if !projectRunStatus(run).appearsPending() {
 			status, message, pendingPolls = "", "", 0
 			return "", nil
 		}
