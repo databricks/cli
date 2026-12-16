@@ -1,9 +1,5 @@
 bundle:
-  name: result-file
-
-sync:
-  exclude:
-    - result.json
+  name: exit-code
 
 resources:
   jobs:
@@ -18,16 +14,8 @@ targets:
       jobs:
         foo:
           name: foo-outage
-  dependent:
-    resources:
-      jobs:
-        bar:
-          name: bar-${resources.jobs.foo.id}
   broken:
     resources:
       jobs:
         foo:
           name: ${var.missing}
-  volume:
-    workspace:
-      artifact_path: /Volumes/main/default/missing

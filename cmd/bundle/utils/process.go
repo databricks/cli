@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/statemgmt"
@@ -93,10 +94,6 @@ type ProcessOptions struct {
 	PreDeployChecks bool
 	Deploy          bool
 
-	// If true, write the result file that DATABRICKS_AUTO_DEPLOY_RESULT_FILE names. Only for a command
-	// that does nothing after ProcessBundle returns, so the file describes the whole command.
-	WriteDeployResult bool
-
 	// Path to pre-computed plan JSON file (direct engine only).
 	// When set, skips Build and PreDeployChecks phases (except the deployment state
 	// pull), and loads the plan from the file instead of calculating it. Artifact
@@ -152,8 +149,21 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		cmd.SetContext(ctx)
 	}
 
-	if opts.WriteDeployResult {
-		defer phases.WriteDeployResultOnExit(ctx, &b, &retErr)
+	if attempt, _ := env.AutoDeployAttempt(ctx); opts.Deploy && attempt != "" {
+		defer func() {
+			if retErr == nil {
+				return
+			}
+			causes := []error{retErr}
+			if logdiag.HasError(ctx) {
+				causes = logdiag.GetErrorCauses(ctx)
+			} else if errors.Is(retErr, root.ErrAlreadyPrinted) {
+				return
+			}
+			if phases.IsUserDeployError(causes) {
+				retErr = &root.ExitStatusError{Status: 2, Err: retErr}
+			}
+		}()
 	}
 
 	shouldReadState := opts.ReadState || opts.AlwaysPull || opts.InitIDs || opts.ErrorOnEmptyState || opts.PreDeployChecks || opts.Deploy || opts.ReadPlanPath != ""

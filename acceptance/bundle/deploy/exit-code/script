@@ -1,0 +1,29 @@
+title "A user error during an auto-deploy exits 2"
+export DATABRICKS_AUTO_DEPLOY_ATTEMPT=attempt
+trace musterr $CLI bundle deploy -t broken
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "The same error without an auto-deploy attempt exits 1"
+unset DATABRICKS_AUTO_DEPLOY_ATTEMPT
+trace musterr $CLI bundle deploy -t broken
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "An empty auto-deploy attempt exits 1"
+export DATABRICKS_AUTO_DEPLOY_ATTEMPT=
+trace musterr $CLI bundle deploy -t broken
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A returned user error during an auto-deploy exits 2"
+export DATABRICKS_AUTO_DEPLOY_ATTEMPT=attempt
+DATABRICKS_BUNDLE_ENGINE=terraform trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A service error during an auto-deploy exits 1"
+export DATABRICKS_AUTO_DEPLOY_ATTEMPT=attempt
+# History retries failed creates, so both requests must fail; matching the name confines the fault.
+fault.py --body-contains foo-outage "POST /api/2.2/jobs/create" 500 0 2 INTERNAL_ERROR
+trace musterr $CLI bundle deploy -t outage
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A successful auto-deploy exits 0"
+trace $CLI bundle deploy

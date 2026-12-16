@@ -1,0 +1,60 @@
+
+=== A user error during an auto-deploy exits 2
+
+>>> musterr [CLI] bundle deploy -t broken
+Error: reference does not exist: ${var.missing}
+
+
+Exit code: 2
+
+=== The same error without an auto-deploy attempt exits 1
+
+>>> musterr [CLI] bundle deploy -t broken
+Error: reference does not exist: ${var.missing}
+
+
+Exit code: 1
+
+=== An empty auto-deploy attempt exits 1
+
+>>> musterr [CLI] bundle deploy -t broken
+Error: reference does not exist: ${var.missing}
+
+
+Exit code: 1
+
+=== A returned user error during an auto-deploy exits 2
+
+>>> musterr [CLI] bundle deploy
+Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+
+Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
+See https://docs.databricks.com/dev-tools/bundles/direct for details
+
+Exit code: 2
+
+=== A service error during an auto-deploy exits 1
+
+>>> musterr [CLI] bundle deploy -t outage
+Bundle "exit-code" path: /Workspace/Users/[USERNAME]/.bundle/exit-code/outage
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exit-code/outage/files...
+Error: cannot create resources.jobs.foo: Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/create
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+Exit code: 1
+
+=== A successful auto-deploy exits 0
+
+>>> [CLI] bundle deploy
+Bundle "exit-code" path: /Workspace/Users/[USERNAME]/.bundle/exit-code/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exit-code/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged

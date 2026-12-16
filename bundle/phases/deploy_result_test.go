@@ -7,14 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"testing"
 
-	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/env"
-	"github.com/databricks/cli/libs/diag"
-	libsenv "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
@@ -218,7 +212,7 @@ func TestErrorClass(t *testing.T) {
 	}
 }
 
-func TestWriteDeployResultOnExitClassifiesAllLoggedErrors(t *testing.T) {
+func TestClassifyDeployErrors(t *testing.T) {
 	cases := []struct {
 		name   string
 		causes []error
@@ -306,179 +300,9 @@ func TestWriteDeployResultOnExitClassifiesAllLoggedErrors(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "result.json")
-			ctx := libsenv.Set(logdiag.InitContext(t.Context()), env.AutoDeployResultFileVariable, path)
-			logdiag.SetCollect(ctx, true)
-			for _, cause := range c.causes {
-				logdiag.LogError(ctx, cause)
-			}
-
-			var b *bundle.Bundle
-			var retErr error
-			WriteDeployResultOnExit(ctx, &b, &retErr)
-
-			data, err := os.ReadFile(path)
-			require.NoError(t, err)
-			assert.JSONEq(t, `{"error_class":"`+c.want+`"}`, string(data))
+			assert.Equal(t, c.want == errorClassUser, IsUserDeployError(c.causes))
 		})
 	}
-}
-
-func TestWriteDeployResultOnExitErrorCode(t *testing.T) {
-	cases := []struct {
-		name        string
-		diagnostics []diag.Diagnostic
-		want        string
-	}{
-		{
-			name: "API error code",
-			diagnostics: []diag.Diagnostic{
-				{Severity: diag.Error, Cause: &apierr.APIError{StatusCode: 404, ErrorCode: "RESOURCE_DOES_NOT_EXIST"}},
-			},
-			want: `{"error_class":"USER","error_code":"RESOURCE_DOES_NOT_EXIST"}`,
-		},
-		{
-			name: "diagnostic ID without API error code",
-			diagnostics: []diag.Diagnostic{
-				{Severity: diag.Error, ID: diag.NoSuchTarget, Cause: errors.New("target not found")},
-			},
-			want: `{"error_class":"USER","error_code":"NOSUCHTARGET"}`,
-		},
-		{
-			name: "user error hides the wrapped API code",
-			diagnostics: []diag.Diagnostic{
-				{Severity: diag.Error, Cause: logdiag.UserError{Err: &apierr.APIError{StatusCode: 504, ErrorCode: "TEMPORARILY_UNAVAILABLE"}}},
-			},
-			want: `{"error_class":"USER"}`,
-		},
-		{
-			name: "plain error",
-			diagnostics: []diag.Diagnostic{
-				{Severity: diag.Error, Cause: errors.New("reference does not exist")},
-			},
-			want: `{"error_class":"USER"}`,
-		},
-		{
-			name: "service cause",
-			diagnostics: []diag.Diagnostic{
-				{Severity: diag.Error, Cause: &apierr.APIError{StatusCode: 503, ErrorCode: "TEMPORARILY_UNAVAILABLE"}},
-			},
-			want: `{"error_class":"SERVICE","error_code":"TEMPORARILY_UNAVAILABLE"}`,
-		},
-		{
-			name: "core API error code",
-			diagnostics: []diag.Diagnostic{
-				{Severity: diag.Error, Cause: coreapierr.FromHTTPError(403, nil, []byte(`{"error_code": "PERMISSION_DENIED"}`))},
-			},
-			want: `{"error_class":"USER","error_code":"PERMISSION_DENIED"}`,
-		},
-		{
-			name: "user cause's code over service cause",
-			diagnostics: []diag.Diagnostic{
-				{Severity: diag.Error, Cause: &apierr.APIError{StatusCode: 503, ErrorCode: "TEMPORARILY_UNAVAILABLE"}},
-				{Severity: diag.Error, Cause: &apierr.APIError{StatusCode: 403, ErrorCode: "PERMISSION_DENIED"}},
-			},
-			want: `{"error_class":"USER","error_code":"PERMISSION_DENIED"}`,
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "result.json")
-			ctx := libsenv.Set(logdiag.InitContext(t.Context()), env.AutoDeployResultFileVariable, path)
-			logdiag.SetCollect(ctx, true)
-			for _, d := range c.diagnostics {
-				logdiag.LogDiag(ctx, d)
-			}
-
-			var b *bundle.Bundle
-			var retErr error
-			WriteDeployResultOnExit(ctx, &b, &retErr)
-
-			data, err := os.ReadFile(path)
-			require.NoError(t, err)
-			assert.JSONEq(t, c.want, string(data))
-		})
-	}
-}
-
-func TestWriteDeployResultOnExitDeploymentIDs(t *testing.T) {
-	cases := []struct {
-		name         string
-		bundle       *bundle.Bundle
-		deploymentID string
-		versionID    int
-		want         string
-	}{
-		{
-			name: "bundle not loaded",
-			want: `{}`,
-		},
-		{
-			name:   "no history",
-			bundle: &bundle.Bundle{},
-			want:   `{}`,
-		},
-		{
-			name:         "no version created",
-			bundle:       &bundle.Bundle{},
-			deploymentID: "dep-1",
-			want:         `{"deployment_id":"dep-1"}`,
-		},
-		{
-			name:         "version created",
-			bundle:       &bundle.Bundle{},
-			deploymentID: "dep-1",
-			versionID:    2,
-			want:         `{"deployment_id":"dep-1","version_name":"deployments/dep-1/versions/2"}`,
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "result.json")
-			ctx := libsenv.Set(logdiag.InitContext(t.Context()), env.AutoDeployResultFileVariable, path)
-			if c.bundle != nil {
-				c.bundle.DeploymentBundle.StateDB.DeploymentID = c.deploymentID
-				c.bundle.DeploymentBundle.CreatedVersionID = c.versionID
-			}
-			var retErr error
-			WriteDeployResultOnExit(ctx, &c.bundle, &retErr)
-
-			data, err := os.ReadFile(path)
-			require.NoError(t, err)
-			assert.Equal(t, c.want, string(data))
-		})
-	}
-}
-
-func TestWriteDeployResultOnExitReportsPanicAsService(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "result.json")
-	ctx := libsenv.Set(logdiag.InitContext(t.Context()), env.AutoDeployResultFileVariable, path)
-	b := &bundle.Bundle{}
-	b.DeploymentBundle.StateDB.DeploymentID = "dep-1"
-	b.DeploymentBundle.CreatedVersionID = 2
-
-	assert.PanicsWithValue(t, "boom", func() {
-		var retErr error
-		defer WriteDeployResultOnExit(ctx, &b, &retErr)
-		panic("boom")
-	})
-
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, `{"deployment_id":"dep-1","version_name":"deployments/dep-1/versions/2","error_class":"SERVICE"}`, string(data))
-}
-
-func TestWriteDeployResultOnExitClassifiesReturnedErrorWithoutLoggedDiagnostic(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "result.json")
-	ctx := libsenv.Set(logdiag.InitContext(t.Context()), env.AutoDeployResultFileVariable, path)
-
-	var b *bundle.Bundle
-	retErr := fmt.Errorf("cannot create resources.jobs.foo: %w", &apierr.APIError{StatusCode: 503, ErrorCode: "TEMPORARILY_UNAVAILABLE"})
-	WriteDeployResultOnExit(ctx, &b, &retErr)
-
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"error_class": "SERVICE", "error_code": "TEMPORARILY_UNAVAILABLE"}`, string(data))
 }
 
 func TestErrorClassOAuthTokenServerErrorFromCredentialProvider(t *testing.T) {

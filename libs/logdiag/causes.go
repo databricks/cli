@@ -1,7 +1,7 @@
 package logdiag
 
 // FollowOnError is an error that only repeats a failure already logged as another diagnostic,
-// such as a resource skipped because its dependency failed. Result classification skips it.
+// such as a resource skipped because its dependency failed. Deploy classification skips it.
 type FollowOnError struct {
 	Err error
 }
@@ -11,7 +11,7 @@ func (e FollowOnError) Error() string {
 }
 
 // UserError is an error the customer must fix, even when it wraps a service error, such as a 504
-// from a create that the bundle then refuses to use because a same-named resource exists. Result
+// from a create that the bundle then refuses to use because a same-named resource exists. Deploy
 // classification reports it as USER before it looks at the wrapped error.
 type UserError struct {
 	Err error
