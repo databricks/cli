@@ -2,4 +2,3 @@ MSYS_NO_PATHCONV=1 trace $CLI workspace mkdirs /Users/tester@databricks.com/dash
 
 MSYS_NO_PATHCONV=1 trace $CLI lakeview create --display-name "Test Dashboard" --parent-path /Users/tester@databricks.com/dashboards | jq '{display_name, parent_path, path}'
 trace print_requests.py //lakeview
-
