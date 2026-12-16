@@ -1,17 +1,24 @@
 package aircmd
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/stretchr/testify/assert"
@@ -156,6 +163,70 @@ func TestModelErrorCode(t *testing.T) {
 		code, retryable := modelErrorCode(tt.err)
 		assert.Equal(t, tt.code, code, tt.name)
 		assert.Equal(t, tt.retryable, retryable, tt.name)
+	}
+}
+
+// refusingServer answers every API request as the gateway answers a revoked token:
+// a 403 whose error_code is the number 403. With validLogin, the current-user
+// lookup succeeds, as for a caller whose login is fine.
+func refusingServer(t *testing.T, validLogin bool) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/.well-known/"):
+			w.WriteHeader(http.StatusNotFound)
+		case validLogin && strings.HasSuffix(r.URL.Path, "/scim/v2/Me"):
+			_, _ = w.Write([]byte(`{"userName": "someone@example.com"}`))
+		default:
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error_code": 403, "message": "Invalid access token."}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestModelCommandsReportARefusedLogin(t *testing.T) {
+	tests := []struct {
+		name  string
+		run   func(t *testing.T, buf *bytes.Buffer, srvURL string) error
+		keeps string
+	}{
+		{
+			name: "serve",
+			run: func(t *testing.T, buf *bytes.Buffer, srvURL string) error {
+				return runServeCmd(t, flags.OutputJSON, buf, srvURL, minimalServeConfig)
+			},
+			keeps: "listing the versions of main.models.qwen",
+		},
+		{
+			name: "register",
+			run: func(t *testing.T, buf *bytes.Buffer, srvURL string) error {
+				return runRegisterCmd(t, flags.OutputJSON, buf, srvURL, commandRegisterConfig, "idempotency-key", "key-1")
+			},
+			keeps: "with idempotency key key-1 failed",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			require.ErrorIs(t, tt.run(t, &buf, refusingServer(t, false).URL), root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "UNAUTHENTICATED", got.Error.Code)
+			assert.False(t, got.Error.Retryable)
+			assert.Contains(t, got.Error.Message, "authentication was not successful: ")
+			// What was done, and how to continue it, is kept.
+			assert.Contains(t, got.Error.Message, tt.keeps)
+			assert.Contains(t, got.Error.Message, "Invalid access token.")
+
+			// The same answer isn't a bad login for a caller the workspace knows.
+			buf.Reset()
+			require.ErrorIs(t, tt.run(t, &buf, refusingServer(t, true).URL), root.ErrAlreadyPrinted)
+			got = errorEnvelope{}
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INTERNAL_ERROR", got.Error.Code)
+			assert.Contains(t, got.Error.Message, "Invalid access token.")
+		})
 	}
 }
 
