@@ -24,11 +24,11 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-const (
-	// groupsReadTimeout bounds one groups read. The groups are advisory, so a slow read is
-	// reported as unknown groups rather than stalling the command. Groups reads are not retried.
-	groupsReadTimeout = 10 * time.Second
+// groupsReadTimeout bounds one groups read. The groups are advisory, so a slow read is
+// reported as unknown groups rather than stalling the command. Groups reads are not retried.
+var groupsReadTimeout = 10 * time.Second
 
+const (
 	identityMePath                       = "/api/2.0/identity/me"
 	identityMeTransitiveParentGroupsPath = "/api/2.0/identity/me/transitive-parent-groups"
 
@@ -442,7 +442,11 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		if !groupsRemembered {
 			reason = fallbackReason(groupsErr)
 		}
-		log.Debugf(ctx, "reading groups from SCIM /Me (reason: %s)", reason)
+		if groupsRemembered {
+			log.Debugf(ctx, "the identity/me parent groups failed earlier in this process; reading the groups from SCIM /Me")
+		} else {
+			log.Debugf(ctx, "the identity/me parent groups failed (%v); reading the groups from SCIM /Me", groupsErr)
+		}
 		gc, cancel := context.WithTimeout(ctx, groupsReadTimeout)
 		defer cancel()
 		u, err := scimGroupsRead(gc, w, reason)

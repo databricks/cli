@@ -1,9 +1,11 @@
 package iamutil
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -110,34 +113,52 @@ func TestMeToUser(t *testing.T) {
 }
 
 func TestSCIMFallbackRetriesTransientReadFailures(t *testing.T) {
-	for _, status := range []int{http.StatusInternalServerError, http.StatusBadGateway, http.StatusGatewayTimeout, http.StatusForbidden} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
-			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-			var identityCalls, scimCalls atomic.Int32
-			w := newWorkspaceWithSCIM(t,
-				func(testserver.Request) any {
-					identityCalls.Add(1)
-					return errorResponse(http.StatusBadGateway, "TEMPORARILY_UNAVAILABLE")
-				},
-				func(testserver.Request) any { return map[string]any{} },
-				func(testserver.Request) any {
-					if scimCalls.Add(1) == 1 {
-						return errorResponse(status, "TEMPORARILY_UNAVAILABLE")
-					}
-					return scimUserBody
-				})
-			httptransport.RetryReads(w.Config)
-
-			user, err := GetCurrentUser(ctx, w)
-			if status == http.StatusForbidden {
-				require.Error(t, err)
-				assert.Equal(t, int32(1), scimCalls.Load())
-			} else {
-				require.NoError(t, err)
-				assert.Equal(t, "scim-user@databricks.com", user.UserName)
-				assert.Equal(t, int32(2), scimCalls.Load())
+	reads := []struct {
+		name string
+		read func(context.Context, *databricks.WorkspaceClient) (*iam.User, error)
+	}{
+		{"current user", GetCurrentUser},
+		{"user principal", GetUserPrincipal},
+		{"user name", GetUserPrincipalUserName},
+		{"bundle", func(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
+			res, err := GetUserPrincipalAndGroups(ctx, w)
+			if err != nil {
+				return nil, err
 			}
-			assert.Equal(t, int32(1), identityCalls.Load())
+			return res.User, nil
+		}},
+	}
+	for _, read := range reads {
+		t.Run(read.name, func(t *testing.T) {
+			for _, status := range []int{http.StatusInternalServerError, http.StatusBadGateway, http.StatusGatewayTimeout, http.StatusForbidden} {
+				t.Run(http.StatusText(status), func(t *testing.T) {
+					ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+					var identityCalls, scimCalls atomic.Int32
+					w := newWorkspaceWithSCIM(t,
+						func(testserver.Request) any {
+							identityCalls.Add(1)
+							return errorResponse(http.StatusBadGateway, "TEMPORARILY_UNAVAILABLE")
+						},
+						func(testserver.Request) any { return map[string]any{} },
+						func(testserver.Request) any {
+							if scimCalls.Add(1) == 1 {
+								return errorResponse(status, "TEMPORARILY_UNAVAILABLE")
+							}
+							return scimUserBody
+						})
+					httptransport.RetryReads(w.Config)
+					user, err := read.read(ctx, w)
+					if status == http.StatusForbidden {
+						require.Error(t, err)
+						assert.Equal(t, int32(1), scimCalls.Load())
+					} else {
+						require.NoError(t, err)
+						assert.Equal(t, "scim-user@databricks.com", user.UserName)
+						assert.Equal(t, int32(2), scimCalls.Load())
+					}
+					assert.Equal(t, int32(1), identityCalls.Load())
+				})
+			}
 		})
 	}
 }
@@ -250,9 +271,7 @@ func TestCurrentUserRequestsCarryWorkspaceIDHeader(t *testing.T) {
 		return identityMeUserBody
 	}
 	emptyParents := func(testserver.Request) any { return map[string]any{"me_transitive_parent_groups": []map[string]any{}} }
-	notEnabled := func(testserver.Request) any {
-		return errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
-	}
+	notEnabled := identityMeNotFound
 
 	// Handlers run on the server's goroutines, so the headers they see are collected under a lock.
 	var mu sync.Mutex
@@ -323,7 +342,7 @@ func TestGetUserPrincipalReturnsUser(t *testing.T) {
 func TestSingleAttemptReadsWithRetryReadsTransport(t *testing.T) {
 	for _, status := range []int{http.StatusInternalServerError} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
-			for _, read := range []string{"identity user", "parent groups", "scim groups"} {
+			for _, read := range []string{"identity user", "user principal", "parent groups", "scim groups"} {
 				t.Run(read, func(t *testing.T) {
 					var identityCalls, scimCalls atomic.Int32
 					fail := func() testserver.Response {
@@ -348,6 +367,8 @@ func TestSingleAttemptReadsWithRetryReadsTransport(t *testing.T) {
 					switch read {
 					case "identity user":
 						_, err = GetCurrentUserOnce(t.Context(), w)
+					case "user principal":
+						_, err = GetUserPrincipalOnce(t.Context(), w)
 					case "parent groups":
 						_, err = listCurrentUserParentGroups(t.Context(), w)
 					case "scim groups":
@@ -355,7 +376,7 @@ func TestSingleAttemptReadsWithRetryReadsTransport(t *testing.T) {
 					}
 					require.Error(t, err)
 					switch read {
-					case "identity user":
+					case "identity user", "user principal":
 						assert.Equal(t, int32(1), identityCalls.Load())
 						assert.Equal(t, int32(1), scimCalls.Load())
 					case "parent groups":
@@ -718,9 +739,9 @@ func TestUserReadsFallbackRejectsGroupCaller(t *testing.T) {
 		t.Run(read.name, func(t *testing.T) {
 			var identityCalls, scimCalls atomic.Int32
 			w := newWorkspaceWithSCIM(t,
-				func(testserver.Request) any {
+				func(req testserver.Request) any {
 					identityCalls.Add(1)
-					return errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+					return identityMeNotFound(req)
 				},
 				nil,
 				func(testserver.Request) any {
@@ -740,13 +761,13 @@ func TestUserReadsFallbackRejectsGroupCaller(t *testing.T) {
 func TestGetUserPrincipalAndGroupsFallbackRejectsGroupCaller(t *testing.T) {
 	var identityCalls, scimCalls atomic.Int32
 	w := newWorkspaceWithSCIM(t,
-		func(testserver.Request) any {
+		func(req testserver.Request) any {
 			identityCalls.Add(1)
-			return errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+			return identityMeNotFound(req)
 		},
-		func(testserver.Request) any {
+		func(req testserver.Request) any {
 			identityCalls.Add(1)
-			return errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+			return identityMeNotFound(req)
 		},
 		func(testserver.Request) any {
 			scimCalls.Add(1)
@@ -913,11 +934,11 @@ func TestGetUserPrincipalAndGroupsFallbackCancelsGroupsRead(t *testing.T) {
 	var scimCalls atomic.Int32
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
-	server.Handle("GET", identityMePath, func(testserver.Request) any {
+	server.Handle("GET", identityMePath, func(req testserver.Request) any {
 		if !awaitRequest(groupsSeen) {
 			return testserver.Response{StatusCode: http.StatusGatewayTimeout}
 		}
-		return errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+		return identityMeNotFound(req)
 	})
 	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(req testserver.Request) any {
 		close(groupsSeen)
@@ -1012,13 +1033,26 @@ func TestGetUserPrincipalAndGroupsGroupsFallback(t *testing.T) {
 				assert.False(t, res.GroupsFromSCIM)
 				assert.Zero(t, scimCalls.Load())
 				assert.False(t, isSCIMFallbackRemembered(w, apiParentGroups))
+				assert.False(t, isSCIMFallbackRemembered(w, apiIdentityMe))
 			}
 		})
 	}
 }
 
 func TestParentGroupsTimeoutIsNotFallback(t *testing.T) {
-	assert.False(t, parentGroupsNotEnabled(context.DeadlineExceeded))
+	originalTimeout := groupsReadTimeout
+	groupsReadTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { groupsReadTimeout = originalTimeout })
+	w := newWorkspaceWithSCIM(t, func(testserver.Request) any { return identityMeUserBody },
+		func(req testserver.Request) any { blockUntilCanceled(req); return nil },
+		func(testserver.Request) any { t.Error("unexpected SCIM request"); return nil })
+	res, err := getWithin(t, func() (*CurrentUserAndGroups, error) {
+		return GetUserPrincipalAndGroups(t.Context(), w)
+	})
+	require.NoError(t, err)
+	require.Error(t, res.GroupsErr)
+	assert.False(t, res.GroupsFromSCIM)
+	assert.True(t, IdentityMeFailedInProcess())
 }
 
 func TestParentGroupsTransportFailureLeavesGroupsUnknown(t *testing.T) {
@@ -1126,27 +1160,55 @@ func TestGetUserPrincipalAndGroupsRejectsAssumedGroupAndCancelsGroups(t *testing
 func TestSCIMFallbackParentGroupsAreRemembered(t *testing.T) {
 	isolateSCIMFallbackMemo(t)
 	var parentCalls atomic.Int32
+	var scimUA []string
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	server.Handle("GET", identityMePath, func(testserver.Request) any {
 		return identityMeUserBody
 	})
-	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(testserver.Request) any {
+	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(req testserver.Request) any {
 		parentCalls.Add(1)
-		return errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+		return identityMeNotFound(req)
 	})
-	server.Handle("GET", scimMePath, func(testserver.Request) any { return scimUserBody })
+	server.Handle("GET", scimMePath, func(req testserver.Request) any {
+		scimUA = append(scimUA, req.Headers.Get("User-Agent"))
+		return scimUserBody
+	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
 
+	var logs bytes.Buffer
+	ctx := log.NewContext(t.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: log.LevelDebug})))
 	for range 2 {
-		res, err := GetUserPrincipalAndGroups(t.Context(), w)
+		res, err := GetUserPrincipalAndGroups(ctx, w)
 		require.NoError(t, err)
 		assert.Equal(t, "test-user", res.User.UserName)
 		assert.True(t, res.GroupsFromSCIM)
 		assert.Equal(t, []string{"2 zeta", "1 alpha"}, groupPairs(res.Groups))
 	}
 	assert.Equal(t, int32(1), parentCalls.Load())
+	require.Len(t, scimUA, 2)
+	assert.Contains(t, scimUA[0], "current-user-fallback-reason/404")
+	assert.Contains(t, scimUA[1], "current-user-fallback-reason/memo")
+	assert.Contains(t, logs.String(), "the identity/me parent groups failed (Me API is not enabled.")
+	assert.Contains(t, logs.String(), "the identity/me parent groups failed earlier in this process; reading the groups from SCIM /Me")
+}
+
+func TestGetUserPrincipalAndGroupsUsesIdentityMeMemo(t *testing.T) {
+	var meCalls, groupsCalls, scimCalls atomic.Int32
+	w := newWorkspaceWithSCIM(t,
+		func(req testserver.Request) any { meCalls.Add(1); return identityMeNotFound(req) },
+		func(req testserver.Request) any { groupsCalls.Add(1); return identityMeNotFound(req) },
+		func(testserver.Request) any { scimCalls.Add(1); return scimUserBody })
+	_, err := GetCurrentUserOnce(t.Context(), w)
+	require.NoError(t, err)
+	res, err := GetUserPrincipalAndGroups(t.Context(), w)
+	require.NoError(t, err)
+	assert.True(t, res.UserFromSCIM)
+	assert.True(t, res.GroupsFromSCIM)
+	assert.Equal(t, int32(1), meCalls.Load())
+	assert.Zero(t, groupsCalls.Load())
+	assert.Equal(t, int32(2), scimCalls.Load())
 }
 
 // Concurrent lookups share the memo safely and all return the user.
@@ -1154,9 +1216,7 @@ func TestSCIMFallbackMemoIsSafeForConcurrentLookups(t *testing.T) {
 	isolateSCIMFallbackMemo(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
-	server.Handle("GET", identityMePath, func(testserver.Request) any {
-		return errorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
-	})
+	server.Handle("GET", identityMePath, identityMeNotFound)
 	server.Handle("GET", scimMePath, func(testserver.Request) any { return scimUserBody })
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
