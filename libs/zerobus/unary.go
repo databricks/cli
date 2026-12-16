@@ -89,10 +89,7 @@ func validationMessage(err *sdk.ValidationError, cause error, records [][]byte) 
 	case sdk.ValidationPayloadTooLarge:
 		// The SDK checks the records joined into one JSON array but does not
 		// export that size, so count the records, commas and brackets here.
-		size := len(records) + 1
-		for _, r := range records {
-			size += len(r)
-		}
+		size := JSONArrayLen(records)
 		if len(records) == 1 {
 			msg = fmt.Sprintf("record 1 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets", size, maxBatchBytes)
 		} else {

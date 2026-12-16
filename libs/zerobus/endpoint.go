@@ -1,7 +1,6 @@
 package zerobus
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 )
@@ -14,14 +13,14 @@ func EndpointFormatHint() string {
 
 // WorkspaceIDFromEndpoint reads the workspace ID from the first label of the
 // Zerobus host (https://<workspace-id>.zerobus.<region>...), as the SDK does.
-func WorkspaceIDFromEndpoint(endpoint string) (string, error) {
+func WorkspaceIDFromEndpoint(endpoint string) (string, bool) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Hostname() == "" {
-		return "", fmt.Errorf("invalid Zerobus endpoint %q", endpoint)
+		return "", false
 	}
 	id, _, _ := strings.Cut(u.Hostname(), ".")
 	if id == "" || strings.Trim(id, "0123456789") != "" {
-		return "", fmt.Errorf("the Zerobus endpoint %q does not start with a numeric workspace ID", endpoint)
+		return "", false
 	}
-	return id, nil
+	return id, true
 }

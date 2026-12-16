@@ -14,9 +14,10 @@ import (
 
 func TestReadRecordsFormats(t *testing.T) {
 	for name, in := range map[string]string{
-		"array":  `[{"id": 1}, {"id": 9223372036854775807}]`,
-		"lines":  "{\"id\": 1}\n\n{\"id\": 9223372036854775807}\n",
-		"inline": ` {"id": 1} {"id": 9223372036854775807}`,
+		"array":    `[{"id": 1}, {"id": 9223372036854775807}]`,
+		"lines":    "{\"id\": 1}\n\n{\"id\": 9223372036854775807}\n",
+		"inline":   ` {"id": 1} {"id": 9223372036854775807}`,
+		"adjacent": `{"id": 1}{"id": 9223372036854775807}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			rows, err := ReadRecords(strings.NewReader(in))
@@ -41,7 +42,8 @@ func TestReadRecordsEmpty(t *testing.T) {
 func TestJSONArrayLen(t *testing.T) {
 	rows := []json.RawMessage{json.RawMessage(`{"id":1}`), json.RawMessage(`{"id":2}`)}
 	assert.Equal(t, len(`[{"id":1},{"id":2}]`), JSONArrayLen(rows))
-	assert.Equal(t, 2, JSONArrayLen(nil))
+	assert.Equal(t, 2, JSONArrayLen[json.RawMessage](nil))
+	assert.Equal(t, len(`[{},{}]`), JSONArrayLen([][]byte{[]byte(`{}`), []byte(`{}`)}))
 }
 
 func TestReadRecordsRejectsInvalidInput(t *testing.T) {
