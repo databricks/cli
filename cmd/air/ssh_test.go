@@ -578,6 +578,33 @@ func TestRunAliveCheckRefreshesAIRsStatusEveryFewPolls(t *testing.T) {
 	assert.Equal(t, 2, outputs)
 }
 
+func TestRunAliveCheckKeepsAIRsStatusWhenItsReadFails(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: []jobs.RunTask{{RunId: 43}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		if outputs > 1 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42)
+
+	// The second read, on the first refresh poll, fails.
+	for range statusMessageRefreshEveryNPolls + 1 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, waitingForComputeStatus, status)
+	}
+	assert.Equal(t, 2, outputs)
+}
+
 func TestRunAliveCheckReadsAIRsStatusAfreshForALaterWait(t *testing.T) {
 	// A retry waits again under a new task run, whose status the check must read, not reuse.
 	server := testserver.New(t)

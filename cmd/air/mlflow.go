@@ -107,7 +107,7 @@ func aiRuntimeTaskOutputForTask(ctx context.Context, w *databricks.WorkspaceClie
 
 	out, err := w.Jobs.GetRunOutputByRunId(ctx, taskRunID)
 	if err != nil {
-		log.Debugf(ctx, "air: could not fetch run output for MLflow link: %v", err)
+		log.Debugf(ctx, "air: could not fetch run output of task run %d: %v", taskRunID, err)
 		return nil, err
 	}
 
