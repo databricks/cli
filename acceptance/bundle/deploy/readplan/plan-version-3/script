@@ -1,6 +1,5 @@
-# A plan saved by an older CLI has plan version 3 and holds the secret's value in plaintext,
-# unredacted. It still loads, and the deploy applies it: the config's value must win over the
-# stored plaintext, which never reaches the API.
+# A plan saved by an older CLI has plan version 3 and may hold a secret's value in plain text, as
+# here. It still loads, and the deploy sends the config's value, never the stored one.
 trace $CLI bundle plan -o json | jq '.plan_version = 3 | .plan["resources.secrets.secret"].new_state.value.value = "stale-plaintext"' > tmp.plan_v3.json
 trace $CLI bundle deploy --plan tmp.plan_v3.json
 trace print_requests.py --keep //unity-catalog/secrets

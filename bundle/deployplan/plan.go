@@ -18,13 +18,13 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// currentPlanVersion is the version of plans this CLI writes. Version 4 carries redacted secrets, which
-// only a CLI that restores them from the config can apply, so older CLIs refuse it. Older CLIs also
-// write version 3 without redaction, having dropped the resize action in it.
+// currentPlanVersion is the version of plans this CLI writes. Version 4 plans have every sensitive value
+// redacted, and only a CLI that restores them from the config can apply them, so older CLIs refuse them.
 const currentPlanVersion = 4
 
-// oldestReadablePlanVersion is the oldest plan version still loaded. Its plans may hold plaintext
-// secrets, which apply replaces with the values from the config.
+// oldestReadablePlanVersion is the oldest plan version still loaded. A version 3 plan may hold a sensitive
+// value in plain text or as the redaction marker; apply replaces either with the value from the config.
+// Version 2 plans may hold the removed resize action.
 const oldestReadablePlanVersion = 3
 
 type Plan struct {
