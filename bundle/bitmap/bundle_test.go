@@ -26,6 +26,7 @@ func TestWalkSchema(t *testing.T) {
 		assert.NotContains(t, p, "targets.")
 		assert.NotContains(t, p, "environments.")
 		assert.NotContains(t, p, "__locations")
+		assert.NotContains(t, p, "__references")
 	}
 
 	assert.Contains(t, schema, "bundle.name")

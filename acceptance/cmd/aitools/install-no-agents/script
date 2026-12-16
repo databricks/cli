@@ -1,0 +1,10 @@
+# A machine with no coding agent, such as an agentless sandbox: HOME has no agent config dir and PATH has no agent CLI.
+sethome home
+without_agents
+
+title "no agent found: the run fails and the message suggests --path"
+musterr trace $CLI aitools install
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "--skills-only: the --path command keeps --skills and --experimental, not --skills-only or --scope"
+musterr trace $CLI aitools install --skills-only --skills databricks-test --scope project --experimental

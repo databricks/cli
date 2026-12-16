@@ -5,3 +5,6 @@ trace $CLI online-tables delete main.default.trips_online
 
 title "Recorded requests"
 trace print_requests.py --get //online-tables
+
+title "The table is gone"
+trace musterr $CLI online-tables get main.default.trips_online
