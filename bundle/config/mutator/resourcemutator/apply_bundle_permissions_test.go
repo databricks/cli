@@ -50,7 +50,8 @@ var unsupportedResources = []string{
 	"secrets",
 	"cluster_policies",
 
-	// A service principal has no permissions API, so top-level permissions do not apply to it.
+	// Top-level permissions grant no roles on a service principal; its roles come only
+	// from its own permissions block.
 	"service_principals",
 }
 
