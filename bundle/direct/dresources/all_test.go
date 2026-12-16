@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
@@ -411,7 +412,6 @@ var testConfig map[string]any = map[string]any{
 		ACL:        []snapshot.ACLEntry{{UserName: "user@example.com", PermissionLevel: "CAN_READ"}},
 	},
 
-	// DoCreate and DoUpdate sync the local root that withTestFilesSyncOptions attaches.
 	"internal_files": &resources.Files{
 		RemotePath:  testFilesRemotePath,
 		ContentHash: "test-content-hash",
@@ -568,8 +568,16 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"instance_pools.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		pool, err := client.InstancePools.Create(ctx, compute.CreateInstancePool{
+			InstancePoolName: "pool-permissions",
+			NodeTypeId:       "i3.xlarge",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/instance-pools/pool-permissions",
+			ObjectID: "/instance-pools/" + pool.InstancePoolId,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -597,8 +605,15 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"sql_warehouses.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		waiter, err := client.Warehouses.Create(ctx, sql.CreateWarehouseRequest{
+			Name: "warehouse-permissions",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/sql/warehouses/warehouse-permissions",
+			ObjectID: "/sql/warehouses/" + waiter.Id,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -1282,12 +1297,17 @@ func prepareTestState(t *testing.T, group string, adapter *Adapter, client *data
 func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
 	newState := prepareTestState(t, group, adapter, client)
 
-	ctx, _ := withTestFilesSyncOptions(t, t.Context())
+	ctx := t.Context()
 
-	// initial DoRead() cannot find the resource
+	// initial DoRead() cannot find the resource. internal_files reads no workspace object, so
+	// it always finds its node.
 	remote, err := adapter.DoRead(ctx, "1234")
-	require.Nil(t, remote)
-	require.Error(t, err)
+	if group == "internal_files" {
+		require.NoError(t, err)
+	} else {
+		require.Nil(t, remote)
+		require.Error(t, err)
+	}
 	// TODO: if errors.Is(err, databricks.ErrResourceDoesNotExist) {... }
 
 	createdID, remoteStateFromCreate, err := adapter.DoCreate(ctx, newState)

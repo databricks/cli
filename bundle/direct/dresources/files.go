@@ -2,30 +2,25 @@ package dresources
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 )
 
-// ResourceFiles syncs the bundle's source files to RemotePath. The files themselves are not
-// in its state: ContentHash stands for them, so a change to any file plans an update.
+// ResourceFiles reports the bundle's source files and artifacts in the plan and records their
+// ContentHash in the state. It uploads nothing and makes no workspace call: the deploy's file
+// sync and artifact upload do that, as they did before the node existed.
 //
-// Known limit: the update syncs incrementally, and that sync picks files by modification time
-// from the local snapshot, as files.Upload does. A content change that leaves the time unchanged
-// or older, such as a file copied with `cp -p`, uploads nothing while
-// the state still records the new ContentHash, so later plans skip until a file changes again.
-//
-// The resource only syncs. What files.Upload does around its sync stays with the caller that
-// registers this node and attaches the sync options, since only it has the bundle: skipping
-// source-linked deployments, the progress OutputHandler (on the options), recording b.Files and
-// b.FileCounts, and reporting fs.ErrPermission as a possible permission problem.
-type ResourceFiles struct {
-	client *databricks.WorkspaceClient
-}
+// The plan updates the node when the deploy would upload something: when the local sync
+// snapshot's modification times show a synced file added, changed or removed (or there is no
+// snapshot), or when ContentHash changed, as for an artifact with new bytes. Otherwise it is
+// skipped and records nothing. Since one hash covers both, a synced file whose bytes changed but
+// whose modification time didn't, such as one copied with `cp -p`, also plans an update, while
+// the sync uploads nothing for it, as on main.
+type ResourceFiles struct{}
 
 type FilesState struct {
 	RemotePath  string `json:"remote_path"`
@@ -35,22 +30,30 @@ type FilesState struct {
 // FilesRemote has no content hash: the workspace keeps none to read back.
 type FilesRemote struct {
 	RemotePath string `json:"remote_path"`
+
+	// FilesChanged is whether the deploy's incremental sync would upload or delete a file, going
+	// by the local sync snapshot. It is not part of the state.
+	FilesChanged bool `json:"files_changed,omitempty"`
 }
 
 type filesSyncOptionsType struct{}
 
-// WithFilesSyncOptions attaches the bundle's sync options, which [ResourceFiles] runs its sync
-// with. The options hold the local sync root, which on DBR is backed by the workspace file
-// system and so can't be rebuilt from a path in the state or plan file, and the location of
-// the local incremental sync snapshot. The options' RemotePath must be the state's, since their
-// ProtectedPaths are relative to it. Their WorkspaceClient is ignored: the sync goes through the
-// engine's client.
-func WithFilesSyncOptions(ctx context.Context, opts sync.SyncOptions) context.Context {
-	return context.WithValue(ctx, filesSyncOptionsType{}, opts)
+type filesSyncOptions struct {
+	opts   sync.SyncOptions
+	ignore string
 }
 
-func (*ResourceFiles) New(client *databricks.WorkspaceClient) *ResourceFiles {
-	return &ResourceFiles{client: client}
+// WithFilesSyncOptions attaches the bundle's sync options, which [ResourceFiles] reads the local
+// sync snapshot with to tell whether the deploy's sync would change anything. The options'
+// RemotePath must be the state's. A change to the file at the slash-separated path ignore,
+// relative to the sync root, such as a plan file the command itself writes, doesn't count; pass
+// "" for none. Without the options, only a ContentHash change plans an update.
+func WithFilesSyncOptions(ctx context.Context, opts sync.SyncOptions, ignore string) context.Context {
+	return context.WithValue(ctx, filesSyncOptionsType{}, filesSyncOptions{opts: opts, ignore: ignore})
+}
+
+func (*ResourceFiles) New(_ *databricks.WorkspaceClient) *ResourceFiles {
+	return &ResourceFiles{}
 }
 
 func (*ResourceFiles) PrepareState(input *resources.Files) *FilesState {
@@ -67,70 +70,43 @@ func (*ResourceFiles) RemapState(remote *FilesRemote) *FilesState {
 	}
 }
 
-// DoRead checks that the synced directory still exists; a missing one plans a create.
-func (r *ResourceFiles) DoRead(ctx context.Context, id string) (*FilesRemote, error) {
-	_, err := r.client.Workspace.GetStatusByPath(ctx, id)
+// DoRead reads no workspace object: it reports whether the local sync snapshot shows files the
+// deploy's sync would upload or delete.
+func (*ResourceFiles) DoRead(ctx context.Context, id string) (*FilesRemote, error) {
+	remote := &FilesRemote{RemotePath: id, FilesChanged: false}
+	attached, ok := ctx.Value(filesSyncOptionsType{}).(filesSyncOptions)
+	if !ok || attached.opts.RemotePath != id {
+		return remote, nil
+	}
+	changed, err := sync.HasPendingChanges(ctx, attached.opts, attached.ignore)
 	if err != nil {
 		return nil, err
 	}
-	return &FilesRemote{RemotePath: id}, nil
+	remote.FilesChanged = changed
+	return remote, nil
 }
 
-// DoCreate is retry safe: repeating the sync uploads what the failed one left out.
-func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string, *FilesRemote, error) {
-	err := r.sync(ctx, state.RemotePath)
-	if err != nil {
-		return "", nil, retrySafe(err)
+// OverrideChangeDesc plans an update when the synced files changed while ContentHash didn't, as
+// for a file whose modification time moved with the same bytes.
+func (*ResourceFiles) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *FilesRemote) error {
+	if path.String() == "content_hash" && change.Action == deployplan.Skip && remote != nil && remote.FilesChanged {
+		change.Action = deployplan.Update
+		change.Reason = reasonFilesChanged
 	}
+	return nil
+}
+
+// reasonFilesChanged marks the update of an unchanged ContentHash that the local sync snapshot asks for.
+const reasonFilesChanged = "files_changed"
+
+func (*ResourceFiles) DoCreate(_ context.Context, state *FilesState) (string, *FilesRemote, error) {
 	return state.RemotePath, nil, nil
 }
 
-// DoUpdate runs only for a ContentHash change, since a RemotePath change recreates the resource.
-func (r *ResourceFiles) DoUpdate(ctx context.Context, id string, _ *FilesState, _ *PlanEntry) (*FilesRemote, error) {
-	return nil, r.sync(ctx, id)
+// DoUpdate records the new state; a RemotePath change recreates the resource instead.
+func (*ResourceFiles) DoUpdate(_ context.Context, _ string, _ *FilesState, _ *PlanEntry) (*FilesRemote, error) {
+	return nil, nil
 }
 
 // DoDelete is omitted: removing the node only drops its state, and leaves the files in place.
 // bundle destroy deletes them with the bundle root when workspace.file_path is under it.
-
-// sync uploads the local files to remotePath. While the remote directory exists, it starts from
-// the local sync snapshot, as files.Upload does, so files removed locally are removed remotely too;
-// that covers a deployment that uploaded with files.Upload before it got this node. Without the
-// directory, the files the snapshot lists are gone too, so it starts from no snapshot and uploads
-// every file. Create and update both check: the directory can be deleted after the plan read it.
-func (r *ResourceFiles) sync(ctx context.Context, remotePath string) error {
-	opts, ok := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
-	if !ok {
-		return errors.New("internal error: no sync options attached to the context")
-	}
-	if opts.RemotePath != remotePath {
-		return fmt.Errorf("internal error: the sync options are for %s, not %s", opts.RemotePath, remotePath)
-	}
-
-	_, err := r.client.Workspace.GetStatusByPath(ctx, remotePath)
-	if err != nil && !apierr.IsMissing(err) {
-		return err
-	}
-	full := apierr.IsMissing(err)
-
-	opts.WorkspaceClient = r.client
-	opts.Full = full
-
-	if full {
-		// Without the stale snapshot, a retry after a partial upload, which finds the directory and
-		// syncs incrementally, still uploads every file.
-		err := sync.RemoveSnapshot(opts)
-		if err != nil {
-			return err
-		}
-	}
-
-	s, err := sync.New(ctx, opts)
-	if err != nil {
-		return err
-	}
-	defer s.Close()
-
-	_, err = s.RunOnce(ctx)
-	return err
-}
