@@ -111,7 +111,9 @@ func newSCIMResource(resourceType, id string, body []byte) (scimResource, *Respo
 }
 
 // SCIMCreate creates a resource with an ID of the server's, which replaces an ID in the
-// request. A service principal created without an application ID gets one.
+// request. A service principal created without an application ID gets one, and one
+// created without an active flag or entitlements is answered with the defaults a create
+// response returns.
 func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 	defer s.LockUnlock()()
 
@@ -119,14 +121,22 @@ func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 	if errResponse != nil {
 		return *errResponse
 	}
-	if _, ok := resource["applicationId"]; resourceType == "ServicePrincipals" && !ok {
-		resource["applicationId"] = nextUUID()
+	if resourceType == "ServicePrincipals" {
+		// A create response returns the principal as a read would, with its active flag
+		// set. The workspace's default entitlements vary; workspace-access is this fake's
+		// stand-in for them, and an explicit empty list suppresses them.
+		if _, ok := resource["active"]; !ok {
+			resource["active"] = true
+		}
+		if _, ok := resource["entitlements"]; !ok {
+			resource["entitlements"] = []any{map[string]any{"value": "workspace-access"}}
+		}
+		if _, ok := resource["applicationId"]; !ok {
+			resource["applicationId"] = nextUUID()
+		}
 	}
 	s.scimResources(resourceType)[resource["id"].(string)] = resource
 	if resourceType == "ServicePrincipals" {
-		if _, ok := resource["entitlements"]; !ok {
-			s.spCreatedWithoutEnts[resource["id"].(string)] = true
-		}
 		s.servicePrincipalCreated(resource["applicationId"].(string), req)
 	}
 	return Response{StatusCode: http.StatusCreated, Body: resource}
@@ -155,21 +165,6 @@ func (s *FakeWorkspace) SCIMGet(resourceType string, req Request) Response {
 	resource, ok := s.scimResources(resourceType)[id]
 	if !ok {
 		return scimResourceNotFound(resourceType, id)
-	}
-	if resourceType == "ServicePrincipals" {
-		// The workspace answers a service principal read with its active flag, which is
-		// true unless the principal was deactivated.
-		if resource["active"] == nil {
-			resource = maps.Clone(resource)
-			resource["active"] = true
-		}
-		// A principal created without entitlements is granted the workspace default,
-		// which an explicit empty list suppresses. A PUT replaces the record, so an
-		// attribute it omits is cleared rather than defaulted.
-		if _, ok := resource["entitlements"]; !ok && s.spCreatedWithoutEnts[id] {
-			resource = maps.Clone(resource)
-			resource["entitlements"] = []any{map[string]any{"value": "workspace-access"}}
-		}
 	}
 	return Response{Body: projectSCIMResource(resource, req)}
 }
@@ -326,9 +321,6 @@ func (s *FakeWorkspace) SCIMReplace(resourceType string, req Request) Response {
 		return *errResponse
 	}
 	resources[id] = resource
-	// A replaced record holds no workspace defaults: an attribute the request omits is
-	// cleared, so a read no longer defaults the entitlements of a service principal.
-	delete(s.spCreatedWithoutEnts, id)
 	return Response{Body: resource}
 }
 
