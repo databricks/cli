@@ -244,33 +244,77 @@ func TestAirCancelCommand(t *testing.T) {
 	assert.Equal(t, "databricks air cancel 42 -p 'my profile'", airCancelCommand("my profile", "42"))
 }
 
-func TestAirRunCommandSpellsTheCLIAsInvoked(t *testing.T) {
-	for _, tc := range []struct{ arg0, want string }{
+func TestCLIInvocationSpellsTheCLIAsInvoked(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		goos string
+		arg0 string
+		want string
+	}{
 		// Found on PATH: the bare name works from anywhere.
 		{
+			name: "bare name",
+			goos: "linux",
 			arg0: "databricks",
-			want: "databricks air ssh --run 42",
+			want: "databricks",
 		},
 		{
-			want: "databricks air ssh --run 42",
+			name: "empty",
+			goos: "linux",
+			want: "databricks",
 		},
 		// Run by path, as a dev build is: the same path runs the same build.
 		{
+			name: "relative path",
+			goos: "linux",
 			arg0: "./databricks",
-			want: "./databricks air ssh --run 42",
+			want: "./databricks",
 		},
 		{
+			name: "path with a space",
+			goos: "darwin",
 			arg0: "/opt/my cli/databricks",
-			want: "'/opt/my cli/databricks' air ssh --run 42",
+			want: "'/opt/my cli/databricks'",
+		},
+		// cmd.exe and PowerShell both run a backslash path as typed, but neither runs a
+		// single-quoted one.
+		{
+			name: "windows relative path",
+			goos: "windows",
+			arg0: `.\databricks.exe`,
+			want: `.\databricks.exe`,
+		},
+		{
+			name: "windows absolute path",
+			goos: "windows",
+			arg0: `C:\tools\databricks.exe`,
+			want: `C:\tools\databricks.exe`,
+		},
+		{
+			name: "windows bare name",
+			goos: "windows",
+			arg0: "databricks.exe",
+			want: "databricks",
+		},
+		// No quoting keeps a % literal in cmd.exe.
+		{
+			name: "windows path no quoting keeps literal",
+			goos: "windows",
+			arg0: `C:\100%\databricks.exe`,
+			want: "databricks",
 		},
 	} {
-		t.Run(tc.arg0, func(t *testing.T) {
-			saved := cliArg0
-			t.Cleanup(func() { cliArg0 = saved })
-			cliArg0 = tc.arg0
-			assert.Equal(t, tc.want, airRunCommand("", "ssh", "--run", "42"))
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, cliInvocationFor(tc.goos, tc.arg0))
 		})
 	}
+}
+
+func TestAirRunCommandNamesTheInvokedCLI(t *testing.T) {
+	saved := cliArg0
+	t.Cleanup(func() { cliArg0 = saved })
+	cliArg0 = "./databricks"
+	assert.Equal(t, "./databricks air ssh --run 42 -p dev", airRunCommand("dev", "ssh", "--run", "42"))
 }
 
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {

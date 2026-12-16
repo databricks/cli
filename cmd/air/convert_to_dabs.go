@@ -947,16 +947,26 @@ func retryDefaultsNote(cfg *runConfig) string {
 // path would otherwise show up in every hint.
 var cliArg0 = os.Args[0]
 
-// cliInvocation is how the user should spell this binary in a follow-up command.
-// A path-qualified argv[0] (./dbcli, ../dbcli) is kept as typed so copy-paste works
-// from the same cwd; a bare name resolved via PATH is reported as "databricks".
+// cliInvocation is how the user should spell this binary in a follow-up command, quoted for
+// pasting into this platform's shell.
 func cliInvocation() string {
-	arg0 := cliArg0
-	if arg0 == "" {
+	return cliInvocationFor(runtime.GOOS, cliArg0)
+}
+
+// cliInvocationFor spells arg0 for a follow-up command on goos. A path-qualified argv[0]
+// (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed so copy-paste works from the same cwd; a
+// bare name resolved via PATH, or a path no quoting keeps literal, is reported as "databricks".
+func cliInvocationFor(goos, arg0 string) string {
+	separators := "/"
+	if goos == "windows" {
+		separators = `/\:`
+	}
+	if !strings.ContainsAny(arg0, separators) {
 		return "databricks"
 	}
-	if arg0 == filepath.Base(arg0) {
+	quoted, ok := shellquote.Arg(goos, arg0)
+	if !ok {
 		return "databricks"
 	}
-	return arg0
+	return quoted
 }

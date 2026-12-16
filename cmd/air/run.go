@@ -423,7 +423,7 @@ func airCancelCommand(profile, runID string) string {
 // submitted with, so it reaches the same workspace, and the binary spelled as it was invoked, so
 // a build run by path (./databricks) prints a command that runs that same build.
 func airRunCommand(profile string, args ...string) string {
-	args = append([]string{shellquote.BashArg(cliInvocation()), "air"}, args...)
+	args = append([]string{cliInvocation(), "air"}, args...)
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
