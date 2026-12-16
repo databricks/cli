@@ -121,9 +121,9 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
-		// UC lowercases the catalog names that the fake keeps as given, so a name is taken in
-		// any case, and names the catalog lowercased. A rename to the catalog's own name, in
-		// any case, takes no other catalog's name.
+		// UC stores catalog names lowercased while the fake keeps them as given, so the
+		// new name is taken if another catalog holds it in any case. UC's error names it
+		// lowercased. A rename to the catalog's own name, in any case, is no collision.
 		for key := range s.Catalogs {
 			if key != name && strings.EqualFold(key, updateRequest.NewName) {
 				return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
