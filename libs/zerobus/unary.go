@@ -2,6 +2,7 @@ package zerobus
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,8 +16,8 @@ const maxBatchBytes = 10*1024*1024 - 64*1024
 
 // IngestUnary writes all rows in one request with the SDK unary client.
 // The SDK retries retryable errors, so a timeout can result in duplicate writes.
-func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage) error {
-	client, err := sdk.New(endpoint, workspaceURL)
+func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool) error {
+	client, err := sdk.New(endpoint, workspaceURL, sdkOptions(insecureSkipVerify)...)
 	if err != nil {
 		return err
 	}
@@ -31,6 +32,13 @@ func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *Tok
 		records[i] = row
 	}
 	return writeRecords(ctx, unary, records)
+}
+
+func sdkOptions(insecureSkipVerify bool) []sdk.Option {
+	if insecureSkipVerify {
+		return []sdk.Option{sdk.WithTLSConfig(&tls.Config{InsecureSkipVerify: true})}
+	}
+	return nil
 }
 
 // recordsWriter lets tests replace the SDK unary client.

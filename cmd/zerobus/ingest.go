@@ -172,7 +172,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
-	err = ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows)
+	err = ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify)
 	if zb.IsEndpointUnreachable(err) {
 		return zb.WithHint(err, fmt.Sprintf("Check zerobus_endpoint in the profile %s. %s", profile, zb.EndpointFormatHint()))
 	}
