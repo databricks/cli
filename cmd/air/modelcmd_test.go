@@ -372,3 +372,14 @@ func TestFlagErrorWithoutParent(t *testing.T) {
 	cmd.SetArgs([]string{"--replicas", "2"})
 	require.EqualError(t, cmd.Execute(), "unknown flag: --replicas")
 }
+
+// TestFlagErrorWithoutArgs checks that a flag error reached without Tree.Execute has no
+// command line to read, so an -o after the bad flag is not read and root's text stands.
+func TestFlagErrorWithoutArgs(t *testing.T) {
+	output := flags.OutputText
+	parent := &cobra.Command{Use: "databricks", SilenceErrors: true, SilenceUsage: true}
+	parent.PersistentFlags().VarP(&output, "output", "o", "")
+	parent.AddCommand(newServeCommand())
+	parent.SetArgs([]string{"serve", "--replicas", "2", "-o", "json"})
+	require.EqualError(t, parent.Execute(), "unknown flag: --replicas")
+}

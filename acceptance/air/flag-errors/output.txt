@@ -52,3 +52,11 @@
 === serve: -o json after -- is an argument, so text
 
 === register: --output json after an unknown flag
+
+=== serve: -o as the last argument, in text mode
+
+=== serve: -o as the last argument, with JSON in the environment
+
+=== serve: -o json after a flag syntax error stays text
+
+=== root: -o json before the subcommand
