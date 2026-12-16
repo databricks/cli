@@ -3,7 +3,6 @@
 [
   {
     "consumer_region": {
-      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -23,7 +22,6 @@
   },
   {
     "consumer_region": {
-      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -47,7 +45,6 @@
 [
   {
     "consumer_region": {
-      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -67,7 +64,6 @@
   },
   {
     "consumer_region": {
-      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -93,7 +89,6 @@
 [
   {
     "consumer_region": {
-      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
