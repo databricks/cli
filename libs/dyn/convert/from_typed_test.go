@@ -925,3 +925,12 @@ func TestFromTypedForceSendFieldsEmbedded(t *testing.T) {
 	assert.Equal(t, dyn.KindNil, field.Kind(), "embedded field should be present due to ForceSendFields")
 	assert.Equal(t, dyn.V("value"), other)
 }
+
+func TestFromTypedErrorDoesNotPrintValues(t *testing.T) {
+	_, err := FromTyped("top-secret", dyn.V(map[string]dyn.Value{"token": dyn.V("other-secret")}))
+	require.EqualError(t, err, `cannot convert string field to dynamic type "map"`)
+
+	ref := dyn.NewValue(int64(1234), []diag.Location{{File: "databricks.yml", Line: 3, Column: 7}})
+	_, err = FromTyped("top-secret", ref)
+	require.EqualError(t, err, `databricks.yml:3:7: cannot convert string field to dynamic type "int"`)
+}
