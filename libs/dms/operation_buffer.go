@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -97,24 +97,32 @@ type OperationBuffer struct {
 	bestEffort   bool
 	drainTimeout time.Duration
 
-	// The writer's state up to mu is unguarded: only run touches it, one batch at a time.
-
 	// sequenceIDs holds the sequence id each resource's last update earned; a missing key is
 	// staging's 0. It also stops a batch whose response was lost from landing over later updates.
+	// Unguarded: only run accesses it, and batches are sent serially.
 	sequenceIDs map[string]int64
-	// failedKeys holds the resources with a failed write. That write may have applied, so the
-	// sequence id held for them may be stale and a read-back can't tell it from the current write.
+
+	// failedKeys holds the resources one of whose writes failed. Such a write may still have
+	// been applied, so the sequence id held for the resource may be stale, and an operation one
+	// past it can be that earlier write rather than the current one. Unguarded, like sequenceIDs.
 	failedKeys map[string]bool
+
 	// gaveUp is set once a write ran out of attempts on transient errors. Later writes get one
-	// attempt each, so an outage fails the deploy instead of stalling every write.
+	// attempt each, so a service outage fails the deploy instead of stalling it on every staged
+	// resource. Unguarded, like sequenceIDs.
 	gaveUp bool
-	// resending is set while a batch that ran out of attempts is resent per update, one attempt each.
+
+	// resending is set while a batch that failed transiently is resent per update, one attempt
+	// each. Unguarded, like sequenceIDs.
 	resending bool
+
 	// readsFailed is set once a read-back of the write in progress failed; its later read-backs
-	// get one attempt each.
+	// get one attempt each. Unguarded, like sequenceIDs.
 	readsFailed bool
+
 	// skipBatch is set once batches can't be used here: the endpoint is not served, or a batch kept
-	// failing while its updates recorded one by one. The version's later updates go out one per request.
+	// failing while its updates recorded one by one. The version's later updates go out one per
+	// request. Unguarded, like sequenceIDs.
 	skipBatch bool
 
 	// mu guards the fields below.
@@ -408,10 +416,11 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 		return nil
 	case len(batch) > 1 && !isShared(ctx, err):
 		log.Debugf(ctx, "Recording %s as one batch failed, recording each on its own: %v", batchKeys(batch), err)
-		// A batch that ran out of attempts gives each resent update one. If they all record, it is
-		// the batch that fails, so later updates skip it and keep their retries.
-		ranOut := retry.IsTransient(ctx, err)
-		b.resending = ranOut
+		// A batch that failed transiently gives each resent update one attempt. If it used its
+		// retries and every resend records, it is the batch that fails, so later updates skip it.
+		transient := retry.IsTransient(ctx, err)
+		ranOut := transient && b.retries()
+		b.resending = transient
 		recorded := b.writeEach(ctx, w, batch)
 		b.resending = false
 		b.skipBatch = ranOut && recorded
@@ -516,11 +525,16 @@ func (b *OperationBuffer) recoverApplied(ctx context.Context, w *databricks.Work
 	return true
 }
 
-// retryable returns check, or neverRetry when the write may not be tried again: after giving up,
-// a retrying read-back stalls each queued write as long, and in best-effort mode the pause
-// between attempts outlasts Drain's budget, so Drain would cancel a retry before it is sent.
+// retries reports whether a failed write may be tried again: after giving up, a retrying read-back
+// stalls each queued write as long, and in best-effort mode the pause between attempts outlasts
+// Drain's budget, so Drain would cancel a retry before it is sent.
+func (b *OperationBuffer) retries() bool {
+	return !b.gaveUp && !b.resending && !b.bestEffort
+}
+
+// retryable returns check, or neverRetry when the write may not be tried again.
 func (b *OperationBuffer) retryable(check func(context.Context, error) bool) func(context.Context, error) bool {
-	if b.gaveUp || b.resending || b.bestEffort {
+	if !b.retries() {
 		return neverRetry
 	}
 	return check
@@ -563,10 +577,9 @@ func isBatchNotServed(err error) bool {
 // resend per update would only multiply it: credentials, permissions, or an error the SDK already
 // retried, as it does throttling, transient messages and a reset, refused or timed-out connection.
 func isShared(ctx context.Context, err error) bool {
-	if netErr, ok := errors.AsType[net.Error](err); ok && netErr.Timeout() {
-		return true
-	}
-	if errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) {
+	// A response body cut off mid-read is not a *url.Error, and the SDK did not retry it.
+	if urlErr, ok := errors.AsType[*url.Error](err); ok &&
+		(urlErr.Timeout() || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED)) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
