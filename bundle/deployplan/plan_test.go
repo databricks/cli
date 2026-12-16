@@ -438,26 +438,36 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 	}
 }
 
-func TestLoadPlanFromFileTranslatesResize(testingT *testing.T) {
+func TestLoadPlanFromFilePlanVersions(testingT *testing.T) {
 	for _, test := range []struct {
-		name        string
-		planVersion int
+		name    string
+		version int
+		wantErr string
 	}{
 		{
-			name:        "version 2 plan",
-			planVersion: 2,
+			name:    "version 4 plan loads",
+			version: 4,
 		},
 		{
-			name:        "version 3 plan",
-			planVersion: 3,
+			name:    "version 3 plan of an older CLI loads",
+			version: 3,
+		},
+		{
+			name:    "version 2 plan is refused",
+			version: 2,
+			wantErr: "plan version mismatch: plan has version 2 (generated with CLI \"\"), but current version is 4",
+		},
+		{
+			name:    "version 5 plan is refused",
+			version: 5,
+			wantErr: "plan version mismatch: plan has version 5 (generated with CLI \"\"), but current version is 4",
 		},
 	} {
 		testingT.Run(test.name, func(testingT *testing.T) {
 			data, err := json.Marshal(map[string]any{
-				"plan_version": test.planVersion,
+				"plan_version": test.version,
 				"plan": map[string]any{
-					"resources.clusters.c": map[string]any{"action": "resize"},
-					"resources.jobs.j":     map[string]any{"action": "create"},
+					"resources.jobs.j": map[string]any{"action": "create"},
 				},
 			})
 			require.NoError(testingT, err)
@@ -465,9 +475,14 @@ func TestLoadPlanFromFileTranslatesResize(testingT *testing.T) {
 			require.NoError(testingT, os.WriteFile(path, data, 0o600))
 
 			plan, err := deployplan.LoadPlanFromFile(path)
-			require.NoError(testingT, err)
-			assert.Equal(testingT, deployplan.Update, plan.Plan["resources.clusters.c"].Action)
-			assert.Equal(testingT, deployplan.Create, plan.Plan["resources.jobs.j"].Action)
+			if test.wantErr == "" {
+				require.NoError(testingT, err)
+				assert.Equal(testingT, test.version, plan.PlanVersion)
+				assert.Equal(testingT, deployplan.Create, plan.Plan["resources.jobs.j"].Action)
+				return
+			}
+			require.Error(testingT, err)
+			assert.EqualError(testingT, err, test.wantErr)
 		})
 	}
 }

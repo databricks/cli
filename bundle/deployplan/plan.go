@@ -18,14 +18,14 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// currentPlanVersion is the version of plans this CLI writes. Version 3 carries redacted secrets, which
-// only a CLI that restores them from the config can apply, so older CLIs refuse it; it also drops the
-// resize action, which update now covers.
-const currentPlanVersion = 3
+// currentPlanVersion is the version of plans this CLI writes. Version 4 carries redacted secrets, which
+// only a CLI that restores them from the config can apply, so older CLIs refuse it. Older CLIs also
+// write version 3 without redaction, having dropped the resize action in it.
+const currentPlanVersion = 4
 
 // oldestReadablePlanVersion is the oldest plan version still loaded. Its plans may hold plaintext
 // secrets, which apply replaces with the values from the config.
-const oldestReadablePlanVersion = 2
+const oldestReadablePlanVersion = 3
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -213,15 +213,6 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	plan.lockmap = newLockmap()
 	if plan.Plan == nil {
 		plan.Plan = make(map[string]*PlanEntry)
-	}
-
-	// The resize action was merged into update, and no plan this CLI writes carries it anymore.
-	// A plan saved by an older CLI may, in any readable version, so translate it on load; the
-	// cluster picks the resize API from the entry itself.
-	for _, entry := range plan.Plan {
-		if entry.Action == "resize" {
-			entry.Action = Update
-		}
 	}
 	return &plan, nil
 }

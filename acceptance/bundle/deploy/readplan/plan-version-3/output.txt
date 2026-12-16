@@ -1,7 +1,7 @@
 
 >>> [CLI] bundle plan -o json
 
->>> [CLI] bundle deploy --plan tmp.plan_v2.json
+>>> [CLI] bundle deploy --plan tmp.plan_v3.json
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.job
@@ -39,6 +39,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     }
   }
 }
+
+>>> [CLI] bundle deploy --plan tmp.plan_v2.json
+Error: plan version mismatch: plan has version 2 (generated with CLI "[CLI_VERSION]"), but current version is 4
+
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
