@@ -63,7 +63,8 @@ type OperationBufferStats struct {
 	// off the queue: the batch being sent and one carried over to the next batch.
 	QueuedUpdateCountAtTimeout   int
 	RecordingAttemptFailureCount int
-	// Successful history uploads. Intermediate and repeated updates count separately.
+	// Updates uploaded successfully, counted per update even when they share a batch. Intermediate
+	// and repeated updates count separately.
 	RecordingAttemptSuccessCount int
 	// Resource operations whose latest final history update uploaded successfully.
 	OperationRecordingSuccessCount int
@@ -383,11 +384,7 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 		return nil
 	}
 
-	check := b.retryable(retry.IsTransient)
-	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
-		// A 501 is transient by status, but resending to an endpoint that is not served cannot help.
-		return !isBatchNotServed(err) && check(ctx, err)
-	}, func(context.Context) (struct{}, error) {
+	_, err := retry.With(ctx, b.retryable(retry.IsTransient), func(context.Context) (struct{}, error) {
 		err := b.send(ctx, w, batch)
 		if err == nil || isBatchNotServed(err) {
 			return struct{}{}, err
@@ -559,7 +556,7 @@ func recordingError(entries []batchEntry, err error) error {
 // a region it has not reached yet, unlike a rejection of this batch's updates.
 func isBatchNotServed(err error) bool {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	return ok && (apiErr.ErrorCode == "ENDPOINT_NOT_FOUND" || apiErr.StatusCode == http.StatusNotImplemented)
+	return ok && apiErr.ErrorCode == "ENDPOINT_NOT_FOUND"
 }
 
 // isShared reports whether every update of a failed batch would fail with err on its own, so a
@@ -725,9 +722,9 @@ func (b *OperationBuffer) settleRetry() {
 	}
 }
 
-// WaitErr is Err, but first waits for a failed write that is being retried to resolve. A caller
-// about to change a resource uses it: if the retries run out, a change made meanwhile would be
-// recorded nowhere.
+// WaitErr is Err, but while no error is recorded it first waits for a failed write that is being
+// retried to resolve. A caller about to change a resource uses it: if the retries run out, a change
+// made meanwhile would be recorded nowhere.
 func (b *OperationBuffer) WaitErr() error {
 	b.mu.Lock()
 	retrying := b.retrying

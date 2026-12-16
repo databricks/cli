@@ -364,35 +364,19 @@ func TestUnappliedBatchIsRetriedWholeThenResentPerUpdate(t *testing.T) {
 // Where the batch endpoint is not served, the first batch falls back to one request per update,
 // and later batches go straight there.
 func TestBatchEndpointNotServedSendsEachUpdateOnItsOwn(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		resp testserver.Response
-	}{
-		{
-			name: "no API found",
-			resp: apiErrorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND", "No API found for 'POST /2.0/bundle/deployments/dep-1/versions/1/operations:batchUpdate'"),
-		},
-		{
-			name: "not implemented",
-			resp: apiErrorResponse(http.StatusNotImplemented, "NOT_IMPLEMENTED", "not implemented"),
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx, b, s := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
-				return tc.resp
-			}, nil)
+	ctx, b, s := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
+		return apiErrorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND", "No API found for 'POST /2.0/bundle/deployments/dep-1/versions/1/operations:batchUpdate'")
+	}, nil)
 
-			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
-			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo)))
+	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
+	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo)))
 
-			require.NoError(t, b.Err())
-			assert.True(t, b.skipBatch)
-			assert.Equal(t, map[string]int64{batchFoo: 2, batchBar: 1}, b.sequenceIDs)
-			batches, patches := s.requests()
-			assert.Len(t, batches, 1, "one batch request, not retried")
-			assert.Equal(t, []string{"jobs.foo", "jobs.bar", "jobs.foo"}, patches)
-		})
-	}
+	require.NoError(t, b.Err())
+	assert.True(t, b.skipBatch)
+	assert.Equal(t, map[string]int64{batchFoo: 2, batchBar: 1}, b.sequenceIDs)
+	batches, patches := s.requests()
+	assert.Len(t, batches, 1, "one batch request, not retried")
+	assert.Equal(t, []string{"jobs.foo", "jobs.bar", "jobs.foo"}, patches)
 }
 
 // A rejected batch of one update is not resent: the resend would carry the same update at the same
