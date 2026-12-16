@@ -18,7 +18,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 2
+const currentPlanVersion = 3
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -43,7 +43,7 @@ type Plan struct {
 }
 
 // ActionCounts summarizes a plan's actions by category. A recreate counts as
-// both a create and a delete, matching how plan and deploy report changes.
+// a create and, if the resource has a backend delete operation, a delete.
 type ActionCounts struct {
 	Create    int
 	Change    int
@@ -59,7 +59,7 @@ func (p *Plan) CountActions() ActionCounts {
 		switch entry.Action {
 		case Create:
 			c.Create++
-		case Update, UpdateWithID, Resize:
+		case Update, UpdateWithID:
 			if entry.StateOnly {
 				// A re-key changes nothing in the backend.
 				c.Unchanged++
@@ -76,14 +76,101 @@ func (p *Plan) CountActions() ActionCounts {
 			}
 			c.Delete++
 		case Recreate:
-			// A recreate counts as both a delete and a create.
-			c.Delete++
+			if !entry.DeleteStateOnly {
+				c.Delete++
+			}
 			c.Create++
 		case Skip, Undefined:
 			c.Unchanged++
 		}
 	}
 	return c
+}
+
+// AppliedCounts reports completed operations, failed attempts, and resources
+// removed from state without confirmed remote deletion.
+type AppliedCounts struct {
+	ActionCounts
+	Failed  int
+	Unbound int
+}
+
+// CountApplied tallies completed operations from deployDurations and failed attempts
+// from Attempted. Entries Apply never reached count as neither applied nor failed;
+// a failed recreate can still count its completed deletion. A completed delete counts
+// as Unbound if its error was ignored, as Delete if Deleted is set, and otherwise as
+// neither (the resource was already missing, or recovery could not attribute it).
+func (p *Plan) CountApplied(deployDurations *sync.Map) AppliedCounts {
+	return p.countApplied(deployDurations, false)
+}
+
+// CountAppliedTopLevelDeletes tallies destroy outcomes, excluding non-delete actions and child resources.
+func (p *Plan) CountAppliedTopLevelDeletes(deployDurations *sync.Map) AppliedCounts {
+	return p.countApplied(deployDurations, true)
+}
+
+func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool) AppliedCounts {
+	var c AppliedCounts
+	for key, entry := range p.Plan {
+		if topLevelDeletesOnly && (entry.Action != Delete || (Action{ResourceKey: key}).IsChildResource()) {
+			continue
+		}
+		_, applied := deployDurations.Load(key)
+		switch entry.Action {
+		case Create:
+			if applied {
+				c.Create++
+			} else if entry.Attempted {
+				c.Failed++
+			}
+		case Update, UpdateWithID:
+			switch {
+			case applied && entry.StateOnly:
+				// A re-key changes nothing in the backend.
+				c.Unchanged++
+			case applied:
+				c.Change++
+			case entry.Attempted:
+				c.Failed++
+			}
+		case Delete:
+			if entry.IsStateOnly() {
+				continue
+			}
+			switch {
+			case !applied && entry.Attempted:
+				c.Failed++
+			case applied && entry.Unbound:
+				c.Unbound++
+			case applied && entry.Deleted:
+				c.Delete++
+			}
+		case Recreate:
+			// The old resource can be gone even if creating its replacement failed.
+			if entry.RecreateDeleted {
+				c.Delete++
+			}
+			if applied {
+				c.Create++
+			} else if entry.Attempted {
+				c.Failed++
+			}
+		case Skip, Undefined:
+			c.Unchanged++
+		}
+	}
+	return c
+}
+
+// HasAttempted reports whether Apply reached any plan entry, including skipped entries.
+// It returns false for an empty plan or an error before graph processing begins.
+func (p *Plan) HasAttempted() bool {
+	for _, entry := range p.Plan {
+		if entry.Attempted {
+			return true
+		}
+	}
+	return false
 }
 
 // NewPlanDirect creates a new Plan for direct engine with plan_version set.
@@ -152,10 +239,38 @@ type PlanEntry struct {
 	//     does not use to find a renamed resource, such as a postgres project's uid): applying it
 	//     records the ID from the remote state. It is likewise left out of the textual plan and
 	//     counted as unchanged.
+	//   - an Update of an otherwise unchanged resource whose depends_on changed: applying it records
+	//     the edges and keeps the saved state. It is likewise left out of the textual plan and counted
+	//     as unchanged.
 	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
+
+	// DeleteStateOnly excludes a recreate's delete from plan counts when its adapter has no
+	// backend delete operation. The recreate still creates a resource and needs approval.
+	DeleteStateOnly bool `json:"-"`
+
+	// Attempted is set when Apply starts processing this entry. It is runtime-only,
+	// and together with DeployDurations distinguishes failed attempts from operations
+	// the graph never reached (e.g. a config error before the graph ran).
+	Attempted bool `json:"-"`
+	// Deleted marks a completed Delete as a countable deletion. Delete sets it once its
+	// (possibly capped) wait finished, if the delete call succeeded (a retry may have found
+	// the resource missing), or if it failed after more than one engine-visible attempt and
+	// a read then confirmed the resource gone. The post-graph read also sets it when a
+	// parent-managed resource is missing. A first-call missing result, or a confirmed-gone
+	// read after a single attempt, completes the delete without setting it. SDK-internal
+	// retries are opaque, so this is not strict causal attribution.
+	Deleted bool `json:"-"`
+	// RecreateDeleted records completion of a recreate's backend delete step, even if
+	// creating the replacement subsequently fails.
+	RecreateDeleted bool `json:"-"`
+	// Unbound means a rejected Delete successfully removed state without confirmed remote deletion.
+	Unbound bool `json:"-"`
+	// UnboundByParent defers verification and reporting for parent-managed resources until
+	// after the graph; strict missing clears both unbinding fields.
+	UnboundByParent bool `json:"-"`
 }
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the
@@ -514,7 +629,8 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		}
 	}
 
-	p.NotSelected = before - len(p.Plan)
+	// += because a saved plan, filtered at plan time, can be filtered again at deploy.
+	p.NotSelected += before - len(p.Plan)
 	return nil
 }
 

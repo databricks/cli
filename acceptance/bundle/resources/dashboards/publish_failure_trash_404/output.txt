@@ -13,6 +13,7 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py --get --summary //lakeview
 POST /api/2.0/lakeview/dashboards
@@ -38,6 +39,7 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py --get --summary //lakeview
 POST /api/2.0/lakeview/dashboards
