@@ -1,0 +1,9 @@
+$CLI workspace-settings-v2 patch-public-workspace-setting default_namespace --json '{"name": "default_namespace", "string_val": {"value": "main"}}' > LOG.patch
+rm -f "$OUT_REQUESTS"
+
+trace $CLI workspace-settings-v2 list-workspace-settings-metadata
+
+trace $CLI workspace-settings-v2 list-workspace-settings-metadata --page-size 1 -o json
+
+title "Recorded requests"
+trace print_requests.py --get //settings-metadata

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -110,6 +111,75 @@ func stoppedWaiting(ctx context.Context, err error) error {
 		return errTimedOut
 	}
 	return nil
+}
+
+// modelProgressInterval is how often a model command prints a line about a wait that
+// is still going, where stderr isn't a terminal. A spinner redraws itself on a
+// terminal; a log can't be redrawn, so it gets a line at this interval.
+var modelProgressInterval = 30 * time.Second
+
+// waitDisplay shows a model command's wait, which polls and may stall in one request.
+type waitDisplay struct {
+	// update sets the state the display shows: the spinner's text on a terminal.
+	update func(state string)
+	// note writes a line the command prints during the wait.
+	note func(line string)
+	// done ends the display, and returns once nothing more is written.
+	done func()
+}
+
+// newWaitDisplay returns the display of a wait that starts in state waiting. On a
+// terminal, the state shows on a spinner when spinner is set, and nothing shows
+// otherwise. Where stderr isn't a terminal (or TERM is dumb), a line goes to stderr
+// every modelProgressInterval until done, in either output mode, with the last state
+// set and the time waited, so a request that outlasts the interval still shows. Lines
+// and notes share a lock, so the timer never interleaves with a note. The states end
+// in an ellipsis for the spinner, which a line leaves out.
+func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDisplay {
+	if cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone {
+		note := func(line string) { cmdio.LogString(ctx, line) }
+		if !spinner {
+			return waitDisplay{update: func(string) {}, note: note, done: func() {}}
+		}
+		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
+		return waitDisplay{update: sp.Update, note: note, done: sp.Close}
+	}
+	var mu sync.Mutex
+	state := strings.TrimSuffix(waiting, "…")
+	started := time.Now()
+	quit := make(chan struct{})
+	exited := make(chan struct{})
+	ticker := time.NewTicker(modelProgressInterval)
+	go func() {
+		defer close(exited)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-quit:
+				return
+			case <-ticker.C:
+				mu.Lock()
+				cmdio.LogProgress(ctx, fmt.Sprintf("%s, %s so far", state, time.Since(started).Round(time.Second)))
+				mu.Unlock()
+			}
+		}
+	}()
+	return waitDisplay{
+		update: func(s string) {
+			mu.Lock()
+			defer mu.Unlock()
+			state = strings.TrimSuffix(s, "…")
+		},
+		note: func(line string) {
+			mu.Lock()
+			defer mu.Unlock()
+			cmdio.LogString(ctx, line)
+		},
+		done: func() {
+			close(quit)
+			<-exited
+		},
+	}
 }
 
 // resumeTimeoutArgs is the --timeout of the command that continues a wait: the

@@ -39,10 +39,12 @@ const (
 // gets sourceListing, by default one file. Other paths are served by endpoints
 // when set, else get an empty object (the SDK's config probe).
 type fakeModelServing struct {
-	t                *testing.T
-	mu               sync.Mutex
-	responses        []string
-	statuses         []string
+	t         *testing.T
+	mu        sync.Mutex
+	responses []string
+	statuses  []string
+	// statusDelay is how long each staging status call takes to answer.
+	statusDelay      time.Duration
 	finalizations    []string
 	bodies           []registerModelPackageRequest
 	statusRequests   []stagingStatusRequest
@@ -89,6 +91,8 @@ func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !f.decode(w, r, &body) {
 			return
 		}
+		// A status call that takes longer than the poll interval, as a stalled one does.
+		time.Sleep(f.statusDelay)
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.statusRequests = append(f.statusRequests, body)

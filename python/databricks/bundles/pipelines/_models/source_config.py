@@ -41,7 +41,8 @@ class SourceConfig:
 
     google_ads_config: VariableOrOptional[GoogleAdsConfig] = None
     """
-    [Public Preview]
+    [Public Preview] Pipeline-level Google Ads configuration, such as the manager account used to list
+    customer accounts during source selection. Object-level google_ads_options override it.
     """
 
     @classmethod
@@ -69,7 +70,8 @@ class SourceConfigDict(TypedDict, total=False):
 
     google_ads_config: VariableOrOptional[GoogleAdsConfigParam]
     """
-    [Public Preview]
+    [Public Preview] Pipeline-level Google Ads configuration, such as the manager account used to list
+    customer accounts during source selection. Object-level google_ads_options override it.
     """
 
 
