@@ -1,7 +1,0 @@
-
->>> musterr [CLI] cluster-policies list -o json
-[
-  
-]
-
-Unexpected success

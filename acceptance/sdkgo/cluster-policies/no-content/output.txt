@@ -1,4 +1,17 @@
 
 === list
 
-Exit code: 1
+>>> [CLI] cluster-policies list -o json
+[
+  
+]
+
+=== get
+
+>>> [CLI] cluster-policies get a-policy -o json
+{}
+
+=== create
+
+>>> [CLI] cluster-policies create --name empty -o json
+{}
