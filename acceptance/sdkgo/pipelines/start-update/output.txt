@@ -34,7 +34,7 @@ Error: --timeout requires --wait
 
 === Recorded requests
 
->>> print_requests.py //pipelines
+>>> print_requests.py --get --unique //pipelines
 {
   "method": "POST",
   "path": "/api/2.0/pipelines/[UUID][0]/updates",
@@ -63,4 +63,16 @@ Error: --timeout requires --wait
   "method": "POST",
   "path": "/api/2.0/pipelines/[UUID][0]/updates",
   "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "filter": "update_id = '[UUID][4]'",
+    "max_results": "100"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates/[UUID][4]"
 }
