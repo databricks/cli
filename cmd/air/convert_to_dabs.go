@@ -943,11 +943,15 @@ func retryDefaultsNote(cfg *runConfig) string {
 	return fmt.Sprintf("Note: the YAML does not set max_retries, so the job uses the `air run` default\n(max_retries: %d, retry_on_timeout: %t). Edit databricks.yml to change it.", defaultMaxRetries, defaultMaxRetries > 0)
 }
 
+// cliArg0 is the binary's name as the user typed it. Tests set it, since the test binary's own
+// path would otherwise show up in every hint.
+var cliArg0 = os.Args[0]
+
 // cliInvocation is how the user should spell this binary in a follow-up command.
 // A path-qualified argv[0] (./dbcli, ../dbcli) is kept as typed so copy-paste works
 // from the same cwd; a bare name resolved via PATH is reported as "databricks".
 func cliInvocation() string {
-	arg0 := os.Args[0]
+	arg0 := cliArg0
 	if arg0 == "" {
 		return "databricks"
 	}

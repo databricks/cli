@@ -244,6 +244,35 @@ func TestAirCancelCommand(t *testing.T) {
 	assert.Equal(t, "databricks air cancel 42 -p 'my profile'", airCancelCommand("my profile", "42"))
 }
 
+func TestAirRunCommandSpellsTheCLIAsInvoked(t *testing.T) {
+	for _, tc := range []struct{ arg0, want string }{
+		// Found on PATH: the bare name works from anywhere.
+		{
+			arg0: "databricks",
+			want: "databricks air ssh --run 42",
+		},
+		{
+			want: "databricks air ssh --run 42",
+		},
+		// Run by path, as a dev build is: the same path runs the same build.
+		{
+			arg0: "./databricks",
+			want: "./databricks air ssh --run 42",
+		},
+		{
+			arg0: "/opt/my cli/databricks",
+			want: "'/opt/my cli/databricks' air ssh --run 42",
+		},
+	} {
+		t.Run(tc.arg0, func(t *testing.T) {
+			saved := cliArg0
+			t.Cleanup(func() { cliArg0 = saved })
+			cliArg0 = tc.arg0
+			assert.Equal(t, tc.want, airRunCommand("", "ssh", "--run", "42"))
+		})
+	}
+}
+
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {
 	assert.ErrorContains(t, makeInteractive(&runConfig{}, "air-ssh-0123456789abcdef", "0.290.0", 0, 0), "--startup-timeout must be positive, got 0s")
 }
