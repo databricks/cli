@@ -9,22 +9,11 @@ rm "$OUT_REQUESTS"
 title "Explicit empty scopes clear them; default scopes remain untouched"
 export CLEAR_SCOPES=1 DESCRIPTION=after
 trace uv run $UV_ARGS -q $CLI bundle validate -o json > LOG.validate.json
-jq -e '.resources.apps.explicit.user_api_scopes == [] and (.resources.apps.default | has("user_api_scopes") | not)' LOG.validate.json > LOG.assert-config
 jq '.resources.apps | {explicit: .explicit.user_api_scopes, default_has_scopes: (.default | has("user_api_scopes"))}' LOG.validate.json
 trace uv run $UV_ARGS -q $CLI bundle deploy
-trace print_requests.py //apps '^//api/2.0/bundle' --del-body url --sort > out.deploy.requests.json
 # The SDK omits empty slices from the body; the mask clears the scopes.
-jq -es '
-  length == 2 and
-  (map(select(.path == "/api/2.0/apps/explicit-app/update")) | length == 1 and
-    (.[0].body.update_mask | split(",") | index("user_api_scopes") != null)) and
-  (map(select(.path == "/api/2.0/apps/default-app/update")) | length == 1 and
-    (.[0].body.app | has("user_api_scopes") | not) and
-    (.[0].body.update_mask | split(",") | index("user_api_scopes") == null))
-' out.deploy.requests.json > LOG.assert-requests
-trace $CLI apps get explicit-app | tee LOG.explicit-get | jq '{description, user_api_scopes}'
-trace $CLI apps get default-app | tee LOG.default-get | jq '{description, user_api_scopes}'
-jq -e '(.user_api_scopes // []) == []' LOG.explicit-get > LOG.assert-explicit
-jq -e '.user_api_scopes == ["sql", "jobs"]' LOG.default-get > LOG.assert-default
+trace print_requests.py //apps '^//api/2.0/bundle' --del-body url --sort > out.deploy.requests.json
+trace $CLI apps get explicit-app | jq '{description, user_api_scopes}'
+trace $CLI apps get default-app | jq '{description, user_api_scopes}'
 
 trace uv run $UV_ARGS -q $CLI bundle destroy --auto-approve

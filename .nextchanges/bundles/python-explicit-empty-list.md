@@ -1,1 +1,1 @@
-* Preserve explicitly empty lists for app user API scopes, cluster libraries, and model serving endpoint tags in Python bundles.
+* Python bundles that already set app `user_api_scopes`, cluster `libraries`, or model serving endpoint `tags` to an empty list, including through list rebinding, now clear scopes, uninstall cluster libraries, or delete endpoint tags on the next deploy, including values set outside the bundle.
