@@ -72,7 +72,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     }
   },
   "resources.schemas.schema1": {
-    "action": "update_id",
+    "action": "update",
     "new_state": {
       "value": {
         "catalog_name": "main",
@@ -91,7 +91,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "test-schema1-[UNIQUE_NAME]",
         "new": "test-schema1-renamed-[UNIQUE_NAME]",

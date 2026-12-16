@@ -33,7 +33,7 @@ Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 {
   "resources.schemas.schema1": {
     "id": "main.test-schema-renamed-[UNIQUE_NAME]",
-    "action": "update_id",
+    "action": "update",
     "state_only": true,
     "new_state": {
       "value": {
@@ -77,7 +77,7 @@ Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
     "state_only": true,
     "new_state": {
       "value": {

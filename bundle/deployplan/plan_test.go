@@ -70,7 +70,7 @@ func TestHasChange(t *testing.T) {
 }
 
 func TestHasOnlySingleReason(t *testing.T) {
-	parentRenamed := &deployplan.ChangeDesc{Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed}
+	parentRenamed := &deployplan.ChangeDesc{Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed}
 	tests := []struct {
 		name    string
 		changes deployplan.Changes
@@ -99,7 +99,7 @@ func TestHasOnlySingleReason(t *testing.T) {
 		},
 		{
 			name:    "own rename",
-			changes: deployplan.Changes{"name": {Action: deployplan.UpdateWithID, Reason: "id_changes"}},
+			changes: deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Reason: "id_changes"}},
 			want:    false,
 		},
 		{
@@ -196,7 +196,7 @@ func TestCountApplied(t *testing.T) {
 		},
 		{
 			name:    "re-key applied is unchanged",
-			entry:   deployplan.PlanEntry{Action: deployplan.UpdateWithID, StateOnly: true, Attempted: true},
+			entry:   deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", StateOnly: true, Attempted: true},
 			applied: true,
 			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Unchanged: 1}},
 		},
@@ -382,7 +382,7 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 			Attempted: true,
 		},
 		"resources.jobs.rekeyed": {
-			Action:    deployplan.UpdateWithID,
+			Action:    deployplan.Update,
 			StateOnly: true,
 			Attempted: true,
 		},

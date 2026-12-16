@@ -323,32 +323,35 @@ func TestFieldLines(t *testing.T) {
 		{
 			name: "changes the ID",
 			change: deployplan.ChangeDesc{
-				Action: deployplan.UpdateWithID,
-				Reason: "id_changes",
-				Old:    "raw_files",
-				New:    "landing_files",
+				Action:    deployplan.Update,
+				ChangesID: true,
+				Reason:    "id_changes",
+				Old:       "raw_files",
+				New:       "landing_files",
 			},
 			want: "  <yellow>~</> <faint>f:</> \"<bold-red>raw</>_files\"<faint> → </>\"<bold-green>landing</>_files\" <gray>(changes ID)</>\n",
 		},
 		{
 			name: "follows a renamed parent",
 			change: deployplan.ChangeDesc{
-				Action: deployplan.UpdateWithID,
-				Reason: deployplan.ReasonParentRenamed,
-				Old:    "sales_dev",
-				New:    "sales",
-				Remote: "sales_dev",
+				Action:    deployplan.Update,
+				ChangesID: true,
+				Reason:    deployplan.ReasonParentRenamed,
+				Old:       "sales_dev",
+				New:       "sales",
+				Remote:    "sales_dev",
 			},
 			want: "  <yellow>~</> <faint>f:</> \"sales<bold-red>_dev</>\"<faint> → </>\"sales\" <gray>(parent renamed)</>\n",
 		},
 		{
 			name: "follows a renamed parent, changed in the remote",
 			change: deployplan.ChangeDesc{
-				Action: deployplan.UpdateWithID,
-				Reason: deployplan.ReasonParentRenamed,
-				Old:    "sales_dev",
-				New:    "sales",
-				Remote: "other",
+				Action:    deployplan.Update,
+				ChangesID: true,
+				Reason:    deployplan.ReasonParentRenamed,
+				Old:       "sales_dev",
+				New:       "sales",
+				Remote:    "other",
 			},
 			want: "  <yellow>~</> <faint>f:</> \"sales<bold-red>_dev</>\"<faint> → </>\"sales\" <gray>(remote: </>\"other\"<gray>, parent renamed)</>\n",
 		},
@@ -411,11 +414,12 @@ func TestFieldLines(t *testing.T) {
 		{
 			name: "a reference resolved during deploy is shown instead of its placeholder",
 			change: deployplan.ChangeDesc{
-				Action: deployplan.UpdateWithID,
-				Reason: "id_changes",
-				Old:    "main.fspec.myspec",
-				New:    "",
-				Remote: "main.fspec.myspec",
+				Action:    deployplan.Update,
+				ChangesID: true,
+				Reason:    "id_changes",
+				Old:       "main.fspec.myspec",
+				New:       "",
+				Remote:    "main.fspec.myspec",
 			},
 			ref:  "${resources.feature_specs.my_feature_spec.id}",
 			want: "  <yellow>~</> <faint>f:</> <gray>(changes ID)</>\n      <red>-</> \"main.fspec.myspec\"\n      <green>+</> \"${resources.feature_specs.my_feature_spec.id}\"\n",
@@ -715,25 +719,25 @@ func TestPlanLines(t *testing.T) {
 			name: "rename: the renamed resource and one that follows it with its own change; one that only follows it needs -v",
 			plan: map[string]*deployplan.PlanEntry{
 				"resources.catalogs.sales": {
-					Action: deployplan.UpdateWithID,
+					Action: deployplan.Update,
 					Changes: deployplan.Changes{
-						"name": {Action: deployplan.UpdateWithID, Reason: "id_changes", Old: "sales_dev", New: "sales"},
+						"name": {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "sales_dev", New: "sales"},
 					},
 				},
 				"resources.schemas.orders": {
-					Action: deployplan.UpdateWithID,
+					Action: deployplan.Update,
 					Changes: deployplan.Changes{
-						"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "sales_dev", New: "sales"},
-						"name":         {Action: deployplan.UpdateWithID, Reason: "id_changes", Old: "orders", New: "orders_v2"},
+						"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "sales_dev", New: "sales"},
+						"name":         {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "orders", New: "orders_v2"},
 						"schema_id":    {Action: deployplan.Skip, Reason: deployplan.ReasonInternalID, Old: "abc", Remote: "abc"},
 					},
 				},
 				"resources.volumes.landing": {
-					Action:    deployplan.UpdateWithID,
+					Action:    deployplan.Update,
 					StateOnly: true,
 					Changes: deployplan.Changes{
-						"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "sales_dev", New: "sales"},
-						"schema_name":  {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "orders", New: "orders_v2"},
+						"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "sales_dev", New: "sales"},
+						"schema_name":  {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "orders", New: "orders_v2"},
 					},
 				},
 			},
@@ -817,10 +821,10 @@ func TestPlanLines(t *testing.T) {
 			name: "a reference from new_state replaces the placeholder",
 			plan: map[string]*deployplan.PlanEntry{
 				"resources.feature_specs.f.grants": {
-					Action:   deployplan.UpdateWithID,
+					Action:   deployplan.Update,
 					NewState: &structvar.StructVarJSON{Refs: map[string]string{"full_name": "${resources.feature_specs.f.id}"}},
 					Changes: deployplan.Changes{
-						"full_name": {Action: deployplan.UpdateWithID, Old: "main.s.f", New: ""},
+						"full_name": {Action: deployplan.Update, ChangesID: true, Old: "main.s.f", New: ""},
 					},
 				},
 			},
@@ -892,9 +896,9 @@ func examplePlan() *deployplan.Plan {
 			},
 		},
 		"resources.volumes.landing": {
-			Action: deployplan.UpdateWithID,
+			Action: deployplan.Update,
 			Changes: deployplan.Changes{
-				"name": {Action: deployplan.UpdateWithID, Old: "raw", New: "landing"},
+				"name": {Action: deployplan.Update, ChangesID: true, Old: "raw", New: "landing"},
 			},
 		},
 		"resources.schemas.old": {
@@ -998,10 +1002,10 @@ func TestRenderResources(t *testing.T) {
 	ctx, _ := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
 	plan := examplePlan()
 	plan.Plan["resources.schemas.rekeyed"] = &deployplan.PlanEntry{
-		Action:    deployplan.UpdateWithID,
+		Action:    deployplan.Update,
 		StateOnly: true,
 		Changes: deployplan.Changes{
-			"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "a", New: "b"},
+			"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "a", New: "b"},
 		},
 	}
 	var out bytes.Buffer
@@ -1047,16 +1051,16 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 			},
 		},
 		"resources.volumes.v": {
-			Action: deployplan.UpdateWithID,
+			Action: deployplan.Update,
 			Changes: deployplan.Changes{
-				"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
+				"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
 			},
 		},
 		"resources.volumes.w": {
-			Action:    deployplan.UpdateWithID,
+			Action:    deployplan.Update,
 			StateOnly: true,
 			Changes: deployplan.Changes{
-				"catalog_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
+				"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
 			},
 		},
 	}}

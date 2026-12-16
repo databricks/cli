@@ -361,13 +361,15 @@ func TestFollowsParentRename(t *testing.T) {
 		field          string
 		old            string
 		expectedAction deployplan.ActionType
+		changesID      bool
 	}{
 		{
 			name:           "child of the renamed parent follows it",
 			resource:       "volumes",
 			field:          "schema_name",
 			old:            "s_old",
-			expectedAction: deployplan.UpdateWithID,
+			expectedAction: deployplan.Update,
+			changesID:      true,
 		},
 		{
 			name:           "child moved from another parent is recreated",
@@ -398,10 +400,11 @@ func TestFollowsParentRename(t *testing.T) {
 			require.True(t, ok)
 			ch := &deployplan.ChangeDesc{Old: tt.old, New: "s_new", Remote: tt.old}
 			parentRenames := map[string]*deployplan.ChangeDesc{
-				tt.field: {Action: deployplan.UpdateWithID, Reason: "id_changes", Old: "s_old", New: "s_new", Remote: "s_old"},
+				tt.field: {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "s_old", New: "s_new", Remote: "s_old"},
 			}
 			require.NoError(t, addPerFieldActions(t.Context(), adapter, deployplan.Changes{tt.field: ch}, nil, nil, parentRenames))
 			assert.Equal(t, tt.expectedAction, ch.Action)
+			assert.Equal(t, tt.changesID, ch.ChangesID)
 		})
 	}
 }
@@ -982,7 +985,7 @@ func TestAddParentMoves(t *testing.T) {
 			name:          "recreated in the renamed schema",
 			schemaRenamed: true,
 			volumeChanges: deployplan.Changes{
-				"schema_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
+				"schema_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
 				"volume_type": {Action: deployplan.Recreate, Old: "MANAGED", New: "EXTERNAL"},
 			},
 			wantID:        "main.s1-renamed.vol",
@@ -995,7 +998,7 @@ func TestAddParentMoves(t *testing.T) {
 			volumeName:    "s1",
 			volumeChanges: deployplan.Changes{
 				"schema_name": {Action: deployplan.Recreate, Old: "s1", New: "s2"},
-				"name":        {Action: deployplan.UpdateWithID, Old: "s1", New: "vol2"},
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "vol2"},
 			},
 			wantID:        "main.s1-renamed.s1",
 			wantDependsOn: []deployplan.DependsOnEntry{schema2Dep, schema1Dep},
@@ -1007,8 +1010,8 @@ func TestAddParentMoves(t *testing.T) {
 			volumeName:     "s1",
 			nameRefsSchema: true,
 			volumeChanges: deployplan.Changes{
-				"schema_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
-				"name":        {Action: deployplan.UpdateWithID, Old: "s1", New: "s1-renamed"},
+				"schema_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "s1-renamed"},
 				"volume_type": {Action: deployplan.Recreate, Old: "MANAGED", New: "EXTERNAL"},
 			},
 			wantID:        "main.s1-renamed.s1",
@@ -1030,8 +1033,8 @@ func TestAddParentMoves(t *testing.T) {
 			schemaEntry := &deployplan.PlanEntry{Action: deployplan.Skip}
 			if tt.schemaRenamed {
 				schemaEntry = &deployplan.PlanEntry{
-					Action:  deployplan.UpdateWithID,
-					Changes: deployplan.Changes{"name": {Action: deployplan.UpdateWithID, Old: "s1", New: "s1-renamed"}},
+					Action:  deployplan.Update,
+					Changes: deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "s1-renamed"}},
 				}
 			}
 			plan := deployplan.NewPlanDirect()

@@ -71,7 +71,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
   }
 }
 
-=== After the rename, update, update_id and recreate of the volume and the model all reach them at their new paths
+=== After the rename, an update, an update that changes the ID and a recreate of the volume and the model all reach them at their new paths
 
 >>> update_file.py databricks.yml comment: c1 comment: c2
 
@@ -199,7 +199,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
   }
 }
 
-=== Update, update_id and recreate work again, moving the volume and the model back to the first schema
+=== An update, an update that changes the ID and a recreate work again, moving the volume and the model back to the first schema
 
 >>> update_file.py databricks.yml comment: c2 comment: c3
 

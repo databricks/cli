@@ -140,14 +140,29 @@ func TestStagedOperationsEmptyPlan(t *testing.T) {
 
 func TestActionToSDK(t *testing.T) {
 	cases := []struct {
-		action deployplan.ActionType
+		action deployplan.Action
 		want   bundledeployments.OperationActionType
 	}{
-		{deployplan.Create, bundledeployments.OperationActionTypeOperationActionTypeCreate},
-		{deployplan.Update, bundledeployments.OperationActionTypeOperationActionTypeUpdate},
-		{deployplan.UpdateWithID, bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId},
-		{deployplan.Recreate, bundledeployments.OperationActionTypeOperationActionTypeRecreate},
-		{deployplan.Delete, bundledeployments.OperationActionTypeOperationActionTypeDelete},
+		{
+			action: deployplan.Action{ActionType: deployplan.Create},
+			want:   bundledeployments.OperationActionTypeOperationActionTypeCreate,
+		},
+		{
+			action: deployplan.Action{ActionType: deployplan.Update},
+			want:   bundledeployments.OperationActionTypeOperationActionTypeUpdate,
+		},
+		{
+			action: deployplan.Action{ActionType: deployplan.Update, ChangesID: true},
+			want:   bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId,
+		},
+		{
+			action: deployplan.Action{ActionType: deployplan.Recreate},
+			want:   bundledeployments.OperationActionTypeOperationActionTypeRecreate,
+		},
+		{
+			action: deployplan.Action{ActionType: deployplan.Delete},
+			want:   bundledeployments.OperationActionTypeOperationActionTypeDelete,
+		},
 	}
 	for _, c := range cases {
 		got, err := actionToSDK(c.action)
@@ -157,8 +172,8 @@ func TestActionToSDK(t *testing.T) {
 
 	// Nothing is applied for these, so stagedOperations leaves them out rather than
 	// mapping them; the guard is here in case a new action type arrives without a mapping.
-	_, err := actionToSDK(deployplan.Skip)
+	_, err := actionToSDK(deployplan.Action{ActionType: deployplan.Skip})
 	assert.Error(t, err)
-	_, err = actionToSDK(deployplan.Undefined)
+	_, err = actionToSDK(deployplan.Action{ActionType: deployplan.Undefined})
 	assert.Error(t, err)
 }

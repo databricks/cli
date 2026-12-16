@@ -91,7 +91,7 @@ Exit code: [KILLED]
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
     "new_state": {
       "value": {
         "catalog_name": "main",
