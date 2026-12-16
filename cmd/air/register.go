@@ -87,19 +87,21 @@ func newRegisterCommandWithPollInterval(pollInterval time.Duration) *cobra.Comma
 	cmd := &cobra.Command{
 		Use:   "register",
 		Args:  root.NoArgs,
-		Short: "Register a checkpoint as a model version in Unity Catalog",
-		Long: `Register a checkpoint in a Unity Catalog volume as a new version of a Unity
-Catalog model, ready to serve with databricks air serve.
+		Short: "Register a checkpoint or logged model as a model version in Unity Catalog",
+		Long: `Register a checkpoint in a Unity Catalog volume, or a logged model, as a new
+version of a Unity Catalog model, ready to serve with databricks air serve.
 
 Describe the registration in a YAML file (see --file), or name the checkpoint and
 the model with --model-source and --uc-model. A file with engine registers a
 checkpoint served by your command; without engine, Databricks serves the
-checkpoint with dedicated inference.
+checkpoint with dedicated inference. A logged model (models:/m-<id>), such as one
+a training run logged, is served as it was logged.
 
-air models register copies the checkpoint's weights into the version and waits
-until the version is ready. Registration is idempotent: run it again with the
-idempotency key it prints to continue an interrupted registration. To look up a
-YAML field, pass its path to -h as a separate argument:
+air models register copies the checkpoint's weights, or the logged model's files,
+into the version and waits until the version is ready. Registration is
+idempotent: run it again with the idempotency key it prints to continue an
+interrupted registration. To look up a YAML field, pass its path to -h as a
+separate argument:
 
   databricks air models register -h config                 all fields, with examples
   databricks air models register -h config.engine          one section`,
@@ -109,6 +111,9 @@ YAML field, pass its path to -h as a separate argument:
   # Register a checkpoint for dedicated inference
   databricks air models register --model-source /Volumes/main/weights/gemma4_e4b --uc-model main.serving.gemma4
 
+  # Register a model a training run logged
+  databricks air models register --model-source models:/m-0123456789abcdef0123456789abcdef --uc-model main.serving.fraud_scorer
+
   # Continue a registration that was interrupted
   databricks air models register -f register.yaml --idempotency-key 3f6c0b52-4c7e-4d0b-9b8e-0f7ad6a4c2d1`,
 	}
@@ -117,12 +122,12 @@ YAML field, pass its path to -h as a separate argument:
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
 	cmd.Flags().StringVarP(&opts.file, "file", "f", "", "Path to the registration YAML config")
-	cmd.Flags().StringVar(&opts.modelSource, modelSourceFlag, "", "Volume directory of the checkpoint, overriding the file's model_source")
+	cmd.Flags().StringVar(&opts.modelSource, modelSourceFlag, "", "Volume directory of the checkpoint, or a logged model as models:/m-<id>, overriding the file's model_source")
 	cmd.Flags().StringVar(&opts.ucModel, ucModelFlag, "", "Unity Catalog model to register a version of, overriding the file's uc_model")
-	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Override a YAML field, e.g. engine.environment.version=6 (repeatable)")
+	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Set a config field, over the file's or without a file, e.g. engine.environment.version=6 (repeatable)")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "Validate the config, and show the plan, without changing anything")
 	cmd.Flags().StringVar(&opts.idempotencyKey, "idempotency-key", "", "Continue the registration that used this key, instead of registering another version")
-	cmd.Flags().BoolVar(&opts.retryFailedStaging, "retry-failed-staging", false, "Copy the checkpoint's weights again after copying them failed")
+	cmd.Flags().BoolVar(&opts.retryFailedStaging, "retry-failed-staging", false, "Stage the version again after staging failed, such as copying the checkpoint's weights")
 	cmd.Flags().DurationVar(&opts.timeout, "timeout", defaultRegisterTimeout, "How long to wait for the version to be ready")
 
 	// --dry-run never authenticates, so it reports config mistakes without
@@ -153,7 +158,8 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 	}
 	cfg := &registerConfig{}
 	switch {
-	case opts.file != "":
+	// Without a file, the --override entries alone make up the config.
+	case opts.file != "" || len(opts.overrides) > 0:
 		loaded, document, err := loadModelConfig[registerConfig](ctx, opts.file, opts.overrides, registerSchema(), registerCommandPath)
 		if err != nil {
 			return nil, err
@@ -161,19 +167,18 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 		// YAML reads an engine whose fields are all commented out as no engine, which
 		// would register the checkpoint for dedicated inference instead.
 		if node, _ := mappingValue(document.Content[0], "engine"); loaded.Engine == nil && node != nil {
-			return nil, errors.New("engine is empty: set engine.command and engine.environment, or remove engine to register the checkpoint for dedicated inference")
+			return nil, errors.New("engine is empty: set engine.command and engine.environment, or remove engine: a checkpoint is then served with dedicated inference, and a logged model is served as it was logged")
 		}
 		cfg = loaded
-	case len(opts.overrides) > 0:
-		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
-	case opts.modelSource == "" || opts.ucModel == "":
-		return nil, errors.New("set --file, or both --model-source and --uc-model")
 	}
 	if opts.modelSource != "" {
 		cfg.ModelSource = opts.modelSource
 	}
 	if opts.ucModel != "" {
 		cfg.UCModel = opts.ucModel
+	}
+	if opts.file == "" && (cfg.ModelSource == "" || cfg.UCModel == "") {
+		return nil, errors.New("set --file, or both --model-source and --uc-model")
 	}
 	return cfg, cfg.validate()
 }
@@ -186,8 +191,8 @@ func validateRegisterFlags(opts registerOptions) error {
 			return fmt.Errorf("--%s cannot be empty", flag.name)
 		}
 	}
-	if opts.modelSource != "" && !strings.HasPrefix(opts.modelSource, loggedModelSourcePrefix) {
-		if err := validateVolumeDirectory("--"+modelSourceFlag, opts.modelSource); err != nil {
+	if opts.modelSource != "" {
+		if err := validateModelSource("--"+modelSourceFlag, opts.modelSource); err != nil {
 			return err
 		}
 	}
@@ -210,7 +215,7 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	// Without the failed registration's key, the flag would register another
 	// version instead of copying the failed one's weights again.
 	if opts.retryFailedStaging && !opts.idempotencyKeySet {
-		return withCode(codeInvalidArgs, false, errors.New("--retry-failed-staging needs --idempotency-key: pass the key of the registration whose weights failed to copy, which air models register printed"))
+		return withCode(codeInvalidArgs, false, errors.New("--retry-failed-staging needs --idempotency-key: pass the key of the registration whose staging failed, which air models register printed"))
 	}
 	cfg, err := loadRegisterConfig(ctx, opts)
 	if err != nil {
@@ -225,10 +230,11 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	w := cmdctx.WorkspaceClient(ctx)
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)
 	defer cancel()
-	ctx, stop := notifyInterrupt(ctx)
+	ctx, stop := notifyStop(ctx)
 	defer stop()
 
-	if sourceIsEmpty(ctx, w, cfg.ModelSource) {
+	// A logged model has no folder to look at: its files are the server's to copy.
+	if !cfg.isLoggedModel() && sourceIsEmpty(ctx, w, cfg.ModelSource) {
 		// Named as the user wrote it: the flag when it gave the folder.
 		field := "model_source"
 		if opts.modelSource != "" {
@@ -303,8 +309,11 @@ func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, opts registe
 		return renderEnvelope(ctx, registerResult{Status: "DRY_RUN_OK", DryRun: true, Plan: &plan})
 	}
 	served := "its command"
-	if plan.Variant == variantDedicated {
+	switch plan.Variant {
+	case variantDedicated:
 		served = "dedicated inference"
+	case variantLoggedModel:
+		served = "its own MLmodel"
 	}
 	described, err := json.MarshalIndent(plan, "  ", "  ")
 	if err != nil {
@@ -340,23 +349,31 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	if errors.Is(err, errStagingFailed) {
 		retry := opts
 		retry.retryFailedStaging = true
-		failed := fmt.Sprintf("copying the weights in %s into version %s of %s failed", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel)
 		command := registerResumeCommand(w.Config.Profile, retry, key, !show, nil)
+		copying, files := "copying the weights in "+cfg.ModelSource, "every file in "+cfg.ModelSource
+		if cfg.isLoggedModel() {
+			copying, files = "copying the files of "+cfg.ModelSource, "the logged model's files"
+		}
+		failed := fmt.Sprintf("%s into version %s of %s failed", copying, stripControl(resp.ModelVersion), cfg.UCModel)
 		// The server doesn't say why a copy failed, and it can fail for reasons that
 		// aren't the files, so the files are what to check once a retry failed too.
 		// The flag is the only sign of a retry: the server's answer doesn't say whether
 		// the copy had failed before this request, so the error doesn't say "again".
 		if opts.retryFailedStaging {
-			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. Check that you can read every file in %s, then run:\n  %s", failed, cfg.ModelSource, command))
+			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. Check that you can read %s, then run:\n  %s", failed, files, command))
 		}
-		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. To copy them again, run:\n  %s\nIf that fails too, check that you can read every file in %s", failed, command, cfg.ModelSource))
+		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. To copy them again, run:\n  %s\nIf that fails too, check that you can read %s", failed, command, files))
 	}
 	if stopped := stoppedWaiting(ctx, err); stopped != nil {
 		continuing := ""
 		switch {
 		case resp == nil:
+		case resp.weightsState() == stagingStateSucceeded && cfg.isLoggedModel():
+			continuing = " The model is staged, so continuing finalizes the version."
 		case resp.weightsState() == stagingStateSucceeded:
 			continuing = " The weights are copied, so continuing finalizes the version."
+		case resp.weightsState() != "" && cfg.isLoggedModel():
+			continuing = " Staging the model continues meanwhile."
 		case resp.weightsState() != "":
 			continuing = " Copying the weights continues meanwhile."
 		}
@@ -382,6 +399,9 @@ func registrationProgress(cfg *registerConfig, resp *registerModelPackageRespons
 		return fmt.Sprintf("Registering version %s of %s…", stripControl(resp.ModelVersion), cfg.UCModel)
 	case stagingStateSucceeded:
 		return fmt.Sprintf("Finalizing version %s of %s…", stripControl(resp.ModelVersion), cfg.UCModel)
+	}
+	if cfg.isLoggedModel() {
+		return fmt.Sprintf("Staging version %s of %s (%s)…", stripControl(resp.ModelVersion), cfg.UCModel, stripControl(state))
 	}
 	return fmt.Sprintf("Copying the weights into version %s of %s (%s)…", stripControl(resp.ModelVersion), cfg.UCModel, stripControl(state))
 }

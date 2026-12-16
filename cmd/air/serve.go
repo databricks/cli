@@ -86,13 +86,18 @@ func newServeCommand() *cobra.Command {
 Describe the endpoint in a YAML file (see --file), or name the model and the
 endpoint with --uc-model and --endpoint-name. It serves the newest READY
 version unless model_version names one, and creates the endpoint if it doesn't
-exist. The compute follows from what the version was registered for: dedicated
-inference for a checkpoint registered without engine, and replicas for any
-other version. Anything the file leaves out of compute takes a default.
+exist. The kind of compute follows from how the version was registered:
+dedicated inference for a checkpoint registered without engine, and replicas
+for any other version. Without compute in the file, an endpoint that serves the
+model keeps the compute it has, and a new endpoint gets the default for the
+version; if the endpoint's compute can't be kept, air serve asks for compute
+instead of changing it. With compute in the file, anything it leaves out takes
+a default.
 
 Updating an existing endpoint replaces its configuration instead of merging
-into it: the endpoint then serves only this version, on this compute, and
-environment variables set on it, for example in the UI, are removed.
+into it: the endpoint then serves only this version, on the file's compute if
+it names any, and environment variables set on it, for example in the UI, are
+removed.
 
 air serve returns once the endpoint accepts the update; with --watch it waits
 until the endpoint is ready. If the endpoint has another update in progress, air
@@ -120,7 +125,7 @@ to -h as a separate argument:
 	cmd.Flags().StringVar(&opts.endpoint, endpointNameFlag, "", "Serving endpoint to serve on, overriding the file's endpoint_name")
 	cmd.Flags().StringVar(&opts.modelVersion, modelVersionFlag, "", "Version to serve, overriding the file's model_version (default: the newest READY version)")
 	cmd.Flags().BoolVar(&opts.watch, "watch", false, "Wait until the endpoint is ready")
-	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Override a YAML field, e.g. compute.gpu.max_replicas=4 (repeatable)")
+	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Set a config field, over the file's or without a file, e.g. compute.gpu.max_replicas=4 (repeatable)")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "Validate the config without changing anything")
 	cmd.Flags().DurationVar(&opts.timeout, "timeout", defaultServeTimeout, "How long to wait for the endpoint")
 
@@ -175,7 +180,8 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	cfg := &serveConfig{}
 	blankVersion := false
 	switch {
-	case opts.file != "":
+	// Without a file, the --override entries alone make up the config.
+	case opts.file != "" || len(opts.overrides) > 0:
 		loaded, document, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
 		if err != nil {
 			return nil, err
@@ -187,10 +193,6 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		node, _ := mappingValue(document.Content[0], "model_version")
 		blankVersion = loaded.ModelVersion == nil && node != nil && opts.modelVersion == ""
 		cfg = loaded
-	case len(opts.overrides) > 0:
-		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
-	case opts.ucModel == "" || opts.endpoint == "":
-		return nil, errors.New("set --file, or both --uc-model and --endpoint-name")
 	}
 	if opts.ucModel != "" {
 		cfg.UCModel = opts.ucModel
@@ -200,6 +202,9 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	}
 	if opts.modelVersion != "" {
 		cfg.ModelVersion = &opts.modelVersion
+	}
+	if opts.file == "" && (cfg.UCModel == "" || cfg.Endpoint == "") {
+		return nil, errors.New("set --file, or both --uc-model and --endpoint-name")
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -228,7 +233,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	w := cmdctx.WorkspaceClient(ctx)
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)
 	defer cancel()
-	ctx, stop := notifyInterrupt(ctx)
+	ctx, stop := notifyStop(ctx)
 	defer stop()
 
 	version, err := resolveModelVersion(ctx, w, cfg)
@@ -299,12 +304,12 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 	if plan.ModelVersion != "" {
 		version = "version " + plan.ModelVersion
 	}
-	if cfg.Compute != nil {
+	if cfg.namesCompute() {
 		// A dry run doesn't read the version, so the compute's kind is checked
 		// against it only when serving.
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute it was registered for.", version, cfg.UCModel, cfg.Endpoint))
+		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil
@@ -318,11 +323,12 @@ func resolveModelVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg
 	}
 	versions, err := w.ModelVersions.ListAll(ctx, catalog.ListModelVersionsRequest{FullName: cfg.UCModel})
 	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
-		// The server's text says what is missing: the model, or its schema or catalog.
-		return "", fmt.Errorf("listing the versions of %s: %w\nCheck the model name. If the model doesn't exist yet, register a version of it with %s", cfg.UCModel, err, registerCommandPath)
+		// The server's text, when it sends one, says what is missing: the model, or its
+		// schema or catalog.
+		return "", fmt.Errorf("listing the versions of %s: %w\nCheck the model name. If the model doesn't exist yet, register a version of it with %s", cfg.UCModel, describeEmptyAPIError(err), registerCommandPath)
 	}
 	if err != nil {
-		return "", fmt.Errorf("listing the versions of %s: %w", cfg.UCModel, err)
+		return "", fmt.Errorf("listing the versions of %s: %w", cfg.UCModel, describeEmptyAPIError(err))
 	}
 	newest := 0
 	for _, v := range versions {
@@ -346,7 +352,7 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 		return withCode(codeInvalidArgs, false, fmt.Errorf("version %s of %s doesn't exist; register one with %s, or leave out model_version to serve the newest READY version", version, model, registerCommandPath))
 	}
 	if err != nil {
-		return fmt.Errorf("reading version %s of %s: %w", version, model, err)
+		return fmt.Errorf("reading version %s of %s: %w", version, model, describeEmptyAPIError(err))
 	}
 	if info.Status != catalog.ModelVersionInfoStatusReady {
 		return withCode(codeInvalidArgs, false, fmt.Errorf("version %s of %s is %s, not READY, so it can't be served; register one with %s, or leave out model_version to serve the newest READY version", version, model, stripControl(string(info.Status)), registerCommandPath))
@@ -399,6 +405,12 @@ func waitingNotice(name string, current *servingEndpoint) string {
 // Values aren't shown: they can reference secrets.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
 	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
+	switch {
+	case !entity.KeepCompute:
+		warning += ", on the config's compute"
+	case len(currentEntities(current)) == 1:
+		warning += ", on the compute it has now"
+	}
 	var vars []string
 	for _, served := range currentEntities(current) {
 		for key := range served.EnvironmentVars {
