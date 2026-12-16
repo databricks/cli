@@ -293,10 +293,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		var removedPaths []*structpath.PathNode
 		var removedInheritedRunAs []string
 		wroteRunAs := false
-		// Set when a removal from the target's override cannot be written: the resource's
-		// other changes can depend on it, such as a switch from schedule to continuous, so
-		// none of them is written.
-		leaveResource := false
+		// Removals from the target's override that cannot be written: the resource's other
+		// changes can depend on one, such as a switch from schedule to continuous, so
+		// unless a written removal of an ancestor covers it, none of them is written.
+		var unwrittenRemovals []string
 
 		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
@@ -434,8 +434,8 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// Applying this change would mean guessing a location. Leave it
 				// unapplied; a later run can pick it up.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
-				if errors.Is(err, errTopLevelStillApplies) {
-					leaveResource = true
+				if errors.Is(err, errTopLevelStillApplies) && !configChange.remoteUnchanged {
+					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
 				}
 				skipped++
 				continue
@@ -461,8 +461,8 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				skipReason = "the list or its element is shared through a YAML anchor"
 			}
 			if skipReason != "" {
-				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) {
-					leaveResource = true
+				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) && !configChange.remoteUnchanged {
+					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
 				}
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
 				skipped++
@@ -595,7 +595,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
-		if leaveResource {
+		if slices.ContainsFunc(unwrittenRemovals, func(fieldPath string) bool { return !hasAncestor(fieldPath, removedPaths) }) {
 			result = result[:resourceStart]
 			removedPaths = nil
 			for _, fieldPath := range slices.Sorted(maps.Keys(resourceChanges)) {
