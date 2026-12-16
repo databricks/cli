@@ -1843,3 +1843,34 @@ func TestServerVersion(t *testing.T) {
 	assert.Equal(t, "0.290.0", serverVersion(ClientOptions{ServerVersion: "0.290.0"}))
 	assert.Equal(t, build.GetInfo().Version, serverVersion(ClientOptions{}))
 }
+
+func TestCancelOnSignalLogsOnlyOutsideProxyMode(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		proxyMode bool
+		want      string
+	}{
+		{
+			// ssh hangs up on its ProxyCommand at every exit, a plain `exit` included.
+			name:      "proxy",
+			proxyMode: true,
+		},
+		{
+			name: "interactive",
+			want: "Received termination signal, cleaning up...\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			ctx, cancel := context.WithCancel(cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{})))
+			defer cancel()
+			sigCh := make(chan os.Signal, 1)
+			sigCh <- os.Interrupt
+
+			cancelOnSignal(ctx, sigCh, tc.proxyMode, cancel)
+
+			assert.ErrorIs(t, ctx.Err(), context.Canceled)
+			assert.Equal(t, tc.want, out.String())
+		})
+	}
+}

@@ -433,6 +433,22 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 	return proxyCommand, nil
 }
 
+// cancelOnSignal calls cancel on the first signal from sigCh, and returns once ctx is done.
+func cancelOnSignal(ctx context.Context, sigCh <-chan os.Signal, proxyMode bool, cancel context.CancelFunc) {
+	select {
+	case sig := <-sigCh:
+		if proxyMode {
+			// ssh sends its ProxyCommand SIGHUP every time it exits, a normal `exit` included,
+			// and the ProxyCommand's stderr is the user's terminal: nothing went wrong.
+			log.Debugf(ctx, "ProxyCommand received %s, cleaning up", sig)
+		} else {
+			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
+		}
+		cancel()
+	case <-ctx.Done():
+	}
+}
+
 func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) (retErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -442,14 +458,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// Stopped before cancel runs, so after an in-process Attach returns, Ctrl-C ends the CLI
 	// again during the caller's own cleanup.
 	defer signal.Stop(sigCh)
-	go func() {
-		select {
-		case <-sigCh:
-			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
+	go cancelOnSignal(ctx, sigCh, opts.ProxyMode, cancel)
 
 	// Report the outcome of every path below, so a failure is attributable to the step that
 	// caused it. Registered before the first early return -- in particular before the IDE
