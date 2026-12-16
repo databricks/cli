@@ -61,7 +61,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		logdiag.LogError(ctx, err)
 		return
 	}
-	orderAfterFiles(g, plan)
 
 	// DeleteState drops IDs in every writing mode; retain their original IDs for verification.
 	initialDeleteIDs := make(map[string]string)
@@ -103,9 +102,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		// If a dependency failed, report and skip execution for this node by returning false
 		if failedDependency != nil {
-			// Every resource waits for the files node (see orderAfterFiles), whose own error
-			// explains a failed sync.
-			if action != deployplan.Skip && *failedDependency != deployplan.FilesKey {
+			if action != deployplan.Skip {
 				logdiag.LogError(ctx, fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency))
 			}
 			return false
@@ -213,7 +210,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// even if the refresh fails.
 			b.DeployDurations.Store(resourceKey, time.Since(start))
 			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
-			// The deploy reports the files node on its "Files:" line instead.
+			// The files node only records the files' hash; the deploy reports the upload on its
+			// "Files:" line.
 			if reportApplied && !entry.IsStateOnly() && resourceKey != deployplan.FilesKey {
 				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 			}
@@ -222,8 +220,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// Only a reference to this resource needs its remote state. An edge from lifecycle.depends_on
 		// only orders the nodes, so it does not need the remote state of this resource.
 		// TODO: references to local values are resolved already and need no remote state either.
-		// The files node's edges only order the resources after it (see orderAfterFiles): nothing refers to it.
-		needRemoteState := hasReferringDependents(g, resourceKey) && resourceKey != deployplan.FilesKey
+		needRemoteState := hasReferringDependents(g, resourceKey)
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {

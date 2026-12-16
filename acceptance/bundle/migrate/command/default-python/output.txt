@@ -184,6 +184,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -q
 Building python_artifact...
+update internal_files.bundle
 update jobs.sample_job
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged

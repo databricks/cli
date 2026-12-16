@@ -132,25 +132,6 @@ func resolveSnapshotHost(opts *SyncOptions) error {
 	return nil
 }
 
-// RemoveSnapshot deletes the snapshot that a sync with opts loads, if there is one. A full sync
-// saves its snapshot only once it succeeds, so removing the old one first keeps a failed full sync
-// from leaving behind a snapshot that lists files it never uploaded.
-func RemoveSnapshot(opts SyncOptions) error {
-	err := resolveSnapshotHost(&opts)
-	if err != nil {
-		return err
-	}
-	path, err := SnapshotPath(&opts)
-	if err != nil {
-		return err
-	}
-	err = os.Remove(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return err
-}
-
 func (s *Snapshot) Save(ctx context.Context) error {
 	// persist snapshot to disk
 	bytes, err := json.MarshalIndent(s, "", "  ")
@@ -158,7 +139,7 @@ func (s *Snapshot) Save(ctx context.Context) error {
 		return fmt.Errorf("failed to json marshal in-memory snapshot: %w", err)
 	}
 	if err := atomicfile.Write(s.snapshotPath, bytes, 0o644); err != nil {
-		return fmt.Errorf("failed to write sync snapshot to disk: %v", err) //nolint:errorlint // the bundle deploy treats fs.ErrPermission from the sync as a workspace permission problem; this is a local file
+		return fmt.Errorf("failed to write sync snapshot to disk: %v", err) //nolint:errorlint // files.Upload treats fs.ErrPermission as a workspace permission problem; this is a local file
 	}
 	return nil
 }

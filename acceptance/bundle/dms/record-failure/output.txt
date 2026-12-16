@@ -115,6 +115,10 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan
 update internal_files.bundle
+  ~ content_hash:
+      = "[CONTENT_HASH]"
+      @ ""
+
 create jobs.doomed
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

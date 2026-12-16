@@ -45,7 +45,8 @@ Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
       }
     },
     "remote_state": {
-      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+      "files_changed": true
     },
     "changes": {
       "content_hash": {

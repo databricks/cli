@@ -2,9 +2,6 @@ package sync
 
 import (
 	"context"
-	"errors"
-	"io/fs"
-	"os"
 	"slices"
 	"time"
 )
@@ -73,24 +70,4 @@ func mtimesReset(state *SnapshotState) bool {
 		}
 	}
 	return true
-}
-
-// SnapshotSavedAt returns when the local sync snapshot for opts was last saved, which a sync
-// does whenever it uploaded or deleted something, and false when there is none.
-func SnapshotSavedAt(opts SyncOptions) (time.Time, bool, error) {
-	if err := resolveSnapshotHost(&opts); err != nil {
-		return time.Time{}, false, err
-	}
-	path, err := SnapshotPath(&opts)
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	info, err := os.Stat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return time.Time{}, false, nil
-	}
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	return info.ModTime(), true, nil
 }

@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan/plantext"
 	"github.com/databricks/cli/bundle/phases"
@@ -64,6 +63,12 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 				}
 			},
 		}
+		// A JSON plan redirected to a file in the bundle's directory is still empty while the
+		// files' hash is computed, so the hash leaves that file out. A text plan is a file like
+		// any other.
+		if root.OutputType(cmd) == flags.OutputJSON {
+			opts.PlanOutput, _ = os.Stdout.Stat()
+		}
 
 		b, _, err := utils.ProcessBundleRet(cmd, opts)
 		if err != nil {
@@ -77,18 +82,7 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 				return root.ErrAlreadyPrinted
 			}
 		}
-		// Registers the node that bundle deploy syncs the files with, so the plan shows the sync.
-		// A JSON plan redirected to a file in the bundle's directory is left out, as the deploy
-		// leaves out every file that holds a plan. A text plan is a file like any other.
-		var stdout os.FileInfo
-		if root.OutputType(cmd) == flags.OutputJSON {
-			stdout, _ = os.Stdout.Stat()
-		}
-		bundle.ApplyContext(ctx, b, files.PlanSync(stdout))
-		if logdiag.HasError(ctx) {
-			return root.ErrAlreadyPrinted
-		}
-		plan := phases.RunPlan(ctx, b, stdout)
+		plan := phases.RunPlan(ctx, b)
 		if logdiag.HasError(ctx) {
 			return root.ErrAlreadyPrinted
 		}

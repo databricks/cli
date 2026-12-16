@@ -20,7 +20,7 @@ create internal_files.bundle
 
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
-=== The deploy syncs incrementally from the local sync snapshot and uploads nothing
+=== The deploy records the files node and, as before, uploads nothing unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...

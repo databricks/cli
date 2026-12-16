@@ -2,6 +2,10 @@
   "state_engine": "direct",
   "resources": [
     {
+      "resource_type": "internal_files",
+      "count": 1
+    },
+    {
       "resource_type": "jobs",
       "count": 1
     }
