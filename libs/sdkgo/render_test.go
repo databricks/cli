@@ -28,13 +28,23 @@ func TestRenderStoresTheResponseWhereWithResponseAsks(t *testing.T) {
 	assert.JSONEq(t, `{"id": "u1"}`, out.String())
 }
 
-func TestRenderLeavesADestinationOfAnotherTypeUnset(t *testing.T) {
+func TestRenderFailsOnADestinationOfAnotherType(t *testing.T) {
 	var out bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &out, io.Discard, cmdio.TestOptions{}))
 	var got *otherResponse
 
-	require.NoError(t, Render(WithResponse(ctx, &got), &renderedResponse{ID: "u1"}))
+	err := Render(WithResponse(ctx, &got), &renderedResponse{ID: "u1"})
 
+	assert.EqualError(t, err, "the destination of sdkgo.WithResponse is a **sdkgo.otherResponse, not a **sdkgo.renderedResponse")
 	assert.Nil(t, got)
+	assert.Empty(t, out.String())
+}
+
+func TestRenderWithoutADestination(t *testing.T) {
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &out, io.Discard, cmdio.TestOptions{}))
+
+	require.NoError(t, Render(ctx, &renderedResponse{ID: "u1"}))
+
 	assert.JSONEq(t, `{"id": "u1"}`, out.String())
 }

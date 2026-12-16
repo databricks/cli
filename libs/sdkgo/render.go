@@ -2,6 +2,7 @@ package sdkgo
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/databricks/cli/libs/cmdio"
 )
@@ -16,9 +17,14 @@ func WithResponse[T any](ctx context.Context, dst **T) context.Context {
 }
 
 // Render renders response, the response of a generated modular command, with sorted keys,
-// and stores it in the destination of its type that WithResponse put in ctx, if any.
+// and stores it in the destination that WithResponse put in ctx, if any. It fails before
+// rendering when that destination is of another type, which the compiler can't catch.
 func Render[T any](ctx context.Context, response *T) error {
-	if dst, ok := ctx.Value(responseKey{}).(**T); ok {
+	if v := ctx.Value(responseKey{}); v != nil {
+		dst, ok := v.(**T)
+		if !ok {
+			return fmt.Errorf("the destination of sdkgo.WithResponse is a %T, not a %T", v, &response)
+		}
 		*dst = response
 	}
 	return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
