@@ -384,10 +384,12 @@ func isRetriableWrite(r *http.Request) bool {
 		// Canceling a run that is already canceled or done is accepted.
 		"/api/2.2/jobs/runs/cancel",
 		// Only checks the config.
-		"/api/2.0/ai-training/config:validate",
-		// Deletes; a retry that finds the target gone succeeds through RetriedDelete.
-		"/api/2.0/workspace/delete",
-		"/api/2.2/jobs/delete":
+		"/api/2.0/ai-training/config:validate":
+		return true
+	}
+	// A retry of a delete that finds the target gone succeeds: RoundTrip turns that 404 into a
+	// success for the retries it makes, and RetriedDelete for those of the SDK.
+	if slices.Contains(postDeletes, path) {
 		return true
 	}
 	// Publishes the dashboard's current draft, the same each time.
