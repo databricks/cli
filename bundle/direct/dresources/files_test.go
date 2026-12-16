@@ -105,6 +105,29 @@ func TestFilesDoReadIgnoresGivenFile(t *testing.T) {
 	assert.False(t, filesChanged(t, WithFilesSyncOptions(t.Context(), opts, "plan.json")))
 }
 
+// A result given for the node's path wins over the snapshot, which here shows no change.
+func TestFilesDoReadUsesGivenFilesChanged(t *testing.T) {
+	_, client := setupTestServerClient(t)
+	opts, _ := testFilesSyncOptions(t, client)
+	runSync(t, opts)
+	ctx := WithFilesSyncOptions(t.Context(), opts, "")
+	require.False(t, filesChanged(t, ctx))
+
+	assert.True(t, filesChanged(t, WithFilesChanged(ctx, testFilesRemotePath, true)))
+	assert.False(t, filesChanged(t, WithFilesChanged(ctx, testFilesRemotePath, false)))
+	// Without sync options too, so the snapshot isn't read.
+	assert.True(t, filesChanged(t, WithFilesChanged(t.Context(), testFilesRemotePath, true)))
+}
+
+// A result given for another path leaves DoRead reading the snapshot, which here has none.
+func TestFilesDoReadIgnoresFilesChangedForAnotherPath(t *testing.T) {
+	_, client := setupTestServerClient(t)
+	opts, _ := testFilesSyncOptions(t, client)
+	ctx := WithFilesSyncOptions(t.Context(), opts, "")
+	assert.True(t, filesChanged(t, WithFilesChanged(ctx, testFilesRemotePath+"2", false)))
+	assert.False(t, filesChanged(t, WithFilesChanged(t.Context(), testFilesRemotePath+"2", true)))
+}
+
 // Options for another path, such as a stale attach, don't decide for this node.
 func TestFilesDoReadIgnoresOptionsForAnotherPath(t *testing.T) {
 	_, client := setupTestServerClient(t)
