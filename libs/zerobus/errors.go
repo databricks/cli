@@ -96,13 +96,16 @@ func WithHint(err error, hint string) error {
 	return &ExitError{Code: code, Err: fmt.Errorf("%w. %s", err, hint)}
 }
 
-// IsUnavailable reports whether err means the endpoint couldn't be reached or
-// stayed unavailable, which is how a wrong endpoint shows up.
-func IsUnavailable(err error) bool {
-	if exit, ok := errors.AsType[*ExitError](err); ok && exit.Code == ExitUnavailable {
+// IsEndpointUnreachable reports errors that can indicate a wrong Zerobus endpoint.
+// Token errors refer to the workspace host, not the Zerobus endpoint.
+func IsEndpointUnreachable(err error) bool {
+	if _, ok := errors.AsType[*TokenError](err); ok {
+		return false
+	}
+	if status.Code(err) == codes.Unavailable {
 		return true
 	}
 	_, dns := errors.AsType[*net.DNSError](err)
-	_, op := errors.AsType[*net.OpError](err)
-	return dns || op
+	op, isOp := errors.AsType[*net.OpError](err)
+	return dns || (isOp && op.Op == "dial")
 }

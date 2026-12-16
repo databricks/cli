@@ -120,6 +120,10 @@ func TestRunIngestResult(t *testing.T) {
 			exitCode: 17,
 			hint:     true,
 		},
+		"throttling gets no endpoint hint": {
+			writeErr: zb.WithExit(17, status.Error(codes.ResourceExhausted, "throttled")),
+			exitCode: 17,
+		},
 		"token error gets no endpoint hint": {
 			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
 			exitCode: 17,
