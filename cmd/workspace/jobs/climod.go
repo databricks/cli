@@ -254,6 +254,12 @@ var climodMapping = sdkgo.Mapping{
 			"source":             {Go: "Source", Type: "string", Enum: "jobs/v2.Source"},
 			"warehouse_id":       {Go: "WarehouseId", Pointer: true, Type: "string"},
 		}},
+		"jobs/v2.DeleteJobRequest": {Fields: map[string]*sdkgo.Field{
+			"job_id": {Go: "JobId", Pointer: true, Type: "integer", Int64: true},
+		}},
+		"jobs/v2.DeleteRunRequest": {Fields: map[string]*sdkgo.Field{
+			"run_id": {Go: "RunId", Pointer: true, Type: "integer", Int64: true},
+		}},
 		"jobs/v2.DeltaTableSource": {Fields: map[string]*sdkgo.Field{
 			"input_column":      {Go: "InputColumn", Pointer: true, Type: "string"},
 			"merge_key_columns": {Go: "MergeKeyColumns", Type: "array", Items: "string"},
@@ -739,6 +745,11 @@ var climodMapping = sdkgo.Mapping{
 			"sql_condition":  {Go: "SqlCondition", Pointer: true, Type: "object", Ref: "jobs/v2.SqlConditionConfiguration"},
 			"table_update":   {Go: "Configuration.TableUpdate", OneofVariant: "TriggerSettings_Configuration_TableUpdate", Type: "object", Ref: "jobs/v2.TableTriggerConfiguration"},
 		}},
+		"jobs/v2.UpdateJobRequest": {Fields: map[string]*sdkgo.Field{
+			"fields_to_remove": {Go: "FieldsToRemove", Type: "array", Items: "string"},
+			"job_id":           {Go: "JobId", Pointer: true, Type: "integer", Int64: true},
+			"new_settings":     {Go: "NewSettings", Pointer: true, Type: "object", Ref: "jobs/v2.JobSettings"},
+		}},
 		"jobs/v2.VolumeSource": {Fields: map[string]*sdkgo.Field{
 			"volume_path": {Go: "VolumePath", Pointer: true, Type: "string"},
 		}},
@@ -774,6 +785,7 @@ var climodMapping = sdkgo.Mapping{
 			{Wire: "CAN_MANAGE_RUN", Go: "AccessControlRequest_JobPermission_CanManageRun"},
 			{Wire: "IS_OWNER", Go: "AccessControlRequest_JobPermission_IsOwner"},
 			{Wire: "CAN_MANAGE", Go: "AccessControlRequest_JobPermission_CanManage"},
+			{Wire: "CAN_EDIT", Go: "AccessControlRequest_JobPermission_CanEdit"},
 		}},
 		"jobs/v2.AiExtractFunction_Mode": {Go: "AiExtractFunction_Mode", Values: []sdkgo.EnumValue{
 			{Wire: "MODE_PRECISION", Go: "AiExtractFunction_Mode_ModePrecision"},

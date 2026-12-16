@@ -1288,6 +1288,48 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
 	})
 
+	// Marketplace, as a consumer sees it.
+	const marketplaceConsumer = "/api/2.1/marketplace-consumer"
+	server.Handle("GET", marketplaceConsumer+"/providers", func(req Request) any {
+		return MarketplaceProvidersList(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/providers:batchGet", func(req Request) any {
+		return MarketplaceProvidersBatchGet(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/providers/{id}", func(req Request) any {
+		return MarketplaceProvidersGet(req.Vars["id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/fulfillments", func(req Request) any {
+		return MarketplaceFulfillmentsList(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/content", func(req Request) any {
+		return MarketplaceListingContentGet(req, req.Vars["listing_id"])
+	})
+	server.Handle("POST", marketplaceConsumer+"/listings/{listing_id}/installations", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsCreate(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/installations", func(req Request) any {
+		return req.Workspace.MarketplaceListingInstallationsList(req, req.Vars["listing_id"])
+	})
+	server.Handle("PUT", marketplaceConsumer+"/listings/{listing_id}/installations/{installation_id}", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsUpdate(req, req.Vars["listing_id"], req.Vars["installation_id"])
+	})
+	server.Handle("DELETE", marketplaceConsumer+"/listings/{listing_id}/installations/{installation_id}", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsDelete(req.Vars["listing_id"], req.Vars["installation_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/installations", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsList(req)
+	})
+	server.Handle("POST", marketplaceConsumer+"/listings/{listing_id}/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsCreate(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsGet(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsList(req)
+	})
+
 	// SQL Statement Execution lifecycle. Tests program these by registering
 	// matchers via Server.HandleSQL / HandleSQLPattern (see statements.go).
 	// They live here, not in New, so they act as overridable defaults: a test

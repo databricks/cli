@@ -136,7 +136,6 @@ cmd/workspace/notification-destinations/notification-destinations.go linguist-ge
 cmd/workspace/online-tables/online-tables.go linguist-generated=true
 cmd/workspace/permission-migration/permission-migration.go linguist-generated=true
 cmd/workspace/permissions/permissions.go linguist-generated=true
-cmd/workspace/pipelines/climod.go linguist-generated=true
 cmd/workspace/pipelines/pipelines.go linguist-generated=true
 cmd/workspace/policies/policies.go linguist-generated=true
 cmd/workspace/policy-compliance-for-clusters/policy-compliance-for-clusters.go linguist-generated=true
@@ -200,6 +199,8 @@ cmd/workspace/warehouses/warehouses.go linguist-generated=true
 cmd/workspace/workspace-bindings/workspace-bindings.go linguist-generated=true
 cmd/workspace/workspace-conf/workspace-conf.go linguist-generated=true
 cmd/workspace/workspace-entity-tag-assignments/workspace-entity-tag-assignments.go linguist-generated=true
+cmd/workspace/workspace-files-v2/workspace-files-v2.go linguist-generated=true
 cmd/workspace/workspace-iam-v2/workspace-iam-v2.go linguist-generated=true
 cmd/workspace/workspace-settings-v2/workspace-settings-v2.go linguist-generated=true
 cmd/workspace/workspace/workspace.go linguist-generated=true
+cmd/workspace/zero-ops/zero-ops.go linguist-generated=true

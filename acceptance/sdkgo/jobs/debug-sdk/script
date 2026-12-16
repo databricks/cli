@@ -1,4 +1,7 @@
 JOB_ID=$($CLI jobs create --json '{"name": "debug-sdk", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}' | jq -r .job_id)
+DELETE_JOB_ID=$($CLI jobs create --json '{"name": "debug-sdk-delete", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}' | jq -r .job_id)
+# The API deletes only a run that isn't active, so the run is waited for.
+RUN_ID=$($CLI jobs run-now $JOB_ID | jq -r .run_id)
 
 # sdk_line prints the name of a jobs command and the line of its --debug log that names
 # its SDK, which the case keeps per SDK in out.log.<sdk>.txt.
@@ -12,6 +15,9 @@ title "the SDK that --debug logs"
 {
     sdk_line cancel-all-runs --job-id $JOB_ID
     sdk_line create --json '{"name": "debug-sdk-create", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}'
+    sdk_line delete $DELETE_JOB_ID
+    sdk_line delete-run $RUN_ID
+    sdk_line get $JOB_ID
     sdk_line reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "debug-sdk-reset", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}}'
 } &> out.log.$DATABRICKS_CLI_GO_SDK.txt
 

@@ -1674,8 +1674,7 @@ Get the principal's identity view.
   Gets the principal's identity.
 
   Arguments:
-    NAME: The Me resource name. Use accounts/{account_id}/me on an account host or
-      me on a workspace host.`
+    NAME: The Me resource name: accounts/{account_id}/me.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1738,9 +1737,8 @@ Get one of the principal's parent groups.
   principal.
 
   Arguments:
-    NAME: The parent group name. Use
-      accounts/{account_id}/me/transitive-parent-groups/{group_id} on an account
-      host or me/transitive-parent-groups/{group_id} on a workspace host.`
+    NAME: The parent group name:
+      accounts/{account_id}/me/transitive-parent-groups/{group_id}.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -2374,8 +2372,7 @@ List the principal's parent groups.
   Lists direct and inherited parent groups for the principal.
 
   Arguments:
-    PARENT: The parent Me view. Use accounts/{account_id}/me on an account host or me
-      on a workspace host.`
+    PARENT: The parent Me view: accounts/{account_id}/me.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

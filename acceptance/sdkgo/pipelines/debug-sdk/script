@@ -15,7 +15,6 @@ title "the SDK that --debug logs"
     sdk_line delete $DELETE_ID
     sdk_line list-pipeline-events $ID
     sdk_line list-pipelines
-    sdk_line start-update $ID
 } &> out.log.$DATABRICKS_CLI_GO_SDK.txt
 
 title "the legacy SDK when DATABRICKS_CLI_GO_SDK is unset"
@@ -23,3 +22,5 @@ env -u DATABRICKS_CLI_GO_SDK $CLI pipelines list-pipelines --debug 2>&1 | contai
 
 title "a command without a modular constructor logs no SDK"
 $CLI pipelines get $ID --debug 2>&1 | contains.py '!Go SDK for' &> LOG.get
+# The --wait hook of start-update in overrides.go has no modular counterpart.
+$CLI pipelines start-update $ID --debug 2>&1 | contains.py '!Go SDK for' &> LOG.start-update

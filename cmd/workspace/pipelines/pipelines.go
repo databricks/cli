@@ -63,11 +63,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newGetUpdate())
+	cmd.AddCommand(newListGraphElements(ctx))
 	cmd.AddCommand(newListPipelineEvents(ctx))
 	cmd.AddCommand(newListPipelines(ctx))
 	cmd.AddCommand(newListUpdates())
 	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newStartUpdate(ctx))
+	cmd.AddCommand(newStartUpdate())
 	cmd.AddCommand(newStop())
 	cmd.AddCommand(newUpdate())
 	cmd.AddCommand(newUpdatePermissions())
@@ -852,6 +853,179 @@ func newGetUpdate() *cobra.Command {
 	return cmd
 }
 
+// start list-graph-elements command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listGraphElementsOverrides []func(
+	*cobra.Command,
+	*pipelines.ListGraphElementsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listGraphElementsModularOverrides []func(
+	*cobra.Command,
+	*pipelinesv2.ListGraphElementsRequest,
+)
+
+func newListGraphElements(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "pipelines", newListGraphElementsLegacy, newListGraphElementsModular)
+}
+
+func newListGraphElementsLegacy() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listGraphElementsReq pipelines.ListGraphElementsRequest
+	// Registered for all paginated methods. Validated at call time in the
+	// method-call template. Paginated list methods never have Wait or LRO
+	// branches, so the method-call path is always reached.
+	var listGraphElementsLimit int
+
+	cmd.Flags().IntVar(&listGraphElementsReq.PageSize, "page-size", listGraphElementsReq.PageSize, `Maximum number of elements to return in one page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listGraphElementsLimit, "limit", 0, `Maximum number of results to return.`)
+
+	// Hidden pagination flags (internal API parameters).
+	cmd.Flags().StringVar(&listGraphElementsReq.PageToken, "page-token", listGraphElementsReq.PageToken, `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-graph-elements PIPELINE_ID UPDATE_ID"
+	cmd.Short = `List pipeline graph elements.`
+	cmd.Long = `List pipeline graph elements.
+
+  Lists the elements of a completed pipeline update's graph (datasets, sinks and
+  flows) with the data dependencies between them.
+
+  Error messages for these cases start with a stable reason token: -
+  GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still
+  being written. Retry later. - NO_GRAPH (NOT_FOUND): the update finished
+  without recording a graph. Retrying does not help. REQUEST_LIMIT_EXCEEDED
+  means the caller exceeded its rate limit.
+
+  Arguments:
+    PIPELINE_ID: ID of the pipeline.
+    UPDATE_ID: ID of the pipeline update. The update must have completed.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		listGraphElementsReq.PipelineId = args[0]
+		listGraphElementsReq.UpdateId = args[1]
+
+		response := w.Pipelines.ListGraphElements(ctx, listGraphElementsReq)
+		if listGraphElementsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listGraphElementsLimit)
+		}
+		if listGraphElementsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listGraphElementsLimit)
+		}
+
+		return cmdio.RenderIterator(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listGraphElementsOverrides {
+		fn(cmd, &listGraphElementsReq)
+	}
+
+	return cmd
+}
+
+func newListGraphElementsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listGraphElementsReq pipelinesv2.ListGraphElementsRequest
+	var listGraphElementsLimit int
+	flags.PtrVar(cmd.Flags(), &listGraphElementsReq.PageSize, "page-size", `Maximum number of elements to return in one page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listGraphElementsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listGraphElementsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-graph-elements PIPELINE_ID UPDATE_ID"
+	cmd.Short = `List pipeline graph elements.`
+	cmd.Long = `List pipeline graph elements.
+
+  Lists the elements of a completed pipeline update's graph (datasets, sinks and
+  flows) with the data dependencies between them.
+
+  Error messages for these cases start with a stable reason token: -
+  GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still
+  being written. Retry later. - NO_GRAPH (NOT_FOUND): the update finished
+  without recording a graph. Retrying does not help. REQUEST_LIMIT_EXCEEDED
+  means the caller exceeded its rate limit.
+
+  Arguments:
+    PIPELINE_ID: ID of the pipeline.
+    UPDATE_ID: ID of the pipeline update. The update must have completed.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
+		if err != nil {
+			return err
+		}
+		listGraphElementsReq.PipelineId = &args[0]
+		listGraphElementsReq.UpdateId = &args[1]
+
+		if listGraphElementsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listGraphElementsLimit)
+		}
+		if listGraphElementsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listGraphElementsLimit)
+		}
+		items := c.ListGraphElementsIter(sdkgo.WithPaginationUserAgent(ctx), listGraphElementsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listGraphElementsModularOverrides {
+		fn(cmd, &listGraphElementsReq)
+	}
+
+	return cmd
+}
+
 // start list-pipeline-events command
 
 // Slice with functions to override default command behavior.
@@ -1367,11 +1541,7 @@ var startUpdateModularOverrides []func(
 	*pipelinesv2.StartUpdateRequest,
 )
 
-func newStartUpdate(ctx context.Context) *cobra.Command {
-	return sdkgo.NewCommand(ctx, "pipelines", newStartUpdateLegacy, newStartUpdateModular)
-}
-
-func newStartUpdateLegacy() *cobra.Command {
+func newStartUpdate() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var startUpdateReq pipelines.StartUpdate
@@ -1395,6 +1565,7 @@ func newStartUpdateLegacy() *cobra.Command {
 	// TODO: map via StringToStringVar: parameters
 	// TODO: array: refresh_selection
 	// TODO: array: refresh_selection_by_path
+	// TODO: array: repair_requests
 	// TODO: array: replace_where_overrides
 	// TODO: array: reset_checkpoint_selection
 	// TODO: complex arg: rewind_spec
@@ -1466,105 +1637,6 @@ func newStartUpdateLegacy() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range startUpdateOverrides {
-		fn(cmd, &startUpdateReq)
-	}
-
-	return cmd
-}
-
-func newStartUpdateModular() *cobra.Command {
-	cmd := &cobra.Command{}
-
-	var startUpdateReq pipelinesv2.StartUpdateRequest
-	var startUpdateJson flags.JsonFlag
-
-	cmd.Flags().Var(&startUpdateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
-	flags.EnumVar(cmd.Flags(), &startUpdateReq.Cause, "cause", "StartUpdateCause", `What triggered this update, as recorded in the update's cause. Supported values: [
-  API_CALL,
-  INFRASTRUCTURE_MAINTENANCE,
-  JOB_TASK,
-  RETRY_ON_FAILURE,
-  SCHEMA_CHANGE,
-  SERVICE_UPGRADE,
-  USER_ACTION,
-]`, "API_CALL", "INFRASTRUCTURE_MAINTENANCE", "JOB_TASK", "RETRY_ON_FAILURE", "SCHEMA_CHANGE", "SERVICE_UPGRADE", "USER_ACTION")
-	flags.PtrVar(cmd.Flags(), &startUpdateReq.Development, "development", `Whether the update is started in the development mode.`)
-	flags.PtrVar(cmd.Flags(), &startUpdateReq.FullRefresh, "full-refresh", `If true, this update will reset all tables before running.`)
-	flags.PtrVar(cmd.Flags(), &startUpdateReq.TestOnly, "test-only", `If true, this is a test-only update: it runs the pipeline's tests and does not update the pipeline's datasets.`)
-	flags.PtrVar(cmd.Flags(), &startUpdateReq.ValidateOnly, "validate-only", `If true, this update only validates the correctness of pipeline source code but does not materialize or publish any datasets.`)
-
-	cmd.Use = "start-update PIPELINE_ID"
-	cmd.Short = `Start a pipeline.`
-	cmd.Long = `Start a pipeline.
-
-  Starts a new update for the pipeline. If there is already an active update for
-  the pipeline, the request will fail and the active update will remain running.
-
-  Arguments:
-    PIPELINE_ID: The ID of the pipeline to start an update for.`
-
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
-	cmd.PreRunE = root.MustWorkspaceClient
-	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
-		ctx := cmd.Context()
-		w := cmdctx.WorkspaceClient(ctx)
-		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
-		if err != nil {
-			return err
-		}
-		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&startUpdateJson, &startUpdateReq, &climodMapping, "pipelines/v2.StartUpdateRequest")
-			if diags.HasError() {
-				return diags.Error()
-			}
-			if len(diags) > 0 {
-				err := cmdio.RenderDiagnostics(ctx, diags)
-				if err != nil {
-					return err
-				}
-			}
-		}
-		if len(args) == 0 {
-			sp := cmdio.NewSpinner(ctx)
-			sp.Update("No PIPELINE_ID argument specified. Loading names for Pipelines drop-down.")
-			list := func(ctx context.Context) iter.Seq2[*pipelinesv2.PipelineStateInfo, error] {
-				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListIter(ctx, pipelinesv2.ListPipelinesRequest{})
-			}
-			name := func(item *pipelinesv2.PipelineStateInfo) *string { return item.Name }
-			id := func(item *pipelinesv2.PipelineStateInfo) *string { return item.PipelineId }
-			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
-			sp.Close()
-			if err != nil {
-				return fmt.Errorf("failed to load names for Pipelines drop-down. Please manually specify required arguments. Original error: %w", err)
-			}
-			selected, err := cmdio.Select(ctx, names, "The ID of the pipeline to start an update for")
-			if err != nil {
-				return err
-			}
-			args = append(args, selected)
-		}
-		if len(args) != 1 {
-			return errors.New("expected to have the id of the pipeline to start an update for")
-		}
-		startUpdateReq.PipelineId = &args[0]
-
-		response, err := c.Start(ctx, startUpdateReq)
-		if err != nil {
-			return err
-		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
-	}
-
-	// Disable completions since they are not applicable.
-	// Can be overridden by manual implementation in `override.go`.
-	cmd.ValidArgsFunction = cobra.NoFileCompletions
-
-	// Apply optional overrides to this command.
-	for _, fn := range startUpdateModularOverrides {
 		fn(cmd, &startUpdateReq)
 	}
 

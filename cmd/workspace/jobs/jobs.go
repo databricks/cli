@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
@@ -60,10 +61,10 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newCancelAllRuns(ctx))
 	cmd.AddCommand(newCancelRun())
 	cmd.AddCommand(newCreate(ctx))
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newDeleteRun())
-	cmd.AddCommand(newExportRun())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newDeleteRun(ctx))
+	cmd.AddCommand(newExportRun(ctx))
+	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newGetRun())
@@ -75,7 +76,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newRunNow())
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newSubmit())
-	cmd.AddCommand(newUpdate())
+	cmd.AddCommand(newUpdate(ctx))
 	cmd.AddCommand(newUpdatePermissions())
 
 	// Apply optional overrides to this command.
@@ -522,7 +523,11 @@ var deleteModularOverrides []func(
 	*jobsv2.DeleteJobRequest,
 )
 
-func newDelete() *cobra.Command {
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq jobs.DeleteJob
@@ -614,6 +619,118 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq jobsv2.DeleteJobRequest
+	var deleteJson flags.JsonFlag
+
+	cmd.Flags().Var(&deleteJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "delete JOB_ID"
+	cmd.Short = `Delete a job.`
+	cmd.Long = `Delete a job.
+
+  Deletes a job.
+
+  Arguments:
+    JOB_ID: The canonical identifier of the job to delete. This field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'job_id' in your JSON input")
+			}
+			return nil
+		}
+		return nil
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&deleteJson, &deleteReq, &climodMapping, "jobs/v2.DeleteJobRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+				list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+				}
+				name := func(item *jobsv2.BaseJob) *string {
+					if item.Settings == nil {
+						return nil
+					}
+					return item.Settings.Name
+				}
+				id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				selected, err := cmdio.Select(ctx, names, "The canonical identifier of the job to delete")
+				if err != nil {
+					return err
+				}
+				args = append(args, selected)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have the canonical identifier of the job to delete")
+			}
+			var jobIdArg int64
+			_, err = fmt.Sscan(args[0], &jobIdArg)
+			if err != nil {
+				return fmt.Errorf("invalid JOB_ID: %s", args[0])
+			}
+			deleteReq.JobId = &jobIdArg
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if deleteReq.JobId == nil {
+			deleteReq.JobId = new(int64)
+		}
+
+		_, err = c.DeleteJob(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start delete-run command
 
 // Slice with functions to override default command behavior.
@@ -631,7 +748,11 @@ var deleteRunModularOverrides []func(
 	*jobsv2.DeleteRunRequest,
 )
 
-func newDeleteRun() *cobra.Command {
+func newDeleteRun(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newDeleteRunLegacy, newDeleteRunModular)
+}
+
+func newDeleteRunLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteRunReq jobs.DeleteRun
@@ -723,6 +844,118 @@ func newDeleteRun() *cobra.Command {
 	return cmd
 }
 
+func newDeleteRunModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteRunReq jobsv2.DeleteRunRequest
+	var deleteRunJson flags.JsonFlag
+
+	cmd.Flags().Var(&deleteRunJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "delete-run RUN_ID"
+	cmd.Short = `Delete a job run.`
+	cmd.Long = `Delete a job run.
+
+  Deletes a non-active run. Returns an error if the run is active.
+
+  Arguments:
+    RUN_ID: ID of the run to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'run_id' in your JSON input")
+			}
+			return nil
+		}
+		return nil
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&deleteRunJson, &deleteRunReq, &climodMapping, "jobs/v2.DeleteRunRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No RUN_ID argument specified. Loading names for Jobs drop-down.")
+				list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+				}
+				name := func(item *jobsv2.BaseJob) *string {
+					if item.Settings == nil {
+						return nil
+					}
+					return item.Settings.Name
+				}
+				id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				selected, err := cmdio.Select(ctx, names, "ID of the run to delete")
+				if err != nil {
+					return err
+				}
+				args = append(args, selected)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have id of the run to delete")
+			}
+			var runIdArg int64
+			_, err = fmt.Sscan(args[0], &runIdArg)
+			if err != nil {
+				return fmt.Errorf("invalid RUN_ID: %s", args[0])
+			}
+			deleteRunReq.RunId = &runIdArg
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if deleteRunReq.RunId == nil {
+			deleteRunReq.RunId = new(int64)
+		}
+
+		_, err = c.DeleteRun(ctx, deleteRunReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteRunModularOverrides {
+		fn(cmd, &deleteRunReq)
+	}
+
+	return cmd
+}
+
 // start export-run command
 
 // Slice with functions to override default command behavior.
@@ -740,7 +973,11 @@ var exportRunModularOverrides []func(
 	*jobsv2.ExportRunRequest,
 )
 
-func newExportRun() *cobra.Command {
+func newExportRun(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newExportRunLegacy, newExportRunModular)
+}
+
+func newExportRunLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var exportRunReq jobs.ExportRunRequest
@@ -809,6 +1046,89 @@ func newExportRun() *cobra.Command {
 	return cmd
 }
 
+func newExportRunModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var exportRunReq jobsv2.ExportRunRequest
+	flags.EnumVar(cmd.Flags(), &exportRunReq.ViewsToExport, "views-to-export", "ViewsToExport", `Which views to export (CODE, DASHBOARDS, or ALL). Supported values: [ALL, CODE, DASHBOARDS]`, "ALL", "CODE", "DASHBOARDS")
+
+	cmd.Use = "export-run RUN_ID"
+	cmd.Short = `Export and retrieve a job run.`
+	cmd.Long = `Export and retrieve a job run.
+
+  Export and retrieve the job run task. Only notebook task runs can be exported.
+  For a multi-task job run, pass the run_id of the individual notebook task
+  run rather than the ID of the job run.
+
+  Arguments:
+    RUN_ID: The canonical identifier for the run. This field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No RUN_ID argument specified. Loading names for Jobs drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+			}
+			name := func(item *jobsv2.BaseJob) *string {
+				if item.Settings == nil {
+					return nil
+				}
+				return item.Settings.Name
+			}
+			id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The canonical identifier for the run")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the canonical identifier for the run")
+		}
+		var runIdArg int64
+		_, err = fmt.Sscan(args[0], &runIdArg)
+		if err != nil {
+			return fmt.Errorf("invalid RUN_ID: %s", args[0])
+		}
+		exportRunReq.RunId = &runIdArg
+
+		response, err := c.ExportRun(ctx, exportRunReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range exportRunModularOverrides {
+		fn(cmd, &exportRunReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -826,7 +1146,11 @@ var getModularOverrides []func(
 	*jobsv2.GetJobRequest,
 )
 
-func newGet() *cobra.Command {
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq jobs.GetJobRequest
@@ -898,6 +1222,98 @@ func newGet() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range getOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq jobsv2.GetJobRequest
+	flags.PtrVar(cmd.Flags(), &getReq.IncludeTriggerState, "include-trigger-state", `Flag that indicates that trigger state should be included in the response.`)
+	flags.PtrVar(cmd.Flags(), &getReq.PageToken, "page-token", `Use next_page_token returned from the previous GetJob response to request the next page of the job's array properties.`)
+
+	cmd.Use = "get JOB_ID"
+	cmd.Short = `Get a single job.`
+	cmd.Long = `Get a single job.
+
+  Retrieves the details for a single job.
+
+  Large arrays in the results will be paginated when they exceed 100 elements. A
+  request for a single job will return all properties for that job, and the
+  first 100 elements of array properties (tasks, job_clusters,
+  environments and parameters). Use the next_page_token field to check for
+  more results and pass its value as the page_token in subsequent requests. If
+  any array properties have more than 100 elements, additional results will be
+  returned on subsequent requests. Arrays without additional results will be
+  empty on later pages.
+
+  Arguments:
+    JOB_ID: The canonical identifier of the job to retrieve information about. This
+      field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+			}
+			name := func(item *jobsv2.BaseJob) *string {
+				if item.Settings == nil {
+					return nil
+				}
+				return item.Settings.Name
+			}
+			id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The canonical identifier of the job to retrieve information about")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the canonical identifier of the job to retrieve information about")
+		}
+		var jobIdArg int64
+		_, err = fmt.Sscan(args[0], &jobIdArg)
+		if err != nil {
+			return fmt.Errorf("invalid JOB_ID: %s", args[0])
+		}
+		getReq.JobId = &jobIdArg
+
+		response, err := c.GetJob(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
 		fn(cmd, &getReq)
 	}
 
@@ -2087,7 +2503,11 @@ var updateModularOverrides []func(
 	*jobsv2.UpdateJobRequest,
 )
 
-func newUpdate() *cobra.Command {
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq jobs.UpdateJob
@@ -2177,6 +2597,119 @@ func newUpdate() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq jobsv2.UpdateJobRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "update JOB_ID"
+	cmd.Short = `Update job settings partially.`
+	cmd.Long = `Update job settings partially.
+
+  Add, update, or remove specific settings of an existing job. Use the [_Reset_
+  endpoint](:method:jobs/reset) to overwrite all job settings.
+
+  Arguments:
+    JOB_ID: The canonical identifier of the job to update. This field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'job_id' in your JSON input")
+			}
+			return nil
+		}
+		return nil
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "jobs/v2.UpdateJobRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
+				list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
+					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
+				}
+				name := func(item *jobsv2.BaseJob) *string {
+					if item.Settings == nil {
+						return nil
+					}
+					return item.Settings.Name
+				}
+				id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
+				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				selected, err := cmdio.Select(ctx, names, "The canonical identifier of the job to update")
+				if err != nil {
+					return err
+				}
+				args = append(args, selected)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have the canonical identifier of the job to update")
+			}
+			var jobIdArg int64
+			_, err = fmt.Sscan(args[0], &jobIdArg)
+			if err != nil {
+				return fmt.Errorf("invalid JOB_ID: %s", args[0])
+			}
+			updateReq.JobId = &jobIdArg
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if updateReq.JobId == nil {
+			updateReq.JobId = new(int64)
+		}
+
+		_, err = c.UpdateJob(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
 		fn(cmd, &updateReq)
 	}
 

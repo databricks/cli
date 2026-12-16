@@ -1,3 +1,6 @@
 cancel-all-runs: Using the legacy Go SDK for jobs commands
 create: Using the legacy Go SDK for jobs commands
+delete: Using the legacy Go SDK for jobs commands
+delete-run: Using the legacy Go SDK for jobs commands
+get: Using the legacy Go SDK for jobs commands
 reset: Using the legacy Go SDK for jobs commands
