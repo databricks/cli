@@ -140,19 +140,6 @@ func TestRunSubmitJSONStatusPending(t *testing.T) {
 	assert.NotContains(t, out, "Submitting experiment")
 }
 
-// idempotentSubmitServer runs the fake workspace, whose runs/submit returns the
-// run a repeated idempotency token started.
-func idempotentSubmitServer(t *testing.T) string {
-	t.Helper()
-	server := testserver.New(t)
-	t.Cleanup(server.Close)
-	server.Handle("POST", validateConfigPath, func(testserver.Request) any {
-		return validateConfigResponse{}
-	})
-	testserver.AddDefaultHandlers(server)
-	return server.URL
-}
-
 func runIdempotentSubmit(t *testing.T, srvURL string, out flags.Output, config string, args ...string) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -166,49 +153,6 @@ func runIdempotentSubmit(t *testing.T, srvURL string, out flags.Output, config s
 	cmd.SetOut(&buf)
 	require.NoError(t, cmd.RunE(cmd, nil))
 	return buf.String()
-}
-
-func TestRunSubmitIdempotencyKeyReturnsExistingRun(t *testing.T) {
-	srvURL := idempotentSubmitServer(t)
-
-	first := runIdempotentSubmit(t, srvURL, flags.OutputText, minimalConfig, "--idempotency-key", "flag-key")
-	assert.Contains(t, first, "Submitted workload with Job Run ID: ")
-	assert.NotContains(t, first, "existing")
-
-	second := runIdempotentSubmit(t, srvURL, flags.OutputText, minimalConfig, "--idempotency-key", "flag-key")
-	assert.Contains(t, second, "Returned existing workload with Job Run ID: ")
-	assert.Contains(t, second, `(idempotency key "flag-key" was already used)`)
-	assert.NotContains(t, second, "Submitted workload")
-	assert.Contains(t, second, "View job run at: ")
-
-	other := runIdempotentSubmit(t, srvURL, flags.OutputText, minimalConfig, "--idempotency-key", "other-key")
-	assert.Contains(t, other, "Submitted workload with Job Run ID: ")
-}
-
-func TestRunSubmitYAMLIdempotencyTokenReturnsExistingRun(t *testing.T) {
-	srvURL := idempotentSubmitServer(t)
-	config := minimalConfig + "idempotency_token: yaml-key\n"
-
-	first := runIdempotentSubmit(t, srvURL, flags.OutputText, config)
-	assert.Contains(t, first, "Submitted workload with Job Run ID: ")
-
-	second := runIdempotentSubmit(t, srvURL, flags.OutputText, config)
-	assert.Contains(t, second, `(idempotency key "yaml-key" was already used)`)
-	assert.NotContains(t, second, "Submitted workload")
-}
-
-func TestRunSubmitJSONReportsExistingRun(t *testing.T) {
-	srvURL := idempotentSubmitServer(t)
-
-	first := decodeRunResult(t, runIdempotentSubmit(t, srvURL, flags.OutputJSON, minimalConfig, "--idempotency-key", "json-key"))
-	require.NotNil(t, first.Existing)
-	assert.False(t, *first.Existing)
-
-	second := decodeRunResult(t, runIdempotentSubmit(t, srvURL, flags.OutputJSON, minimalConfig, "--idempotency-key", "json-key"))
-	require.NotNil(t, second.Existing)
-	assert.True(t, *second.Existing)
-	assert.Equal(t, first.RunID, second.RunID)
-	assert.Equal(t, "PENDING", second.Status)
 }
 
 // earlierLaunchRunGet is a terminated run whose command path is from an earlier
@@ -294,11 +238,28 @@ func TestRunExistingRunLookupByOutputMode(t *testing.T) {
 		// wantLookups is the runs/get calls a user key adds over a generated token.
 		wantLookups int32
 	}{
-		{name: "text", out: flags.OutputText, wantLookups: 1},
-		{name: "json", out: flags.OutputJSON, wantLookups: 1},
-		{name: "watch text", out: flags.OutputText, args: []string{"--watch"}, wantLookups: 1},
-		// The --watch JSON events don't report existing, so there is no lookup.
-		{name: "watch json", out: flags.OutputJSON, args: []string{"--watch"}, wantLookups: 0},
+		{
+			name:        "text",
+			out:         flags.OutputText,
+			wantLookups: 1,
+		},
+		{
+			name:        "json",
+			out:         flags.OutputJSON,
+			wantLookups: 1,
+		},
+		{
+			name:        "watch text",
+			out:         flags.OutputText,
+			args:        []string{"--watch"},
+			wantLookups: 1,
+		},
+		{
+			// The --watch JSON events don't report existing, so there is no lookup.
+			name: "watch json",
+			out:  flags.OutputJSON,
+			args: []string{"--watch"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			generatedURL, generatedRunGets := existingRunServer(t, staticRunGet(http.StatusOK, earlierLaunchRunGet))
@@ -313,6 +274,8 @@ func TestRunExistingRunLookupByOutputMode(t *testing.T) {
 }
 
 func TestRunSubmitExistingRunMatchesLaunchDirAcrossPathPrefixes(t *testing.T) {
+	// The default launch directory is under /Workspace/Users; an override could drop that prefix.
+	t.Setenv(userWorkspaceDirEnv, "")
 	// The backend echoes this submit's own command path in another prefix form.
 	srvURL, _ := existingRunServer(t, func(w http.ResponseWriter, _ *http.Request, submitted string) {
 		echoed := strings.TrimPrefix(submitted, "/Workspace")
@@ -332,6 +295,8 @@ func TestRunSubmitExistingRunLookupReportsUnknown(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		runGet runGetReply
+		// lookupTimeout shortens the lookup's deadline when set.
+		lookupTimeout time.Duration
 	}{
 		{
 			name:   "runs/get fails",
@@ -342,6 +307,7 @@ func TestRunSubmitExistingRunLookupReportsUnknown(t *testing.T) {
 			runGet: func(_ http.ResponseWriter, r *http.Request, _ string) {
 				<-r.Context().Done()
 			},
+			lookupTimeout: 50 * time.Millisecond,
 		},
 		{
 			name:   "no deployment",
@@ -357,9 +323,11 @@ func TestRunSubmitExistingRunLookupReportsUnknown(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			defaultTimeout := existingRunLookupTimeout
-			existingRunLookupTimeout = 50 * time.Millisecond
-			t.Cleanup(func() { existingRunLookupTimeout = defaultTimeout })
+			if tc.lookupTimeout != 0 {
+				defaultTimeout := existingRunLookupTimeout
+				existingRunLookupTimeout = tc.lookupTimeout
+				t.Cleanup(func() { existingRunLookupTimeout = defaultTimeout })
+			}
 			srvURL, runGets := existingRunServer(t, tc.runGet)
 
 			out := runIdempotentSubmit(t, srvURL, flags.OutputText, minimalConfig, "--idempotency-key", "unknown-key")

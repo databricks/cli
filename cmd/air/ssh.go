@@ -315,7 +315,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			},
 			submit: func(ctx context.Context) (int64, string, error) {
 				cmdio.LogString(ctx, "Submitting interactive run: "+cfg.ExperimentName)
-				runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
+				runID, dashboardURL, _, err := submitWorkload(ctx, w, cfg, file, "", true)
 				err = sshSubmitError(err)
 				// Same as air run. Only here: a session's own exit status is not a CLI error.
 				return runID, dashboardURL, withDebugErrorTip(cmd, err)
@@ -326,7 +326,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				printSubmitResult(ctx, cmd.ErrOrStderr(), strconv.FormatInt(runID, 10), dashboardURL, "")
 				// Said before SSH opens, so a user knows the run outlives the session.
 				fmt.Fprintln(cmd.ErrOrStderr(), reservationHint(w.Config.Profile, runID, server.TimeLimitSet))
-				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+				grantSubmittedPermissions(ctx, w, runID, nil, cfg.Permissions, true)
 			},
 		})
 	}

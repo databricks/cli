@@ -10,6 +10,11 @@ Tip: use --watch when submitting a run to stream logs to your terminal.
 Stream logs after submission using:
   databricks air logs [FLAG_KEY_RUN_ID] --follow
 
+=== the keyed submit looked its run up once
+
+>>> print_requests.py --get //api/2.2/jobs/runs/get --oneline
+{"method": "GET", "path": "/api/2.2/jobs/runs/get", "q": {"run_id": "[FLAG_KEY_RUN_ID]"}}
+
 === resubmitting with the same key returns the existing run
 
 >>> [CLI] air run -f run.yaml --idempotency-key flag-key
@@ -38,7 +43,7 @@ Stream logs after submission using:
 === a different key starts a new run
 
 >>> [CLI] air run -f run.yaml --idempotency-key other-key -o json
-false
+json.data.existing = false;
 
 === a YAML idempotency_token is deduplicated the same way
 
@@ -50,3 +55,12 @@ View job run at: [DATABRICKS_URL]/jobs/runs/[YAML_TOKEN_RUN_ID]?o=[WORKSPACE_ID]
 Tip: use --watch when submitting a run to stream logs to your terminal.
 Stream logs after submission using:
   databricks air logs [YAML_TOKEN_RUN_ID] --follow
+
+=== a submit the SDK resends after a lost response is still a new run
+
+>>> [CLI] air run -f run.yaml --idempotency-key replay-key -o json
+json.data.existing = false;
+
+>>> print_requests.py //api/2.2/jobs/runs/submit
+{"path":"/api/2.2/jobs/runs/submit","idempotency_token":"replay-key"}
+{"path":"/api/2.2/jobs/runs/submit","idempotency_token":"replay-key"}

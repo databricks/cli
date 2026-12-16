@@ -7,6 +7,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 	"uuid"
 
 	"github.com/databricks/cli/cmd/air/internal/airio"
@@ -36,7 +37,7 @@ func cliLaunchDir(base, experiment, run string) string {
 }
 
 // launchDirPattern matches the <run>_<unique> directory name cliLaunchDir creates.
-var launchDirPattern = regexp.MustCompile(`_[0-9a-f]{16}$`)
+var launchDirPattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`_[0-9a-f]{16}$`) })
 
 // launchDirName returns the unique launch directory that holds commandPath's
 // command script. Only this segment identifies a launch: the prefix can differ
@@ -45,7 +46,7 @@ var launchDirPattern = regexp.MustCompile(`_[0-9a-f]{16}$`)
 func launchDirName(commandPath string) (string, bool) {
 	dir, file := path.Split(commandPath)
 	name := path.Base(dir)
-	if file != commandScriptName || !launchDirPattern.MatchString(name) {
+	if file != commandScriptName || !launchDirPattern().MatchString(name) {
 		return "", false
 	}
 	return name, true
