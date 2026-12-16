@@ -140,13 +140,13 @@ func TestGenerateResourceRejectsStateThatDoesNotMapOntoConfig(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(b.BundleRootPath, "resources", "my_scope.secret_scope.yml"))
 }
 
-func TestNewCommandsCoversEveryResourceType(t *testing.T) {
+func TestNewGenerateCommandsCoversEveryResourceType(t *testing.T) {
 	names := make(map[string]*cobra.Command)
-	for _, cmd := range NewCommands() {
+	for _, cmd := range NewGenerateCommands() {
 		names[cmd.Name()] = cmd
 	}
 
-	// Hand-written generators keep their own flag and accept --existing-id as an alias.
+	// Registered generators keep their own flag and accept --existing-id as an alias.
 	assert.Contains(t, names["job"].Flags().FlagUsages(), "existing-job-id")
 	assert.NotContains(t, names["job"].Flags().FlagUsages(), "--existing-id")
 	assert.Equal(t, "existing-job-id", names["job"].Flags().Lookup("existing-id").Name)

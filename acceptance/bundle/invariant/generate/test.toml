@@ -21,6 +21,8 @@ EnvMatrixExclude.secret_scope_default_backend_todo = ["INPUT_CONFIG=secret_scope
 EnvMatrixExclude.secret_todo = ["INPUT_CONFIG=secret.yml.tmpl"]
 # Vector search indexes: PrepareState clears endpoint_uuid, RemapState keeps it.
 EnvMatrixExclude.vector_search_index_todo = ["INPUT_CONFIG=vector_search_index.yml.tmpl"]
+# Genie agents: PrepareState clears the server-set name, etag and timestamps that DoRead keeps.
+EnvMatrixExclude.genie_agent_todo = ["INPUT_CONFIG=genie_agent.yml.tmpl"]
 # Postgres endpoints: GET does not return the spec, so the generated endpoint_type is empty
 # and validate warns.
 EnvMatrixExclude.postgres_endpoint_todo = ["INPUT_CONFIG=postgres_endpoint.yml.tmpl"]

@@ -5,10 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -22,66 +20,30 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
 
-// idFlag is the lookup flag of the generic command. Hand-written generators that
-// named theirs differently accept it as an alias (see generators).
+// idFlag is the lookup flag of the generic command. Registered generators that
+// named theirs differently accept it as an alias (see generatorIDFlags).
 const idFlag = "existing-id"
 
-// generator is a hand-written generate command. They exist because these types
-// also download files (notebooks, dashboard JSON, app sources) or have a watch
-// mode, which the generic command does not do yet. Every other resource type in
-// dresources.SupportedResources gets the generic command.
-type generator struct {
-	newCommand func() *cobra.Command
-	// idFlagName is the command's own lookup flag when it is not idFlag.
-	idFlagName string
+// generatorIDFlags names the lookup flag of the registered generators that do
+// not call it idFlag.
+var generatorIDFlags = map[string]string{
+	"apps":      "existing-app-name",
+	"jobs":      "existing-job-id",
+	"pipelines": "existing-pipeline-id",
 }
 
-var generators = map[string]generator{
-	"alerts":       {newCommand: NewGenerateAlertCommand},
-	"apps":         {newCommand: NewGenerateAppCommand, idFlagName: "existing-app-name"},
-	"dashboards":   {newCommand: NewGenerateDashboardCommand},
-	"genie_spaces": {newCommand: NewGenerateGenieSpaceCommand},
-	"jobs":         {newCommand: NewGenerateJobCommand, idFlagName: "existing-job-id"},
-	"pipelines":    {newCommand: NewGeneratePipelineCommand, idFlagName: "existing-pipeline-id"},
-}
-
-// notGenerated lists the resource groups without a generate command: job runs are
-// triggered rather than imported, and snapshots are internal.
+// notGenerated lists the resource keys without a generate command: job runs are
+// triggered rather than imported, and snapshots are internal. Every other type in
+// dresources.SupportedResources without a registered generator gets the generic
+// command, which does not download files or watch like the registered ones do.
 var notGenerated = map[string]bool{
 	"job_runs":                     true,
 	"internal_immutable_snapshots": true,
-}
-
-// NewCommands returns a generate subcommand for every bundle resource type. Each
-// command also answers to its resource group ("catalogs"), so callers that hold a
-// key from deployment state can address it without a singular/plural mapping.
-func NewCommands() []*cobra.Command {
-	descriptions := config.SupportedResources()
-	var cmds []*cobra.Command
-	for _, group := range slices.Sorted(maps.Keys(dresources.SupportedResources)) {
-		// Permissions and grants ("jobs.permissions") are not standalone resources.
-		if notGenerated[group] || strings.Contains(group, ".") {
-			continue
-		}
-		var cmd *cobra.Command
-		if g, ok := generators[group]; ok {
-			cmd = g.newCommand()
-			if g.idFlagName != "" {
-				aliasFlag(cmd, idFlag, g.idFlagName)
-			}
-		} else {
-			cmd = newResourceCommand(group, descriptions[group])
-		}
-		cmd.Aliases = append(cmd.Aliases, group)
-		cmds = append(cmds, cmd)
-	}
-	return cmds
 }
 
 // aliasFlag makes --alias parse as --name on cmd. pflag resolves names through the
@@ -166,10 +128,10 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 
 	key := opts.key
 	if key == "" {
-		key = textutil.NormalizeString(resource.GetName())
-	}
-	if key == "" {
-		return "", fmt.Errorf("cannot derive a resource key for %s %q, pass --key", desc.SingularName, opts.id)
+		key, err = resourceKeyFromName(resource.GetName())
+		if err != nil {
+			return "", err
+		}
 	}
 
 	v, err := generate.ConvertResourceToValue(resource)
@@ -233,6 +195,12 @@ func readResource(ctx context.Context, w *databricks.WorkspaceClient, group, id 
 	}
 
 	again, err := adapter.PrepareState(resource)
+	if err != nil {
+		return nil, err
+	}
+	// Config never sets the internal ID (schema_id, volume_id); a deploy records it
+	// from the remote object the same way.
+	err = adapter.RecordInternalID(again, remote)
 	if err != nil {
 		return nil, err
 	}
