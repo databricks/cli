@@ -76,8 +76,8 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 	// is routed to a workspace, and an account-scoped mint rejects the UC
 	// authorization_details.
 	req.Header.Set(auth.WorkspaceIDHeader, s.WorkspaceID)
-	// The client ID and secret are form-encoded before Basic auth, as golang.org/x/oauth2
-	// does (internal/token.go), so an ID with a ':' or '+' is sent as the server reads it.
+	// Form-encode credentials before Basic auth so special characters are sent correctly.
+	// https://github.com/golang/oauth2/blob/v0.38.0/internal/token.go
 	req.SetBasicAuth(url.QueryEscape(s.Creds.ClientID), url.QueryEscape(s.Creds.ClientSecret))
 	resp, err := s.HTTPClient.Do(req)
 	if err != nil {
@@ -166,9 +166,11 @@ func (e *TokenError) Unwrap() error { return cmp.Or(e.Err, e.decodeErr) }
 const tableGrantsHint = "ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY"
 
 // IsRetryable tells the SDK whether to retry the token request. The SDK's headers
-// provider contract (zerobus/token.go and zerobus/unary.go in the purego SDK)
-// retries an error that reports IsRetryable() as true, and the unary path reads
-// it in internal/stream/supervisor.go. A rejected secret or grant fails the same
+// provider contract retries an error that reports IsRetryable() as true:
+// https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/zerobus/token.go
+// https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/zerobus/unary.go
+// https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/internal/stream/supervisor.go
+// A rejected secret or grant fails the same
 // way on every try, so it is final, even when its body could not be read and Err
 // is set. A throttled, failing or unreachable token endpoint may recover.
 func (e *TokenError) IsRetryable() bool {
