@@ -2,12 +2,12 @@ envsubst < databricks.yml.tmpl > databricks.yml
 
 title "Deploy: the state write records the resource"
 trace $CLI bundle deploy
-trace print_requests.py --dms //api/2.0/bundle
+trace print_requests.py --dms --sort //api/2.0/bundle
 
 title "The plan is a no-op now and records the deployment_history feature"
 dms_plan
 
-title "The service lists the schema, recorded at version 1"
+title "The service lists the resources, recorded at version 1"
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-successful-recreate-${UNIQUE_NAME}/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
 add_repl "$deployment_id" DEPLOYMENT_ID
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
@@ -19,22 +19,14 @@ title "Recreate writes state twice - the entry is dropped, then the new resource
 # One operation per resource per version; both writes land on the same one.
 # The drop marks it PENDING, the save patches it to SUCCEEDED. The CLI merges the drop into the
 # save if the drop has not been sent yet, so --fold-pending prints the same either way.
-# Unity Catalog has no catalog called "other", so make one to move the schema into.
-other_catalog="dms_other_${UNIQUE_NAME}"
-if ! $CLI catalogs create "$other_catalog" &> LOG.catalog; then
-    # Metastores without a storage root need Default Storage. Any other failure is real.
-    grep -q 'Metastore storage root URL does not exist' LOG.catalog || { cat LOG.catalog; exit 1; }
-    $CLI api post /api/2.1/unity-catalog/catalogs --json "{\"name\": \"$other_catalog\", \"storage_mode\": \"DEFAULT_STORAGE\"}" &>> LOG.catalog
-fi
-trap '$CLI catalogs delete "$other_catalog" --force >> LOG.catalog 2>&1' EXIT
-trace update_file.py databricks.yml "catalog_name: main" "catalog_name: ${other_catalog}"
+trace update_file.py databricks.yml 'schema_name: ${resources.schemas.foo.name}' 'schema_name: ${resources.schemas.bar.name}'
 trace $CLI bundle deploy --auto-approve
 trace print_requests.py --dms --fold-pending //api/2.0/bundle
 
 title "The recreate is done: nothing left to plan, and the serial moved to 2"
 dms_plan
 
-title "The service lists the schema at version 2 with recreate action"
+title "The service lists the recreated volume at version 2"
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 
 title "The raw recorded state after recreate"
@@ -42,5 +34,5 @@ trace print_state.py --no-dms
 
 title "Destroy: the delete is recorded with the id and no state"
 trace $CLI bundle destroy --auto-approve
-trace print_requests.py --dms //api/2.0/bundle
+trace print_requests.py --dms --sort //api/2.0/bundle
 rm -f "$OUT_REQUESTS"

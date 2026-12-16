@@ -4,11 +4,55 @@
 >>> [CLI] bundle deploy
 Bundle "dms-successful-recreate-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-successful-recreate-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-successful-recreate-[UNIQUE_NAME]/default/files...
+Created schemas.bar
 Created schemas.foo
+Created volumes.vol
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --dms //api/2.0/bundle
+>>> print_requests.py --dms --sort //api/2.0/bundle
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/schemas.bar",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "",
+    "resource_id": "main.dms_successful_recreate_schema2_[UNIQUE_NAME]",
+    "sequence_id": 0,
+    "state": "{\"state\":{\"catalog_name\":\"main\",\"name\":\"dms_successful_recreate_schema2_[UNIQUE_NAME]\",\"schema_id\":\"[UUID][0]\"}}",
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/schemas.foo",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "",
+    "resource_id": "main.dms_successful_recreate_schema_[UNIQUE_NAME]",
+    "sequence_id": 0,
+    "state": "{\"state\":{\"catalog_name\":\"main\",\"comment\":\"v1\",\"name\":\"dms_successful_recreate_schema_[UNIQUE_NAME]\",\"schema_id\":\"[UUID][1]\"}}",
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/volumes.vol",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "",
+    "resource_id": "main.dms_successful_recreate_schema_[UNIQUE_NAME].dms_volume",
+    "sequence_id": 0,
+    "state": "{\"state\":{\"catalog_name\":\"main\",\"name\":\"dms_volume\",\"schema_name\":\"dms_successful_recreate_schema_[UNIQUE_NAME]\",\"volume_id\":\"[UUID][2]\",\"volume_type\":\"MANAGED\"},\"depends_on\":[{\"node\":\"resources.schemas.foo\",\"label\":\"${resources.schemas.foo.name}\"}]}",
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
 {
   "method": "POST",
   "path": "/api/2.0/bundle/deployments",
@@ -33,24 +77,18 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "operations": [
       {
         "action_type": "OPERATION_ACTION_TYPE_CREATE",
+        "resource_key": "schemas.bar"
+      },
+      {
+        "action_type": "OPERATION_ACTION_TYPE_CREATE",
         "resource_key": "schemas.foo"
+      },
+      {
+        "action_type": "OPERATION_ACTION_TYPE_CREATE",
+        "resource_key": "volumes.vol"
       }
     ],
     "version_type": "VERSION_TYPE_DEPLOY"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/schemas.foo",
-  "q": {
-    "update_mask": "state,error_message,resource_id,status"
-  },
-  "body": {
-    "error_message": "",
-    "resource_id": "main.dms_successful_recreate_schema_[UNIQUE_NAME]",
-    "sequence_id": 0,
-    "state": "{\"state\":{\"catalog_name\":\"main\",\"comment\":\"v1\",\"name\":\"dms_successful_recreate_schema_[UNIQUE_NAME]\",\"schema_id\":\"[UUID][0]\"}}",
-    "status": "OPERATION_STATUS_SUCCEEDED"
   }
 }
 {
@@ -67,7 +105,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
-  "lineage": "[UUID][1]",
+  "lineage": "[UUID][3]",
   "serial": 1,
   "features": {
     "deployment_history_shadow": {}
@@ -75,16 +113,26 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
-=== The service lists the schema, recorded at version 1
+=== The service lists the resources, recorded at version 1
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",
+    "resource_key": "schemas.bar"
+  },
+  {
+    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
+    "last_version_id": "1",
     "resource_key": "schemas.foo"
+  },
+  {
+    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
+    "last_version_id": "1",
+    "resource_key": "volumes.vol"
   }
 ]
 
@@ -94,36 +142,63 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 {
  "state_version": 3,
  "cli_version": "[CLI_VERSION]",
- "lineage": "[UUID][1]",
+ "lineage": "[UUID][3]",
  "serial": 1,
  "features": {
   "deployment_history_shadow": {}
  },
  "state": {
+  "resources.schemas.bar": {
+   "__id__": "main.dms_successful_recreate_schema2_[UNIQUE_NAME]",
+   "state": {
+    "catalog_name": "main",
+    "name": "dms_successful_recreate_schema2_[UNIQUE_NAME]",
+    "schema_id": "[UUID][0]"
+   }
+  },
   "resources.schemas.foo": {
    "__id__": "main.dms_successful_recreate_schema_[UNIQUE_NAME]",
    "state": {
     "catalog_name": "main",
     "comment": "v1",
     "name": "dms_successful_recreate_schema_[UNIQUE_NAME]",
-    "schema_id": "[UUID][0]"
+    "schema_id": "[UUID][1]"
    }
+  },
+  "resources.volumes.vol": {
+   "__id__": "main.dms_successful_recreate_schema_[UNIQUE_NAME].dms_volume",
+   "state": {
+    "catalog_name": "main",
+    "name": "dms_volume",
+    "schema_name": "dms_successful_recreate_schema_[UNIQUE_NAME]",
+    "volume_id": "[UUID][2]",
+    "volume_type": "MANAGED"
+   },
+   "depends_on": [
+    {
+     "node": "resources.schemas.foo",
+     "label": "${resources.schemas.foo.name}"
+    }
+   ]
   }
  }
 }
 
 === Recreate writes state twice - the entry is dropped, then the new resource is saved
 
->>> update_file.py databricks.yml catalog_name: main catalog_name: dms_other_[UNIQUE_NAME]
+>>> update_file.py databricks.yml schema_name: ${resources.schemas.foo.name} schema_name: ${resources.schemas.bar.name}
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-successful-recreate-[UNIQUE_NAME]/default/files...
 
-This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
-  recreate resources.schemas.foo
-Recreated schemas.foo
-Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+This action will result in the deletion or recreation of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  recreate resources.volumes.vol
+Recreated volumes.vol
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
 >>> print_requests.py --dms --fold-pending //api/2.0/bundle
 {
@@ -137,7 +212,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
     "operations": [
       {
         "action_type": "OPERATION_ACTION_TYPE_RECREATE",
-        "resource_key": "schemas.foo"
+        "resource_key": "volumes.vol"
       }
     ],
     "previous_version_id": "1",
@@ -146,14 +221,14 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 }
 {
   "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/volumes.vol",
   "q": {
     "update_mask": "state,error_message,resource_id,status"
   },
   "body": {
     "error_message": "",
-    "resource_id": "dms_other_[UNIQUE_NAME].dms_successful_recreate_schema_[UNIQUE_NAME]",
-    "state": "{\"state\":{\"catalog_name\":\"dms_other_[UNIQUE_NAME]\",\"comment\":\"v1\",\"name\":\"dms_successful_recreate_schema_[UNIQUE_NAME]\",\"schema_id\":\"[UUID][2]\"}}",
+    "resource_id": "main.dms_successful_recreate_schema2_[UNIQUE_NAME].dms_volume",
+    "state": "{\"state\":{\"catalog_name\":\"main\",\"name\":\"dms_volume\",\"schema_name\":\"dms_successful_recreate_schema2_[UNIQUE_NAME]\",\"volume_id\":\"[UUID][4]\",\"volume_type\":\"MANAGED\"},\"depends_on\":[{\"node\":\"resources.schemas.bar\",\"label\":\"${resources.schemas.bar.name}\"}]}",
     "status": "OPERATION_STATUS_SUCCEEDED"
   }
 }
@@ -171,7 +246,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
-  "lineage": "[UUID][1]",
+  "lineage": "[UUID][3]",
   "serial": 2,
   "features": {
     "deployment_history_shadow": {}
@@ -179,16 +254,26 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
-=== The service lists the schema at version 2 with recreate action
+=== The service lists the recreated volume at version 2
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
   {
+    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
+    "last_version_id": "1",
+    "resource_key": "schemas.bar"
+  },
+  {
+    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
+    "last_version_id": "1",
+    "resource_key": "schemas.foo"
+  },
+  {
     "last_action_type": "OPERATION_ACTION_TYPE_RECREATE",
     "last_version_id": "2",
-    "resource_key": "schemas.foo"
+    "resource_key": "volumes.vol"
   }
 ]
 
@@ -198,20 +283,44 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 {
  "state_version": 3,
  "cli_version": "[CLI_VERSION]",
- "lineage": "[UUID][1]",
+ "lineage": "[UUID][3]",
  "serial": 2,
  "features": {
   "deployment_history_shadow": {}
  },
  "state": {
-  "resources.schemas.foo": {
-   "__id__": "dms_other_[UNIQUE_NAME].dms_successful_recreate_schema_[UNIQUE_NAME]",
+  "resources.schemas.bar": {
+   "__id__": "main.dms_successful_recreate_schema2_[UNIQUE_NAME]",
    "state": {
-    "catalog_name": "dms_other_[UNIQUE_NAME]",
+    "catalog_name": "main",
+    "name": "dms_successful_recreate_schema2_[UNIQUE_NAME]",
+    "schema_id": "[UUID][0]"
+   }
+  },
+  "resources.schemas.foo": {
+   "__id__": "main.dms_successful_recreate_schema_[UNIQUE_NAME]",
+   "state": {
+    "catalog_name": "main",
     "comment": "v1",
     "name": "dms_successful_recreate_schema_[UNIQUE_NAME]",
-    "schema_id": "[UUID][2]"
+    "schema_id": "[UUID][1]"
    }
+  },
+  "resources.volumes.vol": {
+   "__id__": "main.dms_successful_recreate_schema2_[UNIQUE_NAME].dms_volume",
+   "state": {
+    "catalog_name": "main",
+    "name": "dms_volume",
+    "schema_name": "dms_successful_recreate_schema2_[UNIQUE_NAME]",
+    "volume_id": "[UUID][4]",
+    "volume_type": "MANAGED"
+   },
+   "depends_on": [
+    {
+     "node": "resources.schemas.bar",
+     "label": "${resources.schemas.bar.name}"
+    }
+   ]
   }
  }
 }
@@ -220,32 +329,39 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.schemas.bar
   delete resources.schemas.foo
+  delete resources.volumes.vol
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.bar
   delete resources.schemas.foo
+
+This action will result in the deletion of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  delete resources.volumes.vol
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dms-successful-recreate-[UNIQUE_NAME]/default
 
-Destroy: 1 deleted
+Destroy: 3 deleted
 
->>> print_requests.py --dms //api/2.0/bundle
+>>> print_requests.py --dms --sort //api/2.0/bundle
 {
-  "method": "POST",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
+  "method": "DELETE",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/schemas.bar",
   "q": {
-    "version_id": "3"
+    "update_mask": "state,error_message,status"
   },
   "body": {
-    "cli_version": "[CLI_VERSION]",
-    "operations": [
-      {
-        "action_type": "OPERATION_ACTION_TYPE_DELETE",
-        "resource_key": "schemas.foo"
-      }
-    ],
-    "previous_version_id": "2",
-    "version_type": "VERSION_TYPE_DESTROY"
+    "error_message": "",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_SUCCEEDED"
   }
 }
 {
@@ -261,13 +377,47 @@ Destroy: 1 deleted
   }
 }
 {
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/volumes.vol",
+  "q": {
+    "update_mask": "state,error_message,status"
+  },
+  "body": {
+    "error_message": "",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
+  "q": {
+    "version_id": "3"
+  },
+  "body": {
+    "cli_version": "[CLI_VERSION]",
+    "operations": [
+      {
+        "action_type": "OPERATION_ACTION_TYPE_DELETE",
+        "resource_key": "schemas.bar"
+      },
+      {
+        "action_type": "OPERATION_ACTION_TYPE_DELETE",
+        "resource_key": "schemas.foo"
+      },
+      {
+        "action_type": "OPERATION_ACTION_TYPE_DELETE",
+        "resource_key": "volumes.vol"
+      }
+    ],
+    "previous_version_id": "2",
+    "version_type": "VERSION_TYPE_DESTROY"
+  }
+}
+{
   "method": "POST",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete",
   "body": {
     "completion_reason": "VERSION_COMPLETE_SUCCESS"
   }
-}
-{
-  "method": "DELETE",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"
 }

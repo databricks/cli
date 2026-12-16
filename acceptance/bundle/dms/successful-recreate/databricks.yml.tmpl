@@ -9,3 +9,12 @@ resources:
       name: dms_successful_recreate_schema_$UNIQUE_NAME
       catalog_name: main
       comment: v1
+    bar:
+      name: dms_successful_recreate_schema2_$UNIQUE_NAME
+      catalog_name: main
+  volumes:
+    vol:
+      name: dms_volume
+      catalog_name: main
+      schema_name: ${resources.schemas.foo.name}
+      volume_type: MANAGED
