@@ -162,3 +162,120 @@ func TestPipelineList_FiltersByName(t *testing.T) {
 	assert.Equal(t, []string{"it's"}, names("name LIKE 'it''s'"))
 	assert.Equal(t, []string{"other"}, names("name LIKE 'ot%'"))
 }
+
+// pipelineGraphRequest is a request to the graph of an update, as the router passes it.
+func pipelineGraphRequest(
+	pipelineId, updateId string, query url.Values, body string,
+) Request {
+	return Request{
+		URL:  &url.URL{RawQuery: query.Encode()},
+		Vars: map[string]string{"pipeline_id": pipelineId, "update_id": updateId},
+		Body: []byte(body),
+	}
+}
+
+func TestPipelineGraphRecord_HandlesNonExistentPipeline(t *testing.T) {
+	workspace := NewFakeWorkspace("http://workspace.test", "dbapi123")
+
+	response := workspace.PipelineGraphRecord(
+		pipelineGraphRequest("non-existent-pipeline", "update-1", nil, `{}`))
+	assert.Equal(t, 404, response.StatusCode)
+	assert.Equal(t, "The specified pipeline non-existent-pipeline was not found.",
+		response.Body.(map[string]string)["message"])
+}
+
+func TestPipelineListGraphElements(t *testing.T) {
+	workspace := NewFakeWorkspace("http://workspace.test", "dbapi123")
+	pipelineId := createTestPipeline(t, workspace)
+	other := workspace.PipelineCreate(Request{Body: []byte(`{"name": "other"}`)})
+	require.Zero(t, other.StatusCode)
+	otherPipelineId := other.Body.(pipelines.CreatePipelineResponse).PipelineId
+	graph := `{"graph_elements": [
+		{"identifier": "a"},
+		{"identifier": "b"},
+		{"identifier": "c"}
+	]}`
+	record := pipelineGraphRequest(pipelineId, "update-1", nil, graph)
+	require.Zero(t, workspace.PipelineGraphRecord(record).StatusCode)
+
+	tests := []struct {
+		name            string
+		pipelineId      string
+		updateId        string
+		query           url.Values
+		wantIdentifiers []string
+		wantNextToken   string
+		wantStatus      int
+		wantMessage     string
+	}{
+		{
+			name:            "every element in one page",
+			pipelineId:      pipelineId,
+			updateId:        "update-1",
+			wantIdentifiers: []string{"a", "b", "c"},
+		},
+		{
+			name:            "page_size pages the elements",
+			pipelineId:      pipelineId,
+			updateId:        "update-1",
+			query:           url.Values{"page_size": {"2"}},
+			wantIdentifiers: []string{"a", "b"},
+			wantNextToken:   "2",
+		},
+		{
+			name:            "the next page",
+			pipelineId:      pipelineId,
+			updateId:        "update-1",
+			query:           url.Values{"page_size": {"2"}, "page_token": {"2"}},
+			wantIdentifiers: []string{"c"},
+		},
+		{
+			name:        "a page token that isn't one",
+			pipelineId:  pipelineId,
+			updateId:    "update-1",
+			query:       url.Values{"page_token": {"x"}},
+			wantStatus:  400,
+			wantMessage: "Invalid page_token",
+		},
+		{
+			name:        "an update without a recorded graph",
+			pipelineId:  pipelineId,
+			updateId:    "update-2",
+			wantStatus:  404,
+			wantMessage: "GRAPH_NOT_READY: The graph of update update-2 is not available.",
+		},
+		{
+			name:        "the graph of an update of another pipeline",
+			pipelineId:  otherPipelineId,
+			updateId:    "update-1",
+			wantStatus:  404,
+			wantMessage: "GRAPH_NOT_READY: The graph of update update-1 is not available.",
+		},
+		{
+			name:        "a pipeline that doesn't exist",
+			pipelineId:  "non-existent-pipeline",
+			updateId:    "update-1",
+			wantStatus:  404,
+			wantMessage: "The specified pipeline non-existent-pipeline was not found.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			response := workspace.PipelineListGraphElements(
+				pipelineGraphRequest(tt.pipelineId, tt.updateId, tt.query, ""))
+			if tt.wantStatus != 0 {
+				assert.Equal(t, tt.wantStatus, response.StatusCode)
+				assert.Equal(t, tt.wantMessage, response.Body.(map[string]string)["message"])
+				return
+			}
+			require.Zero(t, response.StatusCode)
+			body := response.Body.(pipelines.ListGraphElementsResponse)
+			var identifiers []string
+			for _, element := range body.GraphElements {
+				identifiers = append(identifiers, element.Identifier)
+			}
+			assert.Equal(t, tt.wantIdentifiers, identifiers)
+			assert.Equal(t, tt.wantNextToken, body.NextPageToken)
+		})
+	}
+}

@@ -366,3 +366,71 @@ func (s *FakeWorkspace) PipelineStop(pipelineId string) Response {
 		},
 	}
 }
+
+func pipelineGraphKey(pipelineId, updateId string) string {
+	return pipelineId + "/" + updateId
+}
+
+func pipelineNotFound(pipelineId string) Response {
+	return Response{
+		StatusCode: 404,
+		Body: map[string]string{
+			"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId),
+		},
+	}
+}
+
+// PipelineGraphRecord records the graph of an update, as a pipeline does when the update
+// finishes, since the fake has no engine to derive it from the pipeline's source.
+func (s *FakeWorkspace) PipelineGraphRecord(req Request) Response {
+	defer s.LockUnlock()()
+
+	pipelineId, updateId := req.Vars["pipeline_id"], req.Vars["update_id"]
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return pipelineNotFound(pipelineId)
+	}
+
+	var graph pipelines.ListGraphElementsResponse
+	if err := json.Unmarshal(req.Body, &graph); err != nil {
+		return Response{
+			Body:       fmt.Sprintf("cannot unmarshal request body: %s", err),
+			StatusCode: 400,
+		}
+	}
+	s.PipelineGraphs[pipelineGraphKey(pipelineId, updateId)] = graph.GraphElements
+	return Response{Body: map[string]any{}}
+}
+
+// PipelineListGraphElements pages through the graph recorded for an update, page_size
+// elements at a time. The fake doesn't model the listing of updates, which tests stub,
+// so it takes any update ID, and answers for one without a recorded graph as the API
+// does for an update whose graph isn't written yet.
+func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
+	defer s.LockUnlock()()
+
+	pipelineId, updateId := req.Vars["pipeline_id"], req.Vars["update_id"]
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return pipelineNotFound(pipelineId)
+	}
+
+	elements, ok := s.PipelineGraphs[pipelineGraphKey(pipelineId, updateId)]
+	if !ok {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"error_code": "NOT_FOUND",
+				"message": fmt.Sprintf(
+					"GRAPH_NOT_READY: The graph of update %s is not available.", updateId),
+			},
+		}
+	}
+
+	page, nextPageToken, invalid := pageByOffset(req, elements, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: pipelines.ListGraphElementsResponse{
+		GraphElements: page,
+		NextPageToken: nextPageToken,
+	}}
+}
