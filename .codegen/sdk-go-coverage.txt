@@ -34,7 +34,7 @@ account disaster-recovery get-stable-url: modular
 account disaster-recovery list-failover-groups: modular
 account disaster-recovery list-stable-urls: modular
 account disaster-recovery refresh-asset-replication-config: modular
-account disaster-recovery update-failover-group: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+account disaster-recovery update-failover-group: classic-only: path parameter name is failover_group.name in sdk-go, which flag --name also sets
 account encryption-keys create: modular
 account encryption-keys delete: modular
 account encryption-keys get: modular
@@ -148,7 +148,7 @@ account private-network-gateways delete-private-network-gateway: modular
 account private-network-gateways get-private-network-gateway-operation: classic-only: sdk-go's method getPrivateNetworkGatewayOperation is unexported
 account private-network-gateways get-private-network-gateway: modular
 account private-network-gateways list-private-network-gateways: modular
-account private-network-gateways update-private-network-gateway: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+account private-network-gateways update-private-network-gateway: classic-only: path parameter name is private_network_gateway.name in sdk-go, which flag --name also sets
 account published-app-integration create: modular
 account published-app-integration delete: modular
 account published-app-integration get: modular
@@ -261,7 +261,7 @@ agent-kit revoke-memory-store-permission: modular
 agent-kit revoke-session-store-permission: modular
 agent-kit search-memories: modular
 agent-kit update-memory-store: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-agent-kit update-memory: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+agent-kit update-memory: classic-only: path parameter name is managed_memory_entry.name in sdk-go, which flag --name also sets
 agent-kit update-session-store: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 agent-kit update-session: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 ai-functions ai-classify: modular
@@ -309,7 +309,7 @@ ai-search query-index: classic-only: the items of request field query_vector are
 ai-search remove-data: modular
 ai-search scan-index: modular
 ai-search sync-index: modular
-ai-search update-endpoint: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+ai-search update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go, which flag --name also sets
 ai-search upsert-data: modular
 alerts create: modular
 alerts delete: modular
@@ -388,7 +388,7 @@ catalogs update: classic-only: request field enable_predictive_optimization has 
 clean-room-asset-revisions get: modular
 clean-room-asset-revisions list: modular
 clean-room-assets create-clean-room-asset-review: modular
-clean-room-assets create: modular
+clean-room-assets create: classic-only: path parameter clean_room_name is asset.clean_room_name in sdk-go, which flag --clean-room-name also sets
 clean-room-assets delete: modular
 clean-room-assets get: modular
 clean-room-assets list: modular
@@ -488,7 +488,7 @@ data-classification create-catalog-config: modular
 data-classification delete-catalog-config: modular
 data-classification get-catalog-config: modular
 data-classification rescan-catalog: modular
-data-classification update-catalog-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+data-classification update-catalog-config: classic-only: path parameter name is catalog_config.name in sdk-go, which flag --name also sets
 data-quality cancel-refresh: modular
 data-quality create-monitor: modular
 data-quality create-refresh: modular
@@ -529,7 +529,7 @@ domains create-domain: modular
 domains delete-domain: modular
 domains get-domain: modular
 domains list-domains: modular
-domains update-domain: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+domains update-domain: classic-only: path parameter name is domain.name in sdk-go, which flag --name also sets
 entity-tag-assignments create: modular
 entity-tag-assignments delete: modular
 entity-tag-assignments get: modular
@@ -542,7 +542,7 @@ environments get-operation: classic-only: sdk-go's method getOperation is unexpo
 environments get-workspace-base-environment: modular
 environments list-workspace-base-environments: modular
 environments refresh-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
-environments update-default-workspace-base-environment: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+environments update-default-workspace-base-environment: classic-only: path parameter name is default_workspace_base_environment.name in sdk-go, which flag --name also sets
 environments update-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 experiments cancel-issue-detection-run: modular
 experiments create-experiment: modular
@@ -588,7 +588,7 @@ experiments set-logged-model-tags: modular
 experiments set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/experiments/{}
 experiments set-tag: modular
 experiments update-experiment: modular
-experiments update-issue: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+experiments update-issue: classic-only: path parameter name is issue.name in sdk-go, which flag --name also sets
 experiments update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/experiments/{}
 experiments update-run: modular
 external-lineage create-external-lineage-relationship: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
@@ -634,8 +634,8 @@ feature-engineering purge-feature-entities: classic-only: sdk-go exports no oper
 feature-engineering trigger-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering update-feature: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 feature-engineering update-kafka-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-feature-engineering update-materialization-set: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-feature-engineering update-materialized-feature: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go, which flag --materialization-set-id also sets
+feature-engineering update-materialized-feature: classic-only: path parameter materialized_feature_id is materialized_feature.materialized_feature_id in sdk-go, which flag --materialized-feature-id also sets
 feature-engineering update-stream: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 feature-store create-online-store: modular
 feature-store delete-online-store: modular
@@ -685,7 +685,7 @@ genie-agents create-genie-agent: classic-only: positional argument definition: r
 genie-agents delete-genie-agent: modular
 genie-agents get-genie-agent: modular
 genie-agents list-genie-agents: modular
-genie-agents update-genie-agent: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+genie-agents update-genie-agent: classic-only: path parameter name is genie_agent.name in sdk-go, which flag --name also sets
 genie-migrate add-files: modular
 genie-migrate cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 genie-migrate convert-project-files: classic-only: sdk-go exports no operation for --no-wait to print
@@ -699,7 +699,7 @@ genie-migrate list: modular
 genie-migrate remove-files: modular
 genie-migrate review-project-files: modular
 genie-migrate unreview-project-files: modular
-genie-migrate update: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+genie-migrate update: classic-only: path parameter name is project.name in sdk-go, which flag --name also sets
 git-credentials create: modular
 git-credentials delete: modular
 git-credentials get: modular
@@ -777,7 +777,7 @@ knowledge-assistants list-knowledge-sources: modular
 knowledge-assistants set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/knowledge-assistants/{}
 knowledge-assistants sync-knowledge-sources: modular
 knowledge-assistants update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-knowledge-assistants update-knowledge-assistant: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+knowledge-assistants update-knowledge-assistant: classic-only: path parameter name is knowledge_assistant.name in sdk-go, which flag --name also sets
 knowledge-assistants update-knowledge-source: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 knowledge-assistants update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/knowledge-assistants/{}
 lakeview create-schedule: classic-only: request field etag isn't in sdk-go's lakeview/v1.ScheduleCreate
@@ -826,12 +826,12 @@ lakewatch list-datasources: modular
 lakewatch list-parser-versions: modular
 lakewatch list-parsers: modular
 lakewatch list-rules: modular
-lakewatch update-alert-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-lakewatch update-common-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-lakewatch update-datasource-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-lakewatch update-datasource: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-lakewatch update-rule-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-lakewatch update-rule: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+lakewatch update-alert-config: classic-only: path parameter name is alert_config.name in sdk-go, which flag --name also sets
+lakewatch update-common-config: classic-only: path parameter name is common_config.name in sdk-go, which flag --name also sets
+lakewatch update-datasource-config: classic-only: path parameter name is datasource_config.name in sdk-go, which flag --name also sets
+lakewatch update-datasource: classic-only: path parameter name is datasource.name in sdk-go, which flag --name also sets
+lakewatch update-rule-config: classic-only: path parameter name is rule_config.name in sdk-go, which flag --name also sets
+lakewatch update-rule: classic-only: path parameter name is rule.name in sdk-go, which flag --name also sets
 libraries all-cluster-statuses: modular
 libraries cluster-status: classic-only: sdk-go's method has no iterator, and its response isn't one list of items
 libraries install: modular
@@ -993,15 +993,15 @@ postgres start-migration: classic-only: sdk-go exports no operation for --no-wai
 postgres undelete-branch: classic-only: sdk-go exports no operation for --no-wait to print
 postgres undelete-migration: classic-only: sdk-go exports no operation for --no-wait to print
 postgres undelete-project: classic-only: sdk-go exports no operation for --no-wait to print
-postgres update-branch: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-postgres update-data-api: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-postgres update-database: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-postgres update-endpoint: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-postgres update-migration: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-postgres update-project: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-postgres update-role: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-postgres update-snapshot-schedule: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-postgres update-synced-table: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+postgres update-branch: classic-only: path parameter name is branch.name in sdk-go, which flag --name also sets
+postgres update-data-api: classic-only: path parameter name is data_api.name in sdk-go, which flag --name also sets
+postgres update-database: classic-only: path parameter name is database.name in sdk-go, which flag --name also sets
+postgres update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go, which flag --name also sets
+postgres update-migration: classic-only: path parameter name is migration.name in sdk-go, which flag --name also sets
+postgres update-project: classic-only: path parameter name is project.name in sdk-go, which flag --name also sets
+postgres update-role: classic-only: path parameter name is role.name in sdk-go, which flag --name also sets
+postgres update-snapshot-schedule: classic-only: path parameter name is snapshot_schedule.name in sdk-go, which flag --name also sets
+postgres update-synced-table: classic-only: path parameter name is synced_table.name in sdk-go, which flag --name also sets
 provider-exchange-filters create: modular
 provider-exchange-filters delete: modular
 provider-exchange-filters list: modular
@@ -1151,7 +1151,7 @@ serverless-compute-service delete-compute-policy: modular
 serverless-compute-service get-compute-policy: modular
 serverless-compute-service list-compute-policies: modular
 serverless-compute-service list: modular
-serverless-compute-service update-compute-policy: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+serverless-compute-service update-compute-policy: classic-only: path parameter compute_policy_id is compute_policy.compute_policy_id in sdk-go, which flag --compute-policy-id also sets
 service-principal-secrets-proxy create: classic-only: request field lifetime has type string in the classic SDK and duration in sdk-go
 service-principal-secrets-proxy delete: modular
 service-principal-secrets-proxy list: modular
@@ -1242,7 +1242,7 @@ software-artifacts get-software-artifact: modular
 software-artifacts list-software-artifact-versions: modular
 software-artifacts list-software-artifacts: modular
 software-artifacts resolve-software-artifact-version: modular
-software-artifacts update-software-artifact: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+software-artifacts update-software-artifact: classic-only: path parameter name is software_artifact.name in sdk-go, which flag --name also sets
 statement-execution-v2 cancel-statement: modular
 statement-execution-v2 execute-statement: modular
 statement-execution-v2 get-result-data: modular
@@ -1270,8 +1270,8 @@ supervisor-agents list-tools: modular
 supervisor-agents set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/supervisor-agents/{}
 supervisor-agents update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 supervisor-agents update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/supervisor-agents/{}
-supervisor-agents update-supervisor-agent: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-supervisor-agents update-tool: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+supervisor-agents update-supervisor-agent: classic-only: path parameter name is supervisor_agent.name in sdk-go, which flag --name also sets
+supervisor-agents update-tool: classic-only: path parameter name is tool.name in sdk-go, which flag --name also sets
 system-schemas disable: modular
 system-schemas enable: modular
 system-schemas list: modular
@@ -1360,7 +1360,7 @@ warehouses set-permissions: classic-only: no sdk-go method for PUT /api/2.0/perm
 warehouses set-workspace-warehouse-config: modular
 warehouses start: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses stop: classic-only: cli.json gives no failure states or poll binding for the wait
-warehouses update-default-warehouse-override: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go, which flag --name also sets
 warehouses update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/warehouses/{}
 workspace delete: modular
 workspace export: classic-only: the override hook in overrides.go has no modular counterpart
@@ -1438,5 +1438,5 @@ zero-ops get-zero-ops-agent: modular
 zero-ops list-zero-ops-agents: modular
 zero-ops set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/zero-ops-agents/{}
 zero-ops update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/zero-ops-agents/{}
-zero-ops update-zero-ops-agent-notification-subscription: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-zero-ops update-zero-ops-agent: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+zero-ops update-zero-ops-agent-notification-subscription: classic-only: path parameter name is zero_ops_agent_notification_subscription.name in sdk-go, which flag --name also sets
+zero-ops update-zero-ops-agent: classic-only: path parameter name is zero_ops_agent.name in sdk-go, which flag --name also sets

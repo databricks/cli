@@ -715,6 +715,8 @@ func TestPlanBindsAPathParameterByPosition(t *testing.T) {
 	assert.Empty(t, plan.Args[0].Parents)
 }
 
+// The classic body keeps the field of the path parameter, as cli.json's BudgetPolicy
+// keeps policy_id.
 func TestPlanBindsAPathParameterInTheBody(t *testing.T) {
 	p := bodyPlanner()
 	p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"widget.id"}
@@ -724,6 +726,47 @@ func TestPlanBindsAPathParameterInTheBody(t *testing.T) {
 	assert.Equal(t, "Id", plan.Args[0].Climod.Go)
 	assert.True(t, plan.Args[0].InBody)
 	assert.Empty(t, plan.Args[0].Parents)
+}
+
+func TestPlanReasonsOfAPathParameterInTheBody(t *testing.T) {
+	testCases := []struct {
+		name    string
+		change  func(*modularPlanner, *MethodJSON)
+		classic classicOnly
+	}{
+		{
+			name: "a classic body without the field",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.classic["compute.Widget"].Fields, "id")
+			},
+			classic: "path parameter id is widget.id in sdk-go, " +
+				"whose --json also takes a field id, which the classic --json drops",
+		},
+		{
+			// As --clean-room-name of clean-room-assets create does.
+			name: "a flag that sets the field",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.AllFields = append(m.AllFields, &FieldJSON{
+					Name:               "id",
+					IsRequestBodyField: true,
+					Entity:             &EntityJSON{IsString: true},
+				})
+			},
+			classic: "path parameter id is widget.id in sdk-go, " +
+				"which flag --id also sets",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := bodyPlanner()
+			p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"widget.id"}
+			m := createWidgetWithBody()
+			tc.change(p, m)
+			plan, reason := p.plan(testService(), m)
+			assert.Nil(t, plan)
+			assert.Equal(t, tc.classic, reason)
+		})
+	}
 }
 
 // Only a path parameter that sdk-go renames or nests can lose its name to another field:
