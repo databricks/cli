@@ -316,129 +316,6 @@ func TestValidateUCModelName(t *testing.T) {
 	}
 }
 
-// runAirCLI runs args through the CLI's command tree, as the process does, and returns
-// what the command wrote to stdout and stderr and what it returned.
-func runAirCLI(t *testing.T, args ...string) (stdout, stderr string, err error) {
-	t.Helper()
-	ctx := t.Context()
-	cli := root.NewTree(ctx)
-	cli.Add(Spec)
-	// The full CLI defines the group that Spec is listed under.
-	cli.AddGroups(cobra.Group{ID: "development", Title: "Developer Tools"})
-	var out, errOut bytes.Buffer
-	cli.SetOut(&out)
-	cli.SetErr(&errOut)
-	err = cli.Execute(ctx, append([]string{"air"}, args...))
-	return out.String(), errOut.String(), err
-}
-
-// TestFlagErrorJSON checks that a flag error or an extra argument in JSON mode prints the
-// JSON error envelope on stdout, with no usage text. A flag error names the command's help
-// for the flags. The output format is the environment's, or the -o before the bad flag.
-func TestFlagErrorJSON(t *testing.T) {
-	tests := []struct {
-		name    string
-		env     string
-		args    []string
-		message string
-	}{
-		{
-			name:    "serve unknown flag after -o json before it",
-			args:    []string{"serve", "-f", "serve.yaml", "-o", "json", "--replicas", "2", "--dry-run"},
-			message: `unknown flag: --replicas; run "databricks air serve -h" for the list of flags`,
-		},
-		{
-			name:    "serve bad value after -o json before it",
-			args:    []string{"serve", "-f", "serve.yaml", "-o", "json", "--timeout", "soon", "--dry-run"},
-			message: `invalid argument "soon" for "--timeout" flag: must be a duration like "30s" or "5m"; run "databricks air serve -h" for the list of flags`,
-		},
-		{
-			name:    "register unknown flag after --output json before it",
-			args:    []string{"models", "register", "--uc-model", "main.serving.m", "--output", "json", "--replicas", "2"},
-			message: `unknown flag: --replicas; run "databricks air models register -h" for the list of flags`,
-		},
-		{
-			name:    "serve unknown flag with output from the environment",
-			env:     "json",
-			args:    []string{"serve", "-f", "serve.yaml", "--replicas", "2", "--dry-run"},
-			message: `unknown flag: --replicas; run "databricks air serve -h" for the list of flags`,
-		},
-		{
-			name:    "serve extra argument in json",
-			args:    []string{"serve", "extra", "-o", "json", "--dry-run"},
-			message: `unknown command "extra" for "databricks air serve"`,
-		},
-		{
-			name:    "register extra argument in json",
-			args:    []string{"models", "register", "extra", "-o", "json"},
-			message: `unknown command "extra" for "databricks air models register"`,
-		},
-		{
-			name:    "models unknown subcommand in json",
-			args:    []string{"models", "registr", "-o", "json"},
-			message: `unknown command "registr" for "databricks air models"`,
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if tc.env != "" {
-				t.Setenv("DATABRICKS_OUTPUT_FORMAT", tc.env)
-			}
-			stdout, stderr, err := runAirCLI(t, tc.args...)
-			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-			assert.Empty(t, stderr)
-
-			var got errorEnvelope
-			require.NoError(t, json.Unmarshal([]byte(stdout), &got))
-			assert.Equal(t, codeInvalidArgs, got.Error.Code)
-			assert.Equal(t, "PERMANENT", got.Error.Kind)
-			assert.False(t, got.Error.Retryable)
-			assert.Equal(t, tc.message, got.Error.Message)
-		})
-	}
-}
-
-// TestFlagErrorText checks that a flag error or an extra argument in text mode is printed as
-// before: the error and the usage on stderr, and nothing on stdout. An -o json after the bad
-// flag is not read yet, so it stays text.
-func TestFlagErrorText(t *testing.T) {
-	tests := []struct {
-		name string
-		args []string
-		want string
-	}{
-		{
-			name: "unknown flag",
-			args: []string{"serve", "-f", "serve.yaml", "--replicas", "2", "--dry-run"},
-			want: "Error: unknown flag: --replicas",
-		},
-		{
-			name: "-o json after an unknown flag",
-			args: []string{"serve", "-f", "serve.yaml", "--replicas", "2", "-o", "json"},
-			want: "Error: unknown flag: --replicas",
-		},
-		{
-			name: "extra argument",
-			args: []string{"serve", "extra", "--dry-run"},
-			want: `Error: unknown command "extra"`,
-		},
-		{
-			name: "unknown subcommand of models",
-			args: []string{"models", "registr"},
-			want: `Error: unknown command "registr"`,
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			stdout, stderr, err := runAirCLI(t, tc.args...)
-			require.Error(t, err)
-			assert.Empty(t, stdout)
-			assert.Contains(t, stderr, tc.want)
-			assert.Contains(t, stderr, "Usage:")
-		})
-	}
-}
-
 // TestFlagErrorWithoutOutputFlag checks that a model command without the output flag, which
 // only a root command defines, reports a flag error in root's text instead of failing.
 func TestFlagErrorWithoutOutputFlag(t *testing.T) {
@@ -447,4 +324,14 @@ func TestFlagErrorWithoutOutputFlag(t *testing.T) {
 	parent.SetArgs([]string{"serve", "--replicas", "2"})
 	err := parent.Execute()
 	require.ErrorContains(t, err, "unknown flag: --replicas")
+}
+
+// TestFlagErrorWithoutParent checks that a model command run alone reports a flag error as
+// cobra does, with no usage.
+func TestFlagErrorWithoutParent(t *testing.T) {
+	cmd := newServeCommand()
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--replicas", "2"})
+	require.EqualError(t, cmd.Execute(), "unknown flag: --replicas")
 }

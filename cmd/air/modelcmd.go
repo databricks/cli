@@ -245,14 +245,23 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
 }
 
+// jsonOutput reports whether the command prints JSON. A command built outside root has no
+// output flag, and then it prints text.
+func jsonOutput(cmd *cobra.Command) bool {
+	return cmd.Flag("output") != nil && root.OutputType(cmd) == flags.OutputJSON
+}
+
 // modelFlagErrorFunc is the flag error func of the model commands. In text mode it is
 // root's, which prints the usage too. In JSON mode it prints the error as the JSON error
 // envelope and no usage, and names the help for the flags, as the config errors do. The
 // output format is the one the flag has by now: the environment's, or the one -o set before
 // the bad flag. pflag stops at the first bad flag, so an -o after it is not read here.
 func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
-	// A command built outside root has no output flag, and then there is no format to read.
-	if cmd.Flag("output") == nil || root.OutputType(cmd) != flags.OutputJSON {
+	if !jsonOutput(cmd) {
+		// A command run without a parent has no root to defer to, so cobra's error stands.
+		if cmd.Parent() == nil {
+			return err
+		}
 		return cmd.Parent().FlagErrorFunc()(cmd, err)
 	}
 	return renderInvalidArgs(cmd, fmt.Errorf("%w; run %q for the list of flags", err, cmd.CommandPath()+" -h"))
@@ -262,7 +271,7 @@ func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
 // argument is reported like a flag error: as the JSON error envelope in JSON mode.
 func noModelArgs(cmd *cobra.Command, args []string) error {
 	err := root.NoArgs(cmd, args)
-	if err == nil || root.OutputType(cmd) != flags.OutputJSON {
+	if err == nil || !jsonOutput(cmd) {
 		return err
 	}
 	return renderInvalidArgs(cmd, err)

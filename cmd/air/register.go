@@ -82,7 +82,7 @@ func newModelsCommand() *cobra.Command {
 // subcommand is reported as root reports it, and as the JSON error envelope in JSON mode.
 func runModels(cmd *cobra.Command, args []string) error {
 	err := root.ReportUnknownSubcommand(cmd, args)
-	if err == nil || root.OutputType(cmd) != flags.OutputJSON {
+	if err == nil || !jsonOutput(cmd) {
 		return err
 	}
 	return renderInvalidArgs(cmd, err)
