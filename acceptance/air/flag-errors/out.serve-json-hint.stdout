@@ -4,7 +4,7 @@
   "error": {
     "code": "INVALID_ARGS",
     "kind": "PERMANENT",
-    "message": "unknown flag: --dryrun\n\nDid you mean \"--dry-run\"?; run \"databricks air serve -h\" for the list of flags",
+    "message": "unknown flag: --dryrun\n\nDid you mean \"--dry-run\"?\n\nRun \"databricks air serve -h\" for the list of flags",
     "retryable": false
   }
 }

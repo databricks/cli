@@ -325,8 +325,8 @@ func jsonOutput(cmd *cobra.Command) bool {
 
 // modelFlagErrorFunc is the flag error func of the model commands. In text mode it is
 // root's, which prints the usage too. In JSON mode it prints the error as the JSON error
-// envelope and no usage: root's flag error with its "Did you mean" hint, then the help for
-// the flags, as the config errors name it.
+// envelope and no usage: root's flag error with its "Did you mean" hint if it has one, then
+// the help for the flags.
 func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
 	if outputAfterFlagError(cmd) != flags.OutputJSON {
 		// A command run without a parent has no root to defer to, so cobra's error stands.
@@ -336,7 +336,13 @@ func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
 		return cmd.Parent().FlagErrorFunc()(cmd, err)
 	}
 	hinted := root.SuggestFlagFromError(cmd, err)
-	return renderInvalidArgs(cmd, fmt.Errorf("%w; run %q for the list of flags", hinted, cmd.CommandPath()+" -h"))
+	help := cmd.CommandPath() + " -h"
+	// Without a hint, SuggestFlagFromError returns err itself, so the message keeps the config
+	// errors' form: the help follows after a semicolon.
+	if hinted == err { //nolint:errorlint // identity, as SuggestFlagFromError documents: it returns err itself without a hint
+		return renderInvalidArgs(cmd, fmt.Errorf("%w; run %q for the list of flags", err, help))
+	}
+	return renderInvalidArgs(cmd, fmt.Errorf("%w\n\nRun %q for the list of flags", hinted, help))
 }
 
 // outputAfterFlagError returns the output format of a command whose flags failed to parse.
