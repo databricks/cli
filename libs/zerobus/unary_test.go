@@ -131,3 +131,8 @@ func TestWriteRecords(t *testing.T) {
 		})
 	}
 }
+
+func TestSDKOptions(t *testing.T) {
+	assert.Empty(t, sdkOptions(false))
+	assert.Len(t, sdkOptions(true), 1)
+}
