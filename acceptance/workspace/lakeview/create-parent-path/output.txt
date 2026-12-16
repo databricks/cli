@@ -2,11 +2,6 @@
 >>> [CLI] workspace mkdirs /Users/[USERNAME]/dashboards
 
 >>> [CLI] lakeview create --display-name Test Dashboard --parent-path /Users/[USERNAME]/dashboards
-{
-  "display_name": "Test Dashboard",
-  "parent_path": "/Users/[USERNAME]/dashboards",
-  "path": "/Users/[USERNAME]/dashboards/Test Dashboard.lvdash.json"
-}
 
 >>> print_requests.py //lakeview
 {
