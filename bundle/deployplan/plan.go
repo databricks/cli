@@ -394,13 +394,13 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 	return false
 }
 
-// HasIDChange reports whether an update in c gives the resource a new ID (see ChangeDesc.ChangesID).
+// HasIDChange reports whether a change in c may give the resource a new ID (see ChangeDesc.ChangesID).
 func (c *Changes) HasIDChange() bool {
 	if c == nil {
 		return false
 	}
 	for _, change := range *c {
-		if change.Action == Update && change.ChangesID {
+		if change.ChangesID {
 			return true
 		}
 	}

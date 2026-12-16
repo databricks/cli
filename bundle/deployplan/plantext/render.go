@@ -323,7 +323,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		// The backend moves the resource with its parent: this field changes
 		// without a request of its own.
 		notes = append(notes, line{{"parent renamed", styleDim}})
-	case change.Action == deployplan.Update && change.ChangesID:
+	case change.ChangesID:
 		label = "changes ID"
 	}
 

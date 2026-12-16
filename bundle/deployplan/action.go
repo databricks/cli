@@ -15,7 +15,7 @@ type Action struct {
 	// StateOnly mirrors PlanEntry.StateOnly: applying the action only changes the state
 	// (a delete of a resource without DoDelete, or a re-key).
 	StateOnly bool
-	// ChangesID mirrors PlanEntry.ChangesID: the update gives the resource a new ID.
+	// ChangesID mirrors PlanEntry.ChangesID: the update may give the resource a new ID.
 	ChangesID bool
 }
 
@@ -61,8 +61,8 @@ var actionOrder = map[ActionType]int{
 }
 
 // AppliedLine renders the user-facing line reporting that action has been applied
-// to resourceKey, e.g. "Created jobs.foo". The past-tense verb is the short action
-// name plus "d" (create->Created, delete->Deleted, ...), capitalized to match the
+// to resourceKey, e.g. "Created jobs.foo". The past-tense verb is the action name
+// plus "d" (create->Created, delete->Deleted, ...), capitalized to match the
 // sentence case of other output. "bundle plan" keeps the lower-case present tense,
 // so the two are still distinguishable at a glance.
 func AppliedLine(resourceKey string, action ActionType) string {

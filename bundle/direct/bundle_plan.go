@@ -795,7 +795,7 @@ func (b *DeploymentBundle) renameChange(resourceKey, field string) (*deployplan.
 		return nil, nil
 	}
 	change := entry.Changes[field]
-	if change == nil || change.Action != deployplan.Update || !change.ChangesID {
+	if change == nil || !change.ChangesID {
 		return nil, nil
 	}
 	return change, nil

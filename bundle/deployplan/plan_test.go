@@ -493,11 +493,6 @@ func TestChangesHasIDChange(t *testing.T) {
 			changes: deployplan.Changes{"comment": {Action: deployplan.Update}},
 		},
 		{
-			// A flag left on a change that is no longer an update moves no ID.
-			name:    "skipped change with the flag",
-			changes: deployplan.Changes{"name": {Action: deployplan.Skip, ChangesID: true}},
-		},
-		{
 			name: "no changes",
 		},
 	}
