@@ -134,14 +134,23 @@ func TestPermissionsOfPipelineForGuest(t *testing.T) {
 			creator: admin,
 			acl:     `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"service_principal_name": "` + guestName + `", "permission_level": "CAN_MANAGE"}]`,
 		},
+		{
+			name:       "a pipeline that doesn't exist, with an entry that lets the guest manage it",
+			acl:        `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"service_principal_name": "` + guestName + `", "permission_level": "CAN_MANAGE"}]`,
+			wantDenied: true,
+		},
 	}
 	for _, tc := range tests {
 		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
 			t.Run(tc.name+"/"+method, func(t *testing.T) {
 				workspace := NewFakeWorkspace("http://test", admin)
-				created := workspace.PipelineCreate(Request{Body: []byte(`{"name": "p"}`), Token: tc.creator})
-				require.Equal(t, 0, created.StatusCode)
-				pipelineId := created.Body.(pipelines.CreatePipelineResponse).PipelineId
+				// A case without a creator sets the ACL of a pipeline that was never created.
+				pipelineId := "missing-pipeline"
+				if tc.creator != "" {
+					created := workspace.PipelineCreate(Request{Body: []byte(`{"name": "p"}`), Token: tc.creator})
+					require.Equal(t, 0, created.StatusCode)
+					pipelineId = created.Body.(pipelines.CreatePipelineResponse).PipelineId
+				}
 				if tc.acl != "" {
 					set := workspace.SetPermissions(Request{
 						Body:  []byte(`{"access_control_list": ` + tc.acl + `}`),
