@@ -55,7 +55,7 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 		{
 			name: "a command",
 			pkg:  commandPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true, FixedReplicas: true},
 		},
 		{
 			name: "a dedicated checkpoint",
@@ -197,6 +197,8 @@ func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
 			entity, err := cfg.servedEntity("3", tt.pkg)
 			require.NoError(t, err)
 			tt.want.EntityName, tt.want.EntityVersion = "main.models.qwen", "3"
+			// A version served by its command runs on a fixed number of replicas.
+			tt.want.FixedReplicas = tt.pkg.command
 			assert.Equal(t, tt.want, entity)
 		})
 	}

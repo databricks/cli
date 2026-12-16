@@ -158,7 +158,7 @@ func TestServeText(t *testing.T) {
 }
 
 func TestServeWarnsBeforeReplacingAnEndpointsConfiguration(t *testing.T) {
-	existing := endpointServing(testEntity("2"), readyState)
+	existing := endpointServing(resizedEntity("2"), readyState)
 	existing.Config.ServedEntities[0].EnvironmentVars = map[string]string{"MODE": "fast", "HF_TOKEN": "{{secrets/serving/hf}}"}
 	endpoints := newFakeEndpoints(t, existing)
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
@@ -170,7 +170,7 @@ func TestServeWarnsBeforeReplacingAnEndpointsConfiguration(t *testing.T) {
 	assert.NotContains(t, buf.String(), "secrets/serving/hf")
 	assert.Equal(t, []string{"update"}, endpoints.writes)
 	// The config names no compute, so the update carries the endpoint's own.
-	assert.Equal(t, []observedEntity{observe(testEntity("4"))}, endpoints.endpoint.Config.ServedEntities)
+	assert.Equal(t, []observedEntity{observe(resizedEntity("4"))}, endpoints.endpoint.Config.ServedEntities)
 
 	// A config that names compute says so, and replaces the endpoint's.
 	endpoints = newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
@@ -181,7 +181,7 @@ func TestServeWarnsBeforeReplacingAnEndpointsConfiguration(t *testing.T) {
 }
 
 func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
-	endpoints := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	endpoints := newFakeEndpoints(t, endpointServing(resizedEntity("2"), readyState))
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	cmd := withOutput(newServeCommand(), flags.OutputJSON)
@@ -199,8 +199,8 @@ func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
 }
 
 func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
-	existing := endpointServing(testEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
-	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	existing := endpointServing(resizedEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(resizedEntity("2"))}}
 	endpoints := newFakeEndpoints(t, existing)
 	// The other update ends by the first poll of the wait.
 	endpoints.readyAfterGets = 2

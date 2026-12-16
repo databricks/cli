@@ -292,6 +292,7 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 		return servedEntity{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas, got %d and %d: %s is served by its command, which Model Serving runs on a fixed number of replicas", serving.MinConcurrency/concurrencyPerReplica, serving.MaxConcurrency/concurrencyPerReplica, described)
 	}
 	entity.Serving = serving
+	entity.FixedReplicas = pkg.command
 	return entity, nil
 }
 

@@ -507,6 +507,10 @@ func TestWithComputeOf(t *testing.T) {
 	scaledToZero.MinProvisionedConcurrency, scaledToZero.ScaleToZeroEnabled = 0, true
 	toZero := resized
 	toZero.Serving.MinConcurrency, toZero.Serving.ScaleToZero = 0, true
+	command := keep
+	command.FixedReplicas = true
+	resizedCommand := resized
+	resizedCommand.FixedReplicas = true
 
 	tests := []struct {
 		name    string
@@ -579,6 +583,18 @@ func TestWithComputeOf(t *testing.T) {
 			entity:  keep,
 			served:  []observedEntity{{EntityName: "main.models.qwen", EntityVersion: "2", MinProvisionedConcurrency: 4, MaxProvisionedConcurrency: 4}},
 			wantErr: "endpoint qwen-chat serves on CPU, and this version needs a GPU, so the endpoint's compute can't be kept: set compute.gpu to say what it should serve on",
+		},
+		{
+			name:    "a range for a version served by its command",
+			entity:  command,
+			served:  []observedEntity{observe(testEntity("2"))},
+			wantErr: "endpoint qwen-chat scales between 1 and 2 replicas, and this version is served by its command, which Model Serving runs on a fixed number of replicas, so the endpoint's compute can't be kept: set compute.gpu to the count it should serve on",
+		},
+		{
+			name:   "a fixed count for a version served by its command",
+			entity: command,
+			served: []observedEntity{observe(resizedEntity("2"))},
+			want:   resizedCommand,
 		},
 		{
 			name:    "a dedicated endpoint without its units",

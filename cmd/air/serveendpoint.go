@@ -58,6 +58,10 @@ type servedEntity struct {
 	// the default, for an endpoint that is new or serves nothing yet: one that
 	// serves the model keeps the compute it has (see withComputeOf).
 	KeepCompute bool
+	// FixedReplicas is set for a version served by its command, which Model Serving
+	// runs on a fixed number of replicas, or on none to all of them where the
+	// workspace lets it scale to zero.
+	FixedReplicas bool
 }
 
 // withComputeOf returns e on the compute of served, what the endpoint named name
@@ -92,6 +96,11 @@ func (e servedEntity) withComputeOf(name string, served []observedEntity) (serve
 	// concurrency range to send back.
 	if s.MaxProvisionedConcurrency <= 0 {
 		return e, fmt.Errorf("endpoint %s isn't sized in replicas, so its compute can't be kept: set compute.gpu to say what it should serve on", name)
+	}
+	// A range the endpoint scales over for a version not served by its command is
+	// refused for one that is.
+	if e.FixedReplicas && s.MinProvisionedConcurrency != 0 && s.MinProvisionedConcurrency != s.MaxProvisionedConcurrency {
+		return e, fmt.Errorf("endpoint %s scales between %d and %d replicas, and this version is served by its command, which Model Serving runs on a fixed number of replicas, so the endpoint's compute can't be kept: set compute.gpu to the count it should serve on", name, s.MinProvisionedConcurrency/concurrencyPerReplica, s.MaxProvisionedConcurrency/concurrencyPerReplica)
 	}
 	e.Serving = servingCompute{
 		WorkloadType:   workloadType,
