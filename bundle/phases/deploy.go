@@ -2,6 +2,7 @@ package phases
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
@@ -89,6 +91,55 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 		metadata.Compute(state),
 		metadata.Upload(),
 	)
+}
+
+// recordUploadedFilesInPlan sets a saved plan's files node to the files this deploy uploads,
+// planned the way a deploy without --plan plans it: an update when the local sync snapshot
+// showed changed files before the upload or the hash differs from the recorded one, and a skip
+// otherwise. The hash the plan holds is only what the plan showed: it left out the plan file,
+// which was still empty then, while the deploy uploads it like any other file.
+func recordUploadedFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, node *resources.Files, uploadedLibs map[string][]libraries.LocationToUpdate, changed bool) error {
+	hash, err := files.ContentHash(ctx, b, uploadedLibs, "")
+	if err != nil {
+		return err
+	}
+	node.ContentHash = hash
+
+	entry, ok := plan.Plan[deployplan.FilesKey]
+	if ok && entry.Action == deployplan.Delete {
+		return nil
+	}
+	var recorded dresources.FilesState
+	saved, inState := b.DeploymentBundle.StateDB.GetResourceEntry(deployplan.FilesKey)
+	if inState {
+		if err := json.Unmarshal(saved.State, &recorded); err != nil {
+			return fmt.Errorf("cannot read %s in the state: %w", deployplan.FilesKey, err)
+		}
+		// A new file_path recreates the node, which the plan already holds.
+		if ok && recorded.RemotePath != node.RemotePath {
+			return nil
+		}
+	}
+	if !ok {
+		entry = &deployplan.PlanEntry{}
+		plan.Plan[deployplan.FilesKey] = entry
+	}
+	switch {
+	case !inState:
+		entry.Action = deployplan.Create
+	case changed || recorded.ContentHash != hash:
+		entry.Action = deployplan.Update
+	default:
+		entry.Action = deployplan.Skip
+		entry.NewState = nil
+		return nil
+	}
+	value, err := json.Marshal(dresources.FilesState{RemotePath: node.RemotePath, ContentHash: hash})
+	if err != nil {
+		return err
+	}
+	entry.NewState = &structvar.StructVarJSON{Value: value}
+	return nil
 }
 
 // reportPerResource reports whether the deploy should list resources individually
@@ -199,6 +250,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	immutable := b.IsImmutableFolder()
 
 	if !immutable {
+		uploadedLibs := libs
 		if plan != nil {
 			// Applying a saved plan: upload the local artifact files the plan was
 			// computed against. PlanLocalLibraryPaths expands any library globs that
@@ -215,6 +267,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 				planLibs[p] = nil
 			}
 			uploadPlanLibraries(ctx, b, plan, planLibs)
+			uploadedLibs = planLibs
 		} else {
 			uploadLibraries(ctx, b, libs)
 		}
@@ -224,19 +277,22 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 
 		// The upload saves the local sync snapshot, after which it shows no change, so whether
 		// the files changed is read before it and handed to the files node the plan below reads.
-		if plan == nil {
-			if _, ok := b.Config.Resources.Files[resources.FilesResourceKey]; ok {
-				opts, err := files.GetSyncOptions(ctx, b)
-				if err != nil {
-					logdiag.LogError(ctx, err)
-					return
-				}
-				changed, err := sync.HasPendingChanges(ctx, *opts, "")
-				if err != nil {
-					logdiag.LogError(ctx, err)
-					return
-				}
+		if node, ok := b.Config.Resources.Files[resources.FilesResourceKey]; ok {
+			opts, err := files.GetSyncOptions(ctx, b)
+			if err != nil {
+				logdiag.LogError(ctx, err)
+				return
+			}
+			changed, err := sync.HasPendingChanges(ctx, *opts, "")
+			if err != nil {
+				logdiag.LogError(ctx, err)
+				return
+			}
+			if plan == nil {
 				ctx = dresources.WithFilesChanged(ctx, opts.RemotePath, changed)
+			} else if err := recordUploadedFilesInPlan(ctx, b, plan, node, uploadedLibs, changed); err != nil {
+				logdiag.LogError(ctx, err)
+				return
 			}
 		}
 
