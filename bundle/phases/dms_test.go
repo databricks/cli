@@ -101,7 +101,7 @@ func TestStagedOperationsCoversEveryTouchedResource(t *testing.T) {
 		"resources.jobs.foo":       {Action: deployplan.Create},
 		"resources.pipelines.bar":  {Action: deployplan.Recreate},
 		"resources.schemas.baz":    {Action: deployplan.Delete},
-		"resources.clusters.small": {Action: deployplan.Resize},
+		"resources.clusters.small": {Action: deployplan.Update},
 	}}
 
 	staged, err := stagedOperations(plan)
@@ -111,7 +111,7 @@ func TestStagedOperationsCoversEveryTouchedResource(t *testing.T) {
 		{ResourceKey: "jobs.foo", ActionType: bundledeployments.OperationActionTypeOperationActionTypeCreate},
 		{ResourceKey: "pipelines.bar", ActionType: bundledeployments.OperationActionTypeOperationActionTypeRecreate},
 		{ResourceKey: "schemas.baz", ActionType: bundledeployments.OperationActionTypeOperationActionTypeDelete},
-		{ResourceKey: "clusters.small", ActionType: bundledeployments.OperationActionTypeOperationActionTypeResize},
+		{ResourceKey: "clusters.small", ActionType: bundledeployments.OperationActionTypeOperationActionTypeUpdate},
 	}, staged)
 }
 
@@ -147,7 +147,6 @@ func TestActionToSDK(t *testing.T) {
 		{deployplan.Update, bundledeployments.OperationActionTypeOperationActionTypeUpdate},
 		{deployplan.UpdateWithID, bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId},
 		{deployplan.Recreate, bundledeployments.OperationActionTypeOperationActionTypeRecreate},
-		{deployplan.Resize, bundledeployments.OperationActionTypeOperationActionTypeResize},
 		{deployplan.Delete, bundledeployments.OperationActionTypeOperationActionTypeDelete},
 	}
 	for _, c := range cases {

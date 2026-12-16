@@ -7,8 +7,6 @@
     "installation": {
       "catalog_name": "nyc_taxi_trips"
     },
-    "installation_id": "[UUID][1]",
-    "listing_id": "[UUID][0]",
     "rotate_token": true
   }
 }
@@ -18,9 +16,16 @@
   "body": {
     "installation": {
       "catalog_name": "nyc_taxi_trips"
-    },
-    "installation_id": "[MISSING_ID]",
-    "listing_id": "[UUID][0]"
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/marketplace-consumer/listings/[OCEAN_LISTING_ID]/installations/[OCEAN_INSTALLATION_ID]",
+  "body": {
+    "installation": {
+      "catalog_name": "ocean_copy"
+    }
   }
 }
 {
@@ -30,19 +35,6 @@
     "installation": {
       "catalog_name": "ocean_copy"
     },
-    "installation_id": "[OCEAN_INSTALLATION_ID]",
-    "listing_id": "[OCEAN_LISTING_ID]"
-  }
-}
-{
-  "method": "PUT",
-  "path": "/api/2.1/marketplace-consumer/listings/[OCEAN_LISTING_ID]/installations/[OCEAN_INSTALLATION_ID]",
-  "body": {
-    "installation": {
-      "catalog_name": "ocean_copy"
-    },
-    "installation_id": "[OCEAN_INSTALLATION_ID]",
-    "listing_id": "[OCEAN_LISTING_ID]",
     "rotate_token": true
   }
 }
@@ -50,8 +42,6 @@
   "method": "PUT",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[UUID][1]",
   "body": {
-    "installation_id": "[UUID][1]",
-    "listing_id": "[UUID][0]",
     "rotate_token": true
   }
 }

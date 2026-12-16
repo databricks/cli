@@ -26,30 +26,22 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSqlSnippets:
     """
-    :meta private: [EXPERIMENTAL]
-
     Reusable SQL snippets.
     """
 
     expressions: VariableOrList[GenieAgentSqlExpression] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Non-aggregated expressions (dimensions), such as `price * units`.
+    Non-aggregated expressions (dimensions), such as `price * units`.
     """
 
     filters: VariableOrList[GenieAgentSqlFilter] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Filters, such as `state = 'CA'`.
+    Filters, such as `state = 'CA'`.
     """
 
     measures: VariableOrList[GenieAgentSqlMeasure] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Aggregated measures, such as `SUM(price * units)`.
+    Aggregated measures, such as `SUM(price * units)`.
     """
 
     @classmethod
@@ -65,23 +57,17 @@ class GenieAgentSqlSnippetsDict(TypedDict, total=False):
 
     expressions: VariableOrList[GenieAgentSqlExpressionParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Non-aggregated expressions (dimensions), such as `price * units`.
+    Non-aggregated expressions (dimensions), such as `price * units`.
     """
 
     filters: VariableOrList[GenieAgentSqlFilterParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Filters, such as `state = 'CA'`.
+    Filters, such as `state = 'CA'`.
     """
 
     measures: VariableOrList[GenieAgentSqlMeasureParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Aggregated measures, such as `SUM(price * units)`.
+    Aggregated measures, such as `SUM(price * units)`.
     """
 
 

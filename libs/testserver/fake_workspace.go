@@ -38,7 +38,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
+	"github.com/databricks/databricks-sdk-go/service/sharing"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -269,7 +271,9 @@ type FakeWorkspace struct {
 	JobRuns               map[int64]jobs.Run
 	JobRunOutputs         map[int64]jobs.RunOutput
 	JobRunIdempotency     map[string]int64
+	JobTaskRunNotebooks   map[int64]string
 	Pipelines             map[string]pipelines.GetPipelineResponse
+	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
@@ -353,10 +357,29 @@ type FakeWorkspace struct {
 	// WorkspaceSettings holds settings written through the settings v2 public API, keyed by name.
 	WorkspaceSettings map[string]settingsv2.Setting
 
+	NotificationDestinations map[string]settings.NotificationDestination
+
+	// Recipients holds the Delta Sharing recipients, keyed by name.
+	Recipients map[string]sharing.RecipientInfo
+	// RecipientActivationTokens maps the token of each unused activation link to its
+	// recipient.
+	RecipientActivationTokens map[string]string
+	// RecipientFederationPolicies is keyed by "<recipient name>/<policy name>".
+	RecipientFederationPolicies map[string]sharing.FederationPolicy
+
+	// clusterPendingEnforcements holds the policy enforcements that wait for a cluster to
+	// terminate, keyed by cluster ID.
+	clusterPendingEnforcements map[string]pendingClusterEnforcement
+
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
 
-	Groups map[string]iam.Group
+	// scim holds the Users, Groups and ServicePrincipals of the SCIM API, keyed by
+	// resource type, then by ID.
+	scim map[string]map[string]scimResource
+
+	// RestrictedSharingGroups holds the IDs of the SCIM groups that are restricted.
+	RestrictedSharingGroups map[string]bool
 
 	Repos map[string]workspace.RepoInfo
 
@@ -646,8 +669,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		JobRuns:               map[int64]jobs.Run{},
 		JobRunOutputs:         map[int64]jobs.RunOutput{},
 		JobRunIdempotency:     map[string]int64{},
+		JobTaskRunNotebooks:   map[int64]string{},
 		Grants:                map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:             map[string]pipelines.GetPipelineResponse{},
+		PipelineGraphs:        map[string][]pipelines.GraphElement{},
 		PipelineUpdates:       map[string]pipelines.UpdateInfo{},
 		Monitors:              map[string]catalog.MonitorInfo{},
 		DataQualityMonitors:   map[string]dataquality.Monitor{},
@@ -686,8 +711,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
+		NotificationDestinations:  map[string]settings.NotificationDestination{},
+		Recipients:                map[string]sharing.RecipientInfo{},
+		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},
-		Groups:                    map[string]iam.Group{},
+		scim:                      newSCIMStore(),
+		RestrictedSharingGroups:   map[string]bool{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},
@@ -743,6 +772,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		MarketplaceExchanges:               map[string]marketplace.Exchange{},
 		MarketplaceExchangeFilters:         map[string]marketplace.ExchangeFilter{},
 		MarketplaceExchangeListings:        map[string]marketplace.ExchangeListing{},
+		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
+		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}
 }
 

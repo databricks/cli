@@ -10,6 +10,5 @@ trace $CLI consumer-installations create $FORECAST_LISTING_ID --catalog-name ret
 
 trace $CLI provider-personalization-requests update $FORECAST_LISTING_ID $ID DENIED --reason "Contract ended"
 
-# KD-20: a request body that is the whole request also holds the path parameters.
 title "Recorded requests"
-print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get //marketplace-provider
