@@ -277,6 +277,17 @@ func TestRecoverEtagWrite(t *testing.T) {
 	}
 }
 
+func TestRecoverEtagWriteBoundsReadsWithoutCallerDeadline(t *testing.T) {
+	start := time.Now()
+	_, adopted := recoverEtagWrite(t.Context(), "etag-1", &apierr.APIError{StatusCode: http.StatusGatewayTimeout}, func(ctx context.Context) (map[string]any, error) {
+		deadline, ok := ctx.Deadline()
+		require.True(t, ok)
+		assert.WithinDuration(t, start.Add(etagRecoveryTimeout), deadline, time.Second)
+		return recoveryRemote("etag-2", "desired", "desired"), nil
+	}, func(map[string]any) bool { return true }, func(map[string]any) bool { return true })
+	require.True(t, adopted)
+}
+
 func TestRecoverEtagWriteStopsOnReadError(t *testing.T) {
 	reads := 0
 	_, adopted := recoverEtagWrite(recoveryTestContext(t), "etag-1", &apierr.APIError{StatusCode: http.StatusGatewayTimeout}, func(context.Context) (map[string]any, error) {

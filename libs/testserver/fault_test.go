@@ -283,6 +283,35 @@ func TestServerFaultTruncateFailsTheTestWithoutABody(t *testing.T) {
 	}
 }
 
+func TestFaultRulesHandleRegistrationRejectsUnsupportedOptions(testingT *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		rule      map[string]any
+		wantError string
+	}{
+		{
+			name:      "truncate",
+			rule:      map[string]any{"pattern": "GET /item", "times": 1, "truncate": true},
+			wantError: "the proxy does not support truncate faults",
+		},
+		{
+			name:      "other host",
+			rule:      map[string]any{"pattern": "GET /item", "times": 1, "status_code": 503, "host": "storage"},
+			wantError: "unknown host storage",
+		},
+	} {
+		testingT.Run(testCase.name, func(testingT *testing.T) {
+			rules := testserver.NewFaultRules()
+			body, err := json.Marshal(testCase.rule)
+			require.NoError(testingT, err)
+			response := rules.HandleRegistration(testingT, testserver.Request{Token: "caller", Body: body})
+			assert.Equal(testingT, http.StatusBadRequest, response.StatusCode)
+			assert.JSONEq(testingT, fmt.Sprintf(`{"error":%q}`, testCase.wantError), string(response.Body))
+			assert.Nil(testingT, rules.Check(http.MethodGet, "/item", "caller", nil))
+		})
+	}
+}
+
 func TestFaultRulesHandleRegistrationInvalidJSON(testingT *testing.T) {
 	rules := testserver.NewFaultRules()
 	response := rules.HandleRegistration(testingT, testserver.Request{Body: []byte("{")})
