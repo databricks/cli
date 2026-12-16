@@ -1,6 +1,11 @@
 bundle:
   name: genie-agent-update-lost-response-$UNIQUE_NAME
 
+# The cloud test workspaces are enrolled in deployment history, which rejects
+# "genie_agents." resource keys (see ../test.toml); this test is not about it.
+experimental:
+  deployment_history: false
+
 sync:
   exclude:
     - LOG.*

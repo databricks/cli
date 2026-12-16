@@ -3,7 +3,3 @@ Proxy = true
 RecordRequests = true
 Env.DATABRICKS_DEBUG_TRUNCATE_BYTES = "65536"
 Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
-
-# Recording is off explicitly: DMS="" would ask the workspace, the cloud test workspaces are
-# enrolled, and deployment history rejects "genie_agents." resource keys (see ../test.toml).
-EnvMatrix.DMS = ["false"]
