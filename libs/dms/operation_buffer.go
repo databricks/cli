@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdctx"
@@ -111,9 +112,9 @@ type OperationBuffer struct {
 	// readsFailed is set once a read-back of the write in progress failed; its later read-backs
 	// get one attempt each.
 	readsFailed bool
-	// batchNotServed is set once BatchUpdateOperations came back as not served; the version's
-	// later updates go out one per request.
-	batchNotServed bool
+	// skipBatch is set once batches can't be used here: the endpoint is not served, or a batch kept
+	// failing while its updates recorded one by one. The version's later updates go out one per request.
+	skipBatch bool
 
 	// mu guards the fields below.
 	mu sync.Mutex
@@ -377,7 +378,7 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	b.readsFailed = false
 
 	w := cmdctx.WorkspaceClient(ctx)
-	if b.batchNotServed {
+	if b.skipBatch {
 		b.writeEach(ctx, w, batch)
 		return nil
 	}
@@ -404,17 +405,19 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	case err == nil:
 		return nil
 	case isBatchNotServed(err):
-		b.batchNotServed = true
+		b.skipBatch = true
 		log.Infof(ctx, "Deployment history does not serve batch updates here, recording each update on its own: %v", err)
 		b.writeEach(ctx, w, batch)
 		return nil
 	case len(batch) > 1 && !isShared(ctx, err):
 		log.Debugf(ctx, "Recording %s as one batch failed, recording each on its own: %v", batchKeys(batch), err)
-		// A batch that ran out of attempts gives each resent update one, but only a failed resend
-		// gives up for later writes.
-		b.resending = retry.IsTransient(ctx, err)
-		b.writeEach(ctx, w, batch)
+		// A batch that ran out of attempts gives each resent update one. If they all record, it is
+		// the batch that fails, so later updates skip it and keep their retries.
+		ranOut := retry.IsTransient(ctx, err)
+		b.resending = ranOut
+		recorded := b.writeEach(ctx, w, batch)
 		b.resending = false
+		b.skipBatch = ranOut && recorded
 		return nil
 	}
 	// A resend can't help: every update would fail the same way, or, for a single update, it
@@ -423,16 +426,19 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	return recordingError(batch, err)
 }
 
-// writeEach sends each update in its own UpdateOperation request. Each failure is recorded as it
-// happens: the apply reads the error before it changes the next resource, so it must not wait for
-// the rest of the resend.
-func (b *OperationBuffer) writeEach(ctx context.Context, w *databricks.WorkspaceClient, entries []batchEntry) {
+// writeEach sends each update in its own UpdateOperation request and reports whether all recorded.
+// Each failure is recorded as it happens: the apply reads the error before it changes the next
+// resource, so it must not wait for the rest of the resend.
+func (b *OperationBuffer) writeEach(ctx context.Context, w *databricks.WorkspaceClient, entries []batchEntry) bool {
+	recorded := true
 	for _, e := range entries {
 		if err := b.writeOne(ctx, w, e); err != nil {
 			b.setErr(err)
 			b.settleRetry()
+			recorded = false
 		}
 	}
+	return recorded
 }
 
 // writeOne sends one update, at the sequence id its entry was built with.
@@ -558,11 +564,13 @@ func isBatchNotServed(err error) bool {
 
 // isShared reports whether every update of a failed batch would fail with err on its own, so a
 // resend per update would only multiply it: credentials, permissions, or an error the SDK already
-// retried, as it does throttling, transient messages and transport errors such as a reset.
+// retried, as it does throttling, transient messages and a reset, refused or timed-out connection.
 func isShared(ctx context.Context, err error) bool {
-	if _, ok := errors.AsType[*url.Error](err); ok {
-		// IsTransientRead holds the transport errors the SDK leaves to its caller.
-		return !retry.IsTransientRead(ctx, err)
+	if netErr, ok := errors.AsType[net.Error](err); ok && netErr.Timeout() {
+		return true
+	}
+	if errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) {
+		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	return ok && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden ||
