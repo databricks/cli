@@ -1,7 +1,7 @@
 
 >>> [CLI] bundle validate
-Warn: unable to convert typed configuration to dynamic configuration: cannot convert struct field to dynamic type "time"
-Error: exit error: cannot convert struct field to dynamic type "time"
+Warn: unable to convert typed configuration to dynamic configuration: [TEST_TMP_DIR]/databricks.yml:8:16: cannot convert struct field to dynamic type "time"
+Error: exit error: [TEST_TMP_DIR]/databricks.yml:8:16: cannot convert struct field to dynamic type "time"
 
 Name: test-bundle
 
