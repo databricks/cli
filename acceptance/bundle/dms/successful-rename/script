@@ -9,7 +9,7 @@ add_repl "$deployment_id" DEPLOYMENT_ID
 
 title "Rename: the plan updates the schema in place and changes its ID"
 trace update_file.py databricks.yml "name: dms_successful_rename_schema_${UNIQUE_NAME}" "name: dms_successful_rename_schema_${UNIQUE_NAME}_renamed"
-trace $CLI bundle plan -o json | plan_filter.py resources.schemas.foo
+trace $CLI bundle plan -o json | plan_filter.py resources.schemas.foo | normalize_uc_payload.py
 
 title "Deploy: the version records the rename as an update that changes the ID"
 trace $CLI bundle deploy --auto-approve
