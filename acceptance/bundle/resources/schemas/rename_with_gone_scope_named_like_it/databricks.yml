@@ -1,0 +1,11 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: myschema # the script renames this to moved_schema
+  secret_scopes: # REMOVE_SCOPE
+    scope1: # REMOVE_SCOPE
+      name: main.myschema.scope # REMOVE_SCOPE
