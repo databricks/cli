@@ -987,7 +987,9 @@ host = https://prod.cloud.databricks.test
 cluster_id = abc
 `))
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
-		name, _, err := resolveNoArgsToken(ctx, profile.DefaultProfiler, &auth.AuthArguments{}, func() (storage.Store, storage.StorageMode, error) { return nil, storage.StorageModePlaintext, nil }, defaultTimeout)
+		name, _, err := resolveNoArgsToken(ctx, profile.DefaultProfiler, &auth.AuthArguments{}, func(context.Context) (storage.Store, storage.StorageMode, error) {
+			return nil, storage.StorageModePlaintext, nil
+		}, defaultTimeout)
 		return name, err
 	})
 	tm.WaitForScreen(profilePickerCreateNewLabel)
@@ -1123,7 +1125,7 @@ func TestHostProfilesWithoutConflictingIDsPrefersHostSpelling(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			profiler := profile.InMemoryProfiler{Profiles: tc.profiles}
-			got, err := hostProfilesWithoutConflictingIDs(t.Context(), profiler, &auth.AuthArguments{Host: tc.host, AccountID: "acc-123", WorkspaceID: "1001"})
+			got, err := hostProfilesWithoutConflictingIDs(t.Context(), profiler, &auth.AuthArguments{Host: tc.host, AccountID: "acc-123", WorkspaceID: "1001"}, isU2MProfile)
 			assert.NoError(t, err)
 			assert.Equal(t, tc.want, got.Names())
 		})

@@ -12,6 +12,11 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
   "token_type": "Bearer",
   "expiry": "[EXPIRY]"
 }
+=== --force-refresh is accepted: every M2M call gets a new token
+
+>>> [CLI] auth token --experimental-all-auth-types --force-refresh --output text
+oauth-token
+
 === The token store is not opened, so the home directory can be read-only
 
 >>> [CLI] auth token --experimental-all-auth-types --output text

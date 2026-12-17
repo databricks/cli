@@ -78,17 +78,15 @@ and secret is not supported.`,
 		ctx := cmd.Context()
 		profileName := cmd.Flag("profile").Value.String()
 
-		openStore := func() (storage.Store, storage.StorageMode, error) {
-			return storage.ResolveStore(ctx, "")
-		}
 		// With allAuthTypes, the store opens only when a U2M step needs it, as
 		// in other commands: a CI runner can have no keyring and no writable
-		// home directory for the file store.
+		// home directory for the file store. Without it, the store opens first,
+		// so that store errors come first, as before.
 		var tokenStore storage.Store
 		var mode storage.StorageMode
 		if !allAuthTypes {
 			var err error
-			tokenStore, mode, err = openStore()
+			tokenStore, mode, err = openTokenStore(ctx)
 			if err != nil {
 				return err
 			}
@@ -104,7 +102,7 @@ and secret is not supported.`,
 			profiler:           profile.DefaultProfiler,
 			tokenStore:         tokenStore,
 			mode:               mode,
-			openStore:          openStore,
+			openStore:          openTokenStore,
 			persistentAuthOpts: nil,
 		})
 		if err != nil {
@@ -185,17 +183,22 @@ type loadTokenArgs struct {
 	mode storage.StorageMode
 
 	// openStore opens tokenStore and sets mode on first use when tokenStore is nil.
-	openStore func() (storage.Store, storage.StorageMode, error)
+	openStore func(context.Context) (storage.Store, storage.StorageMode, error)
 
 	// persistentAuthOpts are the options to pass to the persistent auth client.
 	persistentAuthOpts []u2m.PersistentAuthOption
 }
 
+// openTokenStore opens the token store that the user configured.
+func openTokenStore(ctx context.Context) (storage.Store, storage.StorageMode, error) {
+	return storage.ResolveStore(ctx, "")
+}
+
 // store returns the token store and its mode, and opens the store if the
 // caller left that to openStore.
-func (a *loadTokenArgs) store() (storage.Store, storage.StorageMode, error) {
-	if a.tokenStore == nil && a.openStore != nil {
-		s, mode, err := a.openStore()
+func (a *loadTokenArgs) store(ctx context.Context) (storage.Store, storage.StorageMode, error) {
+	if a.tokenStore == nil {
+		s, mode, err := a.openStore(ctx)
 		if err != nil {
 			return nil, "", err
 		}
@@ -268,6 +271,13 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		args.profileName = resolvedProfile
 	}
 
+	// The profiler skips a profile without a host. As with --profile in other
+	// commands, such a profile uses the host from DATABRICKS_HOST (see
+	// [databrickscfg.ProfileAuthLoaders]).
+	if args.allAuthTypes && args.profileName != "" && existingProfile == nil && args.authArguments.Host == "" && len(args.args) == 0 {
+		args.authArguments.Host = env.Get(ctx, "DATABRICKS_HOST")
+	}
+
 	err = setHostAndAccountId(ctx, existingProfile, args.authArguments, args.args)
 	if err != nil {
 		return nil, err
@@ -278,7 +288,7 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// bundle's host (see [databrickscfg.ResolveProfileFromHost]).
 	if args.allAuthTypes {
 		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments)
-		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout); ok {
+		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout, args.forceRefresh); ok {
 			return t, err
 		}
 	}
@@ -320,12 +330,12 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		// it there, and older SDKs treat its "not configured" error as "try
 		// the next auth method".
 		if len(matchingProfiles) == 0 && args.authArguments.AccountID != "" && args.authArguments.WorkspaceID != "" {
-			fallback, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments)
+			fallback, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments, isU2MProfile)
 			if err != nil {
 				return nil, err
 			}
 			if len(fallback) == 1 {
-				tokenStore, _, err := args.store()
+				tokenStore, _, err := args.store(ctx)
 				if err != nil {
 					return nil, err
 				}
@@ -333,6 +343,19 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 				if !hasHostKeyToken(tokenStore, *args.authArguments) && isHostsOwnWorkspace(args.authArguments) {
 					matchingProfiles = fallback
 				}
+			}
+		}
+		// A profile for another auth type, such as one written by hand with
+		// client credentials, often records no IDs either. With allAuthTypes,
+		// use such profiles of the host's own workspace, so that --host finds
+		// the profile that --profile names.
+		if len(matchingProfiles) == 0 && args.allAuthTypes && args.authArguments.AccountID != "" {
+			others, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments, usesOtherAuthType)
+			if err != nil {
+				return nil, err
+			}
+			if len(others) > 0 && isHostsOwnWorkspace(args.authArguments) {
+				matchingProfiles = others
 			}
 		}
 		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
@@ -374,7 +397,7 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// path and for `auth describe --host`.
 	if args.allAuthTypes && profileFromHost {
 		cfg := targetConfig(args.profileName, true, args.authArguments)
-		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout); ok {
+		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout, args.forceRefresh); ok {
 			return t, err
 		}
 	}
@@ -398,7 +421,7 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	if err != nil {
 		return nil, err
 	}
-	tokenStore, mode, err := args.store()
+	tokenStore, mode, err := args.store(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -479,10 +502,8 @@ func targetConfig(profileName string, explicitProfile bool, authArgs *auth.AuthA
 // or sets no auth type and the chain finds no credentials for it. Older SDKs
 // depend on those errors to try their next auth method.
 //
-// The OAuth M2M and OIDC strategies cache no token across runs, so every call
-// gets a new token and --force-refresh needs no handling. Like the U2M path,
-// the timeout starts after the config is resolved.
-func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.Duration) (*oauth2.Token, bool, error) {
+// Like the U2M path, the timeout starts after the config is resolved.
+func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.Duration, forceRefresh bool) (*oauth2.Token, bool, error) {
 	if err := cfg.EnsureResolved(); err != nil {
 		return nil, true, err
 	}
@@ -500,12 +521,18 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 	switch {
 	case err != nil:
 		return nil, true, err
+	case r.authType == authTypeDatabricksCLI && (cfg.ClientSecret != "" || cfg.AzureClientSecret != ""):
+		// The chain skipped the client credentials and found a U2M login. Its
+		// token is for another identity than the one the credentials name.
+		return nil, true, errors.New("the client credentials did not work. Run the command with --debug to see why")
 	case r.authType == authTypeDatabricksCLI:
 		// The chain already loaded the U2M token. The U2M path loads it again,
 		// with --force-refresh.
 		return nil, false, nil
 	case r.authType == config.PatCredentials{}.Name() || r.authType == config.BasicCredentials{}.Name():
 		return nil, true, fmt.Errorf("the %s auth type has no OAuth token to return. Use an OAuth auth type, such as databricks-cli or oauth-m2m", r.authType)
+	case r.err == nil && forceRefresh && !authTypesWithNewTokenPerRun[r.authType]:
+		return nil, true, fmt.Errorf("--force-refresh is not supported for the %s auth type, which can return a token from a cache that the CLI does not control. Run the command without --force-refresh", r.authType)
 	case r.err == nil:
 		// Like the U2M path, print the access token only. Some token sources,
 		// such as Azure MSI, can also return a refresh token.
@@ -524,6 +551,19 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 		log.Debugf(ctx, "The credentials chain found no credentials: %v", r.err)
 		return nil, false, nil
 	}
+}
+
+// authTypesWithNewTokenPerRun get a new token on every run, because the CLI
+// caches no M2M, OIDC or Azure client secret token across runs. --force-refresh
+// has nothing to bypass for them.
+var authTypesWithNewTokenPerRun = map[string]bool{
+	config.M2mCredentials{}.Name():               true,
+	config.GitHubOIDCCredentials{}.Name():        true,
+	config.AzureDevOpsOIDCCredentials{}.Name():   true,
+	config.EnvOIDCCredentials{}.Name():           true,
+	config.FileOIDCCredentials{}.Name():          true,
+	config.AzureGithubOIDCCredentials{}.Name():   true,
+	config.AzureClientSecretCredentials{}.Name(): true,
 }
 
 type chainResult struct {
@@ -624,21 +664,32 @@ func (noConfigLoader) Name() string { return "none" }
 
 func (noConfigLoader) Configure(*config.Config) error { return nil }
 
-// hostProfilesWithoutConflictingIDs returns the U2M workspace profiles for the
-// host whose IDs, from their fields or their host URL, are unset or equal to
-// the request's. As in resolveHostToProfile, the ones spelled like the host
-// win, then the ones that record the request's IDs win over the ones that
-// don't.
-func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments) (profile.Profiles, error) {
+// hostProfilesWithoutConflictingIDs returns the workspace profiles for the
+// host that include selects and whose IDs, from their fields or their host
+// URL, are unset or equal to the request's. As in resolveHostToProfile, the
+// ones spelled like the host win, then the ones that record the request's IDs
+// win over the ones that don't.
+func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments, include profile.ProfileMatchFunction) (profile.Profiles, error) {
 	matchHost := profile.WithHost(a.Host)
 	profiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
-		return p.AuthType == authTypeDatabricksCLI && !p.HasClientCredentials && matchHost(p) && isWorkspaceProfileFor(p, a)
+		return include(p) && matchHost(p) && isWorkspaceProfileFor(p, a)
 	})
 	if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 		return nil, err
 	}
 	profiles = profile.PreferSameHostSpelling(profiles, a.Host)
 	return filterByHostParams(profiles, auth.HostParams{AccountID: a.AccountID, WorkspaceID: a.WorkspaceID}), nil
+}
+
+// isU2MProfile reports whether p is a profile of `databricks auth login`.
+func isU2MProfile(p profile.Profile) bool {
+	return p.AuthType == authTypeDatabricksCLI && !p.HasClientCredentials
+}
+
+// usesOtherAuthType reports whether p sets client credentials or an auth type
+// other than databricks-cli.
+func usesOtherAuthType(p profile.Profile) bool {
+	return p.HasClientCredentials || (p.AuthType != "" && p.AuthType != authTypeDatabricksCLI)
 }
 
 // isWorkspaceProfileFor reports whether p can be the profile of the request's
@@ -685,7 +736,7 @@ func hasHostKeyToken(store storage.Store, a auth.AuthArguments) bool {
 //
 // Returns the resolved profile name and profile (if any). The host and related
 // fields on authArgs are updated in place when resolved via environment variables.
-func resolveNoArgsToken(ctx context.Context, profiler profile.Profiler, authArgs *auth.AuthArguments, openStore func() (storage.Store, storage.StorageMode, error), timeout time.Duration) (string, *profile.Profile, error) {
+func resolveNoArgsToken(ctx context.Context, profiler profile.Profiler, authArgs *auth.AuthArguments, openStore func(context.Context) (storage.Store, storage.StorageMode, error), timeout time.Duration) (string, *profile.Profile, error) {
 	// Step 1: Try DATABRICKS_HOST env var (highest priority).
 	if envHost := env.Get(ctx, "DATABRICKS_HOST"); envHost != "" {
 		authArgs.Host = envHost
@@ -748,7 +799,7 @@ func resolveNoArgsToken(ctx context.Context, profiler profile.Profiler, authArgs
 		// Fall through — setHostAndAccountId will prompt for the host.
 		return "", nil, nil
 	case profilePickerCreateNew:
-		tokenStore, mode, err := openStore()
+		tokenStore, mode, err := openStore(ctx)
 		if err != nil {
 			return "", nil, err
 		}

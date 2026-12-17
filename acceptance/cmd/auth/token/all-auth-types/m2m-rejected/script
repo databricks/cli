@@ -27,5 +27,18 @@ rm ./home/.databrickscfg
 title "An ID token without an auth type: the error is reported, not the U2M error"
 DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_OIDC_TOKEN=test-id-token trace musterr $CLI auth token --experimental-all-auth-types
 
-title "A PAT has no OAuth token to return"
-DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_TOKEN=dapi-test trace musterr $CLI auth token --experimental-all-auth-types
+title "Rejected client credentials don't fall back to the user's U2M login"
+mkdir -p ./home/.databricks
+cat > ./home/.databricks/token-cache.json <<ENDCACHE
+{
+  "version": 1,
+  "tokens": {
+    "$DATABRICKS_HOST_ORIG": {
+      "access_token": "user-access-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_CLIENT_SECRET=test-client-secret-value trace musterr $CLI auth token --experimental-all-auth-types 2>&1 | contains.py '!user-access-token' '!test-client-secret-value'

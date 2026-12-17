@@ -27,20 +27,6 @@ func TestAllAuthTypesFlagIsHidden(t *testing.T) {
 	assert.True(t, flag.Hidden)
 }
 
-func TestNonInteractiveTokenRejectsPAT(t *testing.T) {
-	cfg := &config.Config{
-		Host:          "https://workspace.test",
-		Token:         "dapi-test",
-		HTTPTransport: failOnCallTransport{},
-		Loaders:       []config.Loader{noConfigLoader{}},
-	}
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
-
-	_, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
-	assert.True(t, ok)
-	assert.EqualError(t, err, "the pat auth type has no OAuth token to return. Use an OAuth auth type, such as databricks-cli or oauth-m2m")
-}
-
 func TestNonInteractiveTokenWithoutAuthAttributesKeepsU2MPath(t *testing.T) {
 	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
 	// Without auth attributes, the chain doesn't run: ambient credentials,
@@ -52,7 +38,7 @@ func TestNonInteractiveTokenWithoutAuthAttributesKeepsU2MPath(t *testing.T) {
 		Loaders:       []config.Loader{noConfigLoader{}},
 	}
 
-	_, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
+	_, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute, false)
 	assert.NoError(t, err)
 	assert.False(t, ok)
 }
@@ -92,11 +78,26 @@ func TestNonInteractiveTokenDropsRefreshToken(t *testing.T) {
 		Loaders:       []config.Loader{noConfigLoader{}},
 	}
 
-	tok, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
+	tok, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute, false)
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, "access", tok.AccessToken)
 	assert.Empty(t, tok.RefreshToken)
+}
+
+func TestNonInteractiveTokenRejectsForceRefreshForCachedAuthTypes(t *testing.T) {
+	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+	cfg := &config.Config{
+		Host:          "https://workspace.test",
+		AuthType:      refreshTokenStrategy{}.Name(),
+		Credentials:   refreshTokenStrategy{},
+		HTTPTransport: failOnCallTransport{},
+		Loaders:       []config.Loader{noConfigLoader{}},
+	}
+
+	_, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute, true)
+	assert.True(t, ok)
+	assert.EqualError(t, err, "--force-refresh is not supported for the refresh-token-test auth type, which can return a token from a cache that the CLI does not control. Run the command without --force-refresh")
 }
 
 // entraTokenTransport answers the Microsoft Entra ID token requests of the
@@ -150,7 +151,7 @@ func TestNonInteractiveTokenAzureClientSecret(t *testing.T) {
 		HTTPTransport:         entraTokenTransport{t: t},
 		Loaders:               []config.Loader{noConfigLoader{}},
 	}
-	tok, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
+	tok, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute, false)
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, "entra-token", tok.AccessToken)
@@ -181,7 +182,7 @@ func TestNonInteractiveTokenTimeout(t *testing.T) {
 		Loaders:       []config.Loader{noConfigLoader{}},
 	}
 
-	_, ok, err := nonInteractiveToken(t.Context(), cfg, 10*time.Millisecond)
+	_, ok, err := nonInteractiveToken(t.Context(), cfg, 10*time.Millisecond, false)
 	assert.True(t, ok)
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.ErrorContains(t, err, "waiting for a token (--timeout 10ms)")
