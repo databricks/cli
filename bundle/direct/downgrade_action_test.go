@@ -61,8 +61,13 @@ func TestDowngradeAction(t *testing.T) {
 		},
 		{
 			name:  "action not explained by the changes",
-			entry: &deployplan.PlanEntry{Action: deployplan.UpdateWithID, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
-			want:  deployplan.UpdateWithID,
+			entry: &deployplan.PlanEntry{Action: deployplan.Recreate, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
+			want:  deployplan.Recreate,
+		},
+		{
+			name:  "update that may change the ID",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
+			want:  deployplan.Update,
 		},
 		{
 			name: "dependency recreated",
@@ -75,7 +80,7 @@ func TestDowngradeAction(t *testing.T) {
 		},
 		{
 			name:  "found at a new ID",
-			entry: &deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", ChangesID: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
 			want:  deployplan.Update,
 		},
 		{

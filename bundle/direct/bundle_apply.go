@@ -382,11 +382,11 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 // Nothing is lowered when a dependency is created or recreated: the reference may resolve to
 // the same value, but it names a new object, and the dependent may have to follow it (a
 // catalog registering a database that a project recreate deleted). Only an action that the
-// changes alone explain is lowered: a resource found at a new ID (entry.ID) or a state-only
-// update stays.
+// changes alone explain is lowered: an update that may give the resource a new ID (ChangesID,
+// such as one found at a new ID) or a state-only update stays.
 func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) deployplan.ActionType {
 	action := entry.Action
-	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || getMaxAction(entry.Changes) != action {
+	if action == deployplan.Create || entry.StateOnly || entry.ChangesID || entry.ID != "" || getMaxAction(entry.Changes) != action {
 		return action
 	}
 	for _, dep := range entry.DependsOn {
@@ -402,7 +402,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 			depAction = depEntry.Action
 		}
 		plan.ReadUnlockEntry(dep.Node)
-		if depAction != deployplan.Skip && depAction != deployplan.Update && depAction != deployplan.UpdateWithID {
+		if depAction != deployplan.Skip && depAction != deployplan.Update {
 			return action
 		}
 	}
@@ -440,7 +440,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) string {
 	key := strings.TrimPrefix(resourceKey, "resources.")
 	if actual == deployplan.Skip {
-		return fmt.Sprintf("Skipped %s: its references resolved to the deployed values, so the planned %s is not needed", key, planned.StringShort())
+		return fmt.Sprintf("Skipped %s: its references resolved to the deployed values, so the planned %s is not needed", key, planned)
 	}
-	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned.StringShort(), key, actual.StringShort())
+	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned, key, actual)
 }
