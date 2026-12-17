@@ -7,7 +7,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type noPathSyntaxInResourceKey struct{ bundle.RO }
@@ -32,25 +32,20 @@ func (m *noPathSyntaxInResourceKey) Apply(_ context.Context, b *bundle.Bundle) d
 		severity = diag.Warning
 	}
 
-	_, err := dyn.MapByPattern(
-		b.Config.Value(),
-		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey()),
-		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			key := p[2].Key()
-			if strings.ContainsAny(key, ".[") {
-				diags = append(diags, diag.Diagnostic{
-					Severity:  severity,
-					Summary:   fmt.Sprintf("resource key %q must not contain \".\" or \"[\"", key),
-					Detail:    renameResourceKeyDetail,
-					Locations: v.Locations(),
-					Paths:     dyn.ToStructPaths(p),
-				})
+	for _, group := range b.Config.Resources.AllResources() {
+		for key := range group.Resources {
+			if !strings.ContainsAny(key, ".[") {
+				continue
 			}
-			return v, nil
-		},
-	)
-	if err != nil {
-		return diag.FromErr(err)
+			p := structpath.NewPath(nil, "resources", group.Description.PluralName, key)
+			diags = append(diags, diag.Diagnostic{
+				Severity:  severity,
+				Summary:   fmt.Sprintf("resource key %q must not contain \".\" or \"[\"", key),
+				Detail:    renameResourceKeyDetail,
+				Locations: b.Config.GetLocationsOfExact(p),
+				Paths:     []*structpath.PathNode{p},
+			})
+		}
 	}
 
 	sortDiagnostics(diags)
