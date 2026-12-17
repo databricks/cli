@@ -269,11 +269,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	}
 }
 
-// hasReferringDependents reports whether a node refers to key, rather than only ordering after it through
-// lifecycle.depends_on.
+// hasReferringDependents reports whether a node refers to key, rather than only ordering after it
+// through lifecycle.depends_on or a principal's role grants.
 func hasReferringDependents(g *dagrun.Graph, key string) bool {
 	for _, edge := range g.Adj[key] {
-		if edge.Label != lifecycleDependsOnLabel {
+		if edge.Label != lifecycleDependsOnLabel && edge.Label != servicePrincipalPermissionsDependencyLabel {
 			return true
 		}
 	}
