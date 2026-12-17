@@ -69,7 +69,8 @@ var (
 )
 
 const (
-	reasonMaterializationSetPause = "pause"
+	reasonMaterializationSetPause   = "pause"
+	reasonSawtoothPauseServiceOwned = "sawtooth_pause_service_owned"
 )
 
 // isRedactedDestinationField reports whether path names a destination field the read never returns.
@@ -95,26 +96,34 @@ const reasonMemberAdded = "member_added"
 const reasonFeatureNameCaseOnly = "feature_name_case_only"
 
 // OverrideChangeDesc plans a member removed from the set as an update and a member the deployed
-// set lacks as a recreate, plans pause changes as updates, skips a member's feature name that
-// differs only in case, and suppresses the drift left behind by an ignore_remote_changes rule
-// that cannot fire.
-func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
+// set lacks as a recreate, updates pause on eligible members, skips a member's feature name
+// that differs only in case, and suppresses drift on input-only destinations.
+func (r *ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
 	// The trigger is immutable except for paused. Resolve the effective default here because the
 	// keyed-slice diff cannot attach the member's remote leaf value to change.Remote.
 	if isMaterializationSetPausePath(path, materializedFeatureMemberCronPaused) ||
 		isMaterializationSetPausePath(path, materializedFeatureMemberTablePaused) {
-		remotePaused, found := materializationSetRemotePaused(path, remote)
-		if !found {
+		remotePaused, member := materializationSetRemotePaused(path, remote)
+		if member == nil {
 			return nil
 		}
 		configuredPaused, _ := change.New.(bool) // An omitted value has the API default false.
-		if configuredPaused != remotePaused {
-			change.Action = deployplan.Update
-			change.Reason = reasonMaterializationSetPause
-		} else {
+		if configuredPaused == remotePaused {
 			change.Action = deployplan.Skip
 			change.Reason = deployplan.ReasonRemoteAlreadySet
+			return nil
 		}
+		sawtooth, err := r.isSawtoothMaterialization(ctx, member.FeatureName, remote)
+		if err != nil {
+			return err
+		}
+		if sawtooth {
+			change.Action = deployplan.Skip
+			change.Reason = reasonSawtoothPauseServiceOwned
+			return nil
+		}
+		change.Action = deployplan.Update
+		change.Reason = reasonMaterializationSetPause
 		return nil
 	}
 
@@ -170,35 +179,52 @@ func isMaterializationSetPausePath(path *structpath.PathNode, pattern *structpat
 func materializationSetRemotePaused(
 	path *structpath.PathNode,
 	remote *ml.MaterializationSet,
-) (bool, bool) {
+) (bool, *ml.MaterializedFeature) {
 	if remote == nil {
-		return false, false
+		return false, nil
 	}
 	segments := path.AsSlice()
 	if len(segments) < 2 {
-		return false, false
+		return false, nil
 	}
 	_, pathMemberKey, ok := segments[1].KeyValue()
 	if !ok {
-		return false, false
+		return false, nil
 	}
-	for _, member := range remote.MaterializedFeatures {
-		_, memberKey := resources.MaterializedFeatureMemberKey(member)
+	for i := range remote.MaterializedFeatures {
+		member := &remote.MaterializedFeatures[i]
+		_, memberKey := resources.MaterializedFeatureMemberKey(*member)
 		if memberKey != pathMemberKey {
 			continue
 		}
 		switch {
 		case isMaterializationSetPausePath(path, materializedFeatureMemberCronPaused) &&
 			member.CronScheduleTrigger != nil:
-			return member.CronScheduleTrigger.Paused, true
+			return member.CronScheduleTrigger.Paused, member
 		case isMaterializationSetPausePath(path, materializedFeatureMemberTablePaused) &&
 			member.TableTrigger != nil:
-			return member.TableTrigger.Paused, true
+			return member.TableTrigger.Paused, member
 		default:
-			return false, false
+			return false, nil
 		}
 	}
-	return false, false
+	return false, nil
+}
+
+// Like the backend, check the window only for a feature with both a scheduled and a streaming
+// member. An ordinary batch feature can also have a DERIVED cron schedule.
+func (r *ResourceMaterializationSet) isSawtoothMaterialization(ctx context.Context, featureName string, remote *ml.MaterializationSet) (bool, error) {
+	if !slices.ContainsFunc(remote.MaterializedFeatures, func(member ml.MaterializedFeature) bool {
+		return member.FeatureName == featureName && member.StreamingMode != nil
+	}) {
+		return false, nil
+	}
+	feature, err := r.client.FeatureEngineering.GetFeature(ctx, ml.GetFeatureRequest{FullName: featureName})
+	if err != nil {
+		return false, fmt.Errorf("reading Feature %q to determine whether its pause setting can be changed: %w", featureName, err)
+	}
+	aggregation := feature.Function.AggregationFunction
+	return aggregation != nil && aggregation.TimeWindow != nil && aggregation.TimeWindow.Sawtooth != nil, nil
 }
 
 // membersAbsentRemotely returns the configured members, given one member or the whole list, whose

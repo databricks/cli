@@ -33,7 +33,7 @@ func quotedMaterializedFeatureIDs(ids []string) string {
 }
 
 // materializedFeatureFieldCannotBeChanged refuses a member field the update mask cannot write.
-// Pause leaves use dedicated masks; other trigger changes still recreate the set.
+// The broad mask can update paused; other trigger changes still recreate the set.
 func materializedFeatureFieldCannotBeChanged(
 	featureName, materializedFeatureID, fieldPath string,
 ) Response {

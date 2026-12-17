@@ -351,6 +351,20 @@ func TestMaterializationSetPauseOverrideUsesEffectiveValue(t *testing.T) {
 			action: deployplan.Update,
 			reason: reasonMaterializationSetPause,
 		},
+		{
+			name:       "batch derived schedule can be paused",
+			path:       "cron_schedule_trigger.paused",
+			configured: true,
+			remote: ml.MaterializedFeature{
+				FeatureName: "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{
+					Mode:   ml.CronScheduleModeDerived,
+					Paused: false,
+				},
+			},
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := structpath.MustParsePath(
