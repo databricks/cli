@@ -98,6 +98,10 @@ var testConfig map[string]any = map[string]any{
 		Comment:     "Test volume",
 	},
 
+	"cluster_policies": &resources.ClusterPolicy{
+		Name: "my-cluster-policy",
+	},
+
 	"database_instances": &resources.DatabaseInstance{
 		Name: "mydbinstance",
 	},
@@ -1359,7 +1363,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState)
+		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
 		require.NoError(t, err)
 		if remoteStateFromWaitUpdate != nil {
 			remappedStateFromWaitUpdate, err := adapter.RemapState(remoteStateFromWaitUpdate)

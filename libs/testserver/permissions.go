@@ -42,10 +42,10 @@ var requestObjectTypeToObjectType = map[string]string{
 	"alertsv2":                "alertv2",
 }
 
-// permissionsRequestObjectType returns the object type that a permissions request's path
-// names. The Warehouses API's permission methods name a warehouse "warehouses", which the
-// API reads as "sql/warehouses", the type that its object_id names (verified against the
-// backend).
+// permissionsRequestObjectType returns the request object type that a permissions
+// request's path names. The Warehouses API's permission methods name a warehouse
+// "warehouses", which the API reads as "sql/warehouses", the type that its object_id
+// names (verified against the backend).
 func permissionsRequestObjectType(req Request) string {
 	requestObjectType := req.Vars["object_type"]
 	if prefix := req.Vars["prefix"]; prefix != "" {
@@ -288,13 +288,9 @@ func (s *FakeWorkspace) pipelinePermissionsDenied(requestObjectType, objectId, t
 	if s.guestCanManagePipeline(objectId, principal) {
 		return nil
 	}
-	return &Response{
-		StatusCode: 403,
-		Body: map[string]string{
-			"error_code": permissionDeniedErrorCode,
-			"message":    fmt.Sprintf("%s does not have Manage permissions on Pipeline with ID: %s. Please contact the owner or an administrator for access.", principal, objectId),
-		},
-	}
+	resp := apiError(403, permissionDeniedErrorCode,
+		fmt.Sprintf("%s does not have Manage permissions on Pipeline with ID: %s. Please contact the owner or an administrator for access.", principal, objectId))
+	return &resp
 }
 
 // guestCanManagePipeline reports whether a guest may manage a pipeline that exists: with
@@ -391,18 +387,22 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 		}
 	}
 
+	// The real API rejects an entry that names no user, group or service principal.
+	for _, acl := range update.request.AccessControlList {
+		if acl.UserName == "" && acl.GroupName == "" && acl.ServicePrincipalName == "" {
+			resp := apiError(400, "INVALID_PARAMETER_VALUE", "Principal name not defined")
+			return update, &resp
+		}
+	}
+
 	// Cluster policies only support CAN_USE; the real API rejects other levels
 	// with this exact message. Model it so deploys fail the same way on cloud.
 	if update.requestObjectType == "cluster-policies" {
 		for _, acl := range update.request.AccessControlList {
 			if acl.PermissionLevel != "" && acl.PermissionLevel != "CAN_USE" {
-				return update, &Response{
-					StatusCode: 400,
-					Body: map[string]string{
-						"error_code": "INVALID_PARAMETER_VALUE",
-						"message":    fmt.Sprintf("Unknown Cluster Policy Permission Level: %s", acl.PermissionLevel),
-					},
-				}
+				resp := apiError(400, "INVALID_PARAMETER_VALUE",
+					fmt.Sprintf("Unknown Cluster Policy Permission Level: %s", acl.PermissionLevel))
+				return update, &resp
 			}
 		}
 	}
@@ -553,13 +553,9 @@ func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.Ob
 		}
 
 		if owners < minOwners || owners > 1 {
-			return &Response{
-				StatusCode: 400,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "The " + ownerNoun + " must have exactly one owner.",
-				},
-			}
+			resp := apiError(400, "INVALID_PARAMETER_VALUE",
+				"The "+ownerNoun+" must have exactly one owner.")
+			return &resp
 		}
 	}
 
@@ -689,22 +685,12 @@ func (s *FakeWorkspace) MigratePermissions(req Request) Response {
 	}
 	// An empty group name would match the entries of users and service principals.
 	if request.FromWorkspaceGroupName == "" || request.ToAccountGroupName == "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "from_workspace_group_name and to_account_group_name are required.",
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"from_workspace_group_name and to_account_group_name are required.")
 	}
 	if request.WorkspaceId != TestWorkspaceID {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    fmt.Sprintf("Workspace %d is not the workspace of the request.", request.WorkspaceId),
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("Workspace %d is not the workspace of the request.", request.WorkspaceId))
 	}
 
 	migrated := 0

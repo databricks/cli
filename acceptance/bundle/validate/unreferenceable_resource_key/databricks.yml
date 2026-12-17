@@ -1,0 +1,113 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    # Permissions and grants are linked to their resource with a
+    # ${resources.<type>.<key>...} reference, which these keys cannot appear in.
+    "0job_":
+      name: trailing underscore
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    "job-":
+      name: trailing hyphen
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    "-job":
+      name: leading hyphen
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+
+    # Not reported: a key that ends with a letter or digit can be referenced.
+    00_clear:
+      name: leading digit
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    "123":
+      name: all digits
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    "2024_01":
+      name: digits and underscores
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    "_1":
+      name: underscore and digit
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    # Not reported: an empty permissions list on a job is dropped before the check runs.
+    "1job_":
+      name: empty permissions
+      permissions: []
+
+  catalogs:
+    # Resources in a bundle catalog or schema are linked to it with a
+    # ${resources.<type>.<key>.name} reference.
+    "0catalog_":
+      name: c
+
+  schemas:
+    "0schema_":
+      catalog_name: main
+      name: s
+      grants:
+        - principal: users
+          privileges: [USE_SCHEMA]
+    in_catalog:
+      catalog_name: c
+      name: s2
+    # Not reported: an empty list plans no grants. Unlike grants, an empty
+    # permissions list on a job is dropped before the check runs.
+    "1schema_":
+      catalog_name: main
+      name: empty grants
+      grants: []
+
+  volumes:
+    in_schema:
+      catalog_name: main
+      schema_name: s
+      name: v
+    # A genie agent that lists a bundle volume is linked to it with a
+    # ${resources.volumes.<key>.name} reference.
+    "0volume_":
+      catalog_name: main
+      schema_name: other
+      name: listed
+    # Not reported: no genie agent lists this volume.
+    "1volume_":
+      catalog_name: main
+      schema_name: other
+      name: unlisted
+
+  genie_agents:
+    lists_volume:
+      display_name: lists volume
+      warehouse_id: test-warehouse-id
+      definition:
+        resources:
+          volumes:
+            - path: /Volumes/main/other/listed/subdir
+
+  cluster_policies:
+    # Unlike on a job, an empty permissions list on a cluster policy is kept and planned.
+    "0policy_":
+      name: empty permissions
+      permissions: []
+
+  secret_scopes:
+    "0scope_":
+      name: scope
+      permissions:
+        - level: READ
+          group_name: users
+    # Every secret scope has permissions for the deploying identity.
+    "1scope_":
+      name: scope without permissions
