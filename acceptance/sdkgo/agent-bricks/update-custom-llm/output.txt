@@ -68,6 +68,19 @@ Error: update_mask is required
 
 === update_mask with an empty path
 
+=== An update without custom_llm
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json {"update_mask": "guidelines"}
+{
+  "agent_artifact_path": "",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "id": "[UUID]",
+  "instructions": "Answer briefly.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
 === update-custom-llm takes its input only from --json
 
 >>> musterr [CLI] agent-bricks update-custom-llm [UUID]
