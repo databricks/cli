@@ -1125,7 +1125,7 @@ func TestHostProfilesWithoutConflictingIDsPrefersHostSpelling(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			profiler := profile.InMemoryProfiler{Profiles: tc.profiles}
-			got, err := hostProfilesWithoutConflictingIDs(t.Context(), profiler, &auth.AuthArguments{Host: tc.host, AccountID: "acc-123", WorkspaceID: "1001"}, isU2MProfile)
+			got, err := hostProfilesWithoutConflictingIDs(t.Context(), profiler, &auth.AuthArguments{Host: tc.host, AccountID: "acc-123", WorkspaceID: "1001"})
 			assert.NoError(t, err)
 			assert.Equal(t, tc.want, got.Names())
 		})

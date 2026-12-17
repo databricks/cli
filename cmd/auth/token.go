@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +32,11 @@ const unauthenticatedErrorCode = "UNAUTHENTICATED"
 // don't use `databricks auth login`, such as OAuth M2M and workload identity
 // federation. It is hidden until it becomes the default.
 const allAuthTypesFlag = "experimental-all-auth-types"
+
+// errAllAuthTypesHost rejects a host target with allAuthTypesFlag. The flag
+// takes its target from a profile or the environment, so that the credentials
+// chain runs once, for the target that other commands use.
+var errAllAuthTypesHost = fmt.Errorf("--%s does not support --host or a host argument. Use --profile to name the profile, or set DATABRICKS_HOST and the auth env vars", allAuthTypesFlag)
 
 // oauthNotConfiguredCompatSubstring is the text older SDKs look for in an
 // `auth token` error to try their next auth method instead of failing (see
@@ -213,6 +217,10 @@ func (a *loadTokenArgs) store(ctx context.Context) (storage.Store, storage.Stora
 // the provided profiler if not explicitly provided. If the token cannot be refreshed, a helpful error message
 // is printed to the user with steps to reauthenticate.
 func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
+	if args.allAuthTypes && args.authArguments.Host != "" {
+		return nil, errAllAuthTypesHost
+	}
+
 	// The positional argument is a shorthand that resolves to either a
 	// profile or a host. It cannot be combined with explicit flags.
 	if len(args.args) > 0 && (args.authArguments.Host != "" || args.profileName != "") {
@@ -225,20 +233,11 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// profile-first resolution.
 	if len(args.args) == 1 {
 		resolvedProfile, resolvedHost, err := resolvePositionalArg(ctx, args.args[0], args.profiler)
-		// As --profile does, the argument can name a profile without a host,
-		// which then uses DATABRICKS_HOST. The profiler skips such a profile,
-		// so its name can also look like a host.
-		if args.allAuthTypes && resolvedProfile == "" && (err == nil || errors.Is(err, errNoProfileFound)) {
-			names, namesErr := databrickscfg.GetSectionNames(ctx, env.Get(ctx, "DATABRICKS_CONFIG_FILE"))
-			if namesErr != nil {
-				return nil, namesErr
-			}
-			if slices.Contains(names, args.args[0]) {
-				resolvedProfile, resolvedHost, err = args.args[0], "", nil
-			}
-		}
 		if err != nil {
 			return nil, err
+		}
+		if args.allAuthTypes && resolvedProfile == "" {
+			return nil, errAllAuthTypesHost
 		}
 		if resolvedProfile != "" {
 			args.profileName = resolvedProfile
@@ -297,26 +296,15 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		return nil, err
 	}
 
-	// With allAuthTypes, the credentials chain can run before and after the
-	// host is matched to a profile. Both runs share one --timeout. The time in
-	// between, such as a profile prompt, doesn't count.
-	chainTimeout := args.tokenTimeout
-
-	// For a host without a profile, this runs before the host is matched to a
-	// profile. As for a bundle's host (see [databrickscfg.ResolveProfileFromHost]),
-	// auth that the environment configures wins over that profile, and then
-	// the chain doesn't run again for it.
-	authConfigured := false
+	// The target is a profile or the environment, so this runs before the
+	// U2M path matches DATABRICKS_HOST to a profile: as in other commands, auth
+	// env vars for the host win.
 	if args.allAuthTypes {
-		start := time.Now()
 		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments)
-		if t, ok, err := nonInteractiveToken(ctx, cfg, chainTimeout, args.forceRefresh); ok {
+		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout, args.forceRefresh); ok {
 			return t, err
 		}
-		chainTimeout -= time.Since(start)
-		authConfigured = databrickscfg.IsAnyAuthConfigured(cfg)
 	}
-	profileFromHost := false
 
 	// When no profile was specified, resolve the host to a profile in
 	// .databrickscfg. This ensures the token cache lookup uses the profile
@@ -354,7 +342,7 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		// it there, and older SDKs treat its "not configured" error as "try
 		// the next auth method".
 		if len(matchingProfiles) == 0 && args.authArguments.AccountID != "" && args.authArguments.WorkspaceID != "" {
-			fallback, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments, isU2MProfile)
+			fallback, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments)
 			if err != nil {
 				return nil, err
 			}
@@ -367,21 +355,6 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 				if !hasHostKeyToken(tokenStore, *args.authArguments) && isHostsOwnWorkspace(args.authArguments) {
 					matchingProfiles = fallback
 				}
-			}
-		}
-		// A profile for another auth type, such as one written by hand with
-		// client credentials, often records no IDs either. With allAuthTypes,
-		// use such profiles of the host's own workspace, so that --host finds
-		// the profile that --profile names. A U2M profile for the host keeps
-		// the lookup above, as without the flag.
-		if len(matchingProfiles) == 0 && args.allAuthTypes && args.authArguments.AccountID != "" && args.authArguments.WorkspaceID != "" {
-			candidates, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments, profile.MatchAllProfiles)
-			if err != nil {
-				return nil, err
-			}
-			allOther := !slices.ContainsFunc(candidates, func(p profile.Profile) bool { return !usesOtherAuthType(p) })
-			if len(candidates) > 0 && allOther && isHostsOwnWorkspace(args.authArguments) {
-				matchingProfiles = candidates
 			}
 		}
 		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
@@ -411,27 +384,14 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			if err != nil {
 				return nil, err
 			}
-			profileFromHost = true
 		} else if len(matchingProfiles) == 1 {
 			args.profileName = matchingProfiles[0].Name
 			existingProfile = &matchingProfiles[0]
-			profileFromHost = true
-		}
-	}
-
-	// The profile that the host matches is the target, as it is for the U2M
-	// path and for `auth describe --host`.
-	if args.allAuthTypes && profileFromHost && !authConfigured {
-		cfg := targetConfig(args.profileName, true, args.authArguments)
-		if t, ok, err := nonInteractiveToken(ctx, cfg, chainTimeout, args.forceRefresh); ok {
-			return t, err
 		}
 	}
 
 	// Check if the resolved profile uses M2M authentication (client credentials).
-	// The auth token command only supports U2M OAuth tokens. With allAuthTypes,
-	// the chain has already returned for such a profile, unless the profile
-	// sets auth_type = databricks-cli.
+	// The auth token command only supports U2M OAuth tokens.
 	if existingProfile != nil && existingProfile.HasClientCredentials {
 		return nil, fmt.Errorf(
 			"profile %q uses M2M authentication (client_id/client_secret). "+
@@ -696,39 +656,21 @@ func (noConfigLoader) Name() string { return "none" }
 
 func (noConfigLoader) Configure(*config.Config) error { return nil }
 
-// hostProfilesWithoutConflictingIDs returns the workspace profiles for the
-// host that include selects and whose IDs, from their fields or their host
-// URL, are unset or equal to the request's. As in resolveHostToProfile, the
-// ones spelled like the host win, then the ones that record the request's IDs
-// win over the ones that don't.
-func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments, include profile.ProfileMatchFunction) (profile.Profiles, error) {
+// hostProfilesWithoutConflictingIDs returns the U2M workspace profiles for the
+// host whose IDs, from their fields or their host URL, are unset or equal to
+// the request's. As in resolveHostToProfile, the ones spelled like the host
+// win, then the ones that record the request's IDs win over the ones that
+// don't.
+func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments) (profile.Profiles, error) {
 	matchHost := profile.WithHost(a.Host)
 	profiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
-		return include(p) && matchHost(p) && isWorkspaceProfileFor(p, a)
+		return p.AuthType == authTypeDatabricksCLI && !p.HasClientCredentials && matchHost(p) && isWorkspaceProfileFor(p, a)
 	})
 	if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 		return nil, err
 	}
 	profiles = profile.PreferSameHostSpelling(profiles, a.Host)
 	return filterByHostParams(profiles, auth.HostParams{AccountID: a.AccountID, WorkspaceID: a.WorkspaceID}), nil
-}
-
-// isU2MProfile reports whether p is a profile of `databricks auth login`.
-func isU2MProfile(p profile.Profile) bool {
-	return p.AuthType == authTypeDatabricksCLI && !p.HasClientCredentials
-}
-
-// usesOtherAuthType reports whether p sets client credentials, an auth type
-// other than databricks-cli, or a client ID without an auth type, as an OIDC
-// profile does when the chain detects its ID token.
-func usesOtherAuthType(p profile.Profile) bool {
-	if p.HasClientCredentials {
-		return true
-	}
-	if p.AuthType == "" {
-		return p.ClientID != ""
-	}
-	return p.AuthType != authTypeDatabricksCLI
 }
 
 // isWorkspaceProfileFor reports whether p can be the profile of the request's
