@@ -1,1 +1,0 @@
-* Fix `bundle deploy` setting `custom_max_retention_hours` to 0 on catalogs and schemas whose configuration does not set it, which removed their undrop window. Removing the field from the configuration now leaves the current value in place. ([#9073](https://github.com/databricks/cli/pull/9073))
