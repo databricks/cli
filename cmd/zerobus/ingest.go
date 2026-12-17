@@ -235,7 +235,7 @@ func resolveClient(cmd *cobra.Command) error {
 	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err != nil {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile name with `databricks auth profiles`, or fix it in ~/.databrickscfg", err))
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile with `databricks auth profiles`, fix it in ~/.databrickscfg, or unset conflicting DATABRICKS_* variables", err))
 	}
 	ctx = cmdctx.SetConfigUsed(cmdctx.SetWorkspaceClient(ctx, w), cfg)
 	cmd.SetContext(ctx)

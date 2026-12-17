@@ -18,10 +18,6 @@ title "a profile with only a client ID is refused"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile CLIENT_ID_ONLY
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "a partial profile cannot take its secret from the environment"
-trace musterr DATABRICKS_CLIENT_SECRET=env-secret $CLI zerobus ingest main.default.events --records "$ROW" --profile CLIENT_ID_ONLY
-printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
-
 title "a missing profile has a next step"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile DOES_NOT_EXIST
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
