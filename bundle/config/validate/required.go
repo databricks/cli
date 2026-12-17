@@ -222,8 +222,10 @@ func errorForPermissionsWithoutPrincipal(ctx context.Context, b *bundle.Bundle) 
 		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions"), dyn.AnyIndex()),
 		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 			// A whole-entry reference (e.g. "${resources.cluster_policies.base.permissions[0]}")
-			// is checked where the referenced entry is defined.
-			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) {
+			// is checked where the referenced entry is defined. Not for secret scopes:
+			// SecretScopeFixups reads their permissions before references are resolved, so such
+			// an entry fails deploy there.
+			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) && p[1].Key() != "secret_scopes" {
 				return v, nil
 			}
 			if !isMissingOrEmptyString(v.Get("user_name")) ||
