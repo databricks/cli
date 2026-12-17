@@ -8,14 +8,12 @@ pool-8xh100-alpha  GPU_8xH100  16        16    0     3
 POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED             MESSAGE
 -    8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
 -    8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
-1    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC  Waiting for 8 GPUs to free up.
-2    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC  Held by the workspace GPU limit.
+1    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC  Held by the workspace GPU limit.
+2    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC  Waiting for 8 GPUs to free up.
 3    8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100", "page_token": "p2"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100", "page_token": "p3"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 
 === get pool (json): the pool's fields, then its workloads
@@ -60,18 +58,6 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED    
       },
       {
         "position": 1,
-        "workload_id": "w-nb41c",
-        "state": "PENDING",
-        "priority": "",
-        "accelerators": 8,
-        "owner": "cara@team.test",
-        "notebook_id": "4113",
-        "create_time": "[TIMESTAMP]",
-        "start_time": null,
-        "message": "Waiting for 8 GPUs to free up."
-      },
-      {
-        "position": 2,
         "workload_id": "w-8850",
         "state": "PENDING",
         "priority": "HIGH",
@@ -82,6 +68,18 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED    
         "create_time": "[TIMESTAMP]",
         "start_time": null,
         "message": "Held by the workspace GPU limit."
+      },
+      {
+        "position": 2,
+        "workload_id": "w-nb41c",
+        "state": "PENDING",
+        "priority": "",
+        "accelerators": 8,
+        "owner": "cara@team.test",
+        "notebook_id": "4113",
+        "create_time": "[TIMESTAMP]",
+        "start_time": null,
+        "message": "Waiting for 8 GPUs to free up."
       },
       {
         "position": 3,
@@ -101,8 +99,6 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED    
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100", "page_token": "p2"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100", "page_token": "p3"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 
 === get with no pool id (text): every pool
@@ -114,8 +110,8 @@ pool-8xh100-alpha  GPU_8xH100  16        16    0     3
 POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED             MESSAGE
 -    8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
 -    8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
-1    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC  Waiting for 8 GPUs to free up.
-2    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC  Held by the workspace GPU limit.
+1    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC  Held by the workspace GPU limit.
+2    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC  Waiting for 8 GPUs to free up.
 3    8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
 
 POOL             TYPE       RESERVED  USED  IDLE  QUEUED
@@ -134,8 +130,6 @@ No running or queued workloads.
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100", "page_token": "p2"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100", "page_token": "p3"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta"}
@@ -186,18 +180,6 @@ No running or queued workloads.
           },
           {
             "position": 1,
-            "workload_id": "w-nb41c",
-            "state": "PENDING",
-            "priority": "",
-            "accelerators": 8,
-            "owner": "cara@team.test",
-            "notebook_id": "4113",
-            "create_time": "[TIMESTAMP]",
-            "start_time": null,
-            "message": "Waiting for 8 GPUs to free up."
-          },
-          {
-            "position": 2,
             "workload_id": "w-8850",
             "state": "PENDING",
             "priority": "HIGH",
@@ -208,6 +190,18 @@ No running or queued workloads.
             "create_time": "[TIMESTAMP]",
             "start_time": null,
             "message": "Held by the workspace GPU limit."
+          },
+          {
+            "position": 2,
+            "workload_id": "w-nb41c",
+            "state": "PENDING",
+            "priority": "",
+            "accelerators": 8,
+            "owner": "cara@team.test",
+            "notebook_id": "4113",
+            "create_time": "[TIMESTAMP]",
+            "start_time": null,
+            "message": "Waiting for 8 GPUs to free up."
           },
           {
             "position": 3,
@@ -285,8 +279,6 @@ No running or queued workloads.
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100", "page_token": "p2"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100", "page_token": "p3"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta"}

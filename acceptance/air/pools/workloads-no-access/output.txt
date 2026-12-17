@@ -6,9 +6,9 @@
   "v": 1,
   "ts": "[TIMESTAMP]",
   "error": {
-    "code": "UNAUTHENTICATED",
+    "code": "PERMISSION_DENIED",
     "kind": "PERMANENT",
-    "message": "authentication was not successful: You cannot view the workloads of this GPU Pool.",
+    "message": "you do not have access to GPU Pool \"pool-1xh100-beta\"",
     "retryable": false
   }
 }

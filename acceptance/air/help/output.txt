@@ -153,9 +153,10 @@ With POOL_ID, shows that pool. Without it, shows every GPU Pool you can use.
 Each pool lists its running and other active workloads first, then its queued
 (PENDING) workloads numbered by queue position.
 
-POS is the order in which the scheduler tries the queued workloads of a pool,
-not a promised start order: a later workload that fits can start first. A
-workload held by a limit keeps its place.
+POS numbers the queued workloads in the order the server listed them. Where
+the pool reports its queue order, that is the order in which the scheduler
+tries them. It is not a promised start order: a later workload that fits can
+start first, and a workload held by a limit keeps its place.
 
 Where the workload view is not enabled yet, the command shows the pool's
 accelerator usage only, and POOL_ID may be omitted only when the workspace has

@@ -7,13 +7,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/spf13/cobra"
 )
@@ -25,9 +25,12 @@ const pendingState = "PENDING"
 
 const workloadsPageSize = 100
 
-// workloadsMaxPages is far above any real queue; it only stops a server that
-// keeps returning tokens.
-const workloadsMaxPages = 200
+// workloadsMaxPages (2,000 rows) and workloadsMaxRestarts bound the paging of
+// one pool; past either the result is marked incomplete.
+const (
+	workloadsMaxPages    = 20
+	workloadsMaxRestarts = 2
+)
 
 // apiID decodes an id that the REST gateway may send either as a JSON string
 // or, for an int64 field such as a job run id, as a number.
@@ -85,15 +88,18 @@ type acceleratorPoolWorkload struct {
 // poolWorkloads is the fully paged answer of the workloads call for one pool.
 type poolWorkloads struct {
 	Workloads []acceleratorPoolWorkload
-	// MoreNotShown is set when paging stopped at workloadsMaxPages.
+	// MoreNotShown is set when paging stopped before the last page.
 	MoreNotShown bool
+	// QueueOrdered says the PENDING rows arrive in the order the scheduler tries
+	// them, so they get positions.
+	QueueOrdered bool
 }
 
 // poolWorkloadsData is the `air pools get POOL_ID` payload when the workload
 // view is on: the fields of poolDetailData, then the workloads.
 type poolWorkloadsData struct {
 	poolDetailData
-	// The counts are null when MoreNotShown or WorkloadsError is set.
+	// The counts are null when WorkloadsError is set.
 	TotalWorkloads  *int64            `json:"total_workloads"`
 	QueuedWorkloads *int64            `json:"queued_workloads"`
 	MoreNotShown    bool              `json:"more_not_shown"`
@@ -122,12 +128,19 @@ type poolWorkloadsListData struct {
 	Pools []poolWorkloadsData `json:"pools"`
 }
 
-// workloads pages the workloads call of one pool fully.
+// workloads pages the workloads call of one pool to the end. The server may
+// restart paging from the first page; a page that repeats a workload already
+// collected, or a next token already followed, marks a restart, and only the
+// final pass is kept.
 func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, error) {
-	var out poolWorkloads
+	// The server sends no signal yet whether the pool reports its queue order.
+	out := poolWorkloads{QueueOrdered: true}
 	// Not sent through call: this route exists only under the accelerator-pools
 	// path, so there is no legacy path to repeat it on.
 	path := poolsAPIPath + "/" + url.PathEscape(id) + "/workloads"
+	var pass []acceleratorPoolWorkload
+	seenIDs, seenTokens := map[string]bool{}, map[string]bool{}
+	restarts := 0
 	pageToken := ""
 	for range workloadsMaxPages {
 		query := map[string]any{"page_size": workloadsPageSize}
@@ -138,21 +151,41 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 		if err := p.api.Do(ctx, http.MethodGet, path, p.headers, nil, query, &resp); err != nil {
 			return poolWorkloads{}, err
 		}
-		out.Workloads = append(out.Workloads, resp.Workloads...)
+		next := resp.NextPageToken
+		repeatedToken := next != "" && seenTokens[next]
+		if repeatedToken && len(resp.Workloads) == 0 {
+			break
+		}
+		if repeatedToken || slices.ContainsFunc(resp.Workloads, func(w acceleratorPoolWorkload) bool { return seenIDs[w.WorkloadID] }) {
+			if restarts == workloadsMaxRestarts {
+				break
+			}
+			restarts++
+			pass = nil
+			clear(seenIDs)
+			clear(seenTokens)
+		}
+		pass = append(pass, resp.Workloads...)
+		for _, w := range resp.Workloads {
+			if w.WorkloadID != "" {
+				seenIDs[w.WorkloadID] = true
+			}
+		}
 		// A page may be empty while more remain, so only the token ends the loop.
-		if resp.NextPageToken == "" {
-			out.Workloads = dedupWorkloads(out.Workloads)
+		if next == "" {
+			out.Workloads = dedupWorkloads(pass)
 			return out, nil
 		}
-		pageToken = resp.NextPageToken
+		seenTokens[next] = true
+		pageToken = next
 	}
-	out.Workloads = dedupWorkloads(out.Workloads)
+	out.Workloads = dedupWorkloads(pass)
 	out.MoreNotShown = true
 	return out, nil
 }
 
-// dedupWorkloads keeps each workload id at its last occurrence: the server may
-// restart paging from the first page, and its later answer is the newer one.
+// dedupWorkloads keeps each workload id at its last occurrence, in case one
+// pass of the server lists a workload twice.
 func dedupWorkloads(ws []acceleratorPoolWorkload) []acceleratorPoolWorkload {
 	last := make(map[string]int, len(ws))
 	for i, w := range ws {
@@ -169,9 +202,9 @@ func dedupWorkloads(ws []acceleratorPoolWorkload) []acceleratorPoolWorkload {
 	return out
 }
 
-// poolWorkloadsFrom combines a pool's summary with its workloads. The server
-// sends the queue in the order the scheduler tries it; the CLI only moves the
-// queue below the other rows and numbers it, never reorders it.
+// poolWorkloadsFrom combines a pool's summary with its workloads. The CLI
+// moves the PENDING rows below the others and, where the queue is ordered,
+// numbers them in the order received; it never reorders them.
 func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsData {
 	data := poolWorkloadsData{
 		poolDetailData: detail,
@@ -185,15 +218,16 @@ func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsDat
 			data.Workloads = append(data.Workloads, row)
 			continue
 		}
-		position := int64(len(queued) + 1)
-		row.Position = &position
+		if pw.QueueOrdered {
+			position := int64(len(queued) + 1)
+			row.Position = &position
+		}
 		queued = append(queued, row)
 	}
 	data.Workloads = append(data.Workloads, queued...)
-	if !pw.MoreNotShown {
-		total, queuedCount := int64(len(data.Workloads)), int64(len(queued))
-		data.TotalWorkloads, data.QueuedWorkloads = &total, &queuedCount
-	}
+	// When MoreNotShown the counts are of the rows shown.
+	total, queuedCount := int64(len(data.Workloads)), int64(len(queued))
+	data.TotalWorkloads, data.QueuedWorkloads = &total, &queuedCount
 	return data
 }
 
@@ -230,11 +264,6 @@ func showPoolWorkloads(ctx context.Context, cmd *cobra.Command, named bool, pool
 		}
 		return renderEnvelope(ctx, poolWorkloadsListData{Pools: pools})
 	}
-	for _, p := range pools {
-		if p.MoreNotShown {
-			cmdio.LogString(ctx, fmt.Sprintf("GPU Pool %q has more workloads than shown.", p.ID))
-		}
-	}
 	renderPoolWorkloads(cmd.OutOrStdout(), pools)
 	return nil
 }
@@ -260,7 +289,7 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 			fmt.Fprintln(out, p.WorkloadsError)
 			continue
 		case p.MoreNotShown:
-			fmt.Fprintln(out, "More workloads exist than are shown.")
+			fmt.Fprintln(out, "Not all workloads are shown: the counts are of the rows below.")
 		case len(p.Workloads) == 0:
 			fmt.Fprintln(out, "No running or queued workloads.")
 			continue

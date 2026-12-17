@@ -141,11 +141,26 @@ func poolAPIError(ctx context.Context, cmd *cobra.Command, action string, err er
 		return renderError(ctx, cmd, "FEATURE_DISABLED", "PERMANENT", false,
 			errors.New("the GPU Pools API is not enabled for this workspace"))
 	}
-	if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return renderError(ctx, cmd, "INTERRUPTED", "PERMANENT", false, fmt.Errorf("%s: interrupted", action))
+	}
+	if errors.Is(err, apierr.ErrUnauthenticated) {
 		return authError(ctx, cmd, err)
+	}
+	if errors.Is(err, apierr.ErrPermissionDenied) {
+		return permissionError(ctx, cmd, fmt.Errorf("you do not have permission to %s: %w", action, err), err)
 	}
 	return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 		fmt.Errorf("failed to %s: %w", action, err))
+}
+
+// permissionError reports a 403 as missing access unless the credentials
+// themselves turn out to be bad.
+func permissionError(ctx context.Context, cmd *cobra.Command, msg, err error) error {
+	if credErr := credentialError(ctx, cmdctx.WorkspaceClient(ctx), err); credErr != nil {
+		return authError(ctx, cmd, credErr)
+	}
+	return renderError(ctx, cmd, "PERMISSION_DENIED", "PERMANENT", false, msg)
 }
 
 // hasErrorCode reports whether err is an API error with one of the given error
@@ -306,9 +321,10 @@ With POOL_ID, shows that pool. Without it, shows every GPU Pool you can use.
 Each pool lists its running and other active workloads first, then its queued
 (PENDING) workloads numbered by queue position.
 
-POS is the order in which the scheduler tries the queued workloads of a pool,
-not a promised start order: a later workload that fits can start first. A
-workload held by a limit keeps its place.
+POS numbers the queued workloads in the order the server listed them. Where
+the pool reports its queue order, that is the order in which the scheduler
+tries them. It is not a promised start order: a later workload that fits can
+start first, and a workload held by a limit keeps its place.
 
 Where the workload view is not enabled yet, the command shows the pool's
 accelerator usage only, and POOL_ID may be omitted only when the workspace has
@@ -439,6 +455,9 @@ func poolLookupError(ctx context.Context, cmd *cobra.Command, id, action string,
 	// ErrNotFound covers a plain 404 as well as RESOURCE_DOES_NOT_EXIST.
 	if errors.Is(err, apierr.ErrNotFound) {
 		return poolNotFoundError(ctx, cmd, id)
+	}
+	if errors.Is(err, apierr.ErrPermissionDenied) && !hasErrorCode(err, "FEATURE_DISABLED") {
+		return permissionError(ctx, cmd, fmt.Errorf("you do not have access to GPU Pool %q", id), err)
 	}
 	return poolAPIError(ctx, cmd, action, err)
 }
