@@ -124,6 +124,9 @@ func TestNeedsCloudRun(t *testing.T) {
 			assert.True(t, NeedsCloudRun(".", []string{tt.file}))
 		})
 	}
+
+	// The selection doesn't count a fixture's docs as its source (TestSourcesAreGo).
+	assert.False(t, NeedsCloudRun(".", []string{"acceptance/fixtures/ptytest/README.md"}))
 }
 
 func TestNeedsCloudRunWithUnusualFileTypes(t *testing.T) {

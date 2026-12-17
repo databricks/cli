@@ -1,8 +1,8 @@
 package fixtures
 
 import (
-	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,24 +27,18 @@ func TestSourcesExist(t *testing.T) {
 	}
 }
 
-// Outside the tests, tools/testmask starts the PR cloud run only for a Go file. A source file
-// of another kind would select cloud tests that the PR cloud run is skipped for.
+// Under acceptance/fixtures/ and acceptance/internal/, tools/testmask starts the PR cloud run
+// only for a Go file. A source file of another kind would select cloud tests that the PR
+// cloud run is skipped for. Only tracked files count: those are what a PR changes.
 func TestSourcesAreGo(t *testing.T) {
 	for name, fixture := range internal.RegisteredFixtures() {
 		for _, source := range fixture.Sources {
-			err := filepath.WalkDir(repoPath(source), func(path string, d fs.DirEntry, err error) error {
-				if err != nil || d.IsDir() {
-					return err
-				}
-				rel, err := filepath.Rel(repoPath(source), path)
-				if err != nil {
-					return err
-				}
-				rel = filepath.ToSlash(rel)
-				assert.True(t, strings.HasSuffix(rel, ".go") || selection.IsUnbuiltSourceFile(rel), "%s: %s%s is a source but not Go", name, source, rel)
-				return nil
-			})
+			out, err := exec.Command("git", "-C", repoPath(""), "ls-files", "--", source).Output()
 			require.NoError(t, err)
+			for file := range strings.FieldsSeq(string(out)) {
+				rel := strings.TrimPrefix(file, source)
+				assert.True(t, strings.HasSuffix(rel, ".go") || selection.IsUnbuiltSourceFile(rel), "%s: %s is a source but not Go", name, file)
+			}
 		}
 	}
 }
