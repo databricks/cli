@@ -1,5 +1,6 @@
 # Azure Pipelines sets the SYSTEM_* variables; SYSTEM_ACCESSTOKEN is mapped
 # from $(System.AccessToken) by the pipeline.
+# See https://learn.microsoft.com/en-us/azure/devops/pipelines/build/variables
 setup_empty_home
 export DATABRICKS_AUTH_TYPE=azure-devops-oidc
 export DATABRICKS_CLIENT_ID=test-client-id

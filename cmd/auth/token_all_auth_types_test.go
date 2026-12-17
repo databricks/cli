@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,8 +13,11 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/databricks-sdk-go/common/environment"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/config/credentials"
+	sdkauth "github.com/databricks/databricks-sdk-go/config/experimental/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 )
 
 func TestAllAuthTypesFlagIsHidden(t *testing.T) {
@@ -35,6 +39,64 @@ func TestNonInteractiveTokenRejectsPAT(t *testing.T) {
 	_, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
 	assert.True(t, ok)
 	assert.EqualError(t, err, "the pat auth type has no OAuth token to return. Use an OAuth auth type, such as databricks-cli or oauth-m2m")
+}
+
+func TestNonInteractiveTokenWithoutAuthAttributesKeepsU2MPath(t *testing.T) {
+	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+	// Without auth attributes, the chain doesn't run: ambient credentials,
+	// such as those of `az login`, don't replace the user's login.
+	cfg := &config.Config{
+		Host:          "https://workspace.test",
+		HTTPTransport: failOnCallTransport{},
+		Credentials:   failOnConfigureStrategy{t: t},
+		Loaders:       []config.Loader{noConfigLoader{}},
+	}
+
+	_, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
+	assert.NoError(t, err)
+	assert.False(t, ok)
+}
+
+// failOnConfigureStrategy fails the test if the credentials chain runs.
+type failOnConfigureStrategy struct {
+	t *testing.T
+}
+
+func (failOnConfigureStrategy) Name() string { return "fail-on-configure" }
+
+func (s failOnConfigureStrategy) Configure(context.Context, *config.Config) (credentials.CredentialsProvider, error) {
+	s.t.Error("the credentials chain ran")
+	return nil, errors.New("the credentials chain ran")
+}
+
+// refreshTokenStrategy returns a token that also has a refresh token, as the
+// Azure MSI token source can.
+type refreshTokenStrategy struct{}
+
+func (refreshTokenStrategy) Name() string { return "refresh-token-test" }
+
+func (refreshTokenStrategy) Configure(context.Context, *config.Config) (credentials.CredentialsProvider, error) {
+	ts := sdkauth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		return &oauth2.Token{AccessToken: "access", RefreshToken: "refresh", TokenType: "Bearer"}, nil
+	})
+	return credentials.NewOAuthCredentialsProviderFromTokenSource(ts), nil
+}
+
+func TestNonInteractiveTokenDropsRefreshToken(t *testing.T) {
+	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+	cfg := &config.Config{
+		Host:          "https://workspace.test",
+		AuthType:      refreshTokenStrategy{}.Name(),
+		Credentials:   refreshTokenStrategy{},
+		HTTPTransport: failOnCallTransport{},
+		Loaders:       []config.Loader{noConfigLoader{}},
+	}
+
+	tok, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "access", tok.AccessToken)
+	assert.Empty(t, tok.RefreshToken)
 }
 
 // entraTokenTransport answers the Microsoft Entra ID token requests of the

@@ -987,7 +987,7 @@ host = https://prod.cloud.databricks.test
 cluster_id = abc
 `))
 	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
-		name, _, err := resolveNoArgsToken(ctx, profile.DefaultProfiler, &auth.AuthArguments{}, nil, storage.StorageModePlaintext, defaultTimeout)
+		name, _, err := resolveNoArgsToken(ctx, profile.DefaultProfiler, &auth.AuthArguments{}, func() (storage.Store, storage.StorageMode, error) { return nil, storage.StorageModePlaintext, nil }, defaultTimeout)
 		return name, err
 	})
 	tm.WaitForScreen(profilePickerCreateNewLabel)

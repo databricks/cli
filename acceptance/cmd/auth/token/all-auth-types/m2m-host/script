@@ -1,0 +1,20 @@
+# A host, or a positional argument that is a host, names the target as it does
+# without the flag: the profile that matches the host is used.
+setup_empty_home
+unset DATABRICKS_HOST
+
+cat > "./home/.databrickscfg" <<ENDCFG
+[m2m]
+host = $DATABRICKS_HOST_ORIG
+client_id = test-client-id
+client_secret = test-client-secret-value
+ENDCFG
+
+title "Without the flag, a host that matches a profile with client credentials is rejected"
+trace musterr $CLI auth token --host "$DATABRICKS_HOST_ORIG"
+
+title "With the flag, --host gets the M2M token of the profile, as --profile does"
+trace $CLI auth token --host "$DATABRICKS_HOST_ORIG" --experimental-all-auth-types --output text
+
+title "With the flag, a positional host gets the M2M token of the profile"
+trace $CLI auth token "$DATABRICKS_HOST_ORIG" --experimental-all-auth-types --output text

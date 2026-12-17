@@ -78,9 +78,20 @@ and secret is not supported.`,
 		ctx := cmd.Context()
 		profileName := cmd.Flag("profile").Value.String()
 
-		tokenStore, mode, err := storage.ResolveStore(ctx, "")
-		if err != nil {
-			return err
+		openStore := func() (storage.Store, storage.StorageMode, error) {
+			return storage.ResolveStore(ctx, "")
+		}
+		// With allAuthTypes, the store opens only when a U2M step needs it, as
+		// in other commands: a CI runner can have no keyring and no writable
+		// home directory for the file store.
+		var tokenStore storage.Store
+		var mode storage.StorageMode
+		if !allAuthTypes {
+			var err error
+			tokenStore, mode, err = openStore()
+			if err != nil {
+				return err
+			}
 		}
 
 		t, err := loadToken(ctx, loadTokenArgs{
@@ -93,6 +104,7 @@ and secret is not supported.`,
 			profiler:           profile.DefaultProfiler,
 			tokenStore:         tokenStore,
 			mode:               mode,
+			openStore:          openStore,
 			persistentAuthOpts: nil,
 		})
 		if err != nil {
@@ -155,8 +167,9 @@ type loadTokenArgs struct {
 	// forceRefresh forces a token refresh even if the cached token is still valid.
 	forceRefresh bool
 
-	// allAuthTypes returns tokens for targets that use another auth type than
-	// databricks-cli from the CLI's credentials chain, as other commands use it.
+	// allAuthTypes also returns tokens for auth types other than databricks-cli,
+	// such as OAuth M2M. They come from the credentials chain that other
+	// commands use.
 	allAuthTypes bool
 
 	// profiler is the profiler to use for reading the host and account ID from the .databrickscfg file.
@@ -171,8 +184,24 @@ type loadTokenArgs struct {
 	// key so older SDKs that still look up by host continue to find them.
 	mode storage.StorageMode
 
+	// openStore opens tokenStore and sets mode on first use when tokenStore is nil.
+	openStore func() (storage.Store, storage.StorageMode, error)
+
 	// persistentAuthOpts are the options to pass to the persistent auth client.
 	persistentAuthOpts []u2m.PersistentAuthOption
+}
+
+// store returns the token store and its mode, and opens the store if the
+// caller left that to openStore.
+func (a *loadTokenArgs) store() (storage.Store, storage.StorageMode, error) {
+	if a.tokenStore == nil && a.openStore != nil {
+		s, mode, err := a.openStore()
+		if err != nil {
+			return nil, "", err
+		}
+		a.tokenStore, a.mode = s, mode
+	}
+	return a.tokenStore, a.mode, nil
 }
 
 // loadToken loads an OAuth token from the persistent auth store. The host and account ID are read from
@@ -232,7 +261,7 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// resolve the target through environment variables or interactive profile selection.
 	if args.profileName == "" && args.authArguments.Host == "" && len(args.args) == 0 {
 		var resolvedProfile string
-		resolvedProfile, existingProfile, err = resolveNoArgsToken(ctx, args.profiler, args.authArguments, args.tokenStore, args.mode, args.tokenTimeout)
+		resolvedProfile, existingProfile, err = resolveNoArgsToken(ctx, args.profiler, args.authArguments, args.store, args.tokenTimeout)
 		if err != nil {
 			return nil, err
 		}
@@ -244,15 +273,16 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		return nil, err
 	}
 
-	// This runs before the host is matched to a profile, because other commands
-	// don't match it either: without a profile, they use the environment's
-	// credentials for the host.
+	// For a host without a profile, this runs before the host is matched to a
+	// profile, so that auth env vars win over that profile, as they do for a
+	// bundle's host (see [databrickscfg.ResolveProfileFromHost]).
 	if args.allAuthTypes {
 		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments)
 		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout); ok {
 			return t, err
 		}
 	}
+	profileFromHost := false
 
 	// When no profile was specified, resolve the host to a profile in
 	// .databrickscfg. This ensures the token cache lookup uses the profile
@@ -294,9 +324,15 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			if err != nil {
 				return nil, err
 			}
-			// The metadata check goes last: without the cache it is a request.
-			if len(fallback) == 1 && !hasHostKeyToken(args.tokenStore, *args.authArguments) && isHostsOwnWorkspace(args.authArguments) {
-				matchingProfiles = fallback
+			if len(fallback) == 1 {
+				tokenStore, _, err := args.store()
+				if err != nil {
+					return nil, err
+				}
+				// The metadata check goes last: without the cache it is a request.
+				if !hasHostKeyToken(tokenStore, *args.authArguments) && isHostsOwnWorkspace(args.authArguments) {
+					matchingProfiles = fallback
+				}
 			}
 		}
 		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
@@ -326,15 +362,26 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			if err != nil {
 				return nil, err
 			}
+			profileFromHost = true
 		} else if len(matchingProfiles) == 1 {
 			args.profileName = matchingProfiles[0].Name
 			existingProfile = &matchingProfiles[0]
+			profileFromHost = true
+		}
+	}
+
+	// The profile that the host matches is the target, as it is for the U2M
+	// path and for `auth describe --host`.
+	if args.allAuthTypes && profileFromHost {
+		cfg := targetConfig(args.profileName, true, args.authArguments)
+		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout); ok {
+			return t, err
 		}
 	}
 
 	// Check if the resolved profile uses M2M authentication (client credentials).
-	// Without allAuthTypes, the command only supports U2M OAuth tokens.
-	if !args.allAuthTypes && existingProfile != nil && existingProfile.HasClientCredentials {
+	// The auth token command only supports U2M OAuth tokens.
+	if existingProfile != nil && existingProfile.HasClientCredentials {
 		return nil, fmt.Errorf(
 			"profile %q uses M2M authentication (client_id/client_secret). "+
 				"`databricks auth token` only supports U2M (user-to-machine) authentication tokens. "+
@@ -351,7 +398,11 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	if err != nil {
 		return nil, err
 	}
-	allArgs := append([]u2m.PersistentAuthOption{u2m.WithTokenStore(storage.OAuthTokenStore(ctx, args.tokenStore, args.mode))}, args.persistentAuthOpts...)
+	tokenStore, mode, err := args.store()
+	if err != nil {
+		return nil, err
+	}
+	allArgs := append([]u2m.PersistentAuthOption{u2m.WithTokenStore(storage.OAuthTokenStore(ctx, tokenStore, mode))}, args.persistentAuthOpts...)
 	if clientID := u2mClientIDFromProfile(existingProfile); clientID != "" {
 		allArgs = append(allArgs, u2m.WithClientID(clientID))
 	}
@@ -405,9 +456,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 
 // targetConfig returns the SDK config for the target that loadToken resolved.
 // The host and IDs come from it, so that both paths return a token for the same
-// target. The loaders are the ones other commands use: an explicit profile's
-// auth wins over auth env vars (see [databrickscfg.ProfileAuthLoaders]), and
-// otherwise the environment comes first.
+// target. As with --profile in other commands, an explicit profile's auth wins
+// over auth env vars (see [databrickscfg.ProfileAuthLoaders]). Otherwise the
+// environment comes first, as in the SDK.
 func targetConfig(profileName string, explicitProfile bool, authArgs *auth.AuthArguments) *config.Config {
 	cfg := &config.Config{
 		Profile:     profileName,
@@ -424,9 +475,9 @@ func targetConfig(profileName string, explicitProfile bool, authArgs *auth.AuthA
 // nonInteractiveToken gets a token from the CLI's credentials chain, which
 // other commands use to authenticate, for a target that uses an auth type other
 // than databricks-cli. It reports false, so that the caller keeps the U2M path
-// and its errors, when the target uses databricks-cli, or when it sets no auth
-// type and the chain finds no credentials for it. Older SDKs depend on those
-// errors to try their next auth method.
+// and its errors, when the target uses databricks-cli, sets no auth attribute,
+// or sets no auth type and the chain finds no credentials for it. Older SDKs
+// depend on those errors to try their next auth method.
 //
 // The OAuth M2M and OIDC strategies cache no token across runs, so every call
 // gets a new token and --force-refresh needs no handling. Like the U2M path,
@@ -438,6 +489,12 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 	if cfg.AuthType == authTypeDatabricksCLI {
 		return nil, false, nil
 	}
+	// Without auth attributes, the chain can only find the U2M token or ambient
+	// credentials, such as those of `az login`. The U2M path loads the U2M
+	// token once, and ambient credentials don't replace the user's login.
+	if !databrickscfg.IsAnyAuthConfigured(cfg) {
+		return nil, false, nil
+	}
 
 	r, err := chainToken(ctx, cfg, timeout)
 	switch {
@@ -445,18 +502,23 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 		return nil, true, err
 	case r.authType == authTypeDatabricksCLI:
 		// The chain already loaded the U2M token. The U2M path loads it again,
-		// with the profile it matches for the host and with --force-refresh.
+		// with --force-refresh.
 		return nil, false, nil
 	case r.authType == config.PatCredentials{}.Name() || r.authType == config.BasicCredentials{}.Name():
 		return nil, true, fmt.Errorf("the %s auth type has no OAuth token to return. Use an OAuth auth type, such as databricks-cli or oauth-m2m", r.authType)
 	case r.err == nil:
-		return r.token, true, nil
+		// Like the U2M path, print the access token only. Some token sources,
+		// such as Azure MSI, can also return a refresh token.
+		t := *r.token
+		t.RefreshToken = ""
+		return &t, true, nil
 	case r.authType != "":
 		return nil, true, r.err
-	case cfg.ClientSecret != "" || cfg.AzureClientSecret != "":
+	case cfg.ClientID != "" || cfg.ClientSecret != "" || cfg.AzureClientSecret != "":
 		// The chain skips a strategy that fails without an auth type set, so its
-		// error doesn't say why the client credentials didn't work. The U2M path
-		// can't use them, so report the failure here.
+		// error doesn't say why the client credentials, or the ID token for the
+		// client ID, didn't work. The U2M path uses a client ID only with
+		// auth_type = databricks-cli, so report the failure here.
 		return nil, true, fmt.Errorf("%w. Run the command with --debug to see why the client credentials did not work", r.err)
 	default:
 		log.Debugf(ctx, "The credentials chain found no credentials: %v", r.err)
@@ -623,7 +685,7 @@ func hasHostKeyToken(store storage.Store, a auth.AuthArguments) bool {
 //
 // Returns the resolved profile name and profile (if any). The host and related
 // fields on authArgs are updated in place when resolved via environment variables.
-func resolveNoArgsToken(ctx context.Context, profiler profile.Profiler, authArgs *auth.AuthArguments, tokenStore storage.Store, mode storage.StorageMode, timeout time.Duration) (string, *profile.Profile, error) {
+func resolveNoArgsToken(ctx context.Context, profiler profile.Profiler, authArgs *auth.AuthArguments, openStore func() (storage.Store, storage.StorageMode, error), timeout time.Duration) (string, *profile.Profile, error) {
 	// Step 1: Try DATABRICKS_HOST env var (highest priority).
 	if envHost := env.Get(ctx, "DATABRICKS_HOST"); envHost != "" {
 		authArgs.Host = envHost
@@ -686,6 +748,10 @@ func resolveNoArgsToken(ctx context.Context, profiler profile.Profiler, authArgs
 		// Fall through — setHostAndAccountId will prompt for the host.
 		return "", nil, nil
 	case profilePickerCreateNew:
+		tokenStore, mode, err := openStore()
+		if err != nil {
+			return "", nil, err
+		}
 		return runInlineLogin(ctx, profiler, tokenStore, mode, timeout)
 	default:
 		p, err := loadProfileByName(ctx, selectedName, profiler)

@@ -7,7 +7,7 @@ unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN SYSTEM_ACCESST
 title "A profile with auth_type = databricks-cli"
 trace $CLI auth token --profile test-profile --experimental-all-auth-types | gron.py | grep access_token
 
-title "A profile without an auth type: the credentials chain selects databricks-cli"
+title "A profile without auth attributes keeps the U2M path"
 cat > "./home/.databrickscfg" <<ENDCFG
 [test-profile]
 host = $DATABRICKS_HOST_ORIG

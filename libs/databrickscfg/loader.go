@@ -177,7 +177,7 @@ func (l profileFromHostLoader) Configure(cfg *config.Config) error {
 	// Skip an attempt to resolve a profile from the host if any authentication
 	// is already configured (either directly, through environment variables, or
 	// if a profile was specified).
-	if cfg.Host == "" || l.isAnyAuthConfigured(cfg) {
+	if cfg.Host == "" || IsAnyAuthConfigured(cfg) {
 		return nil
 	}
 
@@ -267,8 +267,9 @@ func (l profileFromHostLoader) disambiguateByWorkspaceID(
 	})
 }
 
-func (l profileFromHostLoader) isAnyAuthConfigured(cfg *config.Config) bool {
-	// If any of the auth-specific attributes are set, we can skip profile resolution.
+// IsAnyAuthConfigured reports whether cfg sets an auth attribute, such as a
+// token or a client ID, or the auth type.
+func IsAnyAuthConfigured(cfg *config.Config) bool {
 	for _, a := range config.ConfigAttributes {
 		if !a.HasAuthAttribute() {
 			continue
@@ -277,8 +278,7 @@ func (l profileFromHostLoader) isAnyAuthConfigured(cfg *config.Config) bool {
 			return true
 		}
 	}
-	// If the auth type is set, we can skip profile resolution.
-	// For example, to force "azure-cli", only the host and the auth type will be set.
+	// For example, to force "azure-cli", only the host and the auth type are set.
 	return cfg.AuthType != ""
 }
 

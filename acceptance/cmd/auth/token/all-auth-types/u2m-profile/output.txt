@@ -4,7 +4,7 @@
 >>> [CLI] auth token --profile test-profile --experimental-all-auth-types
 json.access_token = "cached-access-token";
 
-=== A profile without an auth type: the credentials chain selects databricks-cli
+=== A profile without auth attributes keeps the U2M path
 
 >>> [CLI] auth token --profile test-profile --experimental-all-auth-types
 json.access_token = "cached-access-token";
