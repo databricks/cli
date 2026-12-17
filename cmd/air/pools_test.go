@@ -252,12 +252,14 @@ func TestGetPoolText(t *testing.T) {
 	assert.Contains(t, out, "Used Accelerators:       N/A")
 }
 
-func TestGetPoolOmitIDResolvesSolePool(t *testing.T) {
-	// Where the workload view is off, `air pools get` (no id) still resolves the
-	// workspace's only pool and shows its usage.
-	list := `{"provisioned_capacities":[{"name":"provisioned-capacities/pool-only","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64}}]}`
-	detail := `{"name":"provisioned-capacities/pool-only","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64},"status":{"usage":{"used_accelerator_count":40,"idle_accelerator_count":24}}}`
-	srv := poolsServer(t, []string{list}, map[string]string{"pool-only": detail})
+func TestGetPoolOmitIDViewOffListsPools(t *testing.T) {
+	// Where the workload view is off, `air pools get` (no id) shows every pool's
+	// usage, as it does with the view on.
+	list := `{"provisioned_capacities":[` +
+		`{"name":"provisioned-capacities/pool-a","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64}},` +
+		`{"name":"provisioned-capacities/pool-b","spec":{"accelerator_type":"GPU_1xH100","accelerator_count":8}}]}`
+	detail := `{"name":"provisioned-capacities/pool-a","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64},"status":{"usage":{"used_accelerator_count":40,"idle_accelerator_count":24}}}`
+	srv := poolsServer(t, []string{list}, map[string]string{"pool-a": detail})
 
 	var buf bytes.Buffer
 	ctx := cmdctx.SetWorkspaceClient(cmdio.MockDiscard(t.Context()), newTestWorkspaceClient(t, srv.URL))
@@ -266,16 +268,18 @@ func TestGetPoolOmitIDResolvesSolePool(t *testing.T) {
 	cmd.SetOut(&buf)
 
 	require.NoError(t, cmd.RunE(cmd, nil))
-	out := buf.String()
-	assert.Contains(t, out, "Pool ID:                 pool-only")
-	assert.Contains(t, out, "Used Accelerators:       40")
-	// After the list call falls back to the legacy path, the get call goes there
-	// directly. The workloads call has no legacy path.
+	// pool-b has no get answer, so it keeps its list row without usage.
+	assert.Equal(t, "POOL    TYPE        RESERVED  USED  IDLE  QUEUED\n"+
+		"pool-a  GPU_8xH100  64        40    24    -\n"+
+		"pool-b  GPU_1xH100  8         -     -     -\n", buf.String())
+	// After the list call falls back to the legacy path, the get calls go there
+	// directly. The workloads call, which has no legacy path, is tried once.
 	assert.Equal(t, []string{
 		"accelerator-pools",
 		"provisioned-capacities",
-		"accelerator-pools/pool-only/workloads",
-		"provisioned-capacities/pool-only",
+		"accelerator-pools/pool-a/workloads",
+		"provisioned-capacities/pool-a",
+		"provisioned-capacities/pool-b",
 	}, srv.calls)
 }
 
@@ -290,23 +294,6 @@ func TestGetPoolOmitIDNoPools(t *testing.T) {
 	err := cmd.RunE(cmd, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no GPU Pools found")
-}
-
-func TestGetPoolOmitIDMultipleErrors(t *testing.T) {
-	// More than one pool: the id can't be inferred, so the error lists the ids.
-	list := `{"provisioned_capacities":[` +
-		`{"name":"provisioned-capacities/pool-a","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64}},` +
-		`{"name":"provisioned-capacities/pool-b","spec":{"accelerator_type":"GPU_1xH100","accelerator_count":8}}]}`
-	srv := poolsServer(t, []string{list}, nil)
-
-	ctx := cmdctx.SetWorkspaceClient(cmdio.MockDiscard(t.Context()), newTestWorkspaceClient(t, srv.URL))
-	cmd := withOutput(newGetPoolCommand(), flags.OutputText)
-	cmd.SetContext(ctx)
-	cmd.SetOut(&bytes.Buffer{})
-
-	err := cmd.RunE(cmd, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "specify one of: pool-a, pool-b")
 }
 
 func TestGetPoolEmptyID(t *testing.T) {

@@ -71,18 +71,21 @@ func TestPoolsClientReadsAcceleratorPools(t *testing.T) {
 }
 
 func TestGetPoolWorkloadsFailureIsNotViewOff(t *testing.T) {
-	// A failure other than FEATURE_DISABLED or ENDPOINT_NOT_FOUND is reported,
-	// and no further call follows it.
+	// A failure of the workloads call other than FEATURE_DISABLED or
+	// ENDPOINT_NOT_FOUND is reported, and no further call follows it.
 	tests := []struct {
-		name string
-		args []string
+		name      string
+		args      []string
+		wantCalls []string
 	}{
 		{
-			name: "with a pool id",
-			args: []string{"pool-a"},
+			name:      "with a pool id",
+			args:      []string{"pool-a"},
+			wantCalls: []string{poolsAPIPath + "/pool-a/workloads"},
 		},
 		{
-			name: "with no pool id",
+			name:      "with no pool id",
+			wantCalls: []string{poolsAPIPath, poolsAPIPath + "/pool-a/workloads"},
 		},
 	}
 	for _, tc := range tests {
@@ -90,8 +93,14 @@ func TestGetPoolWorkloadsFailureIsNotViewOff(t *testing.T) {
 			var calls []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				// Skip the SDK's config discovery request.
-				if strings.HasPrefix(r.URL.Path, "/api/") {
-					calls = append(calls, r.URL.Path)
+				if !strings.HasPrefix(r.URL.Path, "/api/") {
+					_, _ = w.Write([]byte(`{}`))
+					return
+				}
+				calls = append(calls, r.URL.Path)
+				if r.URL.Path == poolsAPIPath {
+					_, _ = w.Write([]byte(`{"accelerator_pools":[{"name":"accelerator-pools/pool-a"}]}`))
+					return
 				}
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"error_code":"INTERNAL_ERROR","message":"boom"}`))
@@ -100,7 +109,7 @@ func TestGetPoolWorkloadsFailureIsNotViewOff(t *testing.T) {
 
 			var buf bytes.Buffer
 			ctx := cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL))
-			ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, nil, &buf, &buf, "", ""))
+			ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, &buf, &buf, cmdio.TestOptions{}))
 			cmd := withOutput(newGetPoolCommand(), flags.OutputJSON)
 			cmd.SetContext(ctx)
 
@@ -111,7 +120,7 @@ func TestGetPoolWorkloadsFailureIsNotViewOff(t *testing.T) {
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 			assert.Equal(t, "INTERNAL_ERROR", got.Error.Code)
 			assert.Contains(t, got.Error.Message, "boom")
-			assert.Len(t, calls, 1)
+			assert.Equal(t, tc.wantCalls, calls)
 		})
 	}
 }
@@ -134,21 +143,18 @@ func TestGetPoolWorkloadsNoPools(t *testing.T) {
 }
 
 func TestPoolWorkloadsFrom(t *testing.T) {
-	// The server sends the queue first. The CLI moves it below the other rows in
-	// received order, and a row seen twice keeps only its last place. A row is
-	// the same only when its run ids, notebook, owner and submit time all match.
+	// The server sends the queue first. The CLI moves it below the other rows and
+	// numbers it in received order.
 	var ws []aiTrainingWorkflow
 	require.NoError(t, json.Unmarshal([]byte(`[
-		{"job_run_id":"1","task_run_id":"11","metadata":{"creator_name":"a@x"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:00:00Z"},
-		{"job_run_id":"2","metadata":{"creator_name":"a@x"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:00:00Z"},
-		{"job_run_id":"2","metadata":{"creator_name":"a@x"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:05:00Z"},
+		{"job_run_id":"1","status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
+		{"job_run_id":"2","status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
 		{"job_run_id":"3","status":{"state":"TRAINING_WORKFLOW_STATE_PENDING_SENT"}},
-		{"job_run_id":"1","task_run_id":"11","metadata":{"creator_name":"a@x"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:00:00Z"},
 		{"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
 		{"notebook_id":"4","status":{"state":"TRAINING_WORKFLOW_STATE_SOMETHING_NEW"}},
 		{"status":{"state":"TRAINING_WORKFLOW_STATE_UNSPECIFIED"}}
 	]`), &ws))
-	data := poolWorkloadsFrom(poolDetailData{ID: "pool-a"}, poolWorkloads{Workloads: dedupWorkloads(ws), QueueOrdered: true})
+	data := poolWorkloadsFrom(poolDetailData{ID: "pool-a"}, poolWorkloads{Workloads: ws})
 
 	var got []string
 	for _, w := range data.Workloads {
@@ -157,17 +163,36 @@ func TestPoolWorkloadsFrom(t *testing.T) {
 	}
 	assert.Equal(t, []string{
 		"-:3:STARTING", "-:4:SOMETHING_NEW", "-:-:UNKNOWN",
-		"1:2:PENDING", "2:2:PENDING", "3:1:PENDING", "4:-:PENDING",
+		"1:1:PENDING", "2:2:PENDING", "3:-:PENDING",
 	}, got)
-	assert.Equal(t, int64(7), *data.TotalWorkloads)
-	assert.Equal(t, int64(4), *data.QueuedWorkloads)
+	assert.Equal(t, int64(6), *data.TotalWorkloads)
+	assert.Equal(t, int64(3), *data.QueuedWorkloads)
 
-	// Where paging stopped early the counts are of the rows shown. Without a
-	// queue order the PENDING rows still come last, unnumbered.
-	data = poolWorkloadsFrom(poolDetailData{}, poolWorkloads{Workloads: dedupWorkloads(ws), MoreNotShown: true})
+	// Where paging stopped early the counts are unknown.
+	data = poolWorkloadsFrom(poolDetailData{}, poolWorkloads{Workloads: ws, MoreNotShown: true})
 	assert.True(t, data.MoreNotShown)
-	assert.Equal(t, int64(7), *data.TotalWorkloads)
-	assert.Nil(t, data.Workloads[3].Position)
+	assert.Nil(t, data.TotalWorkloads)
+	assert.Nil(t, data.QueuedWorkloads)
+}
+
+func TestWorkloadKey(t *testing.T) {
+	// A row is the same only when all five parts match; a row without any of
+	// them has no identity.
+	var ws []aiTrainingWorkflow
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"job_run_id":"1","task_run_id":"11","metadata":{"creator_name":"a@x"},"submit_time":"2026-12-17T09:00:00Z"},
+		{"job_run_id":"1","task_run_id":"11","metadata":{"creator_name":"a@x"},"submit_time":"2026-12-17T09:05:00Z"},
+		{"job_run_id":"1","task_run_id":"11","metadata":{"creator_name":"a@x"},"submit_time":"2026-12-17T09:00:00Z"},
+		{"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}}
+	]`), &ws))
+	k0, ok0 := keyOf(ws[0])
+	k1, _ := keyOf(ws[1])
+	k2, _ := keyOf(ws[2])
+	_, ok3 := keyOf(ws[3])
+	assert.True(t, ok0)
+	assert.NotEqual(t, k0, k1)
+	assert.Equal(t, k0, k2)
+	assert.False(t, ok3)
 }
 
 func TestDisplayWorkflowState(t *testing.T) {
@@ -335,7 +360,7 @@ func TestListPoolsPermissionDeniedUnchanged(t *testing.T) {
 
 	var buf bytes.Buffer
 	ctx := cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL))
-	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, nil, &buf, &buf, "", ""))
+	ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, &buf, &buf, cmdio.TestOptions{}))
 	cmd := withOutput(newListPoolsCommand(), flags.OutputJSON)
 	cmd.SetContext(ctx)
 
@@ -390,7 +415,7 @@ func TestGetPoolWorkloadsPermissionDenied(t *testing.T) {
 
 			var buf bytes.Buffer
 			ctx := cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL))
-			ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, nil, &buf, &buf, "", ""))
+			ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, &buf, &buf, cmdio.TestOptions{}))
 			cmd := withOutput(newGetPoolCommand(), flags.OutputJSON)
 			cmd.SetContext(ctx)
 
@@ -408,7 +433,7 @@ func TestPoolAPIErrorCanceled(t *testing.T) {
 	var buf bytes.Buffer
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, nil, &buf, &buf, "", ""))
+	ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, &buf, &buf, cmdio.TestOptions{}))
 	cmd := withOutput(newGetPoolCommand(), flags.OutputJSON)
 	cmd.SetContext(ctx)
 

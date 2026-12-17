@@ -1,5 +1,5 @@
 # The workload view is on and the workspace has one pool. Without a pool id the
-# answer is still a list of pools, unlike where the view is off.
+# answer is still a list of pools, as it is where the view is off.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools"
 Response.Body = '''

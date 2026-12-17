@@ -20,7 +20,7 @@ Idle Accelerators:       24
 Workload view is not enabled for this workspace yet.
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
 
@@ -40,22 +40,19 @@ Workload view is not enabled for this workspace yet.
 }
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
 
 === get with no pool id and one pool
 
 >>> [CLI] air pools get
-Pool ID:                 pool-8xh100-alpha
-Accelerator Type:        GPU_8xH100
-Reserved Accelerators:   64
-Used Accelerators:       40
-Idle Accelerators:       24
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-alpha  GPU_8xH100  64        40    24    -
 Workload view is not enabled for this workspace yet.
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities", "q": {"page_size": "100"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}

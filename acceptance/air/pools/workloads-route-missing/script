@@ -2,6 +2,6 @@ title "get pool (text)"
 trace $CLI air pools get pool-8xh100-alpha
 pool_calls
 
-title "get with no pool id and several pools"
-musterr trace $CLI air pools get
+title "get with no pool id: every pool, usage only"
+trace $CLI air pools get
 pool_calls

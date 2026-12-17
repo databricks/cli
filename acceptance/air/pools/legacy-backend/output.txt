@@ -47,7 +47,7 @@ Idle Accelerators:       24
 Workload view is not enabled for this workspace yet.
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
 
@@ -67,16 +67,21 @@ Workload view is not enabled for this workspace yet.
 }
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
 
-=== get with no pool id and several pools
+=== get with no pool id: every pool, usage only
 
 >>> [CLI] air pools get
-Error: workspace has 2 GPU Pools; specify one of: pool-8xh100-alpha, pool-1xh100-beta
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-alpha  GPU_8xH100  64        40    24    -
+pool-1xh100-beta   GPU_1xH100  8         2     6     -
+Workload view is not enabled for this workspace yet.
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities", "q": {"page_size": "100"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-1xh100-beta"}

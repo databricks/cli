@@ -13,7 +13,7 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
 3    8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 
 === get pool (json): the pool's fields, then its workloads
@@ -86,7 +86,7 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
 }
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 
 === get with no pool id (text): every pool
@@ -117,11 +117,11 @@ No running or queued workloads.
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta"}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma"}
 
 === get with no pool id (json): a list of pools
@@ -249,11 +249,11 @@ No running or queued workloads.
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-beta"}
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma"}
 
 === get a pool that does not exist
@@ -262,4 +262,4 @@ No running or queued workloads.
 Error: GPU Pool "no-such-pool" not found: check the id with `air pools list`
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/no-such-pool/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/no-such-pool/workloads"}

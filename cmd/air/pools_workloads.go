@@ -22,12 +22,11 @@ import (
 // only one that gets a position.
 const pendingState = "TRAINING_WORKFLOW_STATE_PENDING"
 
-const workloadsPageSize = 100
-
-// workloadsMaxPages (2,000 rows) and workloadsMaxRestarts bound the paging of
-// one pool; past either the result is marked incomplete.
+// workloadsMaxPages (about 2,000 rows at the server's default page size) and
+// workloadsMaxRestarts bound the paging of one pool; past either the result is
+// marked incomplete.
 const (
-	workloadsMaxPages    = 20
+	workloadsMaxPages    = 80
 	workloadsMaxRestarts = 2
 )
 
@@ -97,21 +96,21 @@ type poolWorkloads struct {
 	Workloads []aiTrainingWorkflow
 	// MoreNotShown is set when paging stopped before the last page.
 	MoreNotShown bool
-	// QueueOrdered says the PENDING rows arrive in the order the scheduler tries
-	// them, so they get positions.
-	QueueOrdered bool
 }
 
 // poolWorkloadsData is the `air pools get POOL_ID` payload when the workload
 // view is on: the fields of poolDetailData, then the workloads.
 type poolWorkloadsData struct {
 	poolDetailData
-	// The counts are null when WorkloadsError is set.
-	TotalWorkloads  *int64            `json:"total_workloads"`
-	QueuedWorkloads *int64            `json:"queued_workloads"`
-	MoreNotShown    bool              `json:"more_not_shown"`
-	WorkloadsError  string            `json:"workloads_error,omitempty"`
-	Workloads       []poolWorkloadRow `json:"workloads"`
+	// The counts are null unless every workload was read.
+	TotalWorkloads     *int64            `json:"total_workloads"`
+	QueuedWorkloads    *int64            `json:"queued_workloads"`
+	MoreNotShown       bool              `json:"more_not_shown"`
+	WorkloadsErrorCode string            `json:"workloads_error_code,omitempty"`
+	WorkloadsError     string            `json:"workloads_error,omitempty"`
+	Workloads          []poolWorkloadRow `json:"workloads"`
+	// viewOff marks a pool shown without the workload view: summary only.
+	viewOff bool
 }
 
 type poolWorkloadRow struct {
@@ -139,8 +138,7 @@ type poolWorkloadsListData struct {
 // already followed, starts a new pass from the first page, and only the last
 // pass is kept.
 func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, error) {
-	// The server sends no signal yet whether the pool reports its queue order.
-	out := poolWorkloads{QueueOrdered: true}
+	var out poolWorkloads
 	// Not sent through call: this route exists only under the accelerator-pools
 	// path, so there is no legacy path to repeat it on.
 	path := poolsAPIPath + "/" + url.PathEscape(id) + "/workloads"
@@ -150,9 +148,10 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 	pageToken := ""
 	// The cap bounds every call of the pool, restarts included.
 	for range workloadsMaxPages {
-		query := map[string]any{"page_size": workloadsPageSize}
+		// No page_size: the server picks it.
+		var query map[string]any
 		if pageToken != "" {
-			query["page_token"] = pageToken
+			query = map[string]any{"page_token": pageToken}
 		}
 		var resp listAcceleratorPoolWorkloadsResponse
 		if err := p.api.Do(ctx, http.MethodGet, path, p.headers, nil, query, &resp); err != nil {
@@ -181,38 +180,20 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 		}
 		// A page may be empty while more remain, so only the token ends the loop.
 		if next == "" {
-			out.Workloads = dedupWorkloads(pass)
+			out.Workloads = pass
 			return out, nil
 		}
 		seenTokens[next] = true
 		pageToken = next
 	}
-	out.Workloads = dedupWorkloads(pass)
+	out.Workloads = pass
 	out.MoreNotShown = true
 	return out, nil
 }
 
-// dedupWorkloads keeps each row at its last occurrence, in case one pass of
-// the server lists a row twice.
-func dedupWorkloads(ws []aiTrainingWorkflow) []aiTrainingWorkflow {
-	last := make(map[workloadKey]int, len(ws))
-	for i, w := range ws {
-		if k, ok := keyOf(w); ok {
-			last[k] = i
-		}
-	}
-	out := make([]aiTrainingWorkflow, 0, len(ws))
-	for i, w := range ws {
-		if k, ok := keyOf(w); !ok || last[k] == i {
-			out = append(out, w)
-		}
-	}
-	return out
-}
-
 // poolWorkloadsFrom combines a pool's summary with its workloads. The CLI
-// moves the PENDING rows below the others and, where the queue is ordered,
-// numbers them in the order received; it never reorders them.
+// moves the PENDING rows below the others and numbers them in the order
+// received; it never reorders them.
 func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsData {
 	data := poolWorkloadsData{
 		poolDetailData: detail,
@@ -226,16 +207,16 @@ func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsDat
 			data.Workloads = append(data.Workloads, row)
 			continue
 		}
-		if pw.QueueOrdered {
-			position := int64(len(queued) + 1)
-			row.Position = &position
-		}
+		position := int64(len(queued) + 1)
+		row.Position = &position
 		queued = append(queued, row)
 	}
 	data.Workloads = append(data.Workloads, queued...)
-	// When MoreNotShown the counts are of the rows shown.
-	total, queuedCount := int64(len(data.Workloads)), int64(len(queued))
-	data.TotalWorkloads, data.QueuedWorkloads = &total, &queuedCount
+	// A truncated list would understate both counts.
+	if !pw.MoreNotShown {
+		total, queuedCount := int64(len(data.Workloads)), int64(len(queued))
+		data.TotalWorkloads, data.QueuedWorkloads = &total, &queuedCount
+	}
 	return data
 }
 
@@ -278,25 +259,38 @@ func showPoolWorkloads(ctx context.Context, cmd *cobra.Command, named bool, pool
 // renderPoolWorkloads prints each pool as a summary line followed by its
 // workload rows.
 func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
+	summaryHeader := []string{"POOL", "TYPE", "RESERVED", "USED", "IDLE", "QUEUED"}
+	summary := func(p poolWorkloadsData) []string {
+		return []string{
+			orNA(p.ID), orNA(p.AcceleratorType), strconv.FormatInt(p.ReservedAccelerators, 10),
+			countCell(p.UsedAccelerators), countCell(p.IdleAccelerators), countCell(p.QueuedWorkloads),
+		}
+	}
+	// With the view off everywhere there are no workloads: one summary table.
+	if !slices.ContainsFunc(pools, func(p poolWorkloadsData) bool { return !p.viewOff }) {
+		rows := [][]string{summaryHeader}
+		for _, p := range pools {
+			rows = append(rows, summary(p))
+		}
+		writeColumns(out, rows)
+		return
+	}
 	for i, p := range pools {
 		if i > 0 {
 			fmt.Fprintln(out)
 		}
-		writeColumns(out, [][]string{
-			{"POOL", "TYPE", "RESERVED", "USED", "IDLE", "QUEUED"},
-			{
-				orNA(p.ID), orNA(p.AcceleratorType), strconv.FormatInt(p.ReservedAccelerators, 10),
-				countCell(p.UsedAccelerators), countCell(p.IdleAccelerators), countCell(p.QueuedWorkloads),
-			},
-		})
+		writeColumns(out, [][]string{summaryHeader, summary(p)})
 		fmt.Fprintln(out)
 
 		switch {
+		case p.viewOff:
+			fmt.Fprintln(out, "Workloads are not available for this GPU Pool yet.")
+			continue
 		case p.WorkloadsError != "":
 			fmt.Fprintln(out, p.WorkloadsError)
 			continue
 		case p.MoreNotShown:
-			fmt.Fprintln(out, "Not all workloads are shown: the counts are of the rows below.")
+			fmt.Fprintln(out, "Not all workloads are shown.")
 		case len(p.Workloads) == 0:
 			fmt.Fprintln(out, "No running or queued workloads.")
 			continue

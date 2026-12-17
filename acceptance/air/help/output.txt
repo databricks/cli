@@ -153,14 +153,13 @@ With POOL_ID, shows that pool. Without it, shows every GPU Pool you can use.
 Each pool lists its running and other active workloads first, then its queued
 (PENDING) workloads, numbered in the order the server listed them.
 
-POS numbers the queued workloads in the order the server listed them. Where
-the pool reports its queue order, that is the order in which the scheduler
-tries them. It is not a promised start order: a later workload that fits can
-start first, and a workload held by a limit keeps its place.
+POS is the order in which the server listed the queued workloads, which is
+the order the scheduler will try them once the pool reports its queue order.
+It is not a promised start order: a later workload that fits can start first,
+and a workload held by a limit keeps its place.
 
-Where the workload view is not enabled yet, the command shows the pool's
-accelerator usage only, and POOL_ID may be omitted only when the workspace has
-exactly one pool.
+Where the workload view is not enabled yet, the command shows each pool's
+accelerator usage only.
 
 Usage:
   databricks air pools get [POOL_ID] [flags]

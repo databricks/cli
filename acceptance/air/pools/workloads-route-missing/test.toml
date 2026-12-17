@@ -28,3 +28,13 @@ Response.Body = '''
   "status": {"usage": {"used_accelerator_count": 40, "idle_accelerator_count": 24}}
 }
 '''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xh100-beta"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-1xh100-beta",
+  "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 8},
+  "status": {"usage": {"used_accelerator_count": 2, "idle_accelerator_count": 6}}
+}
+'''
