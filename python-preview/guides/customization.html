@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Customize a bundle &#8212; Bundle configuration in Python</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=5ecbeea2" />
+    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=c058f7c8" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=f6a572b4" />
+    <link rel="stylesheet" type="text/css" href="../_static/pydabs.css?v=e73c1320" />
+    <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="../_static/doctools.js?v=9a2dae69"></script>
+    <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="API reference" href="../reference.html" />
+    <link rel="prev" title="Define resources" href="resources.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="../index.html" aria-label="Bundle configuration in Python documentation home">
+      <img src="../_static/databricks-logo.svg" alt="Databricks" width="150" height="24">
+      <span>Bundle configuration in Python</span>
+    </a>
+    <nav aria-label="Top navigation">
+      <a href="../getting-started.html">Get started</a>
+      <a href="../reference.html">API reference</a>
+      <a href="https://github.com/databricks/cli/tree/main/python">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+  <div class="document">
+    
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><form class="docs-search" action="../search.html" method="get" role="search">
+  <label for="docs-search">Search documentation</label>
+  <div>
+    <input id="docs-search" type="search" name="q" placeholder="Class, field, or topic" required>
+    <button type="submit">Search</button>
+  </div>
+</form>
+
+<nav class="desktop-navigation" aria-label="Documentation">
+  <p class="caption" role="heading"><span class="caption-text">Learn</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Create your first bundle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="resources.html">Define resources</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Customize a bundle</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#read-target-and-variable-values">Read target and variable values</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#apply-a-shared-change-with-a-mutator">Apply a shared change with a mutator</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../reference.html">API reference</a></li>
+</ul>
+
+</nav>
+<details class="mobile-navigation">
+  <summary>Browse documentation</summary>
+  <nav aria-label="Documentation">
+    <p class="caption" role="heading"><span class="caption-text">Learn</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Create your first bundle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="resources.html">Define resources</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Customize a bundle</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#read-target-and-variable-values">Read target and variable values</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#apply-a-shared-change-with-a-mutator">Apply a shared change with a mutator</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../reference.html">API reference</a></li>
+</ul>
+
+  </nav>
+</details>
+<a class="index-link" href="../genindex.html">Index by name →</a>
+        </div>
+      </div>
+<div id="main-content" class="content-column" tabindex="-1">
+  
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="customize-a-bundle">
+<h1>Customize a bundle<a class="headerlink" href="#customize-a-bundle" title="Link to this heading">¶</a></h1>
+<p>Use a <a class="reference internal" href="../databricks.bundles.core.html#databricks.bundles.core.Bundle" title="databricks.bundles.core.Bundle"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bundle</span></code></a> to read the selected target and
+resolved variable values. Use resource mutators to apply a shared change to
+resources defined in either YAML or Python.</p>
+<section id="read-target-and-variable-values">
+<h2>Read target and variable values<a class="headerlink" href="#read-target-and-variable-values" title="Link to this heading">¶</a></h2>
+<p>Add <code class="docutils literal notranslate"><span class="pre">team</span></code> under the existing <code class="docutils literal notranslate"><span class="pre">variables:</span></code> mapping in <code class="docutils literal notranslate"><span class="pre">databricks.yml</span></code>.
+Preserve existing entries, including the template’s <code class="docutils literal notranslate"><span class="pre">catalog</span></code> and <code class="docutils literal notranslate"><span class="pre">schema</span></code>:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">team</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Team responsible for these resources</span>
+<span class="w">  </span><span class="nt">default</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">analytics</span>
+</pre></div>
+</div>
+<p>A resource factory receives the selected target and resolved values through its
+<code class="docutils literal notranslate"><span class="pre">bundle</span></code> argument. Save this factory as <code class="docutils literal notranslate"><span class="pre">resources/team_reports.py</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">Resources</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">Job</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">load_team_reports</span><span class="p">(</span><span class="n">bundle</span><span class="p">:</span> <span class="n">Bundle</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Resources</span><span class="p">:</span>
+    <span class="n">resources</span> <span class="o">=</span> <span class="n">Resources</span><span class="p">()</span>
+    <span class="n">resources</span><span class="o">.</span><span class="n">add_job</span><span class="p">(</span>
+        <span class="s2">&quot;team_report&quot;</span><span class="p">,</span>
+        <span class="n">Job</span><span class="p">(</span>
+            <span class="n">name</span><span class="o">=</span><span class="sa">f</span><span class="s2">&quot;team_report_</span><span class="si">{</span><span class="n">bundle</span><span class="o">.</span><span class="n">target</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span>
+            <span class="n">tags</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;team&quot;</span><span class="p">:</span> <span class="n">bundle</span><span class="o">.</span><span class="n">variables</span><span class="p">[</span><span class="s2">&quot;team&quot;</span><span class="p">]},</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">resources</span>
+</pre></div>
+</div>
+<p>This example focuses on names and tags; add tasks before deploying the job.
+Under your existing <code class="docutils literal notranslate"><span class="pre">python:</span></code> settings, add the factory to <code class="docutils literal notranslate"><span class="pre">resources:</span></code>.
+If you followed <a class="reference internal" href="resources.html"><span class="doc">Define resources</span></a>, keep its two loader entries and extend the list:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">resources</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources:load_resources&quot;</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources.report_factory:load_reports&quot;</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources.team_reports:load_team_reports&quot;</span>
+</pre></div>
+</div>
+<p>The new <code class="docutils literal notranslate"><span class="pre">team_report</span></code> key is distinct from <code class="docutils literal notranslate"><span class="pre">daily_report</span></code> and
+<code class="docutils literal notranslate"><span class="pre">generated_report</span></code> in that guide. For structured variable types, see
+<a class="reference internal" href="../databricks.bundles.core.html#databricks.bundles.core.Variable" title="databricks.bundles.core.Variable"><code class="xref py py-class docutils literal notranslate"><span class="pre">Variable</span></code></a> and
+<a class="reference internal" href="../databricks.bundles.core.html#databricks.bundles.core.Bundle.resolve_variable" title="databricks.bundles.core.Bundle.resolve_variable"><code class="xref py py-meth docutils literal notranslate"><span class="pre">resolve_variable()</span></code></a>.</p>
+</section>
+<section id="apply-a-shared-change-with-a-mutator">
+<h2>Apply a shared change with a mutator<a class="headerlink" href="#apply-a-shared-change-with-a-mutator" title="Link to this heading">¶</a></h2>
+<p>Use <a class="reference internal" href="../databricks.bundles.core.html#databricks.bundles.core.job_mutator" title="databricks.bundles.core.job_mutator"><code class="xref py py-func docutils literal notranslate"><span class="pre">job_mutator()</span></code></a> to modify every job in the bundle.
+For example, save this code as <code class="docutils literal notranslate"><span class="pre">resources/customize.py</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">Variable</span><span class="p">,</span> <span class="n">job_mutator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">Job</span>
+
+<span class="nd">@job_mutator</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">tag_jobs</span><span class="p">(</span><span class="n">bundle</span><span class="p">:</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">job</span><span class="p">:</span> <span class="n">Job</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Job</span><span class="p">:</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">job</span><span class="o">.</span><span class="n">tags</span><span class="p">,</span> <span class="n">Variable</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">job</span><span class="o">.</span><span class="n">tags</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">&quot;var.&quot;</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">job</span>
+    <span class="n">tags</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">bundle</span><span class="o">.</span><span class="n">resolve_variable</span><span class="p">(</span><span class="n">job</span><span class="o">.</span><span class="n">tags</span><span class="p">))</span>
+    <span class="n">tags</span><span class="p">[</span><span class="s2">&quot;team&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">bundle</span><span class="o">.</span><span class="n">variables</span><span class="p">[</span><span class="s2">&quot;team&quot;</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">job</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="n">tags</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Under your existing <code class="docutils literal notranslate"><span class="pre">python:</span></code> settings, add <code class="docutils literal notranslate"><span class="pre">mutators:</span></code> without replacing
+<code class="docutils literal notranslate"><span class="pre">resources:</span></code> or <code class="docutils literal notranslate"><span class="pre">venv_path:</span></code>:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">mutators</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources.customize:tag_jobs&quot;</span>
+</pre></div>
+</div>
+<p>The decorator restricts this mutator to jobs. It applies to jobs from both YAML
+and Python; mutators run in the order listed in <code class="docutils literal notranslate"><span class="pre">databricks.yml</span></code>. Returning a
+replacement preserves the fields you did not change. Resolving <code class="docutils literal notranslate"><span class="pre">job.tags</span></code> also
+handles a YAML setting such as <code class="docutils literal notranslate"><span class="pre">tags:</span> <span class="pre">${var.job_tags}</span></code>. Copying the resolved map
+preserves existing tags without modifying the bundle variable’s value.</p>
+<p>Whole-map references to other resources, such as
+<code class="docutils literal notranslate"><span class="pre">tags:</span> <span class="pre">${resources.schemas.s.properties}</span></code>, are resolved later by the CLI, not
+by <code class="docutils literal notranslate"><span class="pre">Bundle.resolve_variable</span></code>. This mutator leaves those jobs unchanged.</p>
+<p>Run <code class="docutils literal notranslate"><span class="pre">databricks</span> <span class="pre">--profile</span> <span class="pre">DEFAULT</span> <span class="pre">bundle</span> <span class="pre">validate</span> <span class="pre">-t</span> <span class="pre">dev</span></code> after changing a
+factory or mutator. See <a class="reference internal" href="../databricks.bundles.core.html"><span class="doc">Core</span></a> for decorators for
+other resource types and their calling convention.</p>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+</div>
+
+    <div class="clearer"></div>
+  </div>
+    <div class="footer">
+      &#169;2024, Databricks.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 8.0.2</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../_sources/guides/customization.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

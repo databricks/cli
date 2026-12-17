@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Define resources &#8212; Bundle configuration in Python</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=5ecbeea2" />
+    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=c058f7c8" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=f6a572b4" />
+    <link rel="stylesheet" type="text/css" href="../_static/pydabs.css?v=e73c1320" />
+    <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="../_static/doctools.js?v=9a2dae69"></script>
+    <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Customize a bundle" href="customization.html" />
+    <link rel="prev" title="Create your first bundle" href="../getting-started.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="../index.html" aria-label="Bundle configuration in Python documentation home">
+      <img src="../_static/databricks-logo.svg" alt="Databricks" width="150" height="24">
+      <span>Bundle configuration in Python</span>
+    </a>
+    <nav aria-label="Top navigation">
+      <a href="../getting-started.html">Get started</a>
+      <a href="../reference.html">API reference</a>
+      <a href="https://github.com/databricks/cli/tree/main/python">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+  <div class="document">
+    
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><form class="docs-search" action="../search.html" method="get" role="search">
+  <label for="docs-search">Search documentation</label>
+  <div>
+    <input id="docs-search" type="search" name="q" placeholder="Class, field, or topic" required>
+    <button type="submit">Search</button>
+  </div>
+</form>
+
+<nav class="desktop-navigation" aria-label="Documentation">
+  <p class="caption" role="heading"><span class="caption-text">Learn</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Create your first bundle</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Define resources</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#use-python-alongside-yaml">Use Python alongside YAML</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#define-a-typed-resource">Define a typed resource</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#build-resources-with-a-factory">Build resources with a factory</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="customization.html">Customize a bundle</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../reference.html">API reference</a></li>
+</ul>
+
+</nav>
+<details class="mobile-navigation">
+  <summary>Browse documentation</summary>
+  <nav aria-label="Documentation">
+    <p class="caption" role="heading"><span class="caption-text">Learn</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../getting-started.html">Create your first bundle</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Define resources</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#use-python-alongside-yaml">Use Python alongside YAML</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#define-a-typed-resource">Define a typed resource</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#build-resources-with-a-factory">Build resources with a factory</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="customization.html">Customize a bundle</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../reference.html">API reference</a></li>
+</ul>
+
+  </nav>
+</details>
+<a class="index-link" href="../genindex.html">Index by name →</a>
+        </div>
+      </div>
+<div id="main-content" class="content-column" tabindex="-1">
+  
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="define-resources">
+<h1>Define resources<a class="headerlink" href="#define-resources" title="Link to this heading">¶</a></h1>
+<p>A Python resource is an instance of a bundle resource class, such as
+<a class="reference internal" href="../databricks.bundles.jobs.html#databricks.bundles.jobs.Job" title="databricks.bundles.jobs.Job"><code class="xref py py-class docutils literal notranslate"><span class="pre">Job</span></code></a> or
+<a class="reference internal" href="../databricks.bundles.pipelines.html#databricks.bundles.pipelines.Pipeline" title="databricks.bundles.pipelines.Pipeline"><code class="xref py py-class docutils literal notranslate"><span class="pre">Pipeline</span></code></a>. These classes describe
+configuration; they are not API clients and do not create workspace objects when
+you construct them.</p>
+<section id="use-python-alongside-yaml">
+<h2>Use Python alongside YAML<a class="headerlink" href="#use-python-alongside-yaml" title="Link to this heading">¶</a></h2>
+<p>Keep shared settings, targets, and the Python entry points in <code class="docutils literal notranslate"><span class="pre">databricks.yml</span></code>.
+Use Python for definitions that benefit from functions, loops, or shared metadata.
+You can leave other resources in YAML.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">pydabs</span></code> template registers <code class="docutils literal notranslate"><span class="pre">resources:load_resources</span></code>. In
+<code class="docutils literal notranslate"><span class="pre">resources/__init__.py</span></code>, that function calls
+<a class="reference internal" href="../databricks.bundles.core.html#databricks.bundles.core.load_resources_from_current_package_module" title="databricks.bundles.core.load_resources_from_current_package_module"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_resources_from_current_package_module()</span></code></a> to
+collect resource objects from Python modules in the package. A module variable’s
+name becomes its bundle resource key; its <code class="docutils literal notranslate"><span class="pre">name</span></code> field is the resource’s display
+name. Resource keys must be unique within each resource type.</p>
+</section>
+<section id="define-a-typed-resource">
+<h2>Define a typed resource<a class="headerlink" href="#define-a-typed-resource" title="Link to this heading">¶</a></h2>
+<p>For example, save this definition as <code class="docutils literal notranslate"><span class="pre">resources/reports.py</span></code> in the initialized
+project:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">Job</span><span class="p">,</span> <span class="n">NotebookTask</span><span class="p">,</span> <span class="n">Task</span>
+
+<span class="n">daily_report</span> <span class="o">=</span> <span class="n">Job</span><span class="p">(</span>
+    <span class="n">name</span><span class="o">=</span><span class="s2">&quot;daily_report&quot;</span><span class="p">,</span>
+    <span class="n">tasks</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Task</span><span class="p">(</span>
+            <span class="n">task_key</span><span class="o">=</span><span class="s2">&quot;report&quot;</span><span class="p">,</span>
+            <span class="n">notebook_task</span><span class="o">=</span><span class="n">NotebookTask</span><span class="p">(</span>
+                <span class="n">notebook_path</span><span class="o">=</span><span class="s2">&quot;src/sample_notebook.ipynb&quot;</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">],</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>The resource key is <code class="docutils literal notranslate"><span class="pre">daily_report</span></code>. Other bundle configuration can refer to the
+deployed job ID using <code class="docutils literal notranslate"><span class="pre">${resources.jobs.daily_report.id}</span></code>.</p>
+<p>Use <a class="reference internal" href="../databricks.bundles.jobs.html"><span class="doc">Jobs</span></a> for task and job fields, or
+<a class="reference internal" href="../databricks.bundles.pipelines.html"><span class="doc">Pipelines</span></a> for pipeline configuration. Nested
+configuration also has typed classes, so editors can help discover its fields.</p>
+</section>
+<section id="build-resources-with-a-factory">
+<h2>Build resources with a factory<a class="headerlink" href="#build-resources-with-a-factory" title="Link to this heading">¶</a></h2>
+<p>Return a <a class="reference internal" href="../databricks.bundles.core.html#databricks.bundles.core.Resources" title="databricks.bundles.core.Resources"><code class="xref py py-class docutils literal notranslate"><span class="pre">Resources</span></code></a> collection when you need to
+choose resource keys dynamically. Save this factory, which creates one job for
+each notebook, as <code class="docutils literal notranslate"><span class="pre">resources/report_factory.py</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">Resources</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">Job</span><span class="p">,</span> <span class="n">NotebookTask</span><span class="p">,</span> <span class="n">Task</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">load_reports</span><span class="p">(</span><span class="n">bundle</span><span class="p">:</span> <span class="n">Bundle</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Resources</span><span class="p">:</span>
+    <span class="n">resources</span> <span class="o">=</span> <span class="n">Resources</span><span class="p">()</span>
+    <span class="n">notebooks</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;generated_report&quot;</span><span class="p">:</span> <span class="s2">&quot;src/sample_notebook.ipynb&quot;</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">resource_key</span><span class="p">,</span> <span class="n">notebook_path</span> <span class="ow">in</span> <span class="n">notebooks</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">resources</span><span class="o">.</span><span class="n">add_job</span><span class="p">(</span>
+            <span class="n">resource_key</span><span class="p">,</span>
+            <span class="n">Job</span><span class="p">(</span>
+                <span class="n">name</span><span class="o">=</span><span class="n">resource_key</span><span class="p">,</span>
+                <span class="n">tasks</span><span class="o">=</span><span class="p">[</span>
+                    <span class="n">Task</span><span class="p">(</span>
+                        <span class="n">task_key</span><span class="o">=</span><span class="s2">&quot;report&quot;</span><span class="p">,</span>
+                        <span class="n">notebook_task</span><span class="o">=</span><span class="n">NotebookTask</span><span class="p">(</span><span class="n">notebook_path</span><span class="o">=</span><span class="n">notebook_path</span><span class="p">),</span>
+                    <span class="p">),</span>
+                <span class="p">],</span>
+            <span class="p">),</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">resources</span>
+</pre></div>
+</div>
+<p>Add the factory to the existing <code class="docutils literal notranslate"><span class="pre">python.resources</span></code> list in <code class="docutils literal notranslate"><span class="pre">databricks.yml</span></code>,
+keeping the other bundle settings and loader entries unchanged:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">python</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">venv_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">.venv</span>
+<span class="w">  </span><span class="nt">resources</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources:load_resources&quot;</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources.report_factory:load_reports&quot;</span>
+</pre></div>
+</div>
+<p>Keep <code class="docutils literal notranslate"><span class="pre">resources:load_resources</span></code> so it still collects the template’s sample job
+and pipeline, as well as the typed <code class="docutils literal notranslate"><span class="pre">daily_report</span></code> resource. The factory returns
+a separate <code class="docutils literal notranslate"><span class="pre">generated_report</span></code> job. Resource keys must be unique across all
+loaders for each resource type.</p>
+<p>Factories run while the CLI loads bundle configuration, not when a deployed job
+runs. Keep workload execution in the notebooks, Python packages, or other tasks
+referenced by your resources. See <a class="reference internal" href="customization.html"><span class="doc">Customize a bundle</span></a> to apply shared settings
+without rewriting each resource definition.</p>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+</div>
+
+    <div class="clearer"></div>
+  </div>
+    <div class="footer">
+      &#169;2024, Databricks.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 8.0.2</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../_sources/guides/resources.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Create your first bundle &#8212; Bundle configuration in Python</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=5ecbeea2" />
+    <link rel="stylesheet" type="text/css" href="_static/basic.css?v=c058f7c8" />
+    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=f6a572b4" />
+    <link rel="stylesheet" type="text/css" href="_static/pydabs.css?v=e73c1320" />
+    <script src="_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="_static/doctools.js?v=9a2dae69"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Define resources" href="guides/resources.html" />
+    <link rel="prev" title="Bundle configuration in Python" href="index.html" />
+   
+  <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html" aria-label="Bundle configuration in Python documentation home">
+      <img src="_static/databricks-logo.svg" alt="Databricks" width="150" height="24">
+      <span>Bundle configuration in Python</span>
+    </a>
+    <nav aria-label="Top navigation">
+      <a href="#">Get started</a>
+      <a href="reference.html">API reference</a>
+      <a href="https://github.com/databricks/cli/tree/main/python">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+  <div class="document">
+    
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><form class="docs-search" action="search.html" method="get" role="search">
+  <label for="docs-search">Search documentation</label>
+  <div>
+    <input id="docs-search" type="search" name="q" placeholder="Class, field, or topic" required>
+    <button type="submit">Search</button>
+  </div>
+</form>
+
+<nav class="desktop-navigation" aria-label="Documentation">
+  <p class="caption" role="heading"><span class="caption-text">Learn</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Create your first bundle</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#before-you-start">Before you start</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#initialize-a-project">1. Initialize a project</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#find-the-configuration">2. Find the configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#validate-before-deploying">3. Validate before deploying</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#next-steps">Next steps</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="guides/resources.html">Define resources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/customization.html">Customize a bundle</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="reference.html">API reference</a></li>
+</ul>
+
+</nav>
+<details class="mobile-navigation">
+  <summary>Browse documentation</summary>
+  <nav aria-label="Documentation">
+    <p class="caption" role="heading"><span class="caption-text">Learn</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Create your first bundle</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#before-you-start">Before you start</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#initialize-a-project">1. Initialize a project</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#find-the-configuration">2. Find the configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#validate-before-deploying">3. Validate before deploying</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#next-steps">Next steps</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="guides/resources.html">Define resources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/customization.html">Customize a bundle</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="reference.html">API reference</a></li>
+</ul>
+
+  </nav>
+</details>
+<a class="index-link" href="genindex.html">Index by name →</a>
+        </div>
+      </div>
+<div id="main-content" class="content-column" tabindex="-1">
+  
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="create-your-first-bundle">
+<h1>Create your first bundle<a class="headerlink" href="#create-your-first-bundle" title="Link to this heading">¶</a></h1>
+<p>Start with the CLI’s <code class="docutils literal notranslate"><span class="pre">pydabs</span></code> template. It wires up the Python environment and
+resource loader so you can concentrate on the resources you want to deploy.</p>
+<section id="before-you-start">
+<h2>Before you start<a class="headerlink" href="#before-you-start" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Install the <a class="reference external" href="https://docs.databricks.com/aws/en/dev-tools/cli/install">Databricks CLI</a>
+and <a class="reference external" href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>.</p></li>
+<li><p><a class="reference external" href="https://docs.databricks.com/aws/en/dev-tools/cli/authentication">Authenticate the CLI</a>
+to your workspace. The examples use the <code class="docutils literal notranslate"><span class="pre">DEFAULT</span></code> profile; substitute your
+configured profile name if it differs.</p></li>
+<li><p>Use a Python interpreter that satisfies <code class="docutils literal notranslate"><span class="pre">requires-python</span></code> in the generated
+project’s <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>.</p></li>
+</ul>
+</section>
+<section id="initialize-a-project">
+<h2>1. Initialize a project<a class="headerlink" href="#initialize-a-project" title="Link to this heading">¶</a></h2>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">databricks --profile DEFAULT bundle init pydabs</span>
+</pre></div>
+</div>
+<p>Follow the prompts, then change into the generated project directory. Install its
+dependencies:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">uv sync</span>
+</pre></div>
+</div>
+<p>This includes <code class="docutils literal notranslate"><span class="pre">databricks-bundles</span></code>, the library imported in the Python examples
+throughout this site. You do not need to install the Databricks SDK to define
+bundle resources.</p>
+</section>
+<section id="find-the-configuration">
+<h2>2. Find the configuration<a class="headerlink" href="#find-the-configuration" title="Link to this heading">¶</a></h2>
+<p>The generated project separates bundle settings from Python definitions:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>databricks.yml         Bundle settings, targets, and Python entry points
+pyproject.toml         Python version and dependencies
+resources/
+  __init__.py          Resource loader called by the CLI
+  sample_job.py        A sample job definition
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">databricks.yml</span></code> connects the virtual environment and resource loader:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">python</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">venv_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">.venv</span>
+<span class="w">  </span><span class="nt">resources</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources:load_resources&quot;</span>
+</pre></div>
+</div>
+<p>Keep the rest of the generated configuration. This is an excerpt, not a complete
+bundle definition. Python resources can coexist with resources defined in YAML.</p>
+</section>
+<section id="validate-before-deploying">
+<h2>3. Validate before deploying<a class="headerlink" href="#validate-before-deploying" title="Link to this heading">¶</a></h2>
+<p>From the project directory, run:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">databricks --profile DEFAULT bundle validate -t dev</span>
+</pre></div>
+</div>
+<p>Validation loads the Python configuration and checks the resulting bundle. It
+uses your workspace authentication but does not deploy resources. When you are
+ready to create or update workspace resources, follow the
+<a class="reference external" href="https://docs.databricks.com/aws/en/dev-tools/bundles/work-tasks">bundle deployment workflow</a>.</p>
+</section>
+<section id="next-steps">
+<h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="guides/resources.html"><span class="doc">Define resources</span></a> explains discovery, typed resource classes, and factories.</p></li>
+<li><p><a class="reference internal" href="guides/customization.html"><span class="doc">Customize a bundle</span></a> covers variables and resource mutators.</p></li>
+<li><p><a class="reference internal" href="reference.html"><span class="doc">API reference</span></a> lists resource classes and configuration fields.</p></li>
+</ul>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+</div>
+
+    <div class="clearer"></div>
+  </div>
+    <div class="footer">
+      &#169;2024, Databricks.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 8.0.2</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="_sources/getting-started.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Synced Database Tables &#8212; Bundle configuration in Python</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=5ecbeea2" />
+    <link rel="stylesheet" type="text/css" href="_static/basic.css?v=c058f7c8" />
+    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=f6a572b4" />
+    <link rel="stylesheet" type="text/css" href="_static/pydabs.css?v=e73c1320" />
+    <script src="_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="_static/doctools.js?v=9a2dae69"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Vector Search Endpoints" href="databricks.bundles.vector_search_endpoints.html" />
+    <link rel="prev" title="SQL Warehouses" href="databricks.bundles.sql_warehouses.html" />
+   
+  <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html" aria-label="Bundle configuration in Python documentation home">
+      <img src="_static/databricks-logo.svg" alt="Databricks" width="150" height="24">
+      <span>Bundle configuration in Python</span>
+    </a>
+    <nav aria-label="Top navigation">
+      <a href="getting-started.html">Get started</a>
+      <a href="reference.html">API reference</a>
+      <a href="https://github.com/databricks/cli/tree/main/python">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+  <div class="document">
+    
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><form class="docs-search" action="search.html" method="get" role="search">
+  <label for="docs-search">Search documentation</label>
+  <div>
+    <input id="docs-search" type="search" name="q" placeholder="Class, field, or topic" required>
+    <button type="submit">Search</button>
+  </div>
+</form>
+
+<nav class="desktop-navigation" aria-label="Documentation">
+  <p class="caption" role="heading"><span class="caption-text">Learn</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Create your first bundle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/resources.html">Define resources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/customization.html">Customize a bundle</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="reference.html">API reference</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="reference.html#common-resources">Common resources</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="reference.html#all-packages">All packages</a></li>
+</ul>
+</li>
+</ul>
+
+</nav>
+<details class="mobile-navigation">
+  <summary>Browse documentation</summary>
+  <nav aria-label="Documentation">
+    <p class="caption" role="heading"><span class="caption-text">Learn</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Create your first bundle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/resources.html">Define resources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/customization.html">Customize a bundle</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="reference.html">API reference</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="reference.html#common-resources">Common resources</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="reference.html#all-packages">All packages</a></li>
+</ul>
+</li>
+</ul>
+
+  </nav>
+</details>
+<a class="index-link" href="genindex.html">Index by name →</a>
+        </div>
+      </div>
+<div id="main-content" class="content-column" tabindex="-1">
+  
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="synced-database-tables">
+<h1>Synced Database Tables<a class="headerlink" href="#synced-database-tables" title="Link to this heading">¶</a></h1>
+<p><strong>Package:</strong> <code class="docutils literal notranslate"><span class="pre">databricks.bundles.synced_database_tables</span></code></p>
+<section id="module-databricks.bundles.synced_database_tables">
+<span id="classes"></span><h2>Classes<a class="headerlink" href="#module-databricks.bundles.synced_database_tables" title="Link to this heading">¶</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.DependsOn">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DependsOn</span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.DependsOn" title="Link to this definition">¶</a></dt>
+<dd><dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.DependsOn.resource">
+<span class="sig-name descname"><span class="pre">resource</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.DependsOn.resource" title="Link to this definition">¶</a></dt>
+<dd><p>Key of the resource to depend on, as <cite>foo</cite> or <cite>jobs.foo</cite>, or of its grants or permissions, as <cite>schemas.foo.grants</cite>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.DependsOn.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.DependsOn.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.DependsOn.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.DependsOn.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.Lifecycle">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">Lifecycle</span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.Lifecycle" title="Link to this definition">¶</a></dt>
+<dd><dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.Lifecycle.depends_on">
+<span class="sig-name descname"><span class="pre">depends_on</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#databricks.bundles.synced_database_tables.DependsOn" title="databricks.bundles.synced_database_tables._models.depends_on.DependsOn"><span class="pre">DependsOn</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.Lifecycle.depends_on" title="Link to this definition">¶</a></dt>
+<dd><p>Resources that must be deployed before this resource and deleted after it. Unlike variable references, this only affects ordering.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.Lifecycle.prevent_destroy">
+<span class="sig-name descname"><span class="pre">prevent_destroy</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#bool" title="(in Python v3.10)"><span class="pre">bool</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.Lifecycle.prevent_destroy" title="Link to this definition">¶</a></dt>
+<dd><p>Lifecycle setting to prevent the resource from being destroyed.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.Lifecycle.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.Lifecycle.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.Lifecycle.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.Lifecycle.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.NewPipelineSpec">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">NewPipelineSpec</span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.NewPipelineSpec" title="Link to this definition">¶</a></dt>
+<dd><p>Custom fields that user can set for pipeline while creating SyncedDatabaseTable.
+Note that other fields of pipeline are still inferred by table def internally</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.NewPipelineSpec.storage_catalog">
+<span class="sig-name descname"><span class="pre">storage_catalog</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.NewPipelineSpec.storage_catalog" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] This field needs to be specified if the destination catalog is a managed postgres catalog.</p>
+<p>UC catalog for the pipeline to store intermediate files (checkpoints, event logs etc).
+This needs to be a standard catalog where the user has permissions to create Delta tables.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.NewPipelineSpec.storage_schema">
+<span class="sig-name descname"><span class="pre">storage_schema</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.NewPipelineSpec.storage_schema" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] This field needs to be specified if the destination catalog is a managed postgres catalog.</p>
+<p>UC schema for the pipeline to store intermediate files (checkpoints, event logs etc).
+This needs to be in the standard catalog where the user has permissions to create Delta tables.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.NewPipelineSpec.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.NewPipelineSpec.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.NewPipelineSpec.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.NewPipelineSpec.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedDatabaseTable">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SyncedDatabaseTable</span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedDatabaseTable" title="Link to this definition">¶</a></dt>
+<dd><p>A synced table is a Postgres table in a Lakebase database instance that Databricks keeps in sync
+with a source table in Unity Catalog. A data synchronization pipeline loads the source data and
+then applies later changes according to the scheduling policy, so the table can serve low-latency
+queries without a hand-built ETL process. For an overview, see
+<a class="reference external" href="https://docs.databricks.com/aws/en/oltp/projects/sync-tables">https://docs.databricks.com/aws/en/oltp/projects/sync-tables</a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedDatabaseTable.name">
+<span class="sig-name descname"><span class="pre">name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedDatabaseTable.name" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Full three-part (catalog, schema, table) name of the table.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedDatabaseTable.database_instance_name">
+<span class="sig-name descname"><span class="pre">database_instance_name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedDatabaseTable.database_instance_name" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Name of the target database instance. This is required when creating synced database tables in standard catalogs.
+This is optional when creating synced database tables in registered catalogs. If this field is specified
+when creating synced database tables in registered catalogs, the database instance name MUST
+match that of the registered catalog (or the request will be rejected).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedDatabaseTable.lifecycle">
+<span class="sig-name descname"><span class="pre">lifecycle</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.synced_database_tables.Lifecycle" title="databricks.bundles.synced_database_tables._models.lifecycle.Lifecycle"><span class="pre">Lifecycle</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedDatabaseTable.lifecycle" title="Link to this definition">¶</a></dt>
+<dd><p>Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedDatabaseTable.logical_database_name">
+<span class="sig-name descname"><span class="pre">logical_database_name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedDatabaseTable.logical_database_name" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Target Postgres database object (logical database) name for this table.</p>
+<p>When creating a synced table in a registered Postgres catalog, the
+target Postgres database name is inferred to be that of the registered catalog.
+If this field is specified in this scenario, the Postgres database name MUST
+match that of the registered catalog (or the request will be rejected).</p>
+<p>When creating a synced table in a standard catalog, this field is required.
+In this scenario, specifying this field will allow targeting an arbitrary postgres database.
+If this database does not exist yet, it is created when <cite>create_database_objects_if_missing</cite> in <cite>spec</cite> is true.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedDatabaseTable.spec">
+<span class="sig-name descname"><span class="pre">spec</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.synced_database_tables.SyncedTableSpec" title="databricks.bundles.synced_database_tables._models.synced_table_spec.SyncedTableSpec"><span class="pre">SyncedTableSpec</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedDatabaseTable.spec" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Specifies the source table, the key columns and how the data synchronization pipeline runs.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedDatabaseTable.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedDatabaseTable.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedDatabaseTable.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedDatabaseTable.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SyncedTableSchedulingPolicy</span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy" title="Link to this definition">¶</a></dt>
+<dd><dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy.CONTINUOUS">
+<span class="sig-name descname"><span class="pre">CONTINUOUS</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'CONTINUOUS'</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy.CONTINUOUS" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy.TRIGGERED">
+<span class="sig-name descname"><span class="pre">TRIGGERED</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'TRIGGERED'</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy.TRIGGERED" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy.SNAPSHOT">
+<span class="sig-name descname"><span class="pre">SNAPSHOT</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'SNAPSHOT'</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy.SNAPSHOT" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SyncedTableSpec</span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec" title="Link to this definition">¶</a></dt>
+<dd><p>Specification of a synced database table.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.create_database_objects_if_missing">
+<span class="sig-name descname"><span class="pre">create_database_objects_if_missing</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#bool" title="(in Python v3.10)"><span class="pre">bool</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.create_database_objects_if_missing" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] If true, the synced table’s logical database and schema resources in PG
+will be created if they do not already exist. The request fails if this is false and the database
+or schema does not exist.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.existing_pipeline_id">
+<span class="sig-name descname"><span class="pre">existing_pipeline_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.existing_pipeline_id" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] At most one of existing_pipeline_id and new_pipeline_spec should be defined.</p>
+<p>If existing_pipeline_id is defined, the synced table will be bin packed into the existing pipeline
+referenced. This avoids creating a new pipeline and allows sharing existing compute.
+In this case, the scheduling_policy of this synced table must match the scheduling policy of the existing pipeline.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.new_pipeline_spec">
+<span class="sig-name descname"><span class="pre">new_pipeline_spec</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.synced_database_tables.NewPipelineSpec" title="databricks.bundles.synced_database_tables._models.new_pipeline_spec.NewPipelineSpec"><span class="pre">NewPipelineSpec</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.new_pipeline_spec" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] At most one of existing_pipeline_id and new_pipeline_spec should be defined.</p>
+<p>If new_pipeline_spec is defined, a new pipeline is created for this synced table. The location pointed to is used
+to store intermediate files (checkpoints, event logs etc). The caller must have write permissions to create Delta
+tables in the specified catalog and schema. Again, note this requires write permissions, whereas the source table
+only requires read permissions.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.primary_key_columns">
+<span class="sig-name descname"><span class="pre">primary_key_columns</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.primary_key_columns" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] The primary key columns are used to insert and update rows in the destination table. At least one
+column is required. Rows whose primary key columns contain null values are not synced, and the primary
+key cannot be changed after the table is created.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.scheduling_policy">
+<span class="sig-name descname"><span class="pre">scheduling_policy</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.synced_database_tables.SyncedTableSchedulingPolicy" title="databricks.bundles.synced_database_tables._models.synced_table_scheduling_policy.SyncedTableSchedulingPolicy"><span class="pre">SyncedTableSchedulingPolicy</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.scheduling_policy" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Specifies the scheduling policy of the underlying pipeline. With CONTINUOUS, the pipeline keeps running and
+applies source changes as they happen. With TRIGGERED and SNAPSHOT, the pipeline stops after the
+initial load and syncs again only when it is run (manually, on a schedule or from a job); TRIGGERED
+applies source changes incrementally, while SNAPSHOT copies the full source table on every run.
+CONTINUOUS and TRIGGERED require the source table to provide a change data feed.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.source_table_full_name">
+<span class="sig-name descname"><span class="pre">source_table_full_name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.source_table_full_name" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Three-part (catalog, schema, table) name of the source Delta table.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.timeseries_key">
+<span class="sig-name descname"><span class="pre">timeseries_key</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.timeseries_key" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] The time series key deduplicates (tie-breaks) rows with the same primary key. When primary key values
+can repeat in the source table, the synced table keeps only the row with the latest value of this
+column for each primary key. The key cannot be changed after the table is created.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.synced_database_tables.SyncedTableSpec.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.synced_database_tables.SyncedTableSpec.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+</div>
+
+    <div class="clearer"></div>
+  </div>
+    <div class="footer">
+      &#169;2024, Databricks.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 8.0.2</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="_sources/databricks.bundles.synced_database_tables.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

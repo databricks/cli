@@ -168,6 +168,101 @@
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptions">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">AdobeAnalyticsOptions</span></span><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptions" title="Link to this definition">¶</a></dt>
+<dd><p>Adobe Analytics connector options, set in each <cite>custom_report</cite> table object’s
+connector_options.adobe_analytics_options. aggregation_window, sync_start_date and
+custom_report_options are read per table, not source-wide.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptions.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptions.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptions.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptions.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow</span></span><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow" title="Link to this definition">¶</a></dt>
+<dd><p>The report’s leading time dimension (aggregation grain).</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.HOUR">
+<span class="sig-name descname"><span class="pre">HOUR</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'HOUR'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.HOUR" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.DAY">
+<span class="sig-name descname"><span class="pre">DAY</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'DAY'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.DAY" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.WEEK">
+<span class="sig-name descname"><span class="pre">WEEK</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'WEEK'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.WEEK" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.MONTH">
+<span class="sig-name descname"><span class="pre">MONTH</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'MONTH'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.MONTH" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.QUARTER">
+<span class="sig-name descname"><span class="pre">QUARTER</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'QUARTER'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.QUARTER" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.YEAR">
+<span class="sig-name descname"><span class="pre">YEAR</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'YEAR'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow.YEAR" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions</span></span><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions" title="Link to this definition">¶</a></dt>
+<dd><p>User-defined custom report for the Adobe Analytics connector. Only supported on
+table-type objects, since a custom report requires a destination table.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions.from_dict">
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Self</span></span></span><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions.from_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions.as_dict">
+<span class="sig-name descname"><span class="pre">as_dict</span></span><span class="sig-paren">(</span>
+
+<dl>
+<dd><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>,</dd>
+</dl>
+
+<span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a></span></span><a class="headerlink" href="#databricks.bundles.pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions.as_dict" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.AutoFullRefreshPolicy">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">AutoFullRefreshPolicy</span></span><a class="headerlink" href="#databricks.bundles.pipelines.AutoFullRefreshPolicy" title="Link to this definition">¶</a></dt>
 <dd><p>Policy for auto full refresh.</p>
@@ -631,9 +726,14 @@ See: <a class="reference external" href="https://cloud.google.com/confidential-c
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.ConnectorOptions.google_ads_options">
 <span class="sig-name descname"><span class="pre">google_ads_options</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.GoogleAdsOptions" title="databricks.bundles.pipelines._models.google_ads_options.GoogleAdsOptions"><span class="pre">GoogleAdsOptions</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.ConnectorOptions.google_ads_options" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] Google Ads specific options for ingestion (object-level).
-When set, these values override the corresponding fields in GoogleAdsConfig
-(source_configurations).</p>
+<dd><p>[Public Preview] Google Ads options for this object, such as the lookback window, sync start date and
+custom report definition.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.ConnectorOptions.outlook_options">
+<span class="sig-name descname"><span class="pre">outlook_options</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.OutlookOptions" title="databricks.bundles.pipelines._models.outlook_options.OutlookOptions"><span class="pre">OutlookOptions</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.ConnectorOptions.outlook_options" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] Outlook specific options for ingestion</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2088,6 +2188,84 @@ If not specified, UTC will be used.</p>
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">OutlookOptions</span></span><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions" title="Link to this definition">¶</a></dt>
 <dd><p>Outlook specific options for ingestion</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.attachment_mode">
+<span class="sig-name descname"><span class="pre">attachment_mode</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.OutlookAttachmentMode" title="databricks.bundles.pipelines._models.outlook_attachment_mode.OutlookAttachmentMode"><span class="pre">OutlookAttachmentMode</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.attachment_mode" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Controls which attachments to ingest.
+If not specified, defaults to ALL.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.body_format">
+<span class="sig-name descname"><span class="pre">body_format</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.OutlookBodyFormat" title="databricks.bundles.pipelines._models.outlook_body_format.OutlookBodyFormat"><span class="pre">OutlookBodyFormat</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.body_format" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Defines how the body_content column is populated.
+TEXT_HTML: Preserves full formatting, links, and styling.
+TEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.folder_filter">
+<span class="sig-name descname"><span class="pre">folder_filter</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.folder_filter" title="Link to this definition">¶</a></dt>
+<dd><p>[DEPRECATED] [Public Preview] Deprecated. Use include_folders instead.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.include_folders">
+<span class="sig-name descname"><span class="pre">include_folders</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.include_folders" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Filter mail folders to include in the sync.
+If not specified, all folders will be synced.
+Examples: Inbox, Sent Items, Custom_Folder
+Filter semantics: OR between different folders.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.include_mailboxes">
+<span class="sig-name descname"><span class="pre">include_mailboxes</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.include_mailboxes" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).
+If not specified, all accessible mailboxes are ingested.
+Filter semantics: OR between different mailboxes.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.include_senders">
+<span class="sig-name descname"><span class="pre">include_senders</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.include_senders" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Filter emails by sender address. Uses exact email match.
+Examples: <a class="reference external" href="mailto:user&#37;&#52;&#48;vendor&#46;com">user<span>&#64;</span>vendor<span>&#46;</span>com</a>, <a class="reference external" href="mailto:alerts&#37;&#52;&#48;system&#46;io">alerts<span>&#64;</span>system<span>&#46;</span>io</a>, <a class="reference external" href="mailto:noreply&#37;&#52;&#48;company&#46;com">noreply<span>&#64;</span>company<span>&#46;</span>com</a>
+If not specified, emails from all senders will be synced.
+Filter semantics: OR between different senders.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.include_subjects">
+<span class="sig-name descname"><span class="pre">include_subjects</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.include_subjects" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Filter emails by subject line. Values ending with “*” use prefix match (subject starts with
+the part before “*”); otherwise substring match (subject contains the value).
+Examples: “Invoice” (substring), “Re:<em>” (prefix), “Support Ticket”, “URGENT</em>”
+If not specified, emails with all subjects will be synced.
+Filter semantics: OR between different subjects.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.sender_filter">
+<span class="sig-name descname"><span class="pre">sender_filter</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.sender_filter" title="Link to this definition">¶</a></dt>
+<dd><p>[DEPRECATED] [Public Preview] Deprecated. Use include_senders instead.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.start_date">
+<span class="sig-name descname"><span class="pre">start_date</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.start_date" title="Link to this definition">¶</a></dt>
+<dd><p>[Public Preview] (Optional) Start date for the initial sync in YYYY-MM-DD format.
+Format: YYYY-MM-DD (e.g., 2024-01-01)
+This determines the earliest date from which to sync historical data.
+If not specified, complete history is ingested.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.subject_filter">
+<span class="sig-name descname"><span class="pre">subject_filter</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.pipelines.OutlookOptions.subject_filter" title="Link to this definition">¶</a></dt>
+<dd><p>[DEPRECATED] [Public Preview] Deprecated. Use include_subjects instead.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.OutlookOptions.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
@@ -2727,7 +2905,7 @@ This field cannot be used together with <cite>notebook</cite> or <cite>file</cit
 <dl class="py class">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelinePermissionLevel">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">PipelinePermissionLevel</span></span><a class="headerlink" href="#databricks.bundles.pipelines.PipelinePermissionLevel" title="Link to this definition">¶</a></dt>
-<dd><p>Permission level</p>
+<dd><p>Permission level. <cite>CAN_EDIT</cite> is supported only for pipelines stored in folders.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.PipelinePermissionLevel.CAN_MANAGE">
 <span class="sig-name descname"><span class="pre">CAN_MANAGE</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'CAN_MANAGE'</span></em><a class="headerlink" href="#databricks.bundles.pipelines.PipelinePermissionLevel.CAN_MANAGE" title="Link to this definition">¶</a></dt>
@@ -3382,7 +3560,8 @@ If not specified, defaults to true.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.SourceConfig.google_ads_config">
 <span class="sig-name descname"><span class="pre">google_ads_config</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.GoogleAdsConfig" title="databricks.bundles.pipelines._models.google_ads_config.GoogleAdsConfig"><span class="pre">GoogleAdsConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.SourceConfig.google_ads_config" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview]</p>
+<dd><p>[Public Preview] Pipeline-level Google Ads configuration, such as the manager account used to list
+customer accounts during source selection. Object-level google_ads_options override it.</p>
 </dd></dl>
 
 <dl class="py method">

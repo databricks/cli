@@ -308,13 +308,14 @@ resources of the same type.</p>
 Mutators are applied in the order they are defined in databricks.yml.</p>
 <p>Example:</p>
 <blockquote>
-<div><div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">experimental</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">python</span><span class="p">:</span>
-<span class="w">        </span><span class="nt">mutators</span><span class="p">:</span>
-<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources:my_job_mutator&quot;</span>
+<div><div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">python</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">mutators</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;resources:my_job_mutator&quot;</span>
 </pre></div>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">job_mutator</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">job_mutator</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">databricks.bundles.jobs</span><span class="w"> </span><span class="kn">import</span> <span class="n">Job</span>
 
 
@@ -725,6 +726,11 @@ diagnostics of decorated functions.</p>
 </section>
 <section id="decorators">
 <h2>Decorators<a class="headerlink" href="#decorators" title="Link to this heading">¶</a></h2>
+<p>Resource mutators are exported by <code class="docutils literal notranslate"><span class="pre">databricks.bundles.core</span></code>. Most names follow
+<code class="docutils literal notranslate"><span class="pre">&lt;singular&gt;_mutator</span></code>, for example <code class="docutils literal notranslate"><span class="pre">cluster_mutator</span></code> and <code class="docutils literal notranslate"><span class="pre">app_mutator</span></code>.
+MLflow experiments and models use <code class="docutils literal notranslate"><span class="pre">mlflow_experiment_mutator</span></code> and
+<code class="docutils literal notranslate"><span class="pre">mlflow_model_mutator</span></code>, respectively. The selected decorators below illustrate
+the shared calling convention.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="databricks.bundles.core.job_mutator">
 <span class="sig-prename descclassname"><span class="pre">&#64;</span></span><span class="sig-name descname"><span class="pre">job_mutator</span></span><span class="sig-paren">(</span>
@@ -734,7 +740,20 @@ diagnostics of decorated functions.</p>
 </dl>
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#databricks.bundles.core.ResourceMutator" title="databricks.bundles.core._resource_mutator.ResourceMutator"><span class="pre">ResourceMutator</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="databricks.bundles.jobs.html#databricks.bundles.jobs.Job" title="databricks.bundles.jobs.Job"><span class="pre">Job</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#databricks.bundles.core.job_mutator" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
+<dd><p>Decorator for defining mutator for jobs. Function should return a new instance of the job
+with the desired changes, instead of mutating the input job.</p>
+<p>Example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@job_mutator</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">my_job_mutator</span><span class="p">(</span><span class="n">bundle</span><span class="p">:</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">job</span><span class="p">:</span> <span class="n">Job</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Job</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">job</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>function</strong> – Function that mutates jobs.</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="databricks.bundles.core.pipeline_mutator">
@@ -745,7 +764,20 @@ diagnostics of decorated functions.</p>
 </dl>
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#databricks.bundles.core.ResourceMutator" title="databricks.bundles.core._resource_mutator.ResourceMutator"><span class="pre">ResourceMutator</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.Pipeline" title="databricks.bundles.pipelines.Pipeline"><span class="pre">Pipeline</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#databricks.bundles.core.pipeline_mutator" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
+<dd><p>Decorator for defining mutator for pipelines. Function should return a new instance of the pipeline
+with the desired changes, instead of mutating the input pipeline.</p>
+<p>Example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@pipeline_mutator</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">my_pipeline_mutator</span><span class="p">(</span><span class="n">bundle</span><span class="p">:</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="n">Pipeline</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Pipeline</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>function</strong> – Function that mutates pipelines.</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="databricks.bundles.core.schema_mutator">
@@ -756,7 +788,20 @@ diagnostics of decorated functions.</p>
 </dl>
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#databricks.bundles.core.ResourceMutator" title="databricks.bundles.core._resource_mutator.ResourceMutator"><span class="pre">ResourceMutator</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="databricks.bundles.schemas.html#databricks.bundles.schemas.Schema" title="databricks.bundles.schemas.Schema"><span class="pre">Schema</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#databricks.bundles.core.schema_mutator" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
+<dd><p>Decorator for defining mutator for schemas. Function should return a new instance of the schema
+with the desired changes, instead of mutating the input schema.</p>
+<p>Example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@schema_mutator</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">my_schema_mutator</span><span class="p">(</span><span class="n">bundle</span><span class="p">:</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">schema</span><span class="p">:</span> <span class="n">Schema</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Schema</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>function</strong> – Function that mutates schemas.</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="databricks.bundles.core.volume_mutator">
@@ -767,7 +812,20 @@ diagnostics of decorated functions.</p>
 </dl>
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#databricks.bundles.core.ResourceMutator" title="databricks.bundles.core._resource_mutator.ResourceMutator"><span class="pre">ResourceMutator</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="databricks.bundles.volumes.html#databricks.bundles.volumes.Volume" title="databricks.bundles.volumes.Volume"><span class="pre">Volume</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#databricks.bundles.core.volume_mutator" title="Link to this definition">¶</a></dt>
-<dd></dd></dl>
+<dd><p>Decorator for defining mutator for volumes. Function should return a new instance of the volume
+with the desired changes, instead of mutating the input volume.</p>
+<p>Example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@volume_mutator</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">my_volume_mutator</span><span class="p">(</span><span class="n">bundle</span><span class="p">:</span> <span class="n">Bundle</span><span class="p">,</span> <span class="n">volume</span><span class="p">:</span> <span class="n">Volume</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Volume</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">replace</span><span class="p">(</span><span class="n">volume</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>function</strong> – Function that mutates volumes.</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="databricks.bundles.core.variables">

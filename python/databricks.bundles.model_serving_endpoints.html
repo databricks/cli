@@ -1965,7 +1965,7 @@ maintains fixed capacity at provisioned_model_units.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedEntityInput.max_provisioned_concurrency">
 <span class="sig-name descname"><span class="pre">max_provisioned_concurrency</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedEntityInput.max_provisioned_concurrency" title="Link to this definition">¶</a></dt>
-<dd><p>The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.</p>
+<dd><p>The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -1975,15 +1975,27 @@ maintains fixed capacity at provisioned_model_units.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedEntityInput.max_replicas">
+<span class="sig-name descname"><span class="pre">max_replicas</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedEntityInput.max_replicas" title="Link to this definition">¶</a></dt>
+<dd><p>The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedEntityInput.min_provisioned_concurrency">
 <span class="sig-name descname"><span class="pre">min_provisioned_concurrency</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedEntityInput.min_provisioned_concurrency" title="Link to this definition">¶</a></dt>
-<dd><p>The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.</p>
+<dd><p>The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.</p>
 </dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedEntityInput.min_provisioned_throughput">
 <span class="sig-name descname"><span class="pre">min_provisioned_throughput</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedEntityInput.min_provisioned_throughput" title="Link to this definition">¶</a></dt>
 <dd><p>The minimum tokens per second that the endpoint can scale down to.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedEntityInput.min_replicas">
+<span class="sig-name descname"><span class="pre">min_replicas</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedEntityInput.min_replicas" title="Link to this definition">¶</a></dt>
+<dd><p>The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2001,13 +2013,13 @@ maintains fixed capacity at provisioned_model_units.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedEntityInput.scale_to_zero_enabled">
 <span class="sig-name descname"><span class="pre">scale_to_zero_enabled</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#bool" title="(in Python v3.10)"><span class="pre">bool</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedEntityInput.scale_to_zero_enabled" title="Link to this definition">¶</a></dt>
-<dd><p>Whether the compute resources for the served entity should scale down to zero.</p>
+<dd><p>Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.</p>
 </dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedEntityInput.workload_size">
 <span class="sig-name descname"><span class="pre">workload_size</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedEntityInput.workload_size" title="Link to this definition">¶</a></dt>
-<dd><p>The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are “Small” (4 - 4 provisioned concurrency), “Medium” (8 - 16 provisioned concurrency), and “Large” (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.</p>
+<dd><p>The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: “Small” (4 - 4), “Medium” (8 - 16) and “Large” (16 - 64). GPU sizes are in replicas: typically “Small” (1), “Medium” (1 - 4) and “Large” (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2058,7 +2070,7 @@ maintains fixed capacity at provisioned_model_units.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedModelInput.scale_to_zero_enabled">
 <span class="sig-name descname"><span class="pre">scale_to_zero_enabled</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#bool" title="(in Python v3.10)"><span class="pre">bool</span></a></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedModelInput.scale_to_zero_enabled" title="Link to this definition">¶</a></dt>
-<dd><p>Whether the compute resources for the served entity should scale down to zero.</p>
+<dd><p>Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2084,7 +2096,7 @@ maintains fixed capacity at provisioned_model_units.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedModelInput.max_provisioned_concurrency">
 <span class="sig-name descname"><span class="pre">max_provisioned_concurrency</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedModelInput.max_provisioned_concurrency" title="Link to this definition">¶</a></dt>
-<dd><p>The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.</p>
+<dd><p>The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2096,7 +2108,7 @@ maintains fixed capacity at provisioned_model_units.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedModelInput.min_provisioned_concurrency">
 <span class="sig-name descname"><span class="pre">min_provisioned_concurrency</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedModelInput.min_provisioned_concurrency" title="Link to this definition">¶</a></dt>
-<dd><p>The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.</p>
+<dd><p>The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2120,7 +2132,7 @@ maintains fixed capacity at provisioned_model_units.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.ServedModelInput.workload_size">
 <span class="sig-name descname"><span class="pre">workload_size</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.ServedModelInput.workload_size" title="Link to this definition">¶</a></dt>
-<dd><p>The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are “Small” (4 - 4 provisioned concurrency), “Medium” (8 - 16 provisioned concurrency), and “Large” (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.</p>
+<dd><p>The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: “Small” (4 - 4), “Medium” (8 - 16) and “Large” (16 - 64). GPU sizes are in replicas: typically “Small” (1), “Medium” (1 - 4) and “Large” (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.</p>
 </dd></dl>
 
 <dl class="py attribute">

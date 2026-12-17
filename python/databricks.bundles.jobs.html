@@ -381,7 +381,7 @@ wrapper to get those.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.AiRuntimeTask.experiment">
 <span class="sig-name descname"><span class="pre">experiment</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a></em><a class="headerlink" href="#databricks.bundles.jobs.AiRuntimeTask.experiment" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] MLflow experiment name for this run. If an experiment with this name
+<dd><p>MLflow experiment name for this run. If an experiment with this name
 already exists under the calling user, the run is appended to it;
 otherwise a new experiment is created. To target a specific MLflow
 storage location (for example, when running as a service principal), set
@@ -391,7 +391,7 @@ storage location (for example, when running as a service principal), set
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.AiRuntimeTask.deployments">
 <span class="sig-name descname"><span class="pre">deployments</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#databricks.bundles.jobs.DeploymentSpec" title="databricks.bundles.jobs._models.deployment_spec.DeploymentSpec"><span class="pre">DeploymentSpec</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.jobs.AiRuntimeTask.deployments" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] Deployment specs for this task. Exactly one deployment is currently
+<dd><p>Deployment specs for this task. Exactly one deployment is currently
 supported (a single entry where every node runs the same command); this
 is a current-Preview constraint. Role-split workloads (driver + worker,
 parameter server, separate eval node, etc.) with multiple entries are the
@@ -401,7 +401,7 @@ eventual intent but not yet supported.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.AiRuntimeTask.mlflow_experiment_directory">
 <span class="sig-name descname"><span class="pre">mlflow_experiment_directory</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.AiRuntimeTask.mlflow_experiment_directory" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] Optional workspace directory under which the MLflow experiment named in
+<dd><p>Optional workspace directory under which the MLflow experiment named in
 <cite>experiment</cite> is created. Must start with <cite>/Workspace</cite>. Set this when
 running as a service principal that has no default user directory; for
 regular users the experiment defaults to the user’s home directory.</p>
@@ -410,7 +410,7 @@ regular users the experiment defaults to the user’s home directory.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.AiRuntimeTask.mlflow_run">
 <span class="sig-name descname"><span class="pre">mlflow_run</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.AiRuntimeTask.mlflow_run" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] Optional display name for the MLflow run created under <cite>experiment</cite>. If
+<dd><p>Optional display name for the MLflow run created under <cite>experiment</cite>. If
 omitted, MLflow generates a default name.</p>
 </dd></dl>
 
@@ -1339,7 +1339,7 @@ accelerator count across all nodes.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.ComputeSpec.accelerator_count">
 <span class="sig-name descname"><span class="pre">accelerator_count</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a></em><a class="headerlink" href="#databricks.bundles.jobs.ComputeSpec.accelerator_count" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] Total number of accelerators across all nodes. Must be a positive
+<dd><p>Total number of accelerators across all nodes. Must be a positive
 multiple of the per-node accelerator count encoded in <cite>accelerator_type</cite>.
 For example, <cite>GPU_8xH100</cite> with <cite>accelerator_count: 16</cite> allocates 2 nodes
 (8 GPUs per node).</p>
@@ -1348,7 +1348,7 @@ For example, <cite>GPU_8xH100</cite> with <cite>accelerator_count: 16</cite> all
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.ComputeSpec.accelerator_type">
 <span class="sig-name descname"><span class="pre">accelerator_type</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.ComputeSpecAcceleratorType" title="databricks.bundles.jobs._models.compute_spec_accelerator_type.ComputeSpecAcceleratorType"><span class="pre">ComputeSpecAcceleratorType</span></a></em><a class="headerlink" href="#databricks.bundles.jobs.ComputeSpec.accelerator_type" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] Hardware accelerator type (for example, <cite>GPU_1xA10</cite> or <cite>GPU_8xH100</cite>).
+<dd><p>Hardware accelerator type (for example, <cite>GPU_1xA10</cite> or <cite>GPU_8xH100</cite>).
 The number of accelerators per node is encoded in the enum value —
 <cite>GPU_8xH100</cite> means 8 H100 GPUs per node.</p>
 </dd></dl>
@@ -1583,6 +1583,12 @@ See: <a class="reference external" href="https://cloud.google.com/confidential-c
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ContinuousTriggerConfiguration</span></span><a class="headerlink" href="#databricks.bundles.jobs.ContinuousTriggerConfiguration" title="Link to this definition">¶</a></dt>
 <dd><p>Continuous trigger. Stripped-down counterpart to <cite>ContinuousSettings</cite>: <cite>pause_status</cite> is owned by the enclosing
 <cite>TriggerConfiguration</cite> and intentionally omitted here.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.ContinuousTriggerConfiguration.task_retry_mode">
+<span class="sig-name descname"><span class="pre">task_retry_mode</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.TaskRetryMode" title="databricks.bundles.jobs._models.task_retry_mode.TaskRetryMode"><span class="pre">TaskRetryMode</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.ContinuousTriggerConfiguration.task_retry_mode" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the continuous job applies task-level retries. Defaults to NEVER.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.ContinuousTriggerConfiguration.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
@@ -1657,6 +1663,20 @@ See: <a class="reference external" href="https://cloud.google.com/confidential-c
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">CronTriggerConfiguration</span></span><a class="headerlink" href="#databricks.bundles.jobs.CronTriggerConfiguration" title="Link to this definition">¶</a></dt>
 <dd><p>Cron schedule trigger. Stripped-down counterpart to <cite>CronSchedule</cite>: <cite>pause_status</cite> and <cite>sql_condition</cite> are owned
 by the enclosing <cite>TriggerConfiguration</cite> and intentionally omitted here.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.CronTriggerConfiguration.quartz_cron_expression">
+<span class="sig-name descname"><span class="pre">quartz_cron_expression</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a></em><a class="headerlink" href="#databricks.bundles.jobs.CronTriggerConfiguration.quartz_cron_expression" title="Link to this definition">¶</a></dt>
+<dd><p>A Cron expression using Quartz syntax that describes the schedule for this trigger. See
+<a class="reference external" href="http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html">Cron Trigger</a> for details.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.CronTriggerConfiguration.timezone_id">
+<span class="sig-name descname"><span class="pre">timezone_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a></em><a class="headerlink" href="#databricks.bundles.jobs.CronTriggerConfiguration.timezone_id" title="Link to this definition">¶</a></dt>
+<dd><p>A Java timezone ID. The schedule is resolved with respect to this timezone. See
+<a class="reference external" href="https://docs.oracle.com/javase/7/docs/api/java/util/TimeZone.html">Java TimeZone</a> for details.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.CronTriggerConfiguration.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
@@ -2103,7 +2123,7 @@ node, etc.) use multiple entries.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.DeploymentSpec.compute">
 <span class="sig-name descname"><span class="pre">compute</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.ComputeSpec" title="databricks.bundles.jobs._models.compute_spec.ComputeSpec"><span class="pre">ComputeSpec</span></a></em><a class="headerlink" href="#databricks.bundles.jobs.DeploymentSpec.compute" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] Compute resources allocated to each node in this deployment.</p>
+<dd><p>Compute resources allocated to each node in this deployment.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2114,7 +2134,7 @@ node, etc.) use multiple entries.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.DeploymentSpec.name">
 <span class="sig-name descname"><span class="pre">name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.DeploymentSpec.name" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] Optional human-readable name for this deployment (for example, <cite>driver</cite>,
+<dd><p>Optional human-readable name for this deployment (for example, <cite>driver</cite>,
 <cite>worker</cite>, <cite>param_server</cite>). Used for log and UI display. Distinct names
 are recommended so deployments can be told apart, but uniqueness is not
 enforced.</p>
@@ -2874,9 +2894,9 @@ This value cannot exceed 1000. Setting this value to <cite>0</cite> causes all n
 <dd><p>The performance mode on a serverless job. This field determines the level of compute performance or cost-efficiency for the run.
 The performance target does not apply to tasks that run on Serverless GPU compute.</p>
 <ul class="simple">
-<li><p><cite>PERFORMANCE_OPTIMIZED</cite>: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.</p></li>
-<li><p><cite>STANDARD</cite>: Enables cost-efficient execution of serverless workloads.</p></li>
-<li><p><cite>COST_OPTIMIZED</cite>: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.</p></li>
+<li><p><cite>PERFORMANCE_OPTIMIZED</cite>: Prioritizes fast compute startup and execution times.</p></li>
+<li><p><cite>STANDARD</cite>: Starts in a few minutes with standard execution times.</p></li>
+<li><p><cite>COST_OPTIMIZED</cite>: Prioritizes the lowest cost. Startup and execution times are longer and can vary.</p></li>
 </ul>
 </dd></dl>
 
@@ -2930,6 +2950,13 @@ Read endpoints return only 100 tasks. If more than 100 tasks are available, you 
 <dt class="sig sig-object py" id="databricks.bundles.jobs.Job.trigger">
 <span class="sig-name descname"><span class="pre">trigger</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.TriggerSettings" title="databricks.bundles.jobs._models.trigger_settings.TriggerSettings"><span class="pre">TriggerSettings</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.Job.trigger" title="Link to this definition">¶</a></dt>
 <dd><p>A configuration to trigger a run when certain conditions are met. The default behavior is that the job runs only when triggered by clicking “Run Now” in the Jobs UI or sending an API request to <cite>runNow</cite>.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.Job.triggers">
+<span class="sig-name descname"><span class="pre">triggers</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#databricks.bundles.jobs.TriggerConfiguration" title="databricks.bundles.jobs._models.trigger_configuration.TriggerConfiguration"><span class="pre">TriggerConfiguration</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.jobs.Job.triggers" title="Link to this definition">¶</a></dt>
+<dd><p>List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
+the same request as the legacy <cite>schedule</cite>, <cite>trigger</cite>, or <cite>continuous</cite> fields.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -3082,7 +3109,7 @@ Read endpoints return only 100 tasks. If more than 100 tasks are available, you 
 <dl class="py class">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.JobCompletionTriggerConfigurationMonitoredJob">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">JobCompletionTriggerConfigurationMonitoredJob</span></span><a class="headerlink" href="#databricks.bundles.jobs.JobCompletionTriggerConfigurationMonitoredJob" title="Link to this definition">¶</a></dt>
-<dd><p>An upstream job to monitor.</p>
+<dd><p>An upstream job to monitor by ID.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.JobCompletionTriggerConfigurationMonitoredJob.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
@@ -3417,7 +3444,7 @@ which override values from <cite>files</cite>, on duplicate keys.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.JobPermissionLevel">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">JobPermissionLevel</span></span><a class="headerlink" href="#databricks.bundles.jobs.JobPermissionLevel" title="Link to this definition">¶</a></dt>
-<dd><p>Permission level</p>
+<dd><p>Permission level. <cite>CAN_EDIT</cite> is supported only for jobs stored in folders. The Submit Run API does not support <cite>CAN_EDIT</cite>.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.JobPermissionLevel.CAN_MANAGE">
 <span class="sig-name descname"><span class="pre">CAN_MANAGE</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'CAN_MANAGE'</span></em><a class="headerlink" href="#databricks.bundles.jobs.JobPermissionLevel.CAN_MANAGE" title="Link to this definition">¶</a></dt>
@@ -3990,10 +4017,10 @@ For notebooks stored in a remote repository, the path must be relative. This fie
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.NotebookTask.base_parameters">
 <span class="sig-name descname"><span class="pre">base_parameters</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#dict" title="(in Python v3.10)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.jobs.NotebookTask.base_parameters" title="Link to this definition">¶</a></dt>
-<dd><p>Base parameters to be used for each run of this job. If the run is initiated by a call to :method:jobs/run
-Now with parameters specified, the two parameters maps are merged. If the same key is specified in
+<dd><p>Base parameters to be used for each run of this job. If the run is initiated by a call to <code class="docutils literal notranslate"><span class="pre">jobs/run-now</span></code>
+with parameters specified, the two parameters maps are merged. If the same key is specified in
 <cite>base_parameters</cite> and in <cite>run-now</cite>, the value from <cite>run-now</cite> is used.
-Use <a class="reference external" href="https://docs.databricks.com/jobs.html#parameter-variables">Task parameter variables</a> to set parameters containing information about job runs.</p>
+Use <a class="reference external" href="https://docs.databricks.com/aws/en/jobs/dynamic-value-references">Task parameter variables</a> to set parameters containing information about job runs.</p>
 <p>If the notebook takes a parameter that is not specified in the job’s <cite>base_parameters</cite> or the <cite>run-now</cite> override parameters,
 the default value from the notebook is used.</p>
 <p>Retrieve these parameters in a notebook using <a class="reference external" href="https://docs.databricks.com/dev-tools/databricks-utils.html#dbutils-widgets">dbutils.widgets.get</a>.</p>
@@ -4391,7 +4418,7 @@ options (refresh_selection, full_refresh_selection) to determine the final set o
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.PowerBiTask.tables">
 <span class="sig-name descname"><span class="pre">tables</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#databricks.bundles.jobs.PowerBiTable" title="databricks.bundles.jobs._models.power_bi_table.PowerBiTable"><span class="pre">PowerBiTable</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.jobs.PowerBiTask.tables" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] The tables to be exported to Power BI</p>
+<dd><p>[Public Preview] The tables to publish to the semantic model, or, for a data refresh, the tables to refresh.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -4901,7 +4928,7 @@ defined in <cite>git_source</cite>. If the value is empty, the task will use <ci
 <dt class="sig sig-object py" id="databricks.bundles.jobs.SparkJarTask.parameters">
 <span class="sig-name descname"><span class="pre">parameters</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.jobs.SparkJarTask.parameters" title="Link to this definition">¶</a></dt>
 <dd><p>Parameters passed to the main method.</p>
-<p>Use <a class="reference external" href="https://docs.databricks.com/jobs.html#parameter-variables">Task parameter variables</a> to set parameters containing information about job runs.</p>
+<p>Use <a class="reference external" href="https://docs.databricks.com/aws/en/jobs/dynamic-value-references">Task parameter variables</a> to set parameters containing information about job runs.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -4947,7 +4974,7 @@ defined in <cite>git_source</cite>. If the value is empty, the task will use <ci
 <dt class="sig sig-object py" id="databricks.bundles.jobs.SparkPythonTask.parameters">
 <span class="sig-name descname"><span class="pre">parameters</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.jobs.SparkPythonTask.parameters" title="Link to this definition">¶</a></dt>
 <dd><p>Command line parameters passed to the Python file.</p>
-<p>Use <a class="reference external" href="https://docs.databricks.com/jobs.html#parameter-variables">Task parameter variables</a> to set parameters containing information about job runs.</p>
+<p>Use <a class="reference external" href="https://docs.databricks.com/aws/en/jobs/dynamic-value-references">Task parameter variables</a> to set parameters containing information about job runs.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -4994,7 +5021,7 @@ the Python file will be retrieved from a Git repository defined in <cite>git_sou
 <dt class="sig sig-object py" id="databricks.bundles.jobs.SparkSubmitTask.parameters">
 <span class="sig-name descname"><span class="pre">parameters</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#str" title="(in Python v3.10)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.jobs.SparkSubmitTask.parameters" title="Link to this definition">¶</a></dt>
 <dd><p>Command-line parameters passed to spark submit.</p>
-<p>Use <a class="reference external" href="https://docs.databricks.com/jobs.html#parameter-variables">Task parameter variables</a> to set parameters containing information about job runs.</p>
+<p>Use <a class="reference external" href="https://docs.databricks.com/aws/en/jobs/dynamic-value-references">Task parameter variables</a> to set parameters containing information about job runs.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -5806,7 +5833,7 @@ On Update or Reset, this field is used to reference the tasks to be updated or r
 <dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.Task.ai_runtime_task">
 <span class="sig-name descname"><span class="pre">ai_runtime_task</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.AiRuntimeTask" title="databricks.bundles.jobs._models.ai_runtime_task.AiRuntimeTask"><span class="pre">AiRuntimeTask</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.Task.ai_runtime_task" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify
+<dd><p>The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify
 the accelerator type and count, the command to run, and where the workload’s
 code and MLflow output are stored.</p>
 </dd></dl>
@@ -6250,6 +6277,43 @@ When this condition is no longer met or the retry limit is reached, the job run 
 (<cite>periodic</cite>, <cite>schedule</cite>, <cite>continuous</cite>, <cite>file_arrival</cite>, <cite>table_update</cite>, <cite>model</cite>, <cite>job_completion</cite>) must be set;
 mutual exclusivity is enforced in the API handler rather than via <cite>oneof</cite> so that codegen, validation, and JSON
 serialization across SDKs and Terraform behave consistently.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.continuous">
+<span class="sig-name descname"><span class="pre">continuous</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.ContinuousTriggerConfiguration" title="databricks.bundles.jobs._models.continuous_trigger_configuration.ContinuousTriggerConfiguration"><span class="pre">ContinuousTriggerConfiguration</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.continuous" title="Link to this definition">¶</a></dt>
+<dd><p>Continuous trigger configuration.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.file_arrival">
+<span class="sig-name descname"><span class="pre">file_arrival</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.FileArrivalTriggerConfiguration" title="databricks.bundles.jobs._models.file_arrival_trigger_configuration.FileArrivalTriggerConfiguration"><span class="pre">FileArrivalTriggerConfiguration</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.file_arrival" title="Link to this definition">¶</a></dt>
+<dd><p>File arrival trigger configuration.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.pause_status">
+<span class="sig-name descname"><span class="pre">pause_status</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.PauseStatus" title="databricks.bundles.jobs._models.pause_status.PauseStatus"><span class="pre">PauseStatus</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.pause_status" title="Link to this definition">¶</a></dt>
+<dd><p>Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.periodic">
+<span class="sig-name descname"><span class="pre">periodic</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.PeriodicTriggerConfiguration" title="databricks.bundles.jobs._models.periodic_trigger_configuration.PeriodicTriggerConfiguration"><span class="pre">PeriodicTriggerConfiguration</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.periodic" title="Link to this definition">¶</a></dt>
+<dd><p>Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler
+Periodic trigger configuration.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.schedule">
+<span class="sig-name descname"><span class="pre">schedule</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.CronTriggerConfiguration" title="databricks.bundles.jobs._models.cron_trigger_configuration.CronTriggerConfiguration"><span class="pre">CronTriggerConfiguration</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.schedule" title="Link to this definition">¶</a></dt>
+<dd><p>Cron schedule trigger configuration.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.table_update">
+<span class="sig-name descname"><span class="pre">table_update</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.jobs.TableUpdateTriggerConfiguration" title="databricks.bundles.jobs._models.table_update_trigger_configuration.TableUpdateTriggerConfiguration"><span class="pre">TableUpdateTriggerConfiguration</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.jobs.TriggerConfiguration.table_update" title="Link to this definition">¶</a></dt>
+<dd><p>Table update trigger configuration.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="databricks.bundles.jobs.TriggerConfiguration.from_dict">
 <em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span>
