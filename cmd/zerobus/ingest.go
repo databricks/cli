@@ -178,7 +178,7 @@ Codes 12, 13, 14, 15 and 17 come only before any batch is confirmed written; a
 failure after one or more written batches is 16.
 
 With --output json, errors are printed to stdout as a JSON object with the exit
-code; flag errors are printed as text.
+code; flag and argument errors are printed as text.
 
 Examples:
 
