@@ -13,9 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-
-	"github.com/databricks/databricks-sdk-go/service/compute"
-	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
 // TestRuntimeVersion is DATABRICKS_RUNTIME_VERSION in the job tasks of a server
@@ -43,10 +40,7 @@ const runtimeWorkspaceHostname = "example.com"
 // proxy at https://example.com:<port>, with example.com mapped to the loopback
 // address in the sandbox's /etc/hosts and the proxy's certificate trusted
 // through SSL_CERT_FILE.
-//
-// Dedicated (single user) clusters serve no credential there, so a task on one
-// gets no /Workspace/.proc at all, which is what the SDK sees on that compute.
-func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd, jobSettings *jobs.JobSettings, task jobs.Task) (func(), error) {
+func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd) (func(), error) {
 	if !s.jobTaskRuntime {
 		return func() {}, nil
 	}
@@ -84,11 +78,13 @@ func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd, jobSettings *jobs.JobS
 		cleanup()
 		return nil, err
 	}
-	args = append(args, "--die-with-parent", "--dir", "/Workspace")
-	if !onDedicatedCluster(jobSettings, task) {
-		args = append(args, "--dir", "/Workspace/.proc", "--ro-bind", procDir, "/Workspace/.proc/self")
-	}
-	args = append(args, "--ro-bind", hostsFile, "/etc/hosts", "--", cmd.Path)
+	args = append(args,
+		"--die-with-parent",
+		"--dir", "/Workspace",
+		"--dir", "/Workspace/.proc",
+		"--ro-bind", procDir, "/Workspace/.proc/self",
+		"--ro-bind", hostsFile, "/etc/hosts",
+		"--", cmd.Path)
 	cmd.Args = append(append([]string{bwrap}, args...), cmd.Args[1:]...)
 	cmd.Path = bwrap
 
@@ -183,25 +179,4 @@ func bwrapRootArgs() ([]string, error) {
 		}
 	}
 	return args, nil
-}
-
-// onDedicatedCluster reports whether task runs on a new cluster in dedicated
-// (single user) access mode, its own or one of the job's.
-func onDedicatedCluster(jobSettings *jobs.JobSettings, task jobs.Task) bool {
-	cluster := task.NewCluster
-	if cluster == nil && task.JobClusterKey != "" && jobSettings != nil {
-		for i := range jobSettings.JobClusters {
-			if jobSettings.JobClusters[i].JobClusterKey == task.JobClusterKey {
-				cluster = jobSettings.JobClusters[i].NewCluster
-			}
-		}
-	}
-	if cluster == nil {
-		return false
-	}
-	switch cluster.DataSecurityMode {
-	case compute.DataSecurityModeSingleUser, compute.DataSecurityModeDataSecurityModeDedicated:
-		return true
-	}
-	return false
 }

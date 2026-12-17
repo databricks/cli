@@ -40,9 +40,10 @@ var credentialChain = []config.CredentialsStrategy{
 	config.AzureMsiCredentials{},
 	config.AzureClientSecretCredentials{},
 	config.AzureCliCredentials{},
-	// The notebook user's credential on Databricks compute, as in the SDK's
-	// default chain: after every strategy that needs explicit configuration.
-	config.RuntimeCredentials{},
+	// The notebook user's credential on Databricks compute: after every
+	// strategy that needs explicit configuration, where the Python SDK's
+	// default chain tries its runtime strategy.
+	RuntimeCredentials{},
 	// Google strategies.
 	config.GoogleCredentials{},
 	config.GoogleDefaultCredentials{},
