@@ -8,3 +8,8 @@ trace $CLI bundle deploy
 
 title "Plan shows no changes after the deploy"
 trace $CLI bundle plan
+
+title "Remove the application ID pin"
+grep -v REMOVE_PIN databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'

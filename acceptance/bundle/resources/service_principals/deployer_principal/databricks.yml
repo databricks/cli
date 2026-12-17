@@ -10,7 +10,7 @@ resources:
     # FixPermissions' deployer grant name the same principal.
     sp1:
       display_name: test-sp-deployer
-      application_id: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee
+      application_id: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee # REMOVE_PIN
       permissions:
         - level: CAN_MANAGE
           service_principal_name: ${resources.service_principals.sp1.application_id}

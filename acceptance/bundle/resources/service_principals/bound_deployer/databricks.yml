@@ -1,0 +1,13 @@
+bundle:
+  name: test-bound-deployer-permissions
+
+workspace:
+  account_id: '1234567890123456'
+
+resources:
+  service_principals:
+    sp1:
+      display_name: bound-deployer
+      permissions:
+        - level: CAN_USE
+          service_principal_name: ${resources.service_principals.sp1.application_id}

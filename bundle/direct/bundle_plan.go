@@ -1586,6 +1586,14 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		}
 	}
 
+	// Slice indexes in unresolved references must remain stable until all refs are resolved.
+	if len(sv.Refs) == 0 {
+		if normalizer, ok := sv.Value.(interface{ NormalizeResolvedState() }); ok {
+			normalizer.NormalizeResolvedState()
+			resolved = true
+		}
+	}
+
 	// Sync resolved values back to StructVarJSON for serialization
 	if resolved {
 		if err := sv.SyncToJSON(entry.NewState); err != nil {

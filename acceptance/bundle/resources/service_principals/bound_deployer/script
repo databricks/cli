@@ -1,0 +1,16 @@
+cleanup() {
+    $CLI bundle deployment unbind sp1 >/dev/null 2>&1 || true
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    $CLI service-principals-v2 delete "$SP_ID" >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+SP_ID=$($CLI service-principals-v2 create --json '{"displayName":"bound-deployer","applicationId":"aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"}' | jq -r .id)
+add_repl "$SP_ID" SP_ID
+
+trace $CLI bundle deployment bind sp1 "$SP_ID" --auto-approve
+trace $CLI bundle deploy
+trace print_state.py --no-dms | jq -c '.state["resources.service_principals.sp1.permissions"].state'
+title "The bound deployer has a clean plan after redeploy"
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'

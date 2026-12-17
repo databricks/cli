@@ -44,7 +44,7 @@ func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 	lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "group_name": dyn.V("users")}, viewerLoc)
 	higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "group_name": dyn.V("users")}, managerLoc)
 
-	result, err := useMaximumLevel(dyn.V([]dyn.Value{viewer, lower, higher}), "jobs", func(s string) string { return s })
+	result, err := useMaximumLevel(dyn.V([]dyn.Value{viewer, lower, higher}), "jobs")
 	require.NoError(t, err)
 
 	permissions := result.MustSequence()
@@ -87,7 +87,7 @@ func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
 			secondLoc := []diag.Location{{File: "second.yml", Line: 2}}
 			first := dyn.NewValue(map[string]dyn.Value{"level": dyn.V(firstLevel), tc.firstKey: dyn.V(principal)}, firstLoc)
 			second := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.secondKey: dyn.V(principal)}, secondLoc)
-			result, err := useMaximumLevel(dyn.V([]dyn.Value{first, second}), "jobs", func(s string) string { return s })
+			result, err := useMaximumLevel(dyn.V([]dyn.Value{first, second}), "jobs")
 			require.NoError(t, err)
 			permissions := result.MustSequence()
 			require.Len(t, permissions, 1)
@@ -126,10 +126,7 @@ resources:
 	assert.Empty(t, b.Config.Resources.ServicePrincipals["absent"].Permissions)
 }
 
-func TestFixPermissionsMergesDeployerReference(t *testing.T) {
-	// The deployer is a bundle principal and an entry names it through a reference to the
-	// principal's application ID, which resolves to the deployer. The grant counts as the
-	// deployer's, so no second, literal grant is added for it.
+func TestFixPermissionsLeavesDeployerReferenceUnresolved(t *testing.T) {
 	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(`
 workspace:
   current_user:
@@ -152,7 +149,9 @@ resources:
 	diags := FixPermissions().Apply(t.Context(), b)
 	require.NoError(t, diags.Error())
 	permissions := b.Config.Resources.Jobs["job1"].Permissions
-	require.Len(t, permissions, 1)
-	assert.Equal(t, jobs.JobPermissionLevel("IS_OWNER"), permissions[0].Level)
+	require.Len(t, permissions, 2)
+	assert.Equal(t, jobs.JobPermissionLevel("CAN_MANAGE"), permissions[0].Level)
 	assert.Equal(t, "${resources.service_principals.sp1.application_id}", permissions[0].ServicePrincipalName)
+	assert.Equal(t, jobs.JobPermissionLevel("IS_OWNER"), permissions[1].Level)
+	assert.Equal(t, "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee", permissions[1].ServicePrincipalName)
 }

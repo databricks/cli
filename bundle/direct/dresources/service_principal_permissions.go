@@ -37,6 +37,22 @@ type ServicePrincipalPermissionsState struct {
 	EmbeddedSlice []ServicePrincipalGrant `json:"__embed__,omitempty"`
 }
 
+// NormalizeResolvedState combines grants that name the same resolved principal.
+func (s *ServicePrincipalPermissionsState) NormalizeResolvedState() {
+	indexes := make(map[string]int, len(s.EmbeddedSlice))
+	grants := make([]ServicePrincipalGrant, 0, len(s.EmbeddedSlice))
+	for _, grant := range s.EmbeddedSlice {
+		if i, ok := indexes[grant.Principal]; ok {
+			grants[i].CanUse = grants[i].CanUse || grant.CanUse
+			grants[i].CanManage = grants[i].CanManage || grant.CanManage
+		} else {
+			indexes[grant.Principal] = len(grants)
+			grants = append(grants, grant)
+		}
+	}
+	s.EmbeddedSlice = grants
+}
+
 type ResourceServicePrincipalPermissions struct {
 	client *databricks.WorkspaceClient
 }

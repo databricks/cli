@@ -83,6 +83,22 @@ func TestServicePrincipalPermissionsReference(t *testing.T) {
 	require.Equal(t, "servicePrincipals/app-id", sv.Value.(*ServicePrincipalPermissionsState).EmbeddedSlice[0].Principal)
 }
 
+func TestServicePrincipalPermissionsNormalizeResolvedState(t *testing.T) {
+	state := &ServicePrincipalPermissionsState{EmbeddedSlice: []ServicePrincipalGrant{
+		{Principal: "servicePrincipals/a", CanUse: true},
+		{Principal: "groups/team", CanUse: true},
+		{Principal: "servicePrincipals/a", CanUse: true, CanManage: true},
+		{Principal: "servicePrincipals/b", CanUse: true, CanManage: true},
+		{Principal: "servicePrincipals/b", CanUse: true},
+	}}
+	state.NormalizeResolvedState()
+	assert.Equal(t, []ServicePrincipalGrant{
+		{Principal: "servicePrincipals/a", CanUse: true, CanManage: true},
+		{Principal: "groups/team", CanUse: true},
+		{Principal: "servicePrincipals/b", CanUse: true, CanManage: true},
+	}, state.EmbeddedSlice)
+}
+
 func TestServicePrincipalPermissionsManagerOnlyDrift(t *testing.T) {
 	remote := servicePrincipalPermissionsFromRules("app", []iam.GrantRule{{Role: servicePrincipalManagerRole, Principals: []string{"users/user@example.test"}}})
 	desired := &ServicePrincipalPermissionsState{ApplicationID: "app", EmbeddedSlice: []ServicePrincipalGrant{{Principal: "users/user@example.test", CanUse: true, CanManage: true}}}
