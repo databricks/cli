@@ -219,14 +219,16 @@ func TestFolderPermissionsResolvePrincipalFromState(t *testing.T) {
 				UserName:       "owner@example.test",
 				AllPermissions: []workspace.WorkspaceObjectPermission{{PermissionLevel: "CAN_MANAGE"}},
 			}}
+			// Without state the principal is pending, and the folder grant the bundle's
+			// deploy makes again is not compared.
+			acl = append(acl, workspace.WorkspaceObjectAccessControlResponse{
+				ServicePrincipalName: "app-id",
+				AllPermissions:       []workspace.WorkspaceObjectPermission{{PermissionLevel: "CAN_READ"}},
+			})
 			if deployed {
 				b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{State: map[string]dstate.ResourceEntry{
 					"resources.service_principals.sp1": {ID: "id", State: json.RawMessage(`{"application_id":"app-id"}`)},
 				}})
-				acl = append(acl, workspace.WorkspaceObjectAccessControlResponse{
-					ServicePrincipalName: "app-id",
-					AllPermissions:       []workspace.WorkspaceObjectPermission{{PermissionLevel: "CAN_READ"}},
-				})
 			}
 			m := mocks.NewMockWorkspaceClient(t)
 			b.SetWorkpaceClient(m.WorkspaceClient)

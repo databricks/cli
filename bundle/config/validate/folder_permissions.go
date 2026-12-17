@@ -2,6 +2,7 @@ package validate
 
 import (
 	"context"
+	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -27,14 +28,14 @@ func (f *folderPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 		workspace.ArtifactPath = ""
 	}
 	bundlePaths := paths.CollectUniqueWorkspacePathPrefixes(workspace).Paths
-	declared, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
+	declared, pending := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
 
 	var diags diag.Diagnostics
 	g, ctx := errgroup.WithContext(ctx)
 	results := make([]diag.Diagnostics, len(bundlePaths))
 	for i, p := range bundlePaths {
 		g.Go(func() error {
-			results[i] = checkFolderPermission(ctx, b, p, declared)
+			results[i] = checkFolderPermission(ctx, b, p, declared, len(pending) > 0)
 			return nil
 		})
 	}
@@ -51,7 +52,7 @@ func (f *folderPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 	return diags
 }
 
-func checkFolderPermission(ctx context.Context, b *bundle.Bundle, folderPath string, declared []resources.Permission) diag.Diagnostics {
+func checkFolderPermission(ctx context.Context, b *bundle.Bundle, folderPath string, declared []resources.Permission, principalsPending bool) diag.Diagnostics {
 	// If the folder is shared, then we don't need to check permissions as it was already checked in the other mutator before.
 	if libraries.IsWorkspaceSharedPath(folderPath) {
 		return nil
@@ -61,6 +62,15 @@ func checkFolderPermission(ctx context.Context, b *bundle.Bundle, folderPath str
 	acl, err := permissions.ResolveFolderACL(ctx, w, folderPath)
 	if err != nil {
 		return diag.FromErr(err)
+	}
+
+	// A folder grant of a bundle principal whose application ID is not resolved (no state
+	// to read it from) is the grant this bundle's deploy makes again, so entries naming
+	// service principals are not compared here.
+	if principalsPending {
+		acl.Permissions.Permissions = slices.DeleteFunc(acl.Permissions.Permissions, func(p resources.Permission) bool {
+			return p.ServicePrincipalName != ""
+		})
 	}
 
 	return acl.Permissions.Compare(declared)

@@ -36,9 +36,8 @@ trace $CLI bundle plan
 title "Validate the deployed folder permissions"
 trace $CLI bundle validate
 
-title "Validation skips folder comparison when state is unavailable"
+title "Validation compares the folder without reading state"
 rm -f "$OUT_REQUESTS"
-fault.py "GET /api/2.0/workspace/export" 403 0 1 PERMISSION_DENIED
 trace $CLI bundle validate
 trace print_requests.py --get --sort //api/2.0/workspace/export //permissions/directories
 

@@ -6,16 +6,14 @@ import (
 	"github.com/databricks/cli/bundle"
 )
 
-func Validate(ctx context.Context, b *bundle.Bundle, skipFolderPermissions bool) {
+func Validate(ctx context.Context, b *bundle.Bundle) {
 	mutators := []bundle.ReadOnlyMutator{
 		FastValidate(),
 
 		// Slow mutators that require network or file i/o. These are only
 		// run in the `bundle validate` command.
 		FilesToSync(),
-	}
-	if !skipFolderPermissions {
-		mutators = append(mutators, ValidateFolderPermissions())
+		ValidateFolderPermissions(),
 	}
 	mutators = append(mutators, ValidateSyncPatterns())
 	bundle.ApplyParallel(ctx, b, mutators...)

@@ -94,7 +94,7 @@ Workspace:
 
 Validation OK!
 
-=== Validation skips folder comparison when state is unavailable
+=== Validation compares the folder without reading state
 
 >>> [CLI] bundle validate
 Name: test-service-principal-run-as
@@ -108,19 +108,7 @@ Validation OK!
 >>> print_requests.py --get --sort //api/2.0/workspace/export //permissions/directories
 {
   "method": "GET",
-  "path": "/api/2.0/workspace/export",
-  "q": {
-    "direct_download": "true",
-    "path": "/Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default/state/resources.json"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/workspace/export",
-  "q": {
-    "direct_download": "true",
-    "path": "/Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default/state/terraform.tfstate"
-  }
+  "path": "/api/2.0/permissions/directories/[DIR_ID]"
 }
 
 === Destroy the resources
