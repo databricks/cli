@@ -267,6 +267,10 @@ type Bundle struct {
 	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
 	Cache *cache.Cache
 
+	// IdentityMeOutcome is the pending result of the optional current-user measurement.
+	IdentityMeOutcome  <-chan string
+	IdentityMeDeadline time.Time
+
 	Metrics Metrics
 
 	// Telemetry holds the boolean deploy telemetry flags; they feed both the

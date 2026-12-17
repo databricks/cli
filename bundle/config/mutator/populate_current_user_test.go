@@ -3,7 +3,6 @@ package mutator
 import (
 	"context"
 	"net/http"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -54,16 +53,22 @@ func setupCurrentUserTest(t *testing.T) (*bundle.Bundle, *testserver.Server) {
 	return b, server
 }
 
-// identityMeKeys returns the identity_me.* keys recorded on the bundle, without
-// the local.cache.* keys the cache itself writes to the same map.
-func identityMeKeys(b *bundle.Bundle) []string {
-	var keys []string
-	for _, v := range b.Metrics.BoolValues {
-		if strings.HasPrefix(v.Key, "identity_me.") {
-			keys = append(keys, v.Key)
-		}
+func applyCurrentUserWithoutWaiting(t *testing.T, ctx context.Context, cancel context.CancelFunc, b *bundle.Bundle) error {
+	t.Helper()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- bundle.Apply(ctx, b, PopulateCurrentUser()).Error()
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(time.Second):
+		cancel()
+		<-done
+		t.Fatal("PopulateCurrentUser waited for identity/me")
+		return nil
 	}
-	return keys
 }
 
 func TestPopulateCurrentUserIdentityMeOutcomes(t *testing.T) {
@@ -121,31 +126,89 @@ func TestPopulateCurrentUserIdentityMeOutcomes(t *testing.T) {
 			assert.Equal(t, "tester@databricks.com", b.Config.Workspace.CurrentUser.UserName)
 
 			// One request and the first answer, whatever the status.
+			require.NotNil(t, b.IdentityMeOutcome)
+			assert.Equal(t, tc.want, <-b.IdentityMeOutcome)
 			assert.Equal(t, int64(1), identityMeRequests.Load())
-			assert.Equal(t, []string{tc.want}, identityMeKeys(b))
 		})
 	}
 }
 
 func TestPopulateCurrentUserShadowDoesNotChangeScimError(t *testing.T) {
-	b, server := setupCurrentUserTest(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 
-	// The SCIM /Me read fails; identity/me answers 200.
+	b, server := setupCurrentUserTest(t)
+	identityMeStarted := make(chan struct{})
+	identityMeDone := make(chan struct{})
+	server.Handle("GET", identityMeTestPath, func(req testserver.Request) any {
+		close(identityMeStarted)
+		<-req.Context.Done()
+		close(identityMeDone)
+		return testserver.Response{StatusCode: http.StatusOK}
+	})
 	server.Handle("GET", meTestPath, func(req testserver.Request) any {
+		select {
+		case <-identityMeStarted:
+		case <-time.After(time.Second):
+			t.Error("identity/me was not requested before SCIM /Me failed")
+		}
 		return testserver.Response{StatusCode: http.StatusForbidden}
 	})
 	testserver.AddDefaultHandlers(server)
 
-	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
-
-	// The SCIM error is unchanged, and the shadow outcome is still recorded.
-	require.Error(t, diags.Error())
-	assert.Contains(t, diags.Error().Error(), "HTTP Status: 403 Forbidden")
+	err := applyCurrentUserWithoutWaiting(t, ctx, cancel, b)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "HTTP Status: 403 Forbidden")
 	assert.Nil(t, b.Config.Workspace.CurrentUser)
-	assert.Equal(t, []string{"identity_me.ok"}, identityMeKeys(b))
+
+	select {
+	case <-identityMeStarted:
+	case <-time.After(time.Second):
+		t.Fatal("identity/me was not requested")
+	}
+	cancel()
+	select {
+	case <-identityMeDone:
+	case <-time.After(time.Second):
+		t.Fatal("identity/me handler did not stop after cancellation")
+	}
+	assert.Nil(t, b.IdentityMeOutcome)
+}
+
+func TestPopulateCurrentUserDoesNotWaitForShadow(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	b, server := setupCurrentUserTest(t)
+	identityMeStarted := make(chan struct{})
+	identityMeDone := make(chan struct{})
+	server.Handle("GET", identityMeTestPath, func(req testserver.Request) any {
+		close(identityMeStarted)
+		<-req.Context.Done()
+		close(identityMeDone)
+		return testserver.Response{StatusCode: http.StatusOK}
+	})
+	testserver.AddDefaultHandlers(server)
+
+	require.NoError(t, applyCurrentUserWithoutWaiting(t, ctx, cancel, b))
+	require.NotNil(t, b.Config.Workspace.CurrentUser)
+	select {
+	case <-identityMeStarted:
+	case <-time.After(time.Second):
+		t.Fatal("identity/me was not requested")
+	}
+	cancel()
+	select {
+	case <-identityMeDone:
+	case <-time.After(time.Second):
+		t.Fatal("identity/me handler did not stop after cancellation")
+	}
+	require.NotNil(t, b.IdentityMeOutcome)
+	assert.Empty(t, <-b.IdentityMeOutcome)
 }
 
 func TestPopulateCurrentUserCacheHitRecordsNothing(t *testing.T) {
+	t.Setenv("DATABRICKS_CACHE_ENABLED", "true")
 	b, server := setupCurrentUserTest(t)
 	testserver.AddDefaultHandlers(server)
 
@@ -159,7 +222,8 @@ func TestPopulateCurrentUserCacheHitRecordsNothing(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
 	require.NoError(t, diags.Error())
 	assert.Equal(t, int64(1), identityMeRequests.Load())
-	assert.Contains(t, identityMeKeys(b), "identity_me.ok")
+	require.NotNil(t, b.IdentityMeOutcome)
+	assert.Equal(t, "identity_me.ok", <-b.IdentityMeOutcome)
 
 	// A second bundle with the same fingerprint hits the cache: no identity/me
 	// request is made and nothing is recorded.
@@ -173,7 +237,7 @@ func TestPopulateCurrentUserCacheHitRecordsNothing(t *testing.T) {
 	require.NotNil(t, b2.Config.Workspace.CurrentUser)
 
 	assert.Equal(t, int64(1), identityMeRequests.Load())
-	assert.Empty(t, identityMeKeys(b2))
+	assert.Nil(t, b2.IdentityMeOutcome)
 }
 
 func TestPopulateCurrentUserRunsCallsInParallel(t *testing.T) {
@@ -214,7 +278,8 @@ func TestPopulateCurrentUserRunsCallsInParallel(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
 	require.NoError(t, diags.Error())
 	require.NotNil(t, b.Config.Workspace.CurrentUser)
-	assert.Equal(t, []string{"identity_me.ok"}, identityMeKeys(b))
+	require.NotNil(t, b.IdentityMeOutcome)
+	assert.Equal(t, "identity_me.ok", <-b.IdentityMeOutcome)
 }
 
 func TestPopulateCurrentUserShadowTimeout(t *testing.T) {
@@ -239,7 +304,8 @@ func TestPopulateCurrentUserShadowTimeout(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
 	require.NoError(t, diags.Error())
 	require.NotNil(t, b.Config.Workspace.CurrentUser)
-	assert.Equal(t, []string{"identity_me.timeout"}, identityMeKeys(b))
+	require.NotNil(t, b.IdentityMeOutcome)
+	assert.Equal(t, "identity_me.timeout", <-b.IdentityMeOutcome)
 	select {
 	case <-handlerDone:
 	case <-time.After(5 * time.Second):
@@ -250,12 +316,12 @@ func TestPopulateCurrentUserShadowTimeout(t *testing.T) {
 func TestIdentityMeOutcomeTransportError(t *testing.T) {
 	// Closing the server makes every address it served refuse the connection,
 	// so the outcome is a plain transport error. It is recorded as error, not
-	// timeout, so the call came back at once instead of retrying into the cap.
+	// timeout, so the transport error is classified without retrying into the cap.
 	server := testserver.New(t)
 	w := newCurrentUserTestClient(t, server.URL)
 	server.Close()
 
-	assert.Equal(t, "identity_me.error", identityMeOutcome(t.Context(), w))
+	assert.Equal(t, "identity_me.error", identityMeOutcome(t.Context(), t.Context(), w))
 }
 
 func TestIdentityMeOutcomeCanceledContext(t *testing.T) {
@@ -266,7 +332,7 @@ func TestIdentityMeOutcomeCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	assert.Empty(t, identityMeOutcome(ctx, w))
+	assert.Empty(t, identityMeOutcome(ctx, ctx, w))
 }
 
 func TestPopulateCurrentUserSkipsShadowWhenTelemetryDisabled(t *testing.T) {
@@ -286,6 +352,6 @@ func TestPopulateCurrentUserSkipsShadowWhenTelemetryDisabled(t *testing.T) {
 	require.NotNil(t, b.Config.Workspace.CurrentUser)
 
 	// With telemetry off the outcome would never be reported, so no call is made.
+	assert.Nil(t, b.IdentityMeOutcome)
 	assert.Equal(t, int64(0), identityMeRequests.Load())
-	assert.Empty(t, identityMeKeys(b))
 }

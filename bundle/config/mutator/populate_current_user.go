@@ -42,19 +42,23 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	w := b.WorkspaceClient(ctx)
 
 	fingerprint := b.GetUserFingerprint(ctx)
-	// The compute function runs only on a cache miss, so shadow stays nil on a hit.
+	// Start the measurement whenever compute runs, including measurement-only cache mode.
 	var shadow <-chan string
+	var deadline time.Time
+	var cancelShadow context.CancelFunc
 	me, err := cache.GetOrCompute(ctx, b.Cache, fingerprint, func(ctx context.Context) (*iam.User, error) {
-		shadow = startIdentityMeShadow(ctx, w)
+		shadow, deadline, cancelShadow = startIdentityMeShadow(ctx, w)
 		return iamutil.GetCurrentUser(ctx, w)
 	})
-	if shadow != nil {
-		if key := <-shadow; key != "" {
-			b.Metrics.SetBoolValue(key, true)
-		}
-	}
 	if err != nil {
+		if cancelShadow != nil {
+			cancelShadow()
+		}
 		return diag.FromErr(err)
+	}
+	if shadow != nil {
+		b.IdentityMeOutcome = shadow
+		b.IdentityMeDeadline = deadline
 	}
 
 	b.Config.Workspace.CurrentUser = &config.User{
@@ -70,52 +74,50 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 }
 
 // startIdentityMeShadow starts GET /api/2.0/identity/me in parallel with the
-// current-user read and returns a channel carrying the telemetry key for how
-// it went, without using the response.
-func startIdentityMeShadow(ctx context.Context, w *databricks.WorkspaceClient) <-chan string {
+// current-user read and returns its result without waiting for it.
+func startIdentityMeShadow(ctx context.Context, w *databricks.WorkspaceClient) (<-chan string, time.Time, context.CancelFunc) {
+	if telemetry.Disabled(ctx) || ctx.Err() != nil {
+		return nil, time.Time{}, nil
+	}
+
+	deadline := time.Now().Add(identityMeTimeout)
+	callCtx, cancel := context.WithDeadline(ctx, deadline)
 	outcome := make(chan string, 1)
 	go func() {
-		outcome <- identityMeOutcome(ctx, w)
+		defer cancel()
+		outcome <- identityMeOutcome(ctx, callCtx, w)
 	}()
-	return outcome
+	return outcome, deadline, cancel
 }
 
-// identityMeTimeout caps how long the shadow call may delay a command. It is
-// a variable so tests can shorten it.
+// identityMeTimeout bounds the shadow call from when it starts. It is a
+// variable so tests can shorten it.
 var identityMeTimeout = 5 * time.Second
 
-// identityMeOutcome calls GET /api/2.0/identity/me once, on a client that
-// records the first answer rather than a retried one, and returns the
-// telemetry key for how the call went:
-//   - "identity_me.ok": HTTP 200.
-//   - "identity_me.status_<code>": any other HTTP status, e.g. "identity_me.status_404".
-//   - "identity_me.timeout": nothing came back within identityMeTimeout.
-//   - "identity_me.error": a transport or other non-HTTP failure.
+// identityMeOutcome returns one key for the first response:
+//   - identity_me.ok
+//   - identity_me.status_<code>
+//   - identity_me.timeout
+//   - identity_me.error
 //
-// It returns "" when there is nothing to record: telemetry is disabled, or the
-// caller's context was canceled.
-func identityMeOutcome(ctx context.Context, w *databricks.WorkspaceClient) string {
-	// With telemetry off the outcome would never be sent, so skip the call.
+// Status keys preserve the response code for measurement.
+func identityMeOutcome(ctx, callCtx context.Context, w *databricks.WorkspaceClient) string {
 	if telemetry.Disabled(ctx) || ctx.Err() != nil {
 		return ""
 	}
-
-	callCtx, cancel := context.WithTimeout(ctx, identityMeTimeout)
-	defer cancel()
 
 	client, err := newIdentityMeClient(w)
 	if err == nil {
 		err = client.Do(callCtx, http.MethodGet, "/api/2.0/identity/me", auth.WorkspaceIDHeaders(w.Config), nil, nil, nil)
 	}
 	if ctx.Err() != nil {
-		// The command itself was canceled; there is nothing to report.
 		return ""
+	}
+	if errors.Is(callCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return "identity_me.timeout"
 	}
 	if err == nil {
 		return "identity_me.ok"
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "identity_me.timeout"
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		return fmt.Sprintf("identity_me.status_%d", apiErr.StatusCode)
@@ -124,16 +126,12 @@ func identityMeOutcome(ctx context.Context, w *databricks.WorkspaceClient) strin
 }
 
 // newIdentityMeClient builds a client for the shadow call that sends one
-// request: the bundle's transport repeats a 500, 502 or 504 read, and the SDK
-// repeats connection errors, so both are switched off on the copied config.
+// request, so the first response is the one measured.
 func newIdentityMeClient(w *databricks.WorkspaceClient) (*databricksclient.DatabricksClient, error) {
 	clientCfg, err := sdkconfig.HTTPClientConfigFromConfig(w.Config)
 	if err != nil {
 		return nil, err
 	}
-	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
-	clientCfg.TransientErrors = nil
-	clientCfg.RetryTimeout = time.Nanosecond
-	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
+	httptransport.DisableRetries(&clientCfg)
 	return databricksclient.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
