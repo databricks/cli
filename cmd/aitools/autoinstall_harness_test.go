@@ -64,12 +64,9 @@ type toolsPlan struct {
 	globalDir string
 	existing  *installer.InstallState
 	plan      []installer.AgentPlanItem
-	// pluginAgents are the agents that the first install records as left to
-	// their plugin.
-	pluginAgents []string
-	skip         protos.AitoolsAutoInstallOutcome
-	skipWhy      string
-	global       installer.GlobalPlan
+	skip      protos.AitoolsAutoInstallOutcome
+	skipWhy   string
+	global    installer.GlobalPlan
 }
 
 func (t toolsPlan) fresh() bool {
@@ -113,5 +110,5 @@ func planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPla
 	if err != nil {
 		return toolsPlan{}, err
 	}
-	return toolsPlan{globalDir: g.Dir, existing: g.Installed, plan: g.Plan, pluginAgents: g.PluginAgents, skip: g.Skip, skipWhy: g.SkipWhy, global: g}, nil
+	return toolsPlan{globalDir: g.Dir, existing: g.Installed, plan: g.Plan, skip: g.Skip, skipWhy: g.SkipWhy, global: g}, nil
 }

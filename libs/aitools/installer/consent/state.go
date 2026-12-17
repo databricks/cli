@@ -72,22 +72,35 @@ type State struct {
 	// it rewrites the state; the question can then be asked once more.
 	ConsentAsked bool `json:"consent_asked,omitempty"`
 
-	// Installing is set while auto-install makes a first install, and stays
-	// set when the install did not finish, including one that was refused
-	// the skills (see installer.AutoUpdater). The skills such an
-	// install left have no install state, like the ones the user put there,
-	// so a later run uses it to finish the install instead of leaving the
-	// skills alone.
+	// Installing is set while a global install runs on a machine without a
+	// global installation, and stays set when the install did not finish,
+	// including one that was refused the skills. The skills such an install
+	// left have no install state, like the ones the user put there, so a
+	// later run of the auto-updater uses it to finish the install instead of
+	// leaving the skills alone.
 	Installing bool `json:"installing,omitempty"`
 
 	// PluginAgents names, with Installing, the agents that the first install
-	// after a yes at login planned to give their plugin. A later run that
+	// planned to give their plugin. A later run of the auto-updater that
 	// finishes the install runs no agent CLI, so it gives them nothing:
 	// neither the plugin nor skill files instead of it. A later `databricks
 	// aitools install` gives them the plugin. Every other agent gets skill
 	// files, as from a first install without plugins. It is cleared with
 	// Installing.
 	PluginAgents []string `json:"plugin_agents,omitempty"`
+
+	// InstallAgents names, with Installing, the agents a narrowed first install
+	// (e.g. `databricks aitools install --agents=...` or an interactive picker
+	// selection) planned to set up. When non-empty, a later run finishing the
+	// install targets only those agents instead of every detected agent. It is
+	// cleared with Installing.
+	InstallAgents []string `json:"install_agents,omitempty"`
+
+	// InstallSkills names, with Installing, the specific skills a narrowed
+	// first install (`--skills=...`) requested. When non-empty, a later run
+	// finishing the install installs only those skills. It is cleared with
+	// Installing.
+	InstallSkills []string `json:"install_skills,omitempty"`
 
 	// InstallStateDigest is the digest of the install state that an
 	// unfinished first install saved (one that failed only for some agents,
