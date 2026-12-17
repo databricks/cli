@@ -28,6 +28,7 @@ func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *Tok
 		return 0, err
 	}
 	defer client.Close()
+	defer tokens.deleteRejected(ctx)
 	unary, err := client.NewUnaryClientWithProvider(tokens.Table, tokens, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
 		return 0, err

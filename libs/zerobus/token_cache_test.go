@@ -111,17 +111,27 @@ func TestTokenSourceReusesOnlyLongLivedToken(t *testing.T) {
 }
 
 func TestTokenSourceStoresMintedToken(t *testing.T) {
-	srv, _ := newMintServer(t, okMint)
-	store := storage.NewMemoryStore()
-	s := newCacheSource(srv, store)
-	before := time.Now()
-	_, err := s.Token(t.Context())
-	require.NoError(t, err)
-	e, err := store.Lookup(s.cacheKey())
-	require.NoError(t, err)
-	assert.Equal(t, "tok1", e.Token.AccessToken)
-	assert.Equal(t, "Bearer", e.Token.TokenType)
-	assert.WithinDuration(t, before.Add(time.Hour), e.Token.Expiry, 5*time.Second)
+	for _, seconds := range []int{600, 3600, 7200} {
+		t.Run(fmt.Sprint(seconds), func(t *testing.T) {
+			calls := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				_, _ = fmt.Fprintf(w, `{"access_token":"tok1","expires_in":%d}`, seconds)
+			}))
+			defer srv.Close()
+			store := storage.NewMemoryStore()
+			s := newCacheSource(srv, store)
+			before := time.Now()
+			_, err := s.Token(t.Context())
+			require.NoError(t, err)
+			e, err := store.Lookup(s.cacheKey())
+			require.NoError(t, err)
+			assert.Equal(t, "tok1", e.Token.AccessToken)
+			assert.Equal(t, "Bearer", e.Token.TokenType)
+			assert.WithinDuration(t, before.Add(time.Duration(seconds)*time.Second), e.Token.Expiry, 5*time.Second)
+			assert.Equal(t, 1, calls)
+		})
+	}
 }
 
 func TestTokenSourceKeepsStaleEntryOnFailedMint(t *testing.T) {
@@ -139,9 +149,29 @@ func TestTokenSourceKeepsStaleEntryOnFailedMint(t *testing.T) {
 	assert.Equal(t, "stale", e.Token.AccessToken)
 }
 
+func TestTokenSourceDeletesExpiredEntry(t *testing.T) {
+	srv, _ := newMintServer(t, func(int) int { return http.StatusUnauthorized })
+	store := storage.NewMemoryStore()
+	s := newCacheSource(srv, store)
+	old := storage.Entry{Token: &oauth2.Token{AccessToken: "expired", Expiry: time.Now().Add(-time.Minute)}}
+	require.NoError(t, store.Put(s.cacheKey(), old))
+	require.NoError(t, store.Put("login", old))
+	other := newCacheSource(srv, store)
+	other.Table = "c.s.other"
+	require.NoError(t, store.Put(other.cacheKey(), old))
+	_, err := s.Token(t.Context())
+	require.Error(t, err)
+	_, err = store.Lookup(s.cacheKey())
+	assert.ErrorIs(t, err, storage.ErrNotFound)
+	_, err = store.Lookup("login")
+	assert.NoError(t, err)
+	_, err = store.Lookup(other.cacheKey())
+	assert.NoError(t, err)
+}
+
 func TestTokenSourceCacheKey(t *testing.T) {
 	s := &TokenSource{Host: "https://ws.test/", WorkspaceID: "1", Table: "c.s.t", Creds: Credentials{ClientID: "id"}}
-	assert.Equal(t, "zerobus|https://ws.test|1|id|c.s.t", s.cacheKey())
+	assert.Equal(t, "zerobus|v1|https://ws.test|1|id|c.s.t", s.cacheKey())
 
 	srv, mints := newMintServer(t, okMint)
 	other, otherMints := newMintServer(t, okMint)
@@ -237,6 +267,14 @@ func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
 		{
 			name:   "negative",
 			expiry: `,"expires_in":-1`,
+		},
+		{
+			name:   "five minutes",
+			expiry: `,"expires_in":300`,
+		},
+		{
+			name:   "duration overflow",
+			expiry: `,"expires_in":9223372037`,
 		},
 		{
 			name:   "fraction",
@@ -372,6 +410,16 @@ func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
 		assert.Equal(t, "tok2", tok)
 		assert.Equal(t, 1, store.deletes)
 		assert.Equal(t, lookups, store.lookups)
+		entry, err := store.Store.Lookup(s.cacheKey())
+		require.NoError(t, err)
+		assert.Equal(t, "tok1", entry.Token.AccessToken)
+		store.failDelete = false
+		tok, err = s.Token(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, "tok2", tok)
+		assert.Equal(t, 2, store.deletes)
+		_, err = store.Store.Lookup(s.cacheKey())
+		assert.ErrorIs(t, err, storage.ErrNotFound)
 	})
 
 	t.Run("failed mint after invalidate leaves no entry", func(t *testing.T) {
@@ -428,7 +476,7 @@ func TestTokenSourceDeleteRejected(t *testing.T) {
 	s := newCacheSource(srv, store)
 	ctx := t.Context()
 
-	s.DeleteRejected(ctx)
+	s.deleteRejected(ctx)
 	assert.Zero(t, store.deletes)
 	tok, err := s.Token(ctx)
 	require.NoError(t, err)
@@ -441,8 +489,8 @@ func TestTokenSourceDeleteRejected(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "tok2", entry.Token.AccessToken)
 	s.Invalidate(ctx, "c.s.t")
-	s.DeleteRejected(ctx)
-	s.DeleteRejected(ctx)
+	s.deleteRejected(ctx)
+	s.deleteRejected(ctx)
 	_, err = store.Store.Lookup(s.cacheKey())
 	assert.ErrorIs(t, err, storage.ErrNotFound)
 	assert.Equal(t, 2, store.deletes)

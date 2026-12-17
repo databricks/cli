@@ -646,9 +646,11 @@ func TestRunIngestCachesToken(t *testing.T) {
 	reject := false
 	var got string
 	var stored storage.Entry
+	calls := 0
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
 	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
+		calls++
 		tok, err := tokens.Token(ctx)
 		if reject {
 			// The server rejects the cached token, as the SDK reports through Invalidate.
@@ -659,7 +661,7 @@ func TestRunIngestCachesToken(t *testing.T) {
 		if err != nil {
 			return 1, err
 		}
-		stored, err = tokens.Store.Lookup("zerobus|" + tokens.Host + "|1|id|main.default.events")
+		stored, err = tokens.Store.Lookup("zerobus|v1|" + tokens.Host + "|1|id|main.default.events")
 		return 1, err
 	}
 	// The rows run in order: each row reads the token that the earlier rows left in the cache.
@@ -671,14 +673,37 @@ func TestRunIngestCachesToken(t *testing.T) {
 		token string
 		mints int
 	}{
-		{name: "new", token: "private-token-1", mints: 1},
-		{name: "cached text", token: "private-token-1", mints: 1},
-		{name: "cached json", json: true, token: "private-token-1", mints: 1},
-		{name: "rejected token is replaced", reject: true, token: "private-token-2", mints: 2},
-		{name: "replaced token is cached", token: "private-token-2", mints: 2},
+		{
+			name:  "new",
+			token: "private-token-1",
+			mints: 1,
+		},
+		{
+			name:  "cached text",
+			token: "private-token-1",
+			mints: 1,
+		},
+		{
+			name:  "cached json",
+			json:  true,
+			token: "private-token-1",
+			mints: 1,
+		},
+		{
+			name:   "rejected token is replaced",
+			reject: true,
+			token:  "private-token-2",
+			mints:  2,
+		},
+		{
+			name:  "replaced token is cached",
+			token: "private-token-2",
+			mints: 2,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reject = tc.reject
+			got, stored, calls = "", storage.Entry{}, 0
 			var extra []string
 			if tc.json {
 				extra = []string{"-o", "json"}
@@ -689,6 +714,7 @@ func TestRunIngestCachesToken(t *testing.T) {
 			assert.Equal(t, tc.token, stored.Token.AccessToken)
 			assert.NotContains(t, out, "private-token")
 			assert.Equal(t, tc.token, got)
+			assert.Equal(t, 1, calls)
 			assert.Equal(t, tc.mints, *mints)
 		})
 	}
@@ -698,9 +724,8 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	_, mints := setIngestProfile(t)
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
-	rejected := errors.New("token rejected")
 	first := true
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
+	ingestUnary = func(ctx context.Context, endpoint, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
 		_, err := tokens.Token(ctx)
 		if err != nil {
 			return 0, err
@@ -708,13 +733,15 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 		if first {
 			first = false
 			tokens.Invalidate(ctx, "main.default.events")
-			return 0, rejected
+			// An oversized record stops the real unary path before any network write.
+			rows := []json.RawMessage{[]byte(strings.Repeat("a", 10*1024*1024))}
+			return zb.IngestUnary(ctx, endpoint, host, tokens, rows, false)
 		}
 		return 1, nil
 	}
 	_, _, err := runIngest(t)
-	assert.ErrorIs(t, err, rejected)
-	assert.Equal(t, 1, root.ExitStatus(err))
+	assert.ErrorContains(t, err, "over the Zerobus payload size limit")
+	assert.Equal(t, 15, root.ExitStatus(err))
 	assert.Equal(t, 1, *mints)
 	_, _, err = runIngest(t)
 	require.NoError(t, err)
