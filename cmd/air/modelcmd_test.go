@@ -652,3 +652,40 @@ func TestFlagErrorWithoutParent(t *testing.T) {
 	cmd.SetArgs([]string{"--replicas", "2"})
 	require.EqualError(t, cmd.Execute(), "unknown flag: --replicas")
 }
+
+// A display that is never annotated shows its state and the time waited, as it always
+// has: the line that air models register prints is unchanged.
+func TestWaitDisplayUnannotatedLineIsUnchanged(t *testing.T) {
+	original := modelProgressInterval
+	modelProgressInterval = time.Millisecond
+	t.Cleanup(func() { modelProgressInterval = original })
+
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	display := newWaitDisplay(ctx, false, "Registering a version of main.models.qwen")
+	display.update("Registering a version of main.models.qwen (IN_PROGRESS)…")
+	time.Sleep(20 * time.Millisecond)
+	display.done()
+	lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
+	require.NotEmpty(t, lines)
+	for _, line := range lines {
+		assert.Regexp(t, `^Registering a version of main\.models\.qwen( \(IN_PROGRESS\))?, \d+s so far$`, line)
+	}
+}
+
+// An annotated display shows the detail after the time waited, and adds the offset to the
+// time waited.
+func TestWaitDisplayAnnotatedLine(t *testing.T) {
+	original := modelProgressInterval
+	modelProgressInterval = time.Millisecond
+	t.Cleanup(func() { modelProgressInterval = original })
+
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	display := newWaitDisplay(ctx, false, "Waiting for endpoint qwen-chat")
+	display.update("Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS)…")
+	display.annotate("Deploying served entities.", 37*time.Minute)
+	time.Sleep(20 * time.Millisecond)
+	display.done()
+	assert.Regexp(t, `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), 37m\d+s so far: Deploying served entities\.$`, stderr.String())
+}

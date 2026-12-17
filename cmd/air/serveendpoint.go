@@ -178,6 +178,9 @@ type servingEndpoint struct {
 // endpointConfig is the served entities of an endpoint's current or pending config.
 type endpointConfig struct {
 	ServedEntities []observedEntity `json:"served_entities,omitempty"`
+	// StartTime is when a pending config's update started, in milliseconds since the Unix
+	// epoch. The server sends it for the pending config only.
+	StartTime int64 `json:"start_time,omitempty"`
 }
 
 // observedEntity is a served entity as the endpoint reports it: a dedicated one by
@@ -472,6 +475,18 @@ const servingUIPointer = "Check its events and logs in the Serving UI"
 // a value can't be quoted for that shell: a command without the profile would reach
 // another workspace.
 func servedModelLogsHint(goos, profile, endpoint, served string) string {
+	logs := servedModelCommand("logs", goos, profile, endpoint, served)
+	build := servedModelCommand("build-logs", goos, profile, endpoint, served)
+	if logs == "" || build == "" {
+		return ""
+	}
+	return "To read the service logs, run:\n  " + logs + "\nTo read the build logs, run:\n  " + build
+}
+
+// servedModelCommand is the serving-endpoints command sub, which reads served on
+// endpoint, quoted for goos's shell and with profile. It is empty when a value can't
+// be quoted for that shell.
+func servedModelCommand(sub, goos, profile, endpoint, served string) string {
 	var args []string
 	for _, value := range []string{endpoint, served} {
 		quoted, ok := shellquote.Arg(goos, value)
@@ -487,9 +502,7 @@ func servedModelLogsHint(goos, profile, endpoint, served string) string {
 		}
 		args = append(args, "-p", quoted)
 	}
-	logs := strings.Join(append([]string{"databricks", "serving-endpoints", "logs"}, args...), " ")
-	build := strings.Join(append([]string{"databricks", "serving-endpoints", "build-logs"}, args...), " ")
-	return "To read the service logs, run:\n  " + logs + "\nTo read the build logs, run:\n  " + build
+	return strings.Join(append([]string{"databricks", "serving-endpoints", sub}, args...), " ")
 }
 
 // waitServes waits until the endpoint's update finishes, then checks that it

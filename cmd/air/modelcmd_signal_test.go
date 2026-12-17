@@ -99,3 +99,23 @@ func TestServeEndsOnSIGTERMWithTheCommandToContinue(t *testing.T) {
 	assert.Contains(t, got.Error.Message, "air serve was interrupted while serving on endpoint qwen-chat. Any update it started keeps going; to continue, run:\n  databricks air serve -f ")
 	assert.Contains(t, got.Error.Message, " --model-version 4 --watch --timeout 10s -o json")
 }
+
+// An interrupt after a poll names what the wait last saw of the version, and its logs.
+func TestServeInterruptedAfterAPollSaysWhatItLastSaw(t *testing.T) {
+	endpoints := newFakeEndpoints(t, ownUpdateEndpoint("qwen-4", creatingState, 0))
+	fake := &fakeServing{endpoints: endpoints, mlmodel: commandMLmodel}
+	// The first read is the one serve makes before waiting, the second is the first poll,
+	// which the wait sees; the signal comes with the third, so the poll's state is known.
+	var reads atomic.Int32
+	srv := sigtermOn(t, fake, func(r *http.Request) bool {
+		return r.Method == http.MethodGet && r.URL.Path == "/api/2.0/serving-endpoints/qwen-chat" && reads.Add(1) == 3
+	})
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true", "timeout", "10s")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INTERRUPTED", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "air serve was interrupted while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS. Version 4 of main.models.qwen: Deploying served entities.\nTo read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\nTo continue, run:\n  databricks air serve -f ")
+}
