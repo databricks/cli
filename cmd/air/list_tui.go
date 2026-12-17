@@ -117,9 +117,11 @@ type tableCols interface {
 
 // rowAction is what a key does on the selected row: it runs cmd and, when
 // detailTitle is set, opens the detail pane under that title for cmd's
-// detailMsg to fill in.
+// detailMsg to fill in. With reload set, cmd answers with a reloadMsg and the
+// hint shows loading until it does.
 type rowAction struct {
 	detailTitle string
+	reload      bool
 	cmd         tea.Cmd
 }
 
@@ -137,14 +139,27 @@ type tableSource[R any, C tableCols] interface {
 	renderHeader(cols C) string
 	renderRow(cols C, row R, selected bool) string
 
-	// action returns what key does on row, and false when the key does nothing
-	// there (for example the details key on a row that has no details).
-	action(key string, row R) (rowAction, bool)
+	// action returns what key does on the selected row, and false when the key
+	// does nothing there (for example the details key on a row that has no
+	// details). row is nil when the table has no rows. Only keys the table does
+	// not use itself reach it: q, esc, ctrl+c, the arrows, j/k, g/G, home and end
+	// are taken for navigation and quitting.
+	action(key string, row *R) (rowAction, bool)
 
+	// heading is shown above the table, and above the empty text; "" for none.
+	heading() string
 	// legend is the hint line's key legend: in full, and as the keys alone.
 	legend() (full, short string)
 	// emptyText is shown in place of the table when there are no rows.
 	emptyText() string
+}
+
+// reloadMsg replaces the table's source and rows at once, for a source whose
+// action reloads everything it shows. On err the table keeps what it shows.
+type reloadMsg[R any, C tableCols] struct {
+	source tableSource[R, C]
+	rows   []R
+	err    error
 }
 
 // tableModel is the inline, navigable table. It lazily pages more rows from its
@@ -230,13 +245,20 @@ func (m tableModel[R, C]) maybeFetch() (tableModel[R, C], tea.Cmd) {
 const listPageRows = 20
 
 // visibleCount is how many rows a page shows: at most listPageRows, and never
-// more than fits below the header and hint.
+// more than fits below the heading, header and hint.
 func (m tableModel[R, C]) visibleCount() int {
 	n := min(listPageRows, len(m.rows))
 	if m.height > 0 {
-		n = min(n, m.height-3)
+		n = min(n, m.height-3-m.headingLines())
 	}
 	return max(1, n)
+}
+
+func (m tableModel[R, C]) headingLines() int {
+	if h := m.source.heading(); h != "" {
+		return strings.Count(strings.TrimRight(h, "\n"), "\n") + 1
+	}
+	return 0
 }
 
 func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -267,6 +289,19 @@ func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if len(msg.rows) == 0 && m.source.more() {
 			return m.fetchCmd()
 		}
+		return m, nil
+
+	case reloadMsg[R, C]:
+		m.loading = false
+		if msg.err != nil {
+			m.loadErr = msg.err
+			return m, nil
+		}
+		m.loadErr = nil
+		m.source, m.rows = msg.source, msg.rows
+		m.cols = m.source.layout(m.rows, m.width)
+		m.cursor = max(min(m.cursor, len(m.rows)-1), 0)
+		m.offset = m.clampedOffset()
 		return m, nil
 
 	case detailMsg:
@@ -329,15 +364,20 @@ func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = max(len(m.rows)-1, 0)
 		default:
 			// Every other key belongs to the source, as an action on the selected row.
+			var row *R
 			if len(m.rows) > 0 {
-				if a, ok := m.source.action(teainput.KeyName(msg), m.rows[m.cursor]); ok {
-					if a.detailTitle != "" {
-						m.mode = modeDetail
-						m.detailLoading = true
-						m.detailTitle = a.detailTitle
-					}
-					return m, a.cmd
+				row = &m.rows[m.cursor]
+			}
+			if a, ok := m.source.action(teainput.KeyName(msg), row); ok {
+				if a.detailTitle != "" {
+					m.mode = modeDetail
+					m.detailLoading = true
+					m.detailTitle = a.detailTitle
 				}
+				if a.reload {
+					m.loading = true
+				}
+				return m, a.cmd
 			}
 		}
 		m.offset = m.clampedOffset()
@@ -388,12 +428,28 @@ func (m tableModel[R, C]) render() string {
 		return strings.Join(lines, "\n")
 	}
 
+	var lines []string
+	if h := m.source.heading(); h != "" {
+		lines = append(lines, strings.TrimRight(h, "\n"))
+	}
 	if len(m.rows) == 0 {
-		return m.styles.r.NewStyle().Foreground(colN9).Render(m.source.emptyText()) + "\n"
+		// The empty text only once no page is still on its way.
+		text := m.source.emptyText()
+		switch {
+		case m.loadErr != nil:
+			text = fmt.Sprintf("Could not load: %v", m.loadErr)
+		case m.loading:
+			text = "Loading…"
+		}
+		lines = append(lines, m.styles.r.NewStyle().Foreground(colN9).Render(text))
+		if legend, _ := m.source.legend(); legend != "" {
+			lines = append(lines, m.styles.r.NewStyle().Foreground(colN7).Render(legend))
+		}
+		return strings.Join(lines, "\n") + "\n"
 	}
 
 	visible := m.visibleCount()
-	lines := []string{m.source.renderHeader(m.cols)}
+	lines = append(lines, m.source.renderHeader(m.cols))
 	for i := m.offset; i < m.offset+visible && i < len(m.rows); i++ {
 		lines = append(lines, m.source.renderRow(m.cols, m.rows[i], i == m.cursor))
 	}
@@ -501,10 +557,11 @@ func (s runsSource) renderRow(cols listCols, row listRow, selected bool) string 
 	return s.styles.renderRow(cols, row, selected, s.links)
 }
 
-func (s runsSource) action(key string, row listRow) (rowAction, bool) {
-	if s.fetcher == nil {
+func (s runsSource) action(key string, selected *listRow) (rowAction, bool) {
+	if s.fetcher == nil || selected == nil {
 		return rowAction{}, false
 	}
+	row := *selected
 	switch key {
 	case "enter":
 		// Open the selected run's MLflow page in the browser.
@@ -522,6 +579,8 @@ func (s runsSource) action(key string, row listRow) (rowAction, bool) {
 	}
 	return rowAction{}, false
 }
+
+func (s runsSource) heading() string { return "" }
 
 func (s runsSource) legend() (full, short string) { return hintLegend, hintLegendShort }
 

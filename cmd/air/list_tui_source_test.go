@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -64,13 +65,20 @@ func (c testPoolCols) tableWidth() int {
 }
 
 // testPoolSource serves pool rows. pending holds the batches a later page
-// returns; with none, the table is fixed.
+// returns; with none, the table is fixed. A page fails with err when it is set.
+// summary is the heading, and reloaded the rows the r key reloads to.
 type testPoolSource struct {
-	styles  listStyles
-	pending [][]testPoolRow
+	styles   listStyles
+	pending  [][]testPoolRow
+	err      error
+	summary  string
+	reloaded []testPoolRow
 }
 
 func (s *testPoolSource) next(int) ([]testPoolRow, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
 	rows := s.pending[0]
 	s.pending = s.pending[1:]
 	return rows, nil
@@ -113,10 +121,21 @@ func (s *testPoolSource) renderRow(cols testPoolCols, row testPoolRow, selected 
 	return strings.TrimRight(strings.Join(cells, "  "), " ")
 }
 
-func (s *testPoolSource) action(key string, row testPoolRow) (rowAction, bool) {
-	if row.kind == "notebook" {
+func (s *testPoolSource) action(key string, selected *testPoolRow) (rowAction, bool) {
+	if key == "r" {
+		next := &testPoolSource{styles: s.styles, summary: s.summary + " (reloaded)"}
+		rows := s.reloaded
+		return rowAction{reload: true, cmd: func() tea.Msg {
+			if rows == nil {
+				return reloadMsg[testPoolRow, testPoolCols]{err: errors.New("reload failed")}
+			}
+			return reloadMsg[testPoolRow, testPoolCols]{source: next, rows: rows}
+		}}, true
+	}
+	if selected == nil || selected.kind == "notebook" {
 		return rowAction{}, false
 	}
+	row := *selected
 	switch key {
 	case "i":
 		return s.detail("Run Details", "details of run "+row.run), true
@@ -132,6 +151,8 @@ func (s *testPoolSource) detail(title, body string) rowAction {
 	}}
 }
 
+func (s *testPoolSource) heading() string { return s.summary }
+
 func (s *testPoolSource) legend() (full, short string) {
 	return "↑/↓ navigate · ←/→ page · i info · L logs · q quit", "↑/↓ ←/→ i L q"
 }
@@ -141,8 +162,13 @@ func (s *testPoolSource) emptyText() string { return "No workloads found." }
 type testPoolModel = tableModel[testPoolRow, testPoolCols]
 
 func newTestPoolModel(t *testing.T, rows []testPoolRow, pending ...[]testPoolRow) testPoolModel {
+	return newTestPoolModelFrom(t, &testPoolSource{pending: pending}, rows)
+}
+
+func newTestPoolModelFrom(t *testing.T, s *testPoolSource, rows []testPoolRow) testPoolModel {
 	r, _ := cmdio.NewRenderer(cmdio.MockDiscard(t.Context()), io.Discard)
-	return newTableModel(r, &testPoolSource{styles: newListStyles(r), pending: pending}, rows)
+	s.styles = newListStyles(r)
+	return newTableModel[testPoolRow, testPoolCols](r, s, rows)
 }
 
 // updatePoolModel runs one update through the tea.Model interface, as the program does.
@@ -189,9 +215,18 @@ func TestTableModelRowActionsComeFromTheSource(t *testing.T) {
 	// title and the source's command fills it in.
 	m, _ = updatePoolModel(t, m, teainput.Type("j"))
 	for key, want := range map[string]struct{ title, body string }{
-		"i": {"Run Details", "details of run 8850"},
-		"l": {"Logs Snapshot", "logs of run 8850"},
-		"L": {"Logs Snapshot", "logs of run 8850"},
+		"i": {
+			title: "Run Details",
+			body:  "details of run 8850",
+		},
+		"l": {
+			title: "Logs Snapshot",
+			body:  "logs of run 8850",
+		},
+		"L": {
+			title: "Logs Snapshot",
+			body:  "logs of run 8850",
+		},
 	} {
 		opened, cmd := updatePoolModel(t, m, teainput.Type(key))
 		require.Equal(t, modeDetail, opened.mode, key)
@@ -241,7 +276,65 @@ func TestTableModelHintNamesTheSourcesHiddenColumns(t *testing.T) {
 
 func TestTableModelEmptyTextComesFromTheSource(t *testing.T) {
 	m := newTestPoolModel(t, nil)
-	assert.Equal(t, []string{"No workloads found."}, plainViewLines(m.render()))
+	assert.Equal(t, []string{
+		"No workloads found.",
+		"↑/↓ navigate · ←/→ page · i info · L logs · q quit",
+	}, plainViewLines(m.render()))
+}
+
+func TestTableModelEmptyShowsLoadingThenTheError(t *testing.T) {
+	// While the first page loads the table says so, and a failed page replaces
+	// that with the error rather than the empty text.
+	s := &testPoolSource{pending: [][]testPoolRow{testPoolRows()}}
+	m, fetch := updatePoolModel(t, newTestPoolModelFrom(t, s, nil), tea.WindowSizeMsg{Width: 200, Height: 24})
+	require.NotNil(t, fetch)
+	assert.Equal(t, "Loading…", plainViewLines(m.render())[0])
+
+	s.err = errors.New("boom")
+	m, _ = updatePoolModel(t, m, fetch())
+	assert.Equal(t, "Could not load: boom", plainViewLines(m.render())[0])
+}
+
+func TestTableModelHeadingAndReload(t *testing.T) {
+	// The heading sits above the table and takes its lines from the page.
+	rows := testPoolRows()
+	s := &testPoolSource{summary: "pool-a  GPU_8xH100\npool-b  GPU_1xA10", reloaded: rows[:2]}
+	m, _ := updatePoolModel(t, newTestPoolModelFrom(t, s, rows), tea.WindowSizeMsg{Width: 200, Height: 7})
+	lines := plainViewLines(m.render())
+	assert.Equal(t, []string{"pool-a  GPU_8xH100", "pool-b  GPU_1xA10"}, lines[:2])
+	assert.Len(t, lines, 6, "two heading lines, the header, two rows and the hint")
+
+	// r reloads source and rows at once; the cursor stays on a row.
+	m, _ = updatePoolModel(t, m, teainput.Press("end"))
+	m, cmd := updatePoolModel(t, m, teainput.Type("r"))
+	require.NotNil(t, cmd)
+	assert.True(t, m.loading)
+	m, _ = updatePoolModel(t, m, cmd())
+	assert.False(t, m.loading)
+	require.Len(t, m.rows, 2)
+	assert.Equal(t, 1, m.cursor)
+	assert.Equal(t, "pool-a  GPU_8xH100", plainViewLines(m.render())[0])
+	assert.Equal(t, "pool-b  GPU_1xA10 (reloaded)", plainViewLines(m.render())[1])
+
+	// A failed reload keeps what is shown and says so in the hint. The reloaded
+	// source has no reload rows, so its next reload fails.
+	m, cmd = updatePoolModel(t, m, teainput.Type("r"))
+	m, _ = updatePoolModel(t, m, cmd())
+	require.Len(t, m.rows, 2)
+	lines = plainViewLines(m.render())
+	assert.Contains(t, lines[len(lines)-1], "(load failed)")
+}
+
+func TestTableModelSourceKeysWorkWithoutRows(t *testing.T) {
+	// A source key that needs no row, such as a reload, works on an empty table.
+	s := &testPoolSource{reloaded: testPoolRows()}
+	m, cmd := updatePoolModel(t, newTestPoolModelFrom(t, s, nil), teainput.Type("r"))
+	require.NotNil(t, cmd)
+	m, _ = updatePoolModel(t, m, cmd())
+	assert.Len(t, m.rows, 4)
+	// A row key on an empty table does nothing.
+	_, cmd = updatePoolModel(t, newTestPoolModel(t, nil), teainput.Type("i"))
+	assert.Nil(t, cmd)
 }
 
 func TestTableModelPagesFromTheSource(t *testing.T) {
