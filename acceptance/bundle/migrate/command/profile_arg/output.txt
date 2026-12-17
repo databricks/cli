@@ -4,7 +4,7 @@
 >>> [CLI] bundle deployment migrate -p non_existent321
 Success! Migrated 1 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/dev/resources.json
 
-Validate the migration by running "databricks bundle plan -p non_existent321", there should be no actions planned other than "create internal_files.bundle", which syncs the bundle's files on the next deploy.
+Validate the migration by running "databricks bundle plan -p non_existent321", there should be no actions planned other than "create internal_files.bundle", which records the hash of the bundle's files.
 
 The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy -p non_existent321".
 
@@ -16,7 +16,7 @@ To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/dev/resources.js
 >>> [CLI] bundle deployment migrate -p non_existent321 -t prod
 Success! Migrated 2 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/prod/resources.json
 
-Validate the migration by running "databricks bundle plan -t prod -p non_existent321", there should be no actions planned other than "create internal_files.bundle", which syncs the bundle's files on the next deploy.
+Validate the migration by running "databricks bundle plan -t prod -p non_existent321", there should be no actions planned other than "create internal_files.bundle", which records the hash of the bundle's files.
 
 The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy -t prod -p non_existent321".
 

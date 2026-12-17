@@ -80,6 +80,15 @@ For every new type, function, flag, env var, config field, or code path:
   Under a "keep in sync with X" comment, check every copy, not only the ones
   the comment lists, and check that the parity test has an input that
   exercises the change.
+- When the change deletes or renames something comments refer to by name
+  (a `Badness` entry in `test.toml`, a `Cloud = false` or
+  `CloudEnvs.<cloud> = false` line or an `EnvMatrixExclude` entry that
+  disables a test, a TODO, an issue link),
+  grep for the comments that point at it ("see the test's Badness note").
+  Pointers often name the test instead ("tracked by
+  bundle/dms/empty-grants"), so also grep the test's directory path
+  outside that directory. The pointer is outside the diff, and the change
+  leaves it dangling.
 - For every new option, flag or branch, find the concrete input that makes
   it do something (a file, a directory, an API response, a config value) and
   confirm that input can still be produced at `TARGET`. A mechanism whose
@@ -178,7 +187,19 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    Docstrings and `--help` text in `acceptance/bin/*.py` count, and so does
    the doc comment of a new test function when the change is test-only;
    otherwise those passes come up empty for exactly the changes where the
-   comment is the point.
+   comment is the point. Notes in acceptance tests count too. Grep the
+   added lines of `'*/test.toml'`, `'*/script'`, `'*/script.prepare'`,
+   `'*/script.cleanup'` and `'*/_script'` with
+   `^\+.*(#|Badness)`. That covers indented and trailing `#` comments and
+   `title "Badness: ..."` in scripts. Check each against the golden output
+   and the `script` titles, and grep the API or helper names it mentions
+   in the code and the pinned SDK. List the removed lines too
+   (`^-.*(#|Badness)`): a change can delete a note while the output still
+   has the bug. Check that the golden output at `TARGET` no longer shows
+   what each removed note described. A removed note is fine when the same
+   change says why the behavior is expected instead: a replacing comment,
+   a linked issue or the description. Ask only when a note is gone with
+   neither a fix in the output nor a reason.
    Each comment above a new top-level declaration goes in the table. It
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
@@ -187,6 +208,35 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    tool (adds a suffix, strips a prefix, retries a specific error) without
    a comment saying why; ask why it happens. When a new comment states such
    a quirk, check that the other callers of the same API agree with it.
+   When a comment or `Badness` note says something is disabled until a bug
+   is fixed ("Re-enable once", "known issue, see #N"), check that the bug
+   still exists. Find the commit that added the disabling line with
+   `git blame -s -L '/^<key> = /,+1' "$TARGET" -- <file>` (or `-L` on the
+   commented-out step), where `<key>` is the setting the note is about:
+   `Cloud`, `CloudEnvs\.<cloud>` or `EnvMatrixExclude\.<name>`. The space
+   after `Cloud` stops it matching `CloudSlow` or `CloudEnvs`. Blame follows
+   renames and the anchored pattern skips comments that mention the
+   setting; `git log -S` can return a later rewording or a rename instead.
+   Blame returns the line's last edit: if that commit only changed a
+   trailing comment on the line, blame again at `<commit>^`. A commit in
+   `$BASE..$TARGET` means the change adds the disable, so there is no fix
+   to look for. Otherwise search `<that commit>..origin/main` with
+   `git log -S '<name>'` (no pathspec) for each API or helper the note names,
+   `git log -L :<func>:<file>` for a fix inside its body,
+   `git log -- <file the note names>`, and a separate
+   `git log -E --grep '(#|/)N\b'` (combined with `-S`, git ANDs the
+   terms); the `/` matches a fix that links the issue by URL.
+   If the note says the failure only shows on a real workspace, a local
+   run passes either way, whatever `Cloud` says. Read the recorded requests
+   in the golden and the code the note names; if they don't settle it, say
+   a cloud run is needed rather than calling the bug fixed or still open.
+   That run needs every disable lifted in a scratch commit: `Cloud = true`
+   in the test's `test.toml`, no `CloudEnvs.<cloud> = false` for the cloud
+   you run on, and no `EnvMatrixExclude` entry for the variant, since
+   naming the test lifts none of them. Check that the log shows the
+   variant ran, not a "Disabled via ..." skip.
+   If the note is not workspace-only, run the disabled steps in a scratch
+   copy.
    Table: `line | what the comment claims | what the code does | precise
    enough?`
 9. **Tests.** Review test code as carefully as the code under test.
@@ -202,7 +252,23 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      another Go version, so run the changed acceptance tests under one
      (`GOTOOLCHAIN=goX.Y.Z` downloads it): a golden whose values change
      across toolchains asserts the standard library, not the CLI, and would
-     fail only on the next `Bump Go toolchain` PR.
+     fail only on the next `Bump Go toolchain` PR. If `gh pr checks` reports
+     no checks for the head, say so in Evidence and run the changed tests
+     locally; missing checks are not a green build. For a change to the
+     acceptance harness or to CI test selection, a green cell shows the
+     suite passed, not that the new path ran: grep the job log
+     (`gh run view --job <id> --log`) for output only that path produces,
+     such as a test name it should now select or skip, the harness's
+     `Selected N changed tests` line and the names it lists, the counts in
+     its `Summary (dirs)` line, or a message it prints. The `Selected`
+     line prints only where selection is on: the windows and macos cells
+     of a PR, and the PR cloud run. The linux cells print none of it. The
+     cloud run's job is in `databricks-eng/eng-dev-ecosystem`, so its
+     `gh run view` needs `-R databricks-eng/eng-dev-ecosystem`. A line the
+     change adds to a workflow or `Taskfile.yml` is in the log either way,
+     since Actions echoes each step's script and `env:` and Task echoes each
+     command. If the new path prints nothing, ask in the review body how it
+     was verified.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
@@ -242,6 +308,29 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      template or helper; for that one, or when there is no cloud run and the
      description does not mention a real workspace, ask in a review comment
      whether it was verified against one.
+   - The eng-dev-ecosystem-bot "Integration test report" comment counts, per
+     cloud, the acceptance tests that passed or were skipped, and names in
+     its per-test table only those with another result: a changed test
+     missing from that table is not proof it ran. Use the report when the
+     PR cloud run itself is not readable. In it, flaky means fail-then-pass
+     on rerun, RECOVERED means the test is listed in `known_failures.txt`
+     on the `ciconfig` branch and passed, and KNOWN means it is listed and
+     failed. A listed failure does not fail the job, so a green Integration
+     Tests check does not show that a listed changed test passed. On a
+     flake-fix PR, compare the error in a flaky changed test's failed
+     attempt with the one the PR fixes before treating the mark as
+     evidence the fix did not work. Print the attempt's output with the
+     head commit of the PR:
+
+     ```bash
+     DECO_REPO=databricks-eng/eng-dev-ecosystem \
+       uv run tools/gh_report.py --commit <head sha> --output --filter <test>
+     ```
+
+     If that repo is not readable, ask the author for the error. If the
+     test is listed in `known_failures.txt`, the comment at the end of its
+     line, or else the comment above its group of lines, names the error
+     it was listed for.
    - In a `Cloud = true` test, scan the golden output for host-dependent
      tokens (`?w=[WORKSPACE_ID]`, `?o=`) and check that a `Repls` entry
      strips them; Azure and GCP hosts omit the workspace query parameter.

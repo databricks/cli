@@ -48,7 +48,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]"
@@ -84,7 +85,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.catalogs.catalog1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -137,7 +139,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -201,9 +204,9 @@ HTTP Status: 400 Bad Request
 API error_code: CATALOG_ALREADY_EXISTS
 API message: Catalog 'test_catalog_renamed_[UNIQUE_NAME]' already exists
 
-Error: cannot update_id resources.schemas.schema1: dependency failed: resources.catalogs.catalog1
+Error: cannot update resources.schemas.schema1: dependency failed: resources.catalogs.catalog1
 
-Error: cannot update_id resources.volumes.volume1: dependency failed: resources.catalogs.catalog1
+Error: cannot update resources.volumes.volume1: dependency failed: resources.catalogs.catalog1
 
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 3 failed

@@ -29,9 +29,11 @@ import (
 
 // HistoryDecision is whether a command records deployment history. Err is set when the
 // enrollment check failed or timed out: Records is then false, and the caller decides what an
-// unknown answer means.
+// unknown answer means. Auto is set when the answer came from the workspace's enrollment rather
+// than the bundle's or the environment's own setting.
 type HistoryDecision struct {
 	Records bool
+	Auto    bool
 	Err     error
 }
 
@@ -68,7 +70,7 @@ func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, tim
 			log.Debugf(ctx, "Deployment history enrollment: %s", err)
 			err = nil
 		}
-		result <- HistoryDecision{Records: enrollments[dms.FeatureRecordHistoryAuto], Err: err}
+		result <- HistoryDecision{Records: enrollments[dms.FeatureRecordHistoryAuto], Auto: true, Err: err}
 	}()
 	return result
 }
@@ -83,7 +85,7 @@ func stagedOperations(plan *deployplan.Plan) ([]bundledeployments.StagedOperatio
 		if action.ActionType == deployplan.Skip || action.ActionType == deployplan.Undefined || !dms.IsRecorded(action.ResourceKey) {
 			continue
 		}
-		actionType, err := actionToSDK(action.ActionType)
+		actionType, err := actionToSDK(action)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
 		}
@@ -98,22 +100,21 @@ func stagedOperations(plan *deployplan.Plan) ([]bundledeployments.StagedOperatio
 // actionToSDK maps a deployplan action to the DMS action type a staged operation records.
 // Only actions that mutate a resource are recordable; Skip and Undefined are rejected
 // rather than silently coerced.
-func actionToSDK(a deployplan.ActionType) (bundledeployments.OperationActionType, error) {
-	switch a {
+func actionToSDK(a deployplan.Action) (bundledeployments.OperationActionType, error) {
+	switch a.ActionType {
 	case deployplan.Create:
 		return bundledeployments.OperationActionTypeOperationActionTypeCreate, nil
 	case deployplan.Update:
+		if a.ChangesID {
+			return bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId, nil
+		}
 		return bundledeployments.OperationActionTypeOperationActionTypeUpdate, nil
-	case deployplan.UpdateWithID:
-		return bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId, nil
 	case deployplan.Recreate:
 		return bundledeployments.OperationActionTypeOperationActionTypeRecreate, nil
-	case deployplan.Resize:
-		return bundledeployments.OperationActionTypeOperationActionTypeResize, nil
 	case deployplan.Delete:
 		return bundledeployments.OperationActionTypeOperationActionTypeDelete, nil
 	default:
-		return "", fmt.Errorf("cannot record operation: unsupported action %q", a)
+		return "", fmt.Errorf("cannot record operation: unsupported action %q", a.ActionType)
 	}
 }
 

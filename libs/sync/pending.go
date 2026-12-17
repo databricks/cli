@@ -6,19 +6,10 @@ import (
 	"time"
 )
 
-// HasPendingChanges reports whether an incremental sync with opts would upload or delete
-// anything, going by the local sync snapshot: a file added, removed, or modified since the last
-// sync. It syncs nothing and makes no workspace call. This catches what a content hash of the
-// files can't: the remote side moving away from them, as after a "bundle sync" of other edits or
-// a sync that failed partway.
-//
-// A snapshot that is missing, or that was rebuilt from the deployment state (as on a fresh
-// checkout), has no record of what the workspace holds, so it counts as pending: the sync then
-// uploads every file, as a deploy did before the files node, which restores files edited or
-// deleted in the workspace.
-//
-// A change to the file at the slash-separated path ignore, relative to the sync root, doesn't
-// count. Leaving that file out of opts instead would read as its deletion.
+// HasPendingChanges reports whether the next sync with opts would upload or delete anything.
+// It compares the local files with the local sync snapshot and makes no workspace call; with no
+// usable snapshot it returns true, since the sync then uploads everything. A change to the file at
+// path ignore, relative to the sync root, doesn't count.
 func HasPendingChanges(ctx context.Context, opts SyncOptions, ignore string) (bool, error) {
 	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
 	if err != nil {
