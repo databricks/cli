@@ -2,6 +2,7 @@ package internal
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -92,6 +93,77 @@ func TestRouteLiteboxGetStatusOfDashboard(t *testing.T) {
 	for i, path := range []string{"Users/me/dir/dash.lvdash.json", "/Users/me/dir/other.lvdash.json"} {
 		liteboxTestRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path="+path, "")
 		assert.Equal(t, int32(2+i), forwarded.Load(), "the get-status of %s reaches Litebox", path)
+	}
+}
+
+// The repos API is served by testserver only, so Litebox never saw the Git folder: its get-status
+// and recursive delete, of the clean path as of an unclean spelling, must be answered by testserver.
+func TestRouteLiteboxGetStatusAndDeleteOfRepo(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	// The handler runs on the server's goroutine.
+	var forwarded atomic.Int32
+	var liteboxDeleteStatus atomic.Int32
+	liteboxDeleteStatus.Store(http.StatusNotFound)
+	routeLitebox(server, func(req testserver.Request) any {
+		forwarded.Add(1)
+		switch req.URL.Path {
+		case "/api/2.0/workspace/mkdirs":
+			return testserver.Response{StatusCode: http.StatusOK, Body: map[string]string{}}
+		case "/api/2.0/workspace/delete":
+			return testserver.Response{StatusCode: int(liteboxDeleteStatus.Load()), Body: map[string]string{}}
+		}
+		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{}}
+	})
+
+	createRepo := func(path string) string {
+		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/2.0/repos",
+			strings.NewReader(`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+path+`"}`))
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer test-token")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		var repo struct {
+			ID int64 `json:"id"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&repo)
+		resp.Body.Close()
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		require.NotZero(t, repo.ID)
+		return fmt.Sprintf("%s/api/2.0/repos/%d", server.URL, repo.ID)
+	}
+	repoURL := createRepo("/Repos/me/repo")
+	require.Equal(t, int32(0), forwarded.Load(), "the repos API does not reach Litebox")
+
+	for _, path := range []string{"/Repos/me/repo", "//Repos/me/repo/"} {
+		assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path="+path, ""), path)
+		assert.Equal(t, int32(0), forwarded.Load(), "the get-status of %s does not reach Litebox", path)
+	}
+
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"//Repos/me/repo","recursive":true}`))
+	assert.Equal(t, int32(0), forwarded.Load(), "the delete does not reach Litebox")
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, repoURL, ""), "the delete removes the repo")
+
+	// testserver no longer holds the repo, so Litebox answers its get-status.
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path=/Repos/me/repo", ""))
+	assert.Equal(t, int32(1), forwarded.Load(), "the get-status after the delete reaches Litebox")
+
+	// mkdirs at or inside a Git folder reaches Litebox too, so the recursive delete clears it
+	// there first, and a Litebox failure leaves the repo in place.
+	for _, mkdirsPath := range []string{"/Repos/me/other", "/Repos/me/other/sub"} {
+		otherURL := createRepo("/Repos/me/other")
+		require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"`+mkdirsPath+`"}`))
+		before := forwarded.Load()
+
+		liteboxDeleteStatus.Store(http.StatusBadGateway)
+		assert.Equal(t, http.StatusBadGateway, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Repos/me/other","recursive":true}`), mkdirsPath)
+		assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, otherURL, ""), "a failed Litebox delete keeps the repo after mkdirs of %s", mkdirsPath)
+
+		liteboxDeleteStatus.Store(http.StatusOK)
+		assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Repos/me/other","recursive":true}`), mkdirsPath)
+		assert.Equal(t, before+2, forwarded.Load(), "both deletes reach Litebox after mkdirs of %s", mkdirsPath)
+		assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, otherURL, ""), "the delete removes the repo after mkdirs of %s", mkdirsPath)
 	}
 }
 

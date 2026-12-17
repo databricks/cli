@@ -145,9 +145,11 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 		case "/api/2.0/workspace/get-status":
 			local := h
 			h = func(req testserver.Request) any {
-				// Lakeview creates dashboards in testserver only, so Litebox doesn't know them.
+				// Lakeview and the repos API create dashboards and Git folders in testserver
+				// only, so Litebox doesn't know them.
 				statusPath := req.URL.Query().Get("path")
-				if req.Workspace.FileExists(statusPath) || req.Workspace.DashboardExists(statusPath) {
+				if req.Workspace.FileExists(statusPath) || req.Workspace.DashboardExists(statusPath) ||
+					req.Workspace.RepoExists(statusPath) {
 					return local(req)
 				}
 				return handler(req)
@@ -159,8 +161,20 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 					Path      string `json:"path"`
 					Recursive bool   `json:"recursive"`
 				}
-				if json.Unmarshal(req.Body, &input) == nil &&
-					(req.Workspace.FileExists(input.Path) || req.Workspace.DashboardExists(input.Path)) {
+				parsed := json.Unmarshal(req.Body, &input) == nil
+				if parsed && (req.Workspace.FileExists(input.Path) || req.Workspace.DashboardExists(input.Path)) {
+					return local(req)
+				}
+				if parsed && req.Workspace.RepoExists(input.Path) {
+					// testserver keeps a mkdirs at or under the Git folder, which seeds its root,
+					// only once Litebox accepted it, so a root directory there means Litebox
+					// holds folders that a recursive delete must clear first.
+					if input.Recursive && req.Workspace.DirectoryExists(input.Path) {
+						response := handler(req).(testserver.Response)
+						if (response.StatusCode < 200 || response.StatusCode >= 300) && response.StatusCode != http.StatusNotFound {
+							return response
+						}
+					}
 					return local(req)
 				}
 				// Litebox holds only the folders, so a folder whose files live in testserver
