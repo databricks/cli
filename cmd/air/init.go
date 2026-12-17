@@ -17,17 +17,14 @@ import (
 
 const aiRuntimeCookbookURL = "https://github.com/databricks-solutions/ai-runtime-cookbook"
 
-// The skill hints follow a successful init. They print the commands and do not
+// initSkillsHint follows a successful init. It prints the commands and does not
 // run them: init must not call the aitools installer through the command tree.
-const (
-	// The skills command group exists only while its preview is on.
-	initSkillReadHint = `
+const initSkillsHint = `
 To read air skills:
-databricks skills read databricks-ai-runtime`
-	initSkillInstallHint = `
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime`
-)
 
 // Git messages for clone failures that a retry can fix. Any other clone
 // failure (unknown repository, branch or tag) needs a different command.
@@ -117,10 +114,7 @@ Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 		}
 		telemetryAuth.WaitAtExit = true
 		if skills.Enabled(ctx) {
-			cmdio.LogString(ctx, initSkillReadHint)
-		}
-		if !skills.AgentFeaturesDisabled(ctx) {
-			cmdio.LogString(ctx, initSkillInstallHint)
+			cmdio.LogString(ctx, initSkillsHint)
 		}
 		if root.OutputType(cmd) == flags.OutputJSON {
 			return renderEnvelope(ctx, result)

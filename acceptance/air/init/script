@@ -77,10 +77,6 @@ trace cat python-quickstart/workload.yaml
 trace cat python-quickstart/main.py
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "skills read hint when the skills preview is on"
-DATABRICKS_SKILLS_PREVIEW=1 trace $CLI air init --output-dir skills-preview
-DATABRICKS_SKILLS_PREVIEW=1 trace $CLI air init --recipe recipe --output-dir skills-preview
-
 title "no skills hint when agent features are disabled"
 DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 trace $CLI air init --output-dir no-agent-features
 DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 trace $CLI air init --recipe recipe --output-dir no-agent-features

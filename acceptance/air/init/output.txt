@@ -26,6 +26,9 @@ From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 
@@ -42,11 +45,17 @@ workload.yaml
 >>> [CLI] air init --recipe recipe --output-dir no-auth-recipe -o json
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 
 >>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir no-auth-git -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -70,6 +79,9 @@ Created python-quickstart.
 From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -101,31 +113,6 @@ print("Hello from Python on AI Runtime")
 print(f"GPU: {torch.cuda.get_device_name(0)}")
 {"template_name":"air-basic"}
 
-=== skills read hint when the skills preview is on
-
->>> [CLI] air init --output-dir skills-preview
-Welcome to the AI Runtime CLI quickstart!
-Created python-quickstart.
-
-From the output directory, run:
-  cd python-quickstart
-  databricks air run -f workload.yaml --watch
-
-To read air skills:
-databricks skills read databricks-ai-runtime
-
-Install air skill globally:
-databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
-
->>> [CLI] air init --recipe recipe --output-dir skills-preview
-✨ Successfully initialized template
-
-To read air skills:
-databricks skills read databricks-ai-runtime
-
-Install air skill globally:
-databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
-
 === no skills hint when agent features are disabled
 
 >>> [CLI] air init --output-dir no-agent-features
@@ -155,6 +142,9 @@ From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 {
@@ -176,8 +166,6 @@ workload.yaml
 {"template_name":"air-basic"}
 {"template_name":"custom"}
 {"template_name":"air-basic"}
-{"template_name":"custom"}
-{"template_name":"air-basic"}
 
 === an empty output directory keeps the quickstart in the current directory
 
@@ -188,6 +176,9 @@ Created python-quickstart.
 From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -218,6 +209,9 @@ Created python-quickstart.
 From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -280,6 +274,9 @@ existing content
 >>> [CLI] air init https://example.test/air-template --recipe nested --output-dir schema-copy -o json
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 {
@@ -305,6 +302,9 @@ databricks aitools install --scope global --skills-only --skills databricks-ai-r
 >>> [CLI] air init --recipe recipe --branch test-branch --output-dir git-output
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 
@@ -318,6 +318,9 @@ existing content
 
 >>> [CLI] air init --recipe recipe --tag v1 --output-dir git-tag-output
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -342,6 +345,9 @@ custom_value
 
 >>> [CLI] air init --recipe recipe --output-dir plain-output -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -381,6 +387,9 @@ Repository root file
 >>> [CLI] air init --recipe recipe --output-dir json-check -o json
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 
@@ -402,11 +411,17 @@ true
 >>> [CLI] air init --recipe recipe --output-dir shared
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 
 >>> [CLI] air init --recipe recipe-two --output-dir shared
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -425,6 +440,9 @@ recipe-two
 
 >>> [CLI] air init --recipe recipe -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -453,6 +471,9 @@ recipe
 >>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir  -o json
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 {
@@ -476,6 +497,9 @@ databricks aitools install --scope global --skills-only --skills databricks-ai-r
 
 >>> [CLI] air init https://example.test/plain-template -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
@@ -511,6 +535,9 @@ plain-template
 >>> [CLI] air init https://example.test/plain-template --recipe  --output-dir empty-recipe-root -o json
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
 {
@@ -541,6 +568,9 @@ databricks aitools install --scope global --skills-only --skills databricks-ai-r
 
 >>> [CLI] air init https://example.test/plain-template --output-dir plain-root -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
 
 Install air skill globally:
 databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
