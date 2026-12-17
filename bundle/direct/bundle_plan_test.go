@@ -466,15 +466,15 @@ func TestRecreateBackendDefault(t *testing.T) {
 			expectedReason: "immutable",
 		},
 		{
-			name:     "missing managed empty immutable message is restored",
+			name:     "unchanged managed empty immutable message is skipped",
 			resource: "materialization_sets",
 			field: "materialized_features[member='feature_name=main.ns.feat|" +
 				"is_streaming_mode=false'].external_trigger",
 			ch: &deployplan.ChangeDesc{
 				Old: ml.ExternalTrigger{}, New: ml.ExternalTrigger{},
 			},
-			expectedAction: deployplan.Recreate,
-			expectedReason: "immutable",
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
 		},
 		{
 			name:     "undeclared empty immutable message is left in place",
@@ -483,7 +483,16 @@ func TestRecreateBackendDefault(t *testing.T) {
 				"is_streaming_mode=false'].external_trigger",
 			ch:             &deployplan.ChangeDesc{Remote: ml.ExternalTrigger{}},
 			expectedAction: deployplan.Skip,
-			expectedReason: deployplan.ReasonImmutableBackendValue,
+			expectedReason: deployplan.ReasonEmpty,
+		},
+		{
+			name:     "explicit empty backend default stays skipped",
+			resource: "materialization_sets",
+			field: "materialized_features[member='feature_name=main.ns.feat|" +
+				"is_streaming_mode=false'].table_trigger",
+			ch:             &deployplan.ChangeDesc{New: ml.TableTrigger{}},
+			expectedAction: deployplan.Skip,
+			expectedReason: deployplan.ReasonEmpty,
 		},
 	}
 

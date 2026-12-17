@@ -360,8 +360,8 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
       "remote": "ACTIVE"
     },
     "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].table_trigger": {
-      "action": "recreate",
-      "reason": "immutable",
+      "action": "skip",
+      "reason": "empty",
       "new": {}
     }
   }
@@ -471,8 +471,8 @@ Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
       "remote": "ACTIVE"
     },
     "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].table_trigger": {
-      "action": "recreate",
-      "reason": "immutable",
+      "action": "skip",
+      "reason": "empty",
       "old": {},
       "remote": {}
     }

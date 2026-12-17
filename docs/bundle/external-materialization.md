@@ -62,4 +62,4 @@ def load_resources() -> Resources:
 
 `ExternalTrigger()` serializes as `external_trigger: {}`. The empty object selects external triggering; omitting the field does not.
 
-Redeploying the same declaration leaves the set unchanged. Removing a member updates membership while preserving the retained members' external triggers. Changing an existing member between an automatic and an external trigger currently requires recreating the set; review the plan before deploying. Destroy removes the set through the usual bundle lifecycle.
+Redeploying the same declaration leaves the set unchanged. Removing a member updates membership while preserving the retained members' external triggers. Changing an existing member between an automatic and an external trigger makes `bundle deploy` recreate the set and recompute every member; review the plan before deploying. Destroy removes the set through the usual bundle lifecycle.

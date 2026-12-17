@@ -576,6 +576,11 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 			recreateReason, recreate = findMatchingRuleBidirectional(
 				path, generatedCfg.RecreateOnChanges)
 		}
+		// Empty values normally do not survive the API round trip. Preserve an explicit presence
+		// change only when the field is immutable and is not the backend default.
+		recreateEmptyChange := recreate && !structdiff.IsEqual(ch.Old, ch.New) &&
+			!cfg.IsBackendDefault(path, ch.New) &&
+			!generatedCfg.IsBackendDefault(path, ch.New)
 
 		// Config never sets the internal ID; the framework records it from the remote state.
 		if adapter.IsInternalIDField(path) {
@@ -590,12 +595,10 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		// backend-managed/input-only), or absent from RemoteType (a guaranteed-nil
 		// placeholder, since RemapState is a dumb copy). Otherwise a coincidental
 		// new == remote (both nil, say) wrongly skips a real local change.
-		// An explicit empty message can select a meaningful oneof variant. Let an immutable-field
-		// rule classify that presence change instead of suppressing it as an empty no-op.
 		if structdiff.IsEqual(ch.Remote, ch.New) && !ignoreRemoteChanges(cfg, generatedCfg, path) && !isFieldMissingInRemote(adapter, path) {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonRemoteAlreadySet
-		} else if allEmptyChange(ch) && !recreate {
+		} else if allEmptyChange(ch) && !recreateEmptyChange {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonEmpty
 		} else if reason, ok := shouldSkip(cfg, path, ch); ok {
@@ -1355,8 +1358,8 @@ func isZeroScalar(v any) bool {
 }
 
 func isEmpty(rv reflect.Value) bool {
-	// certain fields can change between "" and null when processed by backend.
-	// in some cases, e.g. model_serving_endpoints.descriptions those fields are also marked as recreate, so we ignore such cases
+	// Certain fields can change between "" and null when processed by the backend. A recreate
+	// rule only overrides this suppression when the saved and desired config values differ.
 	if rv.IsZero() {
 		return true
 	}
