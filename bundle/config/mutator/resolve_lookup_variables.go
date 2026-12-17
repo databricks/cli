@@ -7,8 +7,8 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -52,7 +52,7 @@ func (m *resolveLookupVariables) Apply(ctx context.Context, b *bundle.Bundle) di
 		if !b.Config.Variables[k].HasValue() {
 			continue
 		}
-		lookup, _ := dyn.GetByPath(b.Config.Value(), dyn.NewPath(dyn.Key("variables"), dyn.Key(k), dyn.Key("lookup")))
+		lookup := b.Config.View().Lookup(structpath.NewPath(nil, "variables", k, "lookup"))
 		p := variable.Provenance{Winner: variable.OriginAt(variable.OriginLookup, lookup)}
 		// Only the target merge saw the bundle default that a target's lookup replaced.
 		if t := b.Config.TargetOverrideProvenance(k); t != nil {

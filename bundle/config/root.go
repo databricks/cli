@@ -44,6 +44,11 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	// locations holds the source locations of the values.
 	locations *structvar.Locations
 
+	// Where each variable value came from, and the default or lookup a target override set.
+	// Kept out of the configuration so this metadata never enters the tree __locations is built from.
+	variableProvenance map[string]variable.Provenance
+	targetOverrides    map[string]variable.Provenance
+
 	// Contains user defined variables
 	Variables map[string]*variable.Variable `json:"variables,omitempty"`
 
@@ -194,10 +199,10 @@ func (r *Root) store(sv *structvar.StructVar) {
 // Input has to be a string of the form `foo=bar`. In this case the variable with
 // name `foo` is assigned the value `bar`
 func (r *Root) InitializeVariables(vars []string) error {
-	for _, variable := range vars {
-		parsedVariable := strings.SplitN(variable, "=", 2)
+	for _, assignment := range vars {
+		parsedVariable := strings.SplitN(assignment, "=", 2)
 		if len(parsedVariable) != 2 {
-			return fmt.Errorf("unexpected flag value for variable assignment: %s", variable)
+			return fmt.Errorf("unexpected flag value for variable assignment: %s", assignment)
 		}
 		name := parsedVariable[0]
 		val := parsedVariable[1]
@@ -214,6 +219,7 @@ func (r *Root) InitializeVariables(vars []string) error {
 		if err != nil {
 			return fmt.Errorf("failed to assign %s to %s: %w", val, name, err)
 		}
+		r.RecordVariableProvenance(name, variable.Provenance{Winner: variable.Origin{Kind: variable.OriginFlag}})
 	}
 	return nil
 }
@@ -231,6 +237,47 @@ func (r *Root) Merge(others ...*Root) error {
 }
 
 var bundleGitPath = structpath.NewPath(nil, "bundle", "git")
+
+// recordTargetOverride notes that the selected target sets the default (kind
+// target_override) or the lookup (kind lookup) of varName. replaced is the base default
+// the target drops; it is invalid or nil when the base has none.
+func (r *Root) recordTargetOverride(varName string, kind variable.OriginKind, replaced, set structvar.View) {
+	p := variable.Provenance{Winner: variable.OriginAt(kind, set)}
+	if replaced.IsValid() && replaced.Kind() != structvar.KindNil {
+		// Only a default written in a file has a position to report.
+		if at := variable.OriginAt(variable.OriginBundleDefault, replaced); at.File != "" {
+			p.ReplacedDefault = &variable.OriginLocation{File: at.File, Line: at.Line, Column: at.Column}
+		}
+	}
+	if r.targetOverrides == nil {
+		r.targetOverrides = map[string]variable.Provenance{}
+	}
+	r.targetOverrides[varName] = p
+}
+
+// TargetOverrideProvenance returns the provenance of the default or lookup that a target
+// override set for varName, or nil when no target override set one.
+func (r *Root) TargetOverrideProvenance(varName string) *variable.Provenance {
+	p, ok := r.targetOverrides[varName]
+	if !ok {
+		return nil
+	}
+	return &p
+}
+
+// RecordVariableProvenance records the winning origin of the value of varName.
+func (r *Root) RecordVariableProvenance(varName string, p variable.Provenance) {
+	if r.variableProvenance == nil {
+		r.variableProvenance = map[string]variable.Provenance{}
+	}
+	r.variableProvenance[varName] = p
+}
+
+// VariableProvenance returns the recorded winning origin of each variable whose value
+// came from a known input. Variables with no recorded winner are absent.
+func (r *Root) VariableProvenance() map[string]variable.Provenance {
+	return r.variableProvenance
+}
 
 func (r *Root) MergeTargetOverrides(name string) error {
 	targetPath := structpath.NewPath(nil, "targets", name)
@@ -271,10 +318,14 @@ func (r *Root) MergeTargetOverrides(name string) error {
 	}
 
 	// Merge `variables`. This field must be overwritten if set, not merged.
-	for varName, variable := range target.Get("variables").MapItems() {
+	for varName, targetVar := range target.Get("variables").MapItems() {
 		varPath := structpath.NewPath(nil, "variables", varName)
+		// Read the base default before it is replaced: its location is the only
+		// record of the bundle default that the target override hides.
+		replaced := r.View().Lookup(structpath.NewStringKey(varPath, "default"))
 
-		if vDefault := variable.Get("default"); vDefault.IsValid() {
+		if vDefault := targetVar.Get("default"); vDefault.IsValid() {
+			r.recordTargetOverride(varName, variable.OriginTargetOverride, replaced, vDefault)
 			if err := r.Assign(structpath.NewStringKey(varPath, "default"), vDefault); err != nil {
 				return err
 			}
@@ -286,7 +337,8 @@ func (r *Root) MergeTargetOverrides(name string) error {
 			}
 		}
 
-		if vLookup := variable.Get("lookup"); vLookup.IsValid() {
+		if vLookup := targetVar.Get("lookup"); vLookup.IsValid() {
+			r.recordTargetOverride(varName, variable.OriginLookup, replaced, vLookup)
 			if err := r.Assign(structpath.NewStringKey(varPath, "lookup"), vLookup); err != nil {
 				return err
 			}
