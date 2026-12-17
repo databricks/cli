@@ -83,6 +83,9 @@ Exit codes:
 
 Exit code 12 means no batch was confirmed written.
 
+With --output json, errors are printed to stdout as a JSON object with the exit
+code; flag errors are printed as text.
+
 Examples:
 
   databricks zerobus ingest main.default.events --records '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
@@ -172,9 +175,9 @@ Exit code: 10
 === the profile workspace_id is not read, though it differs from the endpoint: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile OTHER_WORKSPACE
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile OTHER_WORKSPACE were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile OTHER_WORKSPACE
+Error: the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test is for workspace 1234, but the profile OTHER_WORKSPACE is for workspace 5678. Set zerobus_endpoint in the profile OTHER_WORKSPACE to the endpoint for its workspace
 
-Exit code: 12
+Exit code: 10
 
 === a record that is not a JSON object
 
@@ -285,9 +288,9 @@ Exit code: 12
 === a profile with an account_id and workspace_id = none is not refused: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile ACCOUNT
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile ACCOUNT were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile ACCOUNT
+Error: profile ACCOUNT has no workspace_id set (account-only); this command requires a workspace. Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile
 
-Exit code: 12
+Exit code: 10
 
 === an account console host is refused, with or without workspace_id
 
@@ -381,6 +384,42 @@ Exit code: 15
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --format csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: unsupported format "csv". Set --format to json (the only supported value)
+
+Exit code: 15
+
+=== with --output json, a configuration error is a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile MISSING_ENDPOINT -o json
+{
+  "error": {
+    "exit_code": 10,
+    "message": "the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"
+  }
+}
+
+Exit code: 10
+
+=== with --output json, a profile that is not OAuth M2M is a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile my-workspace -o json
+{
+  "error": {
+    "exit_code": 11,
+    "message": "databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile my-workspace uses pat. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:\n\n  [SERVICE_PRINCIPAL]\n  host             = [DATABRICKS_URL]\n  workspace_id     = [WORKSPACE_ID]\n  client_id        = \u003cclient-id\u003e\n  client_secret    = \u003cclient-secret\u003e\n  zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e\n\nSee https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
+  }
+}
+
+Exit code: 11
+
+=== with --output json, invalid input is a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --records [{"id": 1}, 2] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
+{
+  "error": {
+    "exit_code": 15,
+    "message": "record 2 is not a JSON object"
+  }
+}
 
 Exit code: 15
 
