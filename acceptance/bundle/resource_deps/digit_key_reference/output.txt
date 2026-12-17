@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.00_clear
 create jobs.00_clear.permissions
 create jobs.123
