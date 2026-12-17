@@ -102,15 +102,14 @@ func TestRunIngestResult(t *testing.T) {
 	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
 	testutil.CleanupEnvironment(t)
 	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
-	path := filepath.Join(t.TempDir(), "databrickscfg")
-	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_endpoint = %s\n", srv.URL, srv.URL, endpoint), 0o600))
-	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+	profile := fmt.Sprintf("[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_endpoint = %s\n", srv.URL, srv.URL, endpoint)
 	for name, tc := range map[string]struct {
-		writeErr error
-		exitCode int
-		hint     bool
-		json     bool
-		printErr bool
+		writeErr           error
+		exitCode           int
+		hint               bool
+		json               bool
+		printErr           bool
+		insecureSkipVerify bool
 	}{
 		"not found passes through without a hint": {
 			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
@@ -130,6 +129,9 @@ func TestRunIngestResult(t *testing.T) {
 			exitCode: 17,
 		},
 		"text success": {},
+		"skip_verify reaches the SDK client": {
+			insecureSkipVerify: true,
+		},
 		"JSON success": {
 			json: true,
 		},
@@ -139,11 +141,18 @@ func TestRunIngestResult(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			cfg := profile
+			if tc.insecureSkipVerify {
+				cfg += "skip_verify = true\n"
+			}
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			require.NoError(t, os.WriteFile(path, []byte(cfg), 0o600))
+			t.Setenv("DATABRICKS_CONFIG_FILE", path)
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
 			called := false
 			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool) error {
-				assert.False(t, insecureSkipVerify)
+				assert.Equal(t, tc.insecureSkipVerify, insecureSkipVerify)
 				called = true
 				assert.Equal(t, endpoint, gotEndpoint)
 				assert.Equal(t, srv.URL, host)
