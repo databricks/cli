@@ -176,7 +176,7 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 					// testserver keeps a mkdirs at or under the Git folder, which seeds its root,
 					// only once Litebox accepted it, so a root directory there means Litebox
 					// holds folders that a recursive delete must clear first.
-					if input.Recursive && req.Workspace.DirectoryExists(input.Path) {
+					if input.Recursive && req.Workspace.GitFolderRootIsDirectory(input.Path) {
 						response := handler(req).(testserver.Response)
 						if (response.StatusCode < 200 || response.StatusCode >= 300) && response.StatusCode != http.StatusNotFound {
 							return response

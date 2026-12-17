@@ -277,16 +277,31 @@ func TestWorkspaceGetStatusGitInfoUnderOtherWorkspaceSpelling(t *testing.T) {
 		name       string
 		createPath string
 		lookupPath string
+		deletePath string
 	}{
 		{
 			name:       "created with prefix",
 			createPath: "/Workspace/Repos/me/repo",
 			lookupPath: "/Repos/me/repo",
+			deletePath: "/Repos/me/repo",
 		},
 		{
 			name:       "created without prefix",
 			createPath: "/Repos/me/repo",
 			lookupPath: "/Workspace/Repos/me/repo",
+			deletePath: "/Workspace/Repos/me/repo",
+		},
+		{
+			name:       "created with prefix, deleted through it",
+			createPath: "/Workspace/Repos/me/repo",
+			lookupPath: "/Repos/me/repo",
+			deletePath: "/Workspace/Repos/me/repo",
+		},
+		{
+			name:       "created without prefix, deleted through it",
+			createPath: "/Repos/me/repo",
+			lookupPath: "/Workspace/Repos/me/repo",
+			deletePath: "/Repos/me/repo",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -316,8 +331,8 @@ func TestWorkspaceGetStatusGitInfoUnderOtherWorkspaceSpelling(t *testing.T) {
 			mkdirs(t, server.URL, tc.lookupPath+"2")
 			assert.NotContains(t, getStatusBody(t, server.URL, tc.lookupPath+"2", true), "git_info")
 
-			// A recursive delete under that spelling takes the repo and what was made in it.
-			assert.Equal(t, 200, workspaceDelete(t, server.URL, tc.lookupPath, true))
+			// A recursive delete under either spelling takes the repo and what was made in it.
+			assert.Equal(t, 200, workspaceDelete(t, server.URL, tc.deletePath, true))
 			assert.Equal(t, 404, getStatus(t, server.URL, tc.lookupPath+"/sub"))
 			assert.Equal(t, 404, getStatus(t, server.URL, tc.lookupPath))
 			assert.Equal(t, 404, getStatus(t, server.URL, tc.createPath))

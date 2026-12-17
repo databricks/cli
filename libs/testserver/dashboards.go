@@ -449,7 +449,7 @@ func (s *FakeWorkspace) resolveWorkspaceObject(cleaned string) (workspaceObjectK
 	}
 	// The real API serves a Git folder under either /Workspace spelling. Mkdirs inside it seeds a
 	// directory at its root under the spelling mkdirs got, so the repo comes before directories,
-	// but not before an object stored at the exact path.
+	// but not before a file stored at the exact path.
 	if _, isFile := s.files[cleaned]; !isFile {
 		if alias, ok := otherWorkspaceSpelling(cleaned); ok {
 			if _, ok := s.repoIdByPath[alias]; ok {
