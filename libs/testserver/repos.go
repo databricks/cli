@@ -40,13 +40,8 @@ func (s *FakeWorkspace) ReposCreate(req Request) Response {
 	if existingId, ok := s.repoIdByPath[repoPath]; ok && repoPath != "" {
 		existing := s.Repos[strconv.FormatInt(existingId, 10)]
 		if strings.TrimSuffix(existing.Url, ".git") != strings.TrimSuffix(repoReq.Url, ".git") {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "RESOURCE_ALREADY_EXISTS",
-					"message":    fmt.Sprintf("a Workspace object at path %s already exists. Try a different path for your Git folder or rename the existing Workspace object.", repoPath),
-				},
-			}
+			return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+				fmt.Sprintf("a Workspace object at path %s already exists. Try a different path for your Git folder or rename the existing Workspace object.", repoPath))
 		}
 		return Response{
 			Body: existing,
