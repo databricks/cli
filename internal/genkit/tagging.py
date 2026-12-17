@@ -82,7 +82,7 @@ class Version:
     @classmethod
     def parse(cls, text: str) -> "Version":
         """Parse a semver string, raising ValueError on malformed input."""
-        match = cls._PARSE_REGEX.fullmatch(text)
+        match = cls._PARSE_REGEX.match(text)
         if not match:
             raise ValueError(f"Invalid semver version: {text!r}")
         major, minor, patch, prerelease, build = match.groups()
