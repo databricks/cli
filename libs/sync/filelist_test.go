@@ -123,6 +123,25 @@ func TestFileListNestedRoot(t *testing.T) {
 	require.Equal(t, []string{"keep.go"}, relativePaths(fileList))
 }
 
+// TestFileListExcludeAppliesToIncludedIgnoredFiles pins that an exclude also drops a
+// gitignored file that an include selects: excludes win over includes.
+func TestFileListExcludeAppliesToIncludedIgnoredFiles(t *testing.T) {
+	ctx := t.Context()
+
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, ".gitignore"), "dist/\n")
+	testutil.Touch(t, dir, "main.py")
+	testutil.Touch(t, dir, "dist", "app.whl")
+	testutil.Touch(t, dir, "dist", "build.log")
+	root := vfs.MustNew(dir)
+
+	l, err := NewFileList(ctx, root, root, []string{"."}, []string{"dist/*"}, []string{"*.log"})
+	require.NoError(t, err)
+	files, err := l.Files(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{".gitignore", "dist/app.whl", "main.py"}, relativePaths(files))
+}
+
 // TestFileListEmptyPathsIsNop pins that empty paths select no files: callers
 // that want the whole root must say so with ["."]. There is no implicit default.
 func TestFileListEmptyPathsIsNop(t *testing.T) {
