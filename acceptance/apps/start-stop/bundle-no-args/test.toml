@@ -1,0 +1,4 @@
+Cloud = false
+Ignore = ['.databricks']
+
+Badness = "From a project directory with -o json, apps start (and apps stop) pass the bundle's app name to the generated command without the already-in-state handling: starting a running app fails with 'Cannot start app ... ACTIVE state' and exit 1, while apps start myapp -o json treats the same error as success and exits 0. Both forms should behave the same."
