@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/ssh/keys"
@@ -434,10 +435,28 @@ func TestCLIInvocationMakesARelativePathAbsoluteWhenTheStepsLeaveTheCwd(t *testi
 	saved := cliArg0
 	t.Cleanup(func() { cliArg0 = saved })
 	cliArg0 = filepath.Join(".", "bin", "databricks")
-	abs, err := filepath.Abs(cliArg0)
+	abs, err := mcpconfig.AbsoluteAsWritten(cliArg0)
 	require.NoError(t, err)
+	require.True(t, filepath.IsAbs(abs))
 	assert.Equal(t, spellCLI(runtime.GOOS, abs, exec.LookPath), cliInvocation(true))
 	assert.Equal(t, spellCLI(runtime.GOOS, cliArg0, exec.LookPath), cliInvocation(false))
+}
+
+func TestConvertNextStepsCdOnlyWhenLeavingTheCwdAndQuoteTheDir(t *testing.T) {
+	assert.Equal(t, []string{
+		"./databricks bundle validate",
+		"./databricks bundle deploy",
+		"./databricks bundle run job --no-wait",
+	}, convertNextSteps("linux", ".", "./databricks", "job"))
+
+	assert.Equal(t, []string{
+		"cd 'my out'",
+		"/src/cli/databricks bundle validate",
+		"/src/cli/databricks bundle deploy",
+		"/src/cli/databricks bundle run job --no-wait",
+	}, convertNextSteps("linux", "my out", "/src/cli/databricks", "job"))
+
+	assert.Equal(t, "cd sub", convertNextSteps("linux", "sub", "databricks", "job")[0])
 }
 
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {

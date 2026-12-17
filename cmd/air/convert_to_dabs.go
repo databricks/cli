@@ -17,6 +17,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -906,18 +907,7 @@ func printConvertNextSteps(ctx context.Context, dir string, written []string, jo
 	// understood by a CLI carrying it, and an older one on PATH drops the field with
 	// just a warning, deploying a job with no AI task at all.
 	self := cliInvocation(dir != ".")
-
-	// The bundle is written next to the input YAML by default, so a cd step is only
-	// worth printing when the user has to leave the current directory.
-	var steps []string
-	if dir != "." {
-		steps = append(steps, "cd "+dir)
-	}
-	steps = append(steps,
-		self+" bundle validate",
-		self+" bundle deploy",
-		self+" bundle run "+jobKey+" --no-wait",
-	)
+	steps := convertNextSteps(runtime.GOOS, dir, self, jobKey)
 
 	cmdio.LogString(ctx, "")
 	cmdio.LogString(ctx, "To deploy and run this workload as a bundle:")
@@ -944,18 +934,48 @@ func retryDefaultsNote(cfg *runConfig) string {
 	return fmt.Sprintf("Note: the YAML does not set max_retries, so the job uses the `air run` default\n(max_retries: %d, retry_on_timeout: %t). Edit databricks.yml to change it.", defaultMaxRetries, defaultMaxRetries > 0)
 }
 
+// convertNextSteps are the commands that deploy and run the bundle in dir, with the CLI spelled
+// self. The bundle is written next to the input YAML by default, so a cd step is only worth
+// printing when the user has to leave the current directory; dir is quoted for goos's shell when
+// it can be.
+func convertNextSteps(goos, dir, self, jobKey string) []string {
+	var steps []string
+	if dir != "." {
+		quoted, ok := shellquote.Arg(goos, dir)
+		if !ok {
+			quoted = dir
+		}
+		steps = append(steps, "cd "+quoted)
+	}
+	return append(steps,
+		self+" bundle validate",
+		self+" bundle deploy",
+		self+" bundle run "+jobKey+" --no-wait",
+	)
+}
+
 // cliArg0 is argv[0]: the path or name the shell ran this binary by, which PowerShell expands to a
 // full path. Tests set it, since the test binary's own path would otherwise show up in every hint.
-var cliArg0 = os.Args[0]
+var cliArg0 = invokedAs()
+
+// invokedAs is argv[0], or "" for an empty argv, which then spells the CLI "databricks".
+func invokedAs() string {
+	if len(os.Args) == 0 {
+		return ""
+	}
+	return os.Args[0]
+}
 
 // cliInvocation is how the user should spell this binary in a follow-up command, quoted for
 // pasting into this platform's shell. A path the shell can't run as printed is still named as
 // typed: the next steps need this build, not whichever databricks is on PATH. When the steps
-// leave the current directory, a relative path is made absolute, since it no longer resolves.
+// leave the current directory, a relative path is made absolute, since it no longer resolves. It
+// is joined to the working directory as written, so a ".." after a symlink resolves as the OS
+// resolves it.
 func cliInvocation(leavesCwd bool) string {
 	arg0 := cliArg0
 	if leavesCwd && relativeCLIPath(runtime.GOOS, arg0) {
-		if abs, err := filepath.Abs(arg0); err == nil {
+		if abs, err := mcpconfig.AbsoluteAsWritten(arg0); err == nil {
 			arg0 = abs
 		}
 	}
