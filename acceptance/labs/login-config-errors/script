@@ -1,0 +1,30 @@
+# Errors from loading login.json for an installed project.
+sethome ./home
+LABS=home/.databricks/labs/foo
+mkdir -p $LABS/lib $LABS/cache $LABS/state $LABS/config
+cat > $LABS/lib/labs.yml <<'YML'
+name: foo
+description: test project
+entrypoint: main.py
+commands:
+  - name: workspace-cmd
+    description: workspace-level command
+  - name: bundle-cmd
+    description: bundle-aware command
+    is_bundle_aware: true
+YML
+# A fresh release cache, so the update check doesn't go to GitHub.
+echo "{\"refreshed_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"data\":[{\"tag_name\":\"v0.1.0\"}]}" > $LABS/cache/databrickslabs-foo-releases.json
+echo '{"version":"v0.1.0","date":"2026-01-01T00:00:00Z"}' > $LABS/state/version.json
+
+title "Malformed login.json"
+echo '{not json' > $LABS/config/login.json
+trace musterr $CLI labs foo workspace-cmd
+trace musterr $CLI labs foo bundle-cmd
+
+title "Bundle-aware command outside a bundle, no login.json, no auth in the environment"
+rm $LABS/config/login.json
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+trace musterr $CLI labs foo bundle-cmd
+
+rm -rf home
