@@ -55,7 +55,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/postgres/projects/test-pg-proj/operations/[UUID][1]"
 }
 
-=== A create that failed but created the resource stays recorded, and a later identical create is kept too
+=== A create that failed but created the resource is recorded once, without the reads that found it, and a later identical create is kept too
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
@@ -71,12 +71,29 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get --oneline //postgres/projects ^//operations/ ^//branches
+>>> print_requests.py --get --oneline //postgres/projects ^//operations/
 {"method": "POST", "path": "/api/2.0/postgres/projects", "q": {"project_id": "test-pg-proj"}, "body": {"spec": {"display_name": "Test Postgres Project", "pg_version": 16}}}
-{"method": "GET", "path": "/api/2.0/postgres/projects/test-pg-proj"}
 {"method": "GET", "path": "/api/2.0/postgres/projects/test-pg-proj"}
 {"method": "DELETE", "path": "/api/2.0/postgres/projects/test-pg-proj"}
 {"method": "POST", "path": "/api/2.0/postgres/projects", "q": {"project_id": "test-pg-proj"}, "body": {"spec": {"display_name": "Test Postgres Project", "pg_version": 16}}}
+
+=== An update whose operation poll is answered with a transient error and repeated by the CLI is recorded once
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --oneline //postgres/projects ^//operations/
+{"method": "PATCH", "path": "/api/2.0/postgres/projects/test-pg-proj", "q": {"update_mask": "spec.display_name"}, "body": {"spec": {"display_name": "Renamed Postgres Project", "pg_version": 16}}}
 
 === A request answered with a transient error and not repeated stays recorded
 

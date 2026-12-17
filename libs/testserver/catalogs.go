@@ -37,6 +37,10 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		}
 	}
 
+	if errResponse := validateCustomMaxRetentionHours(createRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
+	}
+
 	if _, exists := s.Catalogs[createRequest.Name]; exists {
 		return Response{
 			StatusCode: http.StatusBadRequest,
@@ -113,6 +117,10 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 			Body:       fmt.Sprintf("internal error: %s", err),
 			StatusCode: http.StatusInternalServerError,
 		}
+	}
+
+	if errResponse := validateCustomMaxRetentionHours(updateRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
 	}
 
 	applyUpdatedFields(&existing, updateRequest, fields)

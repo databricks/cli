@@ -35,18 +35,24 @@ func NewVersionCmd() *cobra.Command {
 			}
 
 			// Try loading project state (may fail if not in a project, that's ok).
-			// In the home directory the project state is the global one, which
-			// is already shown.
+			// In the home directory, both scopes share one directory; attribute
+			// the state file by its recorded scope.
 			var projectState *installer.InstallState
 			projectDir, projErr := installer.ProjectSkillsDir(ctx)
-			if projErr == nil && !mcp.SamePath(projectDir, globalDir) {
-				projectState, err = installer.LoadState(projectDir)
-				if err != nil {
-					return fmt.Errorf("failed to load project install state: %w", err)
+			if projErr == nil {
+				if mcp.SamePath(globalDir, projectDir) {
+					globalState, projectState = splitSharedState(globalState)
+				} else {
+					projectState, err = installer.LoadState(projectDir)
+					if err != nil {
+						return fmt.Errorf("failed to load project install state: %w", err)
+					}
 				}
 			}
 
-			if globalState == nil && projectState == nil {
+			external := installer.UnrecordedPlugins(ctx)
+
+			if globalState == nil && projectState == nil && len(external) == 0 {
 				cmdio.LogString(ctx, "No Databricks skills or plugins installed.")
 				cmdio.LogString(ctx, "")
 				cmdio.LogString(ctx, "Run 'databricks aitools install' to get started.")
@@ -70,6 +76,8 @@ func NewVersionCmd() *cobra.Command {
 				}
 				printPluginLines(ctx, projectState, "project")
 			}
+
+			printUnrecordedPluginLines(ctx, external)
 
 			return nil
 		},
@@ -119,6 +127,14 @@ func printPluginLines(ctx context.Context, state *installer.InstallState, scope 
 			}
 		}
 		cmdio.LogString(ctx, fmt.Sprintf("  Plugin (%s, %s): %s", agentDisplayName(name), scopeLabel, shown))
+	}
+}
+
+// printUnrecordedPluginLines prints one line per plugin installed with the
+// agent's own CLI, which no install state records, labeled with its scope.
+func printUnrecordedPluginLines(ctx context.Context, plugins []installer.UnrecordedPlugin) {
+	for _, p := range plugins {
+		cmdio.LogString(ctx, fmt.Sprintf("  Plugin (%s, %s, installed outside aitools): %s", p.Agent.DisplayName, p.Scope, versionToken(p.Version)))
 	}
 }
 

@@ -1,0 +1,20 @@
+bundle:
+  name: star-in-resource-key
+
+resources:
+  jobs:
+    "*":
+      name: star job
+    "my*job":
+      name: my job
+    # Only resource keys are checked, not other fields.
+    plain_job:
+      name: "plain * job"
+
+targets:
+  dev:
+    default: true
+    resources:
+      pipelines:
+        "*":
+          name: star pipeline

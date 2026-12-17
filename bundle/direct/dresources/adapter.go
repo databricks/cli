@@ -94,9 +94,6 @@ type IResource interface {
 	// Example: func (r *ResourceCatalog) DoUpdateWithID(ctx context.Context, id string, newState *catalog.CreateCatalog, entry *PlanEntry) (string, *catalog.CatalogInfo, error)
 	DoUpdateWithID(ctx context.Context, id string, newState any, entry *PlanEntry) (newID string, remoteState any, e error)
 
-	// [Optional] DoResize resizes the resource. Only supported by clusters
-	DoResize(ctx context.Context, id string, newState any, entry *PlanEntry) error
-
 	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. Returns optionally updated remote state.
 	// TODO: wait status should be persisted in the state.
 	WaitAfterCreate(ctx context.Context, id string, newState any) (remoteState any, e error)
@@ -109,7 +106,7 @@ type IResource interface {
 	StateBeforeWait(newState any) any
 
 	// [Optional] WaitAfterUpdate waits for the resource to become ready after update. Returns optionally updated remote state.
-	WaitAfterUpdate(ctx context.Context, id string, newState any) (remoteState any, e error)
+	WaitAfterUpdate(ctx context.Context, id string, newState any, entry *PlanEntry) (remoteState any, e error)
 
 	// [Optional] WaitAfterDelete waits for the resource to be fully removed after DoDelete returns.
 	// Useful for backends with asynchronous deletion: a follow-up create on the same name (recreate path)
@@ -129,8 +126,8 @@ type IResource interface {
 	IsGone(remoteState any) bool
 
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
-	// is built from their own fields (a UC full name). With it, an update_id that only follows a
-	// parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
+	// is built from their own fields (a UC full name). With it, an update that changes the ID only to
+	// follow a parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
 	IDFromState(state any) string
 }
@@ -155,7 +152,6 @@ type Adapter struct {
 	waitAfterUpdate    *calladapt.BoundCaller
 	waitAfterDelete    *calladapt.BoundCaller
 	overrideChangeDesc *calladapt.BoundCaller
-	doResize           *calladapt.BoundCaller
 	isGone             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
 
@@ -196,7 +192,6 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		isEmptyState:            nil,
 		doUpdate:                nil,
 		doUpdateWithID:          nil,
-		doResize:                nil,
 		waitAfterCreate:         nil,
 		stateBeforeWait:         nil,
 		waitAfterUpdate:         nil,
@@ -326,11 +321,6 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	a.doResize, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "DoResize")
-	if err != nil {
-		return err
-	}
-
 	a.isGone, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "IsGone")
 	if err != nil {
 		return err
@@ -427,10 +417,6 @@ func (a *Adapter) validate() error {
 		validations = append(validations, "DoUpdate remoteState return", a.doUpdate.OutTypes[0], remoteType)
 	}
 
-	if a.doResize != nil {
-		validations = append(validations, "DoResize newState", a.doResize.InTypes[2], stateType)
-	}
-
 	if a.isGone != nil {
 		validations = append(validations, "IsGone remoteState", a.isGone.InTypes[0], remoteType)
 	}
@@ -440,9 +426,6 @@ func (a *Adapter) validate() error {
 	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
-		if a.idFromState == nil || a.doUpdateWithID == nil {
-			return errors.New("internal_id_field requires IDFromState and DoUpdateWithID")
-		}
 		path, err := structpath.ParsePath(a.resourceConfig.InternalIDField)
 		if err != nil {
 			return fmt.Errorf("internal_id_field: %w", err)
@@ -707,15 +690,6 @@ func (a *Adapter) DoUpdateWithID(ctx context.Context, oldID string, newState any
 	return id, remoteState, nil
 }
 
-func (a *Adapter) DoResize(ctx context.Context, id string, newState any, entry *PlanEntry) error {
-	if a.doResize == nil {
-		return errors.New("internal error: DoResize not found")
-	}
-
-	_, err := a.doResize.Call(ctx, id, newState, entry)
-	return err
-}
-
 // WaitAfterCreate waits for the resource to become ready after creation.
 // If the resource doesn't implement this method, this is a no-op.
 // Returns the updated remoteState if available, otherwise returns nil
@@ -750,12 +724,12 @@ func (a *Adapter) StateBeforeWait(newState any) (any, error) {
 // WaitAfterUpdate waits for the resource to become ready after update.
 // If the resource doesn't implement this method, this is a no-op.
 // Returns the updated remoteState if available, otherwise returns nil.
-func (a *Adapter) WaitAfterUpdate(ctx context.Context, id string, newState any) (any, error) {
+func (a *Adapter) WaitAfterUpdate(ctx context.Context, id string, newState any, entry *PlanEntry) (any, error) {
 	if a.waitAfterUpdate == nil {
 		return nil, nil // no-op if not implemented
 	}
 
-	outs, err := a.waitAfterUpdate.Call(ctx, id, newState)
+	outs, err := a.waitAfterUpdate.Call(ctx, id, newState, entry)
 	if err != nil {
 		return nil, err
 	}

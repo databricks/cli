@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -42,6 +44,17 @@ type WorkspaceMetadata struct {
 	// it, so a reconnect can tell an unrecorded environment from an empty value such as CPU.
 	EnvironmentRecorded bool `json:"environment_recorded,omitempty"`
 }
+
+// MetadataNotFoundError reports that the session's metadata file does not exist in the
+// workspace, so no server has published its metadata yet. Only the metadata file download
+// returns it: a not found error from another call, such as the current user lookup, does not
+// mean that. The message is the wrapped error's.
+type MetadataNotFoundError struct {
+	Err error
+}
+
+func (e *MetadataNotFoundError) Error() string { return e.Err.Error() }
+func (e *MetadataNotFoundError) Unwrap() error { return e.Err }
 
 // GetWorkspaceHomeDir returns the current user's workspace home folder.
 func GetWorkspaceHomeDir(ctx context.Context, client *databricks.WorkspaceClient) (string, error) {
@@ -90,7 +103,11 @@ func GetWorkspaceMetadata(ctx context.Context, client *databricks.WorkspaceClien
 
 	content, err := client.Workspace.Download(ctx, metadataPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to download metadata file: %w", err)
+		err = fmt.Errorf("failed to download metadata file: %w", err)
+		if errors.Is(err, apierr.ErrNotFound) {
+			return nil, &MetadataNotFoundError{Err: err}
+		}
+		return nil, err
 	}
 	defer content.Close()
 

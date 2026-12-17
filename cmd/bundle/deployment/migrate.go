@@ -82,8 +82,9 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		opts := utils.ProcessOptions{
 			AlwaysPull: true,
 			// Same options as regular deploy, to ensure bundle config is in the same state
-			FastValidate: true,
-			Build:        true,
+			FastValidate:             true,
+			FastValidateForMigration: true,
+			Build:                    true,
 		}
 
 		b, stateDesc, err := utils.ProcessBundleRet(cmd, opts)
@@ -210,8 +211,8 @@ To undo the migration, remove %s and rename %s to %s
 	return cmd
 }
 
-// readMissingInternalIDs reads the resources whose migrated state at path lacks their internal ID,
-// and records it there: the terraform state has no volume_id.
+// readMissingInternalIDs reads the resources whose migrated state at path has a stale internal ID
+// (see direct.ReadMissingInternalIDs), and records it there: the terraform state has no volume_id.
 func readMissingInternalIDs(ctx context.Context, b *bundle.Bundle, path string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {

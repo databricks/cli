@@ -14,8 +14,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "myapp",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change/default/files/app"
+    "name": "myapp"
   }
 }
 {
@@ -52,7 +51,7 @@ false
 
 === Nothing changed: no new app deployment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -66,7 +65,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> update_file.py app/app.py version one version two
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update apps.myapp
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -110,7 +109,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Nothing changed since: no new app deployment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -124,7 +123,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> update_file.py other/notes.txt one two
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -136,7 +135,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Fresh checkout as in CI (no local state, no sync snapshot): every file is uploaded again, still no new app deployment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy

@@ -3,6 +3,8 @@ package testserver_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -139,4 +141,132 @@ func TestServerFaultAfterHandlerKeepsTheHandlersEffect(t *testing.T) {
 	createResp.Body.Close()
 
 	assert.Equal(t, int32(1), calls.Load())
+}
+
+// setTruncateTestFault registers a fault rule on server for the test's token through /__testserver/fault and
+// returns the endpoint's status.
+func setTruncateTestFault(t *testing.T, server *testserver.Server, rule map[string]any) int {
+	body, err := json.Marshal(rule)
+	require.NoError(t, err)
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/__testserver/fault", bytes.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer dbapi-fault-test")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+// getItem reads /item from server and returns its status and body, and the error reading the body.
+func getItem(t *testing.T, server *testserver.Server) (int, []byte, error) {
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/item", nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer dbapi-fault-test")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	return resp.StatusCode, body, err
+}
+
+func TestServerFaultTruncateCutsTheHandlersBody(t *testing.T) {
+	var calls atomic.Int32
+	server := testserver.New(t)
+	server.Handle("GET", "/item", func(req testserver.Request) any {
+		calls.Add(1)
+		return map[string]string{"name": "a long enough name"}
+	})
+	require.Equal(t, 200, setTruncateTestFault(t, server, map[string]any{
+		"pattern":  "GET /item",
+		"offset":   0,
+		"times":    1,
+		"truncate": true,
+	}))
+
+	status, body, err := getItem(t, server)
+	assert.Equal(t, 200, status)
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.NotEmpty(t, body)
+	assert.Equal(t, int32(1), calls.Load())
+
+	// The rule fired once: the next read gets the whole body.
+	_, body, err = getItem(t, server)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"name": "a long enough name"}`, string(body))
+}
+
+// recordingT records the errors the test server reports, so a test can check them without failing.
+type recordingT struct {
+	*testing.T
+	errors []string
+}
+
+func (r *recordingT) Errorf(format string, args ...any) {
+	r.errors = append(r.errors, fmt.Sprintf(format, args...))
+}
+
+func TestServerFaultTruncateFailsTheTestWithoutABody(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		method string
+		status int
+	}{
+		{
+			name:   "HEAD",
+			method: http.MethodHead,
+			status: http.StatusOK,
+		},
+		{
+			name:   "204",
+			method: http.MethodGet,
+			status: http.StatusNoContent,
+		},
+		{
+			name:   "304",
+			method: http.MethodGet,
+			status: http.StatusNotModified,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := &recordingT{T: t}
+			server := testserver.New(rt)
+			server.Handle(tc.method, "/item", func(req testserver.Request) any {
+				return testserver.Response{StatusCode: tc.status}
+			})
+			// A wildcard method matches HEAD too.
+			require.Equal(t, 200, setTruncateTestFault(t, server, map[string]any{
+				"pattern":  "* /item",
+				"times":    1,
+				"truncate": true,
+			}))
+
+			req, err := http.NewRequest(tc.method, server.URL+"/item", nil)
+			require.NoError(t, err)
+			req.Header.Set("Authorization", "Bearer dbapi-fault-test")
+			resp, err := http.DefaultClient.Do(req)
+			if err == nil {
+				resp.Body.Close()
+			}
+
+			assert.Equal(t, []string{"truncate fault on " + tc.method + " /item: the response has no body to cut"}, rt.errors)
+		})
+	}
+}
+
+func TestServerFaultTruncateCutsAnEmptyBody(t *testing.T) {
+	// An empty 200 still promises a byte that never comes.
+	rt := &recordingT{T: t}
+	server := testserver.New(rt)
+	server.Handle("GET", "/item", func(req testserver.Request) any {
+		return testserver.Response{}
+	})
+	require.Equal(t, 200, setTruncateTestFault(t, server, map[string]any{
+		"pattern":  "GET /item",
+		"times":    1,
+		"truncate": true,
+	}))
+
+	_, _, err := getItem(t, server)
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Empty(t, rt.errors)
 }

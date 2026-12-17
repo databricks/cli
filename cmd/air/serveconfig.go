@@ -6,12 +6,13 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 // This file defines the `air serve` YAML schema and its validation. Only the model
-// and the endpoint are required: what compute is used, and its defaults, follow from
-// what the version was registered for, which air serve reads from the version.
+// and the endpoint are required: the kind of compute and its defaults follow from
+// how the version was registered, which air serve reads from the version.
 
 // Compute modes, as compute.mode names them.
 const (
@@ -76,32 +77,33 @@ const replicaLimit = math.MaxInt32 / concurrencyPerReplica
 // serve on an endpoint.
 type serveConfig struct {
 	UCModel      string  `yaml:"uc_model" help:"Unity Catalog model to serve a version of, as <catalog>.<schema>.<model>." required:"yes"`
-	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, with the compute in this file replacing what it has; air serve doesn't change an endpoint that serves anything else." required:"yes"`
-	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve (default: its newest READY version)."`
+	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, on the compute in this file, or the compute it has if the file names none; air serve doesn't change an endpoint that serves anything else." required:"yes"`
+	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve. Leave it out to serve its newest READY version."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
-	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Every field defaults from what the version was registered for."`
+	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that exists keeps the compute it has, and a new endpoint gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
 }
 
-// serveComputeConfig is the `compute` block.
+// serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under
+// the same names.
 type serveComputeConfig struct {
-	Mode       *string                `yaml:"mode" help:"For a checkpoint registered without engine, which is served with dedicated inference: latency_sensitive (the default) selects a compute profile tuned for time to first token, and throughput_optimized one tuned for throughput. Case-insensitive. Replicas have no mode yet, so it can't be set with gpu."`
-	GPU        *serveGPUConfig        `yaml:"gpu" help:"Replicas to serve on. Not for a checkpoint registered without engine."`
-	ModelUnits *serveModelUnitsConfig `yaml:"model_units" help:"Dedicated compute for a checkpoint registered without engine."`
+	Mode       *string                `yaml:"mode" json:"mode,omitempty" help:"For a checkpoint registered without engine, which is served with dedicated inference: latency_sensitive (the default) selects a compute profile tuned for time to first token, and throughput_optimized one tuned for throughput. Case-insensitive. Replicas have no mode yet, so it can't be set with gpu."`
+	GPU        *serveGPUConfig        `yaml:"gpu" json:"gpu,omitempty" help:"Replicas to serve on. Not for a checkpoint registered without engine."`
+	ModelUnits *serveModelUnitsConfig `yaml:"model_units" json:"model_units,omitempty" help:"Dedicated compute for a checkpoint registered without engine."`
 }
 
 // serveGPUConfig is the `compute.gpu` block.
 type serveGPUConfig struct {
-	AcceleratorType *string      `yaml:"accelerator_type" help:"What each replica runs on: GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, or CPU for a version not registered with a command (default: GPU_1xA10 for a version registered with a command, CPU for any other)."`
-	MinReplicas     *wholeNumber `yaml:"min_replicas" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
-	MaxReplicas     *wholeNumber `yaml:"max_replicas" help:"Most replicas the endpoint scales up to: at least 1, and at least min_replicas (default: min_replicas, or 1). Model Serving allows 128 unless your workspace's limit was raised."`
+	AcceleratorType *string      `yaml:"accelerator_type" json:"accelerator_type,omitempty" help:"What each replica runs on: GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, or CPU for a version not registered with a command (default: GPU_1xA10 for a version registered with a command, CPU for any other)."`
+	MinReplicas     *wholeNumber `yaml:"min_replicas" json:"min_replicas,omitempty" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. A version registered with a command runs on a fixed number of replicas, so it must equal max_replicas; air serve also sends a minimum of 0 as is, which Model Serving refuses unless the workspace lets such an endpoint scale to zero. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
+	MaxReplicas     *wholeNumber `yaml:"max_replicas" json:"max_replicas,omitempty" help:"Most replicas the endpoint scales up to: at least 1, and at least min_replicas (default: min_replicas, or 1). Model Serving allows 128 unless your workspace's limit was raised. For a version registered with a command, set min_replicas and max_replicas to the same count."`
 }
 
 // serveModelUnitsConfig is the `compute.model_units` block.
 type serveModelUnitsConfig struct {
-	MinUnits        *wholeNumber `yaml:"min_units" help:"Model units to provision, above 0 (default: 600). Dedicated endpoints don't scale yet, so min_units and max_units must be equal when both are set."`
-	MaxUnits        *wholeNumber `yaml:"max_units" help:"Model units to scale up to. Dedicated endpoints don't scale yet, so it must equal min_units when both are set."`
-	ReservationTerm *string      `yaml:"reservation_term" help:"Commitment term of the provisioned units, such as ONE_MONTH. Not supported yet: dedicated endpoints don't accept a commitment term, so a file that sets it is refused before anything changes."`
+	MinUnits        *wholeNumber `yaml:"min_units" json:"min_units,omitempty" help:"Model units to provision, above 0 (default: 600). Dedicated endpoints don't scale yet, so min_units and max_units must be equal when both are set."`
+	MaxUnits        *wholeNumber `yaml:"max_units" json:"max_units,omitempty" help:"Model units to scale up to. Dedicated endpoints don't scale yet, so it must equal min_units when both are set."`
+	ReservationTerm *string      `yaml:"reservation_term" json:"reservation_term,omitempty" help:"Commitment term of the provisioned units, such as ONE_MONTH. Not supported yet: dedicated endpoints don't accept a commitment term, so a file that sets it is refused before anything changes."`
 }
 
 // validate checks the whole config without the version, returning the first
@@ -156,6 +158,16 @@ func (c *serveComputeConfig) mode() (string, error) {
 	return mode, nil
 }
 
+// replicaCount is n as an error quotes min_replicas: marked as the default when the
+// config doesn't set it, so a config that sets only max_replicas is told where
+// the other number is from.
+func replicaCount(n int, defaulted bool) string {
+	if defaulted {
+		return strconv.Itoa(n) + " (its default)"
+	}
+	return strconv.Itoa(n)
+}
+
 // shape returns the serving compute compute.gpu asks for, with accelerator as the
 // accelerator when it sets none. A nil block takes every default.
 func (g *serveGPUConfig) shape(accelerator string) (servingCompute, error) {
@@ -192,7 +204,7 @@ func (g *serveGPUConfig) shape(accelerator string) (servingCompute, error) {
 	case minReplicas > maxReplicas:
 		return servingCompute{}, fmt.Errorf("compute.gpu.min_replicas must be at most max_replicas, got %d and %d", minReplicas, maxReplicas)
 	case shape.fixedScale && minReplicas != maxReplicas:
-		return servingCompute{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas on %s, because endpoints there don't scale; got %d and %d", shape.accelerator, minReplicas, maxReplicas)
+		return servingCompute{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas on %s, because endpoints there don't scale; got %s and %d. Set both to the count you want", shape.accelerator, replicaCount(minReplicas, gpu.MinReplicas == nil), maxReplicas)
 	}
 	return servingCompute{
 		WorkloadType:   shape.workloadType,
@@ -236,11 +248,17 @@ func (m *serveModelUnitsConfig) units() (int64, error) {
 	return int64(units), nil
 }
 
+// namesCompute reports whether the config names compute. A compute block with
+// nothing in it names none.
+func (c *serveConfig) namesCompute() bool {
+	return c.Compute != nil && *c.Compute != serveComputeConfig{}
+}
+
 // servedEntity is the entity the endpoint serves for version, which pkg describes:
 // dedicated compute for a dedicated checkpoint, and serving compute for any other
 // version. A compute block of the other kind is refused.
 func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEntity, error) {
-	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version}
+	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version, KeepCompute: !c.namesCompute()}
 	var compute serveComputeConfig
 	if c.Compute != nil {
 		compute = *c.Compute
@@ -278,7 +296,15 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 	if err != nil {
 		return servedEntity{}, err
 	}
+	// Model Serving runs a version served by its command on a fixed number of
+	// replicas. Some workspaces also let it scale between none and all of them,
+	// which only the server knows, so a minimum of 0 is left for it to judge.
+	if pkg.command && serving.MinConcurrency != 0 && serving.MinConcurrency != serving.MaxConcurrency {
+		minReplicas := replicaCount(serving.MinConcurrency/concurrencyPerReplica, compute.GPU == nil || compute.GPU.MinReplicas == nil)
+		return servedEntity{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas, got %s and %d: %s is served by its command, which Model Serving runs on a fixed number of replicas. Set both to the count you want, or min_replicas to 0 where your workspace lets such an endpoint scale to zero", minReplicas, serving.MaxConcurrency/concurrencyPerReplica, described)
+	}
 	entity.Serving = serving
+	entity.FixedReplicas = pkg.command
 	return entity, nil
 }
 
@@ -291,7 +317,7 @@ func serveSchema() configField {
 
     databricks air serve -h config.compute
 
-  The newest READY version, on the compute it was registered for:
+  The newest READY version, on the endpoint's compute, or the default if it is new:
     uc_model: main.serving.qwen30b_sglang
     endpoint_name: qwen3-30b-sglang
 
@@ -302,7 +328,7 @@ func serveSchema() configField {
     compute:
       gpu:
         accelerator_type: GPU_1xA10
-        min_replicas: 0
+        min_replicas: 2
         max_replicas: 2
 
   A checkpoint registered without engine, on dedicated inference:

@@ -1,0 +1,15 @@
+# One request for each personalized listing, and the test service principal's own request
+# for the first one, which the caller's lists leave out.
+$CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first-name Ada --last-name Lovelace --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}' > LOG.forecast
+$CLI consumer-personalization-requests create $FOOT_TRAFFIC_LISTING_ID --first-name Ada --last-name Lovelace --json '{"intended_use": "Store staffing", "accepted_consumer_terms": {"version": "1"}}' > LOG.foot-traffic
+as-test-sp $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first-name Grace --last-name Hopper --json '{"intended_use": "Inventory planning", "accepted_consumer_terms": {"version": "1"}}' > LOG.sp-forecast
+rm -f "$OUT_REQUESTS"
+
+trace $CLI consumer-personalization-requests list
+trace $CLI consumer-personalization-requests list --page-size 1
+
+title "The test service principal lists only its own request"
+trace as-test-sp $CLI consumer-personalization-requests list
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer
