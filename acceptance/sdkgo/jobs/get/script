@@ -1,0 +1,20 @@
+create_git_jobs
+rm -f "$OUT_REQUESTS"
+
+title "without the argument, the name prompt lists the jobs but can't ask outside a terminal"
+trace musterr $CLI jobs get
+
+title "get a job, with its ID as the argument"
+trace $CLI jobs get $JOB_ID
+
+title "with flags"
+trace $CLI jobs get $OTHER_JOB_ID --include-trigger-state --page-token 0
+
+title "a job that doesn't exist"
+trace musterr $CLI jobs get 1
+
+title "a job ID that isn't an integer"
+trace musterr $CLI jobs get abc
+
+title "Recorded requests"
+trace print_requests.py --get //jobs/list //jobs/get
