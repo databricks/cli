@@ -92,7 +92,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				err = &validationInputError{message: message, err: originalErr}
 				code = ExitInvalidInput
 			}
-			rejected := isTokenErr || code == ExitCredentialsRejected || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
+			rejected := isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
 
 			// Keep the original single-batch error text. It is the only report in
 			// this case, so it includes the cause and its next step.

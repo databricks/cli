@@ -143,17 +143,18 @@ Exit codes:
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
       valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id); the profile can't be loaded, has no host
-      or is an account profile; --target or --environment is set, or the command
-      runs in a bundle directory without --profile
+      than the profile's workspace_id); the profile can't be loaded, is an
+      account profile, or is a service principal profile with no host (and
+      DATABRICKS_HOST is not set); --target or --environment is set, or the
+      command runs in a bundle directory without --profile
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
       stops and does not send later batches
-  13  the service principal may not write to the table, or the table does not exist;
+  13  the token request was denied: no grant on the table, or no such table;
       the command stops and does not send later batches
-  14  the table does not exist (after the token was issued); the command stops
-      and does not send later batches
+  14  Zerobus reports that the table does not exist (rare: after a token was
+      issued); the command stops and does not send later batches
   15  invalid input found before sending (parse error, unknown extension or
       --format, size or UTF-8 pre-check) stops the command with no records
       written; a batch rejected by the server for its records was not written,
@@ -220,18 +221,19 @@ func resolveClient(cmd *cobra.Command) error {
 			return zb.WithExit(zb.ExitConfig, fmt.Errorf("--%s is not supported: databricks zerobus ingest doesn't use bundle targets. Remove the flag", name))
 		}
 	}
-	// Without --profile, the bundle's workspace would replace the profile, so refuse
-	// to run in a bundle. With --profile, the bundle is not loaded at all.
+	// Other commands in a bundle directory use the bundle's workspace; refuse so
+	// ingest doesn't silently use another one.
 	if !hasProfileFlag && bundle.TryLoad(ctx) != nil {
-		return zb.WithExit(zb.ExitConfig, errors.New("databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, or run it outside the bundle directory"))
+		return zb.WithExit(zb.ExitConfig, errors.New("databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, even if DATABRICKS_CONFIG_PROFILE is set, or run it outside the bundle directory"))
 	}
 	if logdiag.HasError(ctx) {
 		return root.ErrAlreadyPrinted
 	}
 
+	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err != nil {
-		return zb.WithExit(zb.ExitConfig, err)
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile name with `databricks auth profiles`, or fix it in ~/.databrickscfg", err))
 	}
 	ctx = cmdctx.SetConfigUsed(cmdctx.SetWorkspaceClient(ctx, w), cfg)
 	cmd.SetContext(ctx)
@@ -339,9 +341,17 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 	cfg := w.Config
 	// Same test as root's account-only check: an account profile has no workspace ID.
 	if cfg.Profile != "" && cfg.AccountID != "" && (cfg.WorkspaceID == "" || cfg.WorkspaceID == profile.WorkspaceIDNone) {
+		if auth.IsClassicAccountHost(cfg.CanonicalHostName()) {
+			return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
+				"profile %s points to an account console host, which serves only account-level APIs; this command requires a workspace. Pass --profile with a workspace-scoped profile", cfg.Profile))
+		}
 		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
 			"profile %s has no workspace_id set (account-only); this command requires a workspace. "+
 				"Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile", cfg.Profile))
+	}
+	// The CLI-only sentinel must survive client initialization and the account check.
+	if cfg.WorkspaceID == profile.WorkspaceIDNone {
+		cfg.WorkspaceID = ""
 	}
 	if cfg.ClientID != "" && cfg.ClientSecret != "" {
 		// Credentials from the environment are refused: the command reads the

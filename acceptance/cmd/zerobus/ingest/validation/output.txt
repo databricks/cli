@@ -47,17 +47,18 @@ Exit codes:
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
       valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id); the profile can't be loaded, has no host
-      or is an account profile; --target or --environment is set, or the command
-      runs in a bundle directory without --profile
+      than the profile's workspace_id); the profile can't be loaded, is an
+      account profile, or is a service principal profile with no host (and
+      DATABRICKS_HOST is not set); --target or --environment is set, or the
+      command runs in a bundle directory without --profile
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
       stops and does not send later batches
-  13  the service principal may not write to the table, or the table does not exist;
+  13  the token request was denied: no grant on the table, or no such table;
       the command stops and does not send later batches
-  14  the table does not exist (after the token was issued); the command stops
-      and does not send later batches
+  14  Zerobus reports that the table does not exist (rare: after a token was
+      issued); the command stops and does not send later batches
   15  invalid input found before sending (parse error, unknown extension or
       --format, size or UTF-8 pre-check) stops the command with no records
       written; a batch rejected by the server for its records was not written,
@@ -120,6 +121,27 @@ Error: databricks zerobus ingest supports only OAuth M2M (service principal) pro
 See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
 
 Exit code: 11
+
+=== a partial profile cannot take its secret from the environment
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile CLIENT_ID_ONLY
+Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_SECRET. Unset it, and pass a profile that has client_id and client_secret with --profile
+
+Exit code: 11
+
+=== a missing profile has a next step
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile DOES_NOT_EXIST
+Error: resolve: [TEST_TMP_DIR]/home/.databrickscfg has no DOES_NOT_EXIST profile configured. Config: profile=DOES_NOT_EXIST, databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH. Check the profile name with `databricks auth profiles`, or fix it in ~/.databrickscfg
+
+Exit code: 10
+
+=== a workspace profile can explicitly omit workspace_id
+
+>>> [CLI] zerobus ingest main.default.events --records [] --profile WORKSPACE_NONE
+Error: no records to ingest
+
+Exit code: 15
 
 === a service principal profile without a host is refused
 
@@ -266,9 +288,23 @@ Exit code: 10
 === a bundle directory without --profile is refused
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
-Error: databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, or run it outside the bundle directory
+Error: databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, even if DATABRICKS_CONFIG_PROFILE is set, or run it outside the bundle directory
 
 Exit code: 10
+
+=== a bundle directory with DATABRICKS_CONFIG_PROFILE still needs --profile
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+Error: databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, even if DATABRICKS_CONFIG_PROFILE is set, or run it outside the bundle directory
+
+Exit code: 10
+
+=== an explicit profile ignores an invalid bundle
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
 
 === a bundle directory with --profile rejects the secret without loading the bundle
 
