@@ -78,7 +78,7 @@ their IDs.`,
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
 			return err
 		}
-		return renderError(cmd.Context(), cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
+		return renderAPIError(cmd.Context(), cmd, err)
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -94,7 +94,7 @@ their IDs.`,
 
 			me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
 			if err != nil {
-				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+				return renderAPIError(ctx, cmd,
 					fmt.Errorf("failed to resolve current user: %w", err))
 			}
 			host := strings.TrimRight(w.Config.Host, "/")
@@ -108,7 +108,7 @@ their IDs.`,
 			fetcher := newRunFetcher(ctx, w, listQuery{activeOnly: true, userFilter: me.UserName})
 			runs, err := fetcher.nextRuns(maxListScan)
 			if err != nil {
-				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+				return renderAPIError(ctx, cmd,
 					fmt.Errorf("failed to list active runs: %w", err))
 			}
 

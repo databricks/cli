@@ -769,3 +769,28 @@ func TestLogsJustEndedRunWaitsForLateRecords(t *testing.T) {
 		})
 	}
 }
+
+// A request the service rejects is not retryable in the envelope, as its exit code says.
+func TestLogsRunRejectedJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.2/jobs/runs/get" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error_code":"INVALID_PARAMETER_VALUE","message":"bad request"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"userName":"u@example.com"}`))
+	}))
+	t.Cleanup(srv.Close)
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, &buf, "", ""))
+	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+	cmd := withOutput(&cobra.Command{}, flags.OutputJSON)
+	cmd.SetContext(ctx)
+
+	err := runLogs(ctx, cmd, logRequest{runID: 5, attempt: -1, tailLines: -1, jsonOutput: true})
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "PERMANENT", got.Error.Kind)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
+}

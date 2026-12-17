@@ -128,7 +128,7 @@ func poolAPIError(ctx context.Context, cmd *cobra.Command, action string, err er
 	if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
 		return authError(ctx, cmd, err)
 	}
-	return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+	return renderAPIError(ctx, cmd,
 		fmt.Errorf("failed to %s: %w", action, err))
 }
 

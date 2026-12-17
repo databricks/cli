@@ -168,7 +168,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
 				exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", req.runID), err))
 		}
-		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+		return renderAPIError(ctx, cmd,
 			fmt.Errorf("failed to get status for run %d: %w", req.runID, err))
 	}
 	status := projectRunStatus(run)
@@ -195,7 +195,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	if req.downloadTo != "" {
 		success, err := downloadLogs(ctx, w, cmd.OutOrStdout(), req, status, run)
 		if err != nil {
-			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+			return renderAPIError(ctx, cmd,
 				fmt.Errorf("failed to download logs for run %d: %w", req.runID, err))
 		}
 		if !success {
@@ -235,7 +235,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
 				exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", req.runID), err))
 		}
-		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+		return renderAPIError(ctx, cmd,
 			fmt.Errorf("failed to fetch logs for run %d: %w", req.runID, err))
 	}
 

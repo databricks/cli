@@ -154,8 +154,7 @@ func authError(ctx context.Context, cmd *cobra.Command, err error) error {
 		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false,
 			fmt.Errorf("authentication was not successful: %w", err))
 	}
-	return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
-		fmt.Errorf("failed to verify authentication: %w", err))
+	return renderAPIError(ctx, cmd, fmt.Errorf("failed to verify authentication: %w", err))
 }
 
 // renderAPIError renders a failed API call as INTERNAL_ERROR. A request that the service rejected (4xx) is permanent,
