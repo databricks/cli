@@ -73,6 +73,27 @@ func TestMergeWrittenZeroReplacesTheValue(t *testing.T) {
 	assert.Contains(t, c.ForceSendFields, "Count")
 }
 
+type apiVariable struct {
+	Default any `json:"default,omitempty"`
+}
+
+func TestMergeWrittenNullInAnyFieldKeepsTheValueAndAddsItsLocation(t *testing.T) {
+	var c apiVariable
+	sv, _, err := structvar.DecodeYAML("a.yml", strings.NewReader("default:\n  key: first\n"), &c)
+	require.NoError(t, err)
+	var other apiVariable
+	src, _, err := structvar.DecodeYAML("b.yml", strings.NewReader("default: null\n"), &other)
+	require.NoError(t, err)
+
+	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
+	assert.Equal(t, map[string]any{"key": "first"}, c.Default)
+	var files []string
+	for _, loc := range sv.Locations.Exact(structpath.MustParsePath("default")) {
+		files = append(files, loc.File)
+	}
+	assert.Equal(t, []string{"a.yml", "b.yml"}, files)
+}
+
 func TestMergeNothingKeepsLocations(t *testing.T) {
 	_, sv := decodeAPI(t, "git:\n  branch: main\n")
 	require.NoError(t, sv.Merge(structpath.MustParsePath("git"), structvar.View{}))
