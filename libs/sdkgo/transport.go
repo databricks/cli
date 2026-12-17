@@ -138,7 +138,8 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx := context.WithValue(req.Context(), exchangeKey{}, ex)
 	// The classic client sets the Contents of responded to the body without reading it, once
 	// it got a response that it doesn't turn into an error, so any error after that is the
-	// decode's below.
+	// decode's below. As responded isn't a raw target, such as an io.ReadCloser, the classic
+	// client also asks for JSON when the request names no media type.
 	var responded struct{ Contents io.ReadCloser }
 	opts = append(opts, httpclient.WithResponseUnmarshal(&responded))
 	// The classic client decodes the response to a request for JSON, as it decodes that of a
@@ -348,11 +349,6 @@ func copyRequest(r *http.Request) error {
 		for _, value := range values {
 			r.Header.Add(key, value)
 		}
-	}
-	// The classic client reads the response to a request for JSON in full and shows it in its
-	// debug log.
-	if ex.asksForJSON {
-		r.Header.Set("Accept", "application/json")
 	}
 	return nil
 }
