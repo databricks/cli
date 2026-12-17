@@ -84,7 +84,8 @@ type BundleConfigRemoteSyncEvent struct {
 	// exactly one other, or any float, map or list, which are never restored.
 	// Elements of a replaced list are matched to the config's elements by index,
 	// so an element inserted remotely can shift which references are counted.
-	// Counted without --save too. Not omitempty: a zero is a measured count.
+	// Counted without --save too. Not omitempty, so a zero is sent; a run that
+	// fails before restoration also sends 0, with error_category set.
 	RefsReplacedWithLiteral int64 `json:"refs_replaced_with_literal"`
 
 	// Identity of the resource state this run read, so a selector that matched

@@ -3,8 +3,10 @@ package configsync
 import (
 	"testing"
 
+	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCollectChangeStats(t *testing.T) {
@@ -105,6 +107,12 @@ func TestRestoreStatsCounters(t *testing.T) {
 	restoreOriginalRefs([]any{"a", "b"}, dyn.V("${var.deps}"), resolved, &complexVar)
 	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, complexVar)
 
+	// And the remote map whole.
+	var complexMap RestoreStats
+	result = restoreOriginalRefs(map[string]any{"num_workers": int64(2)}, dyn.V("${var.cluster}"), resolved, &complexMap)
+	assert.Equal(t, map[string]any{"num_workers": int64(2)}, result)
+	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, complexMap)
+
 	// Floats are never restored, so their pure refs are replaced too.
 	var floatLiteral RestoreStats
 	result = restoreOriginalRefs(0.7, dyn.V("${var.bid}"), resolved, &floatLiteral)
@@ -125,6 +133,52 @@ func TestRestoreStatsCounters(t *testing.T) {
 	result = restoreOriginalRefs("hardcoded", dyn.V("hardcoded"), resolved, &none)
 	assert.Equal(t, "hardcoded", result)
 	assert.Equal(t, RestoreStats{}, none)
+}
+
+func TestRestoreStatsCountReplacedSplitElementOnce(t *testing.T) {
+	b := &bundle.Bundle{}
+	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) {
+		return dyn.V(map[string]dyn.Value{
+			"variables": dyn.V(map[string]dyn.Value{
+				"region": dyn.V(map[string]dyn.Value{"value": dyn.V("us-east-1")}),
+				"other":  dyn.V(map[string]dyn.Value{"value": dyn.V("eu-west-1")}),
+			}),
+		}), nil
+	}))
+	preResolved := dyn.V(map[string]dyn.Value{
+		"resources": dyn.V(map[string]dyn.Value{
+			"jobs": dyn.V(map[string]dyn.Value{
+				"my_job": dyn.V(map[string]dyn.Value{
+					"tasks": dyn.V([]dyn.Value{dyn.V(map[string]dyn.Value{
+						"task_key": dyn.V("main"),
+						"region":   dyn.V("${var.region}"),
+						"backup":   dyn.V("${var.region}"),
+					})}),
+				}),
+			}),
+		}),
+	})
+
+	// The element is split between the top-level config and a target override, so its
+	// replacement is written to both blocks on the same merged path.
+	var fieldChanges []FieldChange
+	for _, writePath := range []string{"resources.jobs.my_job.tasks[0]", "targets.dev.resources.jobs.my_job.tasks[0]"} {
+		fieldChanges = append(fieldChanges, FieldChange{
+			Change: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     map[string]any{"task_key": "main", "region": "ap-south-1", "backup": "eu-west-1"},
+			},
+			WritePath:    writePath,
+			originalPath: "resources.jobs.my_job.tasks[0]",
+		})
+	}
+
+	var stats RestoreStats
+	require.NoError(t, RestoreVariableReferences(t.Context(), b, fieldChanges, preResolved, dyn.InvalidValue, &stats))
+	assert.Equal(t, RestoreStats{Retargeted: 1, ReplacedWithLiteral: 1}, stats)
+	for _, fc := range fieldChanges {
+		assert.Equal(t, map[string]any{"task_key": "main", "region": "ap-south-1", "backup": "${var.other}"}, fc.Change.Value)
+	}
 }
 
 func TestRestoreStatsCountersNilSafe(t *testing.T) {

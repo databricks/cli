@@ -90,6 +90,9 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 		}
 	}
 
+	// A replaced element split between the top-level config and a target override is
+	// written to each block, all on the same originalPath, so it is counted once.
+	countedReplaces := map[string]bool{}
 	for i := range fieldChanges {
 		fc := &fieldChanges[i]
 
@@ -100,7 +103,12 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 			if !ok {
 				continue
 			}
-			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
+			replaceStats := stats
+			if countedReplaces[fc.originalPath] {
+				replaceStats = nil
+			}
+			countedReplaces[fc.originalPath] = true
+			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, replaceStats)
 		case OperationAdd:
 			if fieldValue, ok := definedField(preResolved, fc.originalPath); ok {
 				newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
