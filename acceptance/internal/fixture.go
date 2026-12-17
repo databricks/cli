@@ -43,6 +43,12 @@ type Fixture struct {
 	// Uses matches a script that uses the fixture's artifacts, so that a test that does
 	// without subscribing fails with the line to add rather than with "command not found".
 	Uses *regexp.Regexp
+
+	// Sources are the directories, relative to the repository root and ending in "/", that
+	// the fixture is implemented in or builds. A change under one makes the changed-test
+	// selection (internal/selection) pick the tests that subscribe to the fixture. Tests,
+	// docs and testdata in a source directory don't count: the fixture doesn't build them.
+	Sources []string
 }
 
 // FixtureContext is what the runner passes to a fixture.
@@ -150,6 +156,23 @@ func AddFixtureRepls(repls *testdiff.ReplacementsContext, exports []FixtureExpor
 	}
 }
 
+var registeredFixtures = map[string]Fixture{}
+
+// RegisterFixture makes a fixture available to test.toml under name. Fixture packages call it
+// from init, so a fixture's name and settings live next to its code.
+func RegisterFixture(name string, fixture Fixture) {
+	if _, ok := registeredFixtures[name]; ok {
+		panic("fixture " + name + " is registered twice")
+	}
+	registeredFixtures[name] = fixture
+}
+
+// RegisteredFixtures returns the fixtures registered so far, by name. Import
+// acceptance/fixtures to register all of them.
+func RegisteredFixtures() map[string]Fixture {
+	return registeredFixtures
+}
+
 // Fixtures runs the fixtures of a registry on demand, each one at most once per distinct
 // value of its Vary variables.
 type Fixtures struct {
@@ -224,7 +247,7 @@ func (f *Fixtures) Start(ctx context.Context, name string, testEnv []string) (*F
 
 	fixture, ok := f.registry[name]
 	if !ok {
-		return nil, fmt.Errorf("unknown fixture %q (see acceptance/fixtures/fixtures.go)", name)
+		return nil, fmt.Errorf("unknown fixture %q (see acceptance/fixtures)", name)
 	}
 
 	key := name

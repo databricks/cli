@@ -1,1 +1,0 @@
-* Fix bundle `deploy` and `destroy` summaries to report partial successes and resource failures, including completed deletions when replacement creation fails. Align `bundle plan` counts for recreates without a backend deletion, including job runs and immutable snapshots. ([#7006](https://github.com/databricks/cli/pull/7006))
