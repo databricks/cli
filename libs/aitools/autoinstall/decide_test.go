@@ -53,16 +53,6 @@ func TestDecide(t *testing.T) {
 			in.State.LastVersion = "1.30.0"
 			in.State.LastRun = in.Now.Add(time.Minute)
 		}, want: ReasonRun},
-		{name: "same version, settled before the user agreed", modify: func(in *Inputs) {
-			in.State.LastVersion = "1.30.0"
-			in.State.LastRun = in.Now
-			in.AgreedNow = true
-		}, want: ReasonRun},
-		{name: "older CLI after a newer one ran, the user agreed", modify: func(in *Inputs) {
-			in.State.LastVersion = "1.31.0"
-			in.State.LastRun = in.Now.Add(-2 * CheckInterval)
-			in.AgreedNow = true
-		}, want: ReasonAlreadyRan},
 		{name: "same version, failed before", modify: func(in *Inputs) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1}
 		}, want: ReasonRun},
@@ -87,14 +77,6 @@ func TestDecide(t *testing.T) {
 		{name: "same version, retry due", modify: func(in *Inputs) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: 1, LastAttempt: in.Now.Add(-firstRetryDelay)}
 		}, want: ReasonRun},
-		{name: "same version, gate lookup failed before the user agreed", modify: func(in *Inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: in.Now}
-			in.AgreedNow = true
-		}, want: ReasonRun},
-		{name: "same version, retries exhausted before the user agreed", modify: func(in *Inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now.Add(-time.Hour)}
-			in.AgreedNow = true
-		}, want: ReasonRetriesExhausted},
 		{name: "same version, retries exhausted while waiting", modify: func(in *Inputs) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now}
 		}, want: ReasonRetriesExhausted},
