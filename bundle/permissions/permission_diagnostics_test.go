@@ -57,40 +57,40 @@ func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
 	const deployer = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
 	const reference = "${resources.service_principals.sp.application_id}"
 	for _, tc := range []struct {
-		name       string
-		principal  *resources.ServicePrincipal
-		level      iam.PermissionLevel
-		value      string
-		wantAdvice bool
+		name        string
+		principalID string
+		noPrincipal bool
+		level       iam.PermissionLevel
+		value       string
+		wantAdvice  bool
 	}{
 		{
-			name:      "matching application ID",
-			principal: &resources.ServicePrincipal{ServicePrincipalConfig: resources.ServicePrincipalConfig{ApplicationId: deployer}},
-			level:     "CAN_MANAGE",
-			value:     reference,
+			name:        "matching application ID",
+			principalID: deployer,
+			level:       "CAN_MANAGE",
+			value:       reference,
 		},
 		{
-			name:       "different application ID",
-			principal:  &resources.ServicePrincipal{ServicePrincipalConfig: resources.ServicePrincipalConfig{ApplicationId: "bbbbbbbb-bbbb-4ccc-dddd-eeeeeeeeeeee"}},
-			level:      "CAN_MANAGE",
-			value:      reference,
-			wantAdvice: true,
+			name:        "different application ID",
+			principalID: "bbbbbbbb-bbbb-4ccc-dddd-eeeeeeeeeeee",
+			level:       "CAN_MANAGE",
+			value:       reference,
+			wantAdvice:  true,
 		},
 		{
-			name:      "application ID not set",
-			principal: &resources.ServicePrincipal{},
-			level:     "CAN_MANAGE",
-			value:     reference,
+			name:  "application ID not set",
+			level: "CAN_MANAGE",
+			value: reference,
 		},
 		{
-			name:       "principal missing",
-			level:      "CAN_MANAGE",
-			value:      reference,
-			wantAdvice: true,
+			name:        "principal missing",
+			noPrincipal: true,
+			level:       "CAN_MANAGE",
+			value:       reference,
+			wantAdvice:  true,
 		},
 		{
 			name:       "insufficient level",
-			principal:  &resources.ServicePrincipal{},
 			level:      "CAN_VIEW",
 			value:      reference,
 			wantAdvice: true,
@@ -99,8 +99,10 @@ func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			b := mockBundle([]resources.Permission{{Level: tc.level, ServicePrincipalName: tc.value}})
 			b.Config.Workspace.CurrentUser.UserName = deployer
-			if tc.principal != nil {
-				b.Config.Resources.ServicePrincipals = map[string]*resources.ServicePrincipal{"sp": tc.principal}
+			if !tc.noPrincipal {
+				principal := &resources.ServicePrincipal{}
+				principal.ApplicationId = tc.principalID
+				b.Config.Resources.ServicePrincipals = map[string]*resources.ServicePrincipal{"sp": principal}
 			}
 			diags := bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics())
 			if tc.wantAdvice {
