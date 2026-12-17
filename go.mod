@@ -17,6 +17,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.0 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
 	github.com/databricks/databricks-sdk-go v0.212.0 // Apache-2.0
+	github.com/databricks/sdk-go/accessmanagement v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.5.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.10.0 // Apache-2.0
@@ -32,6 +33,7 @@ require (
 	github.com/databricks/sdk-go/options v0.6.0 // Apache-2.0
 	github.com/databricks/sdk-go/policyfamilies v0.9.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.21.0 // Apache-2.0
+	github.com/databricks/sdk-go/scim v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/settings v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/sharing v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/statementexecution v0.13.0 // Apache-2.0
