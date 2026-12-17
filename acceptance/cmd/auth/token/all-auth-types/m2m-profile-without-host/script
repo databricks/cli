@@ -10,4 +10,3 @@ client_secret = test-client-secret-value
 ENDCFG
 
 trace $CLI auth token --profile m2m --experimental-all-auth-types --output text
-
