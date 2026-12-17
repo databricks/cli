@@ -1,1 +1,1 @@
-* `bundle plan` and `bundle deploy` now warn when a catalog or schema has `custom_max_retention_hours` set to 0 in the workspace but not in the configuration, since objects dropped from it cannot be recovered. ([#TBD](https://github.com/databricks/cli/pull/TBD))
+* `bundle plan` and `bundle deploy` now warn when a catalog or schema has `custom_max_retention_hours` set to 0 in the workspace but not in the configuration, since objects dropped from it cannot be recovered. ([#9084](https://github.com/databricks/cli/pull/9084))
