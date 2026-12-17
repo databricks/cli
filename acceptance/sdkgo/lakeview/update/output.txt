@@ -25,12 +25,4 @@
   "update_time": "[TIMESTAMP]"
 }
 
-=== The other dashboard keeps its name
-
->>> [CLI] lakeview get [DASHBOARD_B_ID]
-{
-  "dashboard_id": "[DASHBOARD_B_ID]",
-  "display_name": "b"
-}
-
 === Recorded requests

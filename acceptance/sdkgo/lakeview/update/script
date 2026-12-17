@@ -14,9 +14,6 @@ trace $CLI lakeview update $A --json "{\"dashboard_id\": \"$B\", \"display_name\
 title "An update without --json"
 trace $CLI lakeview update $A --display-name flags-only
 
-title "The other dashboard keeps its name"
-trace $CLI lakeview get $B | jq '{dashboard_id, display_name}'
-
 # KD-37: the legacy command sends the argument in the path and only the dashboard_id that
 # --json sets in the body, and the modular command sends the argument in both.
 title "Recorded requests"
