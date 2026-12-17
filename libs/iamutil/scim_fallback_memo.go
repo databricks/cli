@@ -8,8 +8,8 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 )
 
-// scimFallbackMemo avoids repeating a failing read before the SCIM fallback. It is
-// per workspace and process, so a later command tries identity/me again.
+// scimFallbackMemo keeps the failure reason per workspace and process, so subsequent reads
+// skip the failing endpoint but retain its fallback retry policy.
 var scimFallbackMemo sync.Map
 
 var identityMeFailed atomic.Bool
@@ -36,14 +36,22 @@ func scimFallbackKey(w *databricks.WorkspaceClient, api identityAPI) string {
 }
 
 // rememberSCIMFallback records that api failed in w's workspace and the read fell back to SCIM.
-func rememberSCIMFallback(w *databricks.WorkspaceClient, api identityAPI) {
+func rememberSCIMFallback(w *databricks.WorkspaceClient, api identityAPI, reason string) {
 	identityMeFailed.Store(true)
-	scimFallbackMemo.Store(scimFallbackKey(w, api), struct{}{})
+	scimFallbackMemo.Store(scimFallbackKey(w, api), reason)
+}
+
+func rememberedSCIMFallback(w *databricks.WorkspaceClient, api identityAPI) (string, bool) {
+	reason, ok := scimFallbackMemo.Load(scimFallbackKey(w, api))
+	if !ok {
+		return "", false
+	}
+	return reason.(string), true
 }
 
 // isSCIMFallbackRemembered reports whether api was seen failing in w's workspace.
 func isSCIMFallbackRemembered(w *databricks.WorkspaceClient, api identityAPI) bool {
-	_, ok := scimFallbackMemo.Load(scimFallbackKey(w, api))
+	_, ok := rememberedSCIMFallback(w, api)
 	return ok
 }
 

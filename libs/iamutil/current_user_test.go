@@ -163,6 +163,159 @@ func TestSCIMFallbackRetriesTransientReadFailures(t *testing.T) {
 	}
 }
 
+func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
+	reads := []struct {
+		name string
+		read func(context.Context, *databricks.WorkspaceClient) (*iam.User, error)
+	}{
+		{"current user", GetCurrentUser},
+		{"current user once", GetCurrentUserOnce},
+		{"user principal", GetUserPrincipal},
+		{"user principal once", GetUserPrincipalOnce},
+		{"user name", GetUserPrincipalUserName},
+		{"bundle", func(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
+			res, err := GetUserPrincipalAndGroups(ctx, w)
+			if err != nil {
+				return nil, err
+			}
+			if !res.UserFromSCIM || !res.GroupsFromSCIM {
+				return nil, errors.New("bundle did not use SCIM for user and groups")
+			}
+			return res.User, nil
+		}},
+	}
+	for _, read := range reads {
+		for _, reason := range []string{"transport", "timeout"} {
+			for _, status := range []int{http.StatusOK, http.StatusInternalServerError, http.StatusServiceUnavailable} {
+				name := read.name + "/" + reason + "/" + http.StatusText(status)
+				t.Run(name, func(t *testing.T) {
+					var identityCalls, scimCalls atomic.Int32
+					var mu sync.Mutex
+					var agents []string
+					w := newWorkspaceWithSCIM(t,
+						func(req testserver.Request) any {
+							identityCalls.Add(1)
+							if reason == "timeout" {
+								blockUntilCanceled(req)
+							}
+							return identityMeUserBody
+						},
+						func(testserver.Request) any { return map[string]any{"me_transitive_parent_groups": []any{}} },
+						func(req testserver.Request) any {
+							scimCalls.Add(1)
+							mu.Lock()
+							agents = append(agents, req.Headers.Get("User-Agent"))
+							mu.Unlock()
+							if status != http.StatusOK {
+								return errorResponse(status, "TEMPORARILY_UNAVAILABLE")
+							}
+							return scimUserBody
+						})
+					w.Config.HTTPTimeoutSeconds = 1
+					w.Config.RetryTimeoutSeconds = 3
+					if reason == "transport" {
+						c, err := client.New(w.Config)
+						require.NoError(t, err)
+						require.NoError(t, c.Do(t.Context(), http.MethodPost, "/__testserver/fault", nil, nil, map[string]any{
+							"pattern": "GET " + identityMePath, "times": 100, "truncate": true,
+						}, nil))
+					}
+					ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+					for attempt := range 2 {
+						user, err := read.read(ctx, w)
+						if status == http.StatusOK {
+							require.NoError(t, err)
+							assert.Equal(t, "scim-user@databricks.com", user.UserName)
+						} else {
+							require.Error(t, err)
+						}
+						assert.Equal(t, int32(attempt+1), scimCalls.Load())
+					}
+					assert.Equal(t, int32(1), identityCalls.Load())
+					mu.Lock()
+					defer mu.Unlock()
+					require.Len(t, agents, 2)
+					assert.Contains(t, agents[0], "current-user-fallback-reason/"+reason)
+					assert.Contains(t, agents[1], "current-user-fallback-reason/memo")
+				})
+			}
+		}
+	}
+}
+
+func TestSCIMFallbackReturnsCallerCancellation(t *testing.T) {
+	for _, read := range []struct {
+		name string
+		read func(context.Context, *databricks.WorkspaceClient) error
+	}{
+		{"current user", func(ctx context.Context, w *databricks.WorkspaceClient) error {
+			_, err := GetCurrentUser(ctx, w)
+			return err
+		}},
+		{"bundle", func(ctx context.Context, w *databricks.WorkspaceClient) error {
+			_, err := GetUserPrincipalAndGroups(ctx, w)
+			return err
+		}},
+	} {
+		t.Run(read.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var scimCalls atomic.Int32
+			w := newWorkspaceWithSCIM(t, func(testserver.Request) any { return identityMeUserBody },
+				func(testserver.Request) any { return map[string]any{"me_transitive_parent_groups": []any{}} },
+				func(req testserver.Request) any { scimCalls.Add(1); cancel(); blockUntilCanceled(req); return nil })
+			c, err := client.New(w.Config)
+			require.NoError(t, err)
+			require.NoError(t, c.Do(t.Context(), http.MethodPost, "/__testserver/fault", nil, nil, map[string]any{
+				"pattern": "GET " + identityMePath, "times": 100, "truncate": true,
+			}, nil))
+			assert.Equal(t, context.Canceled, read.read(ctx, w))
+			assert.Equal(t, int32(1), scimCalls.Load())
+		})
+	}
+}
+
+func TestSCIMFallbackKeepsRetriesAfterIdentityHTTP500(t *testing.T) {
+	for _, read := range []struct {
+		name string
+		read func(context.Context, *databricks.WorkspaceClient) error
+	}{
+		{"current user", func(ctx context.Context, w *databricks.WorkspaceClient) error {
+			_, err := GetCurrentUser(ctx, w)
+			return err
+		}},
+		{"bundle", func(ctx context.Context, w *databricks.WorkspaceClient) error {
+			_, err := GetUserPrincipalAndGroups(ctx, w)
+			return err
+		}},
+	} {
+		for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable} {
+			t.Run(read.name+"/"+http.StatusText(status), func(t *testing.T) {
+				var identityCalls, scimCalls atomic.Int32
+				w := newWorkspaceWithSCIM(t,
+					func(testserver.Request) any {
+						identityCalls.Add(1)
+						return errorResponse(http.StatusInternalServerError, "INTERNAL_ERROR")
+					},
+					func(testserver.Request) any { return map[string]any{"me_transitive_parent_groups": []any{}} },
+					func(testserver.Request) any {
+						if scimCalls.Add(1)%2 == 1 {
+							return errorResponse(status, "TEMPORARILY_UNAVAILABLE")
+						}
+						return scimUserBody
+					})
+				w.Config.RetryTimeoutSeconds = 3
+				ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+				for attempt := range 2 {
+					require.NoError(t, read.read(ctx, w))
+					assert.Equal(t, int32((attempt+1)*2), scimCalls.Load())
+				}
+				assert.Equal(t, int32(1), identityCalls.Load())
+			})
+		}
+	}
+}
+
 func TestSCIMFallbackStopsAfterRetriesRunOut(t *testing.T) {
 	var scimCalls atomic.Int32
 	w := newWorkspaceWithSCIM(t,

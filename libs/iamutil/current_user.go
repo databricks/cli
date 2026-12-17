@@ -76,7 +76,7 @@ type currentPrincipal struct {
 
 // GetCurrentUser reads identity/me, falling back to SCIM /Me on failure. Identity/me returns
 // assumed groups as groups and omits Groups, Roles and Entitlements. SCIM rejects assumed
-// groups and returns ErrGroupPrincipal. The SCIM fallback retries transient read failures.
+// groups and returns ErrGroupPrincipal.
 func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	p, err := readPrincipal(ctx, w, true, "")
 	if err != nil {
@@ -125,8 +125,9 @@ func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRet
 
 // readPrincipal remembers failures per workspace; a canceled caller never starts a fallback.
 func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes string) (*currentPrincipal, error) {
-	reason := fallbackReasonMemo
-	if !isSCIMFallbackRemembered(w, apiIdentityMe) {
+	reason, remembered := rememberedSCIMFallback(w, apiIdentityMe)
+	tagReason := fallbackReasonMemo
+	if !remembered {
 		p, err := readIdentityMe(ctx, w)
 		if err == nil {
 			return p, nil
@@ -134,11 +135,12 @@ func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRet
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		rememberSCIMFallback(w, apiIdentityMe)
-		log.Debugf(ctx, "identity/me failed (%v); reading the current user from SCIM /Me", err)
 		reason = fallbackReason(err)
+		rememberSCIMFallback(w, apiIdentityMe, reason)
+		log.Debugf(ctx, "identity/me failed (%v); reading the current user from SCIM /Me", err)
+		tagReason = reason
 	}
-	u, err := scimMeFallback(ctx, w, shouldRetry, attributes, reason)
+	u, err := scimMeFallback(ctx, w, shouldRetry, attributes, reason, tagReason)
 	if err != nil {
 		return nil, err
 	}
@@ -162,12 +164,17 @@ func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient) (*curren
 	return &currentPrincipal{user: user, group: me.Group != nil}, nil
 }
 
-func scimMeFallback(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes, reason string) (*iam.User, error) {
-	c, err := newSDKClient(w, false)
+func scimMeFallback(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes, reason, tagReason string) (*iam.User, error) {
+	// A transport failure or timeout may affect both endpoints, so SCIM gets one attempt.
+	singleAttempt := reason == "transport" || reason == "timeout"
+	c, err := newSDKClient(w, singleAttempt)
 	if err != nil {
 		return nil, err
 	}
-	u, err := scimMeWith(ctx, c, w, shouldRetry, attributes, reason)
+	u, err := scimMeWith(ctx, c, w, shouldRetry && !singleAttempt, attributes, tagReason)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		if scimGroupCaller(err) {
 			return nil, ErrGroupPrincipal
@@ -379,9 +386,9 @@ type CurrentUserAndGroups struct {
 // read fails, SCIM supplies both; if the groups endpoint is not enabled, SCIM supplies the
 // groups. Other groups failures set GroupsErr.
 func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClient) (*CurrentUserAndGroups, error) {
-	if isSCIMFallbackRemembered(w, apiIdentityMe) {
+	if reason, ok := rememberedSCIMFallback(w, apiIdentityMe); ok {
 		log.Debugf(ctx, "identity/me failed earlier in this process; reading the current user from SCIM /Me")
-		return scimUserAndGroups(ctx, w, fallbackReasonMemo)
+		return scimUserAndGroups(ctx, w, reason, fallbackReasonMemo)
 	}
 	// Set the tag before forking to avoid concurrent appends to the shared context.
 	idCtx := useragent.InContext(ctx, currentUserAPIKey, currentUserAPIIdentityMe) //nolint:fatcontext
@@ -422,9 +429,10 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		rememberSCIMFallback(w, apiIdentityMe)
+		reason := fallbackReason(err)
+		rememberSCIMFallback(w, apiIdentityMe, reason)
 		log.Debugf(ctx, "identity/me failed (%v); reading the current user from SCIM /Me", err)
-		return scimUserAndGroups(ctx, w, fallbackReason(err))
+		return scimUserAndGroups(ctx, w, reason, reason)
 	}
 
 	if ctx.Err() != nil {
@@ -454,7 +462,7 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 			return nil, ctx.Err()
 		}
 		if reason != fallbackReasonMemo {
-			rememberSCIMFallback(w, apiParentGroups)
+			rememberSCIMFallback(w, apiParentGroups, reason)
 		}
 		if err != nil {
 			res.GroupsErr = err
@@ -477,8 +485,8 @@ func parentGroupsNotEnabled(err error) bool {
 }
 
 // scimUserAndGroups reads the user and groups from one SCIM /Me call.
-func scimUserAndGroups(ctx context.Context, w *databricks.WorkspaceClient, reason string) (*CurrentUserAndGroups, error) {
-	u, err := scimMeFallback(ctx, w, true, "", reason)
+func scimUserAndGroups(ctx context.Context, w *databricks.WorkspaceClient, reason, tagReason string) (*CurrentUserAndGroups, error) {
+	u, err := scimMeFallback(ctx, w, true, "", reason, tagReason)
 	if err != nil {
 		return nil, err
 	}
