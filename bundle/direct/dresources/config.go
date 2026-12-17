@@ -133,7 +133,7 @@ type ResourceLifecycleConfig struct {
 
 	// UpdatableIDFields: like ProvidedIDFields these compose the resource's
 	// name-based ID, but the backend supports renaming in place. A local change
-	// triggers UpdateWithID (a rename; the ID changes) instead of delete + create. A
+	// is applied with DoUpdateWithID (a rename; the ID changes) instead of delete + create. A
 	// remote-only difference is still skipped (see classifyIDField) — DoRead found
 	// the resource by its recorded ID, so it can only be backend normalization.
 	UpdatableIDFields []FieldRule `yaml:"updatable_id_fields,omitempty"`
