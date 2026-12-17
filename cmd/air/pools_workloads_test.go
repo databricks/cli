@@ -143,8 +143,8 @@ func TestGetPoolWorkloadsNoPools(t *testing.T) {
 }
 
 func TestPoolWorkloadsFrom(t *testing.T) {
-	// The server sends the queue first. The CLI moves it below the other rows and
-	// numbers it in received order.
+	// The server sends the queue first. The CLI moves it below the other rows in
+	// received order, which is the queue order.
 	var ws []aiTrainingWorkflow
 	require.NoError(t, json.Unmarshal([]byte(`[
 		{"job_run_id":"1","status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
@@ -159,11 +159,11 @@ func TestPoolWorkloadsFrom(t *testing.T) {
 	var got []string
 	for _, w := range data.Workloads {
 		run, _ := workloadRun(w)
-		got = append(got, countCell(w.Position)+":"+run+":"+w.State)
+		got = append(got, run+":"+w.State)
 	}
 	assert.Equal(t, []string{
-		"-:3:STARTING", "-:4:SOMETHING_NEW", "-:-:UNKNOWN",
-		"1:1:PENDING", "2:2:PENDING", "3:-:PENDING",
+		"3:STARTING", "4:SOMETHING_NEW", "-:UNKNOWN",
+		"1:PENDING", "2:PENDING", "-:PENDING",
 	}, got)
 	assert.Equal(t, int64(6), *data.TotalWorkloads)
 	assert.Equal(t, int64(3), *data.QueuedWorkloads)

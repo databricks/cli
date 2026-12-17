@@ -5,12 +5,12 @@
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  16        16    0     3
 
-POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
--    8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
--    8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
-1    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC
-2    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC
-3    8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
+RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
+8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
+8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
+8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC
+4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC
+8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
@@ -33,7 +33,6 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
     "more_not_shown": false,
     "workloads": [
       {
-        "position": null,
         "state": "RUNNING",
         "priority": "NORMAL",
         "accelerators": 8,
@@ -43,7 +42,6 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "submit_time": "[TIMESTAMP]"
       },
       {
-        "position": null,
         "state": "STARTING",
         "priority": "NORMAL",
         "accelerators": 8,
@@ -53,7 +51,6 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "submit_time": "[TIMESTAMP]"
       },
       {
-        "position": 1,
         "state": "PENDING",
         "priority": "HIGH",
         "accelerators": 8,
@@ -63,7 +60,6 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "submit_time": "[TIMESTAMP]"
       },
       {
-        "position": 2,
         "state": "PENDING",
         "priority": "",
         "accelerators": 8,
@@ -72,7 +68,6 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "submit_time": "[TIMESTAMP]"
       },
       {
-        "position": 3,
         "state": "PENDING",
         "priority": "PREEMPTABLE",
         "accelerators": 8,
@@ -95,20 +90,20 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  16        16    0     3
 
-POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
--    8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
--    8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
-1    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC
-2    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC
-3    8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
+RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
+8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
+8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
+8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC
+4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC
+8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
 
 POOL             TYPE       RESERVED  USED  IDLE  QUEUED
 pool-1xa10-beta  GPU_1xA10  4         3     1     0
 
-POS  RUN   KIND      OWNER            PRIORITY  GPUS  STATE        SUBMITTED
--    8790  job       alice@team.test  NORMAL    1     RUNNING      -
--    7002  notebook  cara@team.test   -         1     TERMINATING  -
--    -     -         bob@team.test    HIGH      1     UNKNOWN      -
+RUN   KIND      OWNER            PRIORITY  GPUS  STATE        SUBMITTED
+8790  job       alice@team.test  NORMAL    1     RUNNING      -
+7002  notebook  cara@team.test   -         1     TERMINATING  -
+-     -         bob@team.test    HIGH      1     UNKNOWN      -
 
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-1xh100-gamma  GPU_1xH100  2         0     2     0
@@ -143,7 +138,6 @@ No running or queued workloads.
         "more_not_shown": false,
         "workloads": [
           {
-            "position": null,
             "state": "RUNNING",
             "priority": "NORMAL",
             "accelerators": 8,
@@ -153,7 +147,6 @@ No running or queued workloads.
             "submit_time": "[TIMESTAMP]"
           },
           {
-            "position": null,
             "state": "STARTING",
             "priority": "NORMAL",
             "accelerators": 8,
@@ -163,7 +156,6 @@ No running or queued workloads.
             "submit_time": "[TIMESTAMP]"
           },
           {
-            "position": 1,
             "state": "PENDING",
             "priority": "HIGH",
             "accelerators": 8,
@@ -173,7 +165,6 @@ No running or queued workloads.
             "submit_time": "[TIMESTAMP]"
           },
           {
-            "position": 2,
             "state": "PENDING",
             "priority": "",
             "accelerators": 8,
@@ -182,7 +173,6 @@ No running or queued workloads.
             "submit_time": "[TIMESTAMP]"
           },
           {
-            "position": 3,
             "state": "PENDING",
             "priority": "PREEMPTABLE",
             "accelerators": 8,
@@ -204,7 +194,6 @@ No running or queued workloads.
         "more_not_shown": false,
         "workloads": [
           {
-            "position": null,
             "state": "RUNNING",
             "priority": "NORMAL",
             "accelerators": 1,
@@ -214,7 +203,6 @@ No running or queued workloads.
             "submit_time": null
           },
           {
-            "position": null,
             "state": "TERMINATING",
             "priority": "",
             "accelerators": 1,
@@ -223,7 +211,6 @@ No running or queued workloads.
             "submit_time": null
           },
           {
-            "position": null,
             "state": "UNKNOWN",
             "priority": "HIGH",
             "accelerators": 1,

@@ -18,8 +18,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// pendingState is the state of a workload waiting in the pool's queue, the
-// only one that gets a position.
+// pendingState is the state of a workload waiting in the pool's queue.
 const pendingState = "TRAINING_WORKFLOW_STATE_PENDING"
 
 // workloadsMaxPages (about 2,000 rows at the server's default page size) and
@@ -114,7 +113,6 @@ type poolWorkloadsData struct {
 }
 
 type poolWorkloadRow struct {
-	Position     *int64  `json:"position"`
 	State        string  `json:"state"`
 	Priority     string  `json:"priority"`
 	Accelerators int64   `json:"accelerators"`
@@ -192,8 +190,8 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 }
 
 // poolWorkloadsFrom combines a pool's summary with its workloads. The CLI
-// moves the PENDING rows below the others and numbers them in the order
-// received; it never reorders them.
+// moves the PENDING rows below the others, keeping the order received, which
+// is the queue order; it never reorders them.
 func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsData {
 	data := poolWorkloadsData{
 		poolDetailData: detail,
@@ -207,8 +205,6 @@ func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsDat
 			data.Workloads = append(data.Workloads, row)
 			continue
 		}
-		position := int64(len(queued) + 1)
-		row.Position = &position
 		queued = append(queued, row)
 	}
 	data.Workloads = append(data.Workloads, queued...)
@@ -295,11 +291,11 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 			fmt.Fprintln(out, "No running or queued workloads.")
 			continue
 		}
-		rows := [][]string{{"POS", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "SUBMITTED"}}
+		rows := [][]string{{"RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "SUBMITTED"}}
 		for _, w := range p.Workloads {
 			run, kind := workloadRun(w)
 			rows = append(rows, []string{
-				countCell(w.Position), run, kind, orDash(w.Owner), orDash(w.Priority),
+				run, kind, orDash(w.Owner), orDash(w.Priority),
 				strconv.FormatInt(w.Accelerators, 10), w.State, submittedCell(w.submitTimeMs),
 			})
 		}
@@ -334,7 +330,7 @@ func orDash(s string) string {
 }
 
 // countCell renders an optional number of the workload view, showing "-" when
-// it does not apply (the position of a running workload) or is unknown.
+// it is unknown.
 func countCell(v *int64) string {
 	if v == nil {
 		return "-"
