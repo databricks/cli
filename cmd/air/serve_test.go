@@ -648,18 +648,23 @@ func TestServeRefusesABlankVersionInTheFile(t *testing.T) {
 }
 
 // minimalDryRunText is the text dry run of minimalServeConfig, as printed.
-const minimalDryRunText = "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat. An endpoint that serves one version of main.models.qwen keeps its compute. A new endpoint, or one serving nothing, gets the default for the version's kind: GPU_1xA10 with 1 replica for a version registered with a command, 600 model units in latency_sensitive mode for a checkpoint registered without engine, or CPU with 1 replica for any other version. Serving refuses an endpoint that serves anything other than one version of main.models.qwen, or main.models.qwen on the other kind of compute. When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing it. Serving checks that the version can run on the endpoint's compute.\n" +
+const minimalDryRunText = "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat. Without compute in the config:\n" +
+	"  An endpoint that serves one version of main.models.qwen on the same kind of compute keeps its compute.\n" +
+	"  A new endpoint, or one serving nothing, gets the default for the version's kind:\n" +
+	"    GPU_1xA10 with 1 replica for a version registered with a command.\n" +
+	"    600 model units in latency_sensitive mode for a checkpoint registered without engine.\n" +
+	"    CPU with 1 replica for any other version.\n" +
+	"  Serving refuses an endpoint that serves another model, or more than one version of main.models.qwen.\n" +
+	"  Serving also refuses one that serves main.models.qwen on the other kind of compute: dedicated inference or replicas.\n" +
+	"  When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing the endpoint.\n" +
+	"  Serving checks that the version can run on the endpoint's compute.\n" +
 	"Dry run: configuration for endpoint \"qwen-chat\" is valid; nothing was changed.\n"
 
-// servingComputeJSON is the serving_compute of a plan for a config that names no compute.
-const servingComputeJSON = `"serving_compute": {
-	"endpoint_serving_the_model": "keeps_its_compute",
-	"endpoint_serving_something_else": "refused",
-	"when_compute_cannot_be_kept": "asks_for_compute",
-	"endpoint_serving_nothing": {
-		"command": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 1, "max_replicas": 1}},
-		"dedicated": {"mode": "latency_sensitive", "model_units": {"min_units": 600, "max_units": 600}},
-		"other": {"gpu": {"accelerator_type": "CPU", "min_replicas": 1, "max_replicas": 1}}}}`
+// defaultComputeJSON is the default_compute of a plan for a config that names no compute.
+const defaultComputeJSON = `"default_compute": {
+	"command": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 1, "max_replicas": 1}},
+	"dedicated": {"mode": "latency_sensitive", "model_units": {"min_units": 600, "max_units": 600}},
+	"other": {"gpu": {"accelerator_type": "CPU", "min_replicas": 1, "max_replicas": 1}}}`
 
 func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	cmd := newServeCommand()
@@ -672,7 +677,7 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", gpuServeConfig, "dry-run", "true"))
-	assert.Contains(t, buf.String(), "Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat, on the compute in the file. Serving checks that the version can run on it.")
+	assert.Contains(t, buf.String(), "Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat, on the compute in the config. Serving checks that the version can run on it.")
 
 	// A compute block with nothing in it names no compute, as when serving.
 	buf.Reset()
@@ -691,18 +696,40 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
 		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 0, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
 
-	// A file without compute has none in the plan, only the compute serving uses.
+	// A file without compute has none in the plan, only the default compute serving uses.
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", `+servingComputeJSON+`}`, dryRunPlanJSON(t, &buf))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", `+defaultComputeJSON+`}`, dryRunPlanJSON(t, &buf))
 }
 
-// A compute block with nothing in it is in the plan as written, next to the compute
-// serving uses for it.
+// A compute block with nothing in it is in the plan as written, next to the default
+// compute serving uses for it.
 func TestServeDryRunPlanWithAnEmptyComputeBlock(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig+"compute: {}\n", "dry-run", "true"))
-	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "compute": {}, `+servingComputeJSON+`}`, dryRunPlanJSON(t, &buf))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "compute": {}, `+defaultComputeJSON+`}`, dryRunPlanJSON(t, &buf))
+}
+
+// Compute set by --override is compute in the config even when no file names it, so the
+// plan has no default compute, and the text says the compute is in the config.
+func TestServeDryRunOverridesThatSetComputeHaveNoDefault(t *testing.T) {
+	const wantPlan = `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "compute": {"gpu": {"min_replicas": 2}}}`
+
+	var buf bytes.Buffer
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true", "override", "compute.gpu.min_replicas=2"))
+	assert.JSONEq(t, wantPlan, dryRunPlanJSON(t, &buf))
+
+	buf.Reset()
+	require.NoError(t, runModelCmd(t, newServeCommand(), flags.OutputJSON, &buf, "",
+		"uc-model", "main.models.qwen", "endpoint-name", "qwen-chat", "dry-run", "true", "override", "compute.gpu.min_replicas=2"))
+	assert.JSONEq(t, wantPlan, dryRunPlanJSON(t, &buf))
+
+	buf.Reset()
+	require.NoError(t, runModelCmd(t, newServeCommand(), flags.OutputText, &buf, "",
+		"uc-model", "main.models.qwen", "endpoint-name", "qwen-chat", "dry-run", "true", "override", "compute.gpu.min_replicas=2"))
+	assert.Equal(t, "Override: setting compute.gpu.min_replicas to 2\n"+
+		"Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute in the config. Serving checks that the version can run on it.\n"+
+		"Dry run: configuration for endpoint \"qwen-chat\" is valid; nothing was changed.\n", buf.String())
 }
 
 // dryRunPlanJSON is the plan of a dry run's JSON output, as printed.

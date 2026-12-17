@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/databricks/cli/cmd/air/internal/airio"
 )
 
 // This file defines the `air serve` YAML schema and its validation. Only the model
@@ -81,7 +83,7 @@ type serveConfig struct {
 	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve. Leave it out to serve its newest READY version."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
-	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that exists keeps the compute it has, and a new endpoint gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
+	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that serves one version of uc_model keeps the compute it has, and a new endpoint, or one serving nothing, gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
 }
 
 // serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under
@@ -298,18 +300,15 @@ func defaultComputeForKinds() defaultCompute {
 	}
 }
 
-// describeDefaultCompute says defaultComputeForKinds in words, for a dry run's text.
-func describeDefaultCompute() string {
-	return fmt.Sprintf("%s with %s for a version registered with a command, %d model units in %s mode for a checkpoint registered without engine, or %s with %s for any other version",
-		defaultCommandAccelerator, describeReplicas(defaultReplicas), defaultModelUnits, defaultMode, acceleratorCPU, describeReplicas(defaultReplicas))
-}
-
-// describeReplicas says n replicas in words, with the noun in the singular for one.
-func describeReplicas(n int) string {
-	if n == 1 {
-		return "1 replica"
+// describeDefaultCompute says defaultComputeForKinds in words, one kind to a line, for
+// a dry run's text. The replica count comes from defaultReplicas, as the defaults do.
+func describeDefaultCompute() []string {
+	replicas := fmt.Sprintf("%d %s", defaultReplicas, airio.Plural(defaultReplicas, "replica", "replicas"))
+	return []string{
+		fmt.Sprintf("%s with %s for a version registered with a command.", defaultCommandAccelerator, replicas),
+		fmt.Sprintf("%d model units in %s mode for a checkpoint registered without engine.", defaultModelUnits, defaultMode),
+		fmt.Sprintf("%s with %s for any other version.", acceleratorCPU, replicas),
 	}
-	return fmt.Sprintf("%d replicas", n)
 }
 
 // servedEntity is the entity the endpoint serves for version, which pkg describes:
