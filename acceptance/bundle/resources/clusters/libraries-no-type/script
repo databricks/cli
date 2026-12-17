@@ -1,4 +1,6 @@
 cleanup() {
+    # Destroy validates the config too, so comment the library out again first.
+    update_file.py databricks.yml '- wheel:' '#- wheel:'
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
@@ -6,8 +8,7 @@ trap cleanup EXIT
 title "Deploy a cluster with a library"
 trace $CLI bundle deploy
 
-# "wheel" is not a library field, so the entry sets none of whl, jar, pypi, ... and libraries,
-# which are compared by that field, have nothing to identify it by.
+# "wheel" is not a library field, so the entry sets none of whl, jar, pypi, ...
 title "Add a library that sets no known type"
 update_file.py databricks.yml '#ADD_LIBRARY#' ''
 trace musterr $CLI bundle plan

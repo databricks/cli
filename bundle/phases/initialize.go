@@ -236,6 +236,10 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
 		validate.PostgresDataApiSettings(),
 
+		// Reads (dynamic): resources.clusters.*.libraries, resources.jobs.*.tasks[*].libraries
+		// Rejects a library entry that sets no library type (e.g. "wheel:" instead of "whl:").
+		validate.LibraryType(),
+
 		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
 		mutator.ValidateJobRunTriggers(),
 
