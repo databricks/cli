@@ -1,0 +1,11 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners", "comment": "Listings for our partners"}}' > LOG.exchange
+ID=$(jq -r .exchange_id LOG.exchange)
+# get returns the exchange with its filters and the listings it links.
+$CLI provider-exchange-filters create --json '{"filter": {"exchange_id": "'$ID'", "name": "partner-metastore", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "aws:us-west-2:11111111-2222-3333-4444-555555555555"}}' > LOG.filter
+$CLI provider-exchanges add-listing-to-exchange weather-listing $ID > LOG.link
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchanges get $ID
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange

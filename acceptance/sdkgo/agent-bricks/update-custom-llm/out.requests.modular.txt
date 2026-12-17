@@ -1,0 +1,68 @@
+
+>>> print_requests.py --get //custom-llms
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "guidelines": [
+        "Cite the docs."
+      ],
+      "instructions": "Answer in one sentence.",
+      "name": "ignored"
+    },
+    "id": "[UUID]",
+    "update_mask": "guidelines,instructions"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer in one word."
+    },
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer in two sentences."
+    },
+    "id": "[UUID]",
+    "update_mask": "instructions"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "guidelines": [
+        "Cite the docs."
+      ],
+      "instructions": "Answer briefly.",
+      "name": "setup"
+    },
+    "id": "[UUID]",
+    "update_mask": "*"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "guidelines": [
+        "Cite the docs."
+      ],
+      "instructions": "Answer briefly.",
+      "name": "setup"
+    },
+    "id": "[UUID]",
+    "update_mask": "*"
+  }
+}

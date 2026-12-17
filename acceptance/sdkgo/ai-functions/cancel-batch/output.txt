@@ -1,0 +1,8 @@
+
+>>> [CLI] ai-functions cancel-batch [BATCH_NAME]
+{}
+
+=== The batch is canceled
+json.status = "CANCELLED";
+
+=== Recorded requests
