@@ -167,11 +167,25 @@ func TestRouteLiteboxGetStatusAndDeleteOfRepo(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, otherURL, ""), "the delete removes the repo after mkdirs of %s", mkdirsPath)
 	}
 
+	// A non-recursive delete after mkdirs is answered by testserver alone, and a Litebox 404 on
+	// the recursive delete, as when Litebox lost the folder, still removes the repo.
+	thirdURL := createRepo("/Repos/me/third")
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me/third/sub"}`))
+	before := forwarded.Load()
+	assert.Equal(t, http.StatusBadRequest, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Repos/me/third","recursive":false}`))
+	assert.Equal(t, before, forwarded.Load(), "the non-recursive delete does not reach Litebox")
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, thirdURL, ""), "the non-recursive delete keeps the repo")
+	liteboxDeleteStatus.Store(http.StatusNotFound)
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Repos/me/third","recursive":true}`))
+	assert.Equal(t, before+1, forwarded.Load(), "the recursive delete reaches Litebox")
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, thirdURL, ""), "a Litebox 404 still removes the repo")
+	liteboxDeleteStatus.Store(http.StatusOK)
+
 	// A recursive delete of a folder above a Git folder goes to Litebox, which holds that folder
 	// from its mkdirs, and then clears the repo from testserver.
 	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me"}`))
 	nestedURL := createRepo("/Repos/me/nested")
-	before := forwarded.Load()
+	before = forwarded.Load()
 	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Repos/me","recursive":true}`))
 	assert.Equal(t, before+1, forwarded.Load(), "the delete of the parent reaches Litebox")
 	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, nestedURL, ""), "the delete of the parent removes the repo")

@@ -1,0 +1,21 @@
+$CLI permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "workspace-group", "permission_level": "CAN_ATTACH_TO"}]}' > LOG.cluster
+POOL_ID=$($CLI instance-pools create pool r5d.large | jq -r .instance_pool_id)
+$CLI permissions set instance-pools $POOL_ID --json '{"access_control_list": [{"group_name": "workspace-group", "permission_level": "CAN_MANAGE"}, {"group_name": "account-group", "permission_level": "CAN_ATTACH_TO"}]}' > LOG.pool
+rm -f "$OUT_REQUESTS"
+
+title "--size limits the number of permissions that move"
+trace $CLI permission-migration migrate-permissions 900800700600 workspace-group account-group --size 1
+trace $CLI permission-migration migrate-permissions --json '{"workspace_id": 900800700600, "from_workspace_group_name": "workspace-group", "to_account_group_name": "account-group"}'
+
+title "a group with no permissions left"
+trace $CLI permission-migration migrate-permissions 900800700600 workspace-group account-group
+
+title "a workspace that isn't the request's"
+trace musterr $CLI permission-migration migrate-permissions 1 workspace-group account-group
+
+title "the permissions after the migration"
+$CLI permissions get clusters 1234-567890-abcde123 | acl_fields
+$CLI permissions get instance-pools $POOL_ID | acl_fields
+
+title "Recorded requests"
+trace print_requests.py //permissionmigration
