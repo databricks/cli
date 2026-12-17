@@ -83,7 +83,12 @@ Limitations (this release):
   - --output csv is rejected when more than one input unit is present;
     use --output json or split into separate invocations.
 `,
-		PreRunE: root.MustWorkspaceClient,
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			// --target names a Postgres instance or autoscaling path, not a bundle
+			// target, so a databricks.yml in the working directory must not claim it.
+			cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
+			return root.MustWorkspaceClient(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f.outputFormatSet = cmd.Flag("output").Changed
 			return runQuery(cmd.Context(), cmd, args, f)
