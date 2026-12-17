@@ -1038,10 +1038,12 @@ func TestWorkspaceDeleteExactPathBeforeDashboardAlias(t *testing.T) {
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", false))
 	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"])
 
-	// So does a directory there.
-	mkdirs(t, server.URL, "/Users/me/dash.lvdash.json")
-	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", false))
-	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"])
+	// So does a directory there, for a non-recursive delete as for a recursive one.
+	for _, recursive := range []bool{false, true} {
+		mkdirs(t, server.URL, "/Users/me/dash.lvdash.json")
+		assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", recursive))
+		assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"], "recursive=%v", recursive)
+	}
 }
 
 // A workspace delete of a dashboard's path, or a recursive one of its folder, deletes the
