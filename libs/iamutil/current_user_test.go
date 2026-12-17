@@ -204,7 +204,7 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 		},
 	}
 	for _, read := range reads {
-		for _, reason := range []string{"transport", "timeout"} {
+		for _, reason := range []string{fallbackReasonTransport, fallbackReasonTimeout} {
 			for _, status := range []int{http.StatusOK, http.StatusInternalServerError, http.StatusServiceUnavailable} {
 				name := read.name + "/" + reason + "/" + http.StatusText(status)
 				t.Run(name, func(t *testing.T) {
@@ -212,11 +212,8 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 					var mu sync.Mutex
 					var agents []string
 					w := newWorkspaceWithSCIM(t,
-						func(req testserver.Request) any {
+						func(testserver.Request) any {
 							identityCalls.Add(1)
-							if reason == "timeout" {
-								blockUntilCanceled(req)
-							}
 							return identityMeUserBody
 						},
 						func(testserver.Request) any { return map[string]any{"me_transitive_parent_groups": []any{}} },
@@ -232,14 +229,17 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 							}
 							return scimUserBody
 						})
-					w.Config.HTTPTimeoutSeconds = 1
 					w.Config.RetryTimeoutSeconds = 3
-					if reason == "transport" {
+					if reason == fallbackReasonTransport {
 						c, err := client.New(w.Config)
 						require.NoError(t, err)
 						require.NoError(t, c.Do(t.Context(), http.MethodPost, "/__testserver/fault", nil, nil, map[string]any{
 							"pattern": "GET " + identityMePath, "times": 100, "truncate": true,
 						}, nil))
+					} else {
+						// The identity/me request fails with a timeout error at once, so the
+						// subtest does not wait out a real HTTP timeout.
+						w.Config.HTTPTransport = timeoutTransport{base: http.DefaultTransport}
 					}
 					ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 					for attempt := range 2 {
@@ -258,7 +258,12 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 							assert.Greater(t, scimCalls.Load(), int32(1), "the memo-served read makes its own request")
 						}
 					}
-					assert.Equal(t, int32(1), identityCalls.Load())
+					// The timed-out identity/me request never reaches the server.
+					wantIdentity := int32(0)
+					if reason == fallbackReasonTransport {
+						wantIdentity = 1
+					}
+					assert.Equal(t, wantIdentity, identityCalls.Load())
 					mu.Lock()
 					defer mu.Unlock()
 					require.NotEmpty(t, agents)
@@ -454,6 +459,19 @@ func TestMemoServedFallbackRetriesTransientFailures(t *testing.T) {
 			}
 		})
 	}
+}
+
+// timeoutTransport fails identity/me requests with a timeout error at once, so the
+// single-attempt tests do not wait out a real HTTP timeout. Other requests reach the server.
+type timeoutTransport struct {
+	base http.RoundTripper
+}
+
+func (t timeoutTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Path == identityMePath {
+		return nil, context.DeadlineExceeded
+	}
+	return t.base.RoundTrip(r)
 }
 
 func TestSCIMFallbackReturnsCallerCancellation(t *testing.T) {
