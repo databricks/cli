@@ -71,7 +71,8 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 >>> [CLI] bundle plan --output json
 {
   "id": "main.test-schema-moved-[UNIQUE_NAME]",
-  "action": "update_id",
+  "action": "update",
+  "changes_id": true,
   "state_only": true,
   "new_state": {
     "value": {
