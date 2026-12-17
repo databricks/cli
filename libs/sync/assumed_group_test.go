@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/iamutil"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
@@ -15,6 +16,7 @@ import (
 // identity/me requests that reach the server.
 func assumedGroupSyncWorkspace(t *testing.T) (*databricks.WorkspaceClient, *atomic.Int32) {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	var meCalls atomic.Int32

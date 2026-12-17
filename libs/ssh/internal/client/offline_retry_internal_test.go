@@ -48,6 +48,8 @@ func offlineDialError() error {
 // calls that do not go through the mocked APIs (the capabilities probe, the websocket dial)
 // reach a real HTTP server.
 func newProxyModeTestClient(t *testing.T, srv *httptest.Server) *mocks.MockWorkspaceClient {
+	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	m := mocks.NewMockWorkspaceClient(t)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(&config.Config{
 		Host:        srv.URL,
@@ -106,7 +108,6 @@ func expectProxyModeStartup(m *mocks.MockWorkspaceClient) {
 // exiting on its first API call, so the IDE's reconnect can reattach to the running server.
 func TestRunProxyModeRetriesStartupWhileOffline(t *testing.T) {
 	shortenOfflineBackoff(t)
-	iamutiltest.IsolateSCIMFallbackMemo(t)
 
 	// Only identity/me succeeds; the capabilities probe and websocket dial get 404.
 	mux := http.NewServeMux()
@@ -126,7 +127,6 @@ func TestRunProxyModeRetriesStartupWhileOffline(t *testing.T) {
 // Without a deadline (outside proxy mode) the startup keeps failing on the first offline error.
 func TestRunProxyModeWithoutDeadlineFailsFastWhileOffline(t *testing.T) {
 	shortenOfflineBackoff(t)
-	iamutiltest.IsolateSCIMFallbackMemo(t)
 
 	mux := http.NewServeMux()
 	addTestIdentityMe(mux)
@@ -409,7 +409,6 @@ func TestRetryInitialDialWhileOffline(t *testing.T) {
 // the test.
 func TestEnsureSSHServerIsRunningRetriesOfflineLookup(t *testing.T) {
 	shortenOfflineBackoff(t)
-	iamutiltest.IsolateSCIMFallbackMemo(t)
 
 	// The server's /metadata endpoint, reached through the driver proxy.
 	mux := http.NewServeMux()
@@ -435,7 +434,6 @@ func TestEnsureSSHServerIsRunningRetriesOfflineLookup(t *testing.T) {
 // A lookup still offline when the retries end fails the startup instead of reading as "no
 // server running". Jobs.Submit has no mock expectation, so a submit fails the test.
 func TestEnsureSSHServerIsRunningFailsOnOfflineLookupAfterDeadline(t *testing.T) {
-	iamutiltest.IsolateSCIMFallbackMemo(t)
 	mux := http.NewServeMux()
 	addTestIdentityMe(mux)
 	srv := httptest.NewServer(mux)
@@ -720,7 +718,6 @@ func (f *failFirstUserReadRequest) RoundTrip(req *http.Request) (*http.Response,
 // whole session without resume, and the next network drop would end it.
 func TestRunProxyModeRetriesOfflineCapabilitiesProbe(t *testing.T) {
 	shortenOfflineBackoff(t)
-	iamutiltest.IsolateSCIMFallbackMemo(t)
 
 	var dialedResumable atomic.Bool
 	mux := http.NewServeMux()

@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -96,6 +97,7 @@ func TestResolveProfileFromHostFlag(t *testing.T) {
 }
 
 func TestGetWorkspaceAuthStatus(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	ctx := t.Context()
 	m := mocks.NewMockWorkspaceClient(t)
 	ctx = cmdctx.SetWorkspaceClient(ctx, m.WorkspaceClient)
@@ -373,6 +375,7 @@ func TestStorageSourceLabel_NonConfigDelegatesToSource(t *testing.T) {
 }
 
 func TestGetWorkspaceAuthStatus_U2M_PopulatesTokenStorage(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	ctx := t.Context()
 	m := mocks.NewMockWorkspaceClient(t)
 	ctx = cmdctx.SetWorkspaceClient(ctx, m.WorkspaceClient)
@@ -421,6 +424,7 @@ func TestGetWorkspaceAuthStatus_U2M_PopulatesTokenStorage(t *testing.T) {
 // an endpoint that must not be called at all.
 func describeVerifyServer(t *testing.T, accountID string, meStatus, scimStatus, listStatus int) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		respond := func(status int, okBody any) {
 			if status == 0 {
@@ -453,6 +457,7 @@ func describeVerifyServer(t *testing.T, accountID string, meStatus, scimStatus, 
 // configuration, so its identity/me call goes to the configured host.
 func newDescribeWorkspaceCmd(t *testing.T, cfg *config.Config) *cobra.Command {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	cmd := newHostProfileCmd(t)
 	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), &databricks.WorkspaceClient{Config: cfg}))
 	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), ".databrickscfg"))
@@ -463,6 +468,7 @@ func newDescribeWorkspaceCmd(t *testing.T, cfg *config.Config) *cobra.Command {
 // call fails with listErr, with cfg as its resolved configuration.
 func newDescribeAccountCmd(t *testing.T, cfg *config.Config, listErr error) *cobra.Command {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	m := mocks.NewMockAccountClient(t)
 	m.AccountClient.Config = cfg
 	m.GetMockWorkspacesAPI().EXPECT().List(mock.Anything).Return(nil, listErr)
@@ -595,6 +601,7 @@ func TestGetAuthStatusVerificationFallback(t *testing.T) {
 }
 
 func TestGetWorkspaceAuthStatus_NonU2M_OmitsTokenStorage(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	ctx := t.Context()
 	m := mocks.NewMockWorkspaceClient(t)
 	ctx = cmdctx.SetWorkspaceClient(ctx, m.WorkspaceClient)

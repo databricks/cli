@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
@@ -118,6 +119,7 @@ func TestProfilesDefaultMarker(t *testing.T) {
 // endpoint to prove routing correctness for non-SPOG hosts.
 func newSPOGServer(t *testing.T, accountID string) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -144,6 +146,7 @@ func newSPOGServer(t *testing.T, accountID string) *httptest.Server {
 // endpoint returns 404 to prove the workspace path was taken.
 func newWorkspaceServer(t *testing.T, accountID string) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -203,6 +206,7 @@ func TestProfileLoadSPOGConfigType(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			iamutiltest.IsolateSCIMFallbackMemo(t)
 			dir := t.TempDir()
 			configFile := filepath.Join(dir, ".databrickscfg")
 			t.Setenv("HOME", dir)
@@ -249,6 +253,7 @@ func TestClassicAccountsHostConfigType(t *testing.T) {
 }
 
 func TestProfileLoadNoDiscoveryStaysWorkspace(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	// When .well-known returns 404 and the unified-host fallback is false,
 	// the SPOG override should NOT trigger even if account_id is set. The
 	// profile should stay WorkspaceConfig and validate via identity/me.
@@ -298,6 +303,7 @@ func TestProfileLoadNoDiscoveryStaysWorkspace(t *testing.T) {
 // integer-second budgets from it, and a sub-second value would floor to 0
 // (which the SDK reads as "use the default", defeating the test).
 func TestProfileLoadTimesOutOnUnresponsiveHost(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	// A server that hangs every request until the client gives up. Waiting on
 	// the request context (rather than a private channel) means the handler
 	// returns as soon as our timeout cancels the call, so server.Close doesn't
@@ -330,6 +336,7 @@ func TestProfileLoadTimesOutOnUnresponsiveHost(t *testing.T) {
 }
 
 func TestProfileLoadAssumedGroupFallback(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	testserver.AddDefaultHandlers(server)

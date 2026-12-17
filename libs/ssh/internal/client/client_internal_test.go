@@ -685,7 +685,6 @@ func TestWaitForSubmittedServerClassifiesGetServerMetadataErrors(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			iamutiltest.IsolateSCIMFallbackMemo(t)
 			ctx := cmdio.MockDiscard(t.Context())
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Contains(t, []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"}, r.URL.Path)

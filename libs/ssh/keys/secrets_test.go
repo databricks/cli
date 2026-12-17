@@ -7,6 +7,7 @@ import (
 	"net"
 	"testing"
 
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -27,6 +28,7 @@ const (
 // newScopeMock returns a workspace client whose current user is testUserName. The user is read
 // through identity/me, which the keys lookup goes through, so a fake server answers it.
 func newScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	m := mocks.NewMockWorkspaceClient(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)

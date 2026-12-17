@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/server"
 	"github.com/databricks/databricks-sdk-go"
@@ -94,6 +95,7 @@ func TestFuseUserInfo(t *testing.T) {
 		{name: "timeout"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			iamutiltest.IsolateSCIMFallbackMemo(t)
 			synctest.Test(t, func(t *testing.T) {
 				c, err := databricks.NewWorkspaceClient(&databricks.Config{
 					Host: "https://workspace.test", HostMetadataResolver: noHostMetadata, Token: "test-token",

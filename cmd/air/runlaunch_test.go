@@ -23,7 +23,7 @@ func TestCliLaunchDir(t *testing.T) {
 }
 
 func newFakeWorkspaceClient(t *testing.T) *databricks.WorkspaceClient {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	testserver.AddDefaultHandlers(server)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
@@ -46,7 +46,7 @@ func TestUserWorkspaceDir(t *testing.T) {
 }
 
 func TestUserWorkspaceDirUsesCurrentUser(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	testserver.AddDefaultHandlers(server)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})

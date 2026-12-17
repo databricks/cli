@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/testserver"
@@ -988,6 +989,7 @@ func TestBuildMcpListAndRemoveAgreeAfterConfigMoved(t *testing.T) {
 // serviceStatus, and the credential with credentialStatus and credentialBody. Other API paths are NOT_FOUND.
 func listCheckServer(t *testing.T, serviceStatus, credentialStatus int, credentialBody string) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	const servicePath = "/api/2.1/unity-catalog/mcp-services/system.ai.github"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -1024,6 +1026,7 @@ func listCheckGitHub(t *testing.T, name, profileName, host, configFile string) m
 // checkedListServer runs buildMcpList and the --check tests, and returns the one server listed for the profile.
 func checkedListServer(t *testing.T) (mcpListServer, mcpListOutput) {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	out, err := buildMcpList(t.Context(), "")
 	require.NoError(t, err)
 	addChecks(t.Context(), &out)
@@ -1256,6 +1259,7 @@ func TestAddChecksReadsEachProfileFromItsOwnConfigFile(t *testing.T) {
 // service read calls beforeRead with the service name first, and each credential read is answered by credential.
 func multiServiceServer(t *testing.T, beforeRead func(service string), credential func(service string) (int, string)) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	const prefix = "/api/2.1/unity-catalog/mcp-services/"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -145,7 +145,7 @@ type dryRunRequest struct {
 
 func dryRunServer(t *testing.T, response any, requests *[]dryRunRequest) *testserver.Server {
 	t.Helper()
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	if requests != nil {
 		server.RequestCallback = func(req *testserver.Request) {
 			request := dryRunRequest{method: req.Method, path: req.URL.Path}
@@ -223,7 +223,7 @@ func TestRunDryRunValidatesBackendWithoutMutation(t *testing.T) {
 
 func TestRunDryRunConfigValidationHasDeadline(t *testing.T) {
 	requestCanceled := make(chan struct{}, 1)
-	srv := testserver.New(t)
+	srv := newAirTestServer(t)
 	srv.Handle("POST", validateConfigPath, func(req testserver.Request) any {
 		<-req.Context.Done()
 		requestCanceled <- struct{}{}

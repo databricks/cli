@@ -19,6 +19,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/stretchr/testify/assert"
@@ -170,6 +171,7 @@ func TestModelErrorCode(t *testing.T) {
 // a 403 whose error_code is the number 403. With validLogin, the current-user
 // lookup succeeds, as for a caller whose login is fine.
 func refusingServer(t *testing.T, validLogin bool) *httptest.Server {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/.well-known/"):

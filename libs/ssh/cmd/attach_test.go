@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -87,6 +88,7 @@ func TestAttachInvalidIsNotConnected(t *testing.T) {
 }
 
 func newSessionKeysMock(t *testing.T) *mocks.MockWorkspaceClient {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	m := mocks.NewMockWorkspaceClient(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)

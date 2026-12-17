@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -152,7 +151,6 @@ func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 // the scope: a missing scope fails before any key is generated or written.
 func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	iamutiltest.IsolateSCIMFallbackMemo(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/2.0/identity/me", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

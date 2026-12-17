@@ -50,7 +50,7 @@ func TestAirRunTelemetry(t *testing.T) {
 		{name: "failed upload", snapshot: true, failUpload: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := testserver.New(t)
+			server := newAirTestServer(t)
 			t.Cleanup(server.Close)
 			server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
 				if tc.fail {
@@ -138,7 +138,7 @@ func TestAirRunTelemetry(t *testing.T) {
 }
 
 func TestAirRunTelemetryConfig(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
@@ -172,7 +172,7 @@ func TestAirRunTelemetryConfig(t *testing.T) {
 }
 
 func TestSnapshotPackagingFailureMeasurements(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	testserver.AddDefaultHandlers(server)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
@@ -191,7 +191,7 @@ func TestSnapshotPackagingFailureMeasurements(t *testing.T) {
 }
 
 func TestAirRunTelemetryContainersHaveDockerImage(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)

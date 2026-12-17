@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/iamutil"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -343,6 +344,7 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			iamutiltest.IsolateSCIMFallbackMemo(t)
 			ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 			var paths []string
 			endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -416,6 +418,7 @@ func TestSSHCommandRejectsExtraSandboxArguments(t *testing.T) {
 }
 
 func TestPrepareSSHIdentityUsesWorkspaceAndCaller(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 	failure := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -451,6 +454,7 @@ func TestPrepareSSHIdentityUsesWorkspaceAndCaller(t *testing.T) {
 // TestPrepareSSHIdentityRejectsAssumedGroup checks that a caller acting as a group is refused before a local key is
 // keyed on the group's id, since the key belongs to a user.
 func TestPrepareSSHIdentityRejectsAssumedGroup(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/databricks-config" {

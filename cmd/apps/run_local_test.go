@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/apps/runlocal"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/spf13/cobra"
@@ -15,6 +16,7 @@ import (
 )
 
 func TestSetupProxyPortInUse(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	ln, err := net.Listen("tcp", "localhost:0")
 	require.NoError(t, err)
 	defer ln.Close()
