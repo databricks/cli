@@ -2,6 +2,7 @@ package aircmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -31,25 +32,62 @@ func registerServer(t *testing.T, responses ...string) (*httptest.Server, *fakeM
 }
 
 // runModelCmd runs cmd with the given flags. An empty srvURL runs it without a
-// workspace client, as --dry-run does.
+// workspace client, as --dry-run does. A dry run reads the config file for the
+// profile it checks, so the command gets a file of its own, which doesn't exist.
 func runModelCmd(t *testing.T, cmd *cobra.Command, out flags.Output, buf *bytes.Buffer, srvURL string, flagValues ...string) error {
 	t.Helper()
-	cmd = withOutput(cmd, out)
-	for i := 0; i < len(flagValues); i += 2 {
-		require.NoError(t, cmd.Flags().Set(flagValues[i], flagValues[i+1]))
-	}
+	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "databrickscfg"))
+	return execModelCmd(t, cmd, out, buf, srvURL, flagValues...)
+}
+
+// execModelCmd is runModelCmd without the config file: the environment decides which
+// config file the command reads.
+func execModelCmd(t *testing.T, cmd *cobra.Command, out flags.Output, buf *bytes.Buffer, srvURL string, flagValues ...string) error {
+	t.Helper()
 	// JSON tests parse buf, so stderr's progress lines go elsewhere.
 	var stderr io.Writer = buf
 	if out == flags.OutputJSON {
 		stderr = io.Discard
 	}
 	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), out, nil, buf, stderr, "", ""))
+	return runModelCmdIn(t, ctx, cmd, out, buf, srvURL, flagValues...)
+}
+
+// runModelCmdIn runs cmd in ctx with the given flags, writing its stdout to buf. An
+// empty srvURL runs it without a workspace client, as --dry-run does.
+func runModelCmdIn(t *testing.T, ctx context.Context, cmd *cobra.Command, out flags.Output, buf *bytes.Buffer, srvURL string, flagValues ...string) error {
+	t.Helper()
+	cmd = withOutput(cmd, out)
+	for i := 0; i < len(flagValues); i += 2 {
+		require.NoError(t, cmd.Flags().Set(flagValues[i], flagValues[i+1]))
+	}
 	if srvURL != "" {
 		ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srvURL))
 	}
 	cmd.SetContext(ctx)
 	cmd.SetOut(buf)
 	return cmd.RunE(cmd, nil)
+}
+
+// shortenProgress makes a wait print a progress line every interval, so a short test
+// sees several.
+func shortenProgress(t *testing.T, interval time.Duration) {
+	t.Helper()
+	original := modelProgressInterval
+	modelProgressInterval = interval
+	t.Cleanup(func() { modelProgressInterval = original })
+}
+
+// progressLines returns the lines of stderr that report a wait, which say how long it
+// has run.
+func progressLines(stderr string) []string {
+	var lines []string
+	for line := range strings.SplitSeq(strings.TrimSpace(stderr), "\n") {
+		if strings.Contains(line, " so far") {
+			lines = append(lines, line)
+		}
+	}
+	return lines
 }
 
 // runRegisterCmd runs `air models register` on config with the given flags.
@@ -244,6 +282,92 @@ func TestRegisterPrintsTheKeyBeforeRegisteringInJSONMode(t *testing.T) {
 	assert.Contains(t, stdout.String(), `"code": "RESOURCE_CONFLICT"`)
 }
 
+// A registration that waits on its weights prints a line about the wait on stderr
+// every interval, and stdout keeps the text it always printed.
+func TestRegisterWaitLogsProgressOnNonTerminalStderrInTextMode(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{statusInProgress, statusInProgress, statusInProgress, statusSucceeded}
+	fake.statusDelay = 5 * time.Millisecond
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+
+	lines := progressLines(stderr.String())
+	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
+	// A tick before the first response shows the initial state, so any line may
+	// be the first; the wait's state shows on some of them.
+	assert.Contains(t, stderr.String(), "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS), ")
+	assert.Contains(t, stderr.String(), "Registering a version of main.models.qwen with idempotency key key-1\n")
+	assert.Equal(t, "Version 3 of main.models.qwen is ready. To serve it, run:\n  databricks air serve --uc-model main.models.qwen --endpoint-name <endpoint> --model-version 3\n", stdout.String())
+}
+
+// The JSON counterpart of TestRegisterWaitLogsProgressOnNonTerminalStderrInTextMode:
+// stdout is the envelope alone, and the progress lines are on stderr.
+func TestRegisterWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{statusInProgress, statusInProgress, statusInProgress, statusSucceeded}
+	fake.statusDelay = 5 * time.Millisecond
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputJSON, &stdout, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+
+	lines := progressLines(stderr.String())
+	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
+	// A tick before the first response shows the initial state, so any line may
+	// be the first; the wait's state shows on some of them.
+	assert.Contains(t, stderr.String(), "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS), ")
+	assert.Contains(t, stderr.String(), "Registering a version of main.models.qwen with idempotency key key-1\n")
+	var got struct {
+		Data registerResult `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
+	assert.Equal(t, registerResult{
+		Status:         "READY",
+		UCModel:        "main.models.qwen",
+		ModelVersion:   "3",
+		ModelID:        "m-1",
+		IdempotencyKey: "key-1",
+	}, got.Data)
+}
+
+// A status call that takes several intervals still gets a line for each interval,
+// so the wait shows it hasn't stopped, and each line carries the last state seen.
+func TestRegisterWaitLogsWhileOneStatusCallStalls(t *testing.T) {
+	shortenProgress(t, 10*time.Millisecond)
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statusDelay = 100 * time.Millisecond
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+
+	lines := progressLines(stderr.String())
+	assert.GreaterOrEqual(t, len(lines), 4, "stderr: %s", stderr.String())
+	assert.Contains(t, stderr.String(), "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS), ")
+}
+
+// On a terminal the spinner shows the wait, so stderr gets no progress lines.
+func TestRegisterWaitShowsNoProgressLinesOnATerminal(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{statusInProgress, statusSucceeded}
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{StderrTTY: true}))
+	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+
+	assert.Empty(t, progressLines(stderr.String()))
+	assert.Contains(t, stdout.String(), "Version 3 of main.models.qwen is ready.")
+}
+
 func TestRegisterSendsRetryFailedStaging(t *testing.T) {
 	srv, fake := registerServer(t, stagingInProgress)
 
@@ -369,6 +493,77 @@ func TestRegisterDryRunNeedsNoWorkspace(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
 	assert.Equal(t, &registerPlan{Variant: "dedicated", Request: registerModelPackageRequest{ModelSource: "/Volumes/main/models/weights/qwen3_8b", UCModel: "main.models.qwen"}}, got.Data.Plan)
+}
+
+// A copied source with a space or newline at its end fails the dry run, from the
+// flag or --override, before anything is sent.
+func TestRegisterDryRunRefusesAModelSourceWithWhitespaceAtAnEnd(t *testing.T) {
+	tests := []struct {
+		name    string
+		flags   []string
+		wantErr string
+	}{
+		{
+			name:    "flag with a trailing space",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b "},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "logged model with a trailing newline",
+			flags:   []string{"model-source", "models:/m-0123456789abcdef0123456789abcdef\n"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "models:/m-0123456789abcdef0123456789abcdef\n"`,
+		},
+		{
+			name:    "quoted override with a trailing space",
+			flags:   []string{"override", `model_source="/Volumes/main/models/weights/qwen3_8b "`},
+			wantErr: `model_source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "flag with a slash after a trailing space",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b /"},
+			wantErr: `the folder name "qwen3_8b " in --model-source can't start or end with whitespace, such as a space or newline: remove it`,
+		},
+		{
+			name:    "flag with a leading space in the last folder",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/ qwen3_8b"},
+			wantErr: `the folder name " qwen3_8b" in --model-source can't start or end with whitespace, such as a space or newline: remove it`,
+		},
+		{
+			name:    "flag with a leading space",
+			flags:   []string{"model-source", " /Volumes/main/models/weights/qwen3_8b"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got " /Volumes/main/models/weights/qwen3_8b"`,
+		},
+		{
+			name:    "flag with a leading tab",
+			flags:   []string{"model-source", "\t/Volumes/main/models/weights/qwen3_8b"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "\t/Volumes/main/models/weights/qwen3_8b"`,
+		},
+		{
+			name:    "flag with a trailing newline on a volume path",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b\n"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b\n"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, append(tt.flags, "dry-run", "true")...)
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Contains(t, got.Error.Message, tt.wantErr)
+		})
+	}
+
+	// A folder in the middle of the path may end in a space, so its dry run passes.
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, "model-source", "/Volumes/main/models/weights/qwen3_8b /base", "dry-run", "true"))
+	var got struct {
+		Data registerResult `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
 }
 
 func TestRegisterDryRunOfALoggedModel(t *testing.T) {
