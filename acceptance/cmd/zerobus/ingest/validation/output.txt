@@ -81,7 +81,7 @@ Exit codes:
 Exit code 12 means no batch was confirmed written.
 
 With --output json, errors are printed to stdout as a JSON object with the exit
-code; flag errors are printed as text.
+code; flag and argument errors are printed as text.
 
 Examples:
 
