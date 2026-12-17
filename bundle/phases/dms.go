@@ -82,7 +82,7 @@ func stagedOperations(plan *deployplan.Plan) ([]bundledeployments.StagedOperatio
 	actions := plan.GetActions()
 	staged := make([]bundledeployments.StagedOperation, 0, len(actions))
 	for _, action := range actions {
-		if action.ActionType == deployplan.Skip || action.ActionType == deployplan.Undefined || !dms.IsRecorded(action.ResourceKey) {
+		if action.ActionType == deployplan.Skip || action.ActionType == deployplan.Undefined {
 			continue
 		}
 		actionType, err := actionToSDK(action)

@@ -1,6 +1,6 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
-title "First deploy of a bundle with no resources: the deployment is created, and its workspace node identifies it even though no resource state was written"
+title "First deploy of a bundle with no resources: the deployment is created with only the files node, and its workspace node identifies it"
 trace $CLI bundle deploy
 trace deployment_history_telemetry
 trace print_requests.py --dms //api/2.0/bundle --get
@@ -9,7 +9,7 @@ trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_U
 title "The plan records the deployment_history feature"
 dms_plan
 
-title "The service lists no resources for the deployment"
+title "The service lists only the files node for the deployment"
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-no-resources-${UNIQUE_NAME}/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
 add_repl "$deployment_id" DEPLOYMENT_ID
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
@@ -24,7 +24,7 @@ trace print_requests.py --dms //api/2.0/bundle --get
 title "The plan records the deployment_history feature"
 dms_plan
 
-title "The service still lists no resources"
+title "The service still lists only the files node"
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-no-resources-${UNIQUE_NAME}/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 

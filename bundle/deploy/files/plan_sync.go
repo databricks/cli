@@ -29,11 +29,6 @@ func RegisterFilesNode(ctx context.Context, b *bundle.Bundle, libs map[string][]
 	if b.IsImmutableFolder() || b.IsSourceLinkedDeployment() {
 		return none, nil
 	}
-	// The deployment metadata service has no type for the node yet (see dms.FilesStateKey), so
-	// where it holds the state, the node would be planned as a create on every deploy.
-	if b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
-		return none, nil
-	}
 
 	opts, err := GetSyncOptions(ctx, b)
 	if err != nil {

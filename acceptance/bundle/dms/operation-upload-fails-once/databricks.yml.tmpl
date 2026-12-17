@@ -2,6 +2,9 @@ bundle:
   name: dms-upload-fails-once-$UNIQUE_NAME
 experimental:
   deployment_history: true
+# No files to sync, so the files node is unchanged when the schema is recreated: its write would
+# delay the worker into merging the schema's two writes, one of which the fault targets.
+sync: {paths: []}
 
 resources:
   schemas:

@@ -6,11 +6,12 @@ state_node="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-history-response-l
 # the version number is taken and the operation's sequence id moved on.
 title "Every history write of a deploy is applied, but its response is lost"
 trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 504 0 1
-trace fault.py --after-handler "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 504 0 1
+# Twice: the deploy writes the files node and the job.
+trace fault.py --after-handler "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 504 0 2
 trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions/*/complete" 504 0 1
 trace $CLI bundle deploy
 
-title "The service holds the job at version 1"
+title "The service holds the files node and the job at version 1"
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "$state_node" | jq -r .object_id)
 add_repl "$deployment_id" DEPLOYMENT_ID
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'

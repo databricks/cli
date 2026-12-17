@@ -13,3 +13,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> jq .state_version .databricks/bundle/default/resources.json
 3
+
+=== A plan with no edits leaves the files node unchanged
+
+>>> [CLI] bundle plan -o json
+json.action = "skip";

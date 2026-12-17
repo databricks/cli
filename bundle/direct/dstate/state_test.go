@@ -239,6 +239,45 @@ func TestOpenUsesDMSVersionForSerial(t *testing.T) {
 	}
 }
 
+func TestUpgradeToWriteMarksDMSStateWithFilesNode(t *testing.T) {
+	server := testserver.New(t)
+	server.Handle("GET", "/api/2.0/bundle/deployments/123/resources", func(req testserver.Request) any {
+		return bundledeployments.ListResourcesResponse{}
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "resources.json")
+	data, err := json.Marshal(map[string]any{
+		"state_version": currentStateVersion,
+		"lineage":       "test-lineage",
+		"serial":        7,
+		"features":      map[string]struct{}{FeatureDeploymentHistory: {}},
+		"state":         map[string]ResourceEntry{},
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, data, 0o600))
+
+	ctx := cmdctx.SetWorkspaceClient(t.Context(), client)
+	var db DeploymentState
+	require.NoError(t, db.Open(ctx, path, WritingDeploymentHistoryOnly, WithRecovery(false), OpenDmsArgs{
+		DeploymentID: "123", LastVersionID: 7,
+	}))
+	db.SetFilesNodeMarker(true)
+	require.NoError(t, db.UpgradeToWrite())
+
+	// Read the file before Finalize, as a killed deploy leaves it.
+	saved, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var header Database
+	require.NoError(t, json.Unmarshal(saved, &header))
+	assert.Contains(t, header.Features, FeatureInternalFiles)
+	assert.Contains(t, header.Features, FeatureDeploymentHistory)
+	assert.Equal(t, 7, header.Serial)
+	mustFinalize(t, &db)
+}
+
 func TestExportStateFromDataJobRunJobID(t *testing.T) {
 	data := Database{
 		State: map[string]ResourceEntry{

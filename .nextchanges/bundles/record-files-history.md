@@ -1,0 +1,1 @@
+* Record the bundle's files as `internal_files.bundle` in deployment history and `bundle-deployments list-resources`, so a deploy that changes only files now creates a history version. Older CLIs then ask to be upgraded. ([#8975](https://github.com/databricks/cli/pull/8975))
