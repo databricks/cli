@@ -1,0 +1,1 @@
+* `aitools` automatic updates now also update an outdated Databricks plugin of Codex CLI and GitHub Copilot through the agent's own CLI, except on Windows. ([#8923](https://github.com/databricks/cli/pull/8923))

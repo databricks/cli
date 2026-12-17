@@ -1,9 +1,10 @@
 # Claude Code installs the Databricks plugin through its own CLI, which takes
 # longer than the time auto-install has after a command. So a run after a
-# command never runs an agent CLI: an agent without the plugin gets skill
-# files, and an agent that has the plugin is left alone. Only the install after
-# a "yes" to the question of `auth login` installs plugins; auth-login-yes
-# covers it.
+# command installs no plugin: an agent without the plugin gets skill files, and
+# an agent that has the plugin is left alone. Only the install after a "yes" to
+# the question of `auth login` installs plugins; auth-login-yes covers it. A
+# run after a command updates only the plugins of Codex CLI and GitHub Copilot,
+# which install it from the Databricks marketplace; plugin-updates covers that.
 #
 # The stand-ins of the agent CLIs log each call to agent-calls.log and fail any
 # command but the ones `aitools mcp` runs. use_home drops them from PATH, and

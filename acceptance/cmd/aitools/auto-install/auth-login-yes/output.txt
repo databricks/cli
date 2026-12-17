@@ -10,7 +10,7 @@ Profile [LOOPBACK_PROFILE] was successfully saved
 
   Install Databricks AI tools for Claude Code and Cursor.
 
-  Skills update automatically. To update plugins, run: databricks aitools update
+  They update automatically.
   To turn off automatic installs and updates: databricks aitools auto-install disable
 
   Install? [y/n]: y
@@ -39,7 +39,7 @@ Profile [LOOPBACK_PROFILE] was successfully saved
 
   Install Databricks AI tools for Claude Code and Cursor.
 
-  Skills update automatically. To update plugins, run: databricks aitools update
+  They update automatically.
   To turn off automatic installs and updates: databricks aitools auto-install disable
 
   Install? [y/n]: y

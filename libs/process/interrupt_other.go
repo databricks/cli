@@ -14,6 +14,12 @@ func BackgroundInGroup(ctx context.Context, args []string, opts ...execOption) (
 	return Background(ctx, args, append(opts, WithProcessGroup())...)
 }
 
+// BackgroundInSession runs args as BackgroundInGroup does: these platforms
+// have no sessions, and BackgroundInGroup catches no signal on them.
+func BackgroundInSession(ctx context.Context, args []string, opts ...execOption) (string, error) {
+	return BackgroundInGroup(ctx, args, opts...)
+}
+
 // Raise does nothing on these platforms, where a process cannot end itself by
 // a signal: the caller carries on and exits as it would after any other
 // cancellation.

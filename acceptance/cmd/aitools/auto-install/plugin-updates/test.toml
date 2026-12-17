@@ -1,0 +1,9 @@
+# The update after a command runs no agent CLI on Windows, where stopping one
+# can leave the processes it started running (installer.AgentCLIsStoppable),
+# and the stand-ins in fakebin are shell scripts.
+GOOS.windows = false
+Ignore = ["state.tmp"]
+
+[[Repls]]
+Old = '"last_attempt": "[^"]+"'
+New = '"last_attempt": "[LAST_ATTEMPT]"'

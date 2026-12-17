@@ -29,6 +29,7 @@ func testAutoUpdater() installer.AutoUpdater {
 		GateOn:             gateOn,
 		RootInUserHome:     rootInUserHome,
 		NewID:              newID,
+		AgentCLIsStoppable: func() bool { return agentCLIsStoppable },
 		GateTimeout:        gateTimeout,
 		InstallTimeout:     installTimeout,
 		InstallNoticeDelay: installNoticeDelay,

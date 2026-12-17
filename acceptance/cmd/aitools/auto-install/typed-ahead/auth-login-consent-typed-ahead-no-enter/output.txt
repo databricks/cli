@@ -10,7 +10,7 @@ yProfile [LOOPBACK_PROFILE] was successfully saved
 
   Install Databricks AI tools for Cursor.
 
-  Skills update automatically. To update plugins, run: databricks aitools update
+  They update automatically.
   To turn off automatic installs and updates: databricks aitools auto-install disable
 
   Install? [y/n]:
@@ -23,7 +23,7 @@ yProfile [LOOPBACK_PROFILE] was successfully saved
 
   Install Databricks AI tools for Cursor.
 
-  Skills update automatically. To update plugins, run: databricks aitools update
+  They update automatically.
   To turn off automatic installs and updates: databricks aitools auto-install disable
 
   Install? [y/n]:
@@ -37,7 +37,7 @@ yProfile [LOOPBACK_PROFILE] was successfully saved
 
   Install Databricks AI tools for Cursor.
 
-  Skills update automatically. To update plugins, run: databricks aitools update
+  They update automatically.
   To turn off automatic installs and updates: databricks aitools auto-install disable
 
   Install? [y/n]:

@@ -24,11 +24,15 @@ func newAutoInstallCmd() *cobra.Command {
 
 At most once a day, or on the first run of a new CLI version, the CLI can
 install the Databricks skills for the coding agents already on this machine, as
-'databricks aitools install --scope=global --skills-only' does, or update the
-skills of an existing installation, as 'databricks aitools update' does. It runs no coding
-agent's CLI: an agent that has the Databricks plugin keeps it as it is, and
-'databricks aitools update' updates it. It never runs in CI or on Databricks
-Runtime, only touches the global scope, and asks nothing while it runs.
+'databricks aitools install --scope=global --skills-only' does, or update an
+existing installation, as 'databricks aitools update' does. An install runs no
+coding agent's CLI: an agent that has the Databricks plugin keeps it as it is.
+An update also updates, through the agent's own CLI, a Databricks plugin that
+the CLI installed from the Databricks marketplace and that is older than the
+latest release, except on Windows. Claude Code installs its plugin from
+Anthropic's marketplace and updates it itself. It never runs in CI or on
+Databricks Runtime, only touches the global scope, and asks nothing while it
+runs.
 
 After a "yes" to the question that 'databricks auth login' asks once, the CLI
 installs right away as 'databricks aitools install --scope=global' does, with

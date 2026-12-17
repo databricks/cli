@@ -212,18 +212,17 @@ func decline(ctx context.Context) (previous consent.Status, stored bool) {
 }
 
 // consentCard is the short card shown above consentQuestion: it says what is
-// installed for the agents names, that only skills update automatically (see
-// installer.Updater.SkillsOnly), and how to turn automatic installs off. It
-// is shown once, however often the question is asked. It is written to
-// stderr, but its styling follows stdout, as the cmdio color helpers do:
-// with NO_COLOR set it is plain.
+// installed for the agents names, that the tools update automatically, and
+// how to turn automatic installs off. It is shown once, however often the
+// question is asked. It is written to stderr, but its styling follows stdout,
+// as the cmdio color helpers do: with NO_COLOR set it is plain.
 func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
 		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +
 		"\n" +
 		"  Install Databricks AI tools for " + joinWithAnd(names) + ".\n" +
 		"\n" +
-		"  Skills update automatically. To update plugins, run: " + cmdio.Bold(ctx, "databricks aitools update") + "\n" +
+		"  They update automatically.\n" +
 		"  To turn off automatic installs and updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }
 

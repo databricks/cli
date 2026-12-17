@@ -28,9 +28,10 @@ const (
 	defaultGateTimeout = time.Second
 
 	// defaultInstallTimeout bounds the install or update that follows a
-	// command the user ran for something else, which runs no agent CLI (see
-	// Updater.SkillsOnly). One that runs out of time counts as a failed attempt
-	// and is retried on a later run, which skips the skills this one recorded.
+	// command the user ran for something else, which runs an agent CLI only to
+	// update a recorded plugin (see updatePlugins). One that runs out of time
+	// counts as a failed attempt and is retried on a later run, which skips the
+	// skills and plugins this one recorded.
 	// It is the same for every caller (a terminal, a script, a coding agent's
 	// tool call), so that a slow link gets the tools where nobody watches, and
 	// it bounds how long a stalled source holds a finished command open. The
@@ -63,10 +64,12 @@ var skipOutcomes = map[reason]protos.AitoolsAutoInstallOutcome{
 // callers filter exempt commands before calling Run and stop an in-flight Run
 // by canceling ctx. Only main.go makes one.
 //
-// Every run stays within the install timeout and runs no agent CLI, also a
-// run that finishes the install after a yes at login when it did not finish:
-// it leaves the agents that install was to give a plugin for a later
-// `databricks aitools install` (see PlanGlobal).
+// Every run stays within the install timeout. It runs an agent CLI only to
+// update a plugin that the installation records (see updatePlugins), and only
+// where agent CLIs can be stopped (see AgentCLIsStoppable). A run that
+// finishes the install after a yes at login when it did not finish runs no
+// agent CLI: it leaves the agents that install was to give a plugin for a
+// later `databricks aitools install` (see PlanGlobal).
 //
 // The zero AutoUpdater is the production one: each zero field gets its
 // production default when Run starts. Tests set the fields they replace.
@@ -81,6 +84,9 @@ type AutoUpdater struct {
 	// NewID draws the ID of a machine that has none; nil is the package's
 	// NewID.
 	NewID func() string
+	// AgentCLIsStoppable reports whether the update may run agent CLIs to
+	// update plugins; nil reports the package's AgentCLIsStoppable.
+	AgentCLIsStoppable func() bool
 	// GateTimeout bounds the gate lookup, InstallTimeout the install or the
 	// update, and InstallNoticeDelay is how long the install or the update
 	// runs before it prints what it does. Zero is the default.
@@ -96,6 +102,7 @@ type autoUpdater struct {
 	gateOn             func(ctx context.Context, version string) (bool, error)
 	rootInUserHome     func(context.Context) bool
 	newID              func() string
+	agentCLIsStoppable bool
 	gateTimeout        time.Duration
 	installTimeout     time.Duration
 	installNoticeDelay time.Duration
@@ -109,6 +116,7 @@ func (u AutoUpdater) resolve() *autoUpdater {
 		gateOn:             u.GateOn,
 		rootInUserHome:     u.RootInUserHome,
 		newID:              u.NewID,
+		agentCLIsStoppable: AgentCLIsStoppable,
 		gateTimeout:        cmp.Or(u.GateTimeout, defaultGateTimeout),
 		installTimeout:     cmp.Or(u.InstallTimeout, defaultInstallTimeout),
 		installNoticeDelay: cmp.Or(u.InstallNoticeDelay, defaultInstallNoticeDelay),
@@ -126,6 +134,9 @@ func (u AutoUpdater) resolve() *autoUpdater {
 	if r.newID == nil {
 		r.newID = NewID
 	}
+	if u.AgentCLIsStoppable != nil {
+		r.agentCLIsStoppable = u.AgentCLIsStoppable()
+	}
 	return r
 }
 
@@ -135,10 +146,14 @@ func (u AutoUpdater) resolve() *autoUpdater {
 //
 // Canceling ctx stops the run: a run canceled before it takes the run lock,
 // looks the remote gate up or counts the attempt does none of them, and what
-// a run completed is saved with context.WithoutCancel(ctx). The caller that
-// cancels ctx on Ctrl+C, a request to terminate or the terminal closing then
-// ends the CLI by the signal, so that the shell stops the script, loop or
-// command list that ran the command, as it would have without auto-install.
+// a run completed is saved with context.WithoutCancel(ctx). The agent CLIs it
+// runs would outlive this process if a signal ended it: neither Ctrl+C nor the
+// terminal closing reaches them (see process.BackgroundInSession). So the
+// caller must cancel ctx on Ctrl+C, a request to terminate or the terminal
+// closing: a running agent CLI then stops with its descendants, and Run
+// returns. The caller then ends the CLI by the signal, so that the shell stops
+// the script, loop or command list that ran the command, as it would have
+// without auto-install.
 //
 // Run returns nil when nothing failed, an interruption error when ctx was
 // canceled, or the error (or recovered panic) that stopped the run. Non-signal
@@ -381,6 +396,10 @@ type autoResult struct {
 	// unfinished is set when a first install was refused the skills after
 	// it left something behind: an agent did not get its tools.
 	unfinished bool
+	// pluginErr holds the failed plugin updates of an update (see
+	// updatePlugins). It fails the attempt, and what the run changed is still
+	// reported.
+	pluginErr error
 	// noticeShown is set when the run printed installingNotice, which the
 	// attempt then ends with the outcome.
 	noticeShown bool
@@ -437,19 +456,26 @@ func (r *autoRun) update(ctx context.Context, plan GlobalPlan) error {
 		}
 		return err
 	}
-	r.toRelease, r.latestRelease = releasesAfter(ctx, plan.Dir, result.outcome)
-	if result.unfinished {
-		r.settleUnfinished(ctx, result.outcome)
+	if result.pluginErr != nil {
+		// The skill files and plugins it updated stay updated; the retry
+		// updates the plugins that are still out of date. A failed attempt
+		// reports no release after it.
+		err = r.fail(ctx, result.pluginErr)
 	} else {
-		r.settle(ctx, result.outcome)
+		r.toRelease, r.latestRelease = releasesAfter(ctx, plan.Dir, result.outcome)
+		if result.unfinished {
+			r.settleUnfinished(ctx, result.outcome)
+		} else {
+			r.settle(ctx, result.outcome)
+		}
 	}
 	switch {
 	case result.outcome == protos.AitoolsAutoInstallOutcomeInstalled && len(result.agents) > 0:
 		printInstallNotice(ctx, result)
 	case result.noticeShown:
-		cmdio.LogString(ctx, closingNotice(plan, false))
+		cmdio.LogString(ctx, closingNotice(plan, err != nil))
 	}
-	return nil
+	return err
 }
 
 // fail reports the attempt of r as failed with err, and returns err.
@@ -526,6 +552,28 @@ func (u *autoUpdater) repair(ctx context.Context, plan GlobalPlan) (autoResult, 
 		err = WithErrorCategory(err, FirstFailureCategory(res.Outcomes))
 	}
 	return autoResult{outcome: protos.AitoolsAutoInstallOutcomeInstalled, agents: names, unfinished: res.Unfinished}, err
+}
+
+// updateGlobal updates the installed global tools of plan: the skill files
+// first, so that slow plugin updates cannot use up their time, then the
+// plugins. A failed skill update is the error, and no plugin is updated; a
+// failed plugin update is the pluginErr of the result, so that the changes of
+// the run are still reported.
+func (u *autoUpdater) updateGlobal(ctx context.Context, plan GlobalPlan) (autoResult, error) {
+	// The skill files and the plugins share the run's latest-release lookup
+	// (see run).
+	result, err := u.updateGlobalSkills(ctx, plan)
+	if err != nil {
+		return autoResult{}, err
+	}
+	updated, err := u.updatePlugins(ctx, plan.Dir)
+	result.pluginErr = err
+	if len(updated) > 0 {
+		result.outcome = protos.AitoolsAutoInstallOutcomeInstalled
+		result.updated = true
+		result.agents = append(result.agents, updated...)
+	}
+	return result, nil
 }
 
 // installingNotice is the line repairOrUpdate prints when the install or the
