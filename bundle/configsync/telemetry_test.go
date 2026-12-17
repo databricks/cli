@@ -160,13 +160,15 @@ func TestRestoreStatsCountReplacedSplitElementOnce(t *testing.T) {
 	})
 
 	// The element is split between the top-level config and a target override, so its
-	// replacement is written to both blocks on the same merged path.
+	// replacement is written to both blocks on the same merged path, sharing one value map as
+	// ResolveChanges does.
+	value := map[string]any{"task_key": "main", "region": "ap-south-1", "backup": "eu-west-1"}
 	var fieldChanges []FieldChange
 	for _, writePath := range []string{"resources.jobs.my_job.tasks[0]", "targets.dev.resources.jobs.my_job.tasks[0]"} {
 		fieldChanges = append(fieldChanges, FieldChange{
 			Change: &ConfigChangeDesc{
 				Operation: OperationReplace,
-				Value:     map[string]any{"task_key": "main", "region": "ap-south-1", "backup": "eu-west-1"},
+				Value:     value,
 			},
 			WritePath:    writePath,
 			originalPath: "resources.jobs.my_job.tasks[0]",
