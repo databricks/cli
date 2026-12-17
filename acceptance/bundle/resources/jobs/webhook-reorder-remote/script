@@ -13,7 +13,6 @@ t[:] = [t[1], t[0]]
 EOF
 
 # The reordered remote must not produce a phantom diff: on_* lists are diffed by id.
-trace $CLI bundle plan
-$CLI bundle plan -o json | nostamp | jq '.plan."resources.jobs.my_job".changes' > out.plan.json
+trace $CLI bundle plan -v
 
 trace print_requests.py //jobs --nostamp

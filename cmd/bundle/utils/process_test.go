@@ -1,42 +1,19 @@
 package utils
 
 import (
+	"encoding/json"
 	"testing"
-	"time"
 
-	"github.com/databricks/cli/libs/dms"
-	"github.com/databricks/cli/libs/testserver"
-	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestCheckAutoEnrollmentGivesUpAfterTheTimeout(t *testing.T) {
-	server := testserver.New(t)
-	entered := make(chan struct{}, 1)
-	release := make(chan struct{})
-	t.Cleanup(func() { close(release) })
-	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(testserver.Request) any {
-		select {
-		case entered <- struct{}{}:
-		default:
-		}
-		<-release
-		return map[string]any{"enrollments": map[string]bool{dms.FeatureRecordHistoryAuto: true}}
-	})
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
-	require.NoError(t, err)
-
-	result := checkAutoEnrollment(t.Context(), w, time.Second)
-	select {
-	case <-entered:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the check never reached the server")
-	}
-	// The handler is still blocked, so only the timeout can have produced an answer.
-	assert.False(t, <-result)
-}
 
 func TestIsNewerVersion(t *testing.T) {
 	tests := []struct {
@@ -100,4 +77,45 @@ func TestParseLastVersionID(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestKeepRecordedDeploymentID(t *testing.T) {
+	saved := func(id string) dstate.ResourceEntry {
+		return dstate.ResourceEntry{State: json.RawMessage(`{"deployment":{"kind":"BUNDLE","deployment_id":"` + id + `"}}`)}
+	}
+	newBundle := func(state map[string]dstate.ResourceEntry) *bundle.Bundle {
+		b := &bundle.Bundle{Config: config.Root{Resources: config.Resources{
+			Jobs: map[string]*resources.Job{
+				"a": {JobSettings: jobs.JobSettings{Deployment: &jobs.JobDeployment{}}},
+				"b": {JobSettings: jobs.JobSettings{Deployment: &jobs.JobDeployment{}}},
+			},
+			Pipelines: map[string]*resources.Pipeline{
+				"p": {CreatePipeline: pipelines.CreatePipeline{Deployment: &pipelines.PipelineDeployment{}}},
+			},
+		}}}
+		b.DeploymentBundle.StateDB.Data.State = state
+		return b
+	}
+
+	t.Run("each resource keeps its own id; an unrecorded one takes the shared id", func(t *testing.T) {
+		b := newBundle(map[string]dstate.ResourceEntry{
+			"resources.jobs.a":      saved("one"),
+			"resources.pipelines.p": saved("one"),
+		})
+		keepRecordedDeploymentID(t.Context(), b)
+		assert.Equal(t, "one", b.Config.Resources.Jobs["a"].Deployment.DeploymentId)
+		assert.Equal(t, "one", b.Config.Resources.Jobs["b"].Deployment.DeploymentId)
+		assert.Equal(t, "one", b.Config.Resources.Pipelines["p"].Deployment.DeploymentId)
+	})
+
+	t.Run("distinct ids stay per resource and leave an unrecorded one empty", func(t *testing.T) {
+		b := newBundle(map[string]dstate.ResourceEntry{
+			"resources.jobs.a":      saved("one"),
+			"resources.pipelines.p": saved("two"),
+		})
+		keepRecordedDeploymentID(t.Context(), b)
+		assert.Equal(t, "one", b.Config.Resources.Jobs["a"].Deployment.DeploymentId)
+		assert.Empty(t, b.Config.Resources.Jobs["b"].Deployment.DeploymentId)
+		assert.Equal(t, "two", b.Config.Resources.Pipelines["p"].Deployment.DeploymentId)
+	})
 }

@@ -37,7 +37,7 @@ func TestNewPaletteWriterStripsColor(t *testing.T) {
 	p, w, colorOn := newPalette(cmdio.MockDiscard(t.Context()), &b)
 	assert.False(t, colorOn)
 
-	styled := p.green.Render("Submitted workload")
+	styled := p.Green.Render("Submitted workload")
 	require.Contains(t, styled, "\x1b", "lipgloss v2 styles emit SGR regardless of target")
 
 	_, err := io.WriteString(w, styled+"\n")
@@ -337,10 +337,10 @@ func TestRenderFieldsStripsControlCharacters(t *testing.T) {
 func TestLink(t *testing.T) {
 	p, plain := asciiPalette(t)
 	// Color off: the bare label, no URL.
-	assert.Equal(t, "label", plain(link(false, p.blue, "label", "https://h.test")))
-	assert.Equal(t, "label", plain(link(false, p.blue, "label", "")))
+	assert.Equal(t, "label", plain(link(false, p.Blue, "label", "https://h.test")))
+	assert.Equal(t, "label", plain(link(false, p.Blue, "label", "")))
 	// With color on, the label is wrapped in an OSC 8 hyperlink to the url.
-	linked := link(true, p.blue, "label", "https://h.test")
+	linked := link(true, p.Blue, "label", "https://h.test")
 	assert.True(t, strings.HasPrefix(linked, "\x1b]8;;https://h.test\x1b\\"), linked)
 	assert.True(t, strings.HasSuffix(linked, "\x1b]8;;\x1b\\"), linked)
 	assert.Equal(t, "label", plain(linked))
@@ -353,7 +353,7 @@ func TestStatusStyleSelectors(t *testing.T) {
 	assert.True(t, isFailedStatus("TIMEDOUT"))
 	assert.False(t, isFailedStatus("RUNNING"))
 	p, _ := asciiPalette(t)
-	assert.Equal(t, p.n8.GetForeground(), statusStyle(p, "PREEMPTED").GetForeground())
+	assert.Equal(t, p.N8.GetForeground(), statusStyle(p, "PREEMPTED").GetForeground())
 }
 
 func TestAiRuntimeEnvironmentUsesTheSelectedTasksKey(t *testing.T) {

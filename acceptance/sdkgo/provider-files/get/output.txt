@@ -1,0 +1,26 @@
+
+>>> [CLI] provider-files get [UUID][0]
+{
+  "file_info": {
+    "created_at": [UNIX_TIME_MILLIS],
+    "display_name": "Acme icon",
+    "download_link": "https://marketplace-files.test/download/[UUID][0]",
+    "file_parent": {
+      "file_parent_type": "PROVIDER",
+      "parent_id": "[UUID][1]"
+    },
+    "id": "[UUID][0]",
+    "marketplace_file_type": "PROVIDER_ICON",
+    "mime_type": "image/png",
+    "status": "FILE_STATUS_STAGING",
+    "updated_at": [UNIX_TIME_MILLIS]
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/files/[UUID][0]"
+}

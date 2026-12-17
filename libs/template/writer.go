@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -13,7 +14,9 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/jsonschema"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
@@ -51,6 +54,12 @@ type Writer interface {
 	// Materialize the template to the local file system.
 	Materialize(ctx context.Context, r Reader) error
 
+	// WriteLocalBundleMarkers writes an empty .databricks/.local_bundle next to
+	// each databricks.yml that Materialize wrote to the workspace on DBR outside
+	// a Git folder. It does nothing off DBR. It must be called after a
+	// successful Materialize.
+	WriteLocalBundleMarkers(ctx context.Context)
+
 	// Log telemetry for the template initialization event.
 	LogTelemetry(ctx context.Context)
 
@@ -62,6 +71,7 @@ type Writer interface {
 type defaultWriter struct {
 	name        TemplateName
 	configPath  string
+	outputDir   string
 	outputFiler filer.Filer
 
 	// Internal state
@@ -97,6 +107,7 @@ func (tmpl *defaultWriter) Configure(ctx context.Context, configPath, outputDir 
 		return err
 	}
 
+	tmpl.outputDir = outputDir
 	tmpl.outputFiler = outputFiler
 	return nil
 }
@@ -184,6 +195,48 @@ func (tmpl *defaultWriter) Materialize(ctx context.Context, reader Reader) error
 	}
 
 	return tmpl.printSuccessMessage(ctx)
+}
+
+// Deploys never sync .databricks, so outside a Git folder this marker tells a
+// bundle the user authors from a deployed copy of its databricks.yml.
+const localBundleMarker = ".databricks/.local_bundle"
+
+// The marker is not a template file, so it is not listed in the InitResult
+// outputs. It is only a hint for the workspace, so failing to write it does not
+// fail the init.
+func (tmpl *defaultWriter) WriteLocalBundleMarkers(ctx context.Context) {
+	if !dbr.RunsOnRuntime(ctx) {
+		return
+	}
+
+	outputDir, err := filepath.Abs(tmpl.outputDir)
+	if err != nil || !strings.HasPrefix(outputDir, "/Workspace/") {
+		return
+	}
+
+	for _, relPath := range tmpl.renderer.persistedPaths {
+		if path.Base(relPath) != "databricks.yml" {
+			continue
+		}
+
+		// Only the workspace's own Git folders count, not a .git checkout in a
+		// plain folder, so this skips the .git fallback of FetchRepositoryInfo.
+		bundleRoot := path.Dir(relPath)
+		info, err := git.FetchRepositoryInfoAPI(ctx, path.Join(outputDir, bundleRoot), cmdctx.WorkspaceClient(ctx))
+		if err != nil {
+			log.Warnf(ctx, "failed to check whether %s is in a Git folder: %s", bundleRoot, err)
+			continue
+		}
+		if info.WorktreeRoot != "" {
+			continue
+		}
+
+		markerPath := path.Join(bundleRoot, localBundleMarker)
+		err = tmpl.outputFiler.Write(ctx, markerPath, strings.NewReader(""), filer.OverwriteIfExists, filer.CreateParentDirectories)
+		if err != nil {
+			log.Warnf(ctx, "failed to write %s: %s", markerPath, err)
+		}
+	}
 }
 
 func (tmpl *defaultWriter) InitResult() *InitResult {

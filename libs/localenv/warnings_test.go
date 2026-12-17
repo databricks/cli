@@ -586,6 +586,12 @@ requires-python = "==3.12.*"
 
 		// The merged file really does carry both pins, which is what the code reports.
 		merged, _, err := MergeManaged([]byte(body), c, MergeOptions{})
+		if name == "top-level dotted key" {
+			// The managed dev array then defines the group twice, so the merge
+			// refuses rather than write a file that does not parse.
+			require.ErrorContains(t, err, "merged pyproject.toml is not valid TOML", name)
+			continue
+		}
 		require.NoError(t, err, name)
 		assert.Contains(t, string(merged), "databricks-connect==16.1.0", name)
 		assert.Contains(t, string(merged), "databricks-connect==17.0.0", name)
@@ -847,6 +853,12 @@ func TestMemberConstraintsWarnings(t *testing.T) {
 	}
 }
 
+func TestUserConstraintsReplacedWarningsSkipsInvalidTOML(t *testing.T) {
+	// MergeManaged refuses such a file, but the warning must not fail on it either.
+	in := []byte("[project]\nname = \"a\"\nbroken =\n\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n")
+	assert.Empty(t, userConstraintsReplacedWarnings(in, in, "pyproject.toml"))
+}
+
 func TestUserConstraintsReplacedWarnings(t *testing.T) {
 	const head = "[project]\nname = \"a\"\n\n"
 	c := Constraints{RequiresPython: ">=3.12", ConstraintDeps: []string{"pandas<3"}}
@@ -880,17 +892,6 @@ func TestUserConstraintsReplacedWarnings(t *testing.T) {
 		{
 			name: "managed block from an earlier run",
 			in:   head + strings.Join(renderToolUvBlock([]string{"foo==1"}, true), "\n") + "\n",
-		},
-		{
-			// The line-based merge does not see a dotted key, so it keeps it and
-			// appends a second [tool.uv] table. The merged file does not parse, and
-			// no pin is named as removed.
-			name: "dotted key under [tool]",
-			in:   head + "[tool]\nuv.constraint-dependencies = [\"foo==1\"]\n",
-		},
-		{
-			name: "invalid TOML",
-			in:   head + "broken =\n\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n",
 		},
 	}
 	for _, tc := range tests {

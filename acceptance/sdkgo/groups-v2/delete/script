@@ -1,0 +1,12 @@
+$CLI groups-v2 create --display-name setup > LOG.group
+ID=$(jq -r .id LOG.group)
+add_repl "$ID" GROUP_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI groups-v2 delete $ID
+
+title "a group that doesn't exist"
+trace musterr $CLI groups-v2 delete $ID
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/Groups

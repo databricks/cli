@@ -1,16 +1,25 @@
 package template
 
 import (
+	"io/fs"
+	"net/http"
+	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/jsonschema"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/client"
 	workspaceConfig "github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -87,4 +96,122 @@ func TestMaterializeForNonTemplateDirectory(t *testing.T) {
 	// Try to materialize a non-template directory.
 	err = w.Materialize(ctx, &localReader{path: tmpDir2})
 	assert.EqualError(t, err, "not a bundle template: expected to find a template schema file at databricks_template_schema.json")
+}
+
+func TestWriteLocalBundleMarkers(t *testing.T) {
+	// This test is not valid on windows because a DBR image is always based on
+	// Linux.
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipping test on Windows")
+	}
+
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	var lookups atomic.Int32
+	server.RequestCallback = func(r *testserver.Request) {
+		if r.URL.Path == "/api/2.0/workspace/get-status" && r.URL.Query().Get("return_git_info") == "true" {
+			lookups.Add(1)
+		}
+	}
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	_, err = w.Repos.Create(t.Context(), workspace.CreateRepoRequest{
+		Url:      "https://github.com/databricks/cli",
+		Provider: "gitHub",
+		Path:     "/Workspace/Users/me/gitfolder",
+	})
+	require.NoError(t, err)
+
+	apiClient, err := client.New(w.Config)
+	require.NoError(t, err)
+	err = apiClient.Do(t.Context(), http.MethodPost, "/__testserver/fault", nil, nil, map[string]any{
+		"pattern":     "POST /api/2.0/workspace-files/import-file/Workspace/Users/me/denied/my_project/.databricks/.local_bundle",
+		"status_code": http.StatusForbidden,
+		"body":        `{"error_code": "PERMISSION_DENIED", "message": "denied"}`,
+		"times":       1,
+	}, nil)
+	require.NoError(t, err)
+
+	templateDir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(templateDir, "databricks_template_schema.json"), `{"properties": {}}`)
+	testutil.WriteFile(t, filepath.Join(templateDir, "template", "my_project", "databricks.yml"), "bundle:\n  name: my_project\n")
+
+	// The workspace UI runs init on DBR with a relative --output-dir.
+	t.Chdir("/")
+
+	for _, tc := range []struct {
+		name       string
+		dbr        bool
+		outputDir  string
+		wantLookup bool
+		wantMarker bool
+	}{
+		{
+			name:       "workspace on DBR",
+			dbr:        true,
+			outputDir:  "/Workspace/Users/me/out",
+			wantLookup: true,
+			wantMarker: true,
+		},
+		{
+			name:       "relative path to the workspace on DBR",
+			dbr:        true,
+			outputDir:  "Workspace/Users/me/relative",
+			wantLookup: true,
+			wantMarker: true,
+		},
+		{
+			name:       "Git folder on DBR",
+			dbr:        true,
+			outputDir:  "/Workspace/Users/me/gitfolder/out",
+			wantLookup: true,
+		},
+		{
+			name:       "marker write fails on DBR",
+			dbr:        true,
+			outputDir:  "/Workspace/Users/me/denied",
+			wantLookup: true,
+		},
+		{
+			name:      "local path on DBR",
+			dbr:       true,
+			outputDir: t.TempDir(),
+		},
+		{
+			name:      "local",
+			outputDir: t.TempDir(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := dbr.MockRuntime(t.Context(), dbr.Environment{IsDbr: tc.dbr})
+			ctx = cmdctx.SetWorkspaceClient(ctx, w)
+			ctx = cmdio.MockDiscard(ctx)
+
+			writer := &defaultWriter{}
+			require.NoError(t, writer.Configure(ctx, "", tc.outputDir))
+			require.NoError(t, writer.Materialize(ctx, &localReader{path: templateDir}))
+
+			// pipelines init only materializes, so it gets no marker.
+			_, err := writer.outputFiler.Stat(ctx, "my_project/.databricks/.local_bundle")
+			assert.ErrorIs(t, err, fs.ErrNotExist)
+
+			lookups.Store(0)
+			writer.WriteLocalBundleMarkers(cmdctx.SetWorkspaceClient(dbr.MockRuntime(t.Context(), dbr.Environment{}), w))
+			assert.Zero(t, lookups.Load(), "Git folder lookup off DBR")
+			_, err = writer.outputFiler.Stat(ctx, "my_project/.databricks/.local_bundle")
+			assert.ErrorIs(t, err, fs.ErrNotExist)
+
+			writer.WriteLocalBundleMarkers(ctx)
+			assert.Equal(t, tc.wantLookup, lookups.Load() > 0, "Git folder lookup")
+			assert.Equal(t, []string{"my_project/databricks.yml"}, writer.InitResult().Outputs)
+
+			info, err := writer.outputFiler.Stat(ctx, "my_project/.databricks/.local_bundle")
+			if tc.wantMarker {
+				require.NoError(t, err)
+				assert.Equal(t, int64(0), info.Size())
+			} else {
+				assert.ErrorIs(t, err, fs.ErrNotExist)
+			}
+		})
+	}
 }

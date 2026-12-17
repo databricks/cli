@@ -1,0 +1,11 @@
+title "--json can't set content and schema, which the classic SDK holds as raw JSON"
+trace musterr $CLI ai-functions ai-extract --json '{"content": "Acme Analytics invoice INV-42, total $2,400.", "schema": ["vendor", "invoice_number"]}'
+
+title "--json without them sends them as null"
+trace musterr $CLI ai-functions ai-extract --json '{"options": {"enable_citations": true, "mode": "precision"}}'
+
+title "ai-extract takes its input only from --json"
+trace musterr $CLI ai-functions ai-extract
+
+title "Recorded requests"
+trace print_requests.py //ai-functions

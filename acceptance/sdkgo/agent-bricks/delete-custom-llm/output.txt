@@ -1,0 +1,19 @@
+
+>>> [CLI] agent-bricks delete-custom-llm [UUID]
+
+=== The custom LLM is gone
+
+>>> musterr [CLI] agent-bricks get-custom-llm [UUID]
+Error: Custom LLM [UUID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //custom-llms
+{
+  "method": "DELETE",
+  "path": "/api/2.0/custom-llms/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/custom-llms/[UUID]"
+}

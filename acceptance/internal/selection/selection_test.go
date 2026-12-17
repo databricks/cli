@@ -1,15 +1,18 @@
 package selection_test
 
 import (
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/BurntSushi/toml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 )
 
@@ -28,7 +31,7 @@ var testDirs = map[string]bool{
 // fromDiff selects against a root with no materialized configs, so no test dir contradicts a
 // variant filter. TestFromDiffSkipsConfigNotInMatrix covers the case where one does.
 func fromDiff(t *testing.T, diff string, limit int) selection.Result {
-	return selection.FromDiff(t.TempDir(), diff, testDirs, limit)
+	return selection.FromDiff(t.TempDir(), diff, testDirs, nil, limit)
 }
 
 // diffLines joins name-status records the way `git diff --name-status` prints them.
@@ -286,10 +289,90 @@ func TestFromDiffSkipsConfigNotInMatrix(t *testing.T) {
 	}
 
 	diff := diffLines("M\tacceptance/bundle/invariant/configs/job.yml.tmpl")
-	result := selection.FromDiff(root, diff, testDirs, 10)
+	result := selection.FromDiff(root, diff, testDirs, nil, 10)
 	assert.Equal(t, map[string][]string{
 		"bundle/invariant/jobs": {"INPUT_CONFIG=job.yml.tmpl"},
 	}, result.Tests())
+}
+
+func TestFromDiffFixtureSources(t *testing.T) {
+	// The test.toml files merge as the harness merges them: bundle/ subscribes its tests,
+	// bundle/untouched opts out, and cmd/sync/nested subscribes to another fixture.
+	root := t.TempDir()
+	for dir, contents := range map[string]string{
+		"bundle":           "Fixtures.ptytest = true\n",
+		"bundle/untouched": "Fixtures.ptytest = false\n",
+		"cmd/sync/nested":  "Fixtures.wheel = true\n",
+	} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, dir), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, dir, "test.toml"), []byte(contents), 0o644))
+	}
+	fixtures := map[string]internal.Fixture{
+		"ptytest": {Sources: []string{"acceptance/fixtures/ptytest/", "acceptance/internal/ptytest/"}},
+		"wheel":   {Sources: []string{"acceptance/fixtures/wheel/"}},
+	}
+	subscribers := map[string][]string{
+		"bundle/added":          nil,
+		"bundle/modified":       nil,
+		"bundle/regenerated":    nil,
+		"bundle/moved":          nil,
+		"bundle/invariant/jobs": nil,
+		"bundle/invariant/apps": nil,
+	}
+
+	for _, line := range []string{
+		"M\tacceptance/internal/ptytest/terminal.go",
+		"A\tacceptance/fixtures/ptytest/new.go",
+		"D\tacceptance/fixtures/ptytest/old.go",
+		// A file that moves out of a fixture changed it too.
+		"R100\tacceptance/internal/ptytest/moved.go\tacceptance/internal/other/moved.go",
+	} {
+		t.Run(line, func(t *testing.T) {
+			result := selection.FromDiff(root, diffLines(line), testDirs, fixtures, 10)
+			assert.Equal(t, subscribers, result.Tests())
+		})
+	}
+
+	// A test the branch changed ranks above one that only subscribes, and one that does both
+	// above either. A changed invariant config narrows a dir to one variant, but the fixture
+	// changed what every variant runs on.
+	diff := diffLines(
+		"M\tacceptance/fixtures/ptytest/ptytest.go",
+		"M\tacceptance/cmd/sync/nested/deeper/databricks.yml",
+		"M\tacceptance/bundle/modified/databricks.yml",
+		"M\tacceptance/bundle/invariant/configs/job.yml.tmpl",
+	)
+	result := selection.FromDiff(root, diff, testDirs, fixtures, 3)
+	assert.Equal(t, []selection.Test{
+		{Dir: "bundle/invariant/apps", Score: 7},
+		{Dir: "bundle/invariant/jobs", Score: 7},
+		{Dir: "bundle/modified", Score: 7},
+	}, result.Selected)
+	assert.Equal(t, 4, result.Dropped)
+
+	// A moved test that subscribes still ranks below a test the branch edited.
+	result = selection.FromDiff(root, diffLines(
+		"R100\tacceptance/bundle/old/script\tacceptance/bundle/moved/script",
+		"M\tacceptance/internal/ptytest/terminal.go",
+		"M\tacceptance/cmd/sync/nested/databricks.yml",
+	), testDirs, fixtures, 10)
+	assert.Equal(t, selection.Test{Dir: "cmd/sync/nested", Score: 5}, result.Selected[0])
+	assert.Contains(t, result.Selected, selection.Test{Dir: "bundle/moved", Score: 3})
+
+	// A test dir nested in a subscribing one inherits the subscription.
+	result = selection.FromDiff(root, diffLines("M\tacceptance/fixtures/wheel/wheel.go"), testDirs, fixtures, 10)
+	assert.Equal(t, []selection.Test{{Dir: "cmd/sync/nested", Score: 2}, {Dir: "cmd/sync/nested/deeper", Score: 2}}, result.Selected)
+
+	// A fixture with no Sources, like the CLI, a change elsewhere, or a file in a source
+	// directory that the fixture doesn't build selects nothing.
+	result = selection.FromDiff(root, diffLines(
+		"M\tacceptance/fixtures/cli/cli.go",
+		"M\tacceptance/internal/fixture.go",
+		"M\tacceptance/internal/ptytest/README.md",
+		"M\tacceptance/internal/ptytest/terminal_test.go",
+		"M\tacceptance/internal/ptytest/testdata/cases.toml",
+	), testDirs, fixtures, 10)
+	assert.Empty(t, result.Selected)
 }
 
 func TestFromDiffRenameOutOfTestDir(t *testing.T) {
@@ -344,6 +427,68 @@ func TestFromDiffTiesAreAlphabetical(t *testing.T) {
 			names = append(names, test.Name())
 		}
 		assert.Equal(t, expected, names)
+	}
+}
+
+// tools/testmask skips the PR cloud run when the selection leaves it no test enabled for
+// cloud, and it tells by rules of its own. Its tests take the same cases
+// (TestNeedsCloudRunAgreesWithTheSelection): a case changed to fit a new rule here fails
+// there until tools/testmask/cloud.go follows.
+func TestFromDiffAgreesWithTestmask(t *testing.T) {
+	var shared struct {
+		Files    map[string]string
+		Fixtures map[string][]string
+		Cases    []struct {
+			Name     string
+			Changed  []string
+			CloudRun bool
+		}
+	}
+	_, err := toml.DecodeFile(filepath.Join("testdata", "cloud_run.toml"), &shared)
+	require.NoError(t, err)
+	require.NotEmpty(t, shared.Cases)
+
+	repo := t.TempDir()
+	for name, contents := range shared.Files {
+		path := filepath.Join(repo, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
+	}
+	// The harness finds the tests and loads their test.toml files from the acceptance directory.
+	t.Chdir(filepath.Join(repo, "acceptance"))
+	found, err := selection.FindTestDirs(".")
+	require.NoError(t, err)
+	dirs := map[string]bool{}
+	for _, dir := range found {
+		dirs[dir] = true
+	}
+	fixtures := map[string]internal.Fixture{}
+	for name, sources := range shared.Fixtures {
+		fixtures[name] = internal.Fixture{Sources: sources}
+	}
+
+	for _, tc := range shared.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			// tools/testmask sees the names of the changed files only, so the answer must not
+			// depend on whether a file was added, modified or deleted.
+			for _, status := range []string{"A", "M", "D"} {
+				var lines []string
+				for _, file := range tc.Changed {
+					lines = append(lines, status+"\t"+file)
+				}
+				result := selection.FromDiff(".", diffLines(lines...), dirs, fixtures, math.MaxInt)
+
+				// On cloud, the harness skips a selected test unless its test.toml files set Cloud.
+				var cloud []string
+				for _, test := range result.Selected {
+					config, _ := internal.LoadConfig(t, test.Dir)
+					if config.Cloud != nil && *config.Cloud {
+						cloud = append(cloud, test.Name())
+					}
+				}
+				assert.Equal(t, tc.CloudRun, len(cloud) > 0, "status %s: cloud tests selected: %v", status, cloud)
+			}
+		})
 	}
 }
 
@@ -406,7 +551,7 @@ func TestFromGitExclusionChanges(t *testing.T) {
 			// Both the inspection command (repo root) and harness (acceptance/) use FromGit.
 			for _, cwd := range []string{repo, root} {
 				t.Chdir(cwd)
-				result, err := selection.FromGit(root, map[string]bool{dir: true}, 10)
+				result, err := selection.FromGit(root, map[string]bool{dir: true}, nil, 10)
 				require.NoError(t, err)
 				want := map[string][]string{}
 				if tc.wantDir {

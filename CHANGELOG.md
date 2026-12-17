@@ -1,5 +1,165 @@
 # Version changelog
 
+## Release v1.32.0 (2026-12-17)
+
+### Notable Changes
+
+ * Reject resource keys containing `*` (`bundle destroy`, `bundle deployment unbind` and `bundle summary` only warn); such resources can't be referenced or have permissions. Renaming a deployed resource recreates it; to keep it, unbind it, rename the key and bind it again. ([#8601](https://github.com/databricks/cli/pull/8601))
+
+### CLI
+
+ * The usage telemetry of the automatic installation of Databricks AI tools now records the skills release a machine was on, the release it ended on, and the release the run checked against. ([#8876](https://github.com/databricks/cli/pull/8876))
+ * `aitools` automatic updates now check for new skills releases at most once every 24 hours instead of once per CLI version. ([#8692](https://github.com/databricks/cli/pull/8692))
+ * `databricks aitools install` run from the home directory no longer offers or accepts the project scope, which would have used the same directory as the global scope, and `update`, `uninstall`, `list`, and `version` no longer treat a global installation there as also a project one. ([#8606](https://github.com/databricks/cli/pull/8606))
+ * `databricks aitools install` now suggests `--path <dir>` when it finds no coding agent, for environments without one. ([#8729](https://github.com/databricks/cli/pull/8729))
+ * `databricks aitools version` and `databricks aitools update --check` now report a Databricks plugin installed with the agent's own CLI, such as `claude plugin install`, instead of saying that nothing is installed. ([#8706](https://github.com/databricks/cli/pull/8706))
+ * `databricks auth logout` with a host URL and `databricks auth describe --host` now read the workspace and account IDs in that URL and in each profile's host as login reads the host, so `auth logout --delete` no longer deletes the profile of another workspace: a trailing slash (`?o=1002/`) no longer hides the workspace ID, a URL whose ID can't be read is rejected, and a profile host whose ID can't be read no longer counts as one that records no ID. `databricks auth token --host` reads profile hosts the same way when it looks for a profile without IDs. ([#8790](https://github.com/databricks/cli/pull/8790))
+ * `databricks auth token --output json` now emits a JSON `UNAUTHENTICATED` error on stdout when no cached token exists, the cached token has no refresh token, or token refresh returns `invalid_grant`. ([#8685](https://github.com/databricks/cli/pull/8685))
+ * `databricks auth login` through login.databricks.com ignores routing environment variables such as `DATABRICKS_ACCOUNT_ID` and `DATABRICKS_WORKSPACE_ID` when it reads host metadata, so they no longer end up in the saved profile. ([#8627](https://github.com/databricks/cli/pull/8627))
+ * Point coding agents at `databricks feedback --help`, with a reminder to ask the user first, when the CLI panics or the API returns a server error (5xx), and reword the command's description in `databricks --help`. ([#8787](https://github.com/databricks/cli/pull/8787), [#8970](https://github.com/databricks/cli/pull/8970))
+ * `databricks fs` commands on `/Volumes` and `/Skills` now print Files API errors without the `databricks-api error: ` prefix and include the host, auth type, and next steps after a 401 or 403. ([#8619](https://github.com/databricks/cli/pull/8619))
+ * `--json` and other JSON input (such as `variable-overrides.json`) now reject content after a stray closing `}` or `]` instead of silently dropping it. ([#8894](https://github.com/databricks/cli/pull/8894))
+ * Add `--wait` and `--timeout` to `databricks pipelines start-update`, and accept `--no-wait` for the default. With `--wait`, the command waits for the update to finish and fails if the update fails or is canceled. ([#7878](https://github.com/databricks/cli/pull/7878), [#8322](https://github.com/databricks/cli/pull/8322))
+ * Support the modular Go SDK (`github.com/databricks/sdk-go`) in `policy-families get` and `list` with `DATABRICKS_CLI_GO_SDK=modular` (experimental). Unset or `legacy`, they keep the classic SDK and their output. ([#8830](https://github.com/databricks/cli/pull/8830))
+ * Retry GET and HEAD requests answered with HTTP 502 or 504, or whose response body was cut off, instead of failing the command. ([#8308](https://github.com/databricks/cli/pull/8308))
+ * Use `databricks sandbox create --cpu` and `--memory-mib` to request a custom size where the sizing preview is available, and `--persistence-enabled` to keep home directory files across stop and start. ([#8462](https://github.com/databricks/cli/pull/8462), [#8649](https://github.com/databricks/cli/pull/8649))
+ * Upgrade sandbox SSH client and host keys to ECDSA P-384 without changing compute SSH keys; migrate existing Ed25519 native SSH aliases with `databricks sandbox ssh-setup <sandbox-id> --name <alias> --profile <profile> --overwrite`, using the explicit sandbox ID and keeping the same alias, profile, and `--releases-dir` if used. Existing keys and host pins are preserved in separate namespaces. ([#8595](https://github.com/databricks/cli/pull/8595))
+ * API errors now print as the legacy commands print them in commands that run on the modular Go SDK (`DATABRICKS_CLI_GO_SDK=modular`), such as `cluster-policies` and `policy-families`, alone or in the name prompt's text. ([#8710](https://github.com/databricks/cli/pull/8710))
+ * API errors without a message now end with `from <method> <path>` in commands that run on the modular Go SDK (`DATABRICKS_CLI_GO_SDK=modular`), such as `cluster-policies` and `policy-families`. ([#8702](https://github.com/databricks/cli/pull/8702))
+ * `databricks skills` is now available by default. ([#8931](https://github.com/databricks/cli/pull/8931))
+ * Point coding agents at `databricks skills list` on help for commands that no skill covers. ([#8682](https://github.com/databricks/cli/pull/8682))
+ * Name the skills to read in the help of commands for coding agents, ranked by the project files. ([#8698](https://github.com/databricks/cli/pull/8698))
+ * Save a SPOG profile when `databricks auth login` through login.databricks.com selects a workspace on a SPOG host. ([#8627](https://github.com/databricks/cli/pull/8627))
+ * `databricks ssh connect` now prints "Uploading binaries..." only when it uploads the server binaries, and not when they are already in the workspace. ([#8730](https://github.com/databricks/cli/pull/8730))
+ * `databricks ssh connect`: an IDE that reconnects after a network outage no longer stays disconnected. In ProxyCommand mode, startup requests that fail because the network is unreachable, including when an HTTP proxy answers that the workspace is unreachable (502, 503 or 504), are now retried during a 100-second window instead of failing on the first attempt. ([#8629](https://github.com/databricks/cli/pull/8629))
+ * `databricks ssh connect` now warns when it takes the Linux CLI binaries for the SSH server from PyPI because GitHub can't be reached, and no longer reads pip's settings (`PIP_INDEX_URL`, pip config) to pick the index. To use a PyPI mirror, set `DATABRICKS_SSH_PYPI_INDEX_URL` to its HTTPS index URL. ([#8549](https://github.com/databricks/cli/pull/8549))
+ * Workspace commands outside `bundle` no longer send `X-Databricks-Workspace-Id: none` when `DATABRICKS_WORKSPACE_ID=none` is set without a profile. `apps run-local` then gives the app the workspace's ID instead of `none`, `auth describe` shows no `workspace_id`, and `sandbox` commands send their requests instead of refusing. ([#8625](https://github.com/databricks/cli/pull/8625))
+ * `databricks auth token` now reports an error when `DATABRICKS_CONFIG_PROFILE` names a profile for a different host or account than the one given as `--host`, a positional host, a `?a=` account ID or `--account-id`, instead of returning that profile's token. ([#8640](https://github.com/databricks/cli/pull/8640))
+ * `databricks auth token --host` (which SDKs run when no profile name is configured) now finds the profile for the host's workspace when the profile has `auth_type = databricks-cli` and records no IDs or only the workspace ID, such as a profile saved when login could not discover them. ([#8592](https://github.com/databricks/cli/pull/8592))
+
+### AI Runtime
+
+ * `databricks air convert-to-dabs` now maps more run-config fields onto the job: `accelerator_pool_id` is emitted as `accelerator_pool_id` instead of the legacy `provisioned_capacity_id`, `usage_policy_name` is resolved at deploy through a `usage_policy` lookup variable instead of being rejected, env vars that a run sends through the Jobs API are set on the converted job too, and the bundle sets `presets.jobs_max_concurrent_runs: 1000`, so launches no longer queue behind each other. ([#8948](https://github.com/databricks/cli/pull/8948))
+ * Identify the selected node and total node count when printing or following logs from a multinode run with `databricks air logs`. ([#8643](https://github.com/databricks/cli/pull/8643))
+ * Keep a shell command passed with `--override` as written in `databricks air run`: a `command` with ` #` or `: ` in it is no longer cut short or refused. ([#8736](https://github.com/databricks/cli/pull/8736))
+ * `databricks air run --watch` and `databricks air logs --follow` now exit sooner after a run finishes when the run's execution summary is the last thing it logged and the run was not retried. A line that a process prints after the summary and that is not yet readable when the run finishes may be left out of the stream; `databricks air logs` still shows it. ([#8159](https://github.com/databricks/cli/pull/8159))
+ * `databricks air run --watch` and `databricks air logs --follow` now print `Output ended. Waiting for the run's final status...` on stderr once per attempt, when the attempt's execution summary has printed and the run has not finished yet. The line is skipped while a retry is pending and after a failed script that may still be retried; `air logs --follow` does not know the retry limit, so there it is skipped after every failed script. Stdout is unchanged, and `-o json` and quiet mode don't print the line. ([#8745](https://github.com/databricks/cli/pull/8745))
+
+### Bundles
+
+ * Pipelines now wait for the grants and permissions of the resources they refer to or list in `lifecycle.depends_on`, so a pipeline whose run_as principal is granted access to its schema in the same bundle no longer fails with `User does not have CREATE TABLE on Schema`. ([#7142](https://github.com/databricks/cli/pull/7142))
+ * Fix `bundle deploy` treating a Maven coordinate or a pip spec with surrounding whitespace in environment dependencies as a local file. ([#8364](https://github.com/databricks/cli/pull/8364))
+ * Improve Python bundle documentation with task-based guides, a searchable API reference, responsive navigation, and corrected docstring links. ([#8559](https://github.com/databricks/cli/pull/8559))
+ * Add the `usage_policy` variable lookup, which resolves a serverless usage policy (formerly serverless budget policy) name to its ID. ([#8623](https://github.com/databricks/cli/pull/8623))
+ * Python resources now send an empty `StreamingMode()`, `TableTrigger()`, `ExternalTrigger()`, `RollingWindow()` or `SawtoothWindow()` as `{}` instead of dropping it, and a bundle with a `python:` section keeps YAML lifetime windows such as `rolling: {}`. Other empty objects, such as `JobRunAs(service_principal_name=None)`, are still dropped. A materialization set that an earlier version deployed from `StreamingMode()` was created without it, so the next deploy asks to recreate the whole set. ([#8645](https://github.com/databricks/cli/pull/8645))
+ * Fix error lines from `bundle deploy` sometimes merging with a "Created ..." line printed at the same time. ([#8797](https://github.com/databricks/cli/pull/8797))
+ * Fix `bundle plan` showing `deployment.deployment_id` as an update on existing jobs and pipelines after the first deploy in a workspace that records deployment history by default. ([#8834](https://github.com/databricks/cli/pull/8834))
+ * Fix Terraform state migration failing with `unexpected character ''' in key-value key` when a permission or grant principal references a resource added since the last Terraform deploy. ([#9020](https://github.com/databricks/cli/pull/9020))
+ * Fix bundle `deploy` and `destroy` summaries to report partial successes and resource failures, including completed deletions when replacement creation fails. Align `bundle plan` counts for recreates without a backend deletion, including job runs and immutable snapshots. ([#7006](https://github.com/databricks/cli/pull/7006))
+ * Fix `query_text` and `custom_description` set in a `.dbalert.json` file being dropped, and reject a file that sets both such a field and its `*_lines` form. ([#8898](https://github.com/databricks/cli/pull/8898))
+ * Fix app `thumbnail_path` failing in bundles with Python resources or mutators ("Unexpected field 'thumbnail_content' for class App"), and reading a same-named file from the sync root instead of the app's directory when `sync.paths` reaches above the bundle root. `bundle validate` now rejects a `thumbnail` key on an app (set `thumbnail_path` instead), and an app that set the internal `thumbnail_content` key directly gets an unknown-field warning, so the next deploy removes that thumbnail. ([#7968](https://github.com/databricks/cli/pull/7968))
+ * Make `bundle deployment bind` and `unbind` follow the workspace's deployment history enrollment when the bundle sets nothing, as deploy does. ([#8263](https://github.com/databricks/cli/pull/8263))
+ * Cap the best-effort deployment history steps of `bundle deployment bind` and `unbind` at 30 seconds, instead of retrying a throttled service for up to 15 minutes. ([#8212](https://github.com/databricks/cli/pull/8212))
+ * `bundle plan` now shows a cluster resize as `update`, and `-o json` reports `update` instead of `resize` and `update_id`, marking an update that changes a resource's ID with `"changes_id": true`. `bundle deploy --plan` rejects plans saved by an earlier CLI version. ([#9023](https://github.com/databricks/cli/pull/9023), [#9055](https://github.com/databricks/cli/pull/9055))
+ * `bundle config-remote-sync` skips a remote change to a value that Python code defines or a Python mutator changes, with a reason, instead of failing or writing an edit that does not take effect; the other changes are saved. ([#8793](https://github.com/databricks/cli/pull/8793))
+ * Recover deployment history writes that the service applied but whose response was lost (a 504 or a connection reset), instead of failing them on retry with `version_id must be greater than the most recent version` or `sequence_id is outdated`. ([#8312](https://github.com/databricks/cli/pull/8312))
+ * Normalize repeated and trailing slashes in `workspace.root_path` and `workspace.state_path` before sending them to the deployment history service, so history is recorded for such paths. ([#8653](https://github.com/databricks/cli/pull/8653))
+ * `bundle deploy` with deployment history now recovers a job or pipeline whose create request timed out after the backend created it, taking only one stamped with its own deployment and version. ([#8778](https://github.com/databricks/cli/pull/8778))
+ * Fix the migration from Terraform state failing, and blocking `bundle deploy`, when a field of a new list element, such as a task added to a job, refers to a field that is not deployed yet, such as a field of a task added to another job. ([#8503](https://github.com/databricks/cli/pull/8503))
+ * `bundle plan` now shows the fields that change in each resource with their old, new and remote values, and marks the field that forces a recreate. `-v` also shows the changes the plan skips and the reason for each action; `-q` now prints one line per resource, `-qq` only the summary and `-qqq` nothing. ([#8626](https://github.com/databricks/cli/pull/8626))
+ * Fix `bundle deploy` failing with "exists but has no create time" when a postgres catalog create request failed (500 or 504) but created the catalog. ([#8756](https://github.com/databricks/cli/pull/8756))
+ * Link Postgres projects in `bundle summary` to their workspace page. ([#8618](https://github.com/databricks/cli/pull/8618))
+ * Fix `bundle validate --output json` leaving out other resources when normalizing a resource added or updated by Python code fails. ([#9078](https://github.com/databricks/cli/pull/9078))
+ * Record `bundle deployment unbind` in deployment history when it is enabled, so the service no longer lists the unbound resource. ([#8204](https://github.com/databricks/cli/pull/8204))
+ * Distinguish state removal from countable deletion in bundle `deploy` and `destroy` output, stop counting already-missing resources as deleted, verify parent-managed cascades, and skip deletion waits after ignored permission errors. ([#7496](https://github.com/databricks/cli/pull/7496))
+ * Fix `bundle deploy` of an app failing with `Setting deployment_source on CreateApp is not enabled in this workspace`: `source_code_path` and `git_source` are again sent only to the app Deploy API, not in app create and update requests. ([#9086](https://github.com/databricks/cli/pull/9086))
+ * `bundle deploy --plan` now applies `--select` to the saved plan instead of ignoring it. ([#8725](https://github.com/databricks/cli/pull/8725))
+ * Fix `tgz` artifacts built with `include` packing their own output file, and every previous build, when the output path is inside the artifact `path`. ([#8769](https://github.com/databricks/cli/pull/8769))
+ * Fix `bundle deploy` setting `custom_max_retention_hours` to 0 on catalogs and schemas whose configuration does not set it, which removed their undrop window. Removing the field from the configuration now leaves the current value in place. ([#9073](https://github.com/databricks/cli/pull/9073))
+ * `bundle plan` and `bundle deploy` now warn when a catalog or schema has `custom_max_retention_hours` set to 0 in the workspace but not in the configuration, since objects dropped from it cannot be recovered. ([#9084](https://github.com/databricks/cli/pull/9084))
+ * `bundle summary -o json --include-locations` now reports where each variable value comes from under `__variable_origins`. ([#8816](https://github.com/databricks/cli/pull/8816))
+ * Fail `bundle deploy` promptly when a vector search index's initial sync fails, instead of waiting up to 75 minutes. ([#8807](https://github.com/databricks/cli/pull/8807))
+ * Fix `bundle validate` and `bundle deploy` failing a Python wheel task with "job cluster ... uses incompatible DBR version" when another job has an old-DBR job cluster with the same `job_cluster_key`. ([#8810](https://github.com/databricks/cli/pull/8810))
+ * Fix `bundle deploy` not uploading `python_wheel_wrapper` notebooks when `sync.paths` reaches outside the bundle root, and reject a `DATABRICKS_BUNDLE_TMP` outside the sync root with the wrapper enabled. ([#8772](https://github.com/databricks/cli/pull/8772))
+
+### Dependency Updates
+
+ * Bump dependencies with known vulnerabilities. ([#9016](https://github.com/databricks/cli/pull/9016))
+ * Update the Go SDK to [v0.212.0](https://github.com/databricks/databricks-sdk-go/releases/tag/v0.212.0). ([#9017](https://github.com/databricks/cli/pull/9017))
+ * Add `github.com/databricks/sdk-go/policyfamilies` v0.7.0, used by `policy-families get` and `list` with `DATABRICKS_CLI_GO_SDK=modular`. ([#8830](https://github.com/databricks/cli/pull/8830))
+
+
+## Release v1.31.0 (2026-12-10)
+
+### CLI
+
+ * `databricks aitools list`, `update` and `uninstall` also find skill links in `~/.codex/skills` and `~/.copilot/skills` when `CODEX_HOME` or `COPILOT_HOME` is set, and remove only links they installed. ([#8358](https://github.com/databricks/cli/pull/8358))
+ * Fix `auth token --host`, `auth logout` and `auth describe --host` to match a profile whose host differs only by the scheme's default port. ([#8413](https://github.com/databricks/cli/pull/8413))
+ * `databricks aitools version` and `aitools update --check` now show the Databricks plugin version that Claude Code has installed. ([#8600](https://github.com/databricks/cli/pull/8600))
+ * `databricks aitools update` no longer moves aside a skill directory that the CLI did not install; it skips that skill unless you pass `--force`. ([#8443](https://github.com/databricks/cli/pull/8443))
+ * `databricks apps init` without `--package-manager` now uses the `packageManager` field in a template's `package.json` when the template has lockfiles for both npm and pnpm or for neither. ([#8412](https://github.com/databricks/cli/pull/8412))
+ * `databricks auth login` now says how to update plugins when it offers to install Databricks AI tools, and after a yes shows one line per coding agent instead of the installer's full output. ([#8440](https://github.com/databricks/cli/pull/8440), [#8447](https://github.com/databricks/cli/pull/8447))
+ * Show colored output only on a terminal that supports it: `CLICOLOR=0` and `CI` now turn off all colors, and stderr redirected to a file or pipe no longer gets color codes. ([#7738](https://github.com/databricks/cli/pull/7738), [#8259](https://github.com/databricks/cli/pull/8259))
+ * Fix delete commands such as `repos delete` failing with "Not Found" when a retried request found the resource already deleted. ([#8309](https://github.com/databricks/cli/pull/8309))
+ * Mark `databricks auth login --use-device-code` as Beta in `--help`. ([#8556](https://github.com/databricks/cli/pull/8556))
+ * Fix `fs cp` to DBFS writing a corrupt file when a block upload was retried after the backend had already applied it. ([#8311](https://github.com/databricks/cli/pull/8311))
+ * Retry fetching host metadata once after a dropped connection or a transient server error instead of skipping it, which could pick the wrong profile, and no longer warn when the connection drops. ([#8310](https://github.com/databricks/cli/pull/8310), [#8351](https://github.com/databricks/cli/pull/8351))
+ * `databricks auth logout <URL>` and `auth describe --host <URL>` now pick the profile of the workspace or account that `?o=` or `?a=` in the URL names. ([#8539](https://github.com/databricks/cli/pull/8539))
+ * `databricks pipelines test` now suggests `databricks pipelines deploy` when the bundle sets testing but the deployed pipeline has no test sources, and keeps JUnit test names stable across deploys with `workspace.sync_mode: immutable` when deployed state is available. ([#8546](https://github.com/databricks/cli/pull/8546), [#8547](https://github.com/databricks/cli/pull/8547), [#8621](https://github.com/databricks/cli/pull/8621))
+ * Retry GET and HEAD requests answered with HTTP 500 up to twice, instead of failing the command. ([#8253](https://github.com/databricks/cli/pull/8253))
+ * Add `--cpu`, `--memory-mib` and `--persistence-enabled` to `databricks sandbox create` to set a sandbox's size and keep its files across stop and start. ([#8462](https://github.com/databricks/cli/pull/8462), [#8621](https://github.com/databricks/cli/pull/8621))
+ * Fix `databricks sandbox forward` sending concurrent requests over one shared connection, which capped parallel downloads at that connection's throughput. ([#7836](https://github.com/databricks/cli/pull/7836))
+ * `databricks environments setup-local` now stops with an error instead of writing a `pyproject.toml` that does not parse. ([#8515](https://github.com/databricks/cli/pull/8515))
+ * `databricks environments setup-local` no longer deletes the `constraint-dependencies` you wrote in a uv workspace member, and warns, naming the pins, when it replaces the ones in another project's `[tool.uv]`. ([#8420](https://github.com/databricks/cli/pull/8420), [#8499](https://github.com/databricks/cli/pull/8499))
+ * `databricks ssh connect` now checks `--base-environment` before starting a server, and fails instead of reusing a `--name` server that was started with different environment flags. ([#8491](https://github.com/databricks/cli/pull/8491), [#8494](https://github.com/databricks/cli/pull/8494))
+ * Add `--folder` to `databricks ssh connect` to choose the remote folder the IDE and shell open in; it defaults to the workspace home folder. ([#8487](https://github.com/databricks/cli/pull/8487))
+ * Fix `databricks ssh setup` failing to show the cluster picker when two clusters have the same name. ([#8486](https://github.com/databricks/cli/pull/8486))
+ * The SSH tunnel server started by `databricks ssh connect` now negotiates only post-quantum hybrid key exchange or `ecdh-sha2-nistp384`. A client that offers none of the post-quantum hybrids needs `ecdh-sha2-nistp384` to connect. ([#8630](https://github.com/databricks/cli/pull/8630))
+ * `databricks ssh` now appears in `databricks --help`. ([#8298](https://github.com/databricks/cli/pull/8298))
+ * `databricks aitools install` on Windows now retries for a moment when another program, such as antivirus, briefly holds the new skill files open. ([#8473](https://github.com/databricks/cli/pull/8473))
+
+### AI Runtime
+
+ * Report all conflicting output paths before writing any files with `databricks air convert-to-dabs`. ([#7859](https://github.com/databricks/cli/pull/7859))
+ * Show how long `databricks air run --watch` and `databricks air logs --follow` have been waiting for a run to start. ([#8456](https://github.com/databricks/cli/pull/8456))
+ * `databricks air run -h config` now says that `mlflow.start_run()` removes `MLFLOW_RUN_ID` from the environment, and how to get the run ID after that. ([#8482](https://github.com/databricks/cli/pull/8482))
+ * Link `databricks air` help and dependency validation errors to the AWS and Azure docs, in Markdown for coding agents, and to the per-environment package lists. ([#8444](https://github.com/databricks/cli/pull/8444), [#8451](https://github.com/databricks/cli/pull/8451), [#8532](https://github.com/databricks/cli/pull/8532))
+ * Show preemptions in `databricks air get`, `databricks air list`, and `databricks air logs`, and exclude them from retry counts. ([#8437](https://github.com/databricks/cli/pull/8437))
+ * Support HIGH and PREEMPTABLE GPU Pool priorities in `databricks air run` and show the priority in `databricks air get`. ([#8441](https://github.com/databricks/cli/pull/8441))
+ * Add `databricks air recap2026`, which builds recap cards from your 2026 AI Runtime runs in MLflow and saves them to a new folder in your workspace. ([#8377](https://github.com/databricks/cli/pull/8377))
+
+### Bundles
+
+ * Stop reporting a schema created with SQL as updated on every deploy because of the `owner` property it carries. ([#7971](https://github.com/databricks/cli/pull/7971))
+ * Report an error in `bundle validate`, `plan` and `deploy` when a job's `table_update` trigger lists several tables without a condition, instead of failing at job creation. ([#7969](https://github.com/databricks/cli/pull/7969))
+ * Add missing descriptions to the bundle JSON schema for 13 resource types under `resources` (such as `alerts` and `catalogs`) and for the `lifecycle` field of 5 resource types. ([#7356](https://github.com/databricks/cli/pull/7356))
+ * Fix bundle commands with Python code failing with "unexpected change at variables.X.default" for a variable default such as `1.0` or `1e3`. ([#7842](https://github.com/databricks/cli/pull/7842))
+ * Reject app `config.env` entries that have neither `value` nor `value_from` during validation, naming the variable instead of failing with an API error on `bundle run`. ([#7883](https://github.com/databricks/cli/pull/7883))
+ * Fix an app with `lifecycle.started: true` not being redeployed when only files under its `source_code_path` changed; the first deploy after upgrading redeploys each such app once. `databricks apps deploy` in a project directory now deploys such an app once per run, skipping the run step when the deploy step already deployed it; apps with `git_source` are still run. ([#7974](https://github.com/databricks/cli/pull/7974))
+ * Fix a panic in `bundle plan` and `bundle deploy` with the direct deployment engine when an app in the deployment state was deleted outside the bundle and its `config` changed; the plan now creates the app again. ([#8266](https://github.com/databricks/cli/pull/8266))
+ * Fix the direct deployment engine clearing an app's `user_api_scopes` on unrelated updates when the bundle does not declare them. Scopes set outside the bundle, such as `jobs`, are now kept and no longer show as drift. Declared scopes are still enforced on deploy. ([#7193](https://github.com/databricks/cli/pull/7193))
+ * Fix `bundle init ""` failing when "app-appkit" or "custom..." is picked in the template prompt. ([#8404](https://github.com/databricks/cli/pull/8404))
+ * Show the bundle name and workspace path (`workspace.root_path`) on deploy when the deployment state file (`deployment.json`) is absent from `workspace.state_path`, unless quiet output is requested. ([#8554](https://github.com/databricks/cli/pull/8554))
+ * Fix `bundle generate dashboard --watch` printing the same error forever when it cannot read the dashboard's status; it now exits with the error. ([#8454](https://github.com/databricks/cli/pull/8454))
+ * `bundle generate` and `apps import` now fail when two workspace notebooks or files would be saved to the same local file, instead of silently keeping one. ([#8476](https://github.com/databricks/cli/pull/8476))
+ * `bundle generate` now asks for `--key` when the resource's name has no letters or digits, instead of writing a configuration the bundle cannot load. ([#8502](https://github.com/databricks/cli/pull/8502))
+ * `bundle init` in a Databricks workspace outside a Git folder now writes a `.databricks/.local_bundle` marker file next to each `databricks.yml` it creates. ([#8445](https://github.com/databricks/cli/pull/8445))
+ * Fix `bundle run` failing when reading the job run's status or output hits a dropped connection or a transient server error; the read is now retried. ([#8484](https://github.com/databricks/cli/pull/8484))
+ * Reject `job_runs` `lifecycle.triggers.on_value_change` on a whole resource (`${resources.jobs.foo}`) at validate time instead of failing the plan. ([#8313](https://github.com/databricks/cli/pull/8313))
+ * Translate relative `sql_condition.file.path` values in a job's `trigger`, `triggers` and `schedule` to their deployed workspace locations. ([#8553](https://github.com/databricks/cli/pull/8553))
+ * Fix `bundle deployment migrate` failing on every retry with "failed to open WAL file" after a failed migration. ([#8467](https://github.com/databricks/cli/pull/8467))
+ * Print modern pipeline update URLs from `bundle run` and `pipelines run` instead of legacy hash-fragment links. ([#8555](https://github.com/databricks/cli/pull/8555))
+ * Support `*` patterns in `bundle deploy --select` and `bundle plan --select`, such as `'jobs.*'` for every job or `'etl_*'` for resources of any type whose name starts with `etl_`. ([#7977](https://github.com/databricks/cli/pull/7977), [#8304](https://github.com/databricks/cli/pull/8304))
+ * Fix `bundle init` offering SQL warehouses the user can only view in the `default-sql` and `dbt-sql` templates, and picking one of them when there is no terminal. ([#8422](https://github.com/databricks/cli/pull/8422))
+
+### Dependency Updates
+
+ * Update the terminal UI libraries to the Charm v2 family: Bubble Tea v2.1.1, Bubbles v2.2.1, Lip Gloss v2.1.0 and huh v2.0.3. ([#7742](https://github.com/databricks/cli/pull/7742))
+ * Update the Go SDK to [v0.209.0](https://github.com/databricks/databricks-sdk-go/releases/tag/v0.209.0). ([#8493](https://github.com/databricks/cli/pull/8493), [#8599](https://github.com/databricks/cli/pull/8599))
+ * Bump Go toolchain to 1.27.5. ([#8594](https://github.com/databricks/cli/pull/8594))
+ * Add `golang.org/x/image` v0.48.0, used by `databricks air recap2026`. ([#8377](https://github.com/databricks/cli/pull/8377), [#8621](https://github.com/databricks/cli/pull/8621))
+
+
 ## Release v1.30.0 (2026-12-03)
 
 ### CLI
