@@ -53,7 +53,7 @@ func (m *fixPermissions) Name() string {
 	return "FixPermissions"
 }
 
-func processPermissions(currentUser string) dyn.MapFunc {
+func processPermissions(currentUser string, resolve func(string) string) dyn.MapFunc {
 	return func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 		// Extract resource type from path: resources.<resource_type>.<resource_name>.permissions
 		if len(p) != 4 || p[0].Key() != "resources" || p[3].Key() != "permissions" {
@@ -65,12 +65,12 @@ func processPermissions(currentUser string) dyn.MapFunc {
 			return v, nil
 		}
 
-		v, err := ensureCurrentUserMgmtPermissions(v, currentUser, resourceType)
+		v, err := ensureCurrentUserMgmtPermissions(v, currentUser, resourceType, resolve)
 		if err != nil {
 			return v, err
 		}
 
-		return useMaximumLevel(v, resourceType)
+		return useMaximumLevel(v, resourceType, resolve)
 	}
 }
 
@@ -83,7 +83,7 @@ func readUser(v dyn.Value) string {
 	return servicePrincipalName
 }
 
-func readPrincipal(v dyn.Value) string {
+func readPrincipal(v dyn.Value, resolve func(string) string) string {
 	user, _ := dyn.GetValue(v, "user_name").AsString()
 	sp, _ := dyn.GetValue(v, "service_principal_name").AsString()
 	user, sp = iamutil.NormalizePrincipal(user, sp)
@@ -91,7 +91,9 @@ func readPrincipal(v dyn.Value) string {
 		return "user_name:" + user
 	}
 	if sp != "" {
-		return "service_principal_name:" + sp
+		// A service principal named by a reference to a bundle principal's application ID
+		// merges with a literal grant of the principal the reference resolves to.
+		return "service_principal_name:" + resolve(sp)
 	}
 	value, _ := dyn.GetValue(v, "group_name").AsString()
 	if value != "" {
@@ -100,7 +102,7 @@ func readPrincipal(v dyn.Value) string {
 	return ""
 }
 
-func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resourceType string) (dyn.Value, error) {
+func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resourceType string, resolve func(string) string) (dyn.Value, error) {
 	currentUserHasIsOwner := false
 	currentUserIndCanManage := -1
 	canAddIsOwner := hasIsOwner[resourceType]
@@ -108,6 +110,13 @@ func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resour
 	permissionArray, ok := permissions.AsSequence()
 	if !ok {
 		return permissions, nil
+	}
+
+	// An entry names the deployer when its principal is the deployer or resolves to it,
+	// so a grant made through a reference to a bundle principal's application ID counts
+	// as the deployer's and no second, literal grant is added for it.
+	namesDeployer := func(user string) bool {
+		return user == currentUser || resolve(user) == currentUser
 	}
 
 	for ind, permission := range permissionArray {
@@ -118,11 +127,11 @@ func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resour
 		user := readUser(permission)
 		if level == isOwner {
 			canAddIsOwner = false
-			if user == currentUser {
+			if namesDeployer(user) {
 				currentUserHasIsOwner = true
 			}
 		}
-		if user == currentUser && level == canManage {
+		if namesDeployer(user) && level == canManage {
 			currentUserIndCanManage = ind
 		}
 	}
@@ -150,7 +159,7 @@ func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resour
 	return dyn.V(permissionArray), nil
 }
 
-func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, error) {
+func useMaximumLevel(permissions dyn.Value, resourceType string, resolve func(string) string) (dyn.Value, error) {
 	permissionArray, ok := permissions.AsSequence()
 	if !ok {
 		return permissions, nil
@@ -166,7 +175,7 @@ func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, err
 			continue
 		}
 
-		principal := readPrincipal(permission)
+		principal := readPrincipal(permission, resolve)
 		if principal == "" {
 			continue
 		}
@@ -191,7 +200,9 @@ func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, err
 			principal = "user_name:" + user
 		}
 		permission := createPermissionFromPrincipal(principal, level)
-		if reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
+		// A declaration that names the merged principal, by its field or by a reference
+		// that resolves to it, is kept as it was written.
+		if reflect.DeepEqual(original.AsAny(), permission.AsAny()) || readPrincipal(original, resolve) == principal {
 			permission = original
 		}
 		newPermissions = append(newPermissions, permission)
@@ -235,6 +246,7 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		return nil
 	}
 	currentUser := b.Config.Workspace.CurrentUser.UserName
+	resolve := newPrincipalResolver(b)
 
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		// Use MapByPattern to directly process permissions arrays
@@ -243,8 +255,32 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			dyn.AnyKey(),
 			dyn.AnyKey(),
 			dyn.Key("permissions"),
-		), processPermissions(currentUser))
+		), processPermissions(currentUser, resolve))
 	})
 
 	return diag.FromErr(err)
+}
+
+// newPrincipalResolver resolves a permission entry's service_principal_name that references
+// a bundle service principal's application ID to the application ID it names: from the
+// configuration when the field is set there, and from the deployment state otherwise, so
+// grants naming the same principal merge while they are compared. A reference that resolves
+// to neither is returned as it is.
+func newPrincipalResolver(b *bundle.Bundle) func(string) string {
+	return func(raw string) string {
+		path, ok := resources.ServicePrincipalApplicationIDReference(raw)
+		if !ok {
+			return raw
+		}
+		if v, err := dyn.GetByPath(b.Config.Value(), path); err == nil {
+			if appID, ok := v.AsString(); ok && appID != "" {
+				return appID
+			}
+		}
+		ready, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions([]resources.Permission{{ServicePrincipalName: raw}})
+		if len(ready) == 1 {
+			return ready[0].ServicePrincipalName
+		}
+		return raw
+	}
 }

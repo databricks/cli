@@ -1,0 +1,10 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "Plan shows no changes after the deploy"
+trace $CLI bundle plan

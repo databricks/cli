@@ -1,0 +1,16 @@
+bundle:
+  name: test-sp-deployer-permissions
+
+workspace:
+  account_id: '1234567890123456'
+
+resources:
+  service_principals:
+    # The deployer itself: the token's service principal, so the config's grant and
+    # FixPermissions' deployer grant name the same principal.
+    sp1:
+      display_name: test-sp-deployer
+      application_id: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee
+      permissions:
+        - level: CAN_MANAGE
+          service_principal_name: ${resources.service_principals.sp1.application_id}
