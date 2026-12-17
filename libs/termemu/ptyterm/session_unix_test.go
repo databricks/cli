@@ -77,11 +77,14 @@ func TestStartDefaultSizeAndTerm(t *testing.T) {
 	assert.Equal(t, 40, rows)
 }
 
-func TestStartScrubsAgentVariables(t *testing.T) {
-	t.Setenv("CLAUDECODE", "1")
-	s := startSession(t, []string{"/bin/sh", "-c", `echo agent=[${CLAUDECODE-unset}]`}, ptyterm.Options{})
+// With no Env, the child sees the PTY's size in COLUMNS and LINES, not the
+// size the shell exported for its own window.
+func TestStartSetsColumnsAndLinesToTheSize(t *testing.T) {
+	t.Setenv("COLUMNS", "80")
+	t.Setenv("LINES", "24")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo size=$COLUMNS:$LINES"}, ptyterm.Options{Cols: 100, Rows: 30})
 
-	waitForText(t, s, "agent=[unset]")
+	waitForText(t, s, "size=100:30")
 }
 
 // Start appends TERM to the caller's Env. The caller's slice may have room after

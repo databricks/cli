@@ -1,3 +1,4 @@
+Badness = '''A UI edit to a string that mixes references and text (restoreCompoundInterpolation in bundle/configsync/variables.go) still loses references in two cases: retention_path drops ${var.my_catalog} and ${var.retention_days} because a template with a number variable is not restored at all; upstream gets the job ID as a literal because state IDs are injected only for pure ${resources.*.id} references. Expected: "/data/${var.my_catalog}/${var.retention_days}d/v2" and "upstream_job=${resources.jobs.upstream.id}".'''
 Cloud = true
 
 # RecordRequests captures the config-remote-sync telemetry event so the script

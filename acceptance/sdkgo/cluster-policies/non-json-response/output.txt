@@ -1,4 +1,7 @@
 
 === an HTML body
 
+>>> musterr [CLI] cluster-policies get a-policy
+Error: received HTML response instead of JSON
+
 === a body that isn't valid JSON

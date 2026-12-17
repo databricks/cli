@@ -1,0 +1,97 @@
+
+>>> [CLI] account o-auth-published-apps list
+[
+  {
+    "app_id": "databricks-cli",
+    "client_id": "databricks-cli",
+    "description": "The Databricks CLI",
+    "is_confidential_client": false,
+    "name": "Databricks CLI",
+    "redirect_urls": [
+      "http://localhost:8020"
+    ],
+    "scopes": [
+      "all-apis",
+      "offline_access"
+    ]
+  },
+  {
+    "app_id": "sample-app",
+    "client_id": "sample-app",
+    "name": "Sample app",
+    "scopes": [
+      "sql"
+    ]
+  }
+]
+
+>>> [CLI] account o-auth-published-apps list --page-size 1
+[
+  {
+    "app_id": "databricks-cli",
+    "client_id": "databricks-cli",
+    "description": "The Databricks CLI",
+    "is_confidential_client": false,
+    "name": "Databricks CLI",
+    "redirect_urls": [
+      "http://localhost:8020"
+    ],
+    "scopes": [
+      "all-apis",
+      "offline_access"
+    ]
+  },
+  {
+    "app_id": "sample-app",
+    "client_id": "sample-app",
+    "name": "Sample app",
+    "scopes": [
+      "sql"
+    ]
+  }
+]
+
+>>> [CLI] account o-auth-published-apps list --limit 1
+[
+  {
+    "app_id": "databricks-cli",
+    "client_id": "databricks-cli",
+    "description": "The Databricks CLI",
+    "is_confidential_client": false,
+    "name": "Databricks CLI",
+    "redirect_urls": [
+      "http://localhost:8020"
+    ],
+    "scopes": [
+      "all-apis",
+      "offline_access"
+    ]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //oauth2/published-apps
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/published-apps"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/published-apps",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/published-apps",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/published-apps"
+}
