@@ -369,6 +369,10 @@ func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				row = &m.rows[m.cursor]
 			}
 			if a, ok := m.source.action(teainput.KeyName(msg), row); ok {
+				// One load at a time: a reload waits for the page or reload in flight.
+				if a.reload && m.loading {
+					return m, nil
+				}
 				if a.detailTitle != "" {
 					m.mode = modeDetail
 					m.detailLoading = true
