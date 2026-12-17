@@ -18,3 +18,6 @@ trace $CLI auth token --host "$DATABRICKS_HOST_ORIG" --experimental-all-auth-typ
 
 title "With the flag, a positional host gets the M2M token of the profile"
 trace $CLI auth token "$DATABRICKS_HOST_ORIG" --experimental-all-auth-types --output text
+
+title "Auth that the environment configures wins over the profile for the host, as for a bundle"
+DATABRICKS_AUTH_TYPE=databricks-cli trace musterr $CLI auth token --host "$DATABRICKS_HOST_ORIG" --experimental-all-auth-types --output text

@@ -226,9 +226,16 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	if len(args.args) == 1 {
 		resolvedProfile, resolvedHost, err := resolvePositionalArg(ctx, args.args[0], args.profiler)
 		// As --profile does, the argument can name a profile without a host,
-		// which then uses DATABRICKS_HOST.
-		if errors.Is(err, errNoProfileFound) && args.allAuthTypes && hasConfigSection(ctx, args.profiler, args.args[0]) {
-			resolvedProfile, resolvedHost, err = args.args[0], "", nil
+		// which then uses DATABRICKS_HOST. The profiler skips such a profile,
+		// so its name can also look like a host.
+		if args.allAuthTypes && resolvedProfile == "" && (err == nil || errors.Is(err, errNoProfileFound)) {
+			names, namesErr := databrickscfg.GetSectionNames(ctx, env.Get(ctx, "DATABRICKS_CONFIG_FILE"))
+			if namesErr != nil {
+				return nil, namesErr
+			}
+			if slices.Contains(names, args.args[0]) {
+				resolvedProfile, resolvedHost, err = args.args[0], "", nil
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -291,25 +298,23 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	}
 
 	// With allAuthTypes, the credentials chain can run before and after the
-	// host is matched to a profile. Both runs share one --timeout.
-	chainCtx := ctx
-	if args.allAuthTypes {
-		var cancelChain context.CancelFunc
-		chainCtx, cancelChain = context.WithTimeout(ctx, args.tokenTimeout)
-		defer cancelChain()
-	}
-	tryChain := func(explicit bool) (*oauth2.Token, bool, error) {
-		cfg := targetConfig(args.profileName, explicit, args.authArguments)
-		return nonInteractiveToken(chainCtx, cfg, args.tokenTimeout, args.forceRefresh)
-	}
+	// host is matched to a profile. Both runs share one --timeout. The time in
+	// between, such as a profile prompt, doesn't count.
+	chainTimeout := args.tokenTimeout
 
 	// For a host without a profile, this runs before the host is matched to a
-	// profile, so that auth env vars win over that profile, as they do for a
-	// bundle's host (see [databrickscfg.ResolveProfileFromHost]).
+	// profile. As for a bundle's host (see [databrickscfg.ResolveProfileFromHost]),
+	// auth that the environment configures wins over that profile, and then
+	// the chain doesn't run again for it.
+	authConfigured := false
 	if args.allAuthTypes {
-		if t, ok, err := tryChain(explicitProfile); ok {
+		start := time.Now()
+		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments)
+		if t, ok, err := nonInteractiveToken(ctx, cfg, chainTimeout, args.forceRefresh); ok {
 			return t, err
 		}
+		chainTimeout -= time.Since(start)
+		authConfigured = databrickscfg.IsAnyAuthConfigured(cfg)
 	}
 	profileFromHost := false
 
@@ -369,14 +374,14 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		// use such profiles of the host's own workspace, so that --host finds
 		// the profile that --profile names. A U2M profile for the host keeps
 		// the lookup above, as without the flag.
-		if len(matchingProfiles) == 0 && args.allAuthTypes && args.authArguments.AccountID != "" {
+		if len(matchingProfiles) == 0 && args.allAuthTypes && args.authArguments.AccountID != "" && args.authArguments.WorkspaceID != "" {
 			candidates, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments, profile.MatchAllProfiles)
 			if err != nil {
 				return nil, err
 			}
-			others := slices.DeleteFunc(slices.Clone(candidates), func(p profile.Profile) bool { return !usesOtherAuthType(p) })
-			if len(others) > 0 && len(others) == len(candidates) && isHostsOwnWorkspace(args.authArguments) {
-				matchingProfiles = others
+			allOther := !slices.ContainsFunc(candidates, func(p profile.Profile) bool { return !usesOtherAuthType(p) })
+			if len(candidates) > 0 && allOther && isHostsOwnWorkspace(args.authArguments) {
+				matchingProfiles = candidates
 			}
 		}
 		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
@@ -416,8 +421,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 
 	// The profile that the host matches is the target, as it is for the U2M
 	// path and for `auth describe --host`.
-	if args.allAuthTypes && profileFromHost {
-		if t, ok, err := tryChain(true); ok {
+	if args.allAuthTypes && profileFromHost && !authConfigured {
+		cfg := targetConfig(args.profileName, true, args.authArguments)
+		if t, ok, err := nonInteractiveToken(ctx, cfg, chainTimeout, args.forceRefresh); ok {
 			return t, err
 		}
 	}
@@ -543,9 +549,11 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 	switch {
 	case err != nil:
 		return nil, true, err
-	case r.authType == authTypeDatabricksCLI && (cfg.ClientSecret != "" || cfg.AzureClientSecret != ""):
+	case r.authType == authTypeDatabricksCLI && cfg.ClientSecret != "":
 		// The chain skipped the client credentials and found a U2M login. Its
-		// token is for another identity than the one the credentials name.
+		// token is for another identity than the one the credentials name. The
+		// chain tries an Azure client secret after databricks-cli, as other
+		// commands do, so only the OAuth M2M secret counts here.
 		return nil, true, errors.New("the client credentials did not work. Run the command with --debug to see why")
 	case r.authType == authTypeDatabricksCLI:
 		// The chain already loaded the U2M token. The U2M path loads it again,
@@ -721,21 +729,6 @@ func usesOtherAuthType(p profile.Profile) bool {
 		return p.ClientID != ""
 	}
 	return p.AuthType != authTypeDatabricksCLI
-}
-
-// hasConfigSection reports whether the config file has a section named name.
-// The profiler skips a section without a host.
-func hasConfigSection(ctx context.Context, profiler profile.Profiler, name string) bool {
-	path, err := profiler.GetPath(ctx)
-	if err != nil {
-		return false
-	}
-	file, err := config.LoadFile(path)
-	if err != nil {
-		return false
-	}
-	_, err = file.GetSection(name)
-	return err == nil
 }
 
 // isWorkspaceProfileFor reports whether p can be the profile of the request's

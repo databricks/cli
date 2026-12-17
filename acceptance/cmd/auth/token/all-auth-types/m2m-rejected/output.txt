@@ -18,3 +18,8 @@ Error: default auth: cannot configure default credentials, please check https://
 
 >>> musterr [CLI] auth token --experimental-all-auth-types
 Error: the client credentials did not work. Run the command with --debug to see why
+
+=== An Azure client secret with a U2M login: the chain tries the U2M login first, as for other commands
+
+>>> [CLI] auth token --experimental-all-auth-types --output text
+user-access-token

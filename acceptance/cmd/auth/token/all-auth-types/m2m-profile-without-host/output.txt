@@ -6,3 +6,8 @@ oauth-token
 
 >>> [CLI] auth token m2m --experimental-all-auth-types --output text
 oauth-token
+
+=== A positional profile name that looks like a host
+
+>>> [CLI] auth token ci.m2m --experimental-all-auth-types --output text
+oauth-token

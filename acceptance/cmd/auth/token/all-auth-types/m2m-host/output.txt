@@ -13,3 +13,8 @@ oauth-token
 
 >>> [CLI] auth token [DATABRICKS_URL] --experimental-all-auth-types --output text
 oauth-token
+
+=== Auth that the environment configures wins over the profile for the host, as for a bundle
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] --experimental-all-auth-types --output text
+Error: profile "m2m" uses M2M authentication (client_id/client_secret). `databricks auth token` only supports U2M (user-to-machine) authentication tokens. To authenticate as a service principal, use the Databricks SDK directly

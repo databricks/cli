@@ -270,6 +270,7 @@ func (l profileFromHostLoader) disambiguateByWorkspaceID(
 // IsAnyAuthConfigured reports whether cfg sets an auth attribute, such as a
 // token or a client ID, or the auth type.
 func IsAnyAuthConfigured(cfg *config.Config) bool {
+	// If any of the auth-specific attributes are set, we can skip profile resolution.
 	for _, a := range config.ConfigAttributes {
 		if !a.HasAuthAttribute() {
 			continue
@@ -278,8 +279,8 @@ func IsAnyAuthConfigured(cfg *config.Config) bool {
 			return true
 		}
 	}
-	// The auth type alone counts: to force "azure-cli", only the host and the
-	// auth type will be set.
+	// If the auth type is set, we can skip profile resolution.
+	// For example, to force "azure-cli", only the host and the auth type will be set.
 	return cfg.AuthType != ""
 }
 
