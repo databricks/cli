@@ -20,7 +20,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/statemgmt"
@@ -150,7 +149,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	validating := true
-	if attempt, _ := env.AutoDeployAttempt(ctx); opts.Deploy && !opts.IsPipelinesCLI && attempt != "" {
+	if opts.Deploy && !opts.IsPipelinesCLI {
 		defer func() {
 			if validating && retErr != nil {
 				retErr = &root.ExitStatusError{Status: 2, Err: retErr}

@@ -1,5 +1,5 @@
 
-=== A validation failure during an auto-deploy exits 2
+=== A validation failure exits 2
 
 >>> musterr [CLI] bundle deploy -t broken
 Error: reference does not exist: ${var.missing}
@@ -7,23 +7,7 @@ Error: reference does not exist: ${var.missing}
 
 Exit code: 2
 
-=== The same error without an auto-deploy attempt exits 1
-
->>> musterr [CLI] bundle deploy -t broken
-Error: reference does not exist: ${var.missing}
-
-
-Exit code: 1
-
-=== An empty auto-deploy attempt exits 1
-
->>> musterr [CLI] bundle deploy -t broken
-Error: reference does not exist: ${var.missing}
-
-
-Exit code: 1
-
-=== A returned initialization error during an auto-deploy exits 2
+=== A returned initialization error exits 2
 
 >>> musterr [CLI] bundle deploy
 Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
@@ -61,7 +45,7 @@ Error: parsing [TEST_TMP_DIR]/.databricks/bundle/default/resources.json: invalid
 
 Exit code: 1
 
-=== A failed create during an auto-deploy exits 1
+=== A failed create exits 1
 
 >>> musterr [CLI] bundle deploy -t outage
 Bundle "exit-code" path: /Workspace/Users/[USERNAME]/.bundle/exit-code/outage
@@ -95,7 +79,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 Exit code: 1
 
-=== A successful auto-deploy exits 0
+=== A successful deploy exits 0
 
 >>> [CLI] bundle deploy
 Bundle "exit-code" path: /Workspace/Users/[USERNAME]/.bundle/exit-code/default

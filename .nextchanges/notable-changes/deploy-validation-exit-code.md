@@ -1,0 +1,1 @@
+* `bundle deploy` now exits with code 2 instead of 1 when the bundle fails to load or validate, so scripts can tell a configuration error from a failure worth retrying. ([#7856](https://github.com/databricks/cli/pull/7856))
