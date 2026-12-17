@@ -221,18 +221,27 @@ func errorForPermissionsWithoutPrincipal(ctx context.Context, b *bundle.Bundle) 
 		b.Config.Value(),
 		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey(), dyn.Key("permissions"), dyn.AnyIndex()),
 		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			// A whole-entry reference (e.g. "${resources.cluster_policies.base.permissions[0]}")
+			// is checked where the referenced entry is defined.
+			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) {
+				return v, nil
+			}
 			if !isMissingOrEmptyString(v.Get("user_name")) ||
 				!isMissingOrEmptyString(v.Get("group_name")) ||
 				!isMissingOrEmptyString(v.Get("service_principal_name")) {
 				return v, nil
 			}
-			// ApplyBundlePermissions rebuilds permissions from the typed config and drops
-			// per-entry locations, so point at the resource.
+			// Entries that ApplyBundlePermissions copies from the top-level permissions have no
+			// location of their own; point at the resource.
+			locations := v.Locations()
+			if len(locations) == 0 {
+				locations = b.Config.GetLocationsOf(dyn.ToStructPath(p[:3]))
+			}
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
 				Summary:   "permission principal is required",
 				Detail:    "Set one of user_name, group_name or service_principal_name",
-				Locations: b.Config.GetLocationsOf(dyn.ToStructPath(p[:3])),
+				Locations: locations,
 				Paths:     dyn.ToStructPaths(p),
 			})
 			return v, nil
