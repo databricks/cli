@@ -1,0 +1,10 @@
+Badness = "Run from a bundle directory, `experimental postgres query --target <instance or projects/...>` fails with \"<value>: no such target\": the root command reads the query's --target flag as the bundle target before the query sees it. It should resolve the Postgres target the same as outside a bundle (here: the instance is not ready, state STOPPED; the project is not found)."
+
+[[Server]]
+Pattern = "GET /api/2.0/database/instances/my-instance"
+Response.Body = '''
+{
+    "name": "my-instance",
+    "state": "STOPPED"
+}
+'''
