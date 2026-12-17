@@ -58,7 +58,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "isolation_mode": "ISOLATED"
   }
 }
