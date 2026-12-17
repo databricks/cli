@@ -181,6 +181,15 @@ func TestRouteLiteboxGetStatusAndDeleteOfRepo(t *testing.T) {
 	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Workspace/Repos/me/other","recursive":true}`))
 	assert.Equal(t, before+1, forwarded.Load(), "the delete through the other spelling reaches Litebox")
 	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, otherURL, ""), "the delete through the other spelling removes the repo")
+
+	// A recursive delete of a folder above a Git folder goes to Litebox, which holds that folder
+	// from its mkdirs, and then clears the repo from testserver.
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me"}`))
+	nestedURL := createRepo("/Repos/me/nested")
+	before = forwarded.Load()
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Repos/me","recursive":true}`))
+	assert.Equal(t, before+1, forwarded.Load(), "the delete of the parent reaches Litebox")
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, nestedURL, ""), "the delete of the parent removes the repo")
 }
 
 // mkdirs puts a folder inside a Git folder in Litebox, which never saw the repo, so get-status of
