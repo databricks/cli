@@ -425,7 +425,7 @@ func airHintCLI() string {
 	return airHintCLIFor(runtime.GOOS, cliArg0)
 }
 
-// airHintCLIFor keeps a relative argv[0] (./databricks, ..\databricks.exe), which is how a dev build
+// airHintCLIFor keeps a relative argv[0] (./databricks, bin/databricks), which is how a dev build
 // is run, so the hint runs that same build from the same directory. Anything else is
 // "databricks", as hints always printed: a full path may come from a shell or a version-manager
 // shim the user never typed, and it goes stale on the next upgrade. So is a path the shell can't
@@ -441,18 +441,22 @@ func airHintCLIFor(goos, arg0 string) string {
 	return spelled
 }
 
-// relativeCLIPath reports whether arg0 starts with "./" or "../", or on Windows ".\" or "..\".
+// relativeCLIPath reports whether arg0 names a path relative to the working directory, such as
+// ./databricks or bin/databricks: one with a separator that isn't absolute on goos. A bare name
+// is a PATH lookup, not a path.
 func relativeCLIPath(goos, arg0 string) bool {
-	prefixes := []string{"./", "../"}
+	separators := "/"
 	if goos == "windows" {
-		prefixes = append(prefixes, `.\`, `..\`)
+		separators = `/\`
 	}
-	for _, p := range prefixes {
-		if strings.HasPrefix(arg0, p) {
-			return true
-		}
+	if !strings.ContainsAny(arg0, separators) {
+		return false
 	}
-	return false
+	if goos != "windows" {
+		return !strings.HasPrefix(arg0, "/")
+	}
+	// Rooted (\x, /x) or with a drive letter (C:x, C:\x), which a relative path never has.
+	return !strings.ContainsAny(arg0[:1], separators) && !(len(arg0) >= 2 && arg0[1] == ':')
 }
 
 // airRunCommand is a `databricks air` command line for a hint, with the profile the run was

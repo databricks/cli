@@ -372,6 +372,24 @@ func TestAirHintCLIKeepsOnlyARelativePath(t *testing.T) {
 			want: "../cli/databricks",
 		},
 		{
+			name: "subdirectory",
+			goos: "linux",
+			arg0: "bin/databricks",
+			want: "bin/databricks",
+		},
+		{
+			name: "windows subdirectory",
+			goos: "windows",
+			arg0: `bin\databricks.exe`,
+			want: `bin\databricks.exe`,
+		},
+		{
+			name: "windows rooted path",
+			goos: "windows",
+			arg0: `\tools\databricks.exe`,
+			want: "databricks",
+		},
+		{
 			name: "windows dev build",
 			goos: "windows",
 			arg0: `.\databricks.exe`,
