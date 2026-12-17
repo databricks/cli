@@ -395,7 +395,8 @@ func TestDefaultCredentials_ReportsRuntimeAuthReason(t *testing.T) {
 	_, err := chain.Configure(t.Context(), &config.Config{})
 
 	assert.ErrorIs(t, err, config.ErrCannotConfigureDefault)
-	assert.ErrorContains(t, err, ". Runtime auth: open "+filepath.Join(missing, "host")+": no such file or directory")
+	// The OS words the missing file's error.
+	assert.ErrorContains(t, err, ". Runtime auth: open "+filepath.Join(missing, "host")+": ")
 }
 
 // Off Databricks compute runtime auth has nothing to report.
