@@ -1107,8 +1107,14 @@ func TestReposCreateStoresPathCleaned(t *testing.T) {
 			// A create at either spelling of the path for the same remote, with or without ".git",
 			// returns the existing repo, as stored.
 			for _, again := range []struct{ path, url string }{
-				{path: cleaned, url: "https://github.com/databricks/cli"},
-				{path: tc.repoPath, url: "https://github.com/databricks/cli.git"},
+				{
+					path: cleaned,
+					url:  "https://github.com/databricks/cli",
+				},
+				{
+					path: tc.repoPath,
+					url:  "https://github.com/databricks/cli.git",
+				},
 			} {
 				code, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/repos",
 					`{"url":"`+again.url+`","provider":"gitHub","path":"`+again.path+`"}`)
