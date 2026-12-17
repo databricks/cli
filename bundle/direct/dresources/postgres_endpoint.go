@@ -163,9 +163,7 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 	if err != nil {
 		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := waitAccepted(req.EndpointId, req.Parent+"/endpoints/"+req.EndpointId, config, func() (*PostgresEndpointRemote, error) {
-		return r.waitCreated(ctx, waiter)
-	})
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -174,10 +172,10 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 
 // waitCreated waits for the create operation of an endpoint that a create request returned, then
 // for the endpoint's reconciliation.
-func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, waiter postgres.CreateEndpointOperationInterface) (*PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, req postgres.CreateEndpointRequest, config *PostgresEndpointState, waiter postgres.CreateEndpointOperationInterface) (*PostgresEndpointRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.EndpointId, req.Parent+"/endpoints/"+req.EndpointId, config, err)
 	}
 	return r.waitForReconciliation(ctx, result.Name)
 }
@@ -220,9 +218,7 @@ func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req 
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresEndpointRemote, error) {
-				return waitAccepted(req.EndpointId, name, config, func() (*PostgresEndpointRemote, error) { return r.waitCreated(ctx, waiter) })
-			}, nil
+			return func() (*PostgresEndpointRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

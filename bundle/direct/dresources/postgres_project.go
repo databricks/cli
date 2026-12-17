@@ -146,9 +146,7 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	if err != nil {
 		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := waitAccepted(req.ProjectId, "projects/"+req.ProjectId, config, func() (*PostgresProjectRemote, error) {
-		return r.waitCreated(ctx, waiter)
-	})
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -156,10 +154,10 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 }
 
 // waitCreated waits for the create operation of a project that a create request returned.
-func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) waitCreated(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.ProjectId, "projects/"+req.ProjectId, config, err)
 	}
 	return makePostgresProjectRemote(result), nil
 }
@@ -194,9 +192,7 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresProjectRemote, error) {
-				return waitAccepted(req.ProjectId, name, config, func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, waiter) })
-			}, nil
+			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

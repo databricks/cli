@@ -147,9 +147,7 @@ func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRol
 	if err != nil {
 		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := waitAccepted(req.RoleId, req.Parent+"/roles/"+req.RoleId, config, func() (*PostgresRoleRemote, error) {
-		return r.waitCreated(ctx, waiter)
-	})
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -157,10 +155,10 @@ func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRol
 }
 
 // waitCreated waits for the create operation of a role that a create request returned.
-func (r *ResourcePostgresRole) waitCreated(ctx context.Context, waiter postgres.CreateRoleOperationInterface) (*PostgresRoleRemote, error) {
+func (r *ResourcePostgresRole) waitCreated(ctx context.Context, req postgres.CreateRoleRequest, config *PostgresRoleState, waiter postgres.CreateRoleOperationInterface) (*PostgresRoleRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.RoleId, req.Parent+"/roles/"+req.RoleId, config, err)
 	}
 	return makePostgresRoleRemote(result), nil
 }
@@ -195,9 +193,7 @@ func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req post
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresRoleRemote, error) {
-				return waitAccepted(req.RoleId, name, config, func() (*PostgresRoleRemote, error) { return r.waitCreated(ctx, waiter) })
-			}, nil
+			return func() (*PostgresRoleRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

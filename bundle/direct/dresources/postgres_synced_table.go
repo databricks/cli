@@ -118,9 +118,7 @@ func (r *ResourcePostgresSyncedTable) DoCreate(ctx context.Context, config *Post
 	if err != nil {
 		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := waitAccepted(req.SyncedTableId, "synced_tables/"+req.SyncedTableId, config, func() (*PostgresSyncedTableRemote, error) {
-		return r.waitCreated(ctx, waiter)
-	})
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -128,10 +126,10 @@ func (r *ResourcePostgresSyncedTable) DoCreate(ctx context.Context, config *Post
 }
 
 // waitCreated waits for the create operation of a synced table that a create request returned.
-func (r *ResourcePostgresSyncedTable) waitCreated(ctx context.Context, waiter postgres.CreateSyncedTableOperationInterface) (*PostgresSyncedTableRemote, error) {
+func (r *ResourcePostgresSyncedTable) waitCreated(ctx context.Context, req postgres.CreateSyncedTableRequest, config *PostgresSyncedTableState, waiter postgres.CreateSyncedTableOperationInterface) (*PostgresSyncedTableRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.SyncedTableId, "synced_tables/"+req.SyncedTableId, config, err)
 	}
 	return makePostgresSyncedTableRemote(result), nil
 }
@@ -161,9 +159,7 @@ func (r *ResourcePostgresSyncedTable) recoverFailedCreate(ctx context.Context, r
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresSyncedTableRemote, error) {
-				return waitAccepted(req.SyncedTableId, name, config, func() (*PostgresSyncedTableRemote, error) { return r.waitCreated(ctx, waiter) })
-			}, nil
+			return func() (*PostgresSyncedTableRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {
