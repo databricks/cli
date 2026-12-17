@@ -102,6 +102,8 @@ func addLeafFiles(v structvar.View, files map[string]bool) {
 			leaf = false
 			addLeafFiles(item, files)
 		}
+	default:
+		// A scalar is a leaf.
 	}
 	if leaf {
 		if locs := v.Locations(); len(locs) > 0 {
