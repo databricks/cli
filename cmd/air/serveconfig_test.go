@@ -748,6 +748,12 @@ func TestServeConfigEngineValidation(t *testing.T) {
 			wantErr: "engine.command is required when engine is set",
 		},
 		{
+			// YAML reads an engine with every field commented out as no engine.
+			name:    "an engine with no value",
+			text:    minimalServeConfig + "engine:\n  # command: python serve.py\n",
+			wantErr: "engine is empty: set engine.command, or remove engine to start the command the version was registered with",
+		},
+		{
 			name:    "a command of spaces",
 			text:    minimalServeConfig + "engine: {command: \"  \"}\n",
 			wantErr: "engine.command cannot be empty; remove engine to serve the command the version was registered with",

@@ -226,7 +226,7 @@ func TestServeStartsTheConfigsCommand(t *testing.T) {
 	// warning says instead of naming the variable that carried the other one.
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig, "watch", "true"))
-	assert.Contains(t, buf.String(), "It will serve only version 4 of main.models.qwen, on the compute it has now, started by the command it was registered with, not the one the endpoint has now, with no environment variables.")
+	assert.Contains(t, buf.String(), "It will serve only version 4 of main.models.qwen, on the compute it has now, started as it was registered, not by the command the endpoint has now, with no environment variables.")
 	assert.NotContains(t, buf.String(), commandOverrideEnvVar)
 	assert.Equal(t, []string{"create", "update", "update"}, endpoints.writes)
 	assert.Empty(t, endpoints.endpoint.Config.ServedEntities[0].EnvironmentVars)
@@ -243,6 +243,19 @@ func TestServeWarnsAboutOtherEnvironmentVariablesWithACommand(t *testing.T) {
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", "true"))
 	assert.Contains(t, buf.String(), "It will serve only version 4 of main.models.qwen, on the compute it has now, started by engine.command, and its other environment variables MODE are removed.")
 	assert.Equal(t, map[string]string{commandOverrideEnvVar: "python serve.py --context 4096"}, endpoints.endpoint.Config.ServedEntities[0].EnvironmentVars)
+}
+
+// A workspace that doesn't replace a registered command leaves the command out
+// without an error, which air serve reports instead of an endpoint someone changed.
+func TestServeReportsACommandTheWorkspaceLeftOut(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.dropsVars = true
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", "true")
+	assert.ErrorContains(t, err, "endpoint qwen-chat serves version 4 of main.models.qwen, but not with engine.command: Model Serving left the command out")
+	assert.NotContains(t, err.Error(), "To try again")
 }
 
 func TestServeRefusesACommandForADedicatedCheckpoint(t *testing.T) {

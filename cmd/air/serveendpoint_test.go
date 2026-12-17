@@ -40,6 +40,9 @@ type fakeEndpoints struct {
 	// deploying goes to the pending config, with this reason in its state, and the
 	// current config stays as it was.
 	failure string
+	// dropsVars makes every create and config update leave out the entities'
+	// environment variables, as a workspace does with a command it doesn't take.
+	dropsVars bool
 }
 
 // withDeadline returns the test's context with a deadline, which the model
@@ -147,6 +150,11 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // deploy applies a create or config update of entities: they become the endpoint's
 // config, or, when failure is set, its pending config with the reason.
 func (f *fakeEndpoints) deploy(entities []observedEntity) {
+	if f.dropsVars {
+		for i := range entities {
+			entities[i].EnvironmentVars = nil
+		}
+	}
 	if f.failure == "" {
 		f.endpoint.Config = &endpointConfig{ServedEntities: entities}
 		f.endpoint.PendingConfig = nil

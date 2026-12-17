@@ -204,6 +204,11 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		// every registration.
 		node, _ := mappingValue(document.Content[0], "model_version")
 		blankVersion = loaded.ModelVersion == nil && node != nil && opts.modelVersion == ""
+		// YAML reads an engine whose fields are all commented out as no engine, which
+		// would start the registered command, also on an endpoint that starts another.
+		if engine, _ := mappingValue(document.Content[0], "engine"); loaded.Engine == nil && engine != nil {
+			return nil, errors.New("engine is empty: set engine.command, or remove engine to start the command the version was registered with")
+		}
 		cfg = loaded
 	}
 	if opts.ucModel != "" {
@@ -427,8 +432,8 @@ func waitingNotice(name string, current *servingEndpoint) string {
 // replaceWarning says that updating endpoint, which serves what current reports,
 // replaces its configuration, and names the environment variables that are removed.
 // Values aren't shown: they can reference secrets. The variable that carries a
-// command isn't named as one: the warning says which command starts the server
-// when entity sets one, or leaves out the one the endpoint has.
+// command isn't named as one: the warning says that entity's command starts the
+// server, or that the one the endpoint has no longer does.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
 	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
 	switch {
@@ -455,7 +460,7 @@ func replaceWarning(name string, entity servedEntity, current *servingEndpoint) 
 		warning += ", started by engine.command"
 		other = "other "
 	case hasCommand:
-		warning += ", started by the command it was registered with, not the one the endpoint has now"
+		warning += ", started as it was registered, not by the command the endpoint has now"
 	}
 	if len(vars) == 0 {
 		return warning + ", with no " + other + "environment variables."

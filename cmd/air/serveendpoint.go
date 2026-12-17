@@ -532,6 +532,13 @@ var errEndpointNotReady = errors.New("endpoint isn't ready")
 func checkServes(endpoint *servingEndpoint, entity servedEntity) (bool, error) {
 	name := stripControl(endpoint.Name)
 	if !servesOnly(currentEntities(endpoint), entity) {
+		// A workspace where Model Serving doesn't replace a registered command leaves
+		// the command out of the entity instead of refusing it.
+		registered := entity
+		registered.Command = ""
+		if entity.Command != "" && servesOnly(currentEntities(endpoint), registered) {
+			return false, withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves version %s of %s, but not with engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet. Remove engine to start the registered command, or register a version with the command you want", name, entity.EntityVersion, entity.EntityName))
+		}
 		return false, fmt.Errorf("endpoint %s was changed to serve %s while air serve waited for it", name, describeEntities(currentEntities(endpoint)))
 	}
 	if endpoint.State == nil || endpoint.State.Ready != serving.EndpointStateReadyReady {
