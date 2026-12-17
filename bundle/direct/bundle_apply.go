@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,7 +68,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	initialDeleteIDs := make(map[string]string)
 	for resourceKey, entry := range plan.Plan {
 		if entry.Action == deployplan.Delete && !entry.IsStateOnly() {
-			initialDeleteIDs[resourceKey] = b.StateDB.GetResourceID(resourceKey)
+			// entry.ID is where the plan found a resource renamed out of band, and where its delete goes.
+			initialDeleteIDs[resourceKey] = cmp.Or(entry.ID, b.StateDB.GetResourceID(resourceKey))
 		}
 	}
 
@@ -144,10 +146,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		if action == deployplan.Delete {
 			start := time.Now()
-			if entry.IsStateOnly() {
-				// The resource is already deleted remotely (Gone) or has no delete
-				// operation (StateOnly); either way only remove it from the state,
-				// without calling the delete API.
+			if entry.SendsNoDelete() {
+				// The resource is already deleted remotely (Gone), has no delete
+				// operation (StateOnly), or goes with its parent's delete (WithParent);
+				// in each case only remove it from the state, without calling the
+				// delete API.
 				err = b.StateDB.DeleteState(ctx, resourceKey, false)
 			} else {
 				err = d.Destroy(ctx, &b.StateDB, entry)
@@ -254,7 +257,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		return true
 	})
 
-	// Deletes run child-first, so a managed child's parent can only finish deleting after its node.
+	// Deletes run child-first (except a WithParent entry, handled below), so a managed child's parent
+	// can only finish deleting after its node.
 	for _, action := range plan.GetActions() {
 		entry := plan.Plan[action.ResourceKey]
 		if _, applied := b.DeployDurations.Load(action.ResourceKey); !applied || !entry.Unbound || !entry.UnboundByParent {
@@ -282,6 +286,31 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		}
 		if reportApplied && !entry.Unbound {
 			cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
+		}
+	}
+
+	// A resource that goes with its parent's delete (WithParent) sends no delete of its own: it runs
+	// after its parent, and is deleted once its parent's delete is, or only removed from the state
+	// with it.
+	for _, action := range plan.GetActions() {
+		entry := plan.Plan[action.ResourceKey]
+		if entry.WithParent == "" {
+			continue
+		}
+		if _, applied := b.DeployDurations.Load(action.ResourceKey); !applied {
+			continue
+		}
+		parent := plan.Plan[entry.WithParent]
+		switch {
+		case parent == nil:
+		case parent.Deleted:
+			entry.Deleted = true
+			if reportApplied {
+				cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
+			}
+		case parent.Unbound:
+			entry.Unbound = true
+			log.Warnf(ctx, "%s, as %s was; remote deletion not confirmed", deployplan.RemovedFromStateLine(action.ResourceKey), entry.WithParent)
 		}
 	}
 }
