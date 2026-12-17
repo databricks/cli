@@ -53,6 +53,66 @@ func TestPermissionDiagnosticsApplyFail(t *testing.T) {
 	require.Contains(t, diags[0].Summary, expectedMsg)
 }
 
+func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
+	const deployer = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	const reference = "${resources.service_principals.sp.application_id}"
+	for _, tc := range []struct {
+		name       string
+		principal  *resources.ServicePrincipal
+		level      iam.PermissionLevel
+		value      string
+		wantAdvice bool
+	}{
+		{
+			name:      "matching application ID",
+			principal: &resources.ServicePrincipal{ServicePrincipalConfig: resources.ServicePrincipalConfig{ApplicationId: deployer}},
+			level:     "CAN_MANAGE",
+			value:     reference,
+		},
+		{
+			name:       "different application ID",
+			principal:  &resources.ServicePrincipal{ServicePrincipalConfig: resources.ServicePrincipalConfig{ApplicationId: "bbbbbbbb-bbbb-4ccc-dddd-eeeeeeeeeeee"}},
+			level:      "CAN_MANAGE",
+			value:      reference,
+			wantAdvice: true,
+		},
+		{
+			name:      "application ID not set",
+			principal: &resources.ServicePrincipal{},
+			level:     "CAN_MANAGE",
+			value:     reference,
+		},
+		{
+			name:       "principal missing",
+			level:      "CAN_MANAGE",
+			value:      reference,
+			wantAdvice: true,
+		},
+		{
+			name:       "insufficient level",
+			principal:  &resources.ServicePrincipal{},
+			level:      "CAN_VIEW",
+			value:      reference,
+			wantAdvice: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := mockBundle([]resources.Permission{{Level: tc.level, ServicePrincipalName: tc.value}})
+			b.Config.Workspace.CurrentUser.UserName = deployer
+			if tc.principal != nil {
+				b.Config.Resources.ServicePrincipals = map[string]*resources.ServicePrincipal{"sp": tc.principal}
+			}
+			diags := bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics())
+			if tc.wantAdvice {
+				require.Len(t, diags, 1)
+				require.Equal(t, diag.Recommendation, diags[0].Severity)
+			} else {
+				require.Empty(t, diags)
+			}
+		})
+	}
+}
+
 func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 	deployerPermission := resources.Permission{Level: "CAN_MANAGE", UserName: "testuser@databricks.com"}
 	servicePrincipalName := "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"

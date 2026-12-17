@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/set"
 )
@@ -39,7 +40,7 @@ func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) dia
 	}
 
 	canManageBundle, _ := analyzeBundlePermissions(b)
-	if canManageBundle {
+	if canManageBundle || bundlePrincipalMayBeDeployer(b) {
 		return diags
 	}
 
@@ -65,6 +66,28 @@ func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) dia
 		Locations: []diag.Location{b.Config.GetLocation("permissions")},
 		ID:        diag.PermissionNotIncluded,
 	})
+}
+
+// An unresolved bundle principal may be the deployer; the state is not open here.
+func bundlePrincipalMayBeDeployer(b *bundle.Bundle) bool {
+	for _, permission := range b.Config.Permissions {
+		if permission.Level != CAN_MANAGE {
+			continue
+		}
+		path, ok := resources.ServicePrincipalApplicationIDReference(permission.ServicePrincipalName)
+		if !ok {
+			continue
+		}
+		principal, ok := b.Config.Resources.ServicePrincipals[path[2].Key()]
+		if !ok || principal == nil {
+			continue
+		}
+		id := principal.ApplicationId
+		if id == "" || dynvar.ContainsVariableReference(id) || id == b.Config.Workspace.CurrentUser.UserName {
+			return true
+		}
+	}
+	return false
 }
 
 func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
