@@ -115,16 +115,14 @@ func recordUploadedFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *depl
 		if err := json.Unmarshal(saved.State, &recorded); err != nil {
 			return fmt.Errorf("cannot read %s in the state: %w", deployplan.FilesKey, err)
 		}
-		// A new file_path recreates the node, which the plan already holds.
-		if ok && recorded.RemotePath != node.RemotePath {
-			return nil
-		}
 	}
 	if !ok {
 		entry = &deployplan.PlanEntry{}
 		plan.Plan[deployplan.FilesKey] = entry
 	}
 	switch {
+	// A new file_path recreates the node, as the plan already holds.
+	case ok && inState && recorded.RemotePath != node.RemotePath:
 	case !inState:
 		entry.Action = deployplan.Create
 	case changed || recorded.ContentHash != hash:
