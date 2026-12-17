@@ -3,6 +3,7 @@ package testserver
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"testing"
 
@@ -191,6 +192,106 @@ func TestPermissionsNeverSet(t *testing.T) {
 			assert.Equal(t, tc.want, get.Body.(iam.ObjectPermissions).AccessControlList)
 		})
 	}
+}
+
+// An app's grant on a job whose permissions were never set keeps the job's creator as
+// owner and the admins' entry. Dogfood lists the app's entry first (read 2026-12-17);
+// the test server appends it, as a PATCH does.
+func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
+	tests := []struct {
+		name       string
+		permission string
+		want       iam.PermissionLevel
+	}{
+		{
+			name:       "CAN_MANAGE_RUN",
+			permission: "CAN_MANAGE_RUN",
+			want:       "CAN_MANAGE_RUN",
+		},
+		{
+			name:       "IS_OWNER, which grants CAN_MANAGE",
+			permission: "IS_OWNER",
+			want:       "CAN_MANAGE",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", "dbapi123")
+			jobId := strconv.FormatInt(createJob(t, workspace), 10)
+			createAppOnJob(t, workspace, jobId, tc.permission)
+
+			get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
+			require.Equal(t, 0, get.StatusCode)
+			assert.Equal(t, iam.ObjectPermissions{
+				ObjectId:   "/jobs/" + jobId,
+				ObjectType: "job",
+				AccessControlList: []iam.AccessControlResponse{
+					{
+						UserName:    TestUser.UserName,
+						DisplayName: TestUser.UserName,
+						AllPermissions: []iam.Permission{{
+							PermissionLevel: "IS_OWNER",
+							ForceSendFields: []string{"Inherited"},
+						}},
+					},
+					{
+						GroupName: "admins",
+						AllPermissions: []iam.Permission{{
+							Inherited:           true,
+							InheritedFromObject: []string{"/jobs/"},
+							PermissionLevel:     "CAN_MANAGE",
+						}},
+					},
+					{
+						ServicePrincipalName: "app-my-app",
+						AllPermissions: []iam.Permission{{
+							PermissionLevel: tc.want,
+							ForceSendFields: []string{"Inherited"},
+						}},
+					},
+				},
+			}, get.Body)
+		})
+	}
+}
+
+// An app's grant on a job that its service principal owns leaves it the owner.
+func TestPermissionsOfJobThatAnAppOwns(t *testing.T) {
+	for _, permission := range []string{"IS_OWNER", "CAN_MANAGE_RUN"} {
+		t.Run(permission, func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", "dbapi123")
+			jobId := strconv.FormatInt(createJob(t, workspace), 10)
+			set := workspace.SetPermissions(Request{
+				Body:  []byte(`{"access_control_list": [{"service_principal_name": "app-my-app", "permission_level": "IS_OWNER"}]}`),
+				Vars:  map[string]string{"object_type": "jobs", "object_id": jobId},
+				Token: "dbapi123",
+			}).(Response)
+			require.Equal(t, 0, set.StatusCode)
+			createAppOnJob(t, workspace, jobId, permission)
+
+			get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
+			require.Equal(t, 0, get.StatusCode)
+			owner := iam.AccessControlResponse{
+				ServicePrincipalName: "app-my-app",
+				DisplayName:          "app-my-app",
+				AllPermissions: []iam.Permission{{
+					PermissionLevel: "IS_OWNER",
+					ForceSendFields: []string{"Inherited"},
+				}},
+			}
+			assert.Equal(t, append([]iam.AccessControlResponse{owner}, defaultPermissions("jobs")...), get.Body.(iam.ObjectPermissions).AccessControlList)
+		})
+	}
+}
+
+// createAppOnJob creates the app my-app, which references the job with the permission.
+func createAppOnJob(t *testing.T, workspace *FakeWorkspace, jobId, permission string) {
+	t.Helper()
+	app := workspace.AppsUpsert(Request{
+		URL:  &url.URL{},
+		Body: []byte(`{"name": "my-app", "resources": [{"name": "job", "job": {"id": "` + jobId + `", "permission": "` + permission + `"}}]}`),
+	}, "")
+	require.Equal(t, 0, app.StatusCode)
 }
 
 // The Warehouses API's path and the Permissions API's path name the same object.
