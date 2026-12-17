@@ -6,7 +6,7 @@ from typing import Literal
 
 class PipelinePermissionLevel(Enum):
     """
-    Permission level
+    Permission level. `CAN_EDIT` is supported only for pipelines stored in folders.
     """
 
     CAN_MANAGE = "CAN_MANAGE"

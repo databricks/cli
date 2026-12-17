@@ -1,0 +1,10 @@
+PIPELINE_ID=$($CLI pipelines create --json '{"name": "permissions"}' | jq -r .pipeline_id)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI pipelines get-permission-levels $PIPELINE_ID
+
+title "a pipeline that doesn't exist still gets the levels of its type"
+trace $CLI pipelines get-permission-levels missing-pipeline
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/pipelines
