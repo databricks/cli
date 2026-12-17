@@ -41,9 +41,9 @@ edit_resource.py jobs $merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
 EOF2
-# Expected, as today: top_merge_job is defined at the top level, so the removal through
-# its merge key is left unapplied, the payload says "partial", and the tag is written.
-# Only a removal from the target's override holds back the resource's other changes.
+# top_merge_job is defined at the top level, so the removal through its merge key is
+# left unapplied, the payload says "partial", and the tag is written. Only a removal
+# from the target's override holds back the resource's other changes.
 edit_resource.py jobs $top_merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
