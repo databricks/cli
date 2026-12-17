@@ -125,8 +125,24 @@ func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRet
 	return p.user, nil
 }
 
+// authenticateForRead runs the SDK's credential setup once, on a request for the workspace
+// host, before the identity reads. Every SDK request re-runs the setup while it keeps failing,
+// each with its own retry window, so an unreachable workspace would otherwise spend a window
+// on identity/me, on the groups read and again on the fallback. SCIM needs the same
+// credentials, so a setup failure is returned as is instead of falling back.
+func authenticateForRead(ctx context.Context, w *databricks.WorkspaceClient) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, w.Config.CanonicalHostName(), nil)
+	if err != nil {
+		return err
+	}
+	return w.Config.Authenticate(req)
+}
+
 // readPrincipal remembers failures per workspace; a canceled caller never starts a fallback.
 func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes string) (*currentPrincipal, error) {
+	if err := authenticateForRead(ctx, w); err != nil {
+		return nil, err
+	}
 	reason, remembered := rememberedSCIMFallback(w, apiIdentityMe)
 	tagReason := fallbackReasonMemo
 	if !remembered {
@@ -388,6 +404,9 @@ type CurrentUserAndGroups struct {
 // read fails, SCIM supplies both; if the groups endpoint is not enabled, SCIM supplies the
 // groups. Other groups failures set GroupsErr.
 func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClient) (*CurrentUserAndGroups, error) {
+	if err := authenticateForRead(ctx, w); err != nil {
+		return nil, err
+	}
 	if reason, ok := rememberedSCIMFallback(w, apiIdentityMe); ok {
 		log.Debugf(ctx, "identity/me failed earlier in this process; reading the current user from SCIM /Me")
 		return scimUserAndGroups(ctx, w, reason, fallbackReasonMemo)

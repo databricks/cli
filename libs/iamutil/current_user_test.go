@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -259,6 +260,51 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 			}
 		}
 	}
+}
+
+// When the token cannot be obtained at all, every SDK request re-runs the token retry window,
+// and SCIM would fail the same way. The combined read authenticates once and returns that
+// error without falling back or sending an identity/me or SCIM request. One window is bounded
+// by the SDK's token retry loop at about a minute, so a read that spends two or three of them
+// takes far longer than the bound below.
+func TestCurrentUserReadsFailAfterOneCredentialWindow(t *testing.T) {
+	isolateSCIMFallbackMemo(t)
+	// A listener that is closed at once leaves an address that refuses connections.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	refusedAddr := listener.Addr().String()
+	listener.Close()
+
+	var identityCalls, scimCalls atomic.Int32
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/oidc-endpoints-refused", func(testserver.Request) any {
+		return map[string]any{"token_endpoint": "http://" + refusedAddr + "/oidc/v1/token"}
+	})
+	server.Handle("GET", identityMePath, func(testserver.Request) any {
+		identityCalls.Add(1)
+		return identityMeUserBody
+	})
+	server.Handle("GET", scimMePath, func(testserver.Request) any {
+		scimCalls.Add(1)
+		return scimUserBody
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:                server.URL,
+		AuthType:            "oauth-m2m",
+		ClientID:            "client-id",
+		ClientSecret:        "client-secret",
+		DiscoveryURL:        server.URL + "/oidc-endpoints-refused",
+		RetryTimeoutSeconds: 3,
+	})
+	require.NoError(t, err)
+
+	start := time.Now()
+	_, err = GetUserPrincipalAndGroups(t.Context(), w)
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), 75*time.Second, "the read spends one credential window, not one per request")
+	assert.Zero(t, identityCalls.Load())
+	assert.Zero(t, scimCalls.Load())
 }
 
 func TestSCIMFallbackReturnsCallerCancellation(t *testing.T) {
