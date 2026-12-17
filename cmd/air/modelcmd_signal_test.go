@@ -64,7 +64,10 @@ func sigtermOn(t *testing.T, next http.Handler, trigger func(*http.Request) bool
 func TestRegisterEndsOnSIGTERMSayingToRegisterAgain(t *testing.T) {
 	fake := newFakeModelServing(t, stagingInProgress)
 	fake.statuses = []string{statusInProgress}
-	srv := sigtermOn(t, fake, func(r *http.Request) bool { return r.URL.Path == registerModelPackagePath })
+	// The signal comes with the first status check, once the version is registered: one
+	// that came with the register request could beat its answer, and then the error
+	// names no version.
+	srv := sigtermOn(t, fake, func(r *http.Request) bool { return r.URL.Path == stagingStatusPath })
 
 	// The copy never ends, so only the signal ends the command before --timeout.
 	var buf bytes.Buffer
