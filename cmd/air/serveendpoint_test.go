@@ -1335,13 +1335,13 @@ func TestServeOnEndpointListsTheEventsOfAFailedDedicatedUpdate(t *testing.T) {
 			name: "newest first",
 			events: []fakeEvent{
 				{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000},
-				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (POLICY_REJECTED).", timestamp: 1797469534000},
+				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000},
 			},
 		},
 		{
 			name: "oldest first",
 			events: []fakeEvent{
-				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (POLICY_REJECTED).", timestamp: 1797469534000},
+				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000},
 				{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000},
 			},
 		},
@@ -1359,12 +1359,12 @@ func TestServeOnEndpointListsTheEventsOfAFailedDedicatedUpdate(t *testing.T) {
 			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
 				"Latest events on the endpoint, newest first:\n"+
 				"  2026-12-17T01:05:35Z  Configuration deployment failed.\n"+
-				"  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (POLICY_REJECTED).\n"+
+				"  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
 				"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events -p dev")
 			code, retryable := modelErrorCode(err)
 			assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
 			assert.False(t, retryable)
-			assert.Equal(t, 1, fake.eventReads)
+			assert.NotZero(t, fake.eventReads, "the events were read")
 			assert.Empty(t, fake.logNames)
 		})
 	}
@@ -1411,12 +1411,12 @@ func TestServeOnEndpointKeepsTheReasonOfADedicatedUpdate(t *testing.T) {
 	fake.deployFails = true
 	fake.failure = "Model server crashed."
 	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
-	fake.events = []fakeEvent{{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (POLICY_REJECTED).", timestamp: 1797469534000}}
+	fake.events = []fakeEvent{{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000}}
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
 	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed.\n\n"+
-		"Latest events on the endpoint, newest first:\n  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (POLICY_REJECTED).\n"+
+		"Latest events on the endpoint, newest first:\n  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
 		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
 }
 
@@ -1430,16 +1430,16 @@ func TestServeOnEndpointListsTheEventsOfAResumedWait(t *testing.T) {
 		PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}},
 	})
 	fake.failAfterGets = 2
-	fake.events = []fakeEvent{{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (POLICY_REJECTED).", timestamp: 1797469534000}}
+	fake.events = []fakeEvent{{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000}}
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
 	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
-		"Latest events on the endpoint, newest first:\n  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (POLICY_REJECTED).\n"+
+		"Latest events on the endpoint, newest first:\n  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
 		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
 	// The wait sent nothing: it only waited for the update another run sent.
 	assert.Empty(t, fake.writes)
-	assert.Equal(t, 1, fake.eventReads)
+	assert.NotZero(t, fake.eventReads, "the events were read")
 }
 
 // When the events can't be read, decoded or are empty, the error gives only the command
@@ -1473,7 +1473,7 @@ func TestServeOnEndpointPrintsOnlyTheCommandWhenTheEventsCannotBeRead(t *testing
 			code, retryable := modelErrorCode(err)
 			assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
 			assert.False(t, retryable)
-			assert.Equal(t, 1, fake.eventReads)
+			assert.NotZero(t, fake.eventReads, "the events were read")
 		})
 	}
 }
@@ -1560,6 +1560,59 @@ func TestServeOnEndpointShowsAnEventWithNoTimeOrMessage(t *testing.T) {
 	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
 		"Latest events on the endpoint, newest first:\n  unknown time  ENDPOINT_UPDATE_EVENT\n"+
 		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+}
+
+// An event with neither a time nor a message shows what it has, and no trailing spaces: its
+// time alone, or its type cut like a message when the type is all there is.
+func TestServeOnEndpointShowsWhatAnEventHas(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		event fakeEvent
+		line  string
+	}{
+		{
+			name:  "a time alone",
+			event: fakeEvent{timestamp: 1797469535000},
+			line:  "  2026-12-17T01:05:35Z",
+		},
+		{
+			name:  "a long type alone",
+			event: fakeEvent{eventType: strings.Repeat("T", 250), timestamp: 1797469535000},
+			line:  "  2026-12-17T01:05:35Z  " + strings.Repeat("T", 197) + "...",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeEndpoints(t, nil)
+			fake.deployFails = true
+			fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+			fake.events = []fakeEvent{tt.event}
+			srv := fake.start()
+
+			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+				"Latest events on the endpoint, newest first:\n"+tt.line+
+				"\nTo list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+		})
+	}
+}
+
+// A tab between two words of a service log line keeps them apart.
+func TestServeOnEndpointKeepsTheWordsOfALogLine(t *testing.T) {
+	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	fake.deployFails = true
+	fake.failure = "Model server crashed before it became ready (exit code 3)."
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	logs := "error:\tmodel load failed\x1b[31m  at step 3\n"
+	fake.serviceLog = &logs
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev"
+
+	_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
+		"Last lines of the service logs:\n  error: model load failed at step 3\n\n"+
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n"+
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev")
 }
 
 // cutLine cuts by characters, not bytes, and keeps a line that fits as it is.

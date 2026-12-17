@@ -49,7 +49,7 @@ Response.Body = '''
       "endpoint_name": "gemma4",
       "config_version": 3,
       "event_type": "ENDPOINT_MODEL_SCAN_EVENT",
-      "message": "Model preparation attempt failed during scan (POLICY_REJECTED).",
+      "message": "Model preparation attempt failed during scan (EXAMPLE_CODE).",
       "timestamp": 1797469534000
     },
     {
@@ -63,7 +63,7 @@ Response.Body = '''
       "endpoint_name": "gemma4",
       "config_version": 2,
       "event_type": "ENDPOINT_MODEL_SCAN_EVENT",
-      "message": "Model preparation attempt failed during download (SOURCE_UNAVAILABLE).",
+      "message": "Model preparation attempt failed during download (EXAMPLE_OTHER_CODE).",
       "timestamp": 1797462000000
     }
   ]

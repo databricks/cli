@@ -557,7 +557,7 @@ func TestServeReportsTheEventsOfAFailedDedicatedCheckpointInJSON(t *testing.T) {
 	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
 	endpoints.events = []fakeEvent{
 		{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000},
-		{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (POLICY_REJECTED).", timestamp: 1797469534000},
+		{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000},
 	}
 	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
 
@@ -571,14 +571,39 @@ func TestServeReportsTheEventsOfAFailedDedicatedCheckpointInJSON(t *testing.T) {
 	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED\n\n"+
 		"Latest events on the endpoint, newest first:\n"+
 		"  2026-12-17T01:05:35Z  Configuration deployment failed.\n"+
-		"  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (POLICY_REJECTED).\n"+
+		"  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
 		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events", got.Error.Message)
 	assert.Equal(t, []errorEvent{
 		{Time: "2026-12-17T01:05:35Z", Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."},
-		{Time: "2026-12-17T01:05:34Z", Type: "ENDPOINT_MODEL_SCAN_EVENT", Message: "Model preparation attempt failed during scan (POLICY_REJECTED)."},
+		{Time: "2026-12-17T01:05:34Z", Type: "ENDPOINT_MODEL_SCAN_EVENT", Message: "Model preparation attempt failed during scan (EXAMPLE_CODE)."},
 	}, got.Error.Events)
 	assert.Empty(t, got.Error.Logs)
 	assert.NotContains(t, buf.String(), `"logs"`)
+}
+
+// An event with no timestamp has no "time" in the JSON error, where the text says "unknown time".
+func TestServeReportsAnEventWithNoTimeInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.events = []fakeEvent{{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed."}}
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []errorEvent{{Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."}}, got.Error.Events)
+	var raw struct {
+		Error struct {
+			Events []map[string]any `json:"events"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &raw))
+	require.Len(t, raw.Error.Events, 1)
+	assert.NotContains(t, raw.Error.Events[0], "time")
+	assert.Contains(t, got.Error.Message, "\n  unknown time  Configuration deployment failed.\n")
 }
 
 func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {

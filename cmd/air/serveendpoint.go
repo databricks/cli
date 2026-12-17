@@ -429,8 +429,8 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 // goos's shell and with the profile, unless the served name is in the current config; see
 // servedModelLogsHint. It also shows the last lines of its service log. A dedicated endpoint
 // has no logs: its error lists the newest events of the endpoint, and the command that lists
-// them. The events are read once, when the update has failed, so an event the server writes a
-// moment later is not in the list; the command lists them again.
+// them. The events are read when the update has failed, within failureReadTimeout, so an event
+// the server writes a moment later may not be in the list; the command lists them again.
 func updateFailure(ctx context.Context, e *endpointAPI, name string, endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate, goos string) error {
 	dedicated := entity.Dedicated != nil
 	if state != serving.EndpointStateConfigUpdateUpdateFailed {
@@ -529,18 +529,18 @@ func (e *endpointAPI) recentEvents(ctx context.Context, name string) []errorEven
 	for _, event := range events {
 		shown = append(shown, errorEvent{
 			Time:    eventTime(event.Timestamp),
-			Type:    oneLine(event.EventType),
+			Type:    cutLine(oneLine(event.EventType)),
 			Message: cutLine(oneLine(event.Message)),
 		})
 	}
 	return shown
 }
 
-// eventTime is when an event was written, in the RFC 3339 form of the air envelopes, or
-// "unknown time" when the server sent none.
+// eventTime is when an event was written, in the RFC 3339 form of the air envelopes, or ""
+// when the server sent none.
 func eventTime(millis int64) string {
 	if millis <= 0 {
-		return "unknown time"
+		return ""
 	}
 	return time.UnixMilli(millis).UTC().Format(time.RFC3339)
 }
@@ -559,11 +559,19 @@ func eventsSection(goos, profile, name string, events []errorEvent) string {
 	var b strings.Builder
 	b.WriteString("Latest events on the endpoint, newest first:")
 	for _, event := range events {
+		when := event.Time
+		if when == "" {
+			when = "unknown time"
+		}
+		// An event with neither a message nor a type shows its time alone.
 		text := event.Message
 		if text == "" {
 			text = event.Type
 		}
-		fmt.Fprintf(&b, "\n  %s  %s", event.Time, text)
+		b.WriteString("\n  " + when)
+		if text != "" {
+			b.WriteString("  " + text)
+		}
 	}
 	if command != "" {
 		b.WriteString("\nTo list its events again, run:\n  " + command)
@@ -623,7 +631,9 @@ func (e *endpointAPI) serviceLogLines(ctx context.Context, name, served string) 
 	}
 	var lines []string
 	for line := range strings.SplitSeq(logs.Logs, "\n") {
-		line = strings.TrimSpace(stripControl(line))
+		// Whitespace becomes single spaces before control characters are stripped, so that
+		// a tab between two words doesn't join them.
+		line = oneLine(line)
 		if line == "" {
 			continue
 		}

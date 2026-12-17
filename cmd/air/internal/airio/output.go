@@ -61,8 +61,9 @@ type Details struct {
 }
 
 // Event is an event of an endpoint: when it was written (RFC 3339, UTC), its type and its message.
+// Time is left out when the server gave none.
 type Event struct {
-	Time    string `json:"time"`
+	Time    string `json:"time,omitempty"`
 	Type    string `json:"type"`
 	Message string `json:"message"`
 }

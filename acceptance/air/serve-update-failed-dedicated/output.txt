@@ -1,5 +1,5 @@
 
-=== a dedicated update that fails names the reason from its events
+=== a dedicated update that fails lists its events
 
 >>> [CLI] air serve -f serve.yaml --watch
 Serving version 3 of main.models.gemma4 on endpoint gemma4
@@ -8,12 +8,12 @@ Error: serving version 3 of main.models.gemma4 on endpoint gemma4 failed: the en
 
 Latest events on the endpoint, newest first:
   [TIMESTAMP]  Configuration deployment failed.
-  [TIMESTAMP]  Model preparation attempt failed during scan (POLICY_REJECTED).
-  [TIMESTAMP]  Model preparation attempt failed during download (SOURCE_UNAVAILABLE).
+  [TIMESTAMP]  Model preparation attempt failed during scan (EXAMPLE_CODE).
+  [TIMESTAMP]  Model preparation attempt failed during download (EXAMPLE_OTHER_CODE).
 To list its events again, run:
   databricks api get /api/2.0/serving-endpoints/gemma4/events
 
-=== a dedicated update that fails names the reason from its events (json)
+=== a dedicated update that fails lists its events (json)
 
 >>> [CLI] air serve -f serve.yaml --watch -o json
 Warning: updating endpoint gemma4 replaces its configuration instead of merging into it. It will serve only version 3 of main.models.gemma4, with no environment variables.
@@ -23,7 +23,7 @@ Warning: updating endpoint gemma4 replaces its configuration instead of merging 
   "error": {
     "code": "ENDPOINT_UPDATE_FAILED",
     "kind": "PERMANENT",
-    "message": "serving version 3 of main.models.gemma4 on endpoint gemma4 failed: the endpoint's update ended in UPDATE_FAILED\n\nLatest events on the endpoint, newest first:\n  [TIMESTAMP]  Configuration deployment failed.\n  [TIMESTAMP]  Model preparation attempt failed during scan (POLICY_REJECTED).\n  [TIMESTAMP]  Model preparation attempt failed during download (SOURCE_UNAVAILABLE).\nTo list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/gemma4/events",
+    "message": "serving version 3 of main.models.gemma4 on endpoint gemma4 failed: the endpoint's update ended in UPDATE_FAILED\n\nLatest events on the endpoint, newest first:\n  [TIMESTAMP]  Configuration deployment failed.\n  [TIMESTAMP]  Model preparation attempt failed during scan (EXAMPLE_CODE).\n  [TIMESTAMP]  Model preparation attempt failed during download (EXAMPLE_OTHER_CODE).\nTo list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/gemma4/events",
     "retryable": false,
     "events": [
       {
@@ -34,12 +34,12 @@ Warning: updating endpoint gemma4 replaces its configuration instead of merging 
       {
         "time": "[TIMESTAMP]",
         "type": "ENDPOINT_MODEL_SCAN_EVENT",
-        "message": "Model preparation attempt failed during scan (POLICY_REJECTED)."
+        "message": "Model preparation attempt failed during scan (EXAMPLE_CODE)."
       },
       {
         "time": "[TIMESTAMP]",
         "type": "ENDPOINT_MODEL_SCAN_EVENT",
-        "message": "Model preparation attempt failed during download (SOURCE_UNAVAILABLE)."
+        "message": "Model preparation attempt failed during download (EXAMPLE_OTHER_CODE)."
       }
     ]
   }
