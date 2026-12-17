@@ -456,7 +456,7 @@ func relativeCLIPath(goos, arg0 string) bool {
 		return !strings.HasPrefix(arg0, "/")
 	}
 	// Rooted (\x, /x) or with a drive letter (C:x, C:\x), which a relative path never has.
-	return !strings.ContainsAny(arg0[:1], separators) && !(len(arg0) >= 2 && arg0[1] == ':')
+	return !strings.ContainsAny(arg0[:1], separators) && (len(arg0) < 2 || arg0[1] != ':')
 }
 
 // airRunCommand is a `databricks air` command line for a hint, with the profile the run was
