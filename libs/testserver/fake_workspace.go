@@ -493,13 +493,9 @@ func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *
 		}
 	}
 
-	return nil, &Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    operation + " Nothing to update.",
-		},
-	}
+	resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		operation+" Nothing to update.")
+	return nil, &resp
 }
 
 // UC accepts custom_max_retention_hours of 0 (purge on drop) or a value within per-metastore
@@ -515,13 +511,9 @@ func validateCustomMaxRetentionHours(hours int64) *Response {
 	if hours == 0 || (hours >= minCustomMaxRetentionHours && hours <= maxCustomMaxRetentionHours) {
 		return nil
 	}
-	return &Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    "The recovery period must be 0 or between 7 and 30 days.",
-		},
-	}
+	resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		"The recovery period must be 0 or between 7 and 30 days.")
+	return &resp
 }
 
 // applyUpdatedFields copies every field the update payload names from update onto
@@ -602,13 +594,9 @@ func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, str
 	}
 	offset, err := strconv.Atoi(query.Get("page_token"))
 	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(items)) {
-		return nil, "", &Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "Invalid page_token",
-			},
-		}
+		resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"Invalid page_token")
+		return nil, "", &resp
 	}
 	end := min(offset+pageSize, len(items))
 	var nextPageToken string
@@ -926,10 +914,8 @@ func cleanWorkspacePath(p string) string {
 
 func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, returnExportInfo bool) Response {
 	if !strings.HasPrefix(requestPath, "/") {
-		return Response{
-			StatusCode: 400,
-			Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": fmt.Sprintf("Path (%s) doesn't start with '/'", requestPath)},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("Path (%s) doesn't start with '/'", requestPath))
 	}
 
 	defer s.LockUnlock()()
@@ -1172,25 +1158,15 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	_, isDir := s.directories[cleaned]
 	_, isRepo := s.repoIdByPath[cleaned]
 	if !isFile && !isDir && !isRepo {
-		return Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Path (%s) doesn't exist.", requestPath),
-			},
-		}
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Path (%s) doesn't exist.", requestPath))
 	}
 	if !recursive {
 		// A Git folder holds its clone, which the fake doesn't model; the real API answers
 		// a non-recursive delete of one with a cloned repository like this.
 		if isRepo || (isDir && s.hasChildren(cleaned)) {
-			return Response{
-				StatusCode: 400,
-				Body: map[string]string{
-					"error_code": "DIRECTORY_NOT_EMPTY",
-					"message":    "Folder (" + requestPath + ") is not empty",
-				},
-			}
+			return apiError(400, "DIRECTORY_NOT_EMPTY",
+				"Folder ("+requestPath+") is not empty")
 		}
 		delete(s.files, cleaned)
 		delete(s.directories, cleaned)
@@ -1372,13 +1348,8 @@ func workspaceImportNotebookExists(_, notebookPath string) Response {
 }
 
 func workspaceImportNameTaken(_, name string) Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "RESOURCE_ALREADY_EXISTS",
-			"message":    fmt.Sprintf("Node named '%s' already exists", name),
-		},
-	}
+	return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+		fmt.Sprintf("Node named '%s' already exists", name))
 }
 
 func workspaceImportNotebookTaken(string) Response {
@@ -1509,26 +1480,16 @@ func (s *FakeWorkspace) WorkspaceImportZipFolder(zipPath string, body []byte, ov
 	}()
 	if exists {
 		if overwrite {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "Overwrite cannot be used for AUTO format when importing a folder.",
-				},
-			}
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				"Overwrite cannot be used for AUTO format when importing a folder.")
 		}
 		return importAlreadyExists(targetDir + " already exists. Please pass overwrite=true to overwrite it.")
 	}
 
 	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message":    "Failed to unzip with error: " + err.Error(),
-			},
-		}
+		return apiError(http.StatusBadRequest, "BAD_REQUEST",
+			"Failed to unzip with error: "+err.Error())
 	}
 
 	var entries []*zip.File
