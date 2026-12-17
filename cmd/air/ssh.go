@@ -799,14 +799,10 @@ func startedState(state string) bool {
 // of the server wait, which waits for the check.
 const statusMessageReadTimeout = 2 * time.Second
 
-// runAliveCheck reports an error once the run has ended, so the client stops waiting for a
-// server that will never start. While the run appears not to have started, which for a new
-// session is mostly the wait for compute, its status is AIR's own status message, such as its
-// capacity wait, else a neutral one, read with `air run --watch`'s helper and refresh count. Unlike
-// `--watch`, which follows a run until it ends, it shows no status once the run is running, when
-// the wait is for the SSH server, and it keeps the last message when a read fails, since a
-// failed read says nothing about the wait.
-// running says the caller already knows the run is running, as a reconnect does.
+// runAliveCheck returns an error once the run has ended, so the client stops waiting for a server
+// that will never start. While the run hasn't started, it returns AIR's status message, or a
+// neutral one; once the run is running, it returns "". running says the caller already knows the
+// run is running, as a reconnect does.
 func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) func(context.Context) (string, error) {
 	// status is the last status returned, kept while a read fails, since a failed read says
 	// nothing about whether the run started. message is AIR's last status message. A run not
