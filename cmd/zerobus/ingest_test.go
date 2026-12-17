@@ -357,7 +357,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			if tc.writeErr != nil {
 				want := tc.writeErr.Error()
 				if tc.hint {
-					want += fmt.Sprintf(". Check zerobus_endpoint in the profile P. %s", zb.EndpointFormatHint())
+					want += ". Check zerobus_endpoint in the profile P. " + zb.EndpointFormatHint()
 				}
 				assert.Equal(t, want, got.Error.Message)
 			}
