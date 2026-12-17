@@ -1,1 +1,1 @@
-* Fix `databricks apps run-local --entry-point` with an absolute path: the file is now read as is instead of being looked up under the current directory, where it was not found and the command fell back to the first `*.py` file. ([#9100](https://github.com/databricks/cli/pull/9100))
+* Fix `databricks apps run-local --entry-point` with an absolute path: the file is now read as is instead of being joined onto the current directory. ([#9100](https://github.com/databricks/cli/pull/9100))
