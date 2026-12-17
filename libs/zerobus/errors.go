@@ -107,6 +107,43 @@ func WithExit(code int, err error) error {
 	return &ExitError{Code: code, Err: err}
 }
 
+// BatchOutcome says what happened to the batch that failed.
+type BatchOutcome string
+
+const (
+	// BatchNotSent means the batch never left the CLI: the token mint, the
+	// client-side validation or the client setup refused it.
+	BatchNotSent BatchOutcome = "not_sent"
+	// BatchRejected means the server answered and refused the batch.
+	BatchRejected BatchOutcome = "rejected"
+	// BatchUnknown means the batch may or may not have been written.
+	BatchUnknown BatchOutcome = "unknown"
+)
+
+// WriteProgress describes how far a failed ingest got, so the command can
+// report record ranges without parsing the message. The counts refer to the
+// input's 1-based record indexes.
+type WriteProgress struct {
+	// Written is the number of records in the batches written before the failed batch.
+	Written int
+	// Failed is the number of records in the failed batch.
+	Failed int
+	// Total is the number of records in the input.
+	Total int
+	// Outcome says what happened to the failed batch.
+	Outcome BatchOutcome
+}
+
+// WriteError is a failed ingest that carries its WriteProgress. The wrapped
+// error keeps its message and, when the zerobus package chose one, its exit code.
+type WriteError struct {
+	Progress WriteProgress
+	Err      error
+}
+
+func (e *WriteError) Error() string { return e.Err.Error() }
+func (e *WriteError) Unwrap() error { return e.Err }
+
 // ingestExitCode maps a failed batch to an exit code: from the token error, then
 // from a deadline or an error the SDK retried, then from the gRPC status.
 func ingestExitCode(err error) int {

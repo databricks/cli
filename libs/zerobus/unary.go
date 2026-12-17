@@ -23,18 +23,29 @@ const maxBatchBytes = 10*1024*1024 - 64*1024
 // failed batch as it fails. insecureSkipVerify turns off TLS certificate checks
 // for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
 func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
+	batches := splitBatches(rows, maxBatchBytes)
 	client, err := sdk.New(endpoint, workspaceURL, sdkOptions(insecureSkipVerify)...)
 	if err != nil {
-		return 0, err
+		return 0, setupError(err, batches, len(rows))
 	}
 	defer client.Close()
 	defer tokens.deleteRejected(ctx)
 	unary, err := client.NewUnaryClientWithProvider(tokens.Table, tokens, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
-		return 0, err
+		return 0, setupError(err, batches, len(rows))
 	}
 
-	return writeBatches(ctx, unary, splitBatches(rows, maxBatchBytes), onBatchError)
+	return writeBatches(ctx, unary, batches, onBatchError)
+}
+
+// setupError marks a failure before any batch was sent: the first batch failed
+// and the rest were not sent. Nothing reached the endpoint.
+func setupError(err error, batches [][][]byte, total int) error {
+	failed := 0
+	if len(batches) > 0 {
+		failed = len(batches[0])
+	}
+	return &WriteError{Progress: WriteProgress{Failed: failed, Total: total, Outcome: BatchNotSent}, Err: err}
 }
 
 func sdkOptions(insecureSkipVerify bool) []sdk.Option {
@@ -80,7 +91,9 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 			code := ingestExitCode(err)
 			_, isTokenErr := errors.AsType[*TokenError](err)
 			fix := rejectionFix(code, isTokenErr)
+			outcome := BatchUnknown
 			if validation, ok := errors.AsType[*sdk.ValidationError](err); ok {
+				outcome = BatchNotSent
 				message, validationFix := validationMessage(validation, originalErr, firstRecord-1, len(batch))
 				fix = validationFix
 				if len(batches) == 1 {
@@ -93,6 +106,13 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				err = &validationInputError{message: message, err: originalErr}
 				code = ExitInvalidInput
 			}
+			if outcome != BatchNotSent {
+				if isTokenErr {
+					outcome = BatchNotSent
+				} else if code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput {
+					outcome = BatchRejected
+				}
+			}
 			rejected := isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
 
 			// Keep the original single-batch error text. It is the only report in
@@ -104,9 +124,9 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 					}
 				}
 				if rejected {
-					return 0, WithExit(code, fmt.Errorf("no records written: %w", err))
+					return 0, &WriteError{Progress: WriteProgress{Failed: len(batch), Total: totalRecords, Outcome: outcome}, Err: WithExit(code, fmt.Errorf("no records written: %w", err))}
 				}
-				return 0, WithExit(code, fmt.Errorf("the request failed, so the records may or may not have been written: %w", err))
+				return 0, &WriteError{Progress: WriteProgress{Failed: len(batch), Total: totalRecords, Outcome: outcome}, Err: WithExit(code, fmt.Errorf("the request failed, so the records may or may not have been written: %w", err))}
 			}
 
 			failure := BatchFailure{
