@@ -2,10 +2,12 @@ Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/tes
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.anchored_job
 Created jobs.both_job
+Created jobs.merge_job
 Created jobs.shared_job
+Created jobs.split_job
 Created jobs.target_job
-Files: 3 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Files: 4 uploaded, 0 deleted
+Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit the jobs in the UI
 
@@ -19,6 +21,10 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
     },
     {
       "resourceKey": "resources.jobs.both_job",
+      "reason": "unapplied_changes"
+    },
+    {
+      "resourceKey": "resources.jobs.merge_job",
       "reason": "unapplied_changes"
     }
   ],
@@ -49,10 +55,27 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
         "reason": "another change to the resource is left unapplied"
       }
     },
+    "resources.jobs.merge_job": {
+      "description": {
+        "operation": "skip",
+        "reason": "the file does not write it where it is defined"
+      },
+      "tags['team']": {
+        "operation": "skip",
+        "value": "data",
+        "reason": "another change to the resource is left unapplied"
+      }
+    },
     "resources.jobs.shared_job": {
       "tags['owner']": {
         "operation": "add",
         "value": "all"
+      }
+    },
+    "resources.jobs.split_job": {
+      "tags['team']": {
+        "operation": "add",
+        "value": "data"
       }
     },
     "resources.jobs.target_job": {
@@ -72,14 +95,14 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -16,4 +16,6 @@
+@@ -17,4 +17,6 @@
        name: shared-[UNIQUE_NAME]
        description: &shared_description shared description
 +      tags:
 +        owner: all
 
  targets:
-@@ -26,6 +28,6 @@
+@@ -27,6 +29,6 @@
          target_job:
            name: target-[UNIQUE_NAME]
 -          # An alias of shared_job's anchor, which shared_job keeps when this is removed.
@@ -90,6 +113,15 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
            max_concurrent_runs: 2
 
 >>> diff.py dev.yml.backup dev.yml
+--- dev.yml.backup
++++ dev.yml
+@@ -8,2 +8,4 @@
+         split_job:
+           max_concurrent_runs: 3
++          tags:
++            team: data
+
+>>> diff.py dev.json.backup dev.json
 
 === run_as of both_job as dev deploys it after the save
 
@@ -102,9 +134,11 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 The following resources will be deleted:
   delete resources.jobs.anchored_job
   delete resources.jobs.both_job
+  delete resources.jobs.merge_job
   delete resources.jobs.shared_job
+  delete resources.jobs.split_job
   delete resources.jobs.target_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 
-Destroy: 4 deleted
+Destroy: 6 deleted
