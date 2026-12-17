@@ -233,7 +233,7 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 	}
 }
 
-// A server that predates multi-node sessions, or sends no count, has one node.
+// A server that answers without a count has one node; no answer is an unknown count.
 func TestServerCapabilitiesNodeCount(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -242,10 +242,17 @@ func TestServerCapabilitiesNodeCount(t *testing.T) {
 		want   int
 	}{
 		{
+			// An older server, or a node whose server isn't up yet: unknown, left to the server.
 			name:   "old server",
 			status: http.StatusNotFound,
 			body:   "not found",
-			want:   1,
+			want:   0,
+		},
+		{
+			name:   "server not serving yet",
+			status: http.StatusBadGateway,
+			body:   "bad gateway",
+			want:   0,
 		},
 		{
 			name:   "single-node server",
