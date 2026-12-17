@@ -1,0 +1,12 @@
+bundle:
+  name: views
+
+resources:
+  views:
+    both:
+      catalog_name: main
+      schema_name: default
+      name: both
+      warehouse_id: abc123
+      query: SELECT 1
+      file_path: query.sql

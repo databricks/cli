@@ -1,0 +1,103 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created metric_views.orders_kpis
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A new schema_name recreates the view, which needs approval
+
+>>> update_file.py databricks.yml schema_name: myschema schema_name: otherschema
+
+>>> [CLI] bundle plan
+recreate metric_views.orders_kpis
+  ~ schema_name: "myschema" → "otherschema" (forces recreate)
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+
+This action will result in the deletion or recreation of the following metric views.
+Recreation drops the old view before it creates the new one. If the create fails, including
+because the new name is taken, the old view no longer exists:
+  recreate resources.metric_views.orders_kpis
+Error: the deployment requires destructive actions, but the current console does not support prompting.
+Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 1 uploaded, 0 deleted
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+
+This action will result in the deletion or recreation of the following metric views.
+Recreation drops the old view before it creates the new one. If the create fails, including
+because the new name is taken, the old view no longer exists:
+  recreate resources.metric_views.orders_kpis
+Recreated metric_views.orders_kpis
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`orders_kpis` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DROP VIEW `main`.`myschema`.`orders_kpis`
+CREATE VIEW `main`.`otherschema`.`orders_kpis` WITH METRICS LANGUAGE YAML AS $$
+version: "1.1"
+source: samples.tpch.orders
+measures:
+  - name: Order Count
+    expr: COUNT(1)
+$$
+
+=== A new catalog_name recreates the view
+
+>>> update_file.py databricks.yml catalog_name: main catalog_name: other
+
+>>> [CLI] bundle plan
+recreate metric_views.orders_kpis
+  ~ catalog_name: "main" → "other" (forces recreate)
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+
+This action will result in the deletion or recreation of the following metric views.
+Recreation drops the old view before it creates the new one. If the create fails, including
+because the new name is taken, the old view no longer exists:
+  recreate resources.metric_views.orders_kpis
+Recreated metric_views.orders_kpis
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`otherschema`.`orders_kpis` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DROP VIEW `main`.`otherschema`.`orders_kpis`
+CREATE VIEW `other`.`otherschema`.`orders_kpis` WITH METRICS LANGUAGE YAML AS $$
+version: "1.1"
+source: samples.tpch.orders
+measures:
+  - name: Order Count
+    expr: COUNT(1)
+$$
+
+>>> [CLI] bundle summary -o json
+"other.otherschema.orders_kpis"
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.metric_views.orders_kpis
+
+This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:
+  delete resources.metric_views.orders_kpis
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

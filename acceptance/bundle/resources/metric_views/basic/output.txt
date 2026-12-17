@@ -1,0 +1,105 @@
+
+=== Initial summary, before deployment: the comment is moved out of the definition
+
+>>> [CLI] bundle summary -o json
+{
+  "catalog_name": "main",
+  "comment": "Order KPIs",
+  "modified_status": "created",
+  "name": "orders_kpis",
+  "schema_name": "myschema",
+  "spec": "version: \"1.1\"\nsource: samples.tpch.orders\ndimensions:\n  - name: Order Year\n    expr: YEAR(o_orderdate)\nmeasures:\n  - name: Order Count\n    expr: COUNT(1)\n    comment: 'Orders: all, #1'\n",
+  "warehouse_id": "abc123"
+}
+
+>>> [CLI] bundle plan
+create metric_views.orders_kpis
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created metric_views.orders_kpis
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A new view is created without a prior read
+
+>>> print_statements
+CREATE VIEW `main`.`myschema`.`orders_kpis` COMMENT 'Order KPIs' WITH METRICS LANGUAGE YAML AS $$
+version: "1.1"
+source: samples.tpch.orders
+dimensions:
+  - name: Order Year
+    expr: YEAR(o_orderdate)
+measures:
+  - name: Order Count
+    expr: COUNT(1)
+    comment: 'Orders: all, #1'
+$$
+
+=== Summary shows the ID and URL
+
+>>> [CLI] bundle summary -o json
+{
+  "id": "main.myschema.orders_kpis",
+  "url": "[DATABRICKS_URL]/explore/data/main/myschema/orders_kpis?w=[WORKSPACE_ID]"
+}
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Metric views:
+    orders_kpis:
+      Name: main.myschema.orders_kpis
+      URL:  [DATABRICKS_URL]/explore/data/main/myschema/orders_kpis?w=[WORKSPACE_ID]
+
+=== A redeploy changes nothing: the backend reports the comment inside the definition
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`orders_kpis` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`orders_kpis` AS JSON
+
+=== A view removed from the config is listed by its deployed name
+
+>>> [CLI] bundle summary -o json
+{
+  "orders_kpis": {
+    "id": "main.myschema.orders_kpis",
+    "modified_status": "deleted",
+    "url": "[DATABRICKS_URL]/explore/data/main/myschema/orders_kpis?w=[WORKSPACE_ID]"
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.metric_views.orders_kpis
+
+This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:
+  delete resources.metric_views.orders_kpis
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`orders_kpis` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DROP VIEW `main`.`myschema`.`orders_kpis`

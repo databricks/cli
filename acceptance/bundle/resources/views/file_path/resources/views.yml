@@ -1,0 +1,19 @@
+resources:
+  schemas:
+    sales:
+      catalog_name: main
+      name: sales
+  views:
+    recent_orders:
+      catalog_name: main
+      schema_name: ${resources.schemas.sales.name}
+      name: recent_orders
+      warehouse_id: abc123
+      # Relative to this file.
+      file_path: recent_orders.sql
+    big_orders:
+      catalog_name: main
+      schema_name: ${resources.schemas.sales.name}
+      name: big_orders
+      warehouse_id: abc123
+      file_path: big_orders.sql

@@ -61,6 +61,7 @@ var dmsResourceTypes = []string{
 	"jobs",
 	"materialization_sets",
 	"mcp_services",
+	"metric_views",
 	"model_provider_services",
 	"model_services",
 	"model_serving_endpoints",
@@ -83,6 +84,7 @@ var dmsResourceTypes = []string{
 	"synced_database_tables",
 	"vector_search_endpoints",
 	"vector_search_indexes",
+	"views",
 	"volumes",
 }
 

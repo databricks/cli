@@ -1,0 +1,110 @@
+
+=== Deploy a query from a file and a view that references it
+
+>>> [CLI] bundle deploy
+Bundle "views-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/views-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/views-[UNIQUE_NAME]/default/files...
+Created schemas.test
+Created views.amounts
+Created views.big_amounts
+Files: 3 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> describe amounts
+{
+  "comment": "View lifecycle test, O'Brien's",
+  "view_text": "SELECT * FROM VALUES (1), (2), (3) AS t(amount)"
+}
+
+>>> describe big_amounts
+{
+  "comment": "",
+  "view_text": "SELECT amount FROM main.views_[UNIQUE_NAME].amounts WHERE amount > 1"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Update the query using a saved plan
+
+>>> update_file.py amounts.sql (3) (3), (4)
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy --plan .databricks/update-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/views-[UNIQUE_NAME]/default/files...
+Updated views.amounts
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> describe amounts
+{
+  "comment": "View lifecycle test, O'Brien's",
+  "view_text": "SELECT * FROM VALUES (1), (2), (3), (4) AS t(amount)"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Remove the comment: the query is unchanged, so it is cleared with COMMENT ON TABLE
+
+>>> [CLI] bundle plan
+update views.amounts
+  - comment:
+      - "View lifecycle test, O'Brien's"
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/views-[UNIQUE_NAME]/default/files...
+Updated views.amounts
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> describe amounts
+{
+  "comment": "",
+  "view_text": "SELECT * FROM VALUES (1), (2), (3), (4) AS t(amount)"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== A different name renames the view in place, using a saved plan
+
+>>> update_file.py databricks.yml name: big_amounts name: Renamed_Amounts
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy --plan .databricks/rename-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/views-[UNIQUE_NAME]/default/files...
+Updated views.big_amounts
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> describe renamed_amounts
+{
+  "comment": "",
+  "view_text": "SELECT amount FROM main.views_[UNIQUE_NAME].amounts WHERE amount > 1"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.test
+  delete resources.views.amounts
+  delete resources.views.big_amounts
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.test
+
+This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:
+  delete resources.views.amounts
+  delete resources.views.big_amounts
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/views-[UNIQUE_NAME]/default
+
+Destroy: 3 deleted

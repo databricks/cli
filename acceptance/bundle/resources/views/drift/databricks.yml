@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle
+
+resources:
+  views:
+    recent_orders:
+      catalog_name: main
+      schema_name: myschema
+      name: recent_orders
+      warehouse_id: abc123
+      comment: Recent orders
+      query: SELECT o_orderkey FROM samples.tpch.orders

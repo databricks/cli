@@ -1,0 +1,219 @@
+
+>>> [CLI] bundle validate -o json
+{
+  "from_file": "SELECT 2 AS id\n",
+  "inline": "SELECT 1 AS id"
+}
+
+=== query and file_path are mutually exclusive
+
+>>> update_file.py databricks.yml #ADD_QUERY# 
+
+>>> musterr [CLI] bundle validate
+Error: query and file_path are mutually exclusive; set only one
+  at resources.views.from_file
+  in databricks.yml:16:18
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml       query: SELECT 1
+ 
+
+=== One of query and file_path is required
+
+>>> update_file.py databricks.yml       query: SELECT 1 AS id
+ 
+
+>>> musterr [CLI] bundle validate
+Error: one of query or file_path is required
+  at resources.views.inline
+  in databricks.yml:18:7
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml       name: inline
+       name: inline
+      query: SELECT 1 AS id
+
+
+=== The query file must exist
+
+>>> musterr [CLI] bundle validate
+Error: failed to read view query from file_path query.sql: open query.sql: no such file or directory
+  at resources.views.from_file.file_path
+  in databricks.yml:16:18
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== A query file must not use a sensitive variable
+
+>>> musterr [CLI] bundle validate
+Error: Sensitive variable "token" is used in a non-sensitive field
+  at resources.views.from_file.query
+  in query.sql:1:1
+
+The variable "token" is sensitive, so its value must not appear in plain text.
+A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== A query must not be empty
+
+>>> musterr [CLI] bundle validate
+Error: view query must not be empty
+  at resources.views.from_file.query
+  in query.sql:1:1
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== The schema binding must be known
+
+>>> update_file.py databricks.yml #ADD_BINDING# 
+
+>>> musterr [CLI] bundle validate
+Error: unknown schema_binding "loose", expected one of BINDING, COMPENSATION, EVOLUTION, TYPE EVOLUTION
+  at resources.views.inline.schema_binding
+  in databricks.yml:23:23
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml schema_binding: loose #ADD_BINDING#schema_binding: loose
+
+=== A column name must not be empty
+
+>>> update_file.py databricks.yml #ADD_COLUMN# 
+
+>>> musterr [CLI] bundle validate
+Error: view column name must not be empty
+  at resources.views.inline.columns[0].name
+  in databricks.yml:24:24
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml columns: [{name: ""}] #ADD_COLUMN#columns: [{name: ""}]
+
+=== Table properties cannot use keys that the backend sets or reserves
+
+>>> update_file.py databricks.yml #ADD_PROPERTIES# 
+
+>>> musterr [CLI] bundle validate
+Error: table property "Owner" is reserved: the keys comment, owner, and transient_lastDdlTime, and keys starting with metric_view., view., spark.sql., or spark.internal., are managed by Databricks
+  at resources.views.inline.properties.Owner
+  in databricks.yml:25:46
+
+Error: table property "view.foo" is reserved: the keys comment, owner, and transient_lastDdlTime, and keys starting with metric_view., view., spark.sql., or spark.internal., are managed by Databricks
+  at resources.views.inline.properties['view.foo']
+  in databricks.yml:25:33
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 2 errors
+
+>>> update_file.py databricks.yml properties: {team: sales, view.foo: x, Owner: y} #ADD_PROPERTIES#properties: {team: sales, view.foo: x, Owner: y}
+
+=== A name part cannot contain a dot
+
+>>> update_file.py databricks.yml name: inline name: in.line
+
+>>> musterr [CLI] bundle validate
+Error: view name "in.line" must not contain a dot
+  at resources.views.inline.name
+  in databricks.yml:20:13
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml name: in.line name: inline
+
+=== Two views cannot have the same name, compared case-insensitively
+
+>>> update_file.py databricks.yml name: inline name: FROM_FILE
+
+>>> musterr [CLI] bundle validate
+Error: view "inline" has the same full name "main.default.FROM_FILE" as view "from_file"
+  at resources.views.inline
+     resources.views.from_file
+  in databricks.yml:18:7
+     databricks.yml:12:7
+
+Unity Catalog names are case-insensitive, and views and metric views share one namespace, so both resources would manage the same object
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml name: FROM_FILE name: inline
+
+=== A warehouse_id is required
+
+>>> [CLI] bundle validate
+Warning: required field "warehouse_id" is not set
+  at resources.views.from_file
+  in databricks.yml:12:7
+
+Warning: required field "warehouse_id" is not set
+  at resources.views.inline
+  in databricks.yml:17:7
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 2 warnings

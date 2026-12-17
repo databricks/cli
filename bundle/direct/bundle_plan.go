@@ -245,8 +245,18 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return true
 			}
 
+			var savedState any
+			if adapter.HasDoReadWithState() {
+				if dbentry, ok := b.StateDB.GetResourceEntry(resourceKey); ok && len(dbentry.State) > 0 {
+					savedState, err = parseState(adapter.StateType(), dbentry.State)
+					if err != nil {
+						log.Warnf(ctx, "interpreting state for %s id=%q: %s", resourceKey, id, err)
+					}
+				}
+			}
+
 			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-				return adapter.DoRead(ctx, id)
+				return adapter.DoReadWithState(ctx, id, savedState, nil)
 			})
 			if err != nil {
 				if apierr.IsMissing(err) {
@@ -342,7 +352,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return adapter.DoRead(ctx, dbentry.ID)
+			return adapter.DoReadWithState(ctx, dbentry.ID, sv.Value, savedState)
 		})
 		if err != nil {
 			if apierr.IsMissing(err) {
@@ -981,7 +991,7 @@ func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.S
 		return "", nil, err
 	}
 	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return adapter.DoRead(ctx, id)
+		return adapter.DoReadWithState(ctx, id, sv.Value, savedState)
 	})
 	if apierr.IsMissing(err) {
 		return "", nil, nil
@@ -1078,7 +1088,7 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 			continue
 		}
 		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return adapter.DoRead(ctx, record.ID)
+			return adapter.DoReadWithState(ctx, record.ID, state, nil)
 		})
 		if apierr.IsMissing(err) {
 			// Gone: the next plan creates or drops it.

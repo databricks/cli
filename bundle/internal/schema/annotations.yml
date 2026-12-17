@@ -1217,6 +1217,40 @@ resources:
         "parent":
           "description": |-
             PLACEHOLDER
+    "metric_views":
+      "description": |-
+        The metric view definitions for the bundle, where each key is the name of the metric view.
+      "$fields":
+        "catalog_name":
+          "description": |-
+            The name of the catalog that holds the metric view.
+        "comment":
+          "description": |-
+            The comment of the metric view. A top-level `comment` in the definition is moved here; set the comment in only one of the two places.
+        "file_path":
+          "description": |-
+            The path of a local YAML file that holds the metric view definition, relative to the configuration file that declares the metric view. Variable references in the file are resolved. Mutually exclusive with `spec`.
+        "grants":
+          "description": |-
+            The Unity Catalog privileges to grant to principals on this securable.
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "name":
+          "description": |-
+            The name of the metric view in its schema. Renaming it renames the view in place.
+        "properties":
+          "description": |-
+            Table properties to set on the metric view. Properties set outside the bundle that are not declared here are left in place. Keys that Databricks sets or reserves cannot be set: `comment`, `owner`, `transient_lastDdlTime`, and keys starting with `metric_view.`, `view.`, `spark.sql.`, or `spark.internal.`.
+        "schema_name":
+          "description": |-
+            The name of the schema that holds the metric view.
+        "spec":
+          "description": |-
+            The metric view definition, as a YAML string or as an inline mapping. It is passed to Unity Catalog as written, so any definition version and field is accepted. Mutually exclusive with `file_path`.
+        "warehouse_id":
+          "description": |-
+            The ID of the SQL warehouse used to run SQL DDL statements for this metric view.
     "model_provider_services":
       "description": |-
         The model provider service definitions for the bundle, where each key is the name of the model provider service.
@@ -2034,6 +2068,53 @@ resources:
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+    "views":
+      "description": |-
+        The view definitions for the bundle, where each key is the name of the view.
+      "$fields":
+        "catalog_name":
+          "description": |-
+            The name of the catalog that holds the view.
+        "columns":
+          "description": |-
+            The columns of the view, in the order of the query's output. When set, the view header names the columns and sets their comments; when omitted, the column names come from the query.
+          "$fields":
+            "comment":
+              "description": |-
+                The comment of the column.
+            "name":
+              "description": |-
+                The name of the column.
+        "comment":
+          "description": |-
+            The comment of the view.
+        "file_path":
+          "description": |-
+            The path of a local `.sql` file that holds the query of the view, relative to the configuration file that declares the view. Variable references in the file are resolved. Mutually exclusive with `query`.
+        "grants":
+          "description": |-
+            The Unity Catalog privileges to grant to principals on this securable.
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "name":
+          "description": |-
+            The name of the view in its schema. Renaming it renames the view in place.
+        "properties":
+          "description": |-
+            Table properties to set on the view. Properties set outside the bundle that are not declared here are left in place. Keys that Databricks sets or reserves cannot be set: `comment`, `owner`, `transient_lastDdlTime`, and keys starting with `metric_view.`, `view.`, `spark.sql.`, or `spark.internal.`.
+        "query":
+          "description": |-
+            The SQL query that defines the view. Mutually exclusive with `file_path`.
+        "schema_binding":
+          "description": |-
+            How the view handles changes to the schema of the objects it queries: `BINDING`, `COMPENSATION`, `EVOLUTION`, or `TYPE EVOLUTION`. When omitted, the view has the backend default, `COMPENSATION`.
+        "schema_name":
+          "description": |-
+            The name of the schema that holds the view.
+        "warehouse_id":
+          "description": |-
+            The ID of the SQL warehouse used to run SQL DDL statements for this view.
     "volumes":
       "description": |-
         The volume definitions for the bundle, where each key is the name of the volume.

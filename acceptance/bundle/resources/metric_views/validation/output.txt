@@ -1,0 +1,271 @@
+
+>>> [CLI] bundle validate -o json
+{
+  "from_file": {
+    "comment": "Moved to the header",
+    "spec": "version: \"1.1\"\nsource: SELECT 1 AS amount\ndimensions:\n  - name: amount\n    expr: amount\n"
+  },
+  "inline": {
+    "comment": null,
+    "spec": "version: 1.0\nsource: SELECT 1 AS amount\nmeasures:\n  - name: total\n    expr: SUM(amount)\n"
+  }
+}
+
+=== spec and file_path are mutually exclusive
+
+>>> update_file.py databricks.yml #ADD_SPEC# 
+
+>>> musterr [CLI] bundle validate
+Error: spec and file_path are mutually exclusive; set only one
+  at resources.metric_views.from_file
+  in databricks.yml:16:18
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml spec: {version: "1.1", source: t} 
+
+=== spec must be a string or a mapping
+
+>>> update_file.py databricks.yml       file_path: spec.yaml       spec: [a]
+
+>>> musterr [CLI] bundle validate
+Error: spec must be a YAML string or mapping, found sequence
+  at resources.metric_views.from_file.spec
+  in databricks.yml:16:13
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml       spec: [a]       file_path: spec.yaml
+
+=== A comment can be set in only one place
+
+>>> update_file.py databricks.yml       #ADD_COMMENT#comment: Header comment       comment: Header comment
+
+>>> update_file.py databricks.yml         source: SELECT 1 AS amount
+        #ADD_FILTER#         source: SELECT 1 AS amount
+        comment: Spec comment
+        #ADD_FILTER#
+
+>>> musterr [CLI] bundle validate
+Error: comment is set both on the metric_views resource and inside spec; set it in only one place
+  at resources.metric_views.inline.comment
+  in databricks.yml:21:16
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml       comment: Header comment       #ADD_COMMENT#comment: Header comment
+
+>>> update_file.py databricks.yml         comment: Spec comment
+ 
+
+=== A sensitive variable cannot be used in an inline definition
+
+>>> update_file.py databricks.yml #ADD_FILTER# 
+
+>>> musterr [CLI] bundle validate
+Error: Sensitive variable "token" is used in a non-sensitive field
+  at resources.metric_views.inline.spec.filter
+  in databricks.yml:29:17
+
+The variable "token" is sensitive, so its value must not appear in plain text.
+A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml filter: amount > ${var.token} #ADD_FILTER#filter: amount > ${var.token}
+
+=== A sensitive variable cannot be used in a definition file
+
+>>> musterr [CLI] bundle validate
+Error: Sensitive variable "token" is used in a non-sensitive field
+  at resources.metric_views.from_file.spec
+  in spec.yaml:1:1
+
+The variable "token" is sensitive, so its value must not appear in plain text.
+A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== A duplicate key in an inline definition is an error
+
+>>> update_file.py databricks.yml         source: SELECT 1 AS amount         source: SELECT 1 AS amount
+        source: SELECT 2 AS amount
+
+>>> musterr [CLI] bundle validate
+Error: duplicate key "source" (first defined at line 28, column 9) in a metric view definition
+  at resources.metric_views.inline.spec.source
+  in databricks.yml:29:9
+
+
+Found 1 error
+
+>>> update_file.py databricks.yml 
+        source: SELECT 2 AS amount 
+
+=== A duplicate key in a definition file is an error
+
+>>> musterr [CLI] bundle validate
+Error: invalid metric view definition: line 7: duplicate key "source"
+  at resources.metric_views.from_file.spec
+  in spec.yaml:1:1
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== A definition file must hold a single YAML mapping
+
+>>> musterr [CLI] bundle validate
+Error: invalid metric view definition: metric view definition must be a single YAML document
+  at resources.metric_views.from_file.spec
+  in spec.yaml:1:1
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> musterr [CLI] bundle validate
+Error: invalid metric view definition: metric view definition is empty
+  at resources.metric_views.from_file.spec
+  in spec.yaml:1:1
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== fields is an alias of dimensions; setting both is an error
+
+>>> musterr [CLI] bundle validate
+Error: invalid metric view definition: line 7: "fields" and "dimensions" cannot both be set
+  at resources.metric_views.from_file.spec
+  in spec.yaml:1:1
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== materialization.dry_run is rejected, because a bundle metric view is persistent
+
+>>> musterr [CLI] bundle validate
+Error: invalid metric view definition: materialization.dry_run is supported only for temporary metric views
+  at resources.metric_views.from_file.spec
+  in spec.yaml:1:1
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== Table properties cannot use keys that the backend sets or reserves, or an empty key
+
+>>> update_file.py databricks.yml #ADD_PROPERTIES# 
+
+>>> musterr [CLI] bundle validate
+Error: table property key must not be empty
+  at resources.metric_views.inline.properties
+  in databricks.yml:24:71
+
+Error: table property "comment" is reserved: the keys comment, owner, and transient_lastDdlTime, and keys starting with metric_view., view., spark.sql., or spark.internal., are managed by Databricks
+  at resources.metric_views.inline.properties.comment
+  in databricks.yml:24:59
+
+Error: table property "metric_view.from.name" is reserved: the keys comment, owner, and transient_lastDdlTime, and keys starting with metric_view., view., spark.sql., or spark.internal., are managed by Databricks
+  at resources.metric_views.inline.properties['metric_view.from.name']
+  in databricks.yml:24:33
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 3 errors
+
+>>> update_file.py databricks.yml properties: {team: sales, metric_view.from.name: x, comment: y, "": z} #ADD_PROPERTIES#properties: {team: sales, metric_view.from.name: x, comment: y, "": z}
+
+=== A name part cannot contain a dot
+
+>>> update_file.py databricks.yml       name: inline       name: in.line
+
+>>> musterr [CLI] bundle validate
+Error: metric view name "in.line" must not contain a dot
+  at resources.metric_views.inline.name
+  in databricks.yml:22:13
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml       name: in.line       name: inline
+
+=== A warehouse_id is required
+
+>>> [CLI] bundle validate
+Warning: required field "warehouse_id" is not set
+  at resources.metric_views.from_file
+  in databricks.yml:12:7
+
+Warning: required field "warehouse_id" is not set
+  at resources.metric_views.inline
+  in databricks.yml:18:7
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 2 warnings

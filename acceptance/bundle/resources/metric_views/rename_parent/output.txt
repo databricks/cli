@@ -1,0 +1,98 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created metric_views.orders_kpis
+Created schemas.sales
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The view follows its renamed schema without being recreated
+
+>>> update_file.py databricks.yml name: sales name: sales_v2
+
+>>> [CLI] bundle plan -o json
+{
+  "resources.metric_views.orders_kpis": {
+    "action": "update"
+  },
+  "resources.schemas.sales": {
+    "action": "update"
+  }
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated schemas.sales
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales`.`orders_kpis` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales`.`orders_kpis` AS JSON
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== With a definition change too, the view is altered at the renamed schema
+
+>>> update_file.py databricks.yml sales_v2 sales_v3
+
+>>> update_file.py databricks.yml COUNT(1) COUNT(DISTINCT o_orderkey)
+
+>>> [CLI] bundle plan -o json
+{
+  "resources.metric_views.orders_kpis": {
+    "action": "update"
+  },
+  "resources.schemas.sales": {
+    "action": "update"
+  }
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated metric_views.orders_kpis
+Updated schemas.sales
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales_v2`.`orders_kpis` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales_v2`.`orders_kpis` AS JSON
+ALTER VIEW `main`.`sales_v3`.`orders_kpis` AS $$
+version: "1.1"
+source: samples.tpch.orders
+measures:
+  - name: Order Count
+    expr: COUNT(DISTINCT o_orderkey)
+$$
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.metric_views.orders_kpis
+  delete resources.schemas.sales
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.sales
+
+This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:
+  delete resources.metric_views.orders_kpis
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 2 deleted
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales_v3`.`orders_kpis` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DROP VIEW `main`.`sales_v3`.`orders_kpis`

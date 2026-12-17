@@ -1,0 +1,74 @@
+
+=== Create a view outside the bundle
+
+=== Bind it, after which the plan has no changes
+
+>>> [CLI] bundle deployment bind amounts main.views_[UNIQUE_NAME].amounts --auto-approve
+Successfully bound view with an id 'main.views_[UNIQUE_NAME].amounts'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Update the bound view
+
+>>> update_file.py databricks.yml (3) AS t (3), (4) AS t
+
+>>> [CLI] bundle plan
+update views.amounts
+  ~ query:
+      - "SELECT * FROM VALUES (1), (2), (3) AS t(amount)"
+      + "SELECT * FROM VALUES (1), (2), (3), (4) AS t(amount)"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated views.amounts
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> describe
+{
+  "comment": "Amounts",
+  "view_text": "SELECT * FROM VALUES (1), (2), (3), (4) AS t(amount)"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Unbind it, after which destroy leaves it in place
+
+>>> [CLI] bundle deployment unbind amounts
+
+>>> [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 0 deleted
+
+>>> describe
+{
+  "comment": "Amounts",
+  "view_text": "SELECT * FROM VALUES (1), (2), (3), (4) AS t(amount)"
+}
+
+=== Bind it again; destroy drops the bound view
+
+>>> [CLI] bundle deployment bind amounts main.views_[UNIQUE_NAME].amounts --auto-approve
+Successfully bound view with an id 'main.views_[UNIQUE_NAME].amounts'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.views.amounts
+
+This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:
+  delete resources.views.amounts
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> contains.py TABLE_OR_VIEW_NOT_FOUND

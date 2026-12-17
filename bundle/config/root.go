@@ -128,6 +128,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 
 	// Load configuration tree from YAML.
 	v, diags, err := yamlloader.LoadYAMLWithDiagnostics(path, bytes.NewBuffer(raw))
+	diags = rejectMetricViewDuplicateKeys(diags)
 	if err != nil {
 		if le, ok := errors.AsType[*yamlloader.LocationError](err); ok {
 			return nil, diags.Append(diag.Diagnostic{
@@ -160,6 +161,36 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 		return nil, diags
 	}
 	return &r, diags
+}
+
+// rejectMetricViewDuplicateKeys turns the duplicate key warnings in an inline
+// metric view definition into errors. A definition string or file is rejected
+// with a duplicate key, so an inline definition is rejected too rather than
+// deploy the last value.
+func rejectMetricViewDuplicateKeys(diags diag.Diagnostics) diag.Diagnostics {
+	for i := range diags {
+		d := &diags[i]
+		if d.ID != diag.YAMLDuplicateKey || !slices.ContainsFunc(d.Paths, isMetricViewSpecPath) {
+			continue
+		}
+		d.Severity = diag.Error
+		d.Summary = strings.TrimSuffix(d.Summary, "; the last value is used") + " in a metric view definition"
+		d.Detail = ""
+	}
+	return diags
+}
+
+// isMetricViewSpecPath reports whether p is in the spec of a metric view,
+// directly under resources or in a target.
+func isMetricViewSpecPath(p *structpath.PathNode) bool {
+	dp, ok := dyn.FromStructPath(p)
+	if !ok {
+		return false
+	}
+	if len(dp) >= 2 && dp[0].Key() == "targets" {
+		dp = dp[2:]
+	}
+	return len(dp) >= 4 && dp[0].Key() == "resources" && dp[1].Key() == "metric_views" && dp[3].Key() == "spec"
 }
 
 func (r *Root) initializeDynamicValue() error {

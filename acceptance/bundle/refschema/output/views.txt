@@ -1,0 +1,32 @@
+resources.views.*.catalog_name	string	INPUT	STATE
+resources.views.*.columns	[]resources.ViewColumn	INPUT
+resources.views.*.columns	[]sql.Column	REMOTE	STATE
+resources.views.*.columns[*]	resources.ViewColumn	INPUT
+resources.views.*.columns[*]	sql.Column	REMOTE	STATE
+resources.views.*.columns[*].comment	string	ALL
+resources.views.*.columns[*].name	string	ALL
+resources.views.*.comment	string	ALL
+resources.views.*.created_by	string	REMOTE
+resources.views.*.created_time	string	REMOTE
+resources.views.*.file_path	string	INPUT
+resources.views.*.id	string	INPUT
+resources.views.*.lifecycle	resources.Lifecycle	INPUT
+resources.views.*.lifecycle.depends_on	[]resources.DependsOn	INPUT
+resources.views.*.lifecycle.depends_on[*]	resources.DependsOn	INPUT
+resources.views.*.lifecycle.depends_on[*].resource	string	INPUT
+resources.views.*.lifecycle.prevent_destroy	bool	INPUT
+resources.views.*.modified_status	string	INPUT
+resources.views.*.name	string	INPUT	STATE
+resources.views.*.properties	map[string]string	ALL
+resources.views.*.properties.*	string	ALL
+resources.views.*.query	string	ALL
+resources.views.*.schema_binding	string	ALL
+resources.views.*.schema_name	string	INPUT	STATE
+resources.views.*.url	string	INPUT
+resources.views.*.warehouse_id	string	INPUT	STATE
+resources.views.*.grants.full_name	string	ALL
+resources.views.*.grants.securable_type	string	ALL
+resources.views.*.grants[*]	catalog.PrivilegeAssignment	ALL
+resources.views.*.grants[*].principal	string	ALL
+resources.views.*.grants[*].privileges	[]catalog.Privilege	ALL
+resources.views.*.grants[*].privileges[*]	catalog.Privilege	ALL

@@ -1,0 +1,16 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    sales:
+      catalog_name: main
+      name: sales
+  views:
+    recent_orders:
+      catalog_name: main
+      # The literal name is captured as a reference to the schema.
+      schema_name: sales
+      name: recent_orders
+      warehouse_id: abc123
+      query: SELECT o_orderkey FROM samples.tpch.orders

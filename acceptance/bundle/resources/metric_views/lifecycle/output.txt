@@ -1,0 +1,112 @@
+
+=== Deploy a definition from a file, with an alias, variables, references, and dollar signs
+
+>>> [CLI] bundle deploy
+Bundle "metric-views-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/metric-views-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/metric-views-[UNIQUE_NAME]/default/files...
+Created metric_views.orders
+Created schemas.test
+Created views.amounts
+Files: 3 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> contains.py Metric view lifecycle test $$ cost $5 and $$ metric_views_[UNIQUE_NAME]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Update the definition
+
+>>> update_file.py orders.metricview.yaml SUM(amount) COUNT(1)
+
+>>> [CLI] bundle plan -o json
+{
+  "resources.metric_views.orders": "update",
+  "resources.schemas.test": "skip",
+  "resources.views.amounts": "skip"
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/metric-views-[UNIQUE_NAME]/default/files...
+Updated metric_views.orders
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> contains.py COUNT(1) !SUM(amount)
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Deploy dollar signs from a resource reference using a saved plan
+
+>>> update_file.py orders.metricview.yaml Metric view lifecycle test $$ ${resources.schemas.test.comment}
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy --plan .databricks/update-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/metric-views-[UNIQUE_NAME]/default/files...
+Updated metric_views.orders
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> read_state.py metric_views orders comment
+metric_views orders comment='cost $$'
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Remove the view and column comments using a saved plan
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy --plan .databricks/uncomment-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/metric-views-[UNIQUE_NAME]/default/files...
+Updated metric_views.orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> execute_sql.py DESCRIBE TABLE EXTENDED `main`.`metric_views_[UNIQUE_NAME]`.`orders` AS JSON
+""
+
+>>> contains.py !cost $5
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== A different name renames the view in place, using a saved plan
+
+>>> update_file.py databricks.yml name: orders name: Renamed_Orders
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] bundle deploy --plan .databricks/rename-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/metric-views-[UNIQUE_NAME]/default/files...
+Updated metric_views.orders
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> contains.py COUNT(1)
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.metric_views.orders
+  delete resources.schemas.test
+  delete resources.views.amounts
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.test
+
+This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:
+  delete resources.views.amounts
+
+This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:
+  delete resources.metric_views.orders
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/metric-views-[UNIQUE_NAME]/default
+
+Destroy: 3 deleted

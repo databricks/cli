@@ -1,0 +1,27 @@
+view='`main`.`myschema`.`orders_kpis`'
+
+title "A deploy does not take over a metric view with the same name that it did not create"
+execute_sql.py "CREATE VIEW $view WITH METRICS LANGUAGE YAML AS \$\$
+version: 1.1
+source: samples.tpch.orders
+measures:
+  - name: total
+    expr: SUM(o_totalprice)
+\$\$"
+trace musterr $CLI bundle deploy
+execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" | jq -r '.[0][0] | fromjson | .view_text' > LOG.describe
+trace contains.py 'SUM(o_totalprice)' < LOG.describe > /dev/null
+execute_sql.py "DROP VIEW $view"
+
+title "Nor an ordinary view with the same name"
+execute_sql.py "CREATE VIEW $view AS SELECT 1 AS other"
+trace musterr $CLI bundle deploy
+trace musterr $CLI bundle deployment bind orders_kpis main.myschema.orders_kpis --auto-approve
+execute_sql.py "DROP VIEW $view"
+
+title "A view and a metric view of the bundle cannot have the same name"
+trace update_file.py databricks.yml "name: orders_kpis" "name: ORDERS"
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "name: ORDERS" "name: orders_kpis"
+
+trace $CLI bundle destroy --auto-approve

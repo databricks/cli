@@ -159,7 +159,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	deleted := d.Adapter.HasDoDelete() && err == nil
 	managedByParent := isManagedByParent(err)
 	if err != nil && !apierr.IsMissing(err) && !managedByParent {
-		if !d.deleteConfirmedGone(ctx, oldID) {
+		if !d.deleteConfirmedGone(ctx, oldID, oldState) {
 			return fmt.Errorf("deleting old id=%s: %w", oldID, err)
 		}
 		logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
@@ -436,7 +436,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		// mean configuration error that user is trying to fix by removing resource from their bundle.
 		if errors.Is(err, apierr.ErrPermissionDenied) {
 			unbound = true
-		} else if d.deleteConfirmedGone(ctx, oldID) {
+		} else if d.deleteConfirmedGone(ctx, oldID, oldState) {
 			logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
 			deleted = deleteAttempts > 1
 			waitAfterDelete = true
@@ -497,8 +497,8 @@ func logDeletedDespiteError(ctx context.Context, resourceKey, id string, err err
 // may enter that state only after the plan is saved. We re-read rather than match
 // the delete error because the backend returns a generic 400 BAD_REQUEST (see
 // apps/src/utils/AppsStatusUtils.scala) that carries no distinct SDK sentinel.
-func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) bool {
-	remote, err := d.Adapter.DoRead(ctx, id)
+func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string, state any) bool {
+	remote, err := d.Adapter.DoReadWithState(ctx, id, state, nil)
 	if apierr.IsMissing(err) {
 		return true
 	}
@@ -562,12 +562,20 @@ func (d *DeploymentUnit) loadPersistedState(db *dstate.DeploymentState) (any, er
 	return state, nil
 }
 
-func (d *DeploymentUnit) refreshRemoteState(ctx context.Context, id string) error {
+func (d *DeploymentUnit) refreshRemoteState(ctx context.Context, db *dstate.DeploymentState, id string, deployedState any) error {
 	if d.RemoteState != nil {
 		return nil
 	}
+	state := deployedState
+	if state == nil && d.Adapter.HasDoReadWithState() {
+		var err error
+		state, err = d.loadPersistedState(db)
+		if err != nil {
+			return fmt.Errorf("failed to load state for remote refresh id=%s: %w", id, err)
+		}
+	}
 	remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.DoRead(ctx, id)
+		return d.Adapter.DoReadWithState(ctx, id, state, nil)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to refresh remote state id=%s: %w", id, err)

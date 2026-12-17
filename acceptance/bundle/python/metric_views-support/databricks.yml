@@ -1,0 +1,26 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_metric_view"
+
+resources:
+  metric_views:
+    my_metric_view_1:
+      catalog_name: "main"
+      schema_name: "default"
+      name: "my_metric_view_1"
+      warehouse_id: abc123
+      comment: "My metric view"
+      # interface{} field authored inline as a YAML map
+      spec:
+        version: "1.1"
+        source: "main.default.orders"
+        measures:
+          - name: "total"
+            expr: "COUNT(1)"

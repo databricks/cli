@@ -1,0 +1,7 @@
+RecordRequests = false
+Ignore = [".databricks", "databricks.yml"]
+
+# Cloud test workspaces are enrolled in deployment history, which has no
+# "metric_views." resource-key prefix yet.
+EnvMatrixExclude.no_metric_view_dms = ["DMS=true"]
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"

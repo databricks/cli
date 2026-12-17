@@ -68,6 +68,8 @@ func TestStateToBundleEmptyLocalResources(t *testing.T) {
 		"resources.postgres_data_apis.test_postgres_data_api":                   {ID: "projects/test-project/branches/main/databases/test-db/data-api"},
 		"resources.vector_search_endpoints.test_vector_search_endpoint":         {ID: "vs-endpoint-1"},
 		"resources.vector_search_indexes.test_vector_search_index":              {ID: "vs-index-1"},
+		"resources.metric_views.test_metric_view":                               {ID: "main.default.test_metric_view"},
+		"resources.views.test_view":                                             {ID: "main.default.test_view"},
 		"resources.instance_pools.test_instance_pool":                           {ID: "1"},
 		"resources.secrets.test_secret":                                         {ID: "main.default.test_secret"},
 		"resources.cluster_policies.test_cluster_policy":                        {ID: "cp-1"},
@@ -171,6 +173,11 @@ func TestStateToBundleEmptyLocalResources(t *testing.T) {
 
 	assert.Equal(t, "vs-index-1", config.Resources.VectorSearchIndexes["test_vector_search_index"].ID)
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.VectorSearchIndexes["test_vector_search_index"].ModifiedStatus)
+
+	assert.Equal(t, "main.default.test_metric_view", config.Resources.MetricViews["test_metric_view"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.MetricViews["test_metric_view"].ModifiedStatus)
+	assert.Equal(t, "main.default.test_view", config.Resources.Views["test_view"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.Views["test_view"].ModifiedStatus)
 
 	assert.Equal(t, "1", config.Resources.InstancePools["test_instance_pool"].ID)
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.InstancePools["test_instance_pool"].ModifiedStatus)
@@ -474,6 +481,20 @@ func TestStateToBundleEmptyRemoteResources(t *testing.T) {
 					},
 				},
 			},
+			MetricViews: map[string]*resources.MetricView{
+				"test_metric_view": {
+					CatalogName: "main",
+					SchemaName:  "default",
+					Name:        "test_metric_view",
+				},
+			},
+			Views: map[string]*resources.View{
+				"test_view": {
+					CatalogName: "main",
+					SchemaName:  "default",
+					Name:        "test_view",
+				},
+			},
 			InstancePools: map[string]*resources.InstancePool{
 				"test_instance_pool": {
 					CreateInstancePool: compute.CreateInstancePool{
@@ -627,6 +648,11 @@ func TestStateToBundleEmptyRemoteResources(t *testing.T) {
 
 	assert.Empty(t, config.Resources.VectorSearchIndexes["test_vector_search_index"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.VectorSearchIndexes["test_vector_search_index"].ModifiedStatus)
+
+	assert.Empty(t, config.Resources.MetricViews["test_metric_view"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.MetricViews["test_metric_view"].ModifiedStatus)
+	assert.Empty(t, config.Resources.Views["test_view"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.Views["test_view"].ModifiedStatus)
 
 	assert.Empty(t, config.Resources.InstancePools["test_instance_pool"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.InstancePools["test_instance_pool"].ModifiedStatus)
@@ -1099,6 +1125,30 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 					},
 				},
 			},
+			MetricViews: map[string]*resources.MetricView{
+				"test_metric_view": {
+					CatalogName: "main",
+					SchemaName:  "default",
+					Name:        "test_metric_view",
+				},
+				"test_metric_view_new": {
+					CatalogName: "main",
+					SchemaName:  "default",
+					Name:        "test_metric_view_new",
+				},
+			},
+			Views: map[string]*resources.View{
+				"test_view": {
+					CatalogName: "main",
+					SchemaName:  "default",
+					Name:        "test_view",
+				},
+				"test_view_new": {
+					CatalogName: "main",
+					SchemaName:  "default",
+					Name:        "test_view_new",
+				},
+			},
 			InstancePools: map[string]*resources.InstancePool{
 				"test_instance_pool": {
 					CreateInstancePool: compute.CreateInstancePool{
@@ -1236,6 +1286,10 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 		"resources.vector_search_endpoints.test_vector_search_endpoint_old": {ID: "vs-endpoint-old"},
 		"resources.vector_search_indexes.test_vector_search_index":          {ID: "vs-index-1"},
 		"resources.vector_search_indexes.test_vector_search_index_old":      {ID: "vs-index-old"},
+		"resources.metric_views.test_metric_view":                           {ID: "main.default.test_metric_view"},
+		"resources.metric_views.test_metric_view_old":                       {ID: "main.default.test_metric_view_old"},
+		"resources.views.test_view":                                         {ID: "main.default.test_view"},
+		"resources.views.test_view_old":                                     {ID: "main.default.test_view_old"},
 		"resources.instance_pools.test_instance_pool":                       {ID: "1"},
 		"resources.instance_pools.test_instance_pool_old":                   {ID: "2"},
 		"resources.cluster_policies.test_cluster_policy":                    {ID: "cp-1"},
@@ -1465,6 +1519,19 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.VectorSearchIndexes["test_vector_search_index_old"].ModifiedStatus)
 	assert.Empty(t, config.Resources.VectorSearchIndexes["test_vector_search_index_new"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.VectorSearchIndexes["test_vector_search_index_new"].ModifiedStatus)
+
+	assert.Equal(t, "main.default.test_metric_view", config.Resources.MetricViews["test_metric_view"].ID)
+	assert.Empty(t, config.Resources.MetricViews["test_metric_view"].ModifiedStatus)
+	assert.Equal(t, "main.default.test_metric_view_old", config.Resources.MetricViews["test_metric_view_old"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.MetricViews["test_metric_view_old"].ModifiedStatus)
+	assert.Empty(t, config.Resources.MetricViews["test_metric_view_new"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.MetricViews["test_metric_view_new"].ModifiedStatus)
+	assert.Equal(t, "main.default.test_view", config.Resources.Views["test_view"].ID)
+	assert.Empty(t, config.Resources.Views["test_view"].ModifiedStatus)
+	assert.Equal(t, "main.default.test_view_old", config.Resources.Views["test_view_old"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.Views["test_view_old"].ModifiedStatus)
+	assert.Empty(t, config.Resources.Views["test_view_new"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.Views["test_view_new"].ModifiedStatus)
 
 	assert.Equal(t, "1", config.Resources.InstancePools["test_instance_pool"].ID)
 	assert.Empty(t, config.Resources.InstancePools["test_instance_pool"].ModifiedStatus)

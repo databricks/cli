@@ -1,0 +1,32 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  schemas:
+    test:
+      catalog_name: main
+      name: test-schema-$UNIQUE_NAME
+  metric_views:
+    foo:
+      catalog_name: main
+      schema_name: ${resources.schemas.test.name}
+      name: orders
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      # Removing the properties must unset them in place.
+      properties: # CAN_REMOVE
+        team: sales # CAN_REMOVE
+      spec:
+        version: "1.1"
+        source: SELECT * FROM VALUES (1), (2), (3) AS t(amount)
+        # The comment is set in the view header; removing it must clear it.
+        comment: Orders # CAN_REMOVE
+        dimensions:
+          - name: amount
+            expr: amount
+        measures:
+          - name: total
+            expr: SUM(amount)
+      grants:
+        - principal: account users
+          privileges:
+            - SELECT

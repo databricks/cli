@@ -1,0 +1,14 @@
+bundle:
+  name: metric_views
+
+resources:
+  metric_views:
+    both:
+      catalog_name: main
+      schema_name: default
+      name: both
+      warehouse_id: abc123
+      spec:
+        version: 1.1
+        source: main.default.orders
+      file_path: orders.metricview.yaml

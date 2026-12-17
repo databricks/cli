@@ -24,6 +24,7 @@ var resourceURLPatterns = map[string]string{
 	"genie_agents":            "genie/rooms/%s",
 	"jobs":                    "jobs/%s",
 	"mcp_services":            "explore/data/mcp-services/%s",
+	"metric_views":            "explore/data/%s",
 	"models":                  "ml/models/%s",
 	"model_serving_endpoints": "ml/endpoints/%s",
 	"model_services":          "explore/data/model-services/%s",
@@ -40,6 +41,7 @@ var resourceURLPatterns = map[string]string{
 	"synced_database_tables":  "explore/data/%s",
 	"vector_search_endpoints": "compute/vector-search/%s",
 	"vector_search_indexes":   "explore/data/%s",
+	"views":                   "explore/data/%s",
 	"volumes":                 "explore/data/volumes/%s",
 	"warehouses":              "sql/warehouses/%s",
 	"instance_pools":          "compute/instance-pools/%s",
@@ -62,6 +64,7 @@ var dotSeparatedResources = map[string]bool{
 	"features":                true,
 	"feature_specs":           true,
 	"mcp_services":            true,
+	"metric_views":            true,
 	"model_services":          true,
 	"model_provider_services": true,
 	"postgres_synced_tables":  true,
@@ -71,6 +74,7 @@ var dotSeparatedResources = map[string]bool{
 	"secrets":                 true,
 	"synced_database_tables":  true,
 	"vector_search_indexes":   true,
+	"views":                   true,
 	"volumes":                 true,
 }
 

@@ -1,0 +1,39 @@
+require_uc_warehouse
+export SCHEMA_NAME="metric_views_$UNIQUE_NAME"
+envsubst '$UNIQUE_NAME $SCHEMA_NAME $TEST_DEFAULT_WAREHOUSE_ID' < databricks.yml.tmpl > databricks.yml
+
+$CLI schemas create "$SCHEMA_NAME" main > /dev/null
+cleanup() {
+    $CLI schemas delete "main.$SCHEMA_NAME" --force
+}
+trap cleanup EXIT
+
+view="\`main\`.\`$SCHEMA_NAME\`.\`orders\`"
+
+title "Create a metric view outside the bundle"
+execute_sql.py "CREATE VIEW $view COMMENT 'Orders' WITH METRICS LANGUAGE YAML AS \$\$
+version: '1.1'
+source: SELECT * FROM VALUES (1), (2), (3) AS t(amount)
+measures:
+  - name: total
+    expr: SUM(amount)
+\$\$"
+
+title "Bind it, after which the plan has no changes"
+trace $CLI bundle deployment bind orders "main.$SCHEMA_NAME.orders" --auto-approve
+trace $CLI bundle plan
+
+title "Update the bound view"
+trace update_file.py databricks.yml "expr: SUM(amount)" "expr: COUNT(1)"
+# Project out changes.spec.remote, whose YAML formatting differs cosmetically
+# between Databricks Runtime and the local test server.
+trace $CLI bundle plan -o json | plan_filter.py resources.metric_views.orders | jq '{action, changes: (.changes | with_entries(select(.value.action != "skip")) | map_values(.action))}'
+trace $CLI bundle deploy
+execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" | jq -r '.[0][0] | fromjson | .view_text' > LOG.describe
+trace contains.py 'COUNT(1)' '!SUM(amount)' < LOG.describe > /dev/null
+trace $CLI bundle plan
+
+title "Destroy drops the bound view"
+trace $CLI bundle destroy --auto-approve
+musterr execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" > LOG.dropped 2>&1
+trace contains.py TABLE_OR_VIEW_NOT_FOUND < LOG.dropped > /dev/null

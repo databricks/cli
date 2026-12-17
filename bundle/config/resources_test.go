@@ -425,6 +425,22 @@ func TestResourcesBindSupport(t *testing.T) {
 				},
 			},
 		},
+		Views: map[string]*resources.View{
+			"my_view": {
+				CatalogName: "main",
+				SchemaName:  "default",
+				Name:        "my_view",
+				Query:       "SELECT 1",
+			},
+		},
+		MetricViews: map[string]*resources.MetricView{
+			"my_metric_view": {
+				CatalogName: "main",
+				SchemaName:  "default",
+				Name:        "my_metric_view",
+				Spec:        "version: 1.1\nsource: main.default.orders\n",
+			},
+		},
 	}
 	unbindableResources := map[string]bool{
 		"model":                       true,
@@ -479,10 +495,14 @@ func TestResourcesBindSupport(t *testing.T) {
 	m.GetMockVectorSearchEndpointsAPI().EXPECT().GetEndpoint(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockVectorSearchIndexesAPI().EXPECT().GetIndexByIndexName(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockSecretsUcAPI().EXPECT().GetSecret(mock.Anything, mock.Anything).Return(&catalog.Secret{FullName: "0"}, nil)
+	m.GetMockTablesAPI().EXPECT().GetByFullName(mock.Anything, "main.default.my_view").Return(&catalog.TableInfo{TableType: catalog.TableTypeView}, nil)
+	m.GetMockTablesAPI().EXPECT().GetByFullName(mock.Anything, "main.default.my_metric_view").Return(&catalog.TableInfo{TableType: catalog.TableTypeMetricView}, nil)
 
 	// Resources whose ID has a structure that "0" does not satisfy.
 	bindIDs := map[string]string{
 		"data_quality_monitor": "table,0",
+		"view":                 "main.default.my_view",
+		"metric_view":          "main.default.my_metric_view",
 	}
 
 	allResources := supportedResources.AllResources()

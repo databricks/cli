@@ -1,0 +1,25 @@
+bundle:
+  name: test-bundle
+
+resources:
+  metric_views:
+    orders_kpis:
+      catalog_name: main
+      schema_name: myschema
+      name: orders_kpis
+      warehouse_id: abc123
+      spec:
+        version: "1.1"
+        source: samples.tpch.orders
+        measures:
+          - name: Order Count
+            expr: COUNT(1)
+      grants:
+        - principal: account users
+          privileges:
+            #ADD_MANAGE#- MANAGE
+            - SELECT
+        # Duplicate principals and privileges are merged.
+        - principal: account users
+          privileges:
+            - SELECT

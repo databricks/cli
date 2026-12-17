@@ -1,0 +1,24 @@
+trace $CLI bundle validate -o json | jq '.resources.views.recent_orders.grants'
+
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //permissions
+
+title "Grants on a view use the table securable type"
+trace print_grants main.myschema.recent_orders
+
+title "Updating the query keeps the grants"
+trace update_file.py databricks.yml "SELECT o_orderkey" "SELECT o_orderkey, o_totalprice"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //permissions
+trace print_grants main.myschema.recent_orders
+
+title "A new privilege updates only the grants"
+trace update_file.py databricks.yml "#ADD_MANAGE#" ""
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //permissions
+
+trace $CLI bundle destroy --auto-approve
+print_requests.py //api > /dev/null

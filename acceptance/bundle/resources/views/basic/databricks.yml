@@ -1,0 +1,16 @@
+bundle:
+  name: test-bundle
+
+resources:
+  views:
+    recent_orders:
+      catalog_name: main
+      schema_name: myschema
+      name: recent_orders
+      warehouse_id: abc123
+      comment: Orders of the last week
+      query: |-
+        -- Comments and semicolons around the query are not part of the view.
+        SELECT o_orderkey, o_totalprice
+        FROM samples.tpch.orders
+        WHERE o_orderdate >= current_date() - INTERVAL 7 DAYS;

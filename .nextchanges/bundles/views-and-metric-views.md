@@ -1,0 +1,1 @@
+* Add the `views` and `metric_views` resource types for Unity Catalog views and metric views, managed with SQL DDL on each resource's `warehouse_id`. Deployment history recording does not yet recognize these resource types. ([#9033](https://github.com/databricks/cli/pull/9033), [#9034](https://github.com/databricks/cli/pull/9034))

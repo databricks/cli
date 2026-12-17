@@ -54,6 +54,8 @@ var approvalTable = []approvalEntry{
 	{group: "vector_search_indexes", deployMessage: deleteOrRecreateVectorSearchIndexMessage, destroyMessage: deleteVectorSearchIndexMessage},
 	{group: "genie_spaces", deployMessage: deleteOrRecreateGenieSpaceMessage, destroyMessage: deleteGenieSpaceMessage},
 	{group: "genie_agents", deployMessage: deleteOrRecreateGenieAgentMessage, destroyMessage: deleteGenieAgentMessage},
+	{group: "views", deployMessage: deleteOrRecreateViewMessage, destroyMessage: deleteViewMessage},
+	{group: "metric_views", deployMessage: deleteOrRecreateMetricViewMessage, destroyMessage: deleteMetricViewMessage},
 	// No destroy message: the deploy message warns that a recreated set recomputes every
 	// member, and destroy recreates nothing.
 	{group: "materialization_sets", deployMessage: deleteOrRecreateMaterializationSetMessage},

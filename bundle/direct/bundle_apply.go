@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dagrun"
@@ -63,11 +64,13 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		return
 	}
 
-	// DeleteState drops IDs in every writing mode; retain their original IDs for verification.
-	initialDeleteIDs := make(map[string]string)
+	// DeleteState drops IDs and states in every writing mode; retain them for verification.
+	initialDeleteEntries := make(map[string]dstate.ResourceEntry)
 	for resourceKey, entry := range plan.Plan {
 		if entry.Action == deployplan.Delete && !entry.IsStateOnly() {
-			initialDeleteIDs[resourceKey] = b.StateDB.GetResourceID(resourceKey)
+			if dbentry, ok := b.StateDB.GetResourceEntry(resourceKey); ok {
+				initialDeleteEntries[resourceKey] = dbentry
+			}
 		}
 	}
 
@@ -170,6 +173,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		// We don't keep NewState around for 'skip' nodes
 
+		var deployedState any
 		if action != deployplan.Skip {
 			if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
 				return false
@@ -186,6 +190,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				logdiag.LogError(ctx, fmt.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
 				return false
 			}
+			deployedState = sv.Value
 
 			// TODO: redo calcDiff to downgrade planned action if possible (?)
 			//
@@ -227,7 +232,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 
-			err = d.refreshRemoteState(ctx, id)
+			err = d.refreshRemoteState(ctx, &b.StateDB, id, deployedState)
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: failed to read remote state: %w", errorPrefix, err))
 				return false
@@ -244,15 +249,23 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		if _, applied := b.DeployDurations.Load(action.ResourceKey); !applied || !entry.Unbound || !entry.UnboundByParent {
 			continue
 		}
-		id := initialDeleteIDs[action.ResourceKey]
+		dbentry := initialDeleteEntries[action.ResourceKey]
+		id := dbentry.ID
 		adapter, err := b.getAdapterForKey(action.ResourceKey)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", action.ResourceKey, err))
 			continue
 		}
+		var savedState any
+		if adapter.HasDoReadWithState() && len(dbentry.State) > 0 {
+			savedState, err = parseState(adapter.StateType(), dbentry.State)
+			if err != nil {
+				log.Warnf(ctx, "interpreting state for %s id=%q: %s", action.ResourceKey, id, err)
+			}
+		}
 		readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources."))
 		_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return adapter.DoRead(ctx, id)
+			return adapter.DoReadWithState(ctx, id, savedState, nil)
 		})
 		switch {
 		case apierr.IsMissing(err):

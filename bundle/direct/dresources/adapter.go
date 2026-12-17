@@ -56,8 +56,16 @@ type IResource interface {
 	RemapState(input any) any
 
 	// DoRead reads and returns remote state from the backend. The return type defines schema for remote field resolution.
+	// Implement either DoRead or DoReadWithState, not both.
 	// Example: func (r *ResourceJob) DoRead(ctx context.Context, id string) (*jobs.Job, error)
 	DoRead(ctx context.Context, id string) (remoteState any, e error)
+
+	// [Optional] DoReadWithState reads and returns remote state using the resource's state (for
+	// resources that need execution context from state, such as a SQL warehouse ID, to issue
+	// the read). fallbackState is the last-persisted state when state may hold an unresolved
+	// reference, or nil otherwise. Implement either DoRead or DoReadWithState, not both.
+	// Example: func (r *ResourceView) DoReadWithState(ctx context.Context, id string, state, fallbackState *ViewState) (*ViewRemote, error)
+	DoReadWithState(ctx context.Context, id string, state, fallbackState any) (remoteState any, e error)
 
 	// [Optional] DoDelete deletes the resource. The state argument is the last-persisted
 	// state for the resource; resources that don't need it should accept it as
@@ -136,10 +144,11 @@ type IResource interface {
 // and provides a unified interface.
 type Adapter struct {
 	// Required:
-	prepareState *calladapt.BoundCaller
-	remapState   *calladapt.BoundCaller
-	doRefresh    *calladapt.BoundCaller
-	doCreate     *calladapt.BoundCaller
+	prepareState    *calladapt.BoundCaller
+	remapState      *calladapt.BoundCaller
+	doRefresh       *calladapt.BoundCaller
+	doReadWithState *calladapt.BoundCaller
+	doCreate        *calladapt.BoundCaller
 
 	// Optional:
 	doDelete           *calladapt.BoundCaller
@@ -186,6 +195,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		prepareState:            nil,
 		remapState:              nil,
 		doRefresh:               nil,
+		doReadWithState:         nil,
 		doDelete:                nil,
 		doCreate:                nil,
 		prepareInputConfig:      nil,
@@ -257,9 +267,20 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	a.doRefresh, err = prepareCallRequired(resource, "DoRead")
+	a.doRefresh, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "DoRead")
 	if err != nil {
 		return err
+	}
+
+	a.doReadWithState, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "DoReadWithState")
+	if err != nil {
+		return err
+	}
+	if a.doRefresh == nil && a.doReadWithState == nil {
+		return errors.New("required method DoRead (or DoReadWithState) not found")
+	}
+	if a.doRefresh != nil && a.doReadWithState != nil {
+		return errors.New("resource must implement either DoRead or DoReadWithState, not both")
 	}
 
 	a.doCreate, err = prepareCallRequired(resource, "DoCreate")
@@ -385,6 +406,13 @@ func (a *Adapter) validate() error {
 	if a.doDelete != nil {
 		validations = append(validations, "DoDelete state", a.doDelete.InTypes[2], stateType)
 	}
+	if a.doReadWithState != nil {
+		validations = append(
+			validations,
+			"DoReadWithState state", a.doReadWithState.InTypes[2], stateType,
+			"DoReadWithState fallbackState", a.doReadWithState.InTypes[3], stateType,
+		)
+	}
 
 	// If RemapState is implemented, validate its signature.
 	// Otherwise require remote type to equal state type so remapping isn't needed.
@@ -503,6 +531,9 @@ func (a *Adapter) StateType() reflect.Type {
 }
 
 func (a *Adapter) RemoteType() reflect.Type {
+	if a.doReadWithState != nil {
+		return a.doReadWithState.OutTypes[0]
+	}
 	return a.doRefresh.OutTypes[0]
 }
 
@@ -590,6 +621,32 @@ func (a *Adapter) RemapState(remoteState any) (any, error) {
 
 func (a *Adapter) DoRead(ctx context.Context, id string) (any, error) {
 	outs, err := a.doRefresh.Call(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return outs[0], nil
+}
+
+// HasDoReadWithState reports whether the resource implements DoReadWithState
+// instead of DoRead.
+func (a *Adapter) HasDoReadWithState() bool {
+	return a.doReadWithState != nil
+}
+
+// DoReadWithState dispatches to DoReadWithState when the resource implements
+// it, or falls back to DoRead otherwise. Either state or fallbackState may be
+// nil.
+func (a *Adapter) DoReadWithState(ctx context.Context, id string, state, fallbackState any) (any, error) {
+	if a.doReadWithState == nil {
+		return a.DoRead(ctx, id)
+	}
+	if state == nil {
+		state = reflect.Zero(a.StateType()).Interface()
+	}
+	if fallbackState == nil {
+		fallbackState = reflect.Zero(a.StateType()).Interface()
+	}
+	outs, err := a.doReadWithState.Call(ctx, id, state, fallbackState)
 	if err != nil {
 		return nil, err
 	}

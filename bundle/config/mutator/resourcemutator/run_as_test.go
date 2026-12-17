@@ -59,6 +59,7 @@ func allResourceTypes(t *testing.T) []string {
 			"jobs",
 			"materialization_sets",
 			"mcp_services",
+			"metric_views",
 			"model_provider_services",
 			"model_services",
 			"model_serving_endpoints",
@@ -82,6 +83,7 @@ func allResourceTypes(t *testing.T) []string {
 			"synced_database_tables",
 			"vector_search_endpoints",
 			"vector_search_indexes",
+			"views",
 			"volumes",
 		},
 		resourceTypes,
@@ -542,6 +544,48 @@ resources:
 			assert.Equal(t, &pipelines.RunAs{UserName: "other_user"}, b.Config.Resources.Pipelines["user"].RunAs)
 			assert.Equal(t, &pipelines.RunAs{ServicePrincipalName: "other_sp"}, b.Config.Resources.Pipelines["sp"].RunAs)
 			assert.Equal(t, &pipelines.RunAs{GroupName: "other_group"}, b.Config.Resources.Pipelines["group"].RunAs)
+		})
+	}
+}
+
+func TestRunAsLegacyViews(t *testing.T) {
+	tests := []struct {
+		name        string
+		runAs       string
+		expectedErr string
+	}{
+		{
+			name:        "other user",
+			runAs:       "{user_name: bob}",
+			expectedErr: "views do not support a setting a run_as user that is different from the owner.\nCurrent identity: deployer. Run as identity: bob.",
+		},
+		{
+			name:        "other service principal",
+			runAs:       "{service_principal_name: sp}",
+			expectedErr: "metric_views do not support a setting a run_as user that is different from the owner.\nCurrent identity: deployer. Run as identity: sp.",
+		},
+		{
+			name:  "deploying user",
+			runAs: "{user_name: deployer}",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			yaml := "workspace: {current_user: {userName: deployer}}\n" +
+				"experimental: {use_legacy_run_as: true}\n" +
+				"run_as: " + tc.runAs + "\n" +
+				"resources: {views: {v: {catalog_name: main, schema_name: s, name: v, query: SELECT 1}}, " +
+				"metric_views: {mv: {catalog_name: main, schema_name: s, name: mv, spec: 'version: 1.1'}}}"
+			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
+			require.NoError(t, diags.Error())
+			b := &bundle.Bundle{Config: *r}
+			diags = bundle.Apply(t.Context(), b, SetRunAs())
+			if tc.expectedErr == "" {
+				require.NoError(t, diags.Error())
+				return
+			}
+			require.Len(t, diags, 2)
+			assert.Contains(t, diags[0].Summary+diags[1].Summary, tc.expectedErr)
 		})
 	}
 }

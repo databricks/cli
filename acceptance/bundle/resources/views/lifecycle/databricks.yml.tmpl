@@ -1,0 +1,29 @@
+bundle:
+  name: views-$UNIQUE_NAME
+
+variables:
+  min_amount:
+    default: 1
+
+resources:
+  schemas:
+    test:
+      catalog_name: main
+      name: views_$UNIQUE_NAME
+  views:
+    amounts:
+      catalog_name: main
+      schema_name: ${resources.schemas.test.name}
+      name: amounts
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      comment: "View lifecycle test, O'Brien's" # REMOVE_COMMENT
+      file_path: amounts.sql
+    big_amounts:
+      catalog_name: main
+      schema_name: ${resources.schemas.test.name}
+      name: big_amounts
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      columns:
+        - name: amount
+          comment: The amount
+      query: SELECT amount FROM ${resources.views.amounts.id} WHERE amount > ${var.min_amount}

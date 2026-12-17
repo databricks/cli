@@ -1,0 +1,20 @@
+resources:
+  schemas:
+    sales:
+      catalog_name: main
+      name: sales
+  views:
+    recent_orders:
+      catalog_name: main
+      schema_name: ${resources.schemas.sales.name}
+      name: recent_orders
+      warehouse_id: abc123
+      query: SELECT * FROM ${var.source_table}
+  metric_views:
+    orders_kpis:
+      catalog_name: main
+      schema_name: ${resources.schemas.sales.name}
+      name: orders_kpis
+      warehouse_id: abc123
+      # Relative to this file.
+      file_path: orders_kpis.metricview.yaml

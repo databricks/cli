@@ -364,6 +364,9 @@ var RequiredFields = map[string][]string{
 	"resources.mcp_services.*.config.source_connection": {"name"},
 	"resources.mcp_services.*.lifecycle.depends_on[*]":  {"resource"},
 
+	"resources.metric_views.*":                         {"catalog_name", "schema_name", "name", "warehouse_id"},
+	"resources.metric_views.*.lifecycle.depends_on[*]": {"resource"},
+
 	"resources.model_provider_services.*": {"parent", "model_provider_service_id"},
 	"resources.model_provider_services.*.config.amazon_bedrock.direct.aws_access_key.secret_access_key.secret_reference":         {"name"},
 	"resources.model_provider_services.*.config.amazon_bedrock.direct.service_credential":                                        {"name"},
@@ -527,6 +530,10 @@ var RequiredFields = map[string][]string{
 
 	"resources.vector_search_indexes.*":                         {"endpoint_name", "index_type", "name", "primary_key"},
 	"resources.vector_search_indexes.*.lifecycle.depends_on[*]": {"resource"},
+
+	"resources.views.*":                         {"catalog_name", "schema_name", "name", "warehouse_id"},
+	"resources.views.*.columns[*]":              {"name"},
+	"resources.views.*.lifecycle.depends_on[*]": {"resource"},
 
 	"resources.volumes.*":                         {"catalog_name", "name", "schema_name", "volume_type"},
 	"resources.volumes.*.lifecycle.depends_on[*]": {"resource"},

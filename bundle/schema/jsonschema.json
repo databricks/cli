@@ -1964,6 +1964,88 @@
                   }
                 ]
               },
+              "resources.MetricView": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "catalog_name": {
+                        "description": "The name of the catalog that holds the metric view.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "comment": {
+                        "description": "The comment of the metric view. A top-level `comment` in the definition is moved here; set the comment in only one of the two places.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "file_path": {
+                        "description": "The path of a local YAML file that holds the metric view definition, relative to the configuration file that declares the metric view. Variable references in the file are resolved. Mutually exclusive with `spec`.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "grants": {
+                        "description": "The Unity Catalog privileges to grant to principals on this securable.",
+                        "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.PrivilegeAssignment"
+                      },
+                      "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
+                      },
+                      "name": {
+                        "description": "The name of the metric view in its schema. Renaming it renames the view in place.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "properties": {
+                        "description": "Table properties to set on the metric view. Properties set outside the bundle that are not declared here are left in place. Keys that Databricks sets or reserves cannot be set: `comment`, `owner`, `transient_lastDdlTime`, and keys starting with `metric_view.`, `view.`, `spark.sql.`, or `spark.internal.`.",
+                        "$ref": "#/$defs/map/string"
+                      },
+                      "schema_name": {
+                        "description": "The name of the schema that holds the metric view.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "spec": {
+                        "description": "The metric view definition, as a YAML string or as an inline mapping. It is passed to Unity Catalog as written, so any definition version and field is accepted. Mutually exclusive with `file_path`.",
+                        "$ref": "#/$defs/interface"
+                      },
+                      "warehouse_id": {
+                        "description": "The ID of the SQL warehouse used to run SQL DDL statements for this metric view.",
+                        "$ref": "#/$defs/string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "catalog_name",
+                      "schema_name",
+                      "name",
+                      "warehouse_id"
+                    ],
+                    "allOf": [
+                      {
+                        "properties": {
+                          "spec": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ],
+                    "not": {
+                      "required": [
+                        "spec",
+                        "file_path"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
               "resources.MlflowExperiment": {
                 "oneOf": [
                   {
@@ -3890,6 +3972,132 @@
                   }
                 ]
               },
+              "resources.View": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "catalog_name": {
+                        "description": "The name of the catalog that holds the view.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "columns": {
+                        "description": "The columns of the view, in the order of the query's output. When set, the view header names the columns and sets their comments; when omitted, the column names come from the query.",
+                        "$ref": "#/$defs/slice/github.com/databricks/cli/bundle/config/resources.ViewColumn"
+                      },
+                      "comment": {
+                        "description": "The comment of the view.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "file_path": {
+                        "description": "The path of a local `.sql` file that holds the query of the view, relative to the configuration file that declares the view. Variable references in the file are resolved. Mutually exclusive with `query`.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "grants": {
+                        "description": "The Unity Catalog privileges to grant to principals on this securable.",
+                        "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/catalog.PrivilegeAssignment"
+                      },
+                      "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
+                      },
+                      "name": {
+                        "description": "The name of the view in its schema. Renaming it renames the view in place.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "properties": {
+                        "description": "Table properties to set on the view. Properties set outside the bundle that are not declared here are left in place. Keys that Databricks sets or reserves cannot be set: `comment`, `owner`, `transient_lastDdlTime`, and keys starting with `metric_view.`, `view.`, `spark.sql.`, or `spark.internal.`.",
+                        "$ref": "#/$defs/map/string"
+                      },
+                      "query": {
+                        "description": "The SQL query that defines the view. Mutually exclusive with `file_path`.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "schema_binding": {
+                        "description": "How the view handles changes to the schema of the objects it queries: `BINDING`, `COMPENSATION`, `EVOLUTION`, or `TYPE EVOLUTION`. When omitted, the view has the backend default, `COMPENSATION`.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "schema_name": {
+                        "description": "The name of the schema that holds the view.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "warehouse_id": {
+                        "description": "The ID of the SQL warehouse used to run SQL DDL statements for this view.",
+                        "$ref": "#/$defs/string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "catalog_name",
+                      "schema_name",
+                      "name",
+                      "warehouse_id"
+                    ],
+                    "allOf": [
+                      {
+                        "properties": {
+                          "schema_binding": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "BINDING",
+                                  "COMPENSATION",
+                                  "EVOLUTION",
+                                  "TYPE EVOLUTION"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "^[\\s_]*(?:[Bb][Iiı][Nn][Dd][Iiı][Nn][Gg]|[Cc][Oo][Mm][Pp][Ee][Nn][Ssſ][Aa][Tt][Iiı][Oo][Nn]|[Ee][Vv][Oo][Ll][Uu][Tt][Iiı][Oo][Nn]|[Tt][Yy][Pp][Ee][\\s_]+[Ee][Vv][Oo][Ll][Uu][Tt][Iiı][Oo][Nn])[\\s_]*$"
+                              },
+                              {
+                                "type": "string",
+                                "pattern": "\\$\\{"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ],
+                    "not": {
+                      "required": [
+                        "query",
+                        "file_path"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "resources.ViewColumn": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "comment": {
+                        "description": "The comment of the column.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "name": {
+                        "description": "The name of the column.",
+                        "$ref": "#/$defs/string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
               "resources.Volume": {
                 "oneOf": [
                   {
@@ -4544,6 +4752,10 @@
                       "description": "The MCP service definitions for the bundle, where each key is the name of the MCP service.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.McpService"
                     },
+                    "metric_views": {
+                      "description": "The metric view definitions for the bundle, where each key is the name of the metric view.",
+                      "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.MetricView"
+                    },
                     "model_provider_services": {
                       "description": "The model provider service definitions for the bundle, where each key is the name of the model provider service.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.ModelProviderService"
@@ -4644,6 +4856,10 @@
                     "vector_search_indexes": {
                       "description": "The vector search index definitions for the bundle, where each key is the name of the vector search index.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.VectorSearchIndex"
+                    },
+                    "views": {
+                      "description": "The view definitions for the bundle, where each key is the name of the view.",
+                      "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.View"
                     },
                     "volumes": {
                       "description": "The volume definitions for the bundle, where each key is the name of the volume.",
@@ -23877,6 +24093,20 @@
                     }
                   ]
                 },
+                "resources.MetricView": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.MetricView"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                    }
+                  ]
+                },
                 "resources.MlflowExperiment": {
                   "oneOf": [
                     {
@@ -24205,6 +24435,20 @@
                       "type": "object",
                       "additionalProperties": {
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.VectorSearchIndex"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                    }
+                  ]
+                },
+                "resources.View": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.View"
                       }
                     },
                     {
@@ -24553,6 +24797,20 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.VectorSearchEndpointPermission"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                    }
+                  ]
+                },
+                "resources.ViewColumn": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.ViewColumn"
                       }
                     },
                     {

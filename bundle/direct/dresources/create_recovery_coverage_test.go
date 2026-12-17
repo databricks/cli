@@ -1,7 +1,9 @@
 package dresources
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"math"
@@ -64,10 +66,41 @@ var createRecoveryOptOut = map[string]string{
 	"postgres_data_apis":   "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",
 }
 
-// mutatingRequest is the method and path of a request that is not a read.
+// mutatingRequest is the method and path of a request that is not a read. Every SQL statement is
+// a POST to the same path, so for one the statement text tells the requests apart.
 type mutatingRequest struct {
-	method string
-	path   string
+	method    string
+	path      string
+	statement string
+}
+
+// sqlStatementsPath is the Statement Execution API path that views and metric views send their DDL to.
+const sqlStatementsPath = "/api/2.0/sql/statements"
+
+// newMutatingRequest returns the mutating request that req sends, reading the statement text of a
+// SQL statement and leaving req's body for the server to read.
+func newMutatingRequest(req *http.Request) (mutatingRequest, error) {
+	r := mutatingRequest{
+		method: req.Method,
+		path:   req.URL.Path,
+	}
+	if strings.TrimSuffix(req.URL.Path, "/") != sqlStatementsPath || req.Body == nil {
+		return r, nil
+	}
+	body, err := io.ReadAll(req.Body)
+	if err != nil {
+		return r, err
+	}
+	_ = req.Body.Close()
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	var payload struct {
+		Statement string `json:"statement"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return r, err
+	}
+	r.statement = payload.Statement
+	return r, nil
 }
 
 // idSegment matches a path segment that holds an id the backend assigned, such as a job id or a
@@ -76,7 +109,11 @@ var idSegment = regexp.MustCompile(`/[0-9a-f-]*[0-9][0-9a-f-]*(/|$)`)
 
 // withoutIDs returns the request with the ids in its path replaced by a placeholder.
 func (r mutatingRequest) withoutIDs() mutatingRequest {
-	return mutatingRequest{r.method, idSegment.ReplaceAllString(r.path, "/{id}$1")}
+	return mutatingRequest{
+		method:    r.method,
+		path:      idSegment.ReplaceAllString(r.path, "/{id}$1"),
+		statement: r.statement,
+	}
 }
 
 // faultTransport records the mutating requests sent once armed, and fails the one at index failAt
@@ -96,7 +133,11 @@ func (f *faultTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Method != http.MethodGet {
 		f.mu.Lock()
 		if f.armed {
-			r := mutatingRequest{req.Method, req.URL.Path}
+			r, err := newMutatingRequest(req)
+			if err != nil {
+				f.mu.Unlock()
+				return nil, err
+			}
 			inject = len(f.requests) == f.failAt
 			if inject {
 				f.injected = &r
@@ -236,7 +277,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 						return
 					}
 					require.NoError(t, err, "%s does not recover from a failed %s %s; call recoverCreate in DoCreate, or add it to createRecoveryOptOut with the reason", resourceType, createReq.method, createReq.path)
-					remote, err := adapter.DoRead(ctx, id)
+					remote, err := adapter.DoReadWithState(ctx, id, state, nil)
 					require.NoError(t, err)
 					require.NotNil(t, remote)
 

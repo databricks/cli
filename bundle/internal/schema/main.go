@@ -7,7 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -175,6 +180,98 @@ func makeVolumeTypeOptional(typ reflect.Type, s jsonschema.Schema) jsonschema.Sc
 	return s
 }
 
+// viewConstraints rejects a view or metric view that sets both its inline
+// definition and file_path, which ConfigureViewDefinitions rejects too, and a
+// metric view definition that is neither a string nor a mapping, and suggests
+// the schema binding modes of a view. A schema binding is matched as
+// NormalizeSchemaBinding in bundle/sql reads it: in any case, with
+// underscores or runs of whitespace between and around words. The binding and
+// the definition are constrained in "allOf" rather than in their properties,
+// which the Python code generator requires to be references to their types.
+func viewConstraints(typ reflect.Type, s jsonschema.Schema) jsonschema.Schema {
+	switch typ {
+	case reflect.TypeFor[resources.View]():
+		s.Not = &jsonschema.Schema{Required: []string{"query", "file_path"}}
+		modes := []string{"BINDING", "COMPENSATION", "EVOLUTION", "TYPE EVOLUTION"}
+		s.AllOf = append(s.AllOf, jsonschema.Schema{
+			Properties: map[string]*jsonschema.Schema{
+				"schema_binding": {
+					AnyOf: []jsonschema.Schema{
+						{Type: jsonschema.StringType, Enum: toAnySlice(modes)},
+						{Type: jsonschema.StringType, Pattern: schemaBindingPattern(modes)},
+						{Type: jsonschema.StringType, Pattern: `\$\{`},
+					},
+				},
+			},
+		})
+	case reflect.TypeFor[resources.MetricView]():
+		s.Not = &jsonschema.Schema{Required: []string{"spec", "file_path"}}
+		// The definition is not modeled, so a mapping is open, but it must be a
+		// YAML string or a mapping.
+		s.AllOf = append(s.AllOf, jsonschema.Schema{
+			Properties: map[string]*jsonschema.Schema{
+				"spec": {
+					AnyOf: []jsonschema.Schema{
+						{Type: jsonschema.StringType},
+						{Type: jsonschema.ObjectType},
+					},
+				},
+			},
+		})
+	}
+	return s
+}
+
+// schemaBindingPattern matches every string that NormalizeSchemaBinding in
+// bundle/sql maps to one of modes.
+func schemaBindingPattern(modes []string) string {
+	const separator = `[\s_]`
+	alternatives := make([]string, len(modes))
+	for i, mode := range modes {
+		words := strings.Fields(mode)
+		for j, word := range words {
+			words[j] = foldUpperCase(word)
+		}
+		alternatives[i] = strings.Join(words, separator+"+")
+	}
+	return "^" + separator + "*(?:" + strings.Join(alternatives, "|") + ")" + separator + "*$"
+}
+
+// upperPreimages maps each ASCII letter to the runes that unicode.ToUpper
+// maps to it, such as 'S', 's', and U+017F for 'S'.
+var upperPreimages = sync.OnceValue(func() map[rune][]rune {
+	m := make(map[rune][]rune)
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if u := unicode.ToUpper(r); u < utf8.RuneSelf {
+			m[u] = append(m[u], r)
+		}
+	}
+	return m
+})
+
+// foldUpperCase returns a regular expression that matches every string that
+// strings.ToUpper maps to the uppercase ASCII string s.
+func foldUpperCase(s string) string {
+	var b strings.Builder
+	for _, c := range s {
+		runes := upperPreimages()[c]
+		if len(runes) <= 1 {
+			b.WriteString(regexp.QuoteMeta(string(c)))
+			continue
+		}
+		b.WriteString("[" + string(runes) + "]")
+	}
+	return b.String()
+}
+
+func toAnySlice[T any](values []T) []any {
+	out := make([]any, len(values))
+	for i, v := range values {
+		out[i] = v
+	}
+	return out
+}
+
 func removeOutputOnlyFields(typ reflect.Type, s jsonschema.Schema) jsonschema.Schema {
 	// Only process object types with properties
 	if s.Type != jsonschema.ObjectType || s.Properties == nil {
@@ -286,6 +383,7 @@ func generateSchema(workdir, outputFile, cliJSONFile string, docsMode bool) {
 		removePipelineFields,
 		removeDeploymentFields,
 		makeVolumeTypeOptional,
+		viewConstraints,
 		a.addAnnotations,
 		removeOutputOnlyFields,
 	}

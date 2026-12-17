@@ -1,0 +1,27 @@
+bundle:
+  name: metric-views-$UNIQUE_NAME
+
+variables:
+  version:
+    default: "1.1"
+
+resources:
+  schemas:
+    test:
+      catalog_name: main
+      name: metric_views_$UNIQUE_NAME
+      comment: "cost $$"
+  views:
+    amounts:
+      catalog_name: main
+      schema_name: ${resources.schemas.test.name}
+      name: amounts
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      query: SELECT * FROM VALUES (1), (2), (3) AS t(amount)
+  metric_views:
+    orders:
+      catalog_name: main
+      schema_name: ${resources.schemas.test.name}
+      name: orders
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      file_path: orders.metricview.yaml

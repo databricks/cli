@@ -1,0 +1,84 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A new name in the same schema is a rename, which needs no approval
+
+>>> update_file.py databricks.yml name: recent_orders name: recent_orders_v2
+
+>>> update_file.py databricks.yml SELECT o_orderkey SELECT o_orderkey, o_totalprice
+
+>>> [CLI] bundle plan
+update views.recent_orders
+  ~ name: "recent_orders" → "recent_orders_v2" (changes ID)
+  ~ query:
+      - "SELECT o_orderkey FROM samples.tpch.orders"
+      + "SELECT o_orderkey, o_totalprice FROM samples.tpch.orders"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== The rename fails if the new name is taken: the query is replaced first, under the old name, and both views stay
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot update resources.views.recent_orders: updating id=main.myschema.recent_orders: statement failed: BAD_REQUEST: [TABLE_OR_VIEW_ALREADY_EXISTS] Cannot rename view `main`.`myschema`.`recent_orders` to `main`.`myschema`.`recent_orders_v2` because it already exists.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+ALTER VIEW `main`.`myschema`.`recent_orders` AS SELECT o_orderkey, o_totalprice FROM samples.tpch.orders
+ALTER VIEW `main`.`myschema`.`recent_orders` RENAME TO `main`.`myschema`.`recent_orders_v2`
+
+>>> [CLI] bundle plan
+update views.recent_orders
+  ~ name: "recent_orders" → "recent_orders_v2" (changes ID)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Once the name is free, the view is renamed in place
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+ALTER VIEW `main`.`myschema`.`recent_orders` RENAME TO `main`.`myschema`.`recent_orders_v2`
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== A name that changes only in case names the same view
+
+>>> update_file.py databricks.yml name: recent_orders_v2 name: Recent_Orders_V2
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.views.recent_orders
+
+This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:
+  delete resources.views.recent_orders
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders_v2` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DROP VIEW `main`.`myschema`.`recent_orders_v2`

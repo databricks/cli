@@ -1,0 +1,38 @@
+trace $CLI bundle deploy
+print_statements > /dev/null
+
+title "A new name in the same schema is a rename, which needs no approval"
+trace update_file.py databricks.yml "name: orders_kpis" "name: orders_kpis_v2"
+trace update_file.py databricks.yml "COUNT(1)" "COUNT(DISTINCT o_orderkey)"
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "The rename fails if the new name is taken: the definition is replaced first, under the old name, and both views stay"
+execute_sql.py 'CREATE VIEW `main`.`myschema`.`orders_kpis_v2` WITH METRICS LANGUAGE YAML AS $$
+version: "1.1"
+source: SELECT 1 AS amount
+measures:
+  - name: total
+    expr: SUM(amount)
+$$'
+print_statements > /dev/null
+trace musterr $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Once the name is free, the view is renamed in place"
+execute_sql.py 'DROP VIEW `main`.`myschema`.`orders_kpis_v2`'
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "A name that changes only in case names the same view"
+trace update_file.py databricks.yml "name: orders_kpis_v2" "name: Orders_KPIs_V2"
+trace $CLI bundle plan
+print_statements > /dev/null
+
+trace $CLI bundle destroy --auto-approve
+trace print_statements

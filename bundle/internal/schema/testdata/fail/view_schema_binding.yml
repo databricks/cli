@@ -1,0 +1,12 @@
+bundle:
+  name: views
+
+resources:
+  views:
+    unknown_binding:
+      catalog_name: main
+      schema_name: default
+      name: unknown_binding
+      warehouse_id: abc123
+      schema_binding: LOOSE
+      query: SELECT 1

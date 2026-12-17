@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  views:
+    amounts:
+      catalog_name: main
+      schema_name: $SCHEMA_NAME
+      name: amounts
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      comment: Amounts
+      query: SELECT * FROM VALUES (1), (2), (3) AS t(amount)

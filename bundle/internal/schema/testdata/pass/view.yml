@@ -1,0 +1,54 @@
+bundle:
+  name: views
+
+variables:
+  binding:
+    default: binding
+
+resources:
+  views:
+    inline:
+      catalog_name: main
+      schema_name: default
+      name: inline
+      warehouse_id: abc123
+      comment: Recent orders
+      columns:
+        - name: id
+          comment: The order
+      schema_binding: type_evolution
+      properties:
+        team: sales
+      query: SELECT id FROM orders
+    from_file:
+      catalog_name: main
+      schema_name: default
+      name: from_file
+      warehouse_id: abc123
+      schema_binding: ${var.binding}
+      file_path: query.sql
+  metric_views:
+    inline_mapping:
+      catalog_name: main
+      schema_name: default
+      name: inline_mapping
+      warehouse_id: abc123
+      spec:
+        version: 1.1
+        source: main.default.orders
+        any_unknown_field: true
+    inline_string:
+      catalog_name: main
+      schema_name: default
+      name: inline_string
+      warehouse_id: abc123
+      comment: Order metrics
+      spec: |
+        version: 1.1
+        source: main.default.orders
+    from_file:
+      catalog_name: main
+      schema_name: default
+      name: from_file
+      warehouse_id: abc123
+      file_path: orders.metricview.yaml

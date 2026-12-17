@@ -1,0 +1,32 @@
+view='`main`.`myschema`.`recent_orders`'
+
+title "A deploy does not take over a view with the same name that it did not create"
+execute_sql.py "CREATE VIEW $view AS SELECT 1 AS other"
+trace musterr $CLI bundle deploy
+trace execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" | jq '.[0][0] | fromjson | .view_text'
+execute_sql.py "DROP VIEW $view"
+
+title "Nor a metric view with the same name"
+execute_sql.py "CREATE VIEW $view WITH METRICS LANGUAGE YAML AS \$\$
+version: 1.1
+source: samples.tpch.orders
+measures:
+  - name: total
+    expr: COUNT(1)
+\$\$"
+trace musterr $CLI bundle deploy
+
+title "A view of another type is not bound"
+trace musterr $CLI bundle deployment bind recent_orders main.myschema.recent_orders --auto-approve
+
+title "Nor is it dropped by a destroy"
+execute_sql.py "DROP VIEW $view"
+trace $CLI bundle deploy
+execute_sql.py "DROP VIEW $view"
+execute_sql.py "CREATE VIEW $view WITH METRICS LANGUAGE YAML AS \$\$
+version: 1.1
+source: samples.tpch.orders
+\$\$"
+# Planning warns about the object, which the in-process CLI does not print.
+musterr $CLI bundle destroy --auto-approve > LOG.destroy 2>&1
+trace contains.py 'refusing to drop `main`.`myschema`.`recent_orders`: exists as "METRIC_VIEW", expected "VIEW"' < LOG.destroy > /dev/null

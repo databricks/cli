@@ -1,0 +1,26 @@
+bundle:
+  name: test-bundle
+
+variables:
+  token:
+    default: "0"
+    sensitive: true
+
+resources:
+  views:
+    from_file:
+      catalog_name: main
+      schema_name: default
+      name: from_file
+      warehouse_id: abc123 # REMOVE_WAREHOUSE
+      file_path: query.sql
+      #ADD_QUERY#query: SELECT 1
+    inline:
+      catalog_name: main
+      schema_name: default
+      name: inline
+      warehouse_id: abc123 # REMOVE_WAREHOUSE
+      query: SELECT 1 AS id
+      #ADD_BINDING#schema_binding: loose
+      #ADD_COLUMN#columns: [{name: ""}]
+      #ADD_PROPERTIES#properties: {team: sales, view.foo: x, Owner: y}

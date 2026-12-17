@@ -1,0 +1,137 @@
+
+>>> [CLI] bundle validate -o json
+[
+  {
+    "principal": "account users",
+    "privileges": [
+      "SELECT"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+create metric_views.orders_kpis
+create metric_views.orders_kpis.grants
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created metric_views.orders_kpis
+Created metric_views.orders_kpis.grants
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/table/main.myschema.orders_kpis",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "SELECT"
+        ],
+        "principal": "account users",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+
+=== Grants on a metric view use the table securable type
+
+>>> print_grants main.myschema.orders_kpis
+{
+  "privilege_assignments": [
+    {
+      "principal": "account users",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+=== Updating the definition keeps the grants
+
+>>> update_file.py databricks.yml COUNT(1) COUNT(DISTINCT o_orderkey)
+
+>>> [CLI] bundle plan
+update metric_views.orders_kpis
+  ~ spec:
+      - "… Count\n    expr: COUNT(1)\n"
+      + "… Count\n    expr: COUNT(DISTINCT o_orderkey)\n"
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated metric_views.orders_kpis
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //permissions
+
+>>> print_grants main.myschema.orders_kpis
+{
+  "privilege_assignments": [
+    {
+      "principal": "account users",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+=== A new privilege updates only the grants
+
+>>> update_file.py databricks.yml #ADD_MANAGE# 
+
+>>> [CLI] bundle plan
+update metric_views.orders_kpis.grants
+  ~ [principal='account users'].privileges: ["SELECT"] → ["MANAGE", "SELECT"]
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated metric_views.orders_kpis.grants
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/table/main.myschema.orders_kpis",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "MANAGE",
+          "SELECT"
+        ],
+        "principal": "account users",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.metric_views.orders_kpis
+
+This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:
+  delete resources.metric_views.orders_kpis
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

@@ -1,0 +1,26 @@
+title "Initial summary, before deployment"
+trace $CLI bundle summary -o json | jq .resources.views.recent_orders
+
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "A new view is created without a prior read"
+trace print_statements
+
+title "Summary shows the ID and URL"
+trace $CLI bundle summary -o json | jq '.resources.views.recent_orders | {id, url}'
+trace $CLI bundle summary
+
+title "A redeploy changes nothing: the query is compared without the comments and semicolons around it"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_statements
+
+title "A view removed from the config is listed by its deployed name"
+mv databricks.yml databricks.yml.full
+head -n 3 databricks.yml.full > databricks.yml
+trace $CLI bundle summary -o json | jq .resources.views
+mv databricks.yml.full databricks.yml
+
+trace $CLI bundle destroy --auto-approve
+trace print_statements

@@ -1,0 +1,37 @@
+
+=== A deploy does not take over a view with the same name that it did not create
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot create resources.views.recent_orders: statement failed: BAD_REQUEST: [TABLE_OR_VIEW_ALREADY_EXISTS] Cannot create table or view `main`.`myschema`.`recent_orders` because it already exists.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> execute_sql.py DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+"SELECT 1 AS other"
+
+=== Nor a metric view with the same name
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot create resources.views.recent_orders: statement failed: BAD_REQUEST: [TABLE_OR_VIEW_ALREADY_EXISTS] Cannot create table or view `main`.`myschema`.`recent_orders` because it already exists.
+
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+=== A view of another type is not bound
+
+>>> musterr [CLI] bundle deployment bind recent_orders main.myschema.recent_orders --auto-approve
+Error: failed to fetch the resource, err: main.myschema.recent_orders exists as "METRIC_VIEW", not a view
+
+=== Nor is it dropped by a destroy
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created views.recent_orders
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> contains.py refusing to drop `main`.`myschema`.`recent_orders`: exists as "METRIC_VIEW", expected "VIEW"

@@ -1,0 +1,20 @@
+bundle:
+  name: test-bundle
+
+resources:
+  views:
+    recent_orders:
+      catalog_name: main
+      schema_name: myschema
+      name: recent_orders
+      warehouse_id: abc123
+      comment: Recent orders # REMOVE_COMMENT
+      #ADD_COMMENT2#comment: Weekly orders
+      query: SELECT o_orderkey FROM samples.tpch.orders
+      #ADD_COLUMNS#columns:
+      #ADD_COLUMNS#  - name: order_key
+      #ADD_COLUMNS#    comment: The order # REMOVE_COL_COMMENT
+      #ADD_BINDING#schema_binding: type_evolution
+      #ADD_PROPERTIES#properties: # REMOVE_PROPERTIES
+      #ADD_PROPERTIES#  team: sales # REMOVE_PROPERTIES
+      #ADD_TIER#  tier: gold # REMOVE_TIER

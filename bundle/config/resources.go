@@ -54,6 +54,8 @@ type Resources struct {
 	PostgresDataApis          map[string]*resources.PostgresDataApi          `json:"postgres_data_apis,omitempty"`
 	VectorSearchEndpoints     map[string]*resources.VectorSearchEndpoint     `json:"vector_search_endpoints,omitempty"`
 	VectorSearchIndexes       map[string]*resources.VectorSearchIndex        `json:"vector_search_indexes,omitempty"`
+	Views                     map[string]*resources.View                     `json:"views,omitempty"`
+	MetricViews               map[string]*resources.MetricView               `json:"metric_views,omitempty"`
 	InstancePools             map[string]*resources.InstancePool             `json:"instance_pools,omitempty"`
 	Secrets                   map[string]*resources.Secret                   `json:"secrets,omitempty"`
 	ClusterPolicies           map[string]*resources.ClusterPolicy            `json:"cluster_policies,omitempty"`
@@ -156,6 +158,8 @@ func (r *Resources) AllResources() []ResourceGroup {
 		collectResourceMap(descriptions["postgres_data_apis"], r.PostgresDataApis),
 		collectResourceMap(descriptions["vector_search_endpoints"], r.VectorSearchEndpoints),
 		collectResourceMap(descriptions["vector_search_indexes"], r.VectorSearchIndexes),
+		collectResourceMap(descriptions["views"], r.Views),
+		collectResourceMap(descriptions["metric_views"], r.MetricViews),
 		collectResourceMap(descriptions["instance_pools"], r.InstancePools),
 		collectResourceMap(descriptions["internal_immutable_snapshots"], r.Snapshots),
 		collectResourceMap(descriptions["secrets"], r.Secrets),
@@ -268,6 +272,8 @@ func SupportedResources() map[string]resources.ResourceDescription {
 		"postgres_data_apis":           (&resources.PostgresDataApi{}).ResourceDescription(),
 		"vector_search_endpoints":      (&resources.VectorSearchEndpoint{}).ResourceDescription(),
 		"vector_search_indexes":        (&resources.VectorSearchIndex{}).ResourceDescription(),
+		"views":                        (&resources.View{}).ResourceDescription(),
+		"metric_views":                 (&resources.MetricView{}).ResourceDescription(),
 		"internal_immutable_snapshots": (&resources.Snapshot{}).ResourceDescription(),
 		"secrets":                      (&resources.Secret{}).ResourceDescription(),
 		"cluster_policies":             (&resources.ClusterPolicy{}).ResourceDescription(),

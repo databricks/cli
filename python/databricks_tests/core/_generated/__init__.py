@@ -21,6 +21,7 @@ from databricks_tests.core._generated import (
     jobs,
     materialization_sets,
     mcp_services,
+    metric_views,
     model_provider_services,
     model_services,
     model_serving_endpoints,
@@ -35,6 +36,7 @@ from databricks_tests.core._generated import (
     synced_database_tables,
     vector_search_endpoints,
     vector_search_indexes,
+    views,
     volumes,
 )
 
@@ -61,6 +63,7 @@ test_cases = [
     jobs._test_case(),
     materialization_sets._test_case(),
     mcp_services._test_case(),
+    metric_views._test_case(),
     model_provider_services._test_case(),
     model_services._test_case(),
     model_serving_endpoints._test_case(),
@@ -75,5 +78,6 @@ test_cases = [
     synced_database_tables._test_case(),
     vector_search_endpoints._test_case(),
     vector_search_indexes._test_case(),
+    views._test_case(),
     volumes._test_case(),
 ]
