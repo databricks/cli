@@ -905,7 +905,7 @@ func printConvertNextSteps(ctx context.Context, dir string, written []string, jo
 	// Name this binary rather than a bare "databricks": ai_runtime_task is only
 	// understood by a CLI carrying it, and an older one on PATH drops the field with
 	// just a warning, deploying a job with no AI task at all.
-	self := cliInvocation()
+	self := cliInvocation(dir != ".")
 
 	// The bundle is written next to the input YAML by default, so a cd step is only
 	// worth printing when the user has to leave the current directory.
@@ -950,19 +950,26 @@ var cliArg0 = os.Args[0]
 
 // cliInvocation is how the user should spell this binary in a follow-up command, quoted for
 // pasting into this platform's shell. A path the shell can't run as printed is still named as
-// typed: the next steps need this build, not whichever databricks is on PATH.
-func cliInvocation() string {
-	spelled, _ := spellCLI(runtime.GOOS, cliArg0, exec.LookPath)
-	return spelled
+// typed: the next steps need this build, not whichever databricks is on PATH. When the steps
+// leave the current directory, a relative path is made absolute, since it no longer resolves.
+func cliInvocation(leavesCwd bool) string {
+	arg0 := cliArg0
+	if leavesCwd && relativeCLIPath(runtime.GOOS, arg0) {
+		if abs, err := filepath.Abs(arg0); err == nil {
+			arg0 = abs
+		}
+	}
+	return spellCLI(runtime.GOOS, arg0, exec.LookPath)
 }
 
 // spellCLI is cliInvocationFor, except that an argv[0] that is the databricks found on PATH is
 // spelled "databricks": a shell such as PowerShell passes a PATH command's full path as argv[0].
-func spellCLI(goos, arg0 string, lookPath func(string) (string, error)) (string, bool) {
+func spellCLI(goos, arg0 string, lookPath func(string) (string, error)) string {
 	if found, err := lookPath("databricks"); err == nil && sameFile(found, arg0) {
-		return "databricks", true
+		return "databricks"
 	}
-	return cliInvocationFor(goos, arg0)
+	spelled, _ := cliInvocationFor(goos, arg0)
+	return spelled
 }
 
 // sameFile reports whether paths a and b name the same file, through any symlinks.
@@ -975,18 +982,22 @@ func sameFile(a, b string) bool {
 	return err == nil && os.SameFile(fa, fb)
 }
 
-// cliInvocationFor spells arg0 for a follow-up command on goos, and reports whether the shell runs
-// it as printed. A path-qualified argv[0] (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed so
-// copy-paste works from the same cwd; a bare name resolved via PATH is reported as "databricks". A
-// path no quoting keeps literal, or on Windows one that needs quotes, is returned as typed and not
-// runnable: PowerShell runs a quoted program name only after `&`, which cmd.exe reads as a
-// separator.
-func cliInvocationFor(goos, arg0 string) (string, bool) {
-	separators := "/"
+// cliPathSeparators are the characters that make argv[0] a path on goos rather than a name the
+// shell looked up on PATH.
+func cliPathSeparators(goos string) string {
 	if goos == "windows" {
-		separators = `/\:`
+		return `/\:`
 	}
-	if !strings.ContainsAny(arg0, separators) {
+	return "/"
+}
+
+// cliInvocationFor spells arg0 for a follow-up command on goos, and reports whether the shell runs
+// it as printed. A path-qualified argv[0] (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed; a
+// bare name resolved via PATH is reported as "databricks". A path no quoting keeps literal, or on
+// Windows one that needs quotes, is returned as typed and not runnable: PowerShell runs a quoted
+// program name only after `&`, which cmd.exe reads as a separator.
+func cliInvocationFor(goos, arg0 string) (string, bool) {
+	if !strings.ContainsAny(arg0, cliPathSeparators(goos)) {
 		return "databricks", true
 	}
 	quoted, ok := shellquote.Arg(goos, arg0)

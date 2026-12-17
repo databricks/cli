@@ -337,19 +337,14 @@ func TestSpellCLINamesThePATHBinaryDatabricks(t *testing.T) {
 	lookPath := func(string) (string, error) { return onPath, nil }
 
 	// A shell that passes the PATH binary's full path still gets the short name.
-	got, ok := spellCLI(runtime.GOOS, onPath, lookPath)
-	assert.Equal(t, "databricks", got)
-	assert.True(t, ok)
+	assert.Equal(t, "databricks", spellCLI(runtime.GOOS, onPath, lookPath))
 
 	// Any other binary keeps its path, spelled as cliInvocationFor spells it on this platform,
 	// since `databricks` would run a different build.
 	want, _ := cliInvocationFor(runtime.GOOS, other)
 	require.NotEqual(t, "databricks", want)
-	got, _ = spellCLI(runtime.GOOS, other, lookPath)
-	assert.Equal(t, want, got)
-
-	got, _ = spellCLI(runtime.GOOS, other, func(string) (string, error) { return "", exec.ErrNotFound })
-	assert.Equal(t, want, got)
+	assert.Equal(t, want, spellCLI(runtime.GOOS, other, lookPath))
+	assert.Equal(t, want, spellCLI(runtime.GOOS, other, func(string) (string, error) { return "", exec.ErrNotFound }))
 }
 
 func TestAirHintCLIKeepsOnlyARelativePath(t *testing.T) {
@@ -422,15 +417,27 @@ func TestAirHintCLIKeepsOnlyARelativePath(t *testing.T) {
 	}
 }
 
-func TestAirRunCommandNamesTheInvokedCLI(t *testing.T) {
+func TestAirSSHHintsNameTheInvokedCLI(t *testing.T) {
 	saved := cliArg0
 	t.Cleanup(func() { cliArg0 = saved })
 	cliArg0 = "./databricks"
-	assert.Equal(t, "./databricks air ssh --run 42 -p dev", airRunCommand("dev", "ssh", "--run", "42"))
+	assert.Equal(t, "./databricks air ssh --run 42 -p dev", airSSHCommand("dev", "--run", "42"))
+	// Other air hints name the released CLI.
+	assert.Equal(t, "databricks air get 42 -p dev", airRunCommand("dev", "get", "42"))
 
 	// No quoting keeps a control character literal, so the hint falls back to the bare name.
 	cliArg0 = "./a\tb/databricks"
-	assert.Equal(t, "databricks air ssh --run 42 -p dev", airRunCommand("dev", "ssh", "--run", "42"))
+	assert.Equal(t, "databricks air ssh --run 42 -p dev", airSSHCommand("dev", "--run", "42"))
+}
+
+func TestCLIInvocationMakesARelativePathAbsoluteWhenTheStepsLeaveTheCwd(t *testing.T) {
+	saved := cliArg0
+	t.Cleanup(func() { cliArg0 = saved })
+	cliArg0 = filepath.Join(".", "bin", "databricks")
+	abs, err := filepath.Abs(cliArg0)
+	require.NoError(t, err)
+	assert.Equal(t, spellCLI(runtime.GOOS, abs, exec.LookPath), cliInvocation(true))
+	assert.Equal(t, spellCLI(runtime.GOOS, cliArg0, exec.LookPath), cliInvocation(false))
 }
 
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {

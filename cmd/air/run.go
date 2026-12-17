@@ -426,7 +426,8 @@ func airHintCLI() string {
 }
 
 // airHintCLIFor keeps a relative argv[0] (./databricks, bin/databricks), which is how a dev build
-// is run, so the hint runs that same build from the same directory. Anything else is
+// is run, so the hint runs that same build from the same directory. Unlike convert-to-dabs's next
+// steps, which keep any path, an air hint is read later, maybe after an upgrade. Anything else is
 // "databricks", as hints always printed: a full path may come from a shell or a version-manager
 // shim the user never typed, and it goes stale on the next upgrade. So is a path the shell can't
 // run as printed.
@@ -442,28 +443,36 @@ func airHintCLIFor(goos, arg0 string) string {
 }
 
 // relativeCLIPath reports whether arg0 names a path relative to the working directory, such as
-// ./databricks or bin/databricks: one with a separator that isn't absolute on goos. A bare name
-// is a PATH lookup, not a path.
+// ./databricks or bin/databricks: a path by cliInvocationFor's rule that isn't absolute on goos.
+// A bare name is a PATH lookup, not a path.
 func relativeCLIPath(goos, arg0 string) bool {
-	separators := "/"
-	if goos == "windows" {
-		separators = `/\`
-	}
-	if !strings.ContainsAny(arg0, separators) {
+	if !strings.ContainsAny(arg0, cliPathSeparators(goos)) {
 		return false
 	}
 	if goos != "windows" {
 		return !strings.HasPrefix(arg0, "/")
 	}
 	// Rooted (\x, /x) or with a drive letter (C:x, C:\x), which a relative path never has.
-	return !strings.ContainsAny(arg0[:1], separators) && (len(arg0) < 2 || arg0[1] != ':')
+	return !strings.ContainsAny(arg0[:1], `/\`) && (len(arg0) < 2 || arg0[1] != ':')
 }
 
 // airRunCommand is a `databricks air` command line for a hint, with the profile the run was
-// submitted with, so it reaches the same workspace, and the binary spelled as it was invoked, so
-// a build run by path (./databricks) prints a command that runs that same build.
+// submitted with, so it reaches the same workspace. It names the bare `databricks`: a released CLI
+// runs these commands, and a scripted reader of `air logs -o json` gets a hint that doesn't
+// depend on the current directory.
 func airRunCommand(profile string, args ...string) string {
-	args = append([]string{airHintCLI(), "air"}, args...)
+	return airCommand("databricks", profile, args...)
+}
+
+// airSSHCommand is airRunCommand for `air ssh`, with the binary spelled as it was invoked, so a
+// build run by a relative path (./databricks) prints a command that runs that same build: a
+// session needs the build that started it.
+func airSSHCommand(profile string, args ...string) string {
+	return airCommand(airHintCLI(), profile, append([]string{"ssh"}, args...)...)
+}
+
+func airCommand(cli, profile string, args ...string) string {
+	args = append([]string{cli, "air"}, args...)
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
