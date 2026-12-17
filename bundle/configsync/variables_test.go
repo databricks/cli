@@ -76,18 +76,37 @@ func TestRestoreFromSiblings_AmbiguousAcrossSiblings(t *testing.T) {
 	assert.Equal(t, "raw_data", result["default"])
 }
 
+// TestRestoreFromSiblings_CompoundCandidatesAgree restores an added value that
+// two sibling templates agree on, which main missed by corrupting one of them.
+func TestRestoreFromSiblings_CompoundCandidatesAgree(t *testing.T) {
+	siblings := []dyn.Value{
+		dyn.V(map[string]dyn.Value{"default": dyn.V("${var.acct}-${var.tier}")}),
+		dyn.V(map[string]dyn.Value{"default": dyn.V("${var.acct}-old")}),
+	}
+	resolved := dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"acct": dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"tier": dyn.V(map[string]dyn.Value{"value": dyn.V("acc")}),
+		}),
+	})
+	value := map[string]any{"default": "acct-v2"}
+	result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
+	assert.Equal(t, "${var.acct}-v2", result["default"])
+}
+
 // TestRestoreCompoundInterpolation covers the template alignment algorithm.
 // End-to-end coverage (pure ref match, sibling match, non-sequence skip, etc.)
 // lives in acceptance/bundle/config-remote-sync/resolve_variables.
 func TestRestoreCompoundInterpolation(t *testing.T) {
 	resolved := dyn.V(map[string]dyn.Value{
 		"variables": dyn.V(map[string]dyn.Value{
-			"host": dyn.V(map[string]dyn.Value{"value": dyn.V("dev-sql.example.com")}),
-			"port": dyn.V(map[string]dyn.Value{"value": dyn.V("1433")}),
-			"db":   dyn.V(map[string]dyn.Value{"value": dyn.V("analytics_dev")}),
-			"acct": dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
-			"tier": dyn.V(map[string]dyn.Value{"value": dyn.V("acc")}),
-			"env":  dyn.V(map[string]dyn.Value{"value": dyn.V("dev")}),
+			"host":  dyn.V(map[string]dyn.Value{"value": dyn.V("dev-sql.example.com")}),
+			"port":  dyn.V(map[string]dyn.Value{"value": dyn.V("1433")}),
+			"db":    dyn.V(map[string]dyn.Value{"value": dyn.V("analytics_dev")}),
+			"acct":  dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"tier":  dyn.V(map[string]dyn.Value{"value": dyn.V("acc")}),
+			"env":   dyn.V(map[string]dyn.Value{"value": dyn.V("dev")}),
+			"brace": dyn.V(map[string]dyn.Value{"value": dyn.V("{")}),
 		}),
 	})
 
@@ -126,6 +145,12 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 			template: "${var.env}-${var.env}",
 			remote:   "dev-dev-v2",
 			want:     "${var.env}-${var.env}-v2",
+		},
+		{
+			name:     "reference after a literal dollar sign is not written",
+			template: "${var.env}-${var.brace}",
+			remote:   "dev-${1}",
+			want:     "${var.env}-${1}",
 		},
 		{
 			name:     "completely unrelated value falls back to hardcoded",

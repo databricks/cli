@@ -486,11 +486,7 @@ func restoreCompoundInterpolation(remoteValue string, preResolved, resolved dyn.
 	// Values are found in remoteValue itself, at spans that do not overlap: one
 	// searched for in the string being rewritten could match inside a reference
 	// put back before it and corrupt it, as ${var.my_${var.tier}alog}.
-	type match struct {
-		start, end int
-		raw        string
-	}
-	var matches []match
+	var matches []templateMatch
 	for _, seg := range segments {
 		if !seg.isVariable || seg.resolvedValue == "" {
 			continue
@@ -501,29 +497,57 @@ func restoreCompoundInterpolation(remoteValue string, preResolved, resolved dyn.
 				break
 			}
 			start, end := from+idx, from+idx+len(seg.resolvedValue)
-			if !slices.ContainsFunc(matches, func(m match) bool { return start < m.end && m.start < end }) {
-				matches = append(matches, match{start: start, end: end, raw: seg.raw})
+			if !slices.ContainsFunc(matches, func(m templateMatch) bool { return start < m.end && m.start < end }) {
+				matches = append(matches, templateMatch{start: start, end: end, raw: seg.raw})
 				break
 			}
 			from = start + 1
 		}
 	}
 
-	slices.SortFunc(matches, func(a, b match) int { return a.start - b.start })
+	slices.SortFunc(matches, func(a, b templateMatch) int { return a.start - b.start })
+	// A reference written right after a literal $ reads as an escaped $${...}, so
+	// only the ones dynvar still recognizes where they were written are kept.
+	for {
+		result, written := spliceMatches(remoteValue, matches)
+		kept := matches[:0:0]
+		if ref, ok := dynvar.NewRef(dyn.V(result)); ok {
+			for i, m := range matches {
+				if slices.Contains(ref.Spans, [2]int{written[i], written[i] + len(m.raw)}) {
+					kept = append(kept, m)
+				}
+			}
+		}
+		if len(kept) == len(matches) {
+			if len(kept) == 0 {
+				return "", false
+			}
+			return result, true
+		}
+		matches = kept
+	}
+}
+
+// templateMatch is a span of the edited value that a reference is written over.
+type templateMatch struct {
+	start, end int
+	raw        string
+}
+
+// spliceMatches writes each match's raw reference over its span of remoteValue,
+// which are sorted and do not overlap, and returns where each one starts.
+func spliceMatches(remoteValue string, matches []templateMatch) (string, []int) {
 	var sb strings.Builder
+	written := make([]int, len(matches))
 	consumed := 0
-	for _, m := range matches {
+	for i, m := range matches {
 		sb.WriteString(remoteValue[consumed:m.start])
+		written[i] = sb.Len()
 		sb.WriteString(m.raw)
 		consumed = m.end
 	}
 	sb.WriteString(remoteValue[consumed:])
-	result := sb.String()
-
-	if !dynvar.ContainsVariableReference(result) {
-		return "", false
-	}
-	return result, true
+	return sb.String(), written
 }
 
 // templateSegment represents either a literal string or a variable reference
