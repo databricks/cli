@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -268,6 +269,107 @@ func TestWorkspaceGetStatusGitInfoForGitCliFolder(t *testing.T) {
 	assert.NotContains(t, gitInfo, "branch")
 	assert.NotContains(t, gitInfo, "head_commit_id")
 	assert.NotContains(t, gitInfo, "url")
+}
+
+// The real API serves a Git folder under either /Workspace spelling, whichever one created it,
+// so a folder made inside it under the other spelling still reports the repo's git_info.
+func TestWorkspaceGetStatusGitInfoUnderOtherWorkspaceSpelling(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		createPath string
+		lookupPath string
+		deletePath string
+	}{
+		{
+			name:       "created with prefix",
+			createPath: "/Workspace/Repos/me/repo",
+			lookupPath: "/Repos/me/repo",
+			deletePath: "/Repos/me/repo",
+		},
+		{
+			name:       "created without prefix",
+			createPath: "/Repos/me/repo",
+			lookupPath: "/Workspace/Repos/me/repo",
+			deletePath: "/Workspace/Repos/me/repo",
+		},
+		{
+			name:       "created with prefix, deleted through it",
+			createPath: "/Workspace/Repos/me/repo",
+			lookupPath: "/Repos/me/repo",
+			deletePath: "/Workspace/Repos/me/repo",
+		},
+		{
+			name:       "created without prefix, deleted through it",
+			createPath: "/Repos/me/repo",
+			lookupPath: "/Workspace/Repos/me/repo",
+			deletePath: "/Repos/me/repo",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+
+			createRepo(t, server.URL, tc.createPath)
+			repoID := getStatusBody(t, server.URL, tc.createPath, false)["object_id"]
+			require.NotNil(t, repoID)
+			mkdirs(t, server.URL, tc.lookupPath+"/sub")
+
+			// The root is still the repo, not the directory mkdirs seeded there.
+			root := getStatusBody(t, server.URL, tc.lookupPath, true)
+			assert.Equal(t, "REPO", root["object_type"])
+			assert.Equal(t, repoID, root["object_id"])
+			rootGitInfo, ok := root["git_info"].(map[string]any)
+			require.True(t, ok, "expected git_info in %v", root)
+			assert.Equal(t, repoID, rootGitInfo["id"])
+			assert.Equal(t, "/Repos/me/repo", rootGitInfo["path"])
+
+			body := getStatusBody(t, server.URL, tc.lookupPath+"/sub", true)
+			assert.Equal(t, "DIRECTORY", body["object_type"])
+			gitInfo, ok := body["git_info"].(map[string]any)
+			require.True(t, ok, "expected git_info in %v", body)
+			assert.Equal(t, repoID, gitInfo["id"])
+			assert.Equal(t, "/Repos/me/repo", gitInfo["path"])
+			assert.Equal(t, "main", gitInfo["branch"])
+			assert.Equal(t, "https://github.com/databricks/cli", gitInfo["url"])
+
+			// A sibling that only shares the name as a prefix is outside the Git folder.
+			mkdirs(t, server.URL, tc.lookupPath+"2")
+			assert.NotContains(t, getStatusBody(t, server.URL, tc.lookupPath+"2", true), "git_info")
+
+			// A recursive delete under either spelling takes the repo and what was made in it.
+			assert.Equal(t, 200, workspaceDelete(t, server.URL, tc.deletePath, true))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.lookupPath+"/sub"))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.lookupPath))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.createPath))
+		})
+	}
+}
+
+// /Workspace/Workspace has no other spelling: the /Workspace mount is not inside a Git folder there.
+func TestWorkspaceGitFolderAtWorkspaceWorkspace(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	createRepo(t, server.URL, "/Workspace/Workspace")
+	mkdirs(t, server.URL, "/Workspace/Users/me")
+	assert.NotContains(t, getStatusBody(t, server.URL, "/Workspace/Users/me", true), "git_info")
+
+	// Nor is a path under it another spelling of one under /Workspace.
+	createRepo(t, server.URL, "/Workspace/Repos/me/repo")
+	assert.Equal(t, 404, getStatus(t, server.URL, "/Workspace/Workspace/Repos/me/repo"))
+}
+
+func TestDirectoryExistsUnderEitherSpelling(t *testing.T) {
+	fake := testserver.NewFakeWorkspace("http://test", "dbapi123")
+	fake.WorkspaceMkdirs(workspace.Mkdirs{Path: "/Workspace/Repos/me/repo"})
+	fake.WorkspaceMkdirs(workspace.Mkdirs{Path: "/Repos/me/other"})
+
+	assert.True(t, fake.DirectoryExistsUnderEitherSpelling("/Repos/me/repo"))
+	assert.True(t, fake.DirectoryExistsUnderEitherSpelling("/Workspace/Repos/me/other"))
+	assert.True(t, fake.DirectoryExistsUnderEitherSpelling("/Workspace/Repos/me/repo"))
+	assert.False(t, fake.DirectoryExistsUnderEitherSpelling("/Repos/me/missing"))
+	// /Workspace/Workspace/... is not another spelling of /Workspace/..., as RepoExists also holds.
+	assert.False(t, fake.DirectoryExistsUnderEitherSpelling("/Workspace/Workspace/Repos/me/repo"))
 }
 
 // doRequest sends body to the test server and returns the status and response body.
@@ -1055,6 +1157,8 @@ func TestWorkspaceRepoAtPathBeforeDashboardAlias(t *testing.T) {
 	assert.Equal(t, 400, workspaceDelete(t, server.URL, alias, false))
 	assert.Equal(t, repoID, getStatusBody(t, server.URL, alias, false)["object_id"])
 	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace"+alias, false)["object_type"])
+	// The dashboard is not inside the repo that its other spelling names.
+	assert.NotContains(t, getStatusBody(t, server.URL, "/Workspace"+alias, true), "git_info")
 
 	// A recursive delete removes the repo and leaves the dashboard, which the alias reaches again.
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, alias, true))
@@ -1147,6 +1251,39 @@ func TestWorkspaceDeleteRecursiveRemovesNestedRepo(t *testing.T) {
 	assert.Equal(t, 404, getStatus(t, server.URL, "/Repos/me/myrepo/x/f.txt"))
 	code, _ := doRequest(t, http.MethodGet, fmt.Sprintf("%s/api/2.0/repos/%.0f", server.URL, repoID), "")
 	assert.Equal(t, 404, code)
+}
+
+// A recursive delete of a parent folder takes a Git folder below it that was created under the
+// other /Workspace spelling, since get-status finds the Git folder under both.
+func TestWorkspaceDeleteRecursiveRemovesNestedRepoUnderOtherSpelling(t *testing.T) {
+	for _, tc := range []struct {
+		repo   string
+		mkdir  string
+		parent string
+	}{
+		{
+			repo:   "/Repos/me/repo",
+			mkdir:  "/Workspace/Repos/me/x",
+			parent: "/Workspace/Repos/me",
+		},
+		{
+			repo:   "/Workspace/Repos/me/repo",
+			mkdir:  "/Repos/me/x",
+			parent: "/Repos/me",
+		},
+	} {
+		t.Run(tc.repo, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+			createRepo(t, server.URL, tc.repo)
+			mkdirs(t, server.URL, tc.mkdir)
+
+			assert.Equal(t, 200, workspaceDelete(t, server.URL, tc.parent, true))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.parent))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.parent+"/repo"))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.repo))
+		})
+	}
 }
 
 // Deleting a volume through UC takes its directories with it: the Files API answers every

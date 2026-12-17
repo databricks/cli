@@ -777,24 +777,55 @@ func withExtraFields(info workspace.ObjectInfo, extra map[string]any) (any, erro
 	return out, nil
 }
 
-// gitFolderFor returns the Git folder containing objectPath, which is the
-// longest registered Git folder path that is a prefix of it. get-status reports
-// the containing folder's metadata for paths inside a Git folder, not just for
-// its root.
+// gitFolderFor returns the innermost Git folder that holds objectPath, matching its stored path
+// or, below its root, its other /Workspace spelling, as the real API does; lengths are compared in
+// objectPath's spelling. get-status reports that folder's metadata for every path inside it, not
+// just for its root.
 func (s *FakeWorkspace) gitFolderFor(objectPath string) (workspace.RepoInfo, bool) {
-	longest := ""
+	// longestRoot is the matched folder in objectPath's spelling, so lengths compare across
+	// spellings. At a tie, the folder stored in that spelling wins.
+	longest, longestRoot := "", ""
 	for repoPath := range s.repoIdByPath {
-		if objectPath != repoPath && !strings.HasPrefix(objectPath, repoPath+"/") {
+		// A repo created without a path is stored under "", which is no folder.
+		if !strings.HasPrefix(repoPath, "/") {
 			continue
 		}
-		if len(repoPath) > len(longest) {
-			longest = repoPath
+		var root string
+		if isAtOrUnder(objectPath, repoPath) {
+			root = repoPath
+		} else if alias, ok := otherWorkspaceSpelling(repoPath); ok && strings.HasPrefix(objectPath, alias+"/") {
+			// Only below the root: get-status of the root itself reports the repo that
+			// resolveWorkspaceObject picked, which a file stored at the exact path beats.
+			root = alias
+		} else {
+			continue
+		}
+		if len(root) > len(longestRoot) || (len(root) == len(longestRoot) && root == repoPath) {
+			longest, longestRoot = repoPath, root
 		}
 	}
 	if longest == "" {
 		return workspace.RepoInfo{}, false
 	}
 	return s.Repos[strconv.FormatInt(s.repoIdByPath[longest], 10)], true
+}
+
+// otherWorkspaceSpelling returns the cleaned absolute path p with the /Workspace mount prefix
+// dropped or added, which the real API resolves to the same object. ok is false for the root,
+// /Workspace itself, a relative path, and a path at or under /Workspace/Workspace, whose prefix
+// is not the mount twice.
+func otherWorkspaceSpelling(p string) (string, bool) {
+	if p == "/" || p == "/Workspace" || !strings.HasPrefix(p, "/") {
+		return "", false
+	}
+	rest, ok := strings.CutPrefix(p, "/Workspace/")
+	if !ok {
+		return "/Workspace" + p, true
+	}
+	if isAtOrUnder("/"+rest, "/Workspace") {
+		return "", false
+	}
+	return "/" + rest, true
 }
 
 // isGitCliFolder reports whether a Git folder at this path has Git CLI access.
@@ -844,7 +875,7 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, re
 		if isGitCliFolder(cleaned) {
 			objectType = workspace.ObjectTypeDirectory
 		}
-		info = workspace.ObjectInfo{ObjectType: objectType, Path: cleaned, ObjectId: s.repoIdByPath[cleaned]}
+		info = workspace.ObjectInfo{ObjectType: objectType, Path: cleaned, ObjectId: s.repoIdByPath[resolved]}
 	case workspaceObjectDirectory:
 		info = s.directories[cleaned]
 	case workspaceObjectFile:
@@ -871,7 +902,11 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, re
 
 	extra := map[string]any{}
 	if returnGitInfo {
-		if repo, ok := s.gitFolderFor(cleaned); ok {
+		repo, ok := s.gitFolderFor(cleaned)
+		if kind == workspaceObjectRepo {
+			repo, ok = s.Repos[strconv.FormatInt(s.repoIdByPath[resolved], 10)], true
+		}
+		if ok {
 			// The real API reports the Git folder root without the /Workspace mount
 			// prefix, whichever spelling the folder was created with.
 			gi := gitInfoBlock{ID: repo.Id, Path: strings.TrimPrefix(repo.Path, "/Workspace")}
@@ -1084,12 +1119,32 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	} else {
 		// Only the path and what lives under it: a sibling sharing the name as a
 		// prefix ("dir2" next to "dir") stays.
-		s.deleteDashboardsUnder(cleaned, kind == workspaceObjectDirectory)
-		s.removePathsUnder(cleaned)
-		for repoPath, repoId := range s.repoIdByPath {
-			if isAtOrUnder(repoPath, cleaned) {
-				delete(s.repoIdByPath, repoPath)
-				delete(s.Repos, strconv.FormatInt(repoId, 10))
+		roots := []string{cleaned}
+		// A Git folder also holds what was made under its other /Workspace spelling, whichever
+		// spelling the delete names.
+		if kind == workspaceObjectRepo {
+			if alias, ok := s.gitFolderAlias(cleaned); ok {
+				roots = append(roots, alias)
+			}
+		}
+		// Git folders below a deleted directory go under either spelling too, since get-status
+		// finds them under both.
+		repoRoots := roots
+		if kind == workspaceObjectDirectory {
+			if alias, ok := otherWorkspaceSpelling(cleaned); ok {
+				repoRoots = append(repoRoots, alias)
+			}
+		}
+		for _, root := range roots {
+			s.deleteDashboardsUnder(root, kind == workspaceObjectDirectory)
+			s.removePathsUnder(root)
+		}
+		for _, root := range repoRoots {
+			for repoPath, repoId := range s.repoIdByPath {
+				if isAtOrUnder(repoPath, root) {
+					delete(s.repoIdByPath, repoPath)
+					delete(s.Repos, strconv.FormatInt(repoId, 10))
+				}
 			}
 		}
 	}
@@ -1656,6 +1711,38 @@ func (s *FakeWorkspace) DirectoryExists(path string) bool {
 
 	_, exists := s.directories[path]
 	return exists
+}
+
+// DirectoryExistsUnderEitherSpelling reports whether a directory is stored at path or at its other
+// /Workspace spelling, which the real API resolves to the same folder. It agrees with RepoExists
+// on which paths are two spellings of one folder.
+func (s *FakeWorkspace) DirectoryExistsUnderEitherSpelling(path string) bool {
+	path = filesapi.CleanFilesPath(path)
+
+	defer s.LockUnlock()()
+
+	if _, exists := s.directories[path]; exists {
+		return true
+	}
+	alias, ok := otherWorkspaceSpelling(path)
+	if !ok {
+		return false
+	}
+	_, exists := s.directories[alias]
+	return exists
+}
+
+// gitFolderAlias returns the other /Workspace spelling of the Git folder stored at repoPath, unless
+// a file or another Git folder is stored there, which that spelling then names instead. The
+// caller must hold the lock.
+func (s *FakeWorkspace) gitFolderAlias(repoPath string) (string, bool) {
+	alias, ok := otherWorkspaceSpelling(repoPath)
+	if !ok {
+		return "", false
+	}
+	_, isFile := s.files[alias]
+	_, isRepo := s.repoIdByPath[alias]
+	return alias, !isFile && !isRepo
 }
 
 // RepoExists reports whether get-status or delete of path resolves to a Git folder root, cleaning

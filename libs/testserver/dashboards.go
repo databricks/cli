@@ -437,9 +437,10 @@ const (
 	workspaceObjectDashboard
 )
 
-// resolveWorkspaceObject finds what a get-status or delete of the cleaned path refers to: a repo,
-// then a directory, then a file at that path, then a dashboard by its Lakeview path. The returned
-// path is where the object is stored. The caller must hold the lock.
+// resolveWorkspaceObject finds what a get-status or delete of the cleaned path refers to: a repo at
+// that path, then a repo at its other /Workspace spelling unless a file is stored at the exact
+// path, then a directory, then a file, then a dashboard by its Lakeview path. The returned path is
+// where the object is stored. The caller must hold the lock.
 func (s *FakeWorkspace) resolveWorkspaceObject(cleaned string) (workspaceObjectKind, string) {
 	// The real API rejects a relative path. A repo created without a path is stored under "",
 	// which a recursive delete would otherwise treat as the root of every path.
@@ -448,6 +449,16 @@ func (s *FakeWorkspace) resolveWorkspaceObject(cleaned string) (workspaceObjectK
 	}
 	if _, ok := s.repoIdByPath[cleaned]; ok {
 		return workspaceObjectRepo, cleaned
+	}
+	// The real API serves a Git folder under either /Workspace spelling. Mkdirs inside it seeds a
+	// directory at its root under the spelling mkdirs got, so the repo comes before directories,
+	// but not before a file stored at the exact path.
+	if _, isFile := s.files[cleaned]; !isFile {
+		if alias, ok := otherWorkspaceSpelling(cleaned); ok {
+			if _, ok := s.repoIdByPath[alias]; ok {
+				return workspaceObjectRepo, alias
+			}
+		}
 	}
 	if _, ok := s.directories[cleaned]; ok {
 		return workspaceObjectDirectory, cleaned
