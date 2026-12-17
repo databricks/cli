@@ -62,6 +62,7 @@ type DeviceAuthorization struct {
 // deviceCodeConfig returns the OAuth config for device code login, or an
 // error if the host does not support it.
 func (a *PersistentAuth) deviceCodeConfig(ctx context.Context) (*oauth2.Config, error) {
+	// The group ID is only sent on the browser authorization request.
 	if a.groupID != "" {
 		return nil, errors.New("device code login does not support group assumption. Use browser login instead")
 	}
