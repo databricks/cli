@@ -12,8 +12,9 @@ import (
 // selection once it runs. An invalid value builds the legacy command, which fails with
 // selectModular's error before it sends a request. Both build one runnable command
 // without subcommands, such as a generated method's, whose own hooks they set: NewCommand
-// wraps its PreRunE and, for a modular command, its RunE (to give a body that isn't JSON
-// the classic decode error), which hooks set later would replace.
+// wraps its PreRunE, which a hook set later would replace. The PreRunE of a modular
+// command also gives its context a slot for the classic decode error (see
+// ReplaceDecodeError).
 func NewCommand(
 	ctx context.Context,
 	group string,
@@ -43,6 +44,9 @@ func newCommand(
 			return selectErr
 		}
 		logSelection(cmd.Context(), group, isModular)
+		if isModular {
+			cmd.SetContext(withDecodeErrorSlot(cmd.Context()))
+		}
 		if preRunE != nil {
 			return preRunE(cmd, args)
 		}
@@ -50,13 +54,6 @@ func newCommand(
 			preRun(cmd, args)
 		}
 		return nil
-	}
-	if selectErr == nil && isModular && cmd.RunE != nil {
-		runE := cmd.RunE
-		cmd.RunE = func(cmd *cobra.Command, args []string) error {
-			cmd.SetContext(withDecodeErrorSlot(cmd.Context()))
-			return replaceDecodeError(cmd.Context(), runE(cmd, args))
-		}
 	}
 	return cmd
 }

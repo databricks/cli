@@ -454,8 +454,7 @@ func resultOf(value string, err error) callResult {
 }
 
 // modularResult returns the callResult of call, a call through sdk-go, on the context that
-// NewCommand gives a modular command, whose error it formats as NewCommand and root.Execute
-// do.
+// NewCommand gives a modular command, whose error it formats as root.Execute does.
 func modularResult(
 	t *testing.T,
 	w *databricks.WorkspaceClient,
@@ -464,7 +463,7 @@ func modularResult(
 	ctx := withDecodeErrorSlot(t.Context())
 	value, err := call(ctx, w)
 	if err != nil {
-		err = describeLikeExecute(ctx, replaceDecodeError(ctx, err))
+		err = describeLikeExecute(ctx, ReplaceDecodeError(ctx, err))
 	}
 	return resultOf(value, err)
 }
@@ -719,7 +718,7 @@ func TestReplaceDecodeErrorOnlyForItsBody(t *testing.T) {
 
 			var v any
 			sdkGoErr := fmt.Errorf("failed to unmarshal response body: %w", json.Unmarshal([]byte(tc.sdkGoBody), &v))
-			got := replaceDecodeError(ctx, sdkGoErr)
+			got := ReplaceDecodeError(ctx, sdkGoErr)
 
 			if tc.wantClassic {
 				assert.Contains(t, got.Error(), "invalid character 'o' looking for beginning of value. This is likely a bug")
