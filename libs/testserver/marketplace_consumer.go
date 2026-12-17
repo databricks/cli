@@ -235,13 +235,8 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 		return request.Status == marketplace.PersonalizationRequestStatusFulfilled
 	})
 	if listing.listingType == marketplace.ListingTypePersonalized && !fulfilled {
-		return Response{
-			StatusCode: http.StatusForbidden,
-			Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "Listing " + listing.id + " is personalized and has no fulfilled personalization request.",
-			},
-		}
+		return apiError(http.StatusForbidden, "PERMISSION_DENIED",
+			"Listing "+listing.id+" is personalized and has no fulfilled personalization request.")
 	}
 
 	s.MarketplaceInstallations[installation.Id] = installation
@@ -357,12 +352,17 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	// The service refuses a second request while the first is new, pending, fulfilled or
 	// denied, which are all the statuses the fake moves a request to. The codes and texts
 	// follow the Marketplace service, which prints the status as a Scala Option.
-	if existing := s.marketplacePersonalizationRequests(req, listing.id); len(existing) > 0 {
-		message := fmt.Sprintf("User %s has an outstanding request with status Some(%s) for listing %s", consumer.Id, existing[0].Status, listing.id)
+	existing := s.marketplacePersonalizationRequests(req, listing.id)
+	if len(existing) > 0 {
+		message := fmt.Sprintf(
+			"User %s has an outstanding request with status Some(%s) for listing %s",
+			consumer.Id, existing[0].Status, listing.id)
 		if existing[0].Status == marketplace.PersonalizationRequestStatusFulfilled {
-			message = fmt.Sprintf("User %s request for listing %s has already been fulfilled", consumer.Id, listing.id)
+			message = fmt.Sprintf(
+				"User %s request for listing %s has already been fulfilled",
+				consumer.Id, listing.id)
 		}
-		return marketplaceError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", message)
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", message)
 	}
 	s.MarketplacePersonalizationRequests[personalizationRequest.Id] = personalizationRequest
 	return Response{Body: marketplace.CreatePersonalizationRequestResponse{Id: personalizationRequest.Id}}

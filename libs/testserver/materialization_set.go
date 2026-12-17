@@ -23,16 +23,6 @@ type materializationSetRefusal struct {
 	message   string
 }
 
-func materializationSetError(statusCode int, errorCode, message string) Response {
-	return Response{
-		StatusCode: statusCode,
-		Body: map[string]string{
-			"error_code": errorCode,
-			"message":    message,
-		},
-	}
-}
-
 // quotedMaterializedFeatureIDs renders an id list the way the service's error messages do.
 func quotedMaterializedFeatureIDs(ids []string) string {
 	quoted := make([]string, len(ids))
@@ -48,7 +38,7 @@ func quotedMaterializedFeatureIDs(ids []string) string {
 func materializedFeatureFieldCannotBeChanged(
 	featureName, materializedFeatureID, fieldPath string,
 ) Response {
-	return materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 		fmt.Sprintf("The fields '%s' of materialized feature '%s' of feature '%s' cannot be "+
 			"changed. Only removing members is supported; recreate the materialization set "+
 			"instead.", fieldPath, materializedFeatureID, featureName))
@@ -105,7 +95,7 @@ func validateSingleCronScheduleMode(members []ml.MaterializedFeature) *Response 
 		modes[member.CronScheduleTrigger.Mode] = true
 	}
 	if len(modes) > 1 {
-		response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"All cron-scheduled features in a single request must use the same cron schedule "+
 				"mode; a request cannot mix DERIVED (service-derived) and MANUAL "+
 				"(caller-supplied) schedules.")
@@ -345,7 +335,7 @@ func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 	}
 
 	if len(set.MaterializedFeatures) == 0 {
-		return materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"A materialization set requires at least one materialized feature.")
 	}
 	if bad := validateSingleCronScheduleMode(set.MaterializedFeatures); bad != nil {
@@ -524,7 +514,7 @@ func materializationSetInternalError(err error) Response {
 
 // materializationSetNotFound refuses a set id no set holds.
 func materializationSetNotFound(setID string) Response {
-	return materializationSetError(http.StatusNotFound, "NOT_FOUND",
+	return apiError(http.StatusNotFound, "NOT_FOUND",
 		fmt.Sprintf("Materialization set with ID '%s' does not exist.", setID))
 }
 
@@ -571,7 +561,7 @@ func (s *FakeWorkspace) OperationsGet(operationID string) Response {
 	if !ok {
 		// Unlike every other message here, this wording is not taken from the service. No case
 		// reaches this branch, so nothing pins it either way.
-		return materializationSetError(http.StatusNotFound, "NOT_FOUND",
+		return apiError(http.StatusNotFound, "NOT_FOUND",
 			fmt.Sprintf("Operation with name 'operations/%s' does not exist.", operationID))
 	}
 	return Response{Body: operation}
@@ -660,7 +650,7 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 	}
 
 	if len(requested.MaterializedFeatures) == 0 {
-		return materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			fmt.Sprintf("Updating materialization set '%s' with no materialized features is not "+
 				"supported. Delete the set instead.", setID))
 	}
@@ -677,7 +667,7 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 	for _, member := range requested.MaterializedFeatures {
 		stored, found := storedByKey[materializationSetMemberKey(member)]
 		if !found {
-			return materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 				fmt.Sprintf("Materialized features cannot be added to an existing materialization "+
 					"set, and feature '%s' does not match any member of this set. Recreate the "+
 					"set instead.", member.FeatureName))
@@ -724,14 +714,14 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 		// to, so naming it means the delete reaches past what the request asked for, and omitting
 		// it means the named members have no delete of their own.
 		if removedIDs[target[0].MaterializedFeatureId] {
-			return materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 				fmt.Sprintf("Deleting materialized features %s of feature '%s' also deletes "+
 					"materialized features %s, which the request does not delete. Delete the "+
 					"unrequested materialized features as well.",
 					quotedMaterializedFeatureIDs(removedForFeature), featureName,
 					quotedMaterializedFeatureIDs(unrequested)))
 		}
-		return materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			fmt.Sprintf("Materialized features %s of feature '%s' are deleted only by deleting "+
 				"materialized features %s, which the request does not supply. Remove those as "+
 				"well.",

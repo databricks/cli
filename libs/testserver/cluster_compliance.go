@@ -273,13 +273,8 @@ func (s *FakeWorkspace) ClusterComplianceCancelPending(req Request) Response {
 		return clusterDoesNotExist(request.ClusterId)
 	}
 	if _, ok := s.clusterPendingEnforcements[request.ClusterId]; !ok && !request.AllowMissing {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Cluster %s has no pending enforcement.", request.ClusterId),
-			},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Cluster %s has no pending enforcement.", request.ClusterId))
 	}
 	delete(s.clusterPendingEnforcements, request.ClusterId)
 	return Response{Body: compute.CancelPendingClusterEnforcementResponse{}}
@@ -327,22 +322,11 @@ func (s *FakeWorkspace) ClusterComplianceEnforce(req Request) Response {
 	case cluster.State != compute.StateRunning && cluster.State != compute.StateTerminated:
 		// The message follows the one that clusters/start gives for a cluster in the
 		// wrong state.
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_STATE",
-				"message":    fmt.Sprintf("Cluster %s is in unexpected state %s.", cluster.ClusterId, cluster.State),
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_STATE",
+			fmt.Sprintf("Cluster %s is in unexpected state %s.", cluster.ClusterId, cluster.State))
 	default:
 		if err := s.applyClusterPatch(cluster.ClusterId, patch); err != nil {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    err.Error(),
-				},
-			}
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
 		}
 		response.EnforceResult = compute.EnforcePolicyComplianceForClusterResponseEnforceResultApplied
 	}
