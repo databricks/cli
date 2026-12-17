@@ -966,11 +966,9 @@ func (db *DeploymentState) UpgradeToWrite() error {
 
 	switch db.mode {
 	case WritingDeploymentHistoryOnly:
-		// Open already selects write mode for DMS-authoritative state. The first state write
-		// sends the files node to the service, so mark the existing local file first, as
-		// setupWal marks the WAL header: an older CLI in this checkout then gets the upgrade
-		// message even if the deploy is killed before Finalize. Like the WAL, this covers the
-		// local file only; the workspace copy gets the marker when the deploy pushes state.
+		// Any state write in this deploy can send the files node to the service, so mark the
+		// local file now, as setupWal marks the WAL header: an older CLI in this checkout gets
+		// the upgrade message even if the deploy dies before Finalize.
 		_, onDisk := db.persistedFeatures[FeatureDeploymentHistory]
 		_, marked := db.persistedFeatures[FeatureInternalFiles]
 		if db.filesNode && onDisk && !marked {
