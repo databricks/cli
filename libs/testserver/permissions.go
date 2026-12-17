@@ -201,12 +201,12 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	responseObjectID := fmt.Sprintf("/%s/%s", requestObjectType, objectId)
 
 	// V2 permissions APIs cascade-delete ACLs with the parent, so the cloud
-	// returns 404 once the parent is gone. V1 APIs (jobs, pipelines, etc.)
-	// retain ACL data after delete via async/soft delete; for those, we
-	// fall through to the "empty ACL on miss" branch below, which is close
-	// enough. A type whose GET, PUT and PATCH all fail on a missing object goes
-	// in permissionsObjectMissing; permissionsParentExists covers types where
-	// only GET fails.
+	// returns 404 once the parent is gone. V1 APIs (jobs, etc.) retain ACL
+	// data after delete via async/soft delete; for those, we fall through to
+	// the "empty ACL on miss" branch below, which is close enough. A pipeline
+	// keeps the ACL that PipelineDelete stores instead. A type whose GET, PUT
+	// and PATCH all fail on a missing object goes in permissionsObjectMissing;
+	// permissionsParentExists covers types where only GET fails.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
 		return Response{
 			StatusCode: 404,
