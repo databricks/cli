@@ -15,13 +15,10 @@ import (
 // script or an agent can branch without parsing the message. The command help
 // lists them.
 const (
-	// ExitConfig is a configuration error: the endpoint is missing or invalid; the
-	// profile is an account profile or has no host; --target or --environment is
-	// set; the command runs in a bundle directory without --profile; or the profile
-	// can't be loaded.
+	// ExitConfig is a configuration error; the command help lists the cases.
 	ExitConfig = 10
 	// ExitNoCredentials is a profile that is not an OAuth M2M (service principal)
-	// profile, or credentials set in environment variables.
+	// profile, or credentials set in environment variables without --profile.
 	ExitNoCredentials = 11
 	// ExitCredentialsRejected is a service principal client ID or secret that was rejected.
 	ExitCredentialsRejected = 12
