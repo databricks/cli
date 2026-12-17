@@ -579,7 +579,7 @@ Examples:
   databricks air init
   databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
   databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
-  databricks air init https://github.com/my/repository --recipe examples/training
+  databricks air init https://git.example.com/ml/ai-runtime-cookbook --recipe getting-started/ray/train  # cookbook mirror or fork
 
 Flags:
       --branch string       Git branch to copy from
@@ -609,7 +609,7 @@ Examples:
   databricks air init
   databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
   databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
-  databricks air init https://github.com/my/repository --recipe examples/training
+  databricks air init https://git.example.com/ml/ai-runtime-cookbook --recipe getting-started/ray/train  # cookbook mirror or fork
 
 Flags:
       --branch string       Git branch to copy from

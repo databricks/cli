@@ -17,19 +17,23 @@ func newInitCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init [GIT_URL]",
 		Short: "Create the AI Runtime quickstart or copy a recipe from Git",
-		Long: `Create an AI Runtime project. Without --recipe, write the
-built-in air-basic quickstart to python-quickstart/ with README.md, main.py,
-and workload.yaml. This needs no authentication.
+		Long: `Create an AI Runtime project. With no arguments, write the built-in air-basic
+quickstart to python-quickstart/ with README.md, main.py, and workload.yaml.
+This needs no authentication.
 
 Use --recipe to copy a directory from the AI Runtime Cookbook.
 Files are copied as-is into a source-named folder in the current directory, or
 under --output-dir when specified.
 
+Specify GIT_URL only to copy from a different repository, such as a cookbook
+mirror on a self-hosted Git server or a fork of the cookbook. --recipe then
+selects the directory in that repository.
+
 Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 		Example: `  databricks air init
   databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
   databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
-  databricks air init https://github.com/my/repository --recipe examples/training`,
+  databricks air init https://git.example.com/ml/ai-runtime-cookbook --recipe getting-started/ray/train  # cookbook mirror or fork`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			err := root.MaximumNArgs(1)(cmd, args)
 			if err != nil && jsonOutput(cmd) {
