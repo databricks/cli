@@ -35,10 +35,14 @@ var modularGroups = map[string]bool{
 	"consumer-listings":                      true,
 	"consumer-personalization-requests":      true,
 	"consumer-providers":                     true,
+	"credentials-manager":                    true,
 	"current-user":                           true,
 	"groups-v2":                              true,
+	"lakeview-embedded":                      true,
+	"notification-destinations":              true,
 	"permission-migration":                   true,
 	"permissions":                            true,
+	"policy-compliance-for-clusters":         true,
 	"policy-families":                        true,
 	"provider-exchange-filters":              true,
 	"provider-exchanges":                     true,
@@ -47,8 +51,13 @@ var modularGroups = map[string]bool{
 	"provider-personalization-requests":      true,
 	"provider-provider-analytics-dashboards": true,
 	"provider-providers":                     true,
+	"recipient-activation":                   true,
+	"recipient-federation-policies":          true,
+	"resource-quotas":                        true,
 	"service-principals-v2":                  true,
+	"statement-execution-v2":                 true,
 	"users-v2":                               true,
+	"workspace-settings-v2":                  true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
