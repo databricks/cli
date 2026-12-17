@@ -16,7 +16,7 @@ trace $CLI secrets put-acl appsecrets $OUT_OF_BAND_SP READ
 trace $CLI secrets list-acls appsecrets | jq -c '.[]' | sort
 print_requests.py //secrets > LOG.requests-before
 
-title "the next deploy removes it"
+title "the next deploy keeps it"
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 trace print_requests.py //secrets
