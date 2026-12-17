@@ -39,7 +39,8 @@ func TestApplySnapshotFailureWarnsWithoutObscuringOriginalError(t *testing.T) {
 	resourceKey := "resources.fakes.foo"
 	plan := deployplan.NewPlanDirect()
 	plan.Plan[resourceKey] = &deployplan.PlanEntry{
-		Action:      deployplan.UpdateWithID,
+		Action:      deployplan.Update,
+		ChangesID:   true,
 		ID:          "remote-id",
 		Import:      true,
 		RemoteState: make(chan string),
@@ -53,7 +54,7 @@ func TestApplySnapshotFailureWarnsWithoutObscuringOriginalError(t *testing.T) {
 	diagnostics := logdiag.Copy(ctx)
 	assert.Equal(t, 1, diagnostics.Errors)
 	assert.Equal(t, 1, diagnostics.Warnings)
-	assert.Equal(t, "cannot update_id resources.fakes.foo: update returned an empty resource id", diagnostics.FirstErrorSummary)
+	assert.Equal(t, "cannot update resources.fakes.foo: update returned an empty resource id", diagnostics.FirstErrorSummary)
 	require.Len(t, diagnostics.Collected, 2)
 	assert.Contains(t, diagnostics.Collected[0].Summary, "recording failure: json: unsupported type: chan string")
 	assert.Equal(t, "update returned an empty resource id", recorded.Operation.ErrorMessage)
