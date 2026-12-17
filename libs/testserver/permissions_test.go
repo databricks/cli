@@ -3,9 +3,12 @@ package testserver
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -115,6 +118,77 @@ func TestPermissionsOfDeletedPipeline(t *testing.T) {
 					"message":    fmt.Sprintf("pipelines %s does not exist", pipelineId),
 				}, response.Body, method)
 			}
+		})
+	}
+}
+
+// Until its permissions are set, a job or a pipeline lists its creator, a user or a
+// service principal, as owner.
+func TestPermissionsNeverSet(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	isOwner := []iam.Permission{{
+		PermissionLevel: "IS_OWNER",
+		ForceSendFields: []string{"Inherited"},
+	}}
+	userOwner := iam.AccessControlResponse{
+		UserName:       TestUser.UserName,
+		DisplayName:    TestUser.UserName,
+		AllPermissions: isOwner,
+	}
+	spOwner := iam.AccessControlResponse{
+		ServicePrincipalName: TestUserSP.UserName,
+		DisplayName:          TestUserSP.UserName,
+		AllPermissions:       isOwner,
+	}
+
+	spToken := ServicePrincipalTokenPrefix + "-token"
+	spJob := workspace.JobsCreate(Request{Body: []byte(`{"name": "sp-job"}`), Token: spToken})
+	require.Equal(t, 0, spJob.StatusCode)
+	spPipeline := workspace.PipelineCreate(Request{Body: []byte(`{"name": "sp-pipeline"}`), Token: spToken})
+	require.Equal(t, 0, spPipeline.StatusCode)
+
+	tests := []struct {
+		name       string
+		objectType string
+		objectId   string
+		want       []iam.AccessControlResponse
+	}{
+		{
+			name:       "a job",
+			objectType: "jobs",
+			objectId:   strconv.FormatInt(createJob(t, workspace), 10),
+			want:       append([]iam.AccessControlResponse{userOwner}, defaultPermissions("jobs")...),
+		},
+		{
+			name:       "a pipeline",
+			objectType: "pipelines",
+			objectId:   createTestPipeline(t, workspace),
+			want:       []iam.AccessControlResponse{userOwner},
+		},
+		{
+			name:       "a service principal's job",
+			objectType: "jobs",
+			objectId:   strconv.FormatInt(spJob.Body.(jobs.CreateResponse).JobId, 10),
+			want:       append([]iam.AccessControlResponse{spOwner}, defaultPermissions("jobs")...),
+		},
+		{
+			name:       "a service principal's pipeline",
+			objectType: "pipelines",
+			objectId:   spPipeline.Body.(pipelines.CreatePipelineResponse).PipelineId,
+			want:       []iam.AccessControlResponse{spOwner},
+		},
+		{
+			name:       "a job that doesn't exist",
+			objectType: "jobs",
+			objectId:   "404",
+			want:       []iam.AccessControlResponse{},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			get := permissionsRequest(workspace, http.MethodGet, "", tc.objectType, tc.objectId, "dbapi123")
+			require.Equal(t, 0, get.StatusCode)
+			assert.Equal(t, tc.want, get.Body.(iam.ObjectPermissions).AccessControlList)
 		})
 	}
 }

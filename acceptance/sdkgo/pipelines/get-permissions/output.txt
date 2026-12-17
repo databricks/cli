@@ -3,6 +3,18 @@
 
 >>> [CLI] pipelines get-permissions [UUID][0]
 {
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "[USERNAME]",
+      "user_name": "[USERNAME]"
+    }
+  ],
   "object_id": "/pipelines/[UUID][0]",
   "object_type": "pipelines"
 }

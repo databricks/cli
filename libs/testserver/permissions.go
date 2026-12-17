@@ -217,11 +217,17 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	permissions, exists := s.Permissions[responseObjectID]
 
 	if !exists {
-		// Return empty permissions structure if not found
+		// Permissions that were never set are empty, except that a job or a pipeline
+		// lists its creator as owner, as dogfood does (read 2026-12-17), and then the
+		// type's default entries, which a PATCH starts from too. A job that doesn't exist
+		// has no creator, so its ACL stays empty.
 		permissions = iam.ObjectPermissions{
 			ObjectId:          responseObjectID,
 			ObjectType:        objectType,
 			AccessControlList: []iam.AccessControlResponse{},
+		}
+		if owner := s.creatorOwner(requestObjectType, objectId); owner != nil {
+			permissions.AccessControlList = append(owner, defaultPermissions(requestObjectType)...)
 		}
 	}
 
@@ -546,7 +552,7 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 	permissions := s.permissions(update)
 	permissions.AccessControlList = slices.Clone(permissions.AccessControlList)
 	if _, stored := s.Permissions[update.objectKey()]; !stored {
-		permissions.AccessControlList = append(permissions.AccessControlList, s.creatorOwner(update)...)
+		permissions.AccessControlList = append(permissions.AccessControlList, s.creatorOwner(update.requestObjectType, update.objectId)...)
 		permissions.AccessControlList = append(permissions.AccessControlList, defaultPermissions(update.requestObjectType)...)
 	}
 	minOwners := 0
@@ -564,16 +570,17 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 }
 
 // creatorOwner returns the IS_OWNER entry of a job's or pipeline's creator, who owns it
-// until its permissions are set. Call with s.mu held.
-func (s *FakeWorkspace) creatorOwner(update permissionsUpdate) []iam.AccessControlResponse {
+// until its permissions are set, and nil for an object that has no creator. Call with
+// s.mu held.
+func (s *FakeWorkspace) creatorOwner(requestObjectType, objectId string) []iam.AccessControlResponse {
 	var creator string
-	switch update.requestObjectType {
+	switch requestObjectType {
 	case "jobs":
-		if jobId, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
+		if jobId, err := strconv.ParseInt(objectId, 10, 64); err == nil {
 			creator = s.Jobs[jobId].CreatorUserName
 		}
 	case "pipelines":
-		creator = s.Pipelines[update.objectId].CreatorUserName
+		creator = s.Pipelines[objectId].CreatorUserName
 	}
 	if creator == "" {
 		return nil
