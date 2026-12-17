@@ -194,15 +194,21 @@ func TestWorkspaceMkdirsRecursive(t *testing.T) {
 	}
 }
 
-func createRepo(t *testing.T, baseURL, path string) {
+// createRepo creates a repo at path and returns its id, checking that the create response echoes
+// path as sent.
+func createRepo(t *testing.T, baseURL, path string) string {
 	t.Helper()
-	body := `{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"` + path + `"}`
-	req, _ := http.NewRequest(http.MethodPost, baseURL+"/api/2.0/repos", strings.NewReader(body))
-	req.Header.Set("Authorization", "Bearer test-token")
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	defer resp.Body.Close()
-	require.Equal(t, 200, resp.StatusCode)
+	code, body := doRequest(t, http.MethodPost, baseURL+"/api/2.0/repos",
+		`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+path+`"}`)
+	require.Equal(t, 200, code, body)
+	var repo struct {
+		ID   int64  `json:"id"`
+		Path string `json:"path"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &repo))
+	require.NotZero(t, repo.ID)
+	assert.Equal(t, path, repo.Path)
+	return strconv.FormatInt(repo.ID, 10)
 }
 
 func getStatusBody(t *testing.T, baseURL, path string, returnGitInfo bool) map[string]any {
@@ -989,21 +995,8 @@ func TestWorkspaceDeleteOfDashboardDeletesIt(t *testing.T) {
 			// The fake keeps the two spellings of a folder apart, so the delete needs one here.
 			mkdirs(t, server.URL, "/Users/me/dir")
 
-			createPublished := func(parentPath string) string {
-				code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards",
-					`{"display_name":"dash","parent_path":"`+parentPath+`","serialized_dashboard":"{}"}`)
-				require.Equal(t, 200, code, body)
-				var dashboard struct {
-					DashboardID string `json:"dashboard_id"`
-				}
-				require.NoError(t, json.Unmarshal([]byte(body), &dashboard))
-				require.NotEmpty(t, dashboard.DashboardID)
-				code, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards/"+dashboard.DashboardID+"/published", `{}`)
-				require.Equal(t, 200, code, body)
-				return server.URL + "/api/2.0/lakeview/dashboards/" + dashboard.DashboardID
-			}
-			deleted := createPublished("/Workspace/Users/me/dir")
-			sibling := createPublished("/Workspace/Users/me/dir2")
+			deleted := createPublishedDashboard(t, server.URL, "/Workspace/Users/me/dir")
+			sibling := createPublishedDashboard(t, server.URL, "/Workspace/Users/me/dir2")
 
 			require.Equal(t, 200, workspaceDelete(t, server.URL, tc.deletePath, tc.recursive))
 
@@ -1045,23 +1038,6 @@ func createPublishedDashboard(t *testing.T, baseURL, parentPath string) string {
 	return baseURL + "/api/2.0/lakeview/dashboards/" + dashboard.DashboardID
 }
 
-// createRepoID creates a repo at repoPath and returns its id, checking that the create response
-// echoes repoPath as sent.
-func createRepoID(t *testing.T, baseURL, repoPath string) string {
-	t.Helper()
-	code, body := doRequest(t, http.MethodPost, baseURL+"/api/2.0/repos",
-		`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+repoPath+`"}`)
-	require.Equal(t, 200, code, body)
-	var repo struct {
-		ID   int64  `json:"id"`
-		Path string `json:"path"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(body), &repo))
-	require.NotZero(t, repo.ID)
-	assert.Equal(t, repoPath, repo.Path)
-	return strconv.FormatInt(repo.ID, 10)
-}
-
 // A delete of a repo by id deletes the dashboards in its Git folder, with their publications, as
 // a recursive workspace delete of the folder does (AWS, 2026-12). A dashboard in a sibling folder
 // stays.
@@ -1069,7 +1045,7 @@ func TestReposDeleteDeletesDashboardsInIt(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 	mkdirs(t, server.URL, "/Workspace/Users/me/repo2")
-	repoID := createRepoID(t, server.URL, "/Workspace/Users/me/repo")
+	repoID := createRepo(t, server.URL, "/Workspace/Users/me/repo")
 	// The fake's Lakeview create takes only a parent it holds as a directory.
 	mkdirs(t, server.URL, "/Workspace/Users/me/repo/dir")
 
@@ -1113,7 +1089,7 @@ func TestReposCreateStoresPathCleaned(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			server := testserver.New(t)
 			testserver.AddDefaultHandlers(server)
-			repoID := createRepoID(t, server.URL, tc.repoPath)
+			repoID := createRepo(t, server.URL, tc.repoPath)
 			const cleaned = "/Users/me/repo"
 
 			code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/repos/"+repoID, "")

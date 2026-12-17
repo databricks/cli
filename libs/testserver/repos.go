@@ -27,8 +27,10 @@ func (s *FakeWorkspace) ReposCreate(req Request) Response {
 	}
 
 	// The real API stores the path with duplicate and trailing slashes collapsed, so get, get-status
-	// and list report it cleaned, while the create response echoes it as sent. A create at the path
-	// of an existing repo, in any spelling, returns that repo as stored (AWS, 2026-12).
+	// and workspace list report it cleaned, while the create response echoes it as sent. A create at
+	// an existing repo's path, as stored or with duplicate or trailing slashes, returns that repo as
+	// stored (AWS, 2026-12). path.Clean also resolves dot segments, which the real API rejects; the
+	// fake keeps the /Workspace spelling of a path apart, so a create there makes a second repo.
 	repoPath := cleanWorkspacePath(repoReq.Path)
 	if existingId, ok := s.repoIdByPath[repoPath]; ok && repoPath != "" {
 		return Response{
