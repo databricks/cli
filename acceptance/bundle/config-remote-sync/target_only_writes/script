@@ -36,19 +36,21 @@ EOF2
 edit_resource.py jobs $anchored_id <<EOF2
 r.pop("description", None)
 EOF2
-# The description comes through the merge key, so neither change is written: the tag
-# would be saved without the removal it was made with.
+# Expected (see Badness): the description comes through the merge key, so neither
+# change is written: the tag would be saved without the removal it was made with.
 edit_resource.py jobs $merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
 EOF2
-# Expected, as today: the description comes through a merge key at the top level, not
-# the target's override, so only the removal is left unapplied and the tag is written.
+# Expected, as today: top_merge_job is defined at the top level, so the removal through
+# its merge key is left unapplied, the payload says "partial", and the tag is written.
+# Only a removal from the target's override holds back the resource's other changes.
 edit_resource.py jobs $top_merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
 EOF2
-# dev.yml and dev.json hold as much of split_job, so the tag goes to the YAML file.
+# Expected (see Badness): dev.yml and dev.json hold as much of split_job, so the tag
+# goes to the YAML file.
 edit_resource.py jobs $split_id <<EOF2
 r["tags"]["team"] = "data"
 EOF2
