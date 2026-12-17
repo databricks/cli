@@ -3,6 +3,7 @@
 # and input validation. The token stub makes the mint fail with invalid_client.
 Ignore = [
     "home",
+    "invalid_bundle",
 ]
 
 [[Server]]

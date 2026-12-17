@@ -112,6 +112,9 @@ trace withdir bundle musterr DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL $CLI ze
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "an explicit profile ignores an invalid bundle"
+# Written here, not checked in, because yamlfmt can't parse invalid YAML.
+mkdir invalid_bundle
+printf 'bundle: [\n' > invalid_bundle/databricks.yml
 trace withdir invalid_bundle musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
