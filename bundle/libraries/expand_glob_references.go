@@ -229,6 +229,15 @@ func FieldPatterns() []dyn.Pattern {
 	}
 }
 
+// LibraryListPatterns returns the fields that hold lists of compute.Library entries.
+func LibraryListPatterns() []dyn.Pattern {
+	return []dyn.Pattern{
+		taskLibrariesPattern,
+		forEachTaskLibrariesPattern,
+		clusterLibrariesPattern,
+	}
+}
+
 func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	expanders := []expandPattern{
 		{

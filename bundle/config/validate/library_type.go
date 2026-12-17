@@ -4,20 +4,15 @@ import (
 	"context"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 )
 
 // libraryTypeFields are the fields of compute.Library that say what the library is.
+// egg is accepted but not suggested in the error: it is deprecated.
 var libraryTypeFields = []string{"whl", "jar", "pypi", "maven", "cran", "requirements", "egg"}
-
-// libraryListPatterns match every list of compute.Library entries in the bundle config.
-var libraryListPatterns = []dyn.Pattern{
-	dyn.NewPattern(dyn.Key("resources"), dyn.Key("clusters"), dyn.AnyKey(), dyn.Key("libraries"), dyn.AnyIndex()),
-	dyn.NewPattern(dyn.Key("resources"), dyn.Key("jobs"), dyn.AnyKey(), dyn.Key("tasks"), dyn.AnyIndex(), dyn.Key("libraries"), dyn.AnyIndex()),
-	dyn.NewPattern(dyn.Key("resources"), dyn.Key("jobs"), dyn.AnyKey(), dyn.Key("tasks"), dyn.AnyIndex(), dyn.Key("for_each_task"), dyn.Key("task"), dyn.Key("libraries"), dyn.AnyIndex()),
-}
 
 // LibraryType rejects a library entry that sets none of the library types, for example
 // because of a typo such as "wheel" for "whl" (only a warning, and the field is dropped).
@@ -36,8 +31,8 @@ func (*libraryType) Name() string {
 func (*libraryType) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	for _, pattern := range libraryListPatterns {
-		_, err := dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+	for _, pattern := range libraries.LibraryListPatterns() {
+		_, err := dyn.MapByPattern(b.Config.Value(), pattern.Append(dyn.AnyIndex()), func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 			// A whole-entry reference is checked where the referenced entry is defined.
 			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) {
 				return v, nil
