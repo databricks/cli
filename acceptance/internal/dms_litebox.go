@@ -210,10 +210,9 @@ func mirrorLiteboxRepo(litebox, local testserver.HandlerFunc) testserver.Handler
 		response := litebox(req).(testserver.Response)
 		ok := response.StatusCode >= 200 && response.StatusCode < 300
 		switch req.Method {
-		case http.MethodPost, http.MethodPatch:
-			var repo workspace.RepoInfo
-			body, _ := response.Body.([]byte)
-			if !ok || json.Unmarshal(body, &repo) != nil || repo.Id == 0 {
+		case http.MethodPost:
+			repo, found := liteboxRepoInfo(response)
+			if !ok || !found {
 				return response
 			}
 			// testserver keys files by the path the caller used, which may carry /Workspace.
@@ -221,15 +220,28 @@ func mirrorLiteboxRepo(litebox, local testserver.HandlerFunc) testserver.Handler
 				Path string `json:"path"`
 			}
 			_ = json.Unmarshal(req.Body, &input)
-			unlock := req.Workspace.LockUnlock()
-			existing, found := req.Workspace.Repos[strconv.FormatInt(repo.Id, 10)]
-			unlock()
-			if found {
-				repo.Path = existing.Path
-			} else if input.Path != "" {
+			if input.Path != "" {
 				repo.Path = input.Path
 			}
 			req.Workspace.RegisterRepo(repo)
+		case http.MethodPatch:
+			// An update answers with an empty body, so read the Git folder back.
+			if !ok {
+				return response
+			}
+			get := req
+			get.Method, get.Body = http.MethodGet, nil
+			repo, found := liteboxRepoInfo(litebox(get).(testserver.Response))
+			if !found {
+				return response
+			}
+			unlock := req.Workspace.LockUnlock()
+			existing, mirrored := req.Workspace.Repos[strconv.FormatInt(repo.Id, 10)]
+			unlock()
+			if mirrored {
+				repo.Path = existing.Path
+				req.Workspace.RegisterRepo(repo)
+			}
 		case http.MethodDelete:
 			// Only a delete Litebox did clears the copy: after a lost response, a newer Git
 			// folder may hold the same path, and testserver clears files by path.
@@ -239,6 +251,13 @@ func mirrorLiteboxRepo(litebox, local testserver.HandlerFunc) testserver.Handler
 		}
 		return response
 	}
+}
+
+func liteboxRepoInfo(response testserver.Response) (workspace.RepoInfo, bool) {
+	var repo workspace.RepoInfo
+	body, _ := response.Body.([]byte)
+	ok := response.StatusCode == http.StatusOK && json.Unmarshal(body, &repo) == nil && repo.Id != 0
+	return repo, ok
 }
 
 func liteboxFailure(err error) testserver.Response {
