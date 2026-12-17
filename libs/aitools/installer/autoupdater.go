@@ -56,9 +56,6 @@ var skipOutcomes = map[reason]protos.AitoolsAutoInstallOutcome{
 	reasonSkippedOptOut: protos.AitoolsAutoInstallOutcomeSkippedOptOut,
 }
 
-// errInterrupted is why a run stopped when it caught a signal.
-var errInterrupted = errors.New("interrupted")
-
 // AutoUpdater installs Databricks AI tools for the coding agents on this
 // machine, or updates an existing installation, at most once a day or on the
 // first run of a new CLI version, once the user agreed to it (see
@@ -427,19 +424,7 @@ func (r *autoRun) check(ctx context.Context) (plan GlobalPlan, due bool) {
 // settles the run on completion or records a failed attempt on failure. It
 // returns the signal that stopped the install or the update, if one did.
 func (r *autoRun) update(ctx context.Context, plan GlobalPlan) os.Signal {
-	fresh := plan.Installed == nil
-	if fresh {
-		// Skills an unfinished install leaves have no install state; the
-		// marker tells a later run that they are its own.
-		if err := MarkInstalling(ctx, plan.PluginAgents); err != nil {
-			r.fail(ctx, err)
-			return nil
-		}
-	}
-	result, sig, err := r.updater.repairOrUpdate(ctx, quietContext(ctx), plan, r.prior)
-	if fresh && (err != nil || result.unfinished) {
-		SaveInstallStateDigest(ctx, plan.Dir)
-	}
+	result, sig, err := r.updater.repairOrUpdate(ctx, quietContext(ctx), plan)
 	if err != nil {
 		r.fail(ctx, err)
 		if result.noticeShown {
@@ -476,14 +461,13 @@ func (r *autoRun) fail(ctx context.Context, err error) {
 // ran for something else, within the install timeout: it makes the first
 // install of plan, or updates the installed tools. Once it has run for the
 // install notice delay it says on stderr (through ctx) what it does. qctx is
-// the quiet context the install runs in; prior is the state the run was
-// decided on.
+// the quiet context the install runs in.
 //
 // Ctrl+C, a request to terminate or the terminal closing stops the install:
 // the installer records the skills it finished, and the attempt fails with the
 // interrupted category, so a later run retries it after the usual wait, and
 // the signal is returned for the CLI to end by (see AutoUpdater.Run).
-func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan, prior consent.State) (autoResult, os.Signal, error) {
+func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan) (autoResult, os.Signal, error) {
 	sigCtx, stop := u.notifyInterrupt(qctx, process.InterruptSignals()...)
 	runCtx, cancel := context.WithTimeout(sigCtx, u.installTimeout)
 	defer cancel()
@@ -493,7 +477,7 @@ func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan,
 	if plan.Installed != nil {
 		result, err = u.updateGlobal(runCtx, plan)
 	} else {
-		result, err = u.repair(runCtx, plan, prior)
+		result, err = u.repair(runCtx, plan)
 	}
 	result.noticeShown = stopNotice()
 	if sig := stop(); sig != nil {
@@ -504,10 +488,15 @@ func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan,
 }
 
 // repair makes the first install of plan, or finishes one that stopped
-// partway, under the run lock of the auto-updater. prior is the state the
-// run was decided on.
-func (u *autoUpdater) repair(ctx context.Context, plan GlobalPlan, prior consent.State) (autoResult, error) {
-	res, err := plan.InstallFirst(ctx, u.deps)
+// partway, under the run lock of the auto-updater.
+func (u *autoUpdater) repair(ctx context.Context, plan GlobalPlan) (autoResult, error) {
+	res, err := plan.FirstInstaller(callerAutoUpdater, u.deps).install(ctx)
+	var names []string
+	for _, o := range res.Outcomes {
+		if o.Status == OutcomeInstalled {
+			names = append(names, o.Agent.DisplayName)
+		}
+	}
 	if _, refused := errors.AsType[*RefusedError](err); refused {
 		// The installed skills are newer than the release this CLI would
 		// install (the downgrade guard), or a skills agent's directory has an
@@ -518,19 +507,17 @@ func (u *autoUpdater) repair(ctx context.Context, plan GlobalPlan, prior consent
 		// agent's skills directory.
 		//
 		// The first install stays unfinished only when this attempt or an
-		// earlier one left something behind: a refusal before anything was
-		// written leaves nothing for a later run to finish, and the marker
-		// would make it take skills without install state in the global
-		// directory for its own.
+		// earlier one left something behind (see firstInstall.finish).
 		log.Debugf(ctx, "auto-install: kept the installed tools: %v", err)
-		unfinished := prior.Installing || InstallStateSaved(plan.Dir)
-		return autoResult{outcome: protos.AitoolsAutoInstallOutcomeKept, unfinished: unfinished}, nil
-	}
-	var names []string
-	for _, o := range res.Outcomes {
-		if o.Status == OutcomeInstalled {
-			names = append(names, o.Agent.DisplayName)
+		outcome := protos.AitoolsAutoInstallOutcomeKept
+		if len(names) > 0 {
+			outcome = protos.AitoolsAutoInstallOutcomeInstalled
 		}
+		return autoResult{outcome: outcome, agents: names, unfinished: res.Unfinished}, nil
+	}
+	if err != nil && TopLevelFailure(err) == nil {
+		// Reported per agent: take the category from the outcomes, as install does.
+		err = WithErrorCategory(err, FirstFailureCategory(res.Outcomes))
 	}
 	return autoResult{outcome: protos.AitoolsAutoInstallOutcomeInstalled, agents: names, unfinished: res.Unfinished}, err
 }

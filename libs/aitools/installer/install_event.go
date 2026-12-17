@@ -10,20 +10,20 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// InstallOpts is the subset of install options telemetry records, kept narrow
+// installOpts is the subset of install options telemetry records, kept narrow
 // so every field that leaves the machine is visible here.
-type InstallOpts struct {
+type installOpts struct {
 	Scope        string
 	Experimental bool
 	Trigger      protos.AitoolsInstallTrigger
 }
 
-// LogInstallEvent buffers an install event; cmd/root uploads it at exit.
+// logInstallEvent buffers an install event; cmd/root uploads it at exit.
 // errCategory is the top-level command outcome (Unspecified on success or when
 // the failure is reported per agent), and outcomes carries the per-agent results
 // so a skipped-with-warning failure is still recorded even when the command
 // exits 0.
-func LogInstallEvent(ctx context.Context, plan []AgentPlanItem, opts InstallOpts, errCategory protos.AitoolsErrorCategory, outcomes []AgentOutcome) {
+func logInstallEvent(ctx context.Context, plan []AgentPlanItem, opts installOpts, errCategory protos.AitoolsErrorCategory, outcomes []AgentOutcome) {
 	telemetry.Log(ctx, protos.DatabricksCliLog{
 		AitoolsInstallEvent: &protos.AitoolsInstallEvent{
 			Agents:        AgentsField(plan),
