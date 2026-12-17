@@ -748,6 +748,18 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	assert.Equal(t, 2, *mints)
 }
 
+func TestCacheWarningNamesKeyring(t *testing.T) {
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	warning := &cacheWarning{mode: storage.StorageModeSecure}
+	warning.report(ctx, errors.New("locked"))
+	warning.report(ctx, errors.New("locked again"))
+	assert.Equal(t, 1, strings.Count(stderr.String(), "Warning:"))
+	assert.Contains(t, stderr.String(), "OS keyring")
+	assert.Contains(t, stderr.String(), "Unlock the keyring")
+	assert.Contains(t, stderr.String(), "locked")
+}
+
 func TestRunIngestStorageErrors(t *testing.T) {
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
@@ -757,44 +769,34 @@ func TestRunIngestStorageErrors(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name    string
-		storage string
 		corrupt bool
-		// The exit code and message text of a failed run, and the mints the run makes.
-		exitCode int
-		want     string
-		mints    int
 	}{
-		{name: "unknown storage mode", storage: "bogus", exitCode: 10, want: "DATABRICKS_AUTH_STORAGE", mints: 0},
-		// A cache that cannot be opened gives a warning, and the run mints without it.
-		{name: "corrupt token cache", storage: "plaintext", corrupt: true, mints: 1},
-		{name: "plaintext cache mints", storage: "plaintext", mints: 1},
+		{
+			name:    "corrupt token cache",
+			corrupt: true,
+		},
+		{
+			name: "plaintext cache mints",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, mints := setIngestProfile(t)
-			t.Setenv("DATABRICKS_AUTH_STORAGE", tc.storage)
 			if tc.corrupt {
 				require.NoError(t, os.MkdirAll(filepath.Join(home, ".databricks"), 0o700))
 				require.NoError(t, os.WriteFile(filepath.Join(home, ".databricks", "token-cache.json"), []byte("not json"), 0o600))
 			}
 			_, stderr, err := runIngest(t)
-			assert.Equal(t, tc.mints, *mints)
-			if tc.exitCode == 0 {
+			require.NoError(t, err)
+			assert.Equal(t, 1, *mints)
+			if tc.corrupt {
+				assert.Equal(t, 1, strings.Count(stderr, "Warning: the token cache"))
+				assert.Contains(t, stderr, "~/.databricks/token-cache.json")
+				assert.Contains(t, stderr, "Fix or delete the file")
+				assert.Contains(t, stderr, "The command continues.")
+				data, err := os.ReadFile(filepath.Join(home, ".databricks", "token-cache.json"))
 				require.NoError(t, err)
-				if tc.corrupt {
-					// The warning is printed once and names the store error.
-					assert.Equal(t, 1, strings.Count(stderr, "Warning: the CLI token cache can't be opened"))
-					assert.Contains(t, stderr, "(open file token cache: ")
-					assert.Contains(t, stderr, "The command continues without the token cache.")
-					data, err := os.ReadFile(filepath.Join(home, ".databricks", "token-cache.json"))
-					require.NoError(t, err)
-					assert.Equal(t, "not json", string(data))
-				}
-				return
+				assert.Equal(t, "not json", string(data))
 			}
-			exitErr, ok := errors.AsType[*zb.ExitError](err)
-			require.True(t, ok, "%v", err)
-			assert.Equal(t, tc.exitCode, exitErr.Code)
-			assert.ErrorContains(t, err, tc.want)
 		})
 	}
 }

@@ -136,9 +136,12 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
 
-The table-scoped token is cached with the CLI's login tokens and reused by
-later commands for the same workspace, service principal and table until it
-is about to expire.
+The table-scoped token is cached with the CLI's login tokens, in the OS keyring
+or ~/.databricks/token-cache.json, according to the token storage setting. The
+default can fall back to the file if the keyring is unavailable. The token is
+reused for the same workspace, service principal and table even after a secret
+change, until it is about to expire (typically up to about 1 hour). To remove it,
+delete its zerobus|v1| entry by hand from the databricks-cli keyring or the file.
 
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 Find the workspace ID and region at:
@@ -153,8 +156,8 @@ Exit codes:
       than the profile's workspace_id); the profile can't be loaded, is an
       account profile, or is a service principal profile with no host (and
       DATABRICKS_HOST is not set); --target or --environment is set; the command
-      runs in a bundle directory without --profile; or DATABRICKS_AUTH_STORAGE
-      is invalid
+      runs in a bundle directory without --profile; or the token storage setting
+      (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
@@ -323,19 +326,22 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return zb.WithExit(zb.ExitInvalidInput, errors.New("no records to ingest"))
 	}
 
-	// Invalid storage settings are configuration errors, not cache misses.
+	// ResolveStore resolves the mode again, but this call separates invalid
+	// settings from cache failures, which must not stop the command.
 	if _, err := storage.ResolveStorageMode(ctx, ""); err != nil {
 		return zb.WithExit(zb.ExitConfig, err)
 	}
-	// With a valid storage mode, only opening the token cache can fail here, for
-	// example with a read-only home directory or a corrupt file. The cache only
-	// saves token requests, so the command continues without it.
-	store, _, err := storage.ResolveStore(ctx, "")
+	store, mode, err := storage.ResolveStore(ctx, "")
+	var cacheError func(context.Context, error)
 	if err != nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Warning: the CLI token cache can't be opened (%v). The command continues without the token cache.", err))
+		// The read resolver can fail to open only the file cache, including when
+		// the default keyring falls back to the file.
+		(&cacheWarning{mode: storage.StorageModePlaintext}).report(ctx, err)
+	} else {
+		cacheError = (&cacheWarning{mode: mode}).report
 	}
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config), Store: store}
+	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config), Store: store, CacheError: cacheError}
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
