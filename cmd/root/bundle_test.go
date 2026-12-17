@@ -418,3 +418,32 @@ func TestTargetEnvironmentFlag(t *testing.T) {
 
 	assert.Equal(t, "development", getTarget(cmd))
 }
+
+func TestTargetFlagInheritedBySubcommand(t *testing.T) {
+	cmd := emptyCommand(t)
+	initTargetFlag(cmd)
+	sub := &cobra.Command{Use: "sub", Run: func(*cobra.Command, []string) {}}
+	cmd.AddCommand(sub)
+
+	err := execute(t.Context(), cmd, []string{"sub", "--target", "development"})
+	assert.NoError(t, err)
+
+	assert.Equal(t, "development", getTarget(sub))
+}
+
+func TestTargetFlagShadowedBySubcommand(t *testing.T) {
+	cmd := emptyCommand(t)
+	initTargetFlag(cmd)
+	initEnvironmentFlag(cmd)
+	sub := &cobra.Command{Use: "sub", Run: func(*cobra.Command, []string) {}}
+	sub.Flags().String("target", "", "not a bundle target")
+	cmd.AddCommand(sub)
+
+	err := execute(t.Context(), cmd, []string{"sub", "--target", "my-instance"})
+	assert.NoError(t, err)
+
+	assert.Equal(t, "my-instance", sub.Flags().Lookup("target").Value.String())
+	_, isSet := targetFlagValue(sub)
+	assert.False(t, isSet)
+	assert.Empty(t, getTarget(sub))
+}
