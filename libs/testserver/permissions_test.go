@@ -66,6 +66,15 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 			wantCode:    "RESOURCE_DOES_NOT_EXIST",
 			wantMessage: "endpoints missing does not exist",
 		},
+		{
+			name:        "a pipeline that doesn't exist, for an admin",
+			objectType:  "pipelines",
+			objectId:    "missing",
+			token:       "dbapi123",
+			wantStatus:  404,
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "pipelines missing does not exist",
+		},
 	}
 	for _, tc := range tests {
 		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
@@ -84,14 +93,48 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 	}
 }
 
-// The admin passes the API's Manage check, so a pipeline that doesn't exist keeps the
-// "empty ACL on miss" fallback of GetPermissions.
-func TestPermissionsOfMissingPipelineForAdmin(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
+// The API keeps a deleted pipeline's ACL, so a bundle plan against it updates the
+// pipeline's permissions instead of creating them.
+func TestPermissionsOfDeletedPipeline(t *testing.T) {
+	tests := []struct {
+		name      string
+		acl       string
+		wantOwner string
+	}{
+		{
+			name:      "with permissions that were set",
+			acl:       `{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}`,
+			wantOwner: "alpha@example.com",
+		},
+		{
+			name:      "with permissions that were never set",
+			wantOwner: "tester@databricks.com",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", "dbapi123")
+			pipelineId := createTestPipeline(t, workspace)
+			if tc.acl != "" {
+				set := workspace.SetPermissions(Request{
+					Body:  []byte(tc.acl),
+					Vars:  map[string]string{"object_type": "pipelines", "object_id": pipelineId},
+					Token: "dbapi123",
+				}).(Response)
+				require.Equal(t, 0, set.StatusCode)
+			}
+			require.Equal(t, 0, workspace.PipelineDelete(pipelineId).StatusCode)
 
-	response := permissionsRequest(workspace, http.MethodGet, "", "pipelines", "missing", "dbapi123")
-	require.Equal(t, 0, response.StatusCode)
-	assert.Equal(t, "/pipelines/missing", response.Body.(iam.ObjectPermissions).ObjectId)
+			get := permissionsRequest(workspace, http.MethodGet, "", "pipelines", pipelineId, "dbapi123")
+			require.Equal(t, 0, get.StatusCode)
+			assert.Equal(t, tc.wantOwner, aclOwner(get.Body.(iam.ObjectPermissions)))
+
+			// A PATCH that names no owner keeps the one the pipeline had.
+			patch := permissionsRequest(workspace, http.MethodPatch, "", "pipelines", pipelineId, "dbapi123")
+			require.Equal(t, 0, patch.StatusCode)
+			assert.Equal(t, tc.wantOwner, aclOwner(patch.Body.(iam.ObjectPermissions)))
+		})
+	}
 }
 
 // The Warehouses API's path and the Permissions API's path name the same object.

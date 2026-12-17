@@ -194,7 +194,7 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 		}
 	}
 
-	if errResponse := s.permissionsObjectMissing(requestObjectType, objectId, req.Token); errResponse != nil {
+	if errResponse := s.permissionsObjectMissing(requestObjectType, objectId); errResponse != nil {
 		return *errResponse
 	}
 
@@ -205,9 +205,8 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	// retain ACL data after delete via async/soft delete; for those, we
 	// fall through to the "empty ACL on miss" branch below, which is close
 	// enough. A type whose GET, PUT and PATCH all fail on a missing object goes
-	// in permissionsObjectMissing, which can also refuse only some callers, as a
-	// guest on a pipeline; permissionsParentExists covers types where only GET
-	// fails.
+	// in permissionsObjectMissing; permissionsParentExists covers types where
+	// only GET fails.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
 		return Response{
 			StatusCode: 404,
@@ -248,12 +247,13 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 	return true
 }
 
-// permissionsObjectMissing returns the API's error for a permissions request on an
-// instance pool or a warehouse that doesn't exist, or a guest's on a pipeline that
-// doesn't exist, which the API's Manage check refuses first (verified against the
-// backend), and nil otherwise. A guest's request on a pipeline that exists isn't checked
-// against the pipeline's ACL, as guestHasJobAccess does for a job. Call with s.mu held.
-func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId, token string) *Response {
+// permissionsObjectMissing returns the API's 404 for a permissions request on an
+// instance pool, a warehouse or a pipeline that doesn't exist, for any caller (verified
+// against the backend as a user who isn't an admin), and nil otherwise. A deleted
+// pipeline still exists for this check, since the API keeps its ACL. A guest's request
+// on a pipeline that exists isn't checked against the pipeline's ACL, as
+// guestHasJobAccess does for a job. Call with s.mu held.
+func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId string) *Response {
 	var message string
 	switch requestObjectType {
 	case "instance-pools":
@@ -268,16 +268,14 @@ func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId, to
 		// The API names a warehouse by its former name, a SQL endpoint.
 		message = fmt.Sprintf("endpoints %s does not exist", objectId)
 	case "pipelines":
-		if _, ok := s.Pipelines[objectId]; ok || !isGuestToken(token) {
+		if _, ok := s.Pipelines[objectId]; ok {
 			return nil
 		}
-		return &Response{
-			StatusCode: 403,
-			Body: map[string]string{
-				"error_code": permissionDeniedErrorCode,
-				"message":    fmt.Sprintf("%s does not have Manage permissions on Pipeline with ID: %s. Please contact the owner or an administrator for access.", userForToken(token).UserName, objectId),
-			},
+		// PipelineDelete keeps a deleted pipeline's ACL, as the API does.
+		if _, ok := s.Permissions["/pipelines/"+objectId]; ok {
+			return nil
 		}
+		message = fmt.Sprintf("pipelines %s does not exist", objectId)
 	default:
 		return nil
 	}
@@ -404,7 +402,7 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	if errResponse != nil {
 		return *errResponse
 	}
-	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
+	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId); errResponse != nil {
 		return *errResponse
 	}
 	requestObjectType := update.requestObjectType
@@ -545,7 +543,7 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 	if errResponse != nil {
 		return *errResponse
 	}
-	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
+	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId); errResponse != nil {
 		return *errResponse
 	}
 	permissions := s.permissions(update)

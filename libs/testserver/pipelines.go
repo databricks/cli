@@ -235,6 +235,28 @@ func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response 
 	return Response{}
 }
 
+// PipelineDelete deletes a pipeline but keeps its ACL, as the API's soft delete does
+// (verified against the backend). A pipeline whose permissions were never set keeps its
+// creator as owner, which a later PATCH can't take away.
+func (s *FakeWorkspace) PipelineDelete(pipelineId string) Response {
+	defer s.LockUnlock()()
+
+	if _, ok := s.Pipelines[pipelineId]; !ok {
+		return Response{
+			StatusCode: 404,
+		}
+	}
+
+	update := permissionsUpdate{requestObjectType: "pipelines", objectId: pipelineId, objectType: "pipelines"}
+	if _, ok := s.Permissions[update.objectKey()]; !ok {
+		permissions := s.permissions(update)
+		permissions.AccessControlList = append(permissions.AccessControlList, s.creatorOwner(update)...)
+		s.Permissions[update.objectKey()] = permissions
+	}
+	delete(s.Pipelines, pipelineId)
+	return Response{}
+}
+
 func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Response {
 	defer s.LockUnlock()()
 

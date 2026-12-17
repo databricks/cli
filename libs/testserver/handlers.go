@@ -767,7 +767,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.0/pipelines/{pipeline_id}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.Pipelines, req.Vars["pipeline_id"])
+		return req.Workspace.PipelineDelete(req.Vars["pipeline_id"])
 	})
 
 	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/updates", func(req Request) any {
