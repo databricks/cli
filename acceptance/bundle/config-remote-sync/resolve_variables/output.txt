@@ -138,7 +138,7 @@ Resource: resources.pipelines.my_pipeline
 
 === Telemetry
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> print_requests.py //telemetry-ext
 {
   "save": true,
   "changes_total": 20,

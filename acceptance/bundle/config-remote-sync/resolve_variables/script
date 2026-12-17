@@ -31,7 +31,8 @@ EOF
 title "Add and replace parameters remotely"
 edit_resource.py jobs $job_id <<EOF
 # --- Add operations (reverse map) ---
-# "main" matches exactly one variable (my_catalog) -> restored to \${var.my_catalog}
+# "main" matches exactly one variable (my_catalog) -> should be restored to \${var.my_catalog};
+# today it stays hardcoded (see Badness: its sibling tiered corrupts the match)
 r["parameters"].append({"name": "data_catalog", "default": "main"})
 # "raw_data" matches two variables (landing_schema, curated_schema) -> ambiguous, stays hardcoded
 r["parameters"].append({"name": "some_schema", "default": "raw_data"})
@@ -151,4 +152,4 @@ title "Telemetry"
 # (added params/tasks restored from sibling references).
 # The two job ids are sorted by value, which differs per workspace, so only their
 # number is printed.
-trace cat "$OUT_REQUESTS" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine) | .state_resource_ids.resource_job_ids |= length'
+trace print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine) | .state_resource_ids.resource_job_ids |= length'
