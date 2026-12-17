@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -65,13 +66,8 @@ func autoImportUnsupported(filePath string) (Response, bool) {
 	name := strings.ToLower(filePath)
 	for _, ext := range autoImportReservedExtensions {
 		if strings.HasSuffix(name, ext) {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "Requested node type [UNKNOWN] is not supported",
-				},
-			}, true
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				"Requested node type [UNKNOWN] is not supported"), true
 		}
 	}
 	return Response{}, false
@@ -137,13 +133,8 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 func sourceArchiveImport(content []byte) Response {
 	zr, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 	if err != nil || len(zr.File) == 0 {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message":    "The zip archive contains no items.",
-			},
-		}
+		return apiError(http.StatusBadRequest, "BAD_REQUEST",
+			"The zip archive contains no items.")
 	}
 	return Response{
 		StatusCode: http.StatusInternalServerError,
@@ -227,13 +218,8 @@ func snapshotStatus(contentPath string, dirty bool) map[string]any {
 // snapshotNotFound is how the snapshot inspect and break glass APIs answer for a path that
 // holds no snapshot.
 func snapshotNotFound(contentPath string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    "Snapshot not found: " + contentPath,
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		"Snapshot not found: "+contentPath)
 }
 
 func AddDefaultHandlers(server *Server) {
@@ -1240,13 +1226,8 @@ func AddDefaultHandlers(server *Server) {
 		contentPath := fmt.Sprintf("/Workspace/Users/%s/.snapshots/%s/snapshot", SnapshotRootUUID, relPath)
 		rec, ok := req.Workspace.SnapshotInfo(contentPath)
 		if !ok {
-			return Response{
-				StatusCode: http.StatusNotFound,
-				Body: map[string]string{
-					"error_code": "RESOURCE_DOES_NOT_EXIST",
-					"message":    "Snapshot not found: " + relPath,
-				},
-			}
+			return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+				"Snapshot not found: "+relPath)
 		}
 		return rec
 	})
@@ -1316,6 +1297,101 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
+	})
+
+	// Marketplace providers:
+	server.Handle("POST", "/api/2.0/marketplace-provider/provider", func(req Request) any {
+		return req.Workspace.MarketplaceProviderCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/providers", func(req Request) any {
+		return req.Workspace.MarketplaceProviderList(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/providers/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderGet(req.Vars["id"])
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-provider/providers/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-provider/providers/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderDelete(req.Vars["id"])
+	})
+
+	// Marketplace provider files:
+	server.Handle("POST", "/api/2.0/marketplace-provider/files", func(req Request) any {
+		return req.Workspace.MarketplaceFileCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/files", func(req Request) any {
+		return req.Workspace.MarketplaceFileList(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/files/{file_id}", func(req Request) any {
+		return req.Workspace.MarketplaceFileGet(req.Vars["file_id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-provider/files/{file_id}", func(req Request) any {
+		return req.Workspace.MarketplaceFileDelete(req.Vars["file_id"])
+	})
+
+	// Marketplace provider analytics dashboards:
+	server.Handle("POST", "/api/2.0/marketplace-provider/analytics_dashboard", func(req Request) any {
+		return req.Workspace.MarketplaceAnalyticsDashboardCreate()
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/analytics_dashboard", func(req Request) any {
+		return req.Workspace.MarketplaceAnalyticsDashboardGet()
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/analytics_dashboard/latest", func(req Request) any {
+		return marketplace.GetLatestVersionProviderAnalyticsDashboardResponse{Version: marketplaceAnalyticsDashboardTemplateVersion}
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-provider/analytics_dashboard/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceAnalyticsDashboardUpdate(req.Vars["id"])
+	})
+
+	// Marketplace personalization requests, which consumers create (see the consumer routes
+	// below) and providers answer:
+	server.Handle("GET", "/api/2.0/marketplace-provider/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestList(req)
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-provider/listings/{listing_id}/personalization-requests/{request_id}/request-status", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestUpdate(req, req.Vars["listing_id"], req.Vars["request_id"])
+	})
+
+	// Marketplace exchanges:
+	server.Handle("POST", "/api/2.0/marketplace-exchange/exchanges", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/exchanges", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeList(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/exchanges/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeGet(req.Vars["id"])
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-exchange/exchanges/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-exchange/exchanges/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeDelete(req.Vars["id"])
+	})
+	server.Handle("POST", "/api/2.0/marketplace-exchange/filters", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeFilterCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/filters", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeFilterList(req)
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-exchange/filters/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeFilterUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-exchange/filters/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeFilterDelete(req.Vars["id"])
+	})
+	server.Handle("POST", "/api/2.0/marketplace-exchange/exchanges-for-listing", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeListingAdd(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/exchanges-for-listing", func(req Request) any {
+		return req.Workspace.MarketplaceExchangesForListing(req)
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-exchange/exchanges-for-listing/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeListingDelete(req.Vars["id"])
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/listings-for-exchange", func(req Request) any {
+		return req.Workspace.MarketplaceListingsForExchange(req)
 	})
 
 	// Marketplace, as a consumer sees it.
@@ -1388,6 +1464,85 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("DELETE", "/api/2.0/marketplace-provider/listings/{id}", func(req Request) any {
 		return req.Workspace.MarketplaceProviderListingDelete(req.Vars["id"])
 	})
+
+	// Agent Bricks custom LLMs:
+	server.Handle("POST", "/api/2.0/custom-llms", func(req Request) any {
+		return req.Workspace.CustomLlmCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/custom-llms/{id}", func(req Request) any {
+		return req.Workspace.CustomLlmGet(req.Vars["id"])
+	})
+	server.Handle("PATCH", "/api/2.0/custom-llms/{id}", func(req Request) any {
+		return req.Workspace.CustomLlmUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/custom-llms/{id}", func(req Request) any {
+		return req.Workspace.CustomLlmDelete(req.Vars["id"])
+	})
+	server.Handle("POST", "/api/2.0/custom-llms/{id}/optimize", func(req Request) any {
+		return req.Workspace.CustomLlmStartOptimize(req.Vars["id"])
+	})
+	server.Handle("POST", "/api/2.0/custom-llms/{id}/optimize/cancel", func(req Request) any {
+		return req.Workspace.CustomLlmCancelOptimize(req.Vars["id"])
+	})
+
+	// AI Functions:
+	server.Handle("POST", "/api/2.0/ai-functions/ai-classify", func(req Request) any { return AiClassify(req) })
+	server.Handle("POST", "/api/2.0/ai-functions/ai-decide", func(req Request) any { return AiDecide(req) })
+	server.Handle("POST", "/api/2.0/ai-functions/ai-extract", func(req Request) any { return AiExtract(req) })
+	server.Handle("POST", "/api/2.0/ai-functions/ai-parse-document", func(req Request) any {
+		return req.Workspace.AiParseDocument(req)
+	})
+	server.Handle("POST", "/api/2.0/ai-functions/batches", func(req Request) any {
+		return req.Workspace.AiBatchCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/ai-functions/batches", func(req Request) any {
+		return req.Workspace.AiBatchList(req)
+	})
+	server.Handle("GET", "/api/2.0/ai-functions/batches/{name}", func(req Request) any {
+		return req.Workspace.AiBatchGet(req.Vars["name"])
+	})
+	server.Handle("POST", "/api/2.0/ai-functions/batches/{name}/cancel", func(req Request) any {
+		return req.Workspace.AiBatchCancel(req.Vars["name"])
+	})
+
+	// Clean room assets, their revisions and task runs:
+	server.Handle("POST", "/api/2.0/clean-rooms/{clean_room}/assets", func(req Request) any {
+		return req.Workspace.CleanRoomAssetCreate(req, req.Vars["clean_room"])
+	})
+	server.Handle("PATCH", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}", func(req Request) any {
+		return req.Workspace.CleanRoomAssetUpdate(req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"])
+	})
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}/revisions", func(req Request) any {
+		return req.Workspace.CleanRoomAssetRevisionsList(req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"])
+	})
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}/revisions/{etag}", func(req Request) any {
+		return req.Workspace.CleanRoomAssetRevisionGet(req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"], req.Vars["etag"])
+	})
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/runs", func(req Request) any {
+		return req.Workspace.CleanRoomNotebookTaskRunsList(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/task-runs", func(req Request) any {
+		return req.Workspace.CleanRoomTaskRunsList(req, req.Vars["clean_room"])
+	})
+
+	// Compute migrations:
+	server.Handle("POST", "/api/compute-migrations/v1/migrations", func(req Request) any {
+		return req.Workspace.ComputeMigrationCreate(req)
+	})
+	server.Handle("GET", "/api/compute-migrations/v1/migrations", func(req Request) any {
+		return req.Workspace.ComputeMigrationList(req)
+	})
+	server.Handle("GET", "/api/compute-migrations/v1/migrations/{migration_id}", func(req Request) any {
+		return req.Workspace.ComputeMigrationGet(req.Vars["migration_id"])
+	})
+	server.Handle("DELETE", "/api/compute-migrations/v1/migrations/{migration_id}", func(req Request) any {
+		return req.Workspace.ComputeMigrationDelete(req, req.Vars["migration_id"])
+	})
+	for _, action := range []string{"approveTranslation", "rejectTranslation", "approveExecution", "rejectExecution", "cancel"} {
+		server.Handle("POST", "/api/compute-migrations/v1/migrations/{migration_id}/"+action, func(req Request) any {
+			return req.Workspace.ComputeMigrationAct(req, req.Vars["migration_id"], action)
+		})
+	}
 
 	// SQL Statement Execution lifecycle. Tests program these by registering
 	// matchers via Server.HandleSQL / HandleSQLPattern (see statements.go).
@@ -2189,12 +2344,6 @@ func AddDefaultHandlers(server *Server) {
 	// Catch-all handler for invalid postgres resource names.
 	// This handles cases like GET /api/2.0/postgres/1234 where "1234" is not a valid resource name.
 	server.Handle("GET", "/api/2.0/postgres/{name}", func(req Request) any {
-		return Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "NOT_FOUND",
-				"message":    "resource not found",
-			},
-		}
+		return apiError(404, "NOT_FOUND", "resource not found")
 	})
 }

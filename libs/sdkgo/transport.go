@@ -229,7 +229,7 @@ type decodeErrorSlot struct {
 }
 
 // withDecodeErrorSlot returns ctx with a slot for the classic decode error, which
-// replaceDecodeError puts in place of sdk-go's own.
+// ReplaceDecodeError puts in place of sdk-go's own.
 func withDecodeErrorSlot(ctx context.Context) context.Context {
 	return context.WithValue(ctx, decodeErrorKey{}, &decodeErrorSlot{})
 }
@@ -260,10 +260,11 @@ func keepDecodeError(ctx context.Context, err error, body []byte) {
 	slot.syntax = *syntax
 }
 
-// replaceDecodeError returns the classic decode error in the slot of ctx in place of err
+// ReplaceDecodeError returns the classic decode error in the slot of ctx in place of err
 // when err is sdk-go's error decoding the same body, which lacks the classic error's
 // bug-report prompt and request log. Any other error comes back as is, as does a wrapper.
-func replaceDecodeError(ctx context.Context, err error) error {
+// root.Execute calls it on every command's error.
+func ReplaceDecodeError(ctx context.Context, err error) error {
 	// sdk-go wraps the error of json.Unmarshal once (decodeJSONResponse in genhelper.go).
 	syntax, ok := errors.Unwrap(err).(*json.SyntaxError) //nolint:errorlint // Only sdk-go's own wrapper.
 	if !ok {
