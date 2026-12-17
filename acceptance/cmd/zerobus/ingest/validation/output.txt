@@ -63,7 +63,7 @@ Exit codes:
       after retries; if the service failed, the first batch may or may not have
       been written
 
-Codes 13, 14, 15 and 17 come only before any batch is confirmed written; a
+Codes 12, 13, 14, 15 and 17 come only before any batch is confirmed written; a
 failure after one or more written batches is 16.
 
 Examples:
