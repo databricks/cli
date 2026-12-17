@@ -44,7 +44,7 @@ rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy --auto-approve
 trace print_requests.py //rule-sets --method PUT --oneline | jq -c '{name: .body.name}'
 
-title "A no-op deploy succeeds when the rule set read fails"
+title "A no-op deploy does not re-read the rule set"
 trace $CLI bundle plan
 
 # The first rule set read is the plan's; the second would be the apply re-reading the
