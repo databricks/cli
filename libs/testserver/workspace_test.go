@@ -1253,6 +1253,27 @@ func TestWorkspaceDeleteRecursiveRemovesNestedRepo(t *testing.T) {
 	assert.Equal(t, 404, code)
 }
 
+// A recursive delete of a parent folder takes a Git folder below it that was created under the
+// other /Workspace spelling, since get-status finds the Git folder under both.
+func TestWorkspaceDeleteRecursiveRemovesNestedRepoUnderOtherSpelling(t *testing.T) {
+	for _, tc := range []struct{ repo, mkdir, parent string }{
+		{"/Repos/me/repo", "/Workspace/Repos/me/x", "/Workspace/Repos/me"},
+		{"/Workspace/Repos/me/repo", "/Repos/me/x", "/Repos/me"},
+	} {
+		t.Run(tc.repo, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+			createRepo(t, server.URL, tc.repo)
+			mkdirs(t, server.URL, tc.mkdir)
+
+			assert.Equal(t, 200, workspaceDelete(t, server.URL, tc.parent, true))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.parent))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.parent+"/repo"))
+			assert.Equal(t, 404, getStatus(t, server.URL, tc.repo))
+		})
+	}
+}
+
 // Deleting a volume through UC takes its directories with it: the Files API answers every
 // write below it, at the root or in a directory created before, with the volume's 404
 // (recorded on AWS).

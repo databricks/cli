@@ -812,7 +812,8 @@ func (s *FakeWorkspace) gitFolderFor(objectPath string) (workspace.RepoInfo, boo
 
 // otherWorkspaceSpelling returns the cleaned absolute path p with the /Workspace mount prefix
 // dropped or added, which the real API resolves to the same object. ok is false for the root,
-// /Workspace itself and a path under /Workspace/Workspace, whose prefix is not the mount twice.
+// /Workspace itself, a relative path, and a path at or under /Workspace/Workspace, whose prefix
+// is not the mount twice.
 func otherWorkspaceSpelling(p string) (string, bool) {
 	if p == "/" || p == "/Workspace" || !strings.HasPrefix(p, "/") {
 		return "", false
@@ -1126,9 +1127,19 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 				roots = append(roots, alias)
 			}
 		}
+		// Git folders below a deleted directory go under either spelling too, since get-status
+		// finds them under both.
+		repoRoots := roots
+		if kind == workspaceObjectDirectory {
+			if alias, ok := otherWorkspaceSpelling(cleaned); ok {
+				repoRoots = append(repoRoots, alias)
+			}
+		}
 		for _, root := range roots {
 			s.deleteDashboardsUnder(root, kind == workspaceObjectDirectory)
 			s.removePathsUnder(root)
+		}
+		for _, root := range repoRoots {
 			for repoPath, repoId := range s.repoIdByPath {
 				if isAtOrUnder(repoPath, root) {
 					delete(s.repoIdByPath, repoPath)
