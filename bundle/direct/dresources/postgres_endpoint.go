@@ -177,7 +177,12 @@ func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, req postgres
 	if err != nil {
 		return nil, acceptedCreateFailed(req.EndpointId, req.Parent+"/endpoints/"+req.EndpointId, config, err)
 	}
-	return r.waitForReconciliation(ctx, result.Name)
+	remote, err := r.waitForReconciliation(ctx, result.Name)
+	if err != nil {
+		// The operation finished, so the endpoint exists even though it has not settled yet.
+		return nil, createdPartially(result.Name, config, err)
+	}
+	return remote, nil
 }
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate.

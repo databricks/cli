@@ -12,3 +12,10 @@ title "The endpoint is in state, so the next deploy finds it instead of creating
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace $CLI bundle plan
+
+title "The create operation finishes, reading the endpoint to wait for it to settle fails"
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+fault.py "GET /api/2.0/postgres/projects/*/branches/*/endpoints/custom" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace $CLI bundle plan
