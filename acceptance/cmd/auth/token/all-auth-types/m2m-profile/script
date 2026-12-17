@@ -28,3 +28,12 @@ trace print_requests.py //oidc/v1/token
 
 title "The client secret is not printed, also with --debug"
 $CLI auth token --profile m2m --experimental-all-auth-types --debug 2>&1 | contains.py '!test-client-secret-value' '!dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0LXZhbHVl' > LOG.debug
+
+title "With the flag, an M2M profile that matches DATABRICKS_HOST points at --profile"
+cat > "./home/.databrickscfg" <<ENDCFG
+[m2m]
+host = $DATABRICKS_HOST_ORIG
+client_id = test-client-id
+client_secret = test-client-secret-value
+ENDCFG
+DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" trace musterr $CLI auth token --experimental-all-auth-types

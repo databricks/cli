@@ -32,3 +32,8 @@ oauth-token
 }
 
 === The client secret is not printed, also with --debug
+
+=== With the flag, an M2M profile that matches DATABRICKS_HOST points at --profile
+
+>>> musterr [CLI] auth token --experimental-all-auth-types
+Error: profile "m2m" uses M2M authentication (client_id/client_secret). Run the command with --profile m2m to get its token

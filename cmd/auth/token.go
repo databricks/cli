@@ -36,7 +36,7 @@ const allAuthTypesFlag = "experimental-all-auth-types"
 // errAllAuthTypesHost rejects a host target with allAuthTypesFlag. The flag
 // takes its target from a profile or the environment, so that the credentials
 // chain runs once, for the target that other commands use.
-var errAllAuthTypesHost = fmt.Errorf("--%s does not support --host or a host argument. Use --profile to name the profile, or set DATABRICKS_HOST and the auth env vars", allAuthTypesFlag)
+var errAllAuthTypesHost = fmt.Errorf("--%s does not support --host or a host argument. Remove the host and use --profile to name the profile, or set DATABRICKS_HOST and the auth env vars", allAuthTypesFlag)
 
 // oauthNotConfiguredCompatSubstring is the text older SDKs look for in an
 // `auth token` error to try their next auth method instead of failing (see
@@ -210,8 +210,8 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	if args.allAuthTypes && args.authArguments.Host != "" {
 		return nil, errAllAuthTypesHost
 	}
-	// The IDs from --account-id and --workspace-id. Host discovery and the
-	// profile fill in more IDs below, which the chain resolves on its own.
+	// The IDs from --account-id and --workspace-id. With a profile, the chain
+	// resolves the other IDs on its own (see targetConfig).
 	flagIDs := auth.AuthArguments{AccountID: args.authArguments.AccountID, WorkspaceID: args.authArguments.WorkspaceID}
 
 	// The positional argument is a shorthand that resolves to either a
@@ -294,7 +294,7 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// env vars for the host win. The U2M path gets the --timeout that is left.
 	deadline := time.Now().Add(args.tokenTimeout)
 	if args.allAuthTypes {
-		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments.Host, flagIDs)
+		cfg := targetConfig(args.profileName, explicitProfile, *args.authArguments, flagIDs)
 		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout, args.forceRefresh); ok {
 			return t, err
 		}
@@ -387,6 +387,11 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// Check if the resolved profile uses M2M authentication (client credentials).
 	// The auth token command only supports U2M OAuth tokens.
 	if existingProfile != nil && existingProfile.HasClientCredentials {
+		// With allAuthTypes, only a profile matched to DATABRICKS_HOST gets
+		// here: the chain already ran for a named profile.
+		if args.allAuthTypes {
+			return nil, fmt.Errorf("profile %q uses M2M authentication (client_id/client_secret). Run the command with --profile %s to get its token", args.profileName, args.profileName)
+		}
 		return nil, fmt.Errorf(
 			"profile %q uses M2M authentication (client_id/client_secret). "+
 				"`databricks auth token` only supports U2M (user-to-machine) authentication tokens. "+
@@ -465,16 +470,22 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 // targetConfig returns the SDK config for the target that loadToken resolved.
 // As in other commands, the loaders resolve a profile's host and IDs: an
 // explicit profile wins over env vars (see [databrickscfg.ProfileAuthLoaders]),
-// and otherwise the environment comes first. Only the ID flags are set, and
-// the host when no profile names it, such as one entered at the host prompt.
-func targetConfig(profileName string, explicitProfile bool, host string, flagIDs auth.AuthArguments) *config.Config {
+// and otherwise the environment comes first. With a profile, only the ID flags
+// are set. Without one, resolved holds the host and its IDs, which
+// setHostAndAccountId took from the flags, the environment, the host query and
+// host discovery.
+func targetConfig(profileName string, explicitProfile bool, resolved, flagIDs auth.AuthArguments) *config.Config {
+	if profileName == "" {
+		return &config.Config{
+			Host:        resolved.Host,
+			AccountID:   resolved.AccountID,
+			WorkspaceID: resolved.WorkspaceID,
+		}
+	}
 	cfg := &config.Config{
 		Profile:     profileName,
 		AccountID:   flagIDs.AccountID,
 		WorkspaceID: flagIDs.WorkspaceID,
-	}
-	if profileName == "" {
-		cfg.Host = host
 	}
 	if explicitProfile {
 		cfg.Loaders = databrickscfg.ProfileAuthLoaders
@@ -486,7 +497,8 @@ func targetConfig(profileName string, explicitProfile bool, host string, flagIDs
 // other commands use to authenticate, for a target that uses an auth type other
 // than databricks-cli. It reports false, so that the caller keeps the U2M path
 // and its errors, when the target uses databricks-cli, sets no auth attribute,
-// or sets no auth type and the chain finds no credentials for it. Older SDKs
+// or sets no auth type, no client ID or secret, and the chain finds no
+// credentials for it. Older SDKs
 // depend on those errors to try their next auth method.
 //
 // Like the U2M path, the timeout starts after the config is resolved.
