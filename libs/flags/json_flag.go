@@ -105,13 +105,20 @@ func (j *JsonFlag) Unmarshal(v any) diag.Diagnostics {
 	sv, diags, err := structvar.DecodeYAMLNode(j.source, node, reflect.New(reflect.TypeOf(v).Elem()).Interface(), nil)
 	if err != nil {
 		var expectedJsonType string
+		var expectedKind yaml.Kind
 		switch reflect.TypeOf(v).Elem().Kind() {
 		case reflect.Struct, reflect.Map:
-			expectedJsonType = "object"
+			expectedJsonType, expectedKind = "object", yaml.MappingNode
 		case reflect.Slice:
-			expectedJsonType = "array"
+			expectedJsonType, expectedKind = "array", yaml.SequenceNode
 		default:
-			expectedJsonType = "string"
+			expectedJsonType, expectedKind = "string", yaml.ScalarNode
+		}
+		// The input has the right shape, so the error is about a value inside it, such
+		// as a field the request type cannot hold ("unsupported type: uint8" for a
+		// json.RawMessage).
+		if node.Kind == expectedKind {
+			return diags.Extend(diag.FromErr(err))
 		}
 
 		return diags.Append(diag.Diagnostic{
