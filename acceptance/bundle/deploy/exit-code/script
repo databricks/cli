@@ -4,6 +4,12 @@ fault.py "GET /api/2.0/preview/scim/v2/Me" 501 0 1
 trace musterr $CLI bundle deploy
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "A dropped connection during initialization exits 1"
+# The CLI retries a cut-off read twice.
+fault.py "GET /api/2.0/preview/scim/v2/Me" truncate 0 3
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "A validation failure exits 2"
 trace musterr $CLI bundle deploy -t broken
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

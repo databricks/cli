@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -34,6 +35,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -110,6 +112,18 @@ type ProcessOptions struct {
 	IsPipelinesCLI bool
 }
 
+// worthRetrying reports whether err is a server error, a 429 or a network failure that outlasted
+// the SDK's retries.
+func worthRetrying(ctx context.Context, err error) bool {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		return apiErr.StatusCode >= http.StatusInternalServerError || apiErr.StatusCode == http.StatusTooManyRequests
+	}
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		return true
+	}
+	return retry.IsTransientRead(ctx, err)
+}
+
 func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, error) {
 	b, _, err := ProcessBundleRet(cmd, opts)
 	return b, err
@@ -156,11 +170,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			if !validating || retErr == nil {
 				return
 			}
-			// A server error is worth retrying even when it stops validation.
-			for _, err := range append(logdiag.ErrorCauses(ctx), retErr) {
-				if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode >= http.StatusInternalServerError {
-					return
-				}
+			// A service or network failure is worth retrying even when it stops validation.
+			if slices.ContainsFunc(append(logdiag.ErrorCauses(ctx), retErr), func(err error) bool { return worthRetrying(ctx, err) }) {
+				return
 			}
 			retErr = &root.ExitStatusError{Status: 2, Err: retErr}
 		}()

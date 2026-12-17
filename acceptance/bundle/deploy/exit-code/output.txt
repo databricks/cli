@@ -12,6 +12,14 @@ API message: Fault injected by test.
 
 Exit code: 1
 
+=== A dropped connection during initialization exits 1
+
+>>> musterr [CLI] bundle deploy
+Error: response body: unexpected EOF
+
+
+Exit code: 1
+
 === A validation failure exits 2
 
 >>> musterr [CLI] bundle deploy -t broken
