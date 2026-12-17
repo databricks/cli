@@ -1,6 +1,3 @@
 IsServicePrincipal = true
 
-Ignore = [
-    "databricks.yml",
-    ".databricks",
-]
+Ignore = [".databricks"]
