@@ -29,6 +29,10 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 		}
 	}
 
+	if errResponse := validateCustomMaxRetentionHours(schema.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
+	}
+
 	// UC normalizes schema names to lowercase.
 	schema.Name = strings.ToLower(schema.Name)
 	// Strip trailing slash to mimic UC API normalization behavior (see volumes.go).
@@ -36,13 +40,8 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.FullName = schema.CatalogName + "." + schema.Name
 
 	if _, exists := s.Schemas[schema.FullName]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "SCHEMA_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Schema '%s' already exists", schema.Name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "SCHEMA_ALREADY_EXISTS",
+			fmt.Sprintf("Schema '%s' already exists", schema.Name))
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
 	schema.CatalogType = "MANAGED_CATALOG"
@@ -116,6 +115,10 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 			Body:       fmt.Sprintf("internal error: %s", err),
 			StatusCode: http.StatusInternalServerError,
 		}
+	}
+
+	if errResponse := validateCustomMaxRetentionHours(schemaUpdate.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
 	}
 
 	applyUpdatedFields(&existing, schemaUpdate, fields)

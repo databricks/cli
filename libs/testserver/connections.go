@@ -30,13 +30,8 @@ func (s *FakeWorkspace) ConnectionsCreate(req Request) Response {
 		fullName = strings.TrimPrefix(createRequest.Parent, "schemas/") + "." + createRequest.Name
 	}
 	if _, exists := s.Connections[strings.ToLower(fullName)]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Connection '%s' already exists", fullName),
-			},
-		}
+		return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Connection '%s' already exists", fullName))
 	}
 
 	connection := catalog.ConnectionInfo{

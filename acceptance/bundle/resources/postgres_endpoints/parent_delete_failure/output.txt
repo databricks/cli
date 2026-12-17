@@ -1,0 +1,238 @@
+
+=== Manage a primary endpoint and its parents
+
+>>> [CLI] bundle deploy
+Bundle "deploy-postgres-parent-failure-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Created postgres_branches.develop
+Created postgres_endpoints.primary
+Created postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A failed parent deletion leaves the endpoint alive but unbound
+
+>>> fault.py DELETE /api/2.0/postgres/projects/*/branches/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.develop
+  delete resources.postgres_endpoints.primary
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.develop
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
+
+Error: cannot delete resources.postgres_branches.develop: deleting id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: DELETE [DATABRICKS_URL]/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop?
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Error: cannot delete resources.postgres_projects.my_project: dependency failed: resources.postgres_branches.develop
+
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent, but it still exists
+Destroy: 0 deleted, 2 failed, 1 removed from state
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+
+>>> print_state.py
+json.state.resources.postgres_branches.develop.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop";
+json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]";
+
+>>> [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+{
+  "endpoint_id": "primary",
+  "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary",
+  "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop",
+  "uid": "[ENDPOINT_UID]",
+  "status": {
+    "endpoint_id": "primary",
+    "endpoint_type": "ENDPOINT_TYPE_READ_WRITE",
+    "autoscaling_limit_min_cu": 0.5,
+    "autoscaling_limit_max_cu": 4,
+    "suspend_timeout_duration": "600s"
+  }
+}
+
+=== Manage the surviving primary endpoint again
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Created postgres_endpoints.primary
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+=== An inconclusive read does not confirm deletion
+
+>>> fault.py GET /api/2.0/postgres/projects/*/branches/*/endpoints/* 403 1 1 PERMISSION_DENIED
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent; could not confirm remote deletion: Fault injected by test.
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+
+>>> print_state.py
+json.state.resources.postgres_branches.develop.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop";
+json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]";
+
+>>> [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+{
+  "endpoint_id": "primary",
+  "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary",
+  "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop",
+  "uid": "[ENDPOINT_UID]",
+  "status": {
+    "endpoint_id": "primary",
+    "endpoint_type": "ENDPOINT_TYPE_READ_WRITE",
+    "autoscaling_limit_min_cu": 0.5,
+    "autoscaling_limit_max_cu": 4,
+    "suspend_timeout_duration": "600s"
+  }
+}
+
+=== Quiet retained-parent removal keeps one warning and its summary
+
+>>> [CLI] bundle deploy -q
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle deploy --auto-approve -q
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent, but it still exists
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+
+=== Quiet-all inconclusive removal keeps one warning without a summary
+
+>>> [CLI] bundle deploy -qq
+
+>>> fault.py GET /api/2.0/postgres/projects/*/branches/*/endpoints/* 403 1 1 PERMISSION_DENIED
+
+>>> [CLI] bundle deploy --auto-approve -qq
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent; could not confirm remote deletion: Fault injected by test.
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+
+=== Retry a transient verification read after a successful cascade
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Created postgres_endpoints.primary
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> fault.py GET /api/2.0/postgres/projects/*/branches/*/endpoints/* 504 1 1 INJECTED
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.develop
+  delete resources.postgres_endpoints.primary
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.develop
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
+
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+Destroy: 3 deleted
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+
+=== Exhausted verification retries leave the endpoint outcome unbound
+
+>>> [CLI] bundle deploy
+Bundle "deploy-postgres-parent-failure-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Created postgres_branches.develop
+Created postgres_endpoints.primary
+Created postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> fault.py GET /api/2.0/postgres/projects/*/branches/*/endpoints/* 504 1 3 INJECTED
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.develop
+  delete resources.postgres_endpoints.primary
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.develop
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
+
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent; could not confirm remote deletion: Fault injected by test.
+Destroy: 2 deleted, 1 removed from state
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
