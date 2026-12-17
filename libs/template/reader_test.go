@@ -3,7 +3,6 @@ package template
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -215,40 +214,4 @@ func TestGitReaderWithTemplateDir(t *testing.T) {
 
 	// Cleanup
 	r.Cleanup(ctx)
-}
-
-func TestGitReaderDirSymlinkOutsideRepo(t *testing.T) {
-	ctx := cmdio.MockDiscard(t.Context())
-	outside := t.TempDir()
-	testutil.WriteFile(t, filepath.Join(outside, "private"), "secret")
-
-	tests := []struct {
-		name    string
-		target  string
-		wantErr string
-	}{
-		{name: "directory inside the repository", target: filepath.Join("..", "..", "shared")},
-		{name: "file outside the repository", target: filepath.Join(outside, "private")},
-		{name: "broken link", target: "missing"},
-		{name: "directory outside the repository", target: outside, wantErr: "symlink tpl/template/link in the template repository points to a directory outside the repository: "},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			cloneFunc := func(ctx context.Context, url, reference, targetPath string) error {
-				testutil.WriteFile(t, filepath.Join(targetPath, "tpl", "databricks_template_schema.json"), `{}`)
-				testutil.WriteFile(t, filepath.Join(targetPath, "shared", "common"), "shared")
-				testutil.WriteFile(t, filepath.Join(targetPath, "tpl", "template", "regular"), "regular")
-				return os.Symlink(tc.target, filepath.Join(targetPath, "tpl", "template", "link"))
-			}
-			r := &gitReader{gitUrl: "someurl", cloneFunc: cloneFunc, templateDir: "tpl"}
-			defer r.Cleanup(ctx)
-
-			_, _, err := r.LoadSchemaAndTemplateFS(ctx)
-			if tc.wantErr == "" {
-				assert.NoError(t, err)
-			} else {
-				assert.ErrorContains(t, err, tc.wantErr)
-			}
-		})
-	}
 }

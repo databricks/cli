@@ -71,6 +71,10 @@ type renderer struct {
 
 	// [fs.FS] that holds the template's file tree.
 	srcFS fs.FS
+
+	// Whether a symlink to a directory is rendered like that directory. Off for
+	// downloaded templates: a link could point at any directory of the user's machine.
+	followDirSymlinks bool
 }
 
 func newRenderer(
@@ -271,6 +275,9 @@ func (r *renderer) walk() error {
 
 		// Checked only once the link is not skipped: a skipped link is never followed.
 		if linkedDirs[currentDirectory] {
+			if !r.followDirSymlinks {
+				return fmt.Errorf("symlink %s points to a directory, which is supported only in local templates, not in templates from a Git repository", instanceDirectory)
+			}
 			err := r.checkSymlinkCycle(currentDirectory, instanceDirectory)
 			if err != nil {
 				return err

@@ -155,54 +155,8 @@ func (r *gitReader) LoadSchemaAndTemplateFS(ctx context.Context) (*jsonschema.Sc
 		return nil, nil, err
 	}
 
-	err = checkDirSymlinksStayInside(repoDir)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	templateDir := filepath.Join(repoDir, r.templateDir)
 	return loadSchemaAndResolveTemplateDir(templateDir)
-}
-
-// checkDirSymlinksStayInside returns an error for a symlink under root that points to a
-// directory outside root. Templates render a linked directory's whole tree, so such a link
-// in a downloaded template would copy a directory of the user's machine into the project.
-func checkDirSymlinksStayInside(root string) error {
-	// The temporary directory can itself be behind a symlink (/var on macOS).
-	realRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return err
-	}
-	return filepath.WalkDir(realRoot, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.Type()&fs.ModeSymlink == 0 {
-			return nil
-		}
-		info, err := os.Stat(p)
-		if errors.Is(err, fs.ErrNotExist) {
-			// A broken link fails only if the template renders it, as before.
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() {
-			return nil
-		}
-		target, err := filepath.EvalSymlinks(p)
-		if err != nil {
-			return err
-		}
-		// Rel fails for a target on another Windows volume, which is outside too.
-		rel, err := filepath.Rel(realRoot, target)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			linkPath, _ := filepath.Rel(realRoot, p)
-			return fmt.Errorf("symlink %s in the template repository points to a directory outside the repository: %s", filepath.ToSlash(linkPath), target)
-		}
-		return nil
-	})
 }
 
 func (r *gitReader) SchemaFS(ctx context.Context) (fs.FS, error) {
