@@ -36,6 +36,9 @@ title "ssh my-alias runs the remote command through the generated block"
 # ssh's stderr, so piping it through cat makes the pipeline end only once the proxy has exited too.
 ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" 2>&1 >out.connect.txt | cat >LOG.connect
 
+# When the proxy exits on its pipe's EOF before the hangup reaches it, old code printed nothing
+# either, so this check guards the user-visible output; TestCancelOnSignalHidesOnlySSHHangupOfTheProxy
+# pins the fix itself.
 title "A normal exit prints no termination message"
 contains.py "!Received termination signal" <LOG.connect >LOG.connect-check
 
