@@ -91,6 +91,8 @@ github.com/databricks/sdk-go/jobs v0.25.0 h1:9or9StyHL+xAzartMJPxF7pgpamPiggfate
 github.com/databricks/sdk-go/jobs v0.25.0/go.mod h1:gPHG6SHl0Kw5iERA1PQDkdpR6nvwy6x7/6yiMlkj2Lo=
 github.com/databricks/sdk-go/lakeview v0.12.0 h1:J2SThv5Zt9x8+ogNsHDvnuQPkBJ0CeZlW8UoLWBY8lQ=
 github.com/databricks/sdk-go/lakeview v0.12.0/go.mod h1:NuaHYRScIv5sK5PaiXC7MlGXqFpkzev+EVfq/6r6IUs=
+github.com/databricks/sdk-go/marketplaces v0.11.0 h1:gCM+I50M8jcgMDSf02Vhl3oBCrIE7wz9gZeen1iJARM=
+github.com/databricks/sdk-go/marketplaces v0.11.0/go.mod h1:3l5v2RCivFX9oX5pZT8bNhlaPtXsfnXwHbwKKWZSRKk=
 github.com/databricks/sdk-go/notificationdestinations v0.11.0 h1:5NDeysf6GSSF4tMMpILQeWeM0f8sCK6+bESMJZtAnuE=
 github.com/databricks/sdk-go/notificationdestinations v0.11.0/go.mod h1:mMdK5S9TyFF9yiceqTV91c29zCBXFgaKZQduULLYxmo=
 github.com/databricks/sdk-go/oauth v0.13.0 h1:whrHQKE/SN1q8TTBwBsAHV8oP/TMHGBzrN79nnClkuc=
