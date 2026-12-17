@@ -1,0 +1,32 @@
+bundle:
+  name: pipeline-destroy-after-app
+
+experimental:
+  deployment_history: true
+
+resources:
+  schemas:
+    src:
+      catalog_name: main
+      name: src
+      grants:
+        #ADD_APP#- principal: ${resources.apps.app.service_principal_client_id}
+        #ADD_APP#  privileges:
+        #ADD_APP#    - USE_SCHEMA
+        - principal: users
+          privileges:
+            - USE_SCHEMA
+
+  #ADD_APP#apps:
+  #ADD_APP#  app:
+  #ADD_APP#    name: pipeline-destroy-after-app-app
+  #ADD_APP#    source_code_path: ./app
+  #ADD_APP#    # The app refers to the pipeline, so the pipeline must not wait for the schema grants that wait for the app.
+  #ADD_APP#    description: Reads ${resources.pipelines.load.name}
+
+  pipelines:
+    load:
+      name: pipeline-destroy-after-app-load
+      catalog: main
+      schema: ${resources.schemas.src.name}
+      serverless: true
