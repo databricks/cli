@@ -18,9 +18,10 @@ trace $CLI bundle deploy
 trace $CLI apps get $UNIQUE_NAME | instances
 
 title "Set them out of band through an app update with an explicit mask"
-$CLI apps create-update $UNIQUE_NAME --json '{"update_mask": "compute_min_instances,compute_max_instances", "app": {"compute_min_instances": 2, "compute_max_instances": 3}}' > /dev/null
-# The update is asynchronous; wait for it to apply (or give up and print whatever is there).
-retry bash -c "$CLI apps get $UNIQUE_NAME | jq -e '.compute_min_instances == 2'" > /dev/null 2>&1 || true
+# The compute must be STOPPED (not STARTING) before an update is accepted, and the update is
+# asynchronous, so retry the request and then wait for it to finish.
+retry $CLI apps create-update $UNIQUE_NAME --no-wait --json '{"update_mask": "compute_min_instances,compute_max_instances", "app": {"compute_min_instances": 2, "compute_max_instances": 2}}' > /dev/null
+retry --until '"SUCCEEDED"' $CLI apps get-update $UNIQUE_NAME > /dev/null
 trace $CLI apps get $UNIQUE_NAME | instances
 
 title "Plan with no config change"

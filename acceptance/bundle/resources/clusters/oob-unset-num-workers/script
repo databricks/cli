@@ -16,7 +16,7 @@ add_repl "$CLUSTER_ID" CLUSTER_ID
 trace $CLI clusters get "$CLUSTER_ID" | jq '{num_workers, autoscale, autotermination_minutes}'
 
 title "Set num_workers: 2 out of band"
-$CLI clusters get "$CLUSTER_ID" | jq '{cluster_id, cluster_name, spark_version, node_type_id, instance_pool_id, autotermination_minutes, num_workers: 2} | with_entries(select(.value != null))' > edit.json
+$CLI clusters get "$CLUSTER_ID" | jq '{cluster_id, cluster_name, spark_version, node_type_id, autotermination_minutes, num_workers: 2} | with_entries(select(.value != null))' > edit.json
 $CLI clusters edit --no-wait --json @edit.json > /dev/null
 rm edit.json
 trace $CLI clusters get "$CLUSTER_ID" | jq '{num_workers, autoscale}'
