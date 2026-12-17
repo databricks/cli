@@ -237,6 +237,7 @@ func observe(entity servedEntity) observedEntity {
 		MinProvisionedConcurrency: entity.Serving.MinConcurrency,
 		MaxProvisionedConcurrency: entity.Serving.MaxConcurrency,
 		ScaleToZeroEnabled:        entity.Serving.ScaleToZero,
+		EnvironmentVars:           entity.environmentVars(),
 	}
 }
 
@@ -1114,6 +1115,21 @@ func TestServesOnly(t *testing.T) {
 	withVars := observe(entity)
 	withVars.EnvironmentVars = map[string]string{"HF_TOKEN": "{{secrets/llm/hf_token}}"}
 	assert.False(t, servesOnly([]observedEntity{withVars}, entity))
+
+	// Except the one that carries a command: an entity with a command is served only
+	// by an endpoint that starts that command, and one without only by an endpoint
+	// that starts the registered one.
+	started := testEntity("3")
+	started.Command = "python serve.py --context 4096"
+	assert.True(t, servesOnly([]observedEntity{observe(started)}, started))
+	assert.False(t, servesOnly([]observedEntity{observe(started)}, entity))
+	assert.False(t, servesOnly([]observedEntity{observe(entity)}, started))
+	changed := started
+	changed.Command = "python serve.py --context 8192"
+	assert.False(t, servesOnly([]observedEntity{observe(started)}, changed))
+	withBoth := observe(started)
+	withBoth.EnvironmentVars["HF_TOKEN"] = "{{secrets/llm/hf_token}}"
+	assert.False(t, servesOnly([]observedEntity{withBoth}, started))
 
 	// Where GPU APIs are off, the endpoint leaves out a CPU entity's workload type.
 	cpu := testEntity("3")

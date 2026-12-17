@@ -52,6 +52,9 @@ type servePlan struct {
 	// ModelVersion is empty when the newest READY version is served, picked when
 	// serving.
 	ModelVersion string `json:"model_version,omitempty"`
+	// Engine is the file's engine block; nil when the endpoint starts the command
+	// the version was registered with.
+	Engine *serveEngineConfig `json:"engine,omitempty"`
 	// Compute is the file's compute block as written, before serving fills in its
 	// defaults; nil when the file has none.
 	Compute *serveComputeConfig `json:"compute,omitempty"`
@@ -94,6 +97,11 @@ version; if the endpoint's compute can't be kept, air serve asks for compute
 instead of changing it. With compute in the file, anything it leaves out takes
 a default.
 
+For a version registered with engine, engine.command starts the model server
+with another command, without registering the version again. The version keeps
+its registered command, which the endpoint starts again once air serve runs
+without engine.command.
+
 Updating an existing endpoint replaces its configuration instead of merging
 into it: the endpoint then serves only this version, on the file's compute if
 it names any, and environment variables set on it, for example in the UI, are
@@ -112,6 +120,9 @@ to -h as a separate argument:
 
   # Serve a version on the compute a file describes
   databricks air serve -f serve.yaml
+
+  # Start the version's model server with another command, without registering it again
+  databricks air serve -f serve.yaml --override engine.command="python -m vllm.entrypoints.openai.api_server --model base --max-model-len 16384 --host 0.0.0.0 --port 8080"
 
   # Validate the config without changing anything
   databricks air serve -f serve.yaml --dry-run`,
@@ -300,7 +311,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 
 // renderServeDryRun reports what a valid config serves, without changing anything.
 func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) error {
-	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Compute: cfg.Compute}
+	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Engine: cfg.Engine, Compute: cfg.Compute}
 	if cfg.ModelVersion != nil {
 		plan.ModelVersion = *cfg.ModelVersion
 	}
@@ -317,6 +328,9 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
+	}
+	if cfg.Engine != nil {
+		cmdio.LogString(ctx, "Dry run: engine.command would start the model server, in place of the command the version was registered with. Serving checks that the version was registered with one.")
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil
@@ -374,7 +388,11 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 // the endpoint serves entity and is ready.
 func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch, show bool) (bool, error) {
 	if show {
-		cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
+		line := fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name)
+		if entity.Command != "" {
+			line += ", started by engine.command in place of the command it was registered with"
+		}
+		cmdio.LogString(ctx, line)
 	}
 	display := newWaitDisplay(ctx, show, "Waiting for endpoint "+name)
 	defer display.done()
@@ -408,7 +426,9 @@ func waitingNotice(name string, current *servingEndpoint) string {
 
 // replaceWarning says that updating endpoint, which serves what current reports,
 // replaces its configuration, and names the environment variables that are removed.
-// Values aren't shown: they can reference secrets.
+// Values aren't shown: they can reference secrets. The variable that carries a
+// command isn't named as one: the warning says which command starts the server
+// when entity sets one, or leaves out the one the endpoint has.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
 	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
 	switch {
@@ -418,16 +438,30 @@ func replaceWarning(name string, entity servedEntity, current *servingEndpoint) 
 		warning += ", on the compute it has now"
 	}
 	var vars []string
+	hasCommand := false
 	for _, served := range currentEntities(current) {
 		for key := range served.EnvironmentVars {
+			if key == commandOverrideEnvVar {
+				hasCommand = true
+				continue
+			}
 			vars = append(vars, stripControl(key))
 		}
 	}
+	// With a command, the endpoint keeps one environment variable: the command's.
+	other := ""
+	switch {
+	case entity.Command != "":
+		warning += ", started by engine.command"
+		other = "other "
+	case hasCommand:
+		warning += ", started by the command it was registered with, not the one the endpoint has now"
+	}
 	if len(vars) == 0 {
-		return warning + ", with no environment variables."
+		return warning + ", with no " + other + "environment variables."
 	}
 	slices.Sort(vars)
-	return fmt.Sprintf("%s, and its environment variables %s are removed.", warning, strings.Join(slices.Compact(vars), ", "))
+	return fmt.Sprintf("%s, and its %senvironment variables %s are removed.", warning, other, strings.Join(slices.Compact(vars), ", "))
 }
 
 // stoppedBeforeServing reports err from a step before the endpoint changes: as an

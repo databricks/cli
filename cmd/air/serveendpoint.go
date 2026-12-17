@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"runtime"
 	"slices"
@@ -30,6 +31,12 @@ const (
 // workloadTypeCPU is the workload type of a replica without a GPU, the API's
 // default.
 const workloadTypeCPU = "CPU"
+
+// commandOverrideEnvVar is the environment variable of a served entity whose value
+// Model Serving starts in place of the command the version was registered with. The
+// server takes it only as plain text, and only for a version registered with a
+// command.
+const commandOverrideEnvVar = "DATABRICKS_SERVING_CUSTOM_ENTRYPOINT_OVERRIDE"
 
 // servingCompute is the serving compute of a version: the workload type of each
 // replica, and the provisioned concurrency the endpoint scales between. ScaleToZero
@@ -64,6 +71,18 @@ type servedEntity struct {
 	// runs on a fixed number of replicas, or on none to all of them where the
 	// workspace lets it scale to zero.
 	FixedReplicas bool
+	// Command starts the model server in place of the command the version was
+	// registered with, which starts it when Command is empty.
+	Command string
+}
+
+// environmentVars are the environment variables air serve sets on the entity: the
+// one that carries its command, when it has one, and no other.
+func (e servedEntity) environmentVars() map[string]string {
+	if e.Command == "" {
+		return nil
+	}
+	return map[string]string{commandOverrideEnvVar: e.Command}
 }
 
 // withComputeOf returns e on the compute of served, what the endpoint named name
@@ -125,6 +144,7 @@ func (e servedEntity) servingInput() serving.ServedEntityInput {
 		MinProvisionedConcurrency: e.Serving.MinConcurrency,
 		MaxProvisionedConcurrency: e.Serving.MaxConcurrency,
 		ScaleToZeroEnabled:        e.Serving.ScaleToZero,
+		EnvironmentVars:           e.environmentVars(),
 		ForceSendFields:           []string{"MinProvisionedConcurrency", "ScaleToZeroEnabled"},
 	}
 }
@@ -557,8 +577,8 @@ func describeEntities(served []observedEntity) string {
 
 // servesOnly reports whether served is exactly entity. A dedicated entity must match
 // its units and compute profile; any other must match its workload type, concurrency
-// range and scale-to-zero setting, and have no environment variables, since air serve
-// sets none.
+// range and scale-to-zero setting, and have only the environment variables air serve
+// sets: the one that carries entity's command, when it has one.
 func servesOnly(served []observedEntity, entity servedEntity) bool {
 	if len(served) != 1 {
 		return false
@@ -582,7 +602,7 @@ func servesOnly(served []observedEntity, entity servedEntity) bool {
 		s.MinProvisionedConcurrency == entity.Serving.MinConcurrency &&
 		s.MaxProvisionedConcurrency == entity.Serving.MaxConcurrency &&
 		s.ScaleToZeroEnabled == entity.Serving.ScaleToZero &&
-		len(s.EnvironmentVars) == 0
+		maps.Equal(s.EnvironmentVars, entity.environmentVars())
 }
 
 // untilDeadline is the timeout of a poll: the time left before ctx's deadline,
