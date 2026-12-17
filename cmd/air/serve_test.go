@@ -248,14 +248,41 @@ func TestServeWarnsAboutOtherEnvironmentVariablesWithACommand(t *testing.T) {
 // A workspace that doesn't replace a registered command leaves the command out
 // without an error, which air serve reports instead of an endpoint someone changed.
 func TestServeReportsACommandTheWorkspaceLeftOut(t *testing.T) {
-	endpoints := newFakeEndpoints(t, nil)
-	endpoints.dropsVars = true
-	srv, _ := serveServer(t, endpoints, commandMLmodel)
+	const wantErr = "endpoint qwen-chat took version 4 of main.models.qwen without engine.command: Model Serving left the command out"
+	tests := []struct {
+		name     string
+		existing *servingEndpoint
+		watch    string
+	}{
+		{
+			name:  "a new endpoint",
+			watch: "false",
+		},
+		{
+			name:  "a new endpoint, watched",
+			watch: "true",
+		},
+		{
+			// The endpoint already starts the registered command, so what it took is
+			// what it had.
+			name:     "an endpoint that serves the version as registered",
+			existing: endpointServing(resizedEntity("4"), readyState),
+			watch:    "false",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			endpoints := newFakeEndpoints(t, tt.existing)
+			endpoints.dropsVars = true
+			srv, _ := serveServer(t, endpoints, commandMLmodel)
 
-	var buf bytes.Buffer
-	err := runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", "true")
-	assert.ErrorContains(t, err, "endpoint qwen-chat serves version 4 of main.models.qwen, but not with engine.command: Model Serving left the command out")
-	assert.NotContains(t, err.Error(), "To try again")
+			var buf bytes.Buffer
+			err := runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", tt.watch)
+			assert.ErrorContains(t, err, wantErr)
+			assert.NotContains(t, err.Error(), "To try again")
+			assert.Len(t, endpoints.writes, 1)
+		})
+	}
 }
 
 func TestServeRefusesACommandForADedicatedCheckpoint(t *testing.T) {

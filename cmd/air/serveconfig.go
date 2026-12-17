@@ -90,7 +90,7 @@ type serveConfig struct {
 // serveEngineConfig is the `engine` block. A dry run's JSON plan reports it under the
 // same names.
 type serveEngineConfig struct {
-	Command *string `yaml:"command" json:"command,omitempty" shell:"yes" required:"yes" help:"Shell command that starts the model server on port 8080, in place of the command the version was registered with, at most 32,768 characters. It changes the command without registering the version again: it runs in the version's registered environment, from the same directory, and serves the same task. Only for a version registered with engine. The version keeps its registered command, which the endpoint starts again once air serve runs without engine.command. The endpoint stores the command in plain text, as its environment variable DATABRICKS_SERVING_CUSTOM_ENTRYPOINT_OVERRIDE, so anyone who can view the endpoint can read it."`
+	Command *string `yaml:"command" json:"command,omitempty" shell:"yes" required:"yes" help:"Shell command that starts the model server on port 8080, in place of the command the version was registered with. It changes the command without registering the version again: it runs in the version's registered environment, from the same directory, and serves the same task. Only for a version registered with engine. The version keeps its registered command, which the endpoint starts again once air serve runs without engine.command. The endpoint stores the command in plain text, as its environment variable DATABRICKS_SERVING_CUSTOM_ENTRYPOINT_OVERRIDE, so anyone who can view the endpoint can read it: keep credentials out of it."`
 }
 
 // serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under
@@ -141,17 +141,13 @@ func (c *serveConfig) validate() error {
 	return c.Compute.validate()
 }
 
-// validate checks the engine block, which is there only to set a command. The
-// command has the limit of one a version is registered with.
+// validate checks the engine block, which is there only to set a command.
 func (e *serveEngineConfig) validate() error {
 	switch {
 	case e.Command == nil:
 		return errors.New("engine.command is required when engine is set: the shell command that starts the model server in place of the one the version was registered with; remove engine to serve the registered command")
 	case strings.TrimSpace(*e.Command) == "":
 		return errors.New("engine.command cannot be empty; remove engine to serve the command the version was registered with")
-	}
-	if n := serverLength(*e.Command); n > maxServingCommandChars {
-		return fmt.Errorf("engine.command must be at most %d characters, got %d", maxServingCommandChars, n)
 	}
 	return nil
 }

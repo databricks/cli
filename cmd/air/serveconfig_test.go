@@ -724,10 +724,11 @@ func TestServeConfigCommand(t *testing.T) {
 func TestServeConfigRefusesACommandForAVersionWithoutOne(t *testing.T) {
 	cfg, err := loadServeConfigText(t, commandServeConfig)
 	require.NoError(t, err)
-	for _, pkg := range []versionPackage{dedicatedPackage, otherPackage} {
-		_, err = cfg.servedEntity("3", pkg)
-		assert.EqualError(t, err, "engine.command can't be set: version 3 of main.models.qwen wasn't registered with a command, so there is none to replace; leave engine out")
-	}
+	const wantErr = "engine.command can't be set: version 3 of main.models.qwen wasn't registered with a command, so there is none to replace; leave engine out"
+	_, err = cfg.servedEntity("3", dedicatedPackage)
+	assert.EqualError(t, err, wantErr)
+	_, err = cfg.servedEntity("3", otherPackage)
+	assert.EqualError(t, err, wantErr)
 }
 
 func TestServeConfigEngineValidation(t *testing.T) {
@@ -757,11 +758,6 @@ func TestServeConfigEngineValidation(t *testing.T) {
 			name:    "a command of spaces",
 			text:    minimalServeConfig + "engine: {command: \"  \"}\n",
 			wantErr: "engine.command cannot be empty; remove engine to serve the command the version was registered with",
-		},
-		{
-			name:    "a command over the limit of a registered one",
-			text:    minimalServeConfig + "engine: {command: " + strings.Repeat("x", maxServingCommandChars+1) + "}\n",
-			wantErr: "engine.command must be at most 32768 characters, got 32769",
 		},
 		{
 			// Only the command can differ at serve time.

@@ -434,9 +434,9 @@ func waitingNotice(name string, current *servingEndpoint) string {
 
 // replaceWarning says that updating endpoint, which serves what current reports,
 // replaces its configuration, and names the environment variables that are removed.
-// Values aren't shown: they can reference secrets. The variable that carries a
-// command isn't named as one: the warning says that entity's command starts the
-// server, or that the one the endpoint has no longer does.
+// Values aren't shown: they can reference secrets. The command's variable isn't in
+// the list of removed variables; the warning names the command that will start the
+// server instead.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
 	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
 	switch {
