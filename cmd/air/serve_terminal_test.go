@@ -14,7 +14,7 @@ import (
 )
 
 // On a terminal, the spinner's counter is the time this command has waited, in front of
-// the state, as it always was; the server's message on this command's version follows the
+// the state, as it always was, starting at 00:00 even for an update started long before; the server's message on this command's version follows the
 // state, capped. The snapshot is styled, so the glyph is matched as a styled span, whichever
 // frame it is on.
 func TestServeWaitSpinnerOnATerminal(t *testing.T) {
@@ -29,7 +29,7 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 			name:     "own update's message after the state, with the counter in front",
 			endpoint: ownUpdateEndpoint("qwen-4", creatingState, time.Now().Add(-37*time.Minute).UnixMilli()),
 			wait:     "Deploying served entities.",
-			want:     `\d\d:\d\d \{fg=10\}\S\{/\} Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\): Deploying served entities\.`,
+			want:     `00:0[0-2] \{fg=10\}\S\{/\} Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\): Deploying served entities\.`,
 		},
 		{
 			name:     "a long message is cut to the wait line's width",
@@ -60,6 +60,9 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 			if strings.Contains(tt.name, "long") {
 				assert.NotContains(t, snap, strings.Repeat("x", 60))
 			}
+			// The counter is this command's time waited: a wait on an update started 37 minutes
+			// ago still starts at 00:00.
+			assert.NotContains(t, snap, "37:")
 			_, _ = prog.Result()
 		})
 	}

@@ -312,7 +312,7 @@ func checkReplaceable(endpoint *servingEndpoint, model string) error {
 // isn't to entity. beforeUpdate, when set, is called with the endpoint just before
 // an update replaces its served entity. It reports whether the endpoint serves
 // entity and is ready.
-func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch bool, behindUpdate, beforeUpdate, progress func(*servingEndpoint)) (bool, error) {
+func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch bool, behindUpdate, beforeUpdate func(*servingEndpoint), progress func(endpoint *servingEndpoint, own bool)) (bool, error) {
 	e, err := newEndpointAPI(w)
 	if err != nil {
 		return false, err
@@ -378,7 +378,7 @@ func checkEndpoint(endpoint *servingEndpoint, entity servedEntity) error {
 }
 
 // watchServes waits for the endpoint's update to entity to finish when watch is set.
-func watchServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, watch bool, progress func(*servingEndpoint)) (bool, error) {
+func watchServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, watch bool, progress func(endpoint *servingEndpoint, own bool)) (bool, error) {
 	if !watch {
 		return false, nil
 	}
@@ -391,14 +391,14 @@ func watchServes(ctx context.Context, e *endpointAPI, name string, entity served
 // endpoint. Each poll repeats a transient failure, which ends the SDK's own wait:
 // an endpoint can take many minutes to start. Creates and config updates aren't
 // repeated this way, since a repeat after an applied write would fail.
-func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(*servingEndpoint), own *servedEntity) (*servingEndpoint, error) {
+func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(endpoint *servingEndpoint, own bool), own *servedEntity) (*servingEndpoint, error) {
 	return retries.Poll(ctx, untilDeadline(ctx), func() (*servingEndpoint, *retries.Err) {
 		endpoint, err := e.read(ctx, name)
 		if err != nil {
 			return nil, retries.Halt(err)
 		}
 		if progress != nil {
-			progress(endpoint)
+			progress(endpoint, own != nil)
 		}
 		var state serving.EndpointStateConfigUpdate
 		if endpoint.State != nil {
@@ -507,7 +507,7 @@ func servedModelCommand(sub, goos, profile, endpoint, served string) string {
 
 // waitServes waits until the endpoint's update finishes, then checks that it
 // serves entity.
-func waitServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, progress func(*servingEndpoint)) (bool, error) {
+func waitServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, progress func(endpoint *servingEndpoint, own bool)) (bool, error) {
 	endpoint, err := waitNotUpdating(ctx, e, name, progress, &entity)
 	if err != nil {
 		return false, err

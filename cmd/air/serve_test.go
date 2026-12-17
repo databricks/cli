@@ -512,7 +512,7 @@ func TestServeWaitNamesTheLogsOfASlowUpdateOnce(t *testing.T) {
 				return
 			}
 			assert.Equal(t, 1, strings.Count(stderr, "hasn't become ready"), "stderr: %s", stderr)
-			assert.Contains(t, stderr, "Endpoint qwen-chat: version 4 of main.models.qwen hasn't become ready after 11 minutes. The model server's log shows what it is doing. To read it, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\n")
+			assert.Contains(t, stderr, "Endpoint qwen-chat: version 4 of main.models.qwen hasn't become ready after 11 minutes. The version's service logs show what it is doing. To read them, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\n")
 		})
 	}
 }
@@ -624,6 +624,14 @@ func TestUpdateAgeTakenOnce(t *testing.T) {
 		age.take(now.Add(-37*time.Minute), now, 2*time.Second)
 		age.take(now.Add(-50*time.Minute), now.Add(9*time.Second), 9*time.Second)
 		assert.Equal(t, 37*time.Minute-2*time.Second, age.offset)
+	})
+	// The update's own start can be a little after the wait began. The offset is then not
+	// taken below zero, so the time shown doesn't step back from the time waited.
+	t.Run("a start after the wait began is clamped at zero", func(t *testing.T) {
+		var age updateAge
+		age.take(now.Add(-time.Second), now, 2*time.Second)
+		assert.True(t, age.taken)
+		assert.Zero(t, age.offset)
 	})
 	t.Run("no start, or a start in the future, is not taken", func(t *testing.T) {
 		var age updateAge
@@ -1122,4 +1130,45 @@ func TestStoppedBeforeServing(t *testing.T) {
 
 func TestServeIsHidden(t *testing.T) {
 	assert.True(t, newServeCommand().Hidden)
+}
+
+// Behind another update for this command's own version, on other compute, the wait is
+// as it was on main: its line, its timeout and its notice show nothing of that update,
+// though it is the same version.
+func TestServeWaitBehindTheSameVersionOnOtherComputeIsUnchanged(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	// The pending version is on GPU_LARGE, other compute than this command's GPU_1xA10 (GPU_MEDIUM).
+	other := observe(fixedReplicaEntity("3"))
+	other.WorkloadType = "GPU_LARGE"
+	other.State = &creatingState
+	existing := endpointServing(fixedReplicaEntity("2"), serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{other}, StartTime: time.Now().Add(-37 * time.Minute).UnixMilli()}
+	endpoints := newFakeEndpoints(t, existing)
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+	// Version 3 on one GPU_1xA10 replica.
+	config := minimalServeConfig + "model_version: 3\ncompute:\n  gpu:\n    accelerator_type: GPU_1xA10\n    min_replicas: 1\n    max_replicas: 1\n"
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	err := runModelCmdIn(t, ctx, newServeCommand(), flags.OutputJSON, &stdout, srv.URL,
+		"file", writeConfigFile(t, "serve.yaml", config), "watch", "true", "timeout", "1500ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+
+	lines := progressLines(stderr.String())
+	require.NotEmpty(t, lines, "stderr: %s", stderr.String())
+	for _, line := range lines {
+		if strings.HasPrefix(line, "Waiting for endpoint qwen-chat, ") {
+			continue
+		}
+		assert.Regexp(t, `^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far$`, line)
+	}
+	assert.NotContains(t, stderr.String(), "Deploying served entities")
+	assert.NotContains(t, stderr.String(), "hasn't become ready")
+
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going; to continue, run:\n  databricks air serve -f ")
+	assert.NotContains(t, got.Error.Message, "Last seen")
+	assert.NotContains(t, got.Error.Message, "serving-endpoints logs")
 }

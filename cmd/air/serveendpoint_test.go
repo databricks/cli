@@ -307,7 +307,7 @@ func TestServeOnEndpointWithoutWatchReturnsOnceAccepted(t *testing.T) {
 			fake := newFakeEndpoints(t, tt.existing)
 			srv := fake.start()
 			polls := 0
-			ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, func(*servingEndpoint) { polls++ })
+			ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, func(*servingEndpoint, bool) { polls++ })
 			require.NoError(t, err)
 			assert.False(t, ready)
 			assert.Equal(t, tt.wantWrites, fake.writes)
@@ -350,7 +350,7 @@ func TestServeOnEndpointRefusesAnotherModelBeforeWaitingBehindItsUpdate(t *testi
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the endpoint is refused, so nothing waits behind its update")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, behindUpdate, nil, func(*servingEndpoint) { polls++ })
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, behindUpdate, nil, func(*servingEndpoint, bool) { polls++ })
 	assert.ErrorContains(t, err, "endpoint qwen-chat serves version 5 of main.models.llama")
 	assert.Zero(t, polls)
 	assert.Empty(t, fake.writes)
@@ -362,7 +362,7 @@ func TestServeOnEndpointUpdatesOnceAnotherUpdateFails(t *testing.T) {
 	fake := newFakeEndpoints(t, existing)
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, func(endpoint *servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, func(endpoint *servingEndpoint, _ bool) {
 		// The other update fails after the first poll, which frees the endpoint.
 		if updating(endpoint) {
 			fake.mu.Lock()
@@ -508,7 +508,7 @@ func TestServeOnEndpointWaitsForAPendingUpdateOnOtherCompute(t *testing.T) {
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the update in progress is to this version, not another")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, behindUpdate, nil, func(*servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, behindUpdate, nil, func(*servingEndpoint, bool) {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		fake.endpoint = endpointServing(resizedEntity("3"), readyState)
@@ -783,7 +783,7 @@ func TestServeOnEndpointWaitsForItsOwnPendingUpdate(t *testing.T) {
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the update in progress is to this version, not another")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(*servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(*servingEndpoint, bool) {
 		// The pending update finishes after the first poll.
 		polls++
 		fake.mu.Lock()
@@ -807,7 +807,7 @@ func TestServeOnEndpointWaitsForAnotherUpdateBeforeUpdating(t *testing.T) {
 		assert.Empty(t, fake.writes)
 		behind = append(behind, describeEntities(pendingEntities(endpoint)))
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(endpoint *servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(endpoint *servingEndpoint, _ bool) {
 		// The other update finishes after the first poll.
 		if updating(endpoint) {
 			fake.mu.Lock()

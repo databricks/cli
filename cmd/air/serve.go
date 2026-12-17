@@ -402,14 +402,18 @@ func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name strin
 	}
 	var age updateAge
 	noticed := false
-	return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, func(endpoint *servingEndpoint) {
+	return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, func(endpoint *servingEndpoint, own bool) {
 		if endpoint.State == nil {
+			return
+		}
+		// Behind another update the wait shows the endpoint's state, as it always did. The
+		// other update's message, start and logs aren't this command's to report.
+		if !own {
+			display.update(fmt.Sprintf("Waiting for endpoint %s (%s)…", name, stateOf(endpoint)))
 			return
 		}
 		view := viewOf(endpoint, entity)
 		*seen = view
-		// Only this command's own version is shown: another update's message, start and
-		// logs aren't this wait's to report.
 		var detail string
 		if view.entity != nil {
 			age.take(updateStart(endpoint), time.Now(), time.Since(started))
@@ -441,9 +445,14 @@ type waitView struct {
 	message string
 }
 
+// stateOf is the endpoint's ready and config update states, as "NOT_READY, IN_PROGRESS".
+func stateOf(endpoint *servingEndpoint) string {
+	return stripControl(string(endpoint.State.Ready)) + ", " + stripControl(string(endpoint.State.ConfigUpdate))
+}
+
 // viewOf is what a wait shows of endpoint for the version entity (see waitView).
 func viewOf(endpoint *servingEndpoint, entity servedEntity) waitView {
-	view := waitView{state: stripControl(string(endpoint.State.Ready)) + ", " + stripControl(string(endpoint.State.ConfigUpdate))}
+	view := waitView{state: stateOf(endpoint)}
 	pending := pendingEntities(endpoint)
 	for i := range pending {
 		if strings.EqualFold(pending[i].EntityName, entity.EntityName) && pending[i].EntityVersion == entity.EntityVersion {
@@ -458,7 +467,8 @@ func viewOf(endpoint *servingEndpoint, entity servedEntity) waitView {
 }
 
 // updateStart is when the endpoint's pending update started, as pending_config.start_time
-// says, or the zero time when the server sends none.
+// says, or the zero time when the server sends none. Without one, the wait's line and
+// notice count the time this command has waited.
 func updateStart(endpoint *servingEndpoint) time.Time {
 	if endpoint.PendingConfig == nil || endpoint.PendingConfig.StartTime <= 0 {
 		return time.Time{}
@@ -466,27 +476,31 @@ func updateStart(endpoint *servingEndpoint) time.Time {
 	return time.UnixMilli(endpoint.PendingConfig.StartTime)
 }
 
-// waitMessageWidth is how much of the server's message a wait line shows, in columns. The
-// state before it takes about 57 columns, so this keeps a line within 120. The timeout and
-// interrupt messages show the message whole.
+// waitMessageWidth is how much of the server's message a wait line shows, in columns. It
+// does not count the state before the message, which grows with the endpoint's name, so a
+// line can still be wider than a terminal. The timeout and interrupt messages show the
+// message whole.
 const waitMessageWidth = 50
 
-// updateAge is how far a wait's own clock runs behind its update: the update's age at the
-// first poll that has the server's start time, less the time the wait had run then. The
-// display adds it on the monotonic clock, so later polls and wall-clock steps don't move
-// the time shown.
+// updateAge is how far the time a wait shows runs ahead of the time this command has
+// waited: the update's age at the first poll that has the server's start time, less the
+// time the wait had run then. The display adds it on the monotonic clock, so later polls
+// and wall-clock steps don't move the time shown. Until it is taken, the time shown is the
+// time this command has waited.
 type updateAge struct {
 	offset time.Duration
 	taken  bool
 }
 
 // take sets the offset from start, at now, once. A missing start, or one in the future
-// (clock skew), is not taken, so a later poll can take it.
+// (clock skew), is not taken, so a later poll can take it. A start after the wait began
+// would make the time shown step back, so the offset is not below zero: the time shown
+// then stays the time this command has waited.
 func (a *updateAge) take(start, now time.Time, waited time.Duration) {
 	if a.taken || start.IsZero() || start.After(now) {
 		return
 	}
-	a.offset, a.taken = now.Sub(start)-waited, true
+	a.offset, a.taken = max(now.Sub(start)-waited, 0), true
 }
 
 // slowUpdateNotice is what a wait says once its update has run for slowUpdateNoticeAfter
@@ -505,7 +519,7 @@ func slowUpdateNotice(endpoint string, view waitView, elapsed time.Duration, pro
 	if logs == "" {
 		return ""
 	}
-	return fmt.Sprintf("Endpoint %s: version %s of %s hasn't become ready after %d minutes. The model server's log shows what it is doing. To read it, run:\n  %s",
+	return fmt.Sprintf("Endpoint %s: version %s of %s hasn't become ready after %d minutes. The version's service logs show what it is doing. To read them, run:\n  %s",
 		endpoint, stripControl(entity.EntityVersion), stripControl(entity.EntityName), int(elapsed.Round(time.Minute).Minutes()), logs)
 }
 
