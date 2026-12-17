@@ -303,15 +303,12 @@ func newGetPoolCommand() *cobra.Command {
 		Long: `Show GPU Pools with their running and queued workloads.
 
 With POOL_ID, shows that pool. Without it, shows every GPU Pool you can use.
-Each pool lists its running workloads first, then its queued workloads in
-queue position order. Notebooks are listed next to job runs.
+Each pool lists its running and other active workloads first, then its queued
+(PENDING) workloads numbered by queue position.
 
-POS is the order in which the scheduler tries the queued workloads of a pool:
-HIGH priority first, then NORMAL, then PREEMPTABLE, oldest first within each.
-It is approximate, not a promised start order: the scheduler starts whatever
-fits, so a workload behind position 1 can start first, and a HIGH workload
-submitted later moves ahead of a waiting NORMAL one. A preempted job is queued
-again behind the other PREEMPTABLE jobs.
+POS is the order in which the scheduler tries the queued workloads of a pool,
+not a promised start order: a later workload that fits can start first. A
+workload held by a limit keeps its place.
 
 Where the workload view is not enabled yet, the command shows the pool's
 accelerator usage only, and POOL_ID may be omitted only when the workspace has
@@ -333,61 +330,96 @@ exactly one pool.`,
 			return poolAPIError(ctx, cmd, "get GPU Pools", err)
 		}
 
-		// An empty id stands for no POOL_ID argument.
-		var id string
 		if len(args) == 1 {
 			// Accept either the bare id or the full resource name.
-			id = poolID(strings.TrimSpace(args[0]))
-			switch id {
-			case "":
+			id := poolID(strings.TrimSpace(args[0]))
+			if id == "" {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
 					errors.New("pool_id cannot be empty"))
-			case allPoolsID:
-				// The workloads call reads this id as "every pool", which the user
-				// did not ask for.
-				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-					fmt.Errorf("%q is not a GPU Pool ID: check the id with `air pools list`", id))
 			}
+			return showNamedPool(ctx, cmd, api, id)
 		}
-
-		workloads, err := api.workloads(ctx, id)
-		if err == nil {
-			return showPoolWorkloads(ctx, cmd, id, workloads)
-		}
-		// Only these two codes mean the view is off (its flag, or a backend
-		// without the route). Any other failure is an error, a plain 404 included.
-		if !hasErrorCode(err, "FEATURE_DISABLED", "ENDPOINT_NOT_FOUND") {
-			if id == "" {
-				return poolAPIError(ctx, cmd, "list GPU Pool workloads", err)
-			}
-			return poolLookupError(ctx, cmd, id, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
-		}
-
-		if err := showPoolDetail(ctx, cmd, api, id); err != nil {
-			return err
-		}
-		if root.OutputType(cmd) == flags.OutputText {
-			cmdio.LogString(ctx, "Workload view is not enabled for this workspace yet.")
-		}
-		return nil
+		return showAllPools(ctx, cmd, api)
 	}
 
 	return cmd
 }
 
-// showPoolDetail prints one pool with its accelerator usage and no workloads,
-// the whole of `air pools get` before the workload view. An empty id resolves
-// to the workspace's only pool.
-func showPoolDetail(ctx context.Context, cmd *cobra.Command, api *poolsClient, id string) error {
-	if id == "" {
-		// No id given: resolve it only when the workspace has exactly one pool.
-		resolved, err := resolveSolePoolID(ctx, cmd, api)
-		if err != nil {
-			return err
-		}
-		id = resolved
+// workloadViewOff reports whether the workloads call failed because the view is
+// not on here (its flag, or a backend without the route). Any other failure is
+// an error, a plain 404 included.
+func workloadViewOff(err error) bool {
+	return hasErrorCode(err, "FEATURE_DISABLED", "ENDPOINT_NOT_FOUND")
+}
+
+func showNamedPool(ctx context.Context, cmd *cobra.Command, api *poolsClient, id string) error {
+	pw, err := api.workloads(ctx, id)
+	if workloadViewOff(err) {
+		return showViewOff(ctx, cmd, api, id)
+	}
+	if err != nil {
+		return poolLookupError(ctx, cmd, id, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
+	}
+	pool, err := api.get(ctx, id)
+	if err != nil {
+		return poolLookupError(ctx, cmd, id, fmt.Sprintf("get GPU Pool %q", id), err)
+	}
+	return showPoolWorkloads(ctx, cmd, true, []poolWorkloadsData{poolWorkloadsFrom(poolDetailFrom(*pool), pw)})
+}
+
+// showAllPools shows every pool the caller can use, one workloads call per
+// pool. A pool whose workloads the caller cannot read is shown with a note
+// rather than failing the command.
+func showAllPools(ctx context.Context, cmd *cobra.Command, api *poolsClient) error {
+	pools, err := api.list(ctx)
+	if err != nil {
+		return poolAPIError(ctx, cmd, "list GPU Pools", err)
+	}
+	if len(pools) == 0 {
+		return noPoolsError(ctx, cmd)
 	}
 
+	data := make([]poolWorkloadsData, 0, len(pools))
+	for _, p := range pools {
+		id := poolID(p.Name)
+		pw, err := api.workloads(ctx, id)
+		if workloadViewOff(err) {
+			soleID, err := solePoolID(ctx, cmd, pools)
+			if err != nil {
+				return err
+			}
+			return showViewOff(ctx, cmd, api, soleID)
+		}
+		var note string
+		switch {
+		case errors.Is(err, apierr.ErrPermissionDenied):
+			note = "Workloads could not be read: permission denied."
+		case errors.Is(err, apierr.ErrNotFound):
+			note = "Workloads could not be read: not found."
+		case err != nil:
+			return poolAPIError(ctx, cmd, fmt.Sprintf("get workloads of GPU Pool %q", id), err)
+		}
+
+		detail := poolDetailFrom(p)
+		pool, err := api.get(ctx, id)
+		switch {
+		case err == nil:
+			detail = poolDetailFrom(*pool)
+		case !errors.Is(err, apierr.ErrPermissionDenied) && !errors.Is(err, apierr.ErrNotFound):
+			return poolAPIError(ctx, cmd, fmt.Sprintf("get GPU Pool %q", id), err)
+		}
+
+		if note != "" {
+			data = append(data, poolWorkloadsData{poolDetailData: detail, WorkloadsError: note, Workloads: []poolWorkloadRow{}})
+			continue
+		}
+		data = append(data, poolWorkloadsFrom(detail, pw))
+	}
+	return showPoolWorkloads(ctx, cmd, false, data)
+}
+
+// showViewOff prints one pool as `air pools get` did before the workload view.
+func showViewOff(ctx context.Context, cmd *cobra.Command, api *poolsClient, id string) error {
 	pool, err := api.get(ctx, id)
 	if err != nil {
 		return poolLookupError(ctx, cmd, id, fmt.Sprintf("get GPU Pool %q", id), err)
@@ -398,6 +430,7 @@ func showPoolDetail(ctx context.Context, cmd *cobra.Command, api *poolsClient, i
 		return renderEnvelope(ctx, data)
 	}
 	renderPoolDetail(cmd.OutOrStdout(), data)
+	cmdio.LogString(ctx, "Workload view is not enabled for this workspace yet.")
 	return nil
 }
 
@@ -422,27 +455,19 @@ func noPoolsError(ctx context.Context, cmd *cobra.Command) error {
 		errors.New("no GPU Pools found in this workspace"))
 }
 
-// resolveSolePoolID returns the id of the workspace's only pool, for `air pools
-// get` with no argument. It errors (with the ids to choose from) when there is
-// not exactly one, so the convenience never silently picks among several.
-func resolveSolePoolID(ctx context.Context, cmd *cobra.Command, api *poolsClient) (string, error) {
-	pools, err := api.list(ctx)
-	if err != nil {
-		return "", poolAPIError(ctx, cmd, "list GPU Pools", err)
-	}
-	switch len(pools) {
-	case 1:
+// solePoolID returns the id of the workspace's only pool, for `air pools get`
+// with no argument where the workload view is off. It errors (with the ids to
+// choose from) when there is more than one, so it never silently picks.
+func solePoolID(ctx context.Context, cmd *cobra.Command, pools []provisionedCapacity) (string, error) {
+	if len(pools) == 1 {
 		return poolID(pools[0].Name), nil
-	case 0:
-		return "", noPoolsError(ctx, cmd)
-	default:
-		ids := make([]string, len(pools))
-		for i, p := range pools {
-			ids[i] = poolID(p.Name)
-		}
-		return "", renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-			fmt.Errorf("workspace has %d GPU Pools; specify one of: %s", len(pools), strings.Join(ids, ", ")))
 	}
+	ids := make([]string, len(pools))
+	for i, p := range pools {
+		ids[i] = poolID(p.Name)
+	}
+	return "", renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
+		fmt.Errorf("workspace has %d GPU Pools; specify one of: %s", len(pools), strings.Join(ids, ", ")))
 }
 
 // poolRowFrom projects a wire ProvisionedCapacity to a list row.

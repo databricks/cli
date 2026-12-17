@@ -14,11 +14,6 @@ title "get with no pool id (json): a list of pools"
 trace $CLI air pools get -o json
 pool_calls
 
-# No call list follows the refusal: the list after the next command holds that
-# command's call alone, so the refused "-" never reached the server.
-title "\"-\" is refused as a pool id, before any call"
-musterr trace $CLI air pools get -
-
 title "get a pool that does not exist"
 musterr trace $CLI air pools get no-such-pool
 pool_calls

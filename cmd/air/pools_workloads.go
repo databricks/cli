@@ -10,15 +10,24 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/spf13/cobra"
 )
 
-// allPoolsID, sent in place of a pool id, asks the workloads call for every
-// GPU Pool the caller may use. The backend reserves it, so no pool has this id.
-const allPoolsID = "-"
+// pendingState is the state of a workload waiting in the pool's queue. The
+// others (STARTING, RUNNING, TERMINATING, or ones added later) are shown as
+// received.
+const pendingState = "PENDING"
+
+const workloadsPageSize = 100
+
+// workloadsMaxPages is far above any real queue; it only stops a server that
+// keeps returning tokens.
+const workloadsMaxPages = 200
 
 // apiID decodes an id that the REST gateway may send either as a JSON string
 // or, for an int64 field such as a job run id, as a number.
@@ -34,66 +43,77 @@ func (s *apiID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// apiTime decodes a timestamp: RFC 3339 per proto3 JSON, or epoch millis as
+// some gateways send. A value it cannot read is dropped rather than failing the
+// whole answer.
+type apiTime struct{ time.Time }
+
+func (t *apiTime) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if s == "" || s == "null" {
+		return nil
+	}
+	if ms, err := strconv.ParseInt(s, 10, 64); err == nil {
+		t.Time = time.UnixMilli(ms)
+	} else if v, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		t.Time = v
+	}
+	return nil
+}
+
 // The wire structs below mirror the JSON of the workloads call
 // (ListAcceleratorPoolWorkloads).
 type listAcceleratorPoolWorkloadsResponse struct {
-	AcceleratorPoolWorkloads []acceleratorPoolWorkloads `json:"accelerator_pool_workloads"`
-}
-
-// acceleratorPoolWorkloads is one pool's entry: its summary and its running and
-// queued workloads, already sorted (running, starting, stopping, then queued in
-// position order).
-type acceleratorPoolWorkloads struct {
-	AcceleratorPoolID    string    `json:"accelerator_pool_id"`
-	AcceleratorType      string    `json:"accelerator_type"`
-	AcceleratorCount     apiInt64  `json:"accelerator_count"`
-	UsedAcceleratorCount *apiInt64 `json:"used_accelerator_count"`
-	IdleAcceleratorCount *apiInt64 `json:"idle_accelerator_count"`
-	// WorkloadCount is every running and queued workload of the pool, the ones
-	// left out of a Truncated pool's Workloads included.
-	WorkloadCount *apiInt64 `json:"workload_count"`
-	// Truncated marks a pool that did not fit in the server's read budget. Its
-	// Workloads are an arbitrary subset without positions, so its queue size is
-	// unknown, as its usage and WorkloadCount may be.
-	Truncated bool                      `json:"truncated"`
-	Workloads []acceleratorPoolWorkload `json:"workloads"`
+	Workloads     []acceleratorPoolWorkload `json:"accelerator_pool_workloads"`
+	NextPageToken string                    `json:"next_page_token"`
 }
 
 type acceleratorPoolWorkload struct {
-	// State is RUNNING, STARTING, STOPPING or QUEUED.
-	State string `json:"state"`
-	// Position is set on queued workloads only.
-	Position *apiInt64 `json:"position"`
-	Kind     string    `json:"kind"`
-	// A job row carries JobRunID, a notebook row NotebookID.
-	JobRunID         apiID    `json:"job_run_id"`
-	NotebookID       apiID    `json:"notebook_id"`
-	Owner            string   `json:"owner"`
+	WorkloadID       string   `json:"workload_id"`
+	State            string   `json:"state"`
 	Priority         string   `json:"priority"`
 	AcceleratorCount apiInt64 `json:"accelerator_count"`
+	CreatorEmail     string   `json:"creator_email"`
+	JobID            apiID    `json:"job_id"`
+	JobRunID         apiID    `json:"job_run_id"`
+	NotebookID       apiID    `json:"notebook_id"`
+	CreateTime       apiTime  `json:"create_time"`
+	StartTime        apiTime  `json:"start_time"`
+	Message          string   `json:"message"`
+}
+
+// poolWorkloads is the fully paged answer of the workloads call for one pool.
+type poolWorkloads struct {
+	Workloads []acceleratorPoolWorkload
+	// MoreNotShown is set when paging stopped at workloadsMaxPages.
+	MoreNotShown bool
 }
 
 // poolWorkloadsData is the `air pools get POOL_ID` payload when the workload
 // view is on: the fields of poolDetailData, then the workloads.
 type poolWorkloadsData struct {
 	poolDetailData
-	// TotalWorkloads is null when a MoreNotShown pool did not report it.
-	TotalWorkloads *int64 `json:"total_workloads"`
-	// QueuedWorkloads is the number of Workloads with a position, the M of
-	// "position N of M". It is null when MoreNotShown.
+	// The counts are null when MoreNotShown or WorkloadsError is set.
+	TotalWorkloads  *int64            `json:"total_workloads"`
 	QueuedWorkloads *int64            `json:"queued_workloads"`
 	MoreNotShown    bool              `json:"more_not_shown"`
+	WorkloadsError  string            `json:"workloads_error,omitempty"`
 	Workloads       []poolWorkloadRow `json:"workloads"`
 }
 
 type poolWorkloadRow struct {
-	Position     *int64 `json:"position"`
-	RunID        string `json:"run_id"`
-	Kind         string `json:"kind"`
-	Owner        string `json:"owner"`
-	Priority     string `json:"priority"`
-	Accelerators int64  `json:"accelerators"`
-	Status       string `json:"status"`
+	Position     *int64  `json:"position"`
+	WorkloadID   string  `json:"workload_id"`
+	State        string  `json:"state"`
+	Priority     string  `json:"priority"`
+	Accelerators int64   `json:"accelerators"`
+	Owner        string  `json:"owner"`
+	JobID        string  `json:"job_id,omitempty"`
+	JobRunID     string  `json:"job_run_id,omitempty"`
+	NotebookID   string  `json:"notebook_id,omitempty"`
+	CreateTime   *string `json:"create_time"`
+	StartTime    *string `json:"start_time"`
+	Message      string  `json:"message,omitempty"`
 }
 
 // poolWorkloadsListData is the `air pools get` payload with no argument when
@@ -102,100 +122,121 @@ type poolWorkloadsListData struct {
 	Pools []poolWorkloadsData `json:"pools"`
 }
 
-// workloads fetches the workload view of one pool or, with an empty id, of
-// every pool the caller may use. It is one call either way.
-func (p *poolsClient) workloads(ctx context.Context, id string) ([]acceleratorPoolWorkloads, error) {
-	if id == "" {
-		id = allPoolsID
-	}
-	var resp listAcceleratorPoolWorkloadsResponse
+// workloads pages the workloads call of one pool fully.
+func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, error) {
+	var out poolWorkloads
 	// Not sent through call: this route exists only under the accelerator-pools
 	// path, so there is no legacy path to repeat it on.
 	path := poolsAPIPath + "/" + url.PathEscape(id) + "/workloads"
-	if err := p.api.Do(ctx, http.MethodGet, path, p.headers, nil, nil, &resp); err != nil {
-		return nil, err
-	}
-	return resp.AcceleratorPoolWorkloads, nil
-}
-
-// showPoolWorkloads prints the workload view: the pool with the given id, or
-// every returned pool when id is empty.
-func showPoolWorkloads(ctx context.Context, cmd *cobra.Command, id string, pools []acceleratorPoolWorkloads) error {
-	if len(pools) == 0 {
-		if id == "" {
-			return noPoolsError(ctx, cmd)
+	pageToken := ""
+	for range workloadsMaxPages {
+		query := map[string]any{"page_size": workloadsPageSize}
+		if pageToken != "" {
+			query["page_token"] = pageToken
 		}
-		return poolNotFoundError(ctx, cmd, id)
+		var resp listAcceleratorPoolWorkloadsResponse
+		if err := p.api.Do(ctx, http.MethodGet, path, p.headers, nil, query, &resp); err != nil {
+			return poolWorkloads{}, err
+		}
+		out.Workloads = append(out.Workloads, resp.Workloads...)
+		// A page may be empty while more remain, so only the token ends the loop.
+		if resp.NextPageToken == "" {
+			out.Workloads = dedupWorkloads(out.Workloads)
+			return out, nil
+		}
+		pageToken = resp.NextPageToken
 	}
-
-	data := poolWorkloadsListData{Pools: make([]poolWorkloadsData, 0, len(pools))}
-	for _, p := range pools {
-		data.Pools = append(data.Pools, poolWorkloadsFrom(p))
-	}
-
-	if root.OutputType(cmd) == flags.OutputText {
-		renderPoolWorkloads(cmd.OutOrStdout(), data.Pools)
-		return nil
-	}
-	if id != "" {
-		// With a pool id the payload stays a single pool, as before the view.
-		return renderEnvelope(ctx, data.Pools[0])
-	}
-	return renderEnvelope(ctx, data)
+	out.Workloads = dedupWorkloads(out.Workloads)
+	out.MoreNotShown = true
+	return out, nil
 }
 
-// poolWorkloadsFrom projects one pool's wire entry to the payload.
-func poolWorkloadsFrom(p acceleratorPoolWorkloads) poolWorkloadsData {
+// dedupWorkloads keeps each workload id at its last occurrence: the server may
+// restart paging from the first page, and its later answer is the newer one.
+func dedupWorkloads(ws []acceleratorPoolWorkload) []acceleratorPoolWorkload {
+	last := make(map[string]int, len(ws))
+	for i, w := range ws {
+		if w.WorkloadID != "" {
+			last[w.WorkloadID] = i
+		}
+	}
+	out := make([]acceleratorPoolWorkload, 0, len(ws))
+	for i, w := range ws {
+		if w.WorkloadID == "" || last[w.WorkloadID] == i {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// poolWorkloadsFrom combines a pool's summary with its workloads. The server
+// sends the queue in the order the scheduler tries it; the CLI only moves the
+// queue below the other rows and numbers it, never reorders it.
+func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsData {
 	data := poolWorkloadsData{
-		ID:                   p.AcceleratorPoolID,
-		AcceleratorType:      p.AcceleratorType,
-		ReservedAccelerators: int64(p.AcceleratorCount),
-		UsedAccelerators:     poolCount(p.UsedAcceleratorCount, p.Truncated),
-		IdleAccelerators:     poolCount(p.IdleAcceleratorCount, p.Truncated),
-		TotalWorkloads:       poolCount(p.WorkloadCount, p.Truncated),
-		MoreNotShown:         p.Truncated,
-		Workloads:            make([]poolWorkloadRow, 0, len(p.Workloads)),
+		poolDetailData: detail,
+		MoreNotShown:   pw.MoreNotShown,
+		Workloads:      make([]poolWorkloadRow, 0, len(pw.Workloads)),
 	}
-	var queued int64
-	for _, w := range p.Workloads {
-		row := poolWorkloadRow{
-			RunID:        string(w.JobRunID),
-			Kind:         strings.ToLower(w.Kind),
-			Owner:        w.Owner,
-			Priority:     w.Priority,
-			Accelerators: int64(w.AcceleratorCount),
-			Status:       w.State,
+	var queued []poolWorkloadRow
+	for _, w := range pw.Workloads {
+		row := poolWorkloadRowFrom(w)
+		if w.State != pendingState {
+			data.Workloads = append(data.Workloads, row)
+			continue
 		}
-		if row.RunID == "" {
-			row.RunID = string(w.NotebookID)
-		}
-		if w.Position != nil {
-			position := int64(*w.Position)
-			row.Position = &position
-			queued++
-		}
-		data.Workloads = append(data.Workloads, row)
+		position := int64(len(queued) + 1)
+		row.Position = &position
+		queued = append(queued, row)
 	}
-	// The server sends no queue size. On a truncated pool the rows carry no
-	// positions, so counting them would wrongly say that nothing is queued.
-	if !p.Truncated {
-		data.QueuedWorkloads = &queued
+	data.Workloads = append(data.Workloads, queued...)
+	if !pw.MoreNotShown {
+		total, queuedCount := int64(len(data.Workloads)), int64(len(queued))
+		data.TotalWorkloads, data.QueuedWorkloads = &total, &queuedCount
 	}
 	return data
 }
 
-// poolCount converts an optional count of a pool's entry. Only a truncated
-// pool has unknown counts; elsewhere an absent count is a zero that the
-// gateway left out.
-func poolCount(v *apiInt64, truncated bool) *int64 {
-	if v == nil && truncated {
+func poolWorkloadRowFrom(w acceleratorPoolWorkload) poolWorkloadRow {
+	return poolWorkloadRow{
+		WorkloadID:   w.WorkloadID,
+		State:        w.State,
+		Priority:     w.Priority,
+		Accelerators: int64(w.AcceleratorCount),
+		Owner:        w.CreatorEmail,
+		JobID:        string(w.JobID),
+		JobRunID:     string(w.JobRunID),
+		NotebookID:   string(w.NotebookID),
+		CreateTime:   isoTime(w.CreateTime),
+		StartTime:    isoTime(w.StartTime),
+		Message:      w.Message,
+	}
+}
+
+func isoTime(t apiTime) *string {
+	if t.IsZero() {
 		return nil
 	}
-	var n int64
-	if v != nil {
-		n = int64(*v)
+	s := isoFormat(t.Time)
+	return &s
+}
+
+// showPoolWorkloads prints the workload view. A named pool keeps the payload of
+// a single pool, as before the view.
+func showPoolWorkloads(ctx context.Context, cmd *cobra.Command, named bool, pools []poolWorkloadsData) error {
+	if root.OutputType(cmd) != flags.OutputText {
+		if named {
+			return renderEnvelope(ctx, pools[0])
+		}
+		return renderEnvelope(ctx, poolWorkloadsListData{Pools: pools})
 	}
-	return &n
+	for _, p := range pools {
+		if p.MoreNotShown {
+			cmdio.LogString(ctx, fmt.Sprintf("GPU Pool %q has more workloads than shown.", p.ID))
+		}
+	}
+	renderPoolWorkloads(cmd.OutOrStdout(), pools)
+	return nil
 }
 
 // renderPoolWorkloads prints each pool as a summary line followed by its
@@ -214,33 +255,58 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 		})
 		fmt.Fprintln(out)
 
-		if p.MoreNotShown {
-			fmt.Fprintln(out, moreNotShownNote(p))
-		}
-		if len(p.Workloads) == 0 {
-			if !p.MoreNotShown {
-				fmt.Fprintln(out, "No running or queued workloads.")
-			}
+		switch {
+		case p.WorkloadsError != "":
+			fmt.Fprintln(out, p.WorkloadsError)
+			continue
+		case p.MoreNotShown:
+			fmt.Fprintln(out, "More workloads exist than are shown.")
+		case len(p.Workloads) == 0:
+			fmt.Fprintln(out, "No running or queued workloads.")
 			continue
 		}
-		rows := [][]string{{"POS", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATUS"}}
+		rows := [][]string{{"POS", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "SUBMITTED", "MESSAGE"}}
 		for _, w := range p.Workloads {
+			run, kind := workloadRun(w)
 			rows = append(rows, []string{
-				countCell(w.Position), w.RunID, w.Kind, w.Owner, w.Priority,
-				strconv.FormatInt(w.Accelerators, 10), w.Status,
+				countCell(w.Position), run, kind, orDash(w.Owner), orDash(w.Priority),
+				strconv.FormatInt(w.Accelerators, 10), w.State, submittedCell(w.CreateTime), w.Message,
 			})
 		}
 		writeColumns(out, rows)
 	}
 }
 
-// moreNotShownNote says that the rows of a pool are an incomplete subset. It
-// gives the counts only when the pool reported how many workloads it has.
-func moreNotShownNote(p poolWorkloadsData) string {
-	if p.TotalWorkloads == nil {
-		return "Not all workloads are shown. The rows are in no order, without positions."
+// workloadRun names a workload by what the user submitted, falling back to the
+// workload id when it is neither a job nor a notebook.
+func workloadRun(w poolWorkloadRow) (run, kind string) {
+	switch {
+	case w.JobRunID != "":
+		return w.JobRunID, "job"
+	case w.NotebookID != "":
+		return w.NotebookID, "notebook"
+	case w.JobID != "":
+		return w.JobID, "job"
 	}
-	return fmt.Sprintf("%d of %d workloads shown, in no order, without positions.", len(p.Workloads), *p.TotalWorkloads)
+	return orNA(w.WorkloadID), "-"
+}
+
+func submittedCell(iso *string) string {
+	if iso == nil {
+		return "-"
+	}
+	t, err := time.Parse(time.RFC3339Nano, *iso)
+	if err != nil {
+		return "-"
+	}
+	return t.UTC().Format("2006-01-02 15:04 MST")
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 // countCell renders an optional number of the workload view, showing "-" when

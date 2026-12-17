@@ -1,0 +1,104 @@
+
+=== get the pool without access (json): an error
+
+>>> [CLI] air pools get pool-1xh100-beta -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "UNAUTHENTICATED",
+    "kind": "PERMANENT",
+    "message": "authentication was not successful: You cannot view the workloads of this GPU Pool.",
+    "retryable": false
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta/workloads", "q": {"page_size": "100"}}
+
+=== get with no pool id (text): the pool is shown with a note
+
+>>> [CLI] air pools get
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-alpha  GPU_8xH100  8         8     0     1
+
+POS  RUN   KIND  OWNER            PRIORITY  GPUS  STATE    SUBMITTED  MESSAGE
+-    8841  job   bob@team.test    NORMAL    8     RUNNING  -
+1    8850  job   alice@team.test  NORMAL    8     PENDING  -
+
+POOL              TYPE        RESERVED  USED  IDLE  QUEUED
+pool-1xh100-beta  GPU_1xH100  8         2     6     -
+
+Workloads could not be read: permission denied.
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta"}
+
+=== get with no pool id (json)
+
+>>> [CLI] air pools get -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pools": [
+      {
+        "pool_id": "pool-8xh100-alpha",
+        "accelerator_type": "GPU_8xH100",
+        "reserved_accelerators": 8,
+        "used_accelerators": 8,
+        "idle_accelerators": 0,
+        "total_workloads": 2,
+        "queued_workloads": 1,
+        "more_not_shown": false,
+        "workloads": [
+          {
+            "position": null,
+            "workload_id": "w-8841",
+            "state": "RUNNING",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "owner": "bob@team.test",
+            "job_run_id": "8841",
+            "create_time": null,
+            "start_time": null
+          },
+          {
+            "position": 1,
+            "workload_id": "w-8850",
+            "state": "PENDING",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "owner": "alice@team.test",
+            "job_run_id": "8850",
+            "create_time": null,
+            "start_time": null
+          }
+        ]
+      },
+      {
+        "pool_id": "pool-1xh100-beta",
+        "accelerator_type": "GPU_1xH100",
+        "reserved_accelerators": 8,
+        "used_accelerators": 2,
+        "idle_accelerators": 6,
+        "total_workloads": null,
+        "queued_workloads": null,
+        "more_not_shown": false,
+        "workloads_error": "Workloads could not be read: permission denied.",
+        "workloads": []
+      }
+    ]
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta/workloads", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta"}

@@ -150,15 +150,12 @@ Use "databricks air pools [command] --help" for more information about a command
 Show GPU Pools with their running and queued workloads.
 
 With POOL_ID, shows that pool. Without it, shows every GPU Pool you can use.
-Each pool lists its running workloads first, then its queued workloads in
-queue position order. Notebooks are listed next to job runs.
+Each pool lists its running and other active workloads first, then its queued
+(PENDING) workloads numbered by queue position.
 
-POS is the order in which the scheduler tries the queued workloads of a pool:
-HIGH priority first, then NORMAL, then PREEMPTABLE, oldest first within each.
-It is approximate, not a promised start order: the scheduler starts whatever
-fits, so a workload behind position 1 can start first, and a HIGH workload
-submitted later moves ahead of a waiting NORMAL one. A preempted job is queued
-again behind the other PREEMPTABLE jobs.
+POS is the order in which the scheduler tries the queued workloads of a pool,
+not a promised start order: a later workload that fits can start first. A
+workload held by a limit keeps its place.
 
 Where the workload view is not enabled yet, the command shows the pool's
 accelerator usage only, and POOL_ID may be omitted only when the workspace has

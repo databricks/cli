@@ -20,7 +20,7 @@ Idle Accelerators:       24
 Workload view is not enabled for this workspace yet.
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 
 === get pool (json)
@@ -39,7 +39,7 @@ Workload view is not enabled for this workspace yet.
 }
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 
 === get with no pool id and several pools
@@ -48,8 +48,8 @@ Workload view is not enabled for this workspace yet.
 Error: workspace has 2 GPU Pools; specify one of: pool-8xh100-alpha, pool-1xh100-beta
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/-/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
 
 === get a pool that does not exist
 
@@ -57,5 +57,5 @@ Error: workspace has 2 GPU Pools; specify one of: pool-8xh100-alpha, pool-1xh100
 Error: GPU Pool "no-such-pool" not found: check the id with `air pools list`
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/no-such-pool/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/no-such-pool/workloads", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/no-such-pool"}

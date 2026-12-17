@@ -14,7 +14,7 @@ Error: the GPU Pools API is not enabled for this workspace
 Error: the GPU Pools API is not enabled for this workspace
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
 
@@ -33,7 +33,7 @@ Error: the GPU Pools API is not enabled for this workspace
 }
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
 
@@ -43,6 +43,5 @@ Error: the GPU Pools API is not enabled for this workspace
 Error: the GPU Pools API is not enabled for this workspace
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/-/workloads"}
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities", "q": {"page_size": "100"}}

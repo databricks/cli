@@ -14,12 +14,4 @@
 }
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
-
-=== a plain 404 with no pool id is not read as "view off"
-
->>> [CLI] air pools get
-Error: failed to list GPU Pool workloads: Not Found
-
->>> print_requests.py --get --oneline //api/2.0/ai-training
-{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/-/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads", "q": {"page_size": "100"}}

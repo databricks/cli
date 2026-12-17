@@ -1,91 +1,105 @@
-# A backend with the workload view on. With the view on the CLI reads pools and
-# workloads from the workloads route alone, so no pool stub exists here: a
-# "list pools" or "get pool" call fails the test.
+# A backend with the workload view on. Each pool's workloads come from a paged
+# call; the CLI follows next_page_token until it is empty.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools"
+Response.Body = '''
+{
+  "accelerator_pools": [
+    {"name": "accelerator-pools/pool-8xh100-alpha", "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 16}},
+    {"name": "accelerator-pools/pool-1xa10-beta", "spec": {"accelerator_type": "GPU_1xA10", "accelerator_count": 4}},
+    {"name": "accelerator-pools/pool-1xh100-gamma", "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 2}}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "GPU Pool does not exist."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-8xh100-alpha",
+  "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 16},
+  "status": {"usage": {"used_accelerator_count": 16, "idle_accelerator_count": 0}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xa10-beta"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-1xa10-beta",
+  "spec": {"accelerator_type": "GPU_1xA10", "accelerator_count": 4},
+  "status": {"usage": {"used_accelerator_count": 3, "idle_accelerator_count": 1}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-1xh100-gamma",
+  "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 2},
+  "status": {"usage": {"used_accelerator_count": 0, "idle_accelerator_count": 2}}
+}
+'''
+
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}/workloads"
 Response.StatusCode = 404
 Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "GPU Pool does not exist."}'
 
-# One pool: a running job, then the queue in position order. A notebook row
-# carries notebook_id in place of job_run_id.
+# Three pages. The server sends the queue (PENDING) first, in the order the
+# scheduler tries it, then the rest. The second page is empty and still carries
+# a token. Paging restarted on the server after the first page, so the third
+# page repeats w-8850 with newer data: it keeps its last place only. A notebook
+# session has no priority.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"
 Response.Body = '''
 {
   "accelerator_pool_workloads": [
-    {
-      "accelerator_pool_id": "pool-8xh100-alpha",
-      "accelerator_type": "GPU_8xH100", "accelerator_count": 8,
-      "used_accelerator_count": 8, "idle_accelerator_count": 0,
-      "workload_count": 4, "truncated": false,
-      "workloads": [
-        {"state": "RUNNING", "kind": "JOB", "job_run_id": "8841", "owner": "bob@team.test", "priority": "NORMAL", "accelerator_count": 8},
-        {"state": "QUEUED", "position": 1, "kind": "JOB", "job_run_id": "8850", "owner": "alice@team.test", "priority": "HIGH", "accelerator_count": 8},
-        {"state": "QUEUED", "position": 2, "kind": "NOTEBOOK", "notebook_id": "nb-41c", "owner": "cara@team.test", "priority": "NORMAL", "accelerator_count": 8},
-        {"state": "QUEUED", "position": 3, "kind": "JOB", "job_run_id": "8846", "owner": "dan@team.test", "priority": "PREEMPTABLE", "accelerator_count": 8}
-      ]
-    }
+    {"workload_id": "w-8850", "state": "PENDING", "priority": "HIGH", "accelerator_count": 8, "creator_email": "alice@team.test", "job_id": "101", "job_run_id": "8850", "create_time": "2026-12-17T09:05:00Z"},
+    {"workload_id": "w-nb41c", "state": "PENDING", "accelerator_count": 8, "creator_email": "cara@team.test", "notebook_id": "4113", "create_time": "2026-12-17T09:30:00.250Z", "message": "Waiting for 8 GPUs to free up."}
+  ],
+  "next_page_token": "p2"
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads?page_token=p2"
+Response.Body = '{"accelerator_pool_workloads": [], "next_page_token": "p3"}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads?page_token=p3"
+Response.Body = '''
+{
+  "accelerator_pool_workloads": [
+    {"workload_id": "w-8850", "state": "PENDING", "priority": "HIGH", "accelerator_count": 8, "creator_email": "alice@team.test", "job_id": "101", "job_run_id": "8850", "create_time": "2026-12-17T09:05:00Z", "message": "Held by the workspace GPU limit."},
+    {"workload_id": "w-8846", "state": "PENDING", "priority": "PREEMPTABLE", "accelerator_count": 8, "creator_email": "dan@team.test", "job_id": "102", "job_run_id": "8846", "create_time": "2026-12-17T10:00:00Z"},
+    {"workload_id": "w-8841", "state": "RUNNING", "priority": "NORMAL", "accelerator_count": 8, "creator_email": "bob@team.test", "job_id": "100", "job_run_id": "8841", "create_time": "2026-12-17T08:00:00Z", "start_time": "2026-12-17T08:01:30Z"},
+    {"workload_id": "w-8839", "state": "STARTING", "priority": "NORMAL", "accelerator_count": 8, "creator_email": "erin@team.test", "job_id": "99", "job_run_id": "8839", "create_time": "2026-12-17T08:30:00Z"}
   ]
 }
 '''
 
-# "-" in place of a pool id: every pool the caller may use. The second pool has
-# no queue and the third is idle. The fourth and fifth did not fit in the
-# server's read budget (truncated): their rows are a subset without positions,
-# so their queue size is unknown, as is their usage. The fifth does not report
-# its workload count either.
+# One page without a queue. The state of the last row is not known to the CLI
+# today and is shown as received.
 [[Server]]
-Pattern = "GET /api/2.0/ai-training/accelerator-pools/-/workloads"
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads"
 Response.Body = '''
 {
   "accelerator_pool_workloads": [
-    {
-      "accelerator_pool_id": "pool-8xh100-alpha",
-      "accelerator_type": "GPU_8xH100", "accelerator_count": 8,
-      "used_accelerator_count": 8, "idle_accelerator_count": 0,
-      "workload_count": 4, "truncated": false,
-      "workloads": [
-        {"state": "RUNNING", "kind": "JOB", "job_run_id": "8841", "owner": "bob@team.test", "priority": "NORMAL", "accelerator_count": 8},
-        {"state": "QUEUED", "position": 1, "kind": "JOB", "job_run_id": "8850", "owner": "alice@team.test", "priority": "HIGH", "accelerator_count": 8},
-        {"state": "QUEUED", "position": 2, "kind": "NOTEBOOK", "notebook_id": "nb-41c", "owner": "cara@team.test", "priority": "NORMAL", "accelerator_count": 8},
-        {"state": "QUEUED", "position": 3, "kind": "JOB", "job_run_id": "8846", "owner": "dan@team.test", "priority": "PREEMPTABLE", "accelerator_count": 8}
-      ]
-    },
-    {
-      "accelerator_pool_id": "pool-1xa10-beta",
-      "accelerator_type": "GPU_1xA10", "accelerator_count": 4,
-      "used_accelerator_count": 3, "idle_accelerator_count": 1,
-      "workload_count": 3, "truncated": false,
-      "workloads": [
-        {"state": "RUNNING", "kind": "JOB", "job_run_id": "8790", "owner": "alice@team.test", "priority": "NORMAL", "accelerator_count": 1},
-        {"state": "STARTING", "kind": "JOB", "job_run_id": "8851", "owner": "bob@team.test", "priority": "HIGH", "accelerator_count": 1},
-        {"state": "STOPPING", "kind": "NOTEBOOK", "notebook_id": "nb-7f2", "owner": "cara@team.test", "priority": "NORMAL", "accelerator_count": 1}
-      ]
-    },
-    {
-      "accelerator_pool_id": "pool-1xh100-gamma",
-      "accelerator_type": "GPU_1xH100", "accelerator_count": 2,
-      "used_accelerator_count": 0, "idle_accelerator_count": 2,
-      "workload_count": 0, "truncated": false,
-      "workloads": []
-    },
-    {
-      "accelerator_pool_id": "pool-8xh100-delta",
-      "accelerator_type": "GPU_8xH100", "accelerator_count": 800,
-      "workload_count": 1240, "truncated": true,
-      "workloads": [
-        {"state": "QUEUED", "kind": "JOB", "job_run_id": "9001", "owner": "dan@team.test", "priority": "NORMAL", "accelerator_count": 8},
-        {"state": "RUNNING", "kind": "JOB", "job_run_id": "8123", "owner": "bob@team.test", "priority": "NORMAL", "accelerator_count": 8}
-      ]
-    },
-    {
-      "accelerator_pool_id": "pool-1xa10-epsilon",
-      "accelerator_type": "GPU_1xA10", "accelerator_count": 600,
-      "truncated": true,
-      "workloads": [
-        {"state": "RUNNING", "kind": "JOB", "job_run_id": "8456", "owner": "alice@team.test", "priority": "PREEMPTABLE", "accelerator_count": 1}
-      ]
-    }
+    {"workload_id": "w-8790", "state": "RUNNING", "priority": "NORMAL", "accelerator_count": 1, "creator_email": "alice@team.test", "job_run_id": "8790"},
+    {"workload_id": "w-nb7f2", "state": "TERMINATING", "accelerator_count": 1, "creator_email": "cara@team.test", "notebook_id": "7002"},
+    {"workload_id": "w-x1", "state": "SOME_NEW_STATE", "priority": "HIGH", "accelerator_count": 1, "creator_email": "bob@team.test"}
   ]
 }
 '''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xh100-gamma/workloads"
+Response.Body = '{}'

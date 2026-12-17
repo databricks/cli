@@ -269,12 +269,12 @@ func TestGetPoolOmitIDResolvesSolePool(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "Pool ID:                 pool-only")
 	assert.Contains(t, out, "Used Accelerators:       40")
-	// The workloads call is tried once. After the list call falls back to the
-	// legacy path, the get call goes there directly.
+	// After the list call falls back to the legacy path, the get call goes there
+	// directly. The workloads call has no legacy path.
 	assert.Equal(t, []string{
-		"accelerator-pools/-/workloads",
 		"accelerator-pools",
 		"provisioned-capacities",
+		"accelerator-pools/pool-only/workloads",
 		"provisioned-capacities/pool-only",
 	}, srv.calls)
 }
