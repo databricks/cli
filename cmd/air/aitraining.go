@@ -90,6 +90,13 @@ type aiTrainingWorkflowSpec struct {
 
 type aiTrainingWorkflowStatus struct {
 	State string `json:"state"`
+	Job   *struct {
+		RunPageURL string `json:"run_page_url"`
+	} `json:"job"`
+	Mlflow *struct {
+		ExperimentID string `json:"experiment_id"`
+		RunID        string `json:"run_id"`
+	} `json:"mlflow"`
 }
 
 type aiTrainingWorkflowsResponse struct {

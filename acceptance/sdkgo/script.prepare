@@ -1,0 +1,33 @@
+# trace_fails_on_modular traces a command of a known difference that fails on the modular
+# SDK and succeeds on the legacy one, asserting each outcome.
+trace_fails_on_modular() {
+    if [ "$DATABRICKS_CLI_GO_SDK" = modular ]; then
+        trace musterr "$@"
+    else
+        trace "$@"
+    fi
+}
+
+# trace_fails_on_legacy traces a command of a known difference that fails on the legacy
+# SDK and succeeds on the modular one, asserting each outcome.
+trace_fails_on_legacy() {
+    if [ "$DATABRICKS_CLI_GO_SDK" = legacy ]; then
+        trace musterr "$@"
+    else
+        trace "$@"
+    fi
+}
+
+# marketplace_ids projects a list of Marketplace objects to their IDs.
+marketplace_ids() {
+    jq -c '[.[].id]'
+}
+
+# The listings that the marketplace of every workspace lists
+# (libs/testserver/marketplace_consumer.go). A consumer installs a standard listing without
+# requesting access first, and a personalized one only once its provider fulfilled the
+# consumer's personalization request.
+TAXI_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01
+WEATHER_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c03
+FORECAST_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c02
+FOOT_TRAFFIC_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c04

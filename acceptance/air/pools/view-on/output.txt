@@ -5,12 +5,12 @@
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  16        16    0     3
 
-RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
-8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
-8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
-8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC
-4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC
-8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
+RUN   KIND      OWNER            PRIORITY     GPUS  STATE     STARTED  DURATION  MLFLOW
+8841  job       bob@team.test    NORMAL       8     RUNNING   -        -         …a6d7e8f9a01
+8839  job       erin@team.test   NORMAL       8     STARTING  -        -         -
+8850  job       alice@team.test  HIGH         8     PENDING   -        -         -
+4113  notebook  cara@team.test   -            8     PENDING   -        -         -
+8846  job       dan@team.test    PREEMPTABLE  8     PENDING   -        -         -
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
@@ -39,7 +39,10 @@ RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "owner": "bob@team.test",
         "job_run_id": "8841",
         "task_run_id": "9841",
-        "submit_time": "[TIMESTAMP]"
+        "submit_time": null,
+        "run_page_url": "https://test.cloud.databricks.com/jobs/runs/8841",
+        "mlflow_experiment_id": "4410",
+        "mlflow_run_id": "0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"
       },
       {
         "state": "STARTING",
@@ -48,7 +51,7 @@ RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "owner": "erin@team.test",
         "job_run_id": "8839",
         "task_run_id": "9839",
-        "submit_time": "[TIMESTAMP]"
+        "submit_time": null
       },
       {
         "state": "PENDING",
@@ -57,7 +60,7 @@ RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "owner": "alice@team.test",
         "job_run_id": "8850",
         "task_run_id": "9850",
-        "submit_time": "[TIMESTAMP]"
+        "submit_time": null
       },
       {
         "state": "PENDING",
@@ -65,7 +68,7 @@ RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "accelerators": 8,
         "owner": "cara@team.test",
         "notebook_id": "4113",
-        "submit_time": "[TIMESTAMP]"
+        "submit_time": null
       },
       {
         "state": "PENDING",
@@ -74,7 +77,7 @@ RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
         "owner": "dan@team.test",
         "job_run_id": "8846",
         "task_run_id": "9846",
-        "submit_time": "[TIMESTAMP]"
+        "submit_time": null
       }
     ]
   }
@@ -90,20 +93,20 @@ RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  16        16    0     3
 
-RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
-8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
-8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
-8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC
-4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC
-8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
+RUN   KIND      OWNER            PRIORITY     GPUS  STATE     STARTED  DURATION  MLFLOW
+8841  job       bob@team.test    NORMAL       8     RUNNING   -        -         …a6d7e8f9a01
+8839  job       erin@team.test   NORMAL       8     STARTING  -        -         -
+8850  job       alice@team.test  HIGH         8     PENDING   -        -         -
+4113  notebook  cara@team.test   -            8     PENDING   -        -         -
+8846  job       dan@team.test    PREEMPTABLE  8     PENDING   -        -         -
 
 POOL             TYPE       RESERVED  USED  IDLE  QUEUED
 pool-1xa10-beta  GPU_1xA10  4         3     1     0
 
-RUN   KIND      OWNER            PRIORITY  GPUS  STATE        SUBMITTED
-8790  job       alice@team.test  NORMAL    1     RUNNING      -
-7002  notebook  cara@team.test   -         1     TERMINATING  -
--     -         bob@team.test    HIGH      1     UNKNOWN      -
+RUN   KIND      OWNER            PRIORITY  GPUS  STATE        STARTED  DURATION  MLFLOW
+8790  job       alice@team.test  NORMAL    1     RUNNING      -        -         -
+7002  notebook  cara@team.test   -         1     TERMINATING  -        -         -
+-     -         bob@team.test    HIGH      1     UNKNOWN      -        -         -
 
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-1xh100-gamma  GPU_1xH100  2         0     2     0
@@ -144,7 +147,10 @@ No running or queued workloads.
             "owner": "bob@team.test",
             "job_run_id": "8841",
             "task_run_id": "9841",
-            "submit_time": "[TIMESTAMP]"
+            "submit_time": null,
+            "run_page_url": "https://test.cloud.databricks.com/jobs/runs/8841",
+            "mlflow_experiment_id": "4410",
+            "mlflow_run_id": "0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"
           },
           {
             "state": "STARTING",
@@ -153,7 +159,7 @@ No running or queued workloads.
             "owner": "erin@team.test",
             "job_run_id": "8839",
             "task_run_id": "9839",
-            "submit_time": "[TIMESTAMP]"
+            "submit_time": null
           },
           {
             "state": "PENDING",
@@ -162,7 +168,7 @@ No running or queued workloads.
             "owner": "alice@team.test",
             "job_run_id": "8850",
             "task_run_id": "9850",
-            "submit_time": "[TIMESTAMP]"
+            "submit_time": null
           },
           {
             "state": "PENDING",
@@ -170,7 +176,7 @@ No running or queued workloads.
             "accelerators": 8,
             "owner": "cara@team.test",
             "notebook_id": "4113",
-            "submit_time": "[TIMESTAMP]"
+            "submit_time": null
           },
           {
             "state": "PENDING",
@@ -179,7 +185,7 @@ No running or queued workloads.
             "owner": "dan@team.test",
             "job_run_id": "8846",
             "task_run_id": "9846",
-            "submit_time": "[TIMESTAMP]"
+            "submit_time": null
           }
         ]
       },

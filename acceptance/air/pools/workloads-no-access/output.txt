@@ -22,9 +22,9 @@
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  8         8     0     1
 
-RUN   KIND  OWNER            PRIORITY  GPUS  STATE    SUBMITTED
-8841  job   bob@team.test    NORMAL    8     RUNNING  -
-8850  job   alice@team.test  NORMAL    8     PENDING  -
+RUN   KIND  OWNER            PRIORITY  GPUS  STATE    STARTED  DURATION  MLFLOW
+8841  job   bob@team.test    NORMAL    8     RUNNING  -        -         -
+8850  job   alice@team.test  NORMAL    8     PENDING  -        -         -
 
 POOL              TYPE        RESERVED  USED  IDLE  QUEUED
 pool-1xh100-beta  GPU_1xH100  8         2     6     -

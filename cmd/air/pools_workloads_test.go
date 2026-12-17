@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -442,4 +443,30 @@ func TestPoolAPIErrorCanceled(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, codeInterrupted, got.Error.Code)
 	assert.False(t, got.Error.Retryable)
+}
+
+func TestPoolWorkloadRowTimesAndLinks(t *testing.T) {
+	// STARTED and DURATION follow `air list`: the start of a Jobs run is its
+	// submit time, and an active run's duration counts to now.
+	now := time.Date(2026, 12, 17, 9, 42, 30, 0, time.UTC)
+	poolsNow = func() time.Time { return now }
+	t.Cleanup(func() { poolsNow = time.Now })
+
+	var ws []aiTrainingWorkflow
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"job_run_id":"8841","status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","job":{"run_page_url":"https://x.test/jobs/runs/8841"},"mlflow":{"experiment_id":"4410","run_id":"0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"}},"submit_time":"2026-12-17T08:00:00Z"},
+		{"notebook_id":"4113","status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}}
+	]`), &ws))
+	job, notebook := poolWorkloadRowFrom(ws[0]), poolWorkloadRowFrom(ws[1])
+
+	assert.Equal(t, "2026-12-17T08:00:00", startedDisplay(job.started()))
+	assert.Equal(t, "1h 42m 30s", job.duration())
+	assert.Equal(t, "https://x.test/jobs/runs/8841", job.RunPageURL)
+	assert.Equal(t, "…a6d7e8f9a01", job.mlflowLabel())
+
+	// Without the fields the cells are "-", as `air list` shows them.
+	assert.Equal(t, "-", startedDisplay(notebook.started()))
+	assert.Equal(t, "-", notebook.duration())
+	assert.Empty(t, notebook.RunPageURL)
+	assert.Equal(t, "-", notebook.mlflowLabel())
 }
