@@ -203,10 +203,10 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	// V2 permissions APIs cascade-delete ACLs with the parent, so the cloud
 	// returns 404 once the parent is gone. V1 APIs (jobs, etc.) retain ACL
 	// data after delete via async/soft delete; for those, we fall through to
-	// the "empty ACL on miss" branch below, which is close enough. A pipeline
-	// keeps the ACL that PipelineDelete stores instead. A type whose GET, PUT
-	// and PATCH all fail on a missing object goes in permissionsObjectMissing;
-	// permissionsParentExists covers types where only GET fails.
+	// the "empty ACL on miss" branch below, which is close enough. A type whose
+	// GET, PUT and PATCH all fail on a missing object goes in
+	// permissionsObjectMissing; permissionsParentExists covers types where only
+	// GET fails.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
 		return Response{
 			StatusCode: 404,
@@ -250,9 +250,9 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 // permissionsObjectMissing returns the API's 404 for a permissions request on an
 // instance pool, a warehouse or a pipeline that doesn't exist, for any caller (verified
 // against the backend as a user who isn't an admin), and nil otherwise. A deleted
-// pipeline still exists for this check, since the API keeps its ACL. A guest's request
-// on a pipeline that exists isn't checked against the pipeline's ACL, as
-// guestHasJobAccess does for a job. Call with s.mu held.
+// pipeline doesn't exist, even when its permissions were set. A guest's request on a
+// pipeline that exists isn't checked against the pipeline's ACL, as guestHasJobAccess
+// does for a job. Call with s.mu held.
 func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId string) *Response {
 	var message string
 	switch requestObjectType {
@@ -269,10 +269,6 @@ func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId str
 		message = fmt.Sprintf("endpoints %s does not exist", objectId)
 	case "pipelines":
 		if _, ok := s.Pipelines[objectId]; ok {
-			return nil
-		}
-		// PipelineDelete keeps a deleted pipeline's ACL, as the API does.
-		if _, ok := s.Permissions["/pipelines/"+objectId]; ok {
 			return nil
 		}
 		message = fmt.Sprintf("pipelines %s does not exist", objectId)

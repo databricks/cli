@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -93,46 +94,27 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 	}
 }
 
-// The API keeps a deleted pipeline's ACL, so a bundle plan against it updates the
-// pipeline's permissions instead of creating them.
+// The API drops a deleted pipeline's permissions, even ones that were set, so a
+// request on them gets the 404 of a pipeline that never existed.
 func TestPermissionsOfDeletedPipeline(t *testing.T) {
-	tests := []struct {
-		name      string
-		acl       string
-		wantOwner string
-	}{
-		{
-			name:      "with permissions that were set",
-			acl:       `{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}`,
-			wantOwner: "alpha@example.com",
-		},
-		{
-			name:      "with permissions that were never set",
-			wantOwner: "tester@databricks.com",
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, setBeforeDelete := range []bool{false, true} {
+		t.Run(fmt.Sprintf("set before delete: %t", setBeforeDelete), func(t *testing.T) {
 			workspace := NewFakeWorkspace("http://test", "dbapi123")
 			pipelineId := createTestPipeline(t, workspace)
-			if tc.acl != "" {
-				set := workspace.SetPermissions(Request{
-					Body:  []byte(tc.acl),
-					Vars:  map[string]string{"object_type": "pipelines", "object_id": pipelineId},
-					Token: "dbapi123",
-				}).(Response)
-				require.Equal(t, 0, set.StatusCode)
+			if setBeforeDelete {
+				patch := permissionsRequest(workspace, http.MethodPatch, "", "pipelines", pipelineId, "dbapi123")
+				require.Equal(t, 0, patch.StatusCode)
 			}
-			require.Equal(t, 0, workspace.PipelineDelete(pipelineId).StatusCode)
+			require.Equal(t, 0, MapDelete(workspace, workspace.Pipelines, pipelineId).StatusCode)
 
-			get := permissionsRequest(workspace, http.MethodGet, "", "pipelines", pipelineId, "dbapi123")
-			require.Equal(t, 0, get.StatusCode)
-			assert.Equal(t, tc.wantOwner, aclOwner(get.Body.(iam.ObjectPermissions)))
-
-			// A PATCH that names no owner keeps the one the pipeline had.
-			patch := permissionsRequest(workspace, http.MethodPatch, "", "pipelines", pipelineId, "dbapi123")
-			require.Equal(t, 0, patch.StatusCode)
-			assert.Equal(t, tc.wantOwner, aclOwner(patch.Body.(iam.ObjectPermissions)))
+			for _, method := range []string{http.MethodGet, http.MethodPatch} {
+				response := permissionsRequest(workspace, method, "", "pipelines", pipelineId, "dbapi123")
+				assert.Equal(t, 404, response.StatusCode, method)
+				assert.Equal(t, map[string]string{
+					"error_code": "RESOURCE_DOES_NOT_EXIST",
+					"message":    fmt.Sprintf("pipelines %s does not exist", pipelineId),
+				}, response.Body, method)
+			}
 		})
 	}
 }
