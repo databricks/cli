@@ -39,6 +39,10 @@ const (
 	// Set only without --time-limit: how long the server waits after its last client disconnects
 	// before it shuts down, which ends the run, as `ssh connect`'s server does.
 	sshShutdownDelayEnvVar = "DATABRICKS_AIR_SSH_SHUTDOWN_DELAY_SECONDS"
+	// Tells the launcher this CLI's server can serve a multi-node session: it passes a connection
+	// on to the node asked for, and only node 0 creates the host key. The launcher refuses a
+	// multi-node session without it, since an older server can do neither.
+	sshMultiNodeEnvVar = "DATABRICKS_AIR_SSH_MULTI_NODE"
 )
 
 // sshSetupCommand is the command.sh an `air ssh` run uploads and submits. It runs on the node as
@@ -737,7 +741,7 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	if startupTimeout <= 0 {
 		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
 	}
-	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar, sshShutdownDelayEnvVar} {
+	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar, sshShutdownDelayEnvVar, sshMultiNodeEnvVar} {
 		if _, ok := cfg.EnvVariables[name]; ok {
 			return fmt.Errorf("env_variables cannot set %s: air ssh sets it", name)
 		}
@@ -753,6 +757,7 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	}
 	cfg.EnvVariables[sshSessionIDEnvVar] = session
 	cfg.EnvVariables[sshCLIVersionEnvVar] = version
+	cfg.EnvVariables[sshMultiNodeEnvVar] = "1"
 	if timeLimit == 0 {
 		cfg.EnvVariables[sshShutdownDelayEnvVar] = strconv.Itoa(int(sshcmd.DefaultShutdownDelay.Seconds()))
 	}

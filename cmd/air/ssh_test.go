@@ -35,6 +35,8 @@ func TestMakeInteractive(t *testing.T) {
 		"FOO":                            "bar",
 		"DATABRICKS_AIR_SSH_SESSION_ID":  "air-ssh-0123456789abcdef",
 		"DATABRICKS_AIR_SSH_CLI_VERSION": "0.290.0",
+		// The launcher refuses a multi-node session without it.
+		"DATABRICKS_AIR_SSH_MULTI_NODE": "1",
 	}, cfg.EnvVariables)
 	// An interactive session is never retried.
 	assert.Equal(t, 0, *cfg.MaxRetries)
