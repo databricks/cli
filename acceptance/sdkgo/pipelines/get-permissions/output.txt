@@ -13,6 +13,18 @@
       ],
       "display_name": "[USERNAME]",
       "user_name": "[USERNAME]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",
@@ -58,6 +70,18 @@
       ],
       "display_name": "[UUID][1]",
       "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",
