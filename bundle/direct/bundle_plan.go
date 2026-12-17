@@ -327,12 +327,14 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no state cache entry found for %q", errorPrefix, resourceKey))
 			return false
 		}
-		// Normalize a separate value for comparison so unresolved reference indexes remain valid.
+		// Compact a copy for comparison only; sv.Value keeps the full contents, which
+		// the deploy sends to the API.
 		localState, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: compacting local state: %w", errorPrefix, err))
 			return false
 		}
+		// Normalize a separate value for comparison so unresolved reference indexes remain valid.
 		if len(sv.Refs) > 0 && adapter.HasNormalizeResolvedState() {
 			localState, err = adapter.NormalizeResolvedState(localState, entry.DependsOn)
 			if err != nil {
