@@ -88,9 +88,10 @@ sent unchanged and the server validates them against the table schema.
 
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all, so
-input up to 10 MB is all-or-nothing. A batch that is retried after a timeout can be
-written twice. If a batch fails, the command stops and reports which records were
-written, which batch failed, and which records were not sent.
+input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
+written twice. If a batch fails, the command reports which records were written,
+which batch failed, and which records were not sent. Records are numbered from 1
+in input order; this is not the line number.
 
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
@@ -115,6 +116,8 @@ Find the workspace ID and region at:
 
 Exit codes:
 
+Codes 13, 14, 15 and 17 apply before any batch is confirmed written.
+
   0   all records written
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
@@ -125,10 +128,11 @@ Exit codes:
   13  Zerobus reports that the service principal may not write to the table
   14  the table does not exist (after the token was issued)
   15  input not valid (including an unknown file extension or --format), or
-      the server rejected a record; nothing from the failed batch was written
-  16  partially written: earlier batches were written, the failed batch was not written or
-      may or may not have been written, and the rest were not sent
-  17  the service or the token endpoint stayed unavailable, throttled or unreachable after retries
+      the server rejected a record; no records were written
+  16  a failure after one or more batches were written; the failed batch was
+      not written or may or may not have been written, and the rest were not sent
+  17  the service or token endpoint stayed unavailable, throttled or unreachable
+      after retries; the first batch may or may not have been written
 
 Examples:
 
