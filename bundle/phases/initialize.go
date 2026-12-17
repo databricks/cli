@@ -165,8 +165,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 		// Reads (dynamic): resources.*.*
 		// Rejects resource keys containing "." or "[": the direct engine cannot resolve them.
-		// Runs after PythonMutator so it also sees resources defined in Python, and before
-		// CapturePipelineDependencies, which fails on such pipeline keys without naming the key.
+		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
+		// Runs after PythonMutator so it also sees resources defined in Python.
 		validate.NoPathSyntaxInResourceKey(),
 
 		// Reads (dynamic and typed): resources.*.** (searches for ${resources.*} references), resources.*.*.{grants,permissions,lifecycle.depends_on}
