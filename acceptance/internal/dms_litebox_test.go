@@ -98,7 +98,8 @@ func TestRouteLiteboxGetStatusOfDashboard(t *testing.T) {
 }
 
 // The repos API is served by testserver only, so Litebox never saw the Git folder: its get-status
-// and recursive delete, of the clean path as of an unclean spelling, must be answered by testserver.
+// and recursive delete, of the clean path as well as of an unclean spelling, must be answered by
+// testserver.
 func TestRouteLiteboxGetStatusAndDeleteOfRepo(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
