@@ -1,4 +1,17 @@
 
+=== An initialization server failure exits 1
+
+>>> musterr [CLI] bundle deploy
+Error: Fault injected by test. (501 INJECTED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/preview/scim/v2/Me?
+HTTP Status: 501 Not Implemented
+API error_code: INJECTED
+API message: Fault injected by test.
+
+
+Exit code: 1
+
 === A validation failure exits 2
 
 >>> musterr [CLI] bundle deploy -t broken
@@ -10,6 +23,16 @@ Exit code: 2
 === A returned initialization error exits 2
 
 >>> musterr [CLI] bundle deploy
+Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+
+Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
+See https://docs.databricks.com/dev-tools/bundles/direct for details
+
+Exit code: 2
+
+=== A pipeline deploy validation failure exits 2
+
+>>> musterr [CLI] pipelines deploy
 Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 
 Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
@@ -36,6 +59,16 @@ Error: cannot read volume main.default.validation: Fault injected by test.
 
 
 Exit code: 2
+
+=== A validation server failure exits 1
+
+>>> musterr [CLI] bundle deploy -t validation-outage
+Error: cannot read volume main.default.validation: Fault injected by test.
+  at workspace.artifact_path
+  in databricks.yml:27:22
+
+
+Exit code: 1
 
 === A state pull failure between initialization and validation exits 1
 

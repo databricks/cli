@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -36,6 +37,7 @@ import (
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -106,9 +108,6 @@ type ProcessOptions struct {
 
 	// Indicate whether the bundle operation originates from the pipelines CLI
 	IsPipelinesCLI bool
-
-	// If true, a failure while loading, initializing or validating the bundle exits with status 2.
-	ExitCode2OnValidationError bool
 }
 
 func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, error) {
@@ -152,11 +151,18 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	validating := true
-	if opts.ExitCode2OnValidationError {
+	if opts.Deploy {
 		defer func() {
-			if validating && retErr != nil {
-				retErr = &root.ExitStatusError{Status: 2, Err: retErr}
+			if !validating || retErr == nil {
+				return
 			}
+			// A server error is worth retrying even when it stops validation.
+			for _, err := range append(logdiag.ErrorCauses(ctx), retErr) {
+				if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode >= http.StatusInternalServerError {
+					return
+				}
+			}
+			retErr = &root.ExitStatusError{Status: 2, Err: retErr}
 		}()
 	}
 
