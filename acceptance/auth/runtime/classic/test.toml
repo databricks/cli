@@ -1,7 +1,0 @@
-# The LTS releases in support. Standard (shared) access mode only on the newest, as
-# each variant waits for a cluster of its own.
-EnvMatrix.SPARK_VERSION = ["14.3.x-scala2.12", "15.4.x-scala2.12", "16.4.x-scala2.12", "17.3.x-scala2.13"]
-EnvMatrix.ACCESS_MODE = ["SINGLE_USER", "USER_ISOLATION"]
-EnvMatrixExclude.standard_14 = ["ACCESS_MODE=USER_ISOLATION", "SPARK_VERSION=14.3.x-scala2.12"]
-EnvMatrixExclude.standard_15 = ["ACCESS_MODE=USER_ISOLATION", "SPARK_VERSION=15.4.x-scala2.12"]
-EnvMatrixExclude.standard_16 = ["ACCESS_MODE=USER_ISOLATION", "SPARK_VERSION=16.4.x-scala2.12"]
