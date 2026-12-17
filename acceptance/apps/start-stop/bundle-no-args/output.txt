@@ -28,10 +28,9 @@ Starting app 'myapp' from project configuration
 
 >>> [CLI] apps start myapp -o json
 
-=== Start again from the project directory with -o json: already running
+=== Start again from the project directory with -o json: already running is not an error
 
 >>> [CLI] apps start -o json
-Error: Cannot start app myapp as its compute is in ACTIVE state. App compute needs to be STOPPED to start.
 
 === Stop from the project directory with --no-wait
 

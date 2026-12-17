@@ -15,8 +15,8 @@ trace $CLI apps start
 title "Start again with NAME and -o json: already running is not an error"
 trace $CLI apps start myapp -o json
 
-title "Start again from the project directory with -o json: already running"
-musterr trace $CLI apps start -o json
+title "Start again from the project directory with -o json: already running is not an error"
+trace $CLI apps start -o json
 
 title "Stop from the project directory with --no-wait"
 trace $CLI apps stop --no-wait
