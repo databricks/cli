@@ -818,7 +818,8 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 	var taskRunID int64
 	started := running
 	polls := 0
-	// A reconnect's run is running and its server normally up, so its first poll reads no status.
+	// A reconnect's run is running and its server normally up, so its first poll reads no status;
+	// the next one does, in case AIR still waits for capacity under a run Jobs reads as RUNNING.
 	seeded := !running
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
@@ -838,7 +839,7 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		// task run (an `air ssh` run never retries), has a new status: read it at once.
 		latest, nowStarted := latestTaskRunID(run.Tasks), attemptStarted(run)
 		if !seeded {
-			taskRunID, seeded, polls = latest, true, 1
+			taskRunID, seeded, polls = latest, true, statusMessageRefreshEveryNPolls-1
 		}
 		if latest != taskRunID || nowStarted != started {
 			// The old message belongs to the old state, even if the read below fails.
@@ -850,15 +851,13 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		// GPU arrives and nothing else would show that.
 		if polls%statusMessageRefreshEveryNPolls == 0 || (started && message != "") {
 			// Display text only, so a slow read delays the wait by one poll at most. A failed
-			// one keeps the last message and is retried on the next poll.
+			// one keeps the last message and is retried at the next refresh.
 			readCtx, cancel := context.WithTimeout(ctx, statusMessageReadTimeout)
 			msg, err := runStatusMessage(readCtx, w, run)
 			cancel()
-			if err != nil {
-				status = currentStatus(message, started)
-				return status, nil //nolint:nilerr // a failed status read is display text only
+			if err == nil {
+				message = msg
 			}
-			message = msg
 		}
 		polls++
 		status = currentStatus(message, started)

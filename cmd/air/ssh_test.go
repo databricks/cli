@@ -729,12 +729,18 @@ func TestRunAliveCheckOfAReconnectReadsNoStatusOnItsFirstPoll(t *testing.T) {
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 	require.NoError(t, err)
 
-	status, err := runAliveCheck(w, 42, true)(t.Context())
+	check := runAliveCheck(w, 42, true)
 
+	status, err := check(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, status)
 	// Its server is normally up, so the first fetch shouldn't wait on a status read.
 	assert.Zero(t, outputs)
+
+	// A second poll means the server wasn't up: AIR may still be waiting for capacity.
+	_, err = check(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, 1, outputs)
 }
 
 func TestRunAliveCheckRereadsACapacityMessageUnderAStartedRunEachPoll(t *testing.T) {
