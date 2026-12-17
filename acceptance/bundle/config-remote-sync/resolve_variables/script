@@ -31,8 +31,7 @@ EOF
 title "Add and replace parameters remotely"
 edit_resource.py jobs $job_id <<EOF
 # --- Add operations (reverse map) ---
-# "main" matches exactly one variable (my_catalog) -> should be restored to \${var.my_catalog};
-# today it stays hardcoded (see Badness: its sibling tiered corrupts the match)
+# "main" matches exactly one variable (my_catalog) -> restored to \${var.my_catalog}
 r["parameters"].append({"name": "data_catalog", "default": "main"})
 # "raw_data" matches two variables (landing_schema, curated_schema) -> ambiguous, stays hardcoded
 r["parameters"].append({"name": "some_schema", "default": "raw_data"})

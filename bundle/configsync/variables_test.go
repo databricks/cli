@@ -86,6 +86,8 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 			"port": dyn.V(map[string]dyn.Value{"value": dyn.V("1433")}),
 			"db":   dyn.V(map[string]dyn.Value{"value": dyn.V("analytics_dev")}),
 			"acct": dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"tier": dyn.V(map[string]dyn.Value{"value": dyn.V("acc")}),
+			"env":  dyn.V(map[string]dyn.Value{"value": dyn.V("dev")}),
 		}),
 	})
 
@@ -106,6 +108,24 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 			template: "jdbc:sqlserver://${var.host}:${var.port};database=${var.db}",
 			remote:   "jdbc:sqlserver://dev-sql.example.com:5432;database=analytics_dev",
 			want:     "jdbc:sqlserver://${var.host}:5432;database=${var.db}",
+		},
+		{
+			name:     "value is not matched inside a reference restored before it",
+			template: "${var.acct}-${var.tier}",
+			remote:   "acct-acc-v2",
+			want:     "${var.acct}-${var.tier}-v2",
+		},
+		{
+			name:     "value that only shows up inside a restored reference stays literal",
+			template: "${var.acct}-${var.tier}",
+			remote:   "acct-v2",
+			want:     "${var.acct}-v2",
+		},
+		{
+			name:     "variable used twice",
+			template: "${var.env}-${var.env}",
+			remote:   "dev-dev-v2",
+			want:     "${var.env}-${var.env}-v2",
 		},
 		{
 			name:     "completely unrelated value falls back to hardcoded",

@@ -459,8 +459,8 @@ func matchOriginalRef(remoteValue any, preResolved, resolved dyn.Value) (string,
 // and literal text, e.g., "/mnt/${var.account}/raw/landing".
 //
 // Algorithm: for each variable in the template, find the first occurrence of
-// its resolved value in the remote string and substitute it back to its raw
-// ${...} form. Variables whose resolved value no longer appears are dropped
+// its resolved value in the remote string that no earlier variable took, and
+// substitute it back to its raw ${...} form. Variables whose resolved value no longer appears are dropped
 // (the user changed them); literal segments can grow, shrink, or disappear
 // freely. Returns false if no variable ends up in the result (e.g., the user
 // replaced everything with an unrelated string).
@@ -483,17 +483,42 @@ func restoreCompoundInterpolation(remoteValue string, preResolved, resolved dyn.
 		return "", false
 	}
 
-	result := remoteValue
+	// Values are found in remoteValue itself, at spans that do not overlap: one
+	// searched for in the string being rewritten could match inside a reference
+	// put back before it and corrupt it, as ${var.my_${var.tier}alog}.
+	type match struct {
+		start, end int
+		raw        string
+	}
+	var matches []match
 	for _, seg := range segments {
 		if !seg.isVariable || seg.resolvedValue == "" {
 			continue
 		}
-		idx := strings.Index(result, seg.resolvedValue)
-		if idx < 0 {
-			continue
+		for from := 0; ; {
+			idx := strings.Index(remoteValue[from:], seg.resolvedValue)
+			if idx < 0 {
+				break
+			}
+			start, end := from+idx, from+idx+len(seg.resolvedValue)
+			if !slices.ContainsFunc(matches, func(m match) bool { return start < m.end && m.start < end }) {
+				matches = append(matches, match{start: start, end: end, raw: seg.raw})
+				break
+			}
+			from = start + 1
 		}
-		result = result[:idx] + seg.raw + result[idx+len(seg.resolvedValue):]
 	}
+
+	slices.SortFunc(matches, func(a, b match) int { return a.start - b.start })
+	var sb strings.Builder
+	consumed := 0
+	for _, m := range matches {
+		sb.WriteString(remoteValue[consumed:m.start])
+		sb.WriteString(m.raw)
+		consumed = m.end
+	}
+	sb.WriteString(remoteValue[consumed:])
+	result := sb.String()
 
 	if !dynvar.ContainsVariableReference(result) {
 		return "", false
