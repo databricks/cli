@@ -235,11 +235,15 @@ func withTestserverGitInfo(litebox, local testserver.Response) testserver.Respon
 		return litebox
 	}
 
-	// The Litebox handler returns the body it read. A body that is no JSON object can't carry the
-	// Git info, so it goes to the client unchanged.
+	// The Litebox handler returns the body it read, which on a 2xx is a workspace object. Any other
+	// body would drop the Git info without a trace, so it fails the request instead.
+	raw, ok := litebox.Body.([]byte)
 	var fields map[string]json.RawMessage
-	if json.Unmarshal(litebox.Body.([]byte), &fields) != nil || fields == nil {
-		return litebox
+	if !ok || json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return testserver.Response{StatusCode: http.StatusBadGateway, Body: map[string]string{
+			"error_code": "LITEBOX_UNEXPECTED_RESPONSE",
+			"message":    "get-status from Litebox returned no workspace object to add the Git info to",
+		}}
 	}
 	for _, key := range gitInfoFields {
 		if value, ok := localFields[key]; ok {

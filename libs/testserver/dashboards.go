@@ -395,8 +395,10 @@ func (s *FakeWorkspace) deleteDashboardOf(entry FileEntry) {
 // deleteDashboardsUnder calls deleteDashboardOf for each workspace object at root or below it.
 // A dashboard is stored under its /Workspace spelling, which the real API treats as the same
 // folder as the path Lakeview returns. So when root is a folder, a root without the prefix also
-// reaches it, and its workspace object goes too. A Git folder at root holds its own objects only,
-// as in resolveWorkspaceObject. The caller must hold the lock.
+// reaches it, and its workspace object goes too. The fake keeps the two spellings of a folder as
+// separate directories, so this runs only when one exists at root, and other objects under the
+// /Workspace spelling stay. A Git folder at root holds its own objects only, as in
+// resolveWorkspaceObject. The caller must hold the lock.
 func (s *FakeWorkspace) deleteDashboardsUnder(root string, rootIsFolder bool) {
 	for p, entry := range s.files {
 		if isAtOrUnder(p, root) {
