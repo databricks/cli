@@ -216,21 +216,27 @@ func TestGetWithColdAndWarmCache(t *testing.T) {
 	}
 }
 
+// TestGetConcurrent releases all goroutines at once on an empty cache, many times over,
+// so they race to fill it. A cache that isn't safe for concurrent use then fails with
+// "concurrent map writes" even without -race.
 func TestGetConcurrent(t *testing.T) {
-	clearLookupCaches()
 	job := largeJob(50)
 	path := structpath.MustParsePath("tasks[task_key='task_0049'].notebook_task.notebook_path")
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() {
-			for range 20 {
+	for range 200 {
+		clearLookupCaches()
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for range 16 {
+			wg.Go(func() {
+				<-start
 				got, err := Get(job, path)
 				assert.NoError(t, err)
 				assert.Equal(t, "/Shared/notebook_0049", got)
-			}
-		})
+			})
+		}
+		close(start)
+		wg.Wait()
 	}
-	wg.Wait()
 }
 
 func largeJob(tasks int) *jobs.JobSettings {
