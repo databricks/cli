@@ -46,7 +46,9 @@ services and reads files. A few failures get a less fitting non-zero code: a rat
 in the message of a 403 exits 4, a token endpoint that answers `invalid_grant`
 with a 5xx exits 4, and a `databricks.yml` symlink into a directory the user
 can't traverse exits 2 when the bundle root is discovered and 3 when it is set
-with `DATABRICKS_BUNDLE_ROOT`.
+with `DATABRICKS_BUNDLE_ROOT`. Commands generated from the API reject a missing
+or malformed argument with exit 1, such as `jobs create` without `--json` or
+`jobs get abc`.
 
 A failure that the CLI can't classify exits 1, so a script should treat any
 non-zero code as a failure. A command that hands the process over to another
