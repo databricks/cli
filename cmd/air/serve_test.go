@@ -239,6 +239,56 @@ func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
 	assert.Equal(t, []string{"update"}, endpoints.writes)
 }
 
+// A serve --watch that waits for the endpoint prints a line about the wait on stderr
+// for each interval, and stdout keeps its envelope.
+func TestServeWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	// The endpoint is created still updating, and is ready on the third read, so the
+	// first two reads see it updating. Its ready state carries a control character,
+	// which the line leaves out.
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.finalState = serving.EndpointState{Ready: "NOT_READY\x07", ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
+	endpoints.readyAfterGets = 3
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	require.NoError(t, runModelCmdIn(t, ctx, newServeCommand(), flags.OutputJSON, &stdout, srv.URL,
+		"file", writeConfigFile(t, "serve.yaml", minimalServeConfig), "watch", "true"))
+
+	lines := progressLines(stderr.String())
+	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
+	assert.Contains(t, stderr.String(), "Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS), ")
+	assert.NotContains(t, stderr.String(), "\x07")
+	assert.NotContains(t, stderr.String(), "…")
+	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
+}
+
+// A serve without --watch that waits behind another update prints lines about the
+// wait on stderr in text mode too, and stdout keeps the text it always printed.
+func TestServeWaitLogsProgressOnNonTerminalStderrInTextMode(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	existing := endpointServing(resizedEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(resizedEntity("2"))}}
+	endpoints := newFakeEndpoints(t, existing)
+	// The other update ends on the third read, so two reads see it in progress.
+	endpoints.readyAfterGets = 3
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	require.NoError(t, runModelCmdIn(t, ctx, newServeCommand(), flags.OutputText, &stdout, srv.URL,
+		"file", writeConfigFile(t, "serve.yaml", minimalServeConfig)))
+
+	assert.Contains(t, stderr.String(), "is being updated to serve version 2 of main.models.qwen. An endpoint takes one update at a time")
+	lines := progressLines(stderr.String())
+	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
+	assert.Contains(t, stderr.String(), "Waiting for endpoint qwen-chat (READY, IN_PROGRESS), ")
+	assert.NotContains(t, stdout.String(), "so far")
+	assert.Contains(t, stdout.String(), "Endpoint qwen-chat is updating to serve version 4 of main.models.qwen")
+	assert.Equal(t, []string{"update"}, endpoints.writes)
+}
+
 func TestServeRefusesAGivenVersionThatIsNotReady(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -473,7 +523,9 @@ func TestServeReportsAFailedUpdateAsPermanent(t *testing.T) {
 	// The same update would fail the same way, so nothing says to run it again.
 	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
 	assert.False(t, got.Error.Retryable)
-	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).", got.Error.Message)
+	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\n"+
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4", got.Error.Message)
 }
 
 func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {

@@ -1,0 +1,20 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    # The catalog the failed deploy left behind is not in state, so destroy does not delete it.
+    trace $CLI catalogs delete mycatalog --force
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Create succeeds, setting isolation_mode fails"
+fault.py "PATCH /api/2.1/unity-catalog/catalogs/mycatalog" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py //unity-catalog/catalogs
+trace $CLI catalogs get mycatalog | catalog_fields
+
+title "The catalog is not in state, so the next plan creates it again"
+trace $CLI bundle plan
+
+title "The next deploy fails because the catalog exists"
+trace musterr $CLI bundle deploy
+trace print_requests.py //unity-catalog/catalogs

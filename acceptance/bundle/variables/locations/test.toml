@@ -1,0 +1,4 @@
+# The summary's include list keeps the OS path separator, which JSON escapes on Windows.
+[[Repls]]
+Old = '\\\\'
+New = '/'

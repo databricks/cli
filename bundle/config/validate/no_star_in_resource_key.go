@@ -11,6 +11,9 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 )
 
+// renameResourceKeyDetail tells the user how to rename a resource key that is not allowed.
+const renameResourceKeyDetail = "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key."
+
 // NoStarInResourceKey rejects resource keys containing "*". Such a resource is
 // practically unusable already: a reference to it (${resources.jobs.foo*bar.id})
 // doesn't parse, so nothing can point at it, and it can't have permissions or
@@ -44,7 +47,7 @@ func (m *noStarInResourceKey) Apply(_ context.Context, b *bundle.Bundle) diag.Di
 			diags = append(diags, diag.Diagnostic{
 				Severity:  severity,
 				Summary:   fmt.Sprintf("resource key %q contains \"*\", which is not allowed", key),
-				Detail:    "Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.",
+				Detail:    renameResourceKeyDetail,
 				Locations: v.Locations(),
 				Paths:     dyn.ToStructPaths(p),
 			})
