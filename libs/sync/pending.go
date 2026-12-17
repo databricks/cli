@@ -3,7 +3,6 @@ package sync
 import (
 	"context"
 	"slices"
-	"time"
 )
 
 // HasPendingChanges reports whether the next sync with opts would upload or delete anything.
@@ -31,7 +30,7 @@ func HasPendingChanges(ctx context.Context, opts SyncOptions, ignore string) (bo
 	if snapshot.New && len(files) == 0 {
 		return false, nil
 	}
-	if snapshot.New || mtimesReset(snapshot.SnapshotState) {
+	if snapshot.New {
 		return true, nil
 	}
 	ignoredRemote, ignoredBefore := snapshot.LocalToRemoteNames[ignore]
@@ -47,18 +46,4 @@ func HasPendingChanges(ctx context.Context, opts SyncOptions, ignore string) (bo
 		})
 	}
 	return !change.IsEmpty(), nil
-}
-
-// mtimesReset reports whether every recorded modification time is the one
-// ResetLastModifiedTimes sets.
-func mtimesReset(state *SnapshotState) bool {
-	if len(state.LastModifiedTimes) == 0 {
-		return false
-	}
-	for _, mtime := range state.LastModifiedTimes {
-		if !mtime.Equal(time.Unix(0, 0)) {
-			return false
-		}
-	}
-	return true
 }
