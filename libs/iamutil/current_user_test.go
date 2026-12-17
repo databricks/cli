@@ -405,15 +405,20 @@ func TestSCIMFallbackMakesOneAttemptWhenConnectionsAreRefused(t *testing.T) {
 				func(testserver.Request) any { return scimUserBody })
 			refusals := &refusingTransport{
 				base:   http.DefaultTransport,
-				paths:  []string{identityMePath, scimMePath},
+				paths:  []string{scimMePath},
 				counts: map[string]int{},
 			}
 			w.Config.HTTPTransport = refusals
 			w.Config.RetryTimeoutSeconds = 3
+			// identity/me fails with a truncated response, which is a transport error too.
+			c, err := client.New(w.Config)
+			require.NoError(t, err)
+			require.NoError(t, c.Do(t.Context(), http.MethodPost, "/__testserver/fault", nil, nil, map[string]any{
+				"pattern": "GET " + identityMePath, "times": 100, "truncate": true,
+			}, nil))
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 			require.Error(t, read.read(ctx, w))
 			assert.Equal(t, 1, refusals.refused(scimMePath), "the SCIM fallback makes one attempt")
-			assert.GreaterOrEqual(t, refusals.refused(identityMePath), 1)
 		})
 	}
 }
