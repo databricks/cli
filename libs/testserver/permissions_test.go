@@ -308,21 +308,32 @@ func TestJobPermissionsForGuestByPaddedId(t *testing.T) {
 	const admin = UserNameTokenPrefix + "123"
 	const guest = GuestServicePrincipalTokenPrefix + "123"
 
+	tests := []struct {
+		setPrefix     string
+		requestPrefix string
+	}{
+		{
+			requestPrefix: "0",
+		},
+		{
+			setPrefix: "0",
+		},
+	}
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
-		for _, padding := range [][2]string{{"", "0"}, {"0", ""}} {
-			t.Run(method+"/set as "+padding[0]+"id, requested as "+padding[1]+"id", func(t *testing.T) {
+		for _, tc := range tests {
+			t.Run(method+"/set as "+tc.setPrefix+"id, requested as "+tc.requestPrefix+"id", func(t *testing.T) {
 				workspace := NewFakeWorkspace("http://test", admin)
 				created := workspace.JobsCreate(Request{Body: []byte(`{"name": "j"}`), Token: guest})
 				require.Equal(t, 0, created.StatusCode)
 				objectId := strconv.FormatInt(created.Body.(jobs.CreateResponse).JobId, 10)
 				set := workspace.SetPermissions(Request{
 					Body:  []byte(`{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}`),
-					Vars:  map[string]string{"object_type": "jobs", "object_id": padding[0] + objectId},
+					Vars:  map[string]string{"object_type": "jobs", "object_id": tc.setPrefix + objectId},
 					Token: admin,
 				})
 				require.Equal(t, 0, set.(Response).StatusCode)
 
-				response := permissionsRequest(workspace, method, "", "jobs", padding[1]+objectId, guest)
+				response := permissionsRequest(workspace, method, "", "jobs", tc.requestPrefix+objectId, guest)
 				assert.Equal(t, 403, response.StatusCode)
 			})
 		}
