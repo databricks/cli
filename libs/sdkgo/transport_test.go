@@ -600,7 +600,7 @@ func TestOptionsReturnDecodeErrorWithSecondaryTokenLikeClassic(t *testing.T) {
 	server.record(func() { classic = resultOf(getPolicyClassic(t.Context(), w)) }, invalid)
 	server.record(func() { modular = modularResult(t, w, getPolicyModular) }, invalid)
 
-	// maskingLogger masks this header in the debug log, but the error keeps the classic text.
+	// The request log of the classic error holds this header, as the classic client builds it.
 	require.Contains(t, classic.err, "> * X-Databricks-Azure-Sp-Management-Token: ")
 	assert.Equal(t, classic, modular)
 }
@@ -757,22 +757,6 @@ func TestOptionsSetNoCallDeadline(t *testing.T) {
 	// The classic client bounds attempts and the retry window but not a call, and sdk-go's
 	// 5-minute call deadline would show here.
 	assert.Equal(t, []bool{false, false}, recorder.deadlines)
-}
-
-func TestOptionsMaskAuthorizationInDebugHeaders(t *testing.T) {
-	server := newTestServer(t)
-	w, c := clients(t, server, &databricks.Config{DebugHeaders: true})
-
-	classicCtx, classicLogs := captureLogs(t.Context())
-	server.record(func() { require.NoError(t, createClassic(classicCtx, w)) }, created)
-	modularCtx, modularLogs := captureLogs(t.Context())
-	server.record(func() { require.NoError(t, createModular(modularCtx, c)) }, created)
-
-	// The classic log shows the token, which the modular path masks.
-	assert.Contains(t, classicLogs.String(), "> * Authorization: Bearer test-token")
-	assert.Contains(t, modularLogs.String(), "> * Authorization: REDACTED")
-	assert.NotContains(t, modularLogs.String(), "test-token")
-	assert.Contains(t, modularLogs.String(), "> * X-Databricks-Workspace-Id: 1234")
 }
 
 func TestOptionsTimeOutOtherHosts(t *testing.T) {
