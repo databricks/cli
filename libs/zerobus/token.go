@@ -196,17 +196,28 @@ func (e *TokenError) IsRetryable() bool {
 }
 
 func (e *TokenError) Error() string {
-	// The token endpoint does not always send an error description; an empty
-	// pair of parentheses would say nothing.
-	desc := ""
-	if e.oauth.Description != "" {
-		desc = fmt.Sprintf(" (%s)", e.oauth.Description)
-	}
-	switch e.exitCode() {
-	case ExitCredentialsRejected:
-		return fmt.Sprintf("the service principal credentials from %s were rejected: the client ID or secret is wrong, or the secret expired%s; fix client_id and client_secret in %s", e.Source, desc, e.Source)
-	case ExitNotAuthorized:
-		return fmt.Sprintf("the service principal (credentials from %s) may not write to %s, or the table doesn't exist: check the table name, and %s%s", e.Source, e.Table, tableGrantsHint, desc)
+	code := e.exitCode()
+	if code == ExitCredentialsRejected || code == ExitNotAuthorized {
+		detail := e.oauth.Description
+		if detail == "" {
+			if e.Err != nil {
+				detail = e.Err.Error()
+			} else {
+				detail = e.Body
+			}
+			// Proxies can return large responses instead of an OAuth error.
+			if len(detail) > 512 {
+				detail = strings.ToValidUTF8(detail[:512], "") + "..."
+			}
+		}
+		desc := ""
+		if detail != "" {
+			desc = fmt.Sprintf(" (%s)", detail)
+		}
+		if code == ExitCredentialsRejected {
+			return fmt.Sprintf("the service principal credentials from %s were rejected: the client ID or secret is wrong, or the secret expired%s; fix client_id and client_secret in %s", e.Source, desc, e.Source)
+		}
+		return fmt.Sprintf("the service principal (credentials from %s) may not write to %s, or the table doesn't exist%s: check the table name, and %s", e.Source, e.Table, desc, tableGrantsHint)
 	}
 	if e.Err != nil {
 		return fmt.Sprintf("minting Zerobus token: %v. Check the host in %s and run again", e.Err, e.Source)
