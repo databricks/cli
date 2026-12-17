@@ -148,7 +148,7 @@ var errNoProfile = errors.New("no default profile is set: pass --profile (-p) or
 // is transient and reported as INTERNAL_ERROR/TRANSIENT so the caller can retry.
 func authError(ctx context.Context, cmd *cobra.Command, err error) error {
 	if errors.Is(err, config.ErrCannotConfigureDefault) {
-		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false, errNoProfile)
+		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false, exitcode.WithCause(errNoProfile.Error(), err))
 	}
 	if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
 		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false,
@@ -160,7 +160,7 @@ func authError(ctx context.Context, cmd *cobra.Command, err error) error {
 // renderAPIError renders a failed API call as INTERNAL_ERROR. It is retryable only if its exit code says a retry may
 // pass (transient) or has no class; a request the service rejected, such as a 403 or a 400, is permanent.
 func renderAPIError(ctx context.Context, cmd *cobra.Command, err error) error {
-	switch exitcode.FromError(err) {
+	switch root.ExitStatus(err) {
 	case exitcode.Transient, exitcode.Failure:
 		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
 	}
