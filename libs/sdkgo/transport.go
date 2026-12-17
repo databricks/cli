@@ -254,9 +254,7 @@ func clearDecodeError(ctx context.Context) {
 }
 
 // keepDecodeError puts err, the classic client's error decoding body, in the slot of ctx,
-// when ctx has one. The request log in the classic error masks only Authorization, as the
-// classic log misses the canonical keys of the secondary token headers, so the error is
-// masked as the debug log is.
+// when ctx has one.
 func keepDecodeError(ctx context.Context, err error, body []byte) {
 	slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot)
 	if !ok {
@@ -268,7 +266,7 @@ func keepDecodeError(ctx context.Context, err error, body []byte) {
 	}
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
-	slot.err = &describedError{msg: maskCredentialHeaders(err.Error()), err: err}
+	slot.err = err
 	slot.syntax = *syntax
 }
 
@@ -424,8 +422,8 @@ func userAgent(classic, modular string) string {
 	return strings.Join(slices.Replace(segments, i, i+1, sdk...), " ")
 }
 
-// authorizationLine matches a request header line of a classic request log that holds
-// credentials, the headers the classic log means to mask when it masks any.
+// authorizationLine matches a request header line of the classic debug log that holds
+// credentials, the headers the classic log masks when it masks any.
 var authorizationLine = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`(?mi)^(> \* (?:Authorization|X-Databricks-Azure-Sp-Management-Token|X-Databricks-Gcp-Sa-Access-Token): ).*$`)
 })
@@ -437,11 +435,5 @@ type maskingLogger struct {
 }
 
 func (l maskingLogger) Debugf(ctx context.Context, format string, v ...any) {
-	l.Logger.Debugf(ctx, "%s", maskCredentialHeaders(fmt.Sprintf(format, v...)))
-}
-
-// maskCredentialHeaders masks the value of each request header line of a classic request
-// log in s that holds credentials.
-func maskCredentialHeaders(s string) string {
-	return authorizationLine().ReplaceAllString(s, "${1}REDACTED")
+	l.Logger.Debugf(ctx, "%s", authorizationLine().ReplaceAllString(fmt.Sprintf(format, v...), "${1}REDACTED"))
 }

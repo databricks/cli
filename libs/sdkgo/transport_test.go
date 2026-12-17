@@ -592,7 +592,7 @@ func (secondaryTokenCredentials) Configure(context.Context, *config.Config) (cre
 	}), nil
 }
 
-func TestOptionsMaskSecondaryTokenInDecodeError(t *testing.T) {
+func TestOptionsReturnDecodeErrorWithSecondaryTokenLikeClassic(t *testing.T) {
 	server := newTestServer(t)
 	w, _ := clients(t, server, &databricks.Config{Credentials: secondaryTokenCredentials{}})
 	invalid := respond(http.StatusOK, nil, `{"policy_id": oops}`)
@@ -601,9 +601,9 @@ func TestOptionsMaskSecondaryTokenInDecodeError(t *testing.T) {
 	server.record(func() { classic = resultOf(getPolicyClassic(t.Context(), w)) }, invalid)
 	server.record(func() { modular = modularResult(t, w, getPolicyModular) }, invalid)
 
-	// The classic request log masks the header under a key that its canonical key doesn't match.
-	assert.Contains(t, classic.err, "> * X-Databricks-Azure-Sp-Management-Token: management-secret\n")
-	assert.Equal(t, strings.ReplaceAll(classic.err, "management-secret", "REDACTED"), modular.err)
+	// maskingLogger masks this header in the debug log, but the error keeps the classic text.
+	require.Contains(t, classic.err, "> * X-Databricks-Azure-Sp-Management-Token: ")
+	assert.Equal(t, classic, modular)
 }
 
 // visitorFailureCredentials authenticates a request with a token, and fails each attempt at
