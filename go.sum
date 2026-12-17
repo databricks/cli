@@ -85,12 +85,16 @@ github.com/databricks/sdk-go/customllms v0.7.0 h1:b4p/OOhTtyTRYjB1peRSgp084y9Mu3
 github.com/databricks/sdk-go/customllms v0.7.0/go.mod h1:BrN5oe1OGiAqX7+g7kY/QouA9u4jNqedRkC0/34ZWEU=
 github.com/databricks/sdk-go/files v0.15.0 h1:tBTpm87RFt61/h1Hu9fmOahFWmMuUgqCUnFvIUkiIZU=
 github.com/databricks/sdk-go/files v0.15.0/go.mod h1:IXQQ2l40n9vOy/sNK2k+9tCUxc3eqP6uAmuSSF5LI5A=
+github.com/databricks/sdk-go/oauth v0.13.0 h1:whrHQKE/SN1q8TTBwBsAHV8oP/TMHGBzrN79nnClkuc=
+github.com/databricks/sdk-go/oauth v0.13.0/go.mod h1:U3bHsJswU6qqbvq/UsLYNm7SS4oTi7LV2DEkNgxlfdc=
 github.com/databricks/sdk-go/options v0.6.0 h1:I7q9kjbD17YOf58bB9FQJbEnIQobeocFQfBR8gReaUg=
 github.com/databricks/sdk-go/options v0.6.0/go.mod h1:VGjn4kewSEvuiXOsvLl00SWTZoakwVFkbfTwM3CbHVw=
 github.com/databricks/sdk-go/policyfamilies v0.9.0 h1:xJQGfaLaJwQPZdoU+hK+xHEyqzDC7Ox8yqJ8wWEwVcg=
 github.com/databricks/sdk-go/policyfamilies v0.9.0/go.mod h1:VUi5hThnDU9tPKv8WT73tUPzF01jLzdFVeaQtrXRPec=
 github.com/databricks/sdk-go/postgres v0.21.0 h1:ybALVJjQumMGWoV/Hb+jXs4C2V/GA1GU9FbNawM+SL0=
 github.com/databricks/sdk-go/postgres v0.21.0/go.mod h1:1U6FDNfo753YsZT5RPDmfEk8CMKfCAa1t4Wd4jyJwEU=
+github.com/databricks/sdk-go/scim v0.10.0 h1:lyEqjXddHcdBUa564pwKC1NVoERel/+aIQImtzfRcMA=
+github.com/databricks/sdk-go/scim v0.10.0/go.mod h1:reDx68bFKBfbBffRVemnH/1r3IMZoL/C00mw2nfVXxs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=

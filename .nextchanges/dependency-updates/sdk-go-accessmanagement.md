@@ -1,1 +1,0 @@
-* Add `github.com/databricks/sdk-go/accessmanagement` v0.13.0, used by the `cluster-policies` permission commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8854](https://github.com/databricks/cli/pull/8854))
