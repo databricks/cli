@@ -157,13 +157,14 @@ func authError(ctx context.Context, cmd *cobra.Command, err error) error {
 	return renderAPIError(ctx, cmd, fmt.Errorf("failed to verify authentication: %w", err))
 }
 
-// renderAPIError renders a failed API call as INTERNAL_ERROR. A request that the service rejected (4xx) is permanent,
-// as the exit code says; any other failure may pass on retry.
+// renderAPIError renders a failed API call as INTERNAL_ERROR. It is retryable only if its exit code says a retry may
+// pass (transient) or has no class; a request the service rejected, such as a 403 or a 400, is permanent.
 func renderAPIError(ctx context.Context, cmd *cobra.Command, err error) error {
-	if exitcode.FromError(err) == exitcode.Rejected {
-		return renderError(ctx, cmd, "INTERNAL_ERROR", "PERMANENT", false, err)
+	switch exitcode.FromError(err) {
+	case exitcode.Transient, exitcode.Failure:
+		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
 	}
-	return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
+	return renderError(ctx, cmd, "INTERNAL_ERROR", "PERMANENT", false, err)
 }
 
 // credentialError tells a bad credential apart from missing access after a call

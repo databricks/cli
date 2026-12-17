@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,4 +64,22 @@ func TestRenderErrorKeepsExitStatusOfCause(t *testing.T) {
 		err := renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, fs.ErrNotExist)
 		assert.Equal(t, exitcode.FileSystem, root.ExitStatus(err), output)
 	}
+}
+
+func TestRenderAPIErrorRetryableOnlyIfTransient(t *testing.T) {
+	for status, retryable := range map[int]bool{400: false, 403: false, 503: true} {
+		var buf bytes.Buffer
+		ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, &buf, "", ""))
+		cmd := withOutput(&cobra.Command{}, flags.OutputJSON)
+		_ = renderAPIError(ctx, cmd, &apierr.APIError{StatusCode: status, Message: "m"})
+		var got errorEnvelope
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		assert.Equal(t, retryable, got.Error.Retryable, status)
+	}
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, &buf, "", ""))
+	_ = renderAPIError(ctx, withOutput(&cobra.Command{}, flags.OutputJSON), errors.New("unknown"))
+	var unknown errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &unknown))
+	assert.True(t, unknown.Error.Retryable)
 }
