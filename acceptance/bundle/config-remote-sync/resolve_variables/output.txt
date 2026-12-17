@@ -169,10 +169,7 @@ Resource: resources.pipelines.my_pipeline
   "state_source": "local",
   "states_available_count": 2,
   "state_resource_ids": {
-    "resource_job_ids": [
-      "[UPSTREAM_ID]",
-      "[MY_JOB_ID]"
-    ],
+    "resource_job_ids": 2,
     "resource_pipeline_ids": [
       "[MY_PIPELINE_ID]"
     ]
