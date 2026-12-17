@@ -126,10 +126,12 @@ var marketplaceListings = []marketplaceListing{
 	},
 }
 
-func findMarketplaceListing(id string) (marketplaceListing, bool) {
+// findMarketplaceListing finds a listing of the catalog, or else a published listing of the
+// caller's provider profiles (marketplace_listings.go).
+func (s *FakeWorkspace) findMarketplaceListing(id string) (marketplaceListing, bool) {
 	i := slices.IndexFunc(marketplaceListings, func(l marketplaceListing) bool { return l.id == id })
 	if i < 0 {
-		return marketplaceListing{}, false
+		return s.publishedMarketplaceListing(id)
 	}
 	return marketplaceListings[i], true
 }
@@ -175,8 +177,8 @@ func MarketplaceProvidersBatchGet(req Request) Response {
 	return Response{Body: response}
 }
 
-func MarketplaceFulfillmentsList(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+func (s *FakeWorkspace) MarketplaceFulfillmentsList(req Request, listingID string) Response {
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -187,8 +189,8 @@ func MarketplaceFulfillmentsList(req Request, listingID string) Response {
 	return Response{Body: marketplace.ListFulfillmentsResponse{Fulfillments: page, NextPageToken: nextPageToken}}
 }
 
-func MarketplaceListingContentGet(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+func (s *FakeWorkspace) MarketplaceListingContentGet(req Request, listingID string) Response {
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -200,7 +202,7 @@ func MarketplaceListingContentGet(req Request, listingID string) Response {
 }
 
 func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -224,20 +226,19 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 		installation.RepoPath = request.RepoDetail.RepoPath
 	}
 
+	defer s.LockUnlock()()
+
 	// A consumer installs a personalized listing only once its provider fulfilled the
-	// consumer's personalization request, and the fake has no provider to fulfill one. The
+	// consumer's personalization request (MarketplacePersonalizationRequestUpdate). The
 	// error's code and text are the fake's own, not checked against the real API.
-	if listing.listingType == marketplace.ListingTypePersonalized {
-		return Response{
-			StatusCode: http.StatusForbidden,
-			Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "Listing " + listing.id + " is personalized and has no fulfilled personalization request.",
-			},
-		}
+	fulfilled := slices.ContainsFunc(s.marketplacePersonalizationRequests(req, listing.id), func(request marketplace.PersonalizationRequest) bool {
+		return request.Status == marketplace.PersonalizationRequestStatusFulfilled
+	})
+	if listing.listingType == marketplace.ListingTypePersonalized && !fulfilled {
+		return apiError(http.StatusForbidden, "PERMISSION_DENIED",
+			"Listing "+listing.id+" is personalized and has no fulfilled personalization request.")
 	}
 
-	defer s.LockUnlock()()
 	s.MarketplaceInstallations[installation.Id] = installation
 	return Response{Body: marketplace.Installation{Installation: &installation}}
 }
@@ -264,7 +265,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsList(req Request) Response {
 }
 
 func (s *FakeWorkspace) MarketplaceListingInstallationsList(req Request, listingID string) Response {
-	if _, ok := findMarketplaceListing(listingID); !ok {
+	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
 	defer s.LockUnlock()()
@@ -313,7 +314,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID
 }
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -350,13 +351,8 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	// A consumer makes at most one personalization request for a listing. The error's code
 	// and text are the fake's own, not checked against the real API.
 	if len(s.marketplacePersonalizationRequests(req, listing.id)) > 0 {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    "A personalization request for listing " + listing.id + " already exists.",
-			},
-		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			"A personalization request for listing "+listing.id+" already exists.")
 	}
 	s.MarketplacePersonalizationRequests[personalizationRequest.Id] = personalizationRequest
 	return Response{Body: marketplace.CreatePersonalizationRequestResponse{Id: personalizationRequest.Id}}
@@ -378,7 +374,7 @@ func (s *FakeWorkspace) marketplacePersonalizationRequests(req Request, listingI
 }
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsGet(req Request, listingID string) Response {
-	if _, ok := findMarketplaceListing(listingID); !ok {
+	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
 	defer s.LockUnlock()()
