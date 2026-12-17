@@ -314,9 +314,13 @@ func TestWorkspaceGetStatusGitInfoUnderOtherWorkspaceSpelling(t *testing.T) {
 			mkdirs(t, server.URL, tc.lookupPath+"/sub")
 
 			// The root is still the repo, not the directory mkdirs seeded there.
-			root := getStatusBody(t, server.URL, tc.lookupPath, false)
+			root := getStatusBody(t, server.URL, tc.lookupPath, true)
 			assert.Equal(t, "REPO", root["object_type"])
 			assert.Equal(t, repoID, root["object_id"])
+			rootGitInfo, ok := root["git_info"].(map[string]any)
+			require.True(t, ok, "expected git_info in %v", root)
+			assert.Equal(t, repoID, rootGitInfo["id"])
+			assert.Equal(t, "/Repos/me/repo", rootGitInfo["path"])
 
 			body := getStatusBody(t, server.URL, tc.lookupPath+"/sub", true)
 			assert.Equal(t, "DIRECTORY", body["object_type"])
