@@ -407,16 +407,21 @@ func recordIdentityMeOutcome(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	timer := time.NewTimer(time.Until(deadline))
-	defer timer.Stop()
-
 	var key string
 	select {
 	case key = <-outcome:
-	case <-ctx.Done():
-		return
-	case <-timer.C:
-		key = "identity_me.timeout"
+	default:
+		// Deploys usually outlast the deadline, so the timer below has often expired
+		// already; select would then pick between it and a ready result at random.
+		timer := time.NewTimer(time.Until(deadline))
+		defer timer.Stop()
+		select {
+		case key = <-outcome:
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			key = "identity_me.timeout"
+		}
 	}
 	if ctx.Err() == nil && key != "" {
 		b.Metrics.SetBoolValue(key, true)

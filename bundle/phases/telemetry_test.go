@@ -62,6 +62,25 @@ func TestRecordIdentityMeOutcomeTimesOutAtDeadline(t *testing.T) {
 	assert.Nil(t, b.IdentityMeOutcome)
 }
 
+func TestRecordIdentityMeOutcomePrefersResultAfterDeadline(t *testing.T) {
+	// The result is ready and the deadline has passed, as after most deploys.
+	// Repeat so that a random pick between the two would fail.
+	for range 100 {
+		outcome := make(chan string, 1)
+		outcome <- "identity_me.ok"
+		b := &bundle.Bundle{
+			IdentityMeOutcome:  outcome,
+			IdentityMeDeadline: time.Now().Add(-time.Second),
+		}
+
+		recordIdentityMeOutcome(t.Context(), b)
+
+		if !assert.Equal(t, []protos.BoolMapEntry{{Key: "identity_me.ok", Value: true}}, b.Metrics.BoolValues) {
+			break
+		}
+	}
+}
+
 func TestRecordIdentityMeOutcomeCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

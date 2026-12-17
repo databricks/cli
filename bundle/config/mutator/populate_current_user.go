@@ -99,8 +99,6 @@ var identityMeTimeout = 5 * time.Second
 //   - identity_me.status_<code>
 //   - identity_me.timeout
 //   - identity_me.error
-//
-// Status keys preserve the response code for measurement.
 func identityMeOutcome(ctx, callCtx context.Context, w *databricks.WorkspaceClient) string {
 	if telemetry.Disabled(ctx) || ctx.Err() != nil {
 		return ""
@@ -113,14 +111,15 @@ func identityMeOutcome(ctx, callCtx context.Context, w *databricks.WorkspaceClie
 	if ctx.Err() != nil {
 		return ""
 	}
-	if errors.Is(callCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-		return "identity_me.timeout"
-	}
+	// A response counts even when it arrived just before the deadline.
 	if err == nil {
 		return "identity_me.ok"
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		return fmt.Sprintf("identity_me.status_%d", apiErr.StatusCode)
+	}
+	if errors.Is(callCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return "identity_me.timeout"
 	}
 	return "identity_me.error"
 }
