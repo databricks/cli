@@ -6,11 +6,17 @@ Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Add a job whose key contains a dot, and change the existing job and the file its task runs
+=== Add a job and a pipeline whose keys contain "." or "[", and change the existing job and the file its task runs
 
 >>> musterr [CLI] bundle validate
 Error: resource key "a.b" must not contain "." or "["
   at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
   in databricks.yml:7:7
 
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
@@ -21,11 +27,17 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default
 
-Found 1 error
+Found 2 errors
 
 >>> musterr [CLI] bundle plan
 Error: resource key "a.b" must not contain "." or "["
   at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
   in databricks.yml:7:7
 
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
@@ -34,6 +46,12 @@ Rename the key. Renaming a deployed resource deletes it and creates it again und
 >>> musterr [CLI] bundle deploy
 Error: resource key "a.b" must not contain "." or "["
   at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
   in databricks.yml:7:7
 
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
@@ -54,6 +72,12 @@ json.settings.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNA
 >>> [CLI] bundle summary
 Warning: resource key "a.b" must not contain "." or "["
   at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
   in databricks.yml:7:7
 
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
@@ -71,10 +95,20 @@ Resources:
     my_job:
       Name: job v2
       URL:  [DATABRICKS_URL]/jobs/[MY_JOB_ID]?w=[WORKSPACE_ID]
+  Pipelines:
+    p[x]:
+      Name: bracket pipeline
+      URL:  (not deployed)
 
 >>> [CLI] bundle deployment unbind jobs.a.b
 Warning: resource key "a.b" must not contain "." or "["
   at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
   in databricks.yml:7:7
 
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
@@ -83,6 +117,12 @@ Rename the key. Renaming a deployed resource deletes it and creates it again und
 >>> [CLI] bundle destroy --auto-approve
 Warning: resource key "a.b" must not contain "." or "["
   at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
   in databricks.yml:7:7
 
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.

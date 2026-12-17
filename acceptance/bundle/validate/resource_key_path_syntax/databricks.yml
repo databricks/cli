@@ -31,8 +31,8 @@ resources:
   pipelines:
     p.q:
       name: dotted-pipeline
-    # Unlike p.q, this key does not parse as a path, which fails pipeline
-    # dependency capture if the key check has not run first.
+    # Unlike p.q, this key does not parse as a path, so pipeline
+    # dependency capture skips it.
     p[x]:
       name: bracket-pipeline
 
