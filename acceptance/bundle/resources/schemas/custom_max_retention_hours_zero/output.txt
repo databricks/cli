@@ -1,0 +1,151 @@
+
+=== Deploy a schema that does not declare custom_max_retention_hours
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created schemas.schema1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/schemas
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "main",
+    "comment": "COMMENT1",
+    "name": "test-schema-[UNIQUE_NAME]"
+  }
+}
+
+=== Set the retention window to 0 out of band
+
+>>> [CLI] api patch /api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME] --json {"custom_max_retention_hours":0}
+{
+  "full_name": "main.test-schema-[UNIQUE_NAME]",
+  "custom_max_retention_hours": 0
+}
+
+=== Planning warns about the 0-hour undrop window
+
+>>> [CLI] bundle plan
+Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so objects dropped from it are purged immediately and cannot be recovered with UNDROP. CLI versions starting with v1.18.0 set this on deploy when the bundle did not declare the field. Set custom_max_retention_hours to a value from 168 to 720 (7 to 30 days), or set it to 0 to keep it and silence this warning.
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle plan --output json
+Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so objects dropped from it are purged immediately and cannot be recovered with UNDROP. CLI versions starting with v1.18.0 set this on deploy when the bundle did not declare the field. Set custom_max_retention_hours to a value from 168 to 720 (7 to 30 days), or set it to 0 to keep it and silence this warning.
+
+{
+  "action": "skip",
+  "changes": {
+    "custom_max_retention_hours": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": 0
+    },
+    "schema_id": {
+      "action": "skip",
+      "reason": "internal_id",
+      "old": "[UUID]",
+      "remote": "[UUID]"
+    }
+  }
+}
+
+=== Deploying warns and leaves the retention window alone
+
+>>> update_file.py databricks.yml COMMENT1 COMMENT2
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so objects dropped from it are purged immediately and cannot be recovered with UNDROP. CLI versions starting with v1.18.0 set this on deploy when the bundle did not declare the field. Set custom_max_retention_hours to a value from 168 to 720 (7 to 30 days), or set it to 0 to keep it and silence this warning.
+
+Updated schemas.schema1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/schemas
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME]",
+  "body": {
+    "comment": "COMMENT2"
+  }
+}
+
+>>> [CLI] schemas get main.test-schema-[UNIQUE_NAME]
+{
+  "full_name": "main.test-schema-[UNIQUE_NAME]",
+  "comment": "COMMENT2",
+  "custom_max_retention_hours": 0
+}
+
+=== Declaring custom_max_retention_hours clears the warning and sets the value
+
+>>> update_file.py databricks.yml #RETENTION# 
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated schemas.schema1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/schemas
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME]",
+  "body": {
+    "comment": "COMMENT2",
+    "custom_max_retention_hours": 336
+  }
+}
+
+>>> [CLI] schemas get main.test-schema-[UNIQUE_NAME]
+{
+  "full_name": "main.test-schema-[UNIQUE_NAME]",
+  "comment": "COMMENT2",
+  "custom_max_retention_hours": 336
+}
+
+=== An explicit 0 in the config does not warn
+
+>>> update_file.py databricks.yml custom_max_retention_hours: 336 custom_max_retention_hours: 0
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated schemas.schema1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/schemas
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME]",
+  "body": {
+    "comment": "COMMENT2",
+    "custom_max_retention_hours": 0
+  }
+}
+
+>>> [CLI] schemas get main.test-schema-[UNIQUE_NAME]
+{
+  "full_name": "main.test-schema-[UNIQUE_NAME]",
+  "comment": "COMMENT2",
+  "custom_max_retention_hours": 0
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.schema1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

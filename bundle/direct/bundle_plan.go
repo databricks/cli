@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -28,6 +29,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -403,6 +405,8 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if b.HistoryAutoEnrolled {
 			skipDeploymentIDAttach(entry.Changes)
 		}
+
+		warnZeroRetention(ctx, resourceKey, sv.Value, remoteState)
 
 		if remoteState == nil {
 			// Even if local action is "recreate" which is higher than "create", we should still pick "create" here
@@ -1272,6 +1276,45 @@ func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *str
 		}
 	}
 	return deployplan.ReasonBackendDefault, true
+}
+
+// warnZeroRetention warns when a catalog or schema has custom_max_retention_hours: 0 in the
+// workspace that its config does not declare. CLI v1.18.0+ sent that 0 on updates (#6792) and
+// UC has no value that clears it. Declaring the field, even as 0, silences the warning.
+func warnZeroRetention(ctx context.Context, resourceKey string, localState, remoteState any) {
+	_, declared, ok := customMaxRetentionHours(localState)
+	if !ok || declared {
+		return
+	}
+	hours, remoteDeclared, ok := customMaxRetentionHours(remoteState)
+	if !ok || !remoteDeclared || hours != 0 {
+		return
+	}
+	logdiag.LogDiag(ctx, diag.Warningf(
+		"%s has custom_max_retention_hours set to 0 in the workspace, so objects dropped from it are purged immediately and cannot be recovered with UNDROP. CLI versions starting with v1.18.0 set this on deploy when the bundle did not declare the field. Set custom_max_retention_hours to a value from 168 to 720 (7 to 30 days), or set it to 0 to keep it and silence this warning.",
+		resourceKey)[0])
+}
+
+// customMaxRetentionHours reads the field from a catalog or schema desired state or remote
+// read. declared is true when the value was set explicitly: the config decoder and the SDK
+// unmarshaler both record explicit zeros in ForceSendFields. ok is false for other types.
+func customMaxRetentionHours(v any) (hours int64, declared, ok bool) {
+	switch s := v.(type) {
+	case *dresources.CatalogState:
+		return s.CustomMaxRetentionHours, retentionDeclared(s.CustomMaxRetentionHours, s.ForceSendFields), true
+	case *dresources.SchemaState:
+		return s.CustomMaxRetentionHours, retentionDeclared(s.CustomMaxRetentionHours, s.ForceSendFields), true
+	case *catalog.CatalogInfo:
+		return s.CustomMaxRetentionHours, retentionDeclared(s.CustomMaxRetentionHours, s.ForceSendFields), true
+	case *catalog.SchemaInfo:
+		return s.CustomMaxRetentionHours, retentionDeclared(s.CustomMaxRetentionHours, s.ForceSendFields), true
+	default:
+		return 0, false, false
+	}
+}
+
+func retentionDeclared(hours int64, forceSendFields []string) bool {
+	return hours != 0 || slices.Contains(forceSendFields, "CustomMaxRetentionHours")
 }
 
 func allEmpty(values ...any) bool {
