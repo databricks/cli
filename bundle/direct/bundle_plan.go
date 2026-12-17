@@ -289,7 +289,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		// Process all references in the resource using Refs map
 		// Refs maps path inside resource to references e.g. "${resources.jobs.foo.id} ${resources.jobs.foo.name}"
-		if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, true) {
+		if !b.resolveReferences(ctx, resourceKey, entry, adapter, errorPrefix, true) {
 			return false
 		}
 
@@ -327,12 +327,18 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no state cache entry found for %q", errorPrefix, resourceKey))
 			return false
 		}
-		// Compact a copy for comparison only; sv.Value keeps the full contents, which
-		// the deploy sends to the API.
+		// Normalize a separate value for comparison so unresolved reference indexes remain valid.
 		localState, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: compacting local state: %w", errorPrefix, err))
 			return false
+		}
+		if len(sv.Refs) > 0 && adapter.HasNormalizeResolvedState() {
+			localState, err = adapter.NormalizeResolvedState(localState, entry.DependsOn)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: normalizing state for comparison: %w", errorPrefix, err))
+				return false
+			}
 		}
 		localDiff, err := structdiff.GetStructDiff(compactedSavedState, localState, adapter.KeyedSlices())
 		if err != nil {
@@ -1526,7 +1532,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.
-func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, errorPrefix string, isPreDeploy bool) bool {
+func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey string, entry *deployplan.PlanEntry, adapter *dresources.Adapter, errorPrefix string, isPreDeploy bool) bool {
 	sv, ok := b.StateCache.Load(resourceKey)
 	if !ok {
 		logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no cache entry found for %q", errorPrefix, resourceKey))
@@ -1587,13 +1593,14 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	}
 
 	// Slice indexes in unresolved references must remain stable until all refs are resolved.
-	if len(sv.Refs) == 0 {
-		if normalizer, ok := sv.Value.(interface {
-			NormalizeResolvedState([]deployplan.DependsOnEntry)
-		}); ok {
-			normalizer.NormalizeResolvedState(entry.DependsOn)
-			resolved = true
+	if len(sv.Refs) == 0 && adapter.HasNormalizeResolvedState() {
+		var err error
+		sv.Value, err = adapter.NormalizeResolvedState(sv.Value, entry.DependsOn)
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: normalizing state: %w", errorPrefix, err))
+			return false
 		}
+		resolved = true
 	}
 
 	// Sync resolved values back to StructVarJSON for serialization

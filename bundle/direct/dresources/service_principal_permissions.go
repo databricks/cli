@@ -39,8 +39,10 @@ type ServicePrincipalPermissionsState struct {
 }
 
 // NormalizeResolvedState combines grants that name the same resolved principal.
-func (s *ServicePrincipalPermissionsState) NormalizeResolvedState(_ []deployplan.DependsOnEntry) {
-	s.EmbeddedSlice = mergeGrantsByPrincipal(s.EmbeddedSlice, servicePrincipalGrantKey, mergeServicePrincipalGrant)
+func (*ResourceServicePrincipalPermissions) NormalizeResolvedState(s *ServicePrincipalPermissionsState, _ []deployplan.DependsOnEntry) *ServicePrincipalPermissionsState {
+	result := *s
+	result.EmbeddedSlice = mergeGrantsByPrincipal(s.EmbeddedSlice, servicePrincipalGrantKey, mergeServicePrincipalGrant)
+	return &result
 }
 
 func mergeServicePrincipalGrant(a, b ServicePrincipalGrant) ServicePrincipalGrant {

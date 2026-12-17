@@ -64,6 +64,7 @@ func TestPrepareInputConfigPassthrough(t *testing.T) {
 
 	assert.Same(t, input, sv.Value)
 	assert.Nil(t, sv.Refs)
+	assert.False(t, adapter.HasNormalizeResolvedState())
 }
 
 func TestPermissionsNormalizeResolvedState(t *testing.T) {
@@ -77,16 +78,23 @@ func TestPermissionsNormalizeResolvedState(t *testing.T) {
 		{Level: "IS_OWNER", ServicePrincipalName: "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"},
 	}
 	state := &PermissionsState{EmbeddedSlice: append([]StatePermission(nil), grants...)}
-	state.NormalizeResolvedState([]deployplan.DependsOnEntry{{Label: "${resources.jobs.job.id}"}})
-	assert.Equal(t, grants, state.EmbeddedSlice)
+	adapter, err := NewAdapter(SupportedResources["jobs.permissions"], "jobs.permissions", nil)
+	require.NoError(t, err)
+	require.True(t, adapter.HasNormalizeResolvedState())
+	unchanged, err := adapter.NormalizeResolvedState(state, []deployplan.DependsOnEntry{{Label: "${resources.jobs.job.id}"}})
+	require.NoError(t, err)
+	assert.Equal(t, grants, unchanged.(*PermissionsState).EmbeddedSlice)
 
-	state.NormalizeResolvedState([]deployplan.DependsOnEntry{{Label: "${resources.service_principals.sp.application_id}"}})
+	result, err := adapter.NormalizeResolvedState(state, []deployplan.DependsOnEntry{{Label: "${resources.service_principals.sp.application_id}"}})
+	require.NoError(t, err)
+	normalized := result.(*PermissionsState)
+	assert.Equal(t, grants, state.EmbeddedSlice)
 	assert.Equal(t, []StatePermission{
 		{Level: "IS_OWNER", ServicePrincipalName: "app-a"},
 		{Level: "CAN_VIEW", GroupName: "app-a"},
 		{Level: "IS_OWNER", ServicePrincipalName: "app-b"},
 		{Level: "IS_OWNER", ServicePrincipalName: "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"},
-	}, state.EmbeddedSlice)
+	}, normalized.EmbeddedSlice)
 }
 
 func TestPermissionsNormalizeServicePrincipalUserName(t *testing.T) {

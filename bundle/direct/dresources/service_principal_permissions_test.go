@@ -90,13 +90,18 @@ func TestServicePrincipalPermissionsNormalizeResolvedState(t *testing.T) {
 		{Principal: "servicePrincipals/a", CanUse: true, CanManage: true},
 		{Principal: "servicePrincipals/b", CanUse: true, CanManage: true},
 		{Principal: "servicePrincipals/b", CanUse: true},
+		{Principal: "servicePrincipals/${resources.service_principals.pending.application_id}", CanUse: true},
+		{Principal: "servicePrincipals/${resources.service_principals.pending.application_id}", CanUse: true, CanManage: true},
 	}}
-	state.NormalizeResolvedState(nil)
+	normalized := (&ResourceServicePrincipalPermissions{}).NormalizeResolvedState(state, nil)
+	require.Len(t, state.EmbeddedSlice, 7)
 	assert.Equal(t, []ServicePrincipalGrant{
 		{Principal: "servicePrincipals/a", CanUse: true, CanManage: true},
 		{Principal: "groups/team", CanUse: true},
 		{Principal: "servicePrincipals/b", CanUse: true, CanManage: true},
-	}, state.EmbeddedSlice)
+		{Principal: "servicePrincipals/${resources.service_principals.pending.application_id}", CanUse: true},
+		{Principal: "servicePrincipals/${resources.service_principals.pending.application_id}", CanUse: true, CanManage: true},
+	}, normalized.EmbeddedSlice)
 }
 
 func TestServicePrincipalPermissionsManagerOnlyDrift(t *testing.T) {

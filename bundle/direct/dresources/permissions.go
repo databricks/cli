@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
@@ -68,18 +70,21 @@ type PermissionsState struct {
 }
 
 // NormalizeResolvedState merges grants after bundle principal references resolve.
-func (s *PermissionsState) NormalizeResolvedState(dependencies []deployplan.DependsOnEntry) {
+func (*ResourcePermissions) NormalizeResolvedState(s *PermissionsState, dependencies []deployplan.DependsOnEntry) *PermissionsState {
 	// Limit this pass to bundle principal references to preserve other permissions' behavior.
 	for _, dependency := range dependencies {
 		if _, ok := resources.ServicePrincipalApplicationIDReference(dependency.Label); ok {
-			for i := range s.EmbeddedSlice {
-				p := &s.EmbeddedSlice[i]
+			result := *s
+			result.EmbeddedSlice = slices.Clone(s.EmbeddedSlice)
+			for i := range result.EmbeddedSlice {
+				p := &result.EmbeddedSlice[i]
 				p.UserName, p.ServicePrincipalName = iamutil.NormalizePrincipal(p.UserName, p.ServicePrincipalName)
 			}
-			s.EmbeddedSlice = mergeGrantsByPrincipal(s.EmbeddedSlice, permissionKey, mergeStatePermission)
-			return
+			result.EmbeddedSlice = mergeGrantsByPrincipal(result.EmbeddedSlice, permissionKey, mergeStatePermission)
+			return &result
 		}
 	}
+	return s
 }
 
 func mergeStatePermission(a, b StatePermission) StatePermission {
@@ -96,7 +101,7 @@ func mergeGrantsByPrincipal[T any](grants []T, key func(T) (string, string), mer
 	for _, grant := range grants {
 		kind, principal := key(grant)
 		identity := [2]string{kind, principal}
-		if i, ok := indexes[identity]; ok && kind != "" && principal != "" {
+		if i, ok := indexes[identity]; ok && kind != "" && principal != "" && !dynvar.ContainsVariableReference(principal) {
 			merged[i] = merge(merged[i], grant)
 		} else {
 			indexes[identity] = len(merged)
