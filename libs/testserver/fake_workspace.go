@@ -1084,7 +1084,7 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	} else {
 		// Only the path and what lives under it: a sibling sharing the name as a
 		// prefix ("dir2" next to "dir") stays.
-		s.deleteDashboardsUnder(cleaned)
+		s.deleteDashboardsUnder(cleaned, kind == workspaceObjectDirectory)
 		s.removePathsUnder(cleaned)
 		for repoPath, repoId := range s.repoIdByPath {
 			if isAtOrUnder(repoPath, cleaned) {

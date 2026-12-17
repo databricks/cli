@@ -393,11 +393,18 @@ func (s *FakeWorkspace) deleteDashboardOf(entry FileEntry) {
 }
 
 // deleteDashboardsUnder calls deleteDashboardOf for each workspace object at root or below it.
-// The caller must hold the lock.
-func (s *FakeWorkspace) deleteDashboardsUnder(root string) {
+// A dashboard is stored under its /Workspace spelling, which the real API treats as the same
+// folder as the path Lakeview returns. So when root is a folder, a root without the prefix also
+// reaches it, and its workspace object goes too. A Git folder at root holds its own objects only,
+// as in resolveWorkspaceObject. The caller must hold the lock.
+func (s *FakeWorkspace) deleteDashboardsUnder(root string, rootIsFolder bool) {
 	for p, entry := range s.files {
 		if isAtOrUnder(p, root) {
 			s.deleteDashboardOf(entry)
+		} else if rootIsFolder && entry.Info.ObjectType == workspace.ObjectTypeDashboard && !strings.HasPrefix(root, "/Workspace/") &&
+			isAtOrUnder(p, path.Join("/Workspace", root)) {
+			s.deleteDashboardOf(entry)
+			delete(s.files, p)
 		}
 	}
 }
