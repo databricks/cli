@@ -163,7 +163,7 @@ func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req p
 			return &foundPostgresCatalog{catalog: pgCatalog, createdAt: createdAt, createdBy: createdBy}, nil
 		},
 		createTime:    func(found *foundPostgresCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
-		alreadyExists: isPostgresAlreadyExists,
+		alreadyExists: isAlreadyExistsOrBadRequest,
 		createdByCaller: func(ctx context.Context, found *foundPostgresCatalog) (bool, error) {
 			return createdByCurrentUser(ctx, found.createdBy)
 		},
