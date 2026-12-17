@@ -12,6 +12,13 @@ resources:
       description: top-level description
       run_as:
         user_name: $CURRENT_USER_NAME
+    # Gives top_merge_job its description through a merge key.
+    base_job: &base_job
+      name: base-$UNIQUE_NAME
+      description: inherited at the top level
+    top_merge_job:
+      <<: *base_job
+      name: top-merge-$UNIQUE_NAME
     # Defined at the top level and in targets.dev.
     shared_job:
       name: shared-$UNIQUE_NAME

@@ -1,13 +1,15 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.anchored_job
+Created jobs.base_job
 Created jobs.both_job
 Created jobs.merge_job
 Created jobs.shared_job
 Created jobs.split_job
 Created jobs.target_job
+Created jobs.top_merge_job
 Files: 4 uploaded, 0 deleted
-Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit the jobs in the UI
 
@@ -17,6 +19,10 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
   "skippedChanges": [
     {
       "resourceKey": "resources.jobs.merge_job",
+      "reason": "unapplied_changes"
+    },
+    {
+      "resourceKey": "resources.jobs.top_merge_job",
       "reason": "unapplied_changes"
     }
   ],
@@ -72,6 +78,16 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
         "operation": "add",
         "value": "data"
       }
+    },
+    "resources.jobs.top_merge_job": {
+      "description": {
+        "operation": "skip",
+        "reason": "the file does not write it where it is defined"
+      },
+      "tags['team']": {
+        "operation": "add",
+        "value": "data"
+      }
     }
   }
 }
@@ -81,7 +97,7 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -10,11 +10,20 @@
+@@ -10,7 +10,8 @@
      both_job:
        name: both-[UNIQUE_NAME]
 -      description: top-level description
@@ -90,6 +106,13 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 +        service_principal_name: 1234-sp
 +      tags:
 +        owner: all
+     # Gives top_merge_job its description through a merge key.
+     base_job: &base_job
+@@ -20,8 +21,18 @@
+       <<: *base_job
+       name: top-merge-[UNIQUE_NAME]
++      tags:
++        team: data
      # Defined at the top level and in targets.dev.
      shared_job:
        name: shared-[UNIQUE_NAME]
@@ -104,14 +127,14 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 +        team: data
 
  targets:
-@@ -27,6 +36,4 @@
+@@ -34,6 +45,4 @@
          target_job:
            name: target-[UNIQUE_NAME]
 -          # An alias of shared_job's anchor, which shared_job keeps when this is removed.
 -          description: *shared_description
          shared_job:
            max_concurrent_runs: 2
-@@ -38,5 +45,4 @@
+@@ -45,5 +54,4 @@
          anchored_job: &anchored_job
            name: anchored-[UNIQUE_NAME]
 -          description: shared with prod
@@ -143,12 +166,14 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.anchored_job
+  delete resources.jobs.base_job
   delete resources.jobs.both_job
   delete resources.jobs.merge_job
   delete resources.jobs.shared_job
   delete resources.jobs.split_job
   delete resources.jobs.target_job
+  delete resources.jobs.top_merge_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 
-Destroy: 6 deleted
+Destroy: 8 deleted

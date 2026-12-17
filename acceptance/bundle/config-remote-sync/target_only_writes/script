@@ -12,6 +12,7 @@ shared_id="$(read_id.py shared_job)"
 anchored_id="$(read_id.py anchored_job)"
 merge_id="$(read_id.py merge_job)"
 split_id="$(read_id.py split_job)"
+top_merge_id="$(read_id.py top_merge_job)"
 
 title "Edit the jobs in the UI"
 # Expected (see Badness): the tag goes under targets.dev, and the alias is removed from
@@ -41,6 +42,12 @@ edit_resource.py jobs $merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
 EOF2
+# Expected, as today: the description comes through a merge key at the top level, not
+# the target's override, so only the removal is left unapplied and the tag is written.
+edit_resource.py jobs $top_merge_id <<EOF2
+r.pop("description", None)
+r["tags"]["team"] = "data"
+EOF2
 # dev.yml and dev.json hold as much of split_job, so the tag goes to the YAML file.
 edit_resource.py jobs $split_id <<EOF2
 r["tags"]["team"] = "data"
@@ -50,7 +57,7 @@ title "Save the changes as the UI does"
 cp databricks.yml databricks.yml.backup
 cp dev.yml dev.yml.backup
 cp dev.json dev.json.backup
-$CLI bundle config-remote-sync --save -o json --select-ids "jobs:$target_id,jobs:$both_id,jobs:$shared_id,jobs:$anchored_id,jobs:$merge_id,jobs:$split_id" | jq '{status, skippedChanges, changes}'
+$CLI bundle config-remote-sync --save -o json --select-ids "jobs:$target_id,jobs:$both_id,jobs:$shared_id,jobs:$anchored_id,jobs:$merge_id,jobs:$split_id,jobs:$top_merge_id" | jq '{status, skippedChanges, changes}'
 
 title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
