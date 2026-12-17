@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -570,4 +571,44 @@ func runSelectionGit(t *testing.T, args ...string) string {
 	out, err := exec.Command("git", args...).CombinedOutput()
 	require.NoError(t, err, "git %v: %s", args, out)
 	return string(out)
+}
+
+func TestFromDiffFixtureNarrowsInvariantTests(t *testing.T) {
+	// The invariant tests subscribe for the configs that use the fixture: those configs are
+	// the variants a change to it selects, unless the test's own script uses it as well.
+	root := t.TempDir()
+	matrix := "EnvMatrix.INPUT_CONFIG = [\"job.yml.tmpl\", \"py.yml.tmpl\"]\n"
+	for path, contents := range map[string]string{
+		"bundle/invariant/test.toml":                   "Fixtures.wheel = true\n",
+		"bundle/invariant/configs/job.yml.tmpl":        "",
+		"bundle/invariant/configs/py.yml.tmpl":         "",
+		"bundle/invariant/configs/py.yml.tmpl-init.sh": "uv pip install \"$DATABRICKS_BUNDLES_WHEEL\"\n",
+		"bundle/invariant/no_drift/script":             "",
+		"bundle/invariant/no_drift/out.test.toml":      matrix,
+		"bundle/invariant/bitmap/script":               "python -m x < $DATABRICKS_BUNDLES_WHEEL\n",
+		"bundle/invariant/bitmap/out.test.toml":        matrix,
+		"bundle/invariant/job_only/script":             "",
+		"bundle/invariant/job_only/out.test.toml":      "EnvMatrix.INPUT_CONFIG = [\"job.yml.tmpl\"]\n",
+	} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(root, path), []byte(contents), 0o644))
+	}
+	dirs := map[string]bool{"bundle/invariant/no_drift": true, "bundle/invariant/bitmap": true, "bundle/invariant/job_only": true}
+	diff := diffLines("M\tpython/databricks/bundles/core.py")
+
+	wheel := internal.Fixture{Sources: []string{"python/databricks/"}, Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`)}
+	result := selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": {"INPUT_CONFIG=py.yml.tmpl"},
+		"bundle/invariant/bitmap":   nil,
+	}, result.Tests())
+
+	// Without a pattern to tell which configs use it, every variant runs.
+	wheel.Uses = nil
+	result = selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": nil,
+		"bundle/invariant/bitmap":   nil,
+		"bundle/invariant/job_only": nil,
+	}, result.Tests())
 }

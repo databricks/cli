@@ -65,7 +65,10 @@ Set `Sources` to the directories under `acceptance/`, ending in `/`, that the fi
 implemented in or builds, such as its package and `acceptance/internal/<tool>/`. A change
 under one makes the changed-test selection (`DATABRICKS_TEST_SELECT_CHANGED`) pick the
 tests that subscribe to the fixture. Tests (`_test.go`), docs (`.md`) and `testdata/` in a
-source directory don't count.
+source directory don't count. An invariant test whose own scripts don't match the fixture's
+`Uses` runs only the configs whose files do. On a cloud run the limit counts only the tests
+enabled for that cloud. A source outside `acceptance/` (the wheel's `python/databricks/`)
+needs a matching rule in `tools/testmask`.
 
 ## Variants
 

@@ -46,6 +46,7 @@
 
 # A change to a fixture's sources selects the tests that subscribe to it.
 "acceptance/fixtures/cloudfx/cloudfx.go" = ""
+"python/databricks/bundles/core.py" = ""
 "acceptance/bundle/subscribes/test.toml" = "Fixtures.cloudfx = true"
 "acceptance/bundle/subscribes/cloud/script" = ""
 "acceptance/bundle/subscribes/cloud/test.toml" = "Cloud = true"
@@ -56,7 +57,7 @@
 # this. tools/testmask doesn't read subscriptions, so it starts the cloud run for any Go file
 # outside the tests, which is why no case here has a fixture without cloud tests.
 [Fixtures]
-cloudfx = ["acceptance/fixtures/cloudfx/"]
+cloudfx = ["acceptance/fixtures/cloudfx/", "python/databricks/"]
 
 [[Cases]]
 Name = "file of a cloud test"
@@ -157,4 +158,9 @@ CloudRun = false
 [[Cases]]
 Name = "source of a fixture a cloud test subscribes to"
 Changed = ["acceptance/fixtures/cloudfx/cloudfx.go"]
+CloudRun = true
+
+[[Cases]]
+Name = "source of a fixture outside acceptance/"
+Changed = ["python/databricks/bundles/core.py"]
 CloudRun = true

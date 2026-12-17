@@ -18,7 +18,9 @@ import (
 func TestSourcesExist(t *testing.T) {
 	for name, fixture := range internal.RegisteredFixtures() {
 		for _, source := range fixture.Sources {
-			assert.True(t, strings.HasPrefix(source, "acceptance/") && strings.HasSuffix(source, "/"), "%s: source %q must be a directory under acceptance/, ending in /", name, source)
+			// tools/testmask names the one source outside acceptance/ (wheelSourcesPrefix).
+			underAcceptance := strings.HasPrefix(source, "acceptance/") || source == "python/databricks/"
+			assert.True(t, underAcceptance && strings.HasSuffix(source, "/"), "%s: source %q must be a directory under acceptance/, ending in /", name, source)
 			info, err := os.Stat(repoPath(source))
 			if assert.NoError(t, err, "%s: source %q", name, source) {
 				assert.True(t, info.IsDir(), "%s: source %q is not a directory", name, source)
@@ -33,6 +35,9 @@ func TestSourcesExist(t *testing.T) {
 func TestSourcesAreGo(t *testing.T) {
 	for name, fixture := range internal.RegisteredFixtures() {
 		for _, source := range fixture.Sources {
+			if !strings.HasPrefix(source, "acceptance/") {
+				continue
+			}
 			out, err := exec.Command("git", "-C", repoPath(""), "ls-files", "--", source).Output()
 			require.NoError(t, err)
 			for file := range strings.FieldsSeq(string(out)) {

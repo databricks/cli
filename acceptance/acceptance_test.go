@@ -492,7 +492,11 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if changedLimit > 0 {
 		// A failed selection (e.g. no origin/main in a shallow checkout) must fail the
 		// run: treating it as "nothing changed" would silently skip new tests.
-		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), changedLimit)
+		selectable := testDirsSet
+		if cloudEnv := os.Getenv("CLOUD_ENV"); cloudEnv != "" {
+			selectable = cloudTestDirs(t, testDirsSet, cloudEnv)
+		}
+		result, err := selection.FromGit(".", selectable, internal.RegisteredFixtures(), changedLimit)
 		require.NoError(t, err)
 		t.Log(result.Summary())
 		changedTests = result.Tests()
@@ -733,6 +737,24 @@ func isSelectedVariant(changedTests map[string][]string, namedTests selection.Na
 // Return a reason to skip the test. Empty string means "don't skip". named is set for a test
 // the last commit message names by its own name (not by a path above it), which runs on cloud
 // even if it is CloudSlow.
+// cloudTestDirs keeps the test dirs enabled on cloudEnv, so that on cloud the changed-test
+// limit goes to tests the run doesn't skip. Variant exclusions aren't checked: a dir with any
+// variant left counts.
+func cloudTestDirs(t *testing.T, dirs map[string]bool, cloudEnv string) map[string]bool {
+	base := getCloudEnvBase(cloudEnv)
+	kept := make(map[string]bool, len(dirs))
+	for dir := range dirs {
+		config, _ := internal.LoadConfig(t, dir)
+		if enabled, ok := config.CloudEnvs[base]; ok && !enabled {
+			continue
+		}
+		if isTruePtr(config.Cloud) {
+			kept[dir] = true
+		}
+	}
+	return kept
+}
+
 func getSkipReason(config *internal.TestConfig, configPath string, named, liteboxConfigured bool) string {
 	if Forcerun {
 		return ""

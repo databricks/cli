@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -620,15 +621,34 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 
 	if len(changedFixtures) > 0 {
 		configs := subscriptions{}
+		configsUsing := map[string][]string{}
 		for dir := range testDirs {
 			for name, enabled := range configs.fixturesOf(root, dir) {
-				if enabled && changedFixtures[name] {
-					d := dirs.get(dir)
-					// The test runs on what the fixture builds, whichever variant it is.
-					d.allVariants = true
-					d.filters = nil
-					d.subscribed = true
+				if !enabled || !changedFixtures[name] {
+					continue
 				}
+				uses := fixtures[name].Uses
+				if strings.HasPrefix(dir, invariantDirPrefix) && uses != nil && !scriptsUse(root, dir, uses) {
+					// An invariant test that subscribes for its configs runs on what the
+					// fixture builds only in the variants generated from those.
+					if _, ok := configsUsing[name]; !ok {
+						configsUsing[name] = invariantConfigsUsing(root, uses)
+					}
+					for _, config := range configsUsing[name] {
+						filter := "INPUT_CONFIG=" + config
+						if hasVariant(root, dir, filter) {
+							d := dirs.get(dir)
+							d.subscribed = true
+							d.addFilter(filter, false)
+						}
+					}
+					continue
+				}
+				d := dirs.get(dir)
+				// The test runs on what the fixture builds, whichever variant it is.
+				d.allVariants = true
+				d.filters = nil
+				d.subscribed = true
 			}
 		}
 	}
@@ -657,6 +677,42 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 	dropped := max(len(tests)-limit, 0)
 	tests = tests[:len(tests)-dropped]
 	return Result{Selected: tests, Dropped: dropped, Limit: limit}
+}
+
+// scriptsUse reports whether the script of the test dir, or a script.prepare or
+// script.cleanup the harness runs with it, matches uses.
+func scriptsUse(root, dir string, uses *regexp.Regexp) bool {
+	if fileMatches(filepath.Join(root, dir, "script"), uses) {
+		return true
+	}
+	for d := dir; ; d = filepath.Dir(d) {
+		if fileMatches(filepath.Join(root, d, "script.prepare"), uses) || fileMatches(filepath.Join(root, d, "script.cleanup"), uses) {
+			return true
+		}
+		if d == "." || d == "" {
+			return false
+		}
+	}
+}
+
+// invariantConfigsUsing returns the invariant configs whose template or setup and teardown
+// scripts match uses.
+func invariantConfigsUsing(root string, uses *regexp.Regexp) []string {
+	dir := filepath.Join(root, invariantDirPrefix, "configs")
+	entries, _ := os.ReadDir(dir)
+	var names []string
+	for _, entry := range entries {
+		name := invariantConfigName(invariantConfigsPrefix + entry.Name())
+		if name != "" && !slices.Contains(names, name) && fileMatches(filepath.Join(dir, entry.Name()), uses) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func fileMatches(path string, re *regexp.Regexp) bool {
+	contents, err := os.ReadFile(path)
+	return err == nil && re.Match(contents)
 }
 
 // isFixtureSource reports whether the repo-relative path is built from one of the fixture's
