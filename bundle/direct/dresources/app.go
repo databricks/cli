@@ -295,8 +295,7 @@ func (c *appCreate) recoveryGet(ctx context.Context) (*apps.App, error) {
 }
 
 func appCreateTime(found *apps.App) (time.Time, bool) {
-	t, err := time.Parse(time.RFC3339, found.CreateTime)
-	return t, err == nil
+	return rfc3339Time(found.CreateTime)
 }
 
 func appCreatedBy(found *apps.App) string {
