@@ -443,8 +443,8 @@ func widgetField(p *modularPlanner, name string) *sdkgo.Field {
 	return p.climod.Schemas["widgets/v1.Widget"].Fields[name]
 }
 
-// settingsField returns the field that has the JSON name of the settings message
-// that nestWidgetName adds.
+// settingsField returns the field of nestWidgetName's settings message that has the
+// JSON name name.
 func settingsField(p *modularPlanner, name string) *sdkgo.Field {
 	return p.climod.Schemas["widgets/v1.WidgetSettings"].Fields[name]
 }
