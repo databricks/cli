@@ -1,12 +1,18 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/ssh/keys"
+	"github.com/databricks/databricks-sdk-go"
 )
 
 // A multi-node AI Runtime session (`databricks air ssh`) runs this server on every node. The
@@ -58,6 +64,20 @@ func NodesFromEnv(getenv func(string) string) (Nodes, error) {
 		return Nodes{}, fmt.Errorf("%s=%q is not one of the session's %d nodes", nodeIndexEnvVar, rawIndex, len(hosts))
 	}
 	return Nodes{Index: index, Hosts: hosts}, nil
+}
+
+// hostKeyPollInterval is how often a node other than node 0 checks for node 0's host key.
+var hostKeyPollInterval = 2 * time.Second
+
+// serverKeyPair returns the server's host key pair. On a multi-node session only node 0 creates
+// it: every node serves the same host key, which the client pins once for the session, and two
+// nodes creating it at once would leave one serving a key the scope no longer holds.
+func serverKeyPair(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOptions) ([]byte, []byte, error) {
+	if opts.Nodes.Index == 0 {
+		return keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, opts.SecretScopeName, opts.ServerPrivateKeyName, opts.ServerPublicKeyName)
+	}
+	log.Infof(ctx, "Waiting for node 0 to create the host key")
+	return keys.WaitForSSHKeyPairFromSecrets(ctx, client, opts.SecretScopeName, opts.ServerPrivateKeyName, opts.ServerPublicKeyName, hostKeyPollInterval)
 }
 
 // routeToNode serves an /ssh request for this node with local, and passes a request for another
