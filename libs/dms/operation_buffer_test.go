@@ -484,10 +484,10 @@ func TestResentBatchGivesUpOnlyWhenAResendFails(t *testing.T) {
 		assert.Equal(t, []string{"jobs.foo", "jobs.bar", "jobs.foo", "jobs.foo"}, patches)
 	})
 
-	t.Run("best effort", func(t *testing.T) {
-		// Best-effort writes get one attempt, so a single failure doesn't show the batch keeps failing.
+	t.Run("given up", func(t *testing.T) {
+		// A buffer that gave up gets one attempt, so a single failure doesn't show the batch keeps failing.
 		ctx, b, s := statefulBuffer(t, alwaysBoom, nil)
-		b.bestEffort = true
+		b.gaveUp = true
 
 		require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
 
@@ -495,6 +495,20 @@ func TestResentBatchGivesUpOnlyWhenAResendFails(t *testing.T) {
 		assert.False(t, b.skipBatch)
 		batches, patches := s.requests()
 		assert.Len(t, batches, 1)
+		assert.Equal(t, []string{"jobs.foo", "jobs.bar"}, patches)
+	})
+
+	t.Run("best effort", func(t *testing.T) {
+		// Best-effort writes retry with a short pause, so a batch that keeps failing turns batching off.
+		ctx, b, s := statefulBuffer(t, alwaysBoom, nil)
+		b.bestEffort = true
+
+		require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
+
+		require.NoError(t, b.Err())
+		assert.True(t, b.skipBatch)
+		batches, patches := s.requests()
+		assert.Len(t, batches, retry.MaxRetries+1)
 		assert.Equal(t, []string{"jobs.foo", "jobs.bar"}, patches)
 	})
 
@@ -1038,10 +1052,41 @@ func TestWriteAfterGivingUpMakesOneAttemptAndOneReadBack(t *testing.T) {
 	}
 }
 
-// In best-effort mode a failed write is not retried: the pause between attempts outlasts Drain's
-// budget, so the write would report Drain's deadline instead of the API error. The pause is not
-// shortened here; a retry would run into the context's deadline.
-func TestBestEffortWriteReportsTheAPIErrorWithoutRetrying(t *testing.T) {
+// In best-effort mode a failed write is retried with a short pause, so that the retries fit in
+// Drain's budget per operation.
+func TestBestEffortWriteRetriesWithAShortPause(t *testing.T) {
+	for _, p := range writePaths {
+		t.Run(p.name, func(t *testing.T) {
+			server := testserver.New(t)
+			writes := 0
+			server.Handle(p.method, p.path, func(testserver.Request) any {
+				writes++
+				if writes == 1 {
+					return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+				}
+				return p.ok(bundledeployments.Operation{Status: StatusPending, SequenceId: 1})
+			})
+			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+				return bundledeployments.Operation{Status: StatusPending}
+			})
+			ctx, b := writerFor(t, server)
+			b.bestEffort = true
+			ctx, cancel := context.WithTimeout(ctx, historyDrainTimeoutPerOperation)
+			defer cancel()
+
+			start := time.Now()
+			require.NoError(t, p.writeFoo(t, ctx, b))
+			assert.Equal(t, 2, writes)
+			assert.Equal(t, int64(1), b.sequenceIDs["resources.jobs.foo"])
+			assert.Less(t, time.Since(start), 2*BestEffortRetryPause)
+		})
+	}
+}
+
+// A best-effort write that keeps failing reports the API error, not Drain's deadline: its retries
+// end within the budget per operation. The read-back after each attempt fails too, and is not
+// repeated, so that it does not eat into that budget.
+func TestBestEffortWriteReportsTheAPIErrorWhenRetriesRunOut(t *testing.T) {
 	for _, p := range writePaths {
 		t.Run(p.name, func(t *testing.T) {
 			server := testserver.New(t)
@@ -1053,19 +1098,19 @@ func TestBestEffortWriteReportsTheAPIErrorWithoutRetrying(t *testing.T) {
 			gets := 0
 			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
 				gets++
-				return bundledeployments.Operation{Status: StatusPending}
+				return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
 			})
 			ctx, b := writerFor(t, server)
 			b.bestEffort = true
-			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			ctx, cancel := context.WithTimeout(ctx, historyDrainTimeoutPerOperation)
 			defer cancel()
 
 			err := p.writeFoo(t, ctx, b)
 			apiErr, ok := errors.AsType[*apierr.APIError](err)
 			require.True(t, ok, "want an API error, got %v", err)
 			assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
-			assert.Equal(t, 1, writes)
-			assert.Equal(t, 1, gets)
+			assert.Equal(t, 1+retry.MaxRetries, writes)
+			assert.Equal(t, writes, gets, "one read-back per attempt")
 		})
 	}
 }

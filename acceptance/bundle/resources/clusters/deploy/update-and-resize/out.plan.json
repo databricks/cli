@@ -97,7 +97,7 @@
   "serial": 2,
   "plan": {
     "resources.clusters.test_cluster": {
-      "action": "resize",
+      "action": "update",
       "new_state": {
         "value": {
           "autotermination_minutes": 60,
@@ -152,8 +152,7 @@
           }
         },
         "num_workers": {
-          "action": "resize",
-          "reason": "custom",
+          "action": "update",
           "old": 3,
           "new": 4,
           "remote": 3
@@ -224,8 +223,7 @@
           }
         },
         "num_workers": {
-          "action": "resize",
-          "reason": "custom",
+          "action": "update",
           "old": 4,
           "new": 5,
           "remote": 4
