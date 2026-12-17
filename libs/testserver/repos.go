@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -29,12 +30,23 @@ func (s *FakeWorkspace) ReposCreate(req Request) Response {
 	// The real API stores the path with duplicate and trailing slashes collapsed, so get, get-status
 	// and workspace list report it cleaned, while the create response echoes it as sent. A create at
 	// an existing repo's path, as stored or with duplicate or trailing slashes, returns that repo as
-	// stored (AWS, 2026-12). path.Clean also resolves dot segments, which the real API rejects; the
+	// stored when it names the same remote, with or without the ".git" suffix, and is refused
+	// otherwise (AWS, 2026-12). path.Clean also resolves dot segments, which the real API rejects; the
 	// fake keeps the /Workspace spelling of a path apart, so a create there makes a second repo.
 	repoPath := cleanWorkspacePath(repoReq.Path)
 	if existingId, ok := s.repoIdByPath[repoPath]; ok && repoPath != "" {
+		existing := s.Repos[strconv.FormatInt(existingId, 10)]
+		if strings.TrimSuffix(existing.Url, ".git") != strings.TrimSuffix(repoReq.Url, ".git") {
+			return Response{
+				StatusCode: http.StatusBadRequest,
+				Body: map[string]string{
+					"error_code": "RESOURCE_ALREADY_EXISTS",
+					"message":    fmt.Sprintf("a Workspace object at path %s already exists. Try a different path for your Git folder or rename the existing Workspace object.", repoPath),
+				},
+			}
+		}
 		return Response{
-			Body: s.Repos[strconv.FormatInt(existingId, 10)],
+			Body: existing,
 		}
 	}
 

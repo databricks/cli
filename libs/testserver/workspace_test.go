@@ -1104,10 +1104,14 @@ func TestReposCreateStoresPathCleaned(t *testing.T) {
 
 			assert.Equal(t, repoID, fmt.Sprintf("%.0f", getStatusBody(t, server.URL, cleaned, false)["object_id"]))
 
-			// A create at either spelling of the path returns the existing repo, as stored.
-			for _, again := range []string{cleaned, tc.repoPath} {
+			// A create at either spelling of the path for the same remote, with or without ".git",
+			// returns the existing repo, as stored.
+			for _, again := range []struct{ path, url string }{
+				{path: cleaned, url: "https://github.com/databricks/cli"},
+				{path: tc.repoPath, url: "https://github.com/databricks/cli.git"},
+			} {
 				code, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/repos",
-					`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+again+`"}`)
+					`{"url":"`+again.url+`","provider":"gitHub","path":"`+again.path+`"}`)
 				require.Equal(t, 200, code, body)
 				var existing struct {
 					ID   int64  `json:"id"`
@@ -1117,6 +1121,19 @@ func TestReposCreateStoresPathCleaned(t *testing.T) {
 				assert.Equal(t, repoID, strconv.FormatInt(existing.ID, 10), again)
 				assert.Equal(t, cleaned, existing.Path, again)
 			}
+
+			// A create there for another remote is refused, and the existing repo stays.
+			code, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/repos",
+				`{"url":"https://github.com/databricks/databricks-sdk-go","provider":"gitHub","path":"`+tc.repoPath+`"}`)
+			assert.Equal(t, 400, code, body)
+			assert.Contains(t, body, "RESOURCE_ALREADY_EXISTS")
+			code, body = doRequest(t, http.MethodGet, server.URL+"/api/2.0/repos/"+repoID, "")
+			require.Equal(t, 200, code, body)
+			var kept struct {
+				URL string `json:"url"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(body), &kept))
+			assert.Equal(t, "https://github.com/databricks/cli", kept.URL)
 
 			// A non-recursive delete is refused for the Git folder, which it finds under the cleaned path.
 			assert.Equal(t, 400, workspaceDelete(t, server.URL, cleaned, false))
