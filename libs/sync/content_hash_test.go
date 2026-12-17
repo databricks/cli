@@ -286,6 +286,16 @@ func TestContentHashArtifactName(t *testing.T) {
 	assert.NotEqual(t, artifactsHash(t, dir, []string{first}), artifactsHash(t, dir, []string{second}))
 }
 
+// Two artifacts with the same name sort by their bytes, so their order doesn't count.
+func TestContentHashArtifactsWithSameName(t *testing.T) {
+	dir := setupContentHashTree(t)
+	first := filepath.Join(t.TempDir(), "lib.whl")
+	second := filepath.Join(t.TempDir(), "lib.whl")
+	testutil.WriteFile(t, first, "one")
+	testutil.WriteFile(t, second, "two")
+	assert.Equal(t, artifactsHash(t, dir, []string{first, second}), artifactsHash(t, dir, []string{second, first}))
+}
+
 func TestContentHashFailsOnMissingArtifact(t *testing.T) {
 	dir := setupContentHashTree(t)
 	root := vfs.MustNew(dir)
