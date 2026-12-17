@@ -39,8 +39,7 @@ var (
 	materializedFeaturesPattern = structpath.NewPatternDotString(nil, "materialized_features")
 	materializedFeatureMember   = structpath.NewPatternBracketStar(materializedFeaturesPattern)
 
-	materializedFeatureMemberFeatureName     = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
-	materializedFeatureMemberExternalTrigger = structpath.NewPatternDotString(materializedFeatureMember, "external_trigger")
+	materializedFeatureMemberFeatureName = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
 
 	// The destination fields the server accepts on write and never returns on read. The whole
 	// offline block is input-only; online_store_name is returned, so it is deliberately absent.
@@ -104,15 +103,6 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 		}
 		change.Action = deployplan.Recreate
 		change.Reason = reasonMemberAdded
-		return nil
-	}
-
-	// An empty ExternalTrigger still selects a trigger. The planner's generic empty-value
-	// rule must not hide a presence change in a field the configuration manages.
-	if path.HasPatternPrefix(materializedFeatureMemberExternalTrigger) &&
-		change.Reason == deployplan.ReasonEmpty && (change.Old != nil || change.New != nil) {
-		change.Action = deployplan.Recreate
-		change.Reason = "immutable"
 		return nil
 	}
 

@@ -1,1 +1,1 @@
-* Honor changes between empty table and external triggers when planning a materialization set deployment. ([#8985](https://github.com/databricks/cli/pull/8985))
+* Recreate and recompute all members of a materialization set when adding or removing `external_trigger: {}` on an existing member, including sets deployed by older CLI versions. ([#8985](https://github.com/databricks/cli/pull/8985))

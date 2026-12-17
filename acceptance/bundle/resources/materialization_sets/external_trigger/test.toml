@@ -1,4 +1,2 @@
 Cloud = false
 RecordRequests = true
-
-Ignore = ["databricks.yml", "resources.py"]

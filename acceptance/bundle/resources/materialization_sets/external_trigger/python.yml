@@ -1,9 +1,0 @@
-bundle:
-  name: test-matset-external-trigger
-
-include:
-  - features.yml
-
-python:
-  resources:
-    - resources:load_resources

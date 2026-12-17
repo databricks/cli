@@ -571,6 +571,11 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		if err != nil {
 			return err
 		}
+		recreateReason, recreate := findMatchingRuleBidirectional(path, cfg.RecreateOnChanges)
+		if !recreate {
+			recreateReason, recreate = findMatchingRuleBidirectional(
+				path, generatedCfg.RecreateOnChanges)
+		}
 
 		// Config never sets the internal ID; the framework records it from the remote state.
 		if adapter.IsInternalIDField(path) {
@@ -585,10 +590,12 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		// backend-managed/input-only), or absent from RemoteType (a guaranteed-nil
 		// placeholder, since RemapState is a dumb copy). Otherwise a coincidental
 		// new == remote (both nil, say) wrongly skips a real local change.
+		// An explicit empty message can select a meaningful oneof variant. Let an immutable-field
+		// rule classify that presence change instead of suppressing it as an empty no-op.
 		if structdiff.IsEqual(ch.Remote, ch.New) && !ignoreRemoteChanges(cfg, generatedCfg, path) && !isFieldMissingInRemote(adapter, path) {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonRemoteAlreadySet
-		} else if allEmptyChange(ch) {
+		} else if allEmptyChange(ch) && !recreate {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonEmpty
 		} else if reason, ok := shouldSkip(cfg, path, ch); ok {
@@ -634,10 +641,8 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		} else if reason, ok := shouldSkipRemoteAddition(cfg, path, ch, newState); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
-		} else if reason, ok := findMatchingRuleBidirectional(path, cfg.RecreateOnChanges); ok {
-			ch.Action, ch.Reason = recreateOrBackendDefault(ch, reason)
-		} else if reason, ok := findMatchingRuleBidirectional(path, generatedCfg.RecreateOnChanges); ok {
-			ch.Action, ch.Reason = recreateOrBackendDefault(ch, reason)
+		} else if recreate {
+			ch.Action, ch.Reason = recreateOrBackendDefault(ch, recreateReason)
 		} else {
 			ch.Action = deployplan.Update
 		}
