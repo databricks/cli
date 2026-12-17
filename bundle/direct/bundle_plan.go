@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -455,6 +456,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		entry.Action = action
+		if action != deployplan.Recreate {
+			// A recreated object starts without the retention window, so the advice doesn't apply.
+			warnZeroRetention(ctx, resourceKey, entry.Changes)
+		}
 		if action == deployplan.Recreate && !adapter.HasDoDelete() {
 			entry.DeleteStateOnly = true
 		}
@@ -1272,6 +1277,18 @@ func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *str
 		}
 	}
 	return deployplan.ReasonBackendDefault, true
+}
+
+// warnZeroRetention flags a remote custom_max_retention_hours: 0 the config doesn't set. CLI
+// v1.18.0 until #9073 sent that 0 on updates (#6792), and UC can't clear it.
+func warnZeroRetention(ctx context.Context, resourceKey string, changes deployplan.Changes) {
+	ch := changes["custom_max_retention_hours"]
+	if ch == nil || ch.New != nil || ch.Remote != int64(0) {
+		return
+	}
+	logdiag.LogDiag(ctx, diag.Warningf(
+		"%s has custom_max_retention_hours set to 0 in the workspace, so dropped objects cannot be undropped. Set it in the bundle configuration to 168-720 hours (7-30 days), or to 0 if that is intended.",
+		resourceKey)[0])
 }
 
 func allEmpty(values ...any) bool {

@@ -13,6 +13,7 @@ trap cleanup EXIT
 title "Deploy a catalog that does not declare custom_max_retention_hours"
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/catalogs
+trace $CLI bundle plan
 
 title "Set the retention window out of band"
 MSYS_NO_PATHCONV=1 trace $CLI api patch "/api/2.1/unity-catalog/catalogs/$CATALOG" --json '{"custom_max_retention_hours":240}' | jq '{name, custom_max_retention_hours}'
@@ -51,4 +52,10 @@ trace update_file.py databricks.yml '# custom_max_retention_hours removed' 'cust
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/catalogs
 trace $CLI catalogs get "$CATALOG" | jq '{name, comment, custom_max_retention_hours}'
+trace $CLI bundle plan
+
+title "A retention window of 0 that the config does not set gets a warning"
+trace update_file.py databricks.yml 'custom_max_retention_hours: 0' '# custom_max_retention_hours removed'
+trace $CLI bundle deploy
+trace print_requests.py //unity-catalog/catalogs
 trace $CLI bundle plan
