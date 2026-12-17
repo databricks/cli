@@ -1,3 +1,4 @@
+Fixtures.yamlfmt = true
 Cloud = true
 
 Ignore = ["input.json"]

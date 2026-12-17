@@ -26,10 +26,8 @@ func (s *FakeWorkspace) DataQualityMonitorCreate(req Request) Response {
 
 	key := dataQualityMonitorKey(monitor.ObjectType, monitor.ObjectId)
 	if _, ok := s.DataQualityMonitors[key]; ok {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body:       map[string]string{"error_code": "RESOURCE_ALREADY_EXISTS", "message": "Monitor already exists for " + key},
-		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			"Monitor already exists for "+key)
 	}
 
 	setDataProfilingOutputs(monitor.DataProfilingConfig, 1)
@@ -45,10 +43,8 @@ func (s *FakeWorkspace) DataQualityMonitorUpdate(req Request, objectType, object
 	key := dataQualityMonitorKey(objectType, objectID)
 	existing, ok := s.DataQualityMonitors[key]
 	if !ok {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Monitor not found for " + key},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			"Monitor not found for "+key)
 	}
 
 	var incoming dataquality.Monitor

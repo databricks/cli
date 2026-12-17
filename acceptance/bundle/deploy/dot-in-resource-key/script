@@ -1,26 +1,25 @@
 trace $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 
-title "Add a job whose key contains a dot, and change the existing job and the file its task runs"
+title "Add a job and a pipeline whose keys contain \".\" or \"[\", and change the existing job and the file its task runs"
 update_file.py databricks.yml '#ADD_DOTTED#' ''
 update_file.py databricks.yml 'v1' 'v2'
 echo 'print("v2")' > task.py
 
-# Badness: validate accepts the key "a.b", and plan and deploy then panic with a nil pointer
-# dereference. Expected: validate rejects the key with an error naming it
-# (https://github.com/databricks/cli/issues/8100, OSS-740).
-trace $CLI bundle validate
+# validate rejects the key "a.b" with an error naming it; plan and deploy used to panic
+# (https://github.com/databricks/cli/issues/8100).
+trace musterr $CLI bundle validate
+trace musterr $CLI bundle plan
 
-# The stack trace depends on the Go setup and memory addresses, so the output stops before it.
-trace musterr $CLI bundle plan 2>&1 | sed '/^Stack Trace:/q'
+# deploy fails before uploading anything, so the job does not run new code under old settings.
+trace musterr $CLI bundle deploy
 
-# Badness: deploy uploads the files before it panics. Expected: it fails before uploading anything
-# (https://github.com/databricks/cli/issues/8100, OSS-740).
-trace musterr $CLI bundle deploy 2>&1 | sed '/^Stack Trace:/q'
-
-# Badness: the workspace now has the new task.py, but the job that runs it keeps its old name and
-# parameters, so the next run of the job runs the new code with the old job settings
-# (https://github.com/databricks/cli/issues/8100, OSS-740).
-title "The task's file is new, the job's settings are old"
+title "The task's file and the job's settings are both unchanged"
 trace MSYS_NO_PATHCONV=1 $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/dot-in-resource-key/default/files/task.py
 trace $CLI jobs get $job_id | gron.py | grep -E 'settings\.(name|tasks\[0\]\.spark_python_task)'
+
+title "Summary, unbind and destroy only warn, so the deployed bundle can still be inspected and removed"
+trace $CLI bundle summary
+# a.b was never deployed, so there is nothing to unbind; this shows the qualified key resolves.
+trace $CLI bundle deployment unbind jobs.a.b
+trace $CLI bundle destroy --auto-approve

@@ -36,10 +36,8 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 	if filter := req.URL.Query().Get("filter"); filter != "" {
 		m := pipelineNameFilter().FindStringSubmatch(filter)
 		if m == nil {
-			return Response{
-				StatusCode: 400,
-				Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "unsupported filter in the test server: " + filter},
-			}
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"unsupported filter in the test server: "+filter)
 		}
 		var pattern strings.Builder
 		for _, r := range strings.ReplaceAll(m[1], "''", "'") {
@@ -99,13 +97,8 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	// catalog field. Only the dot trips this check, but the backend's canned error
 	// also lists dashes and other characters as invalid.
 	if strings.Contains(spec.Target, ".") {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    fmt.Sprintf("CreatePipeline target_schema_name %q is not a valid name. Valid names must contain only alphanumeric characters and underscores, and cannot contain spaces, periods, forward slashes, or control characters.", spec.Target),
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("CreatePipeline target_schema_name %q is not a valid name. Valid names must contain only alphanumeric characters and underscores, and cannot contain spaces, periods, forward slashes, or control characters.", spec.Target))
 	}
 
 	var r pipelines.GetPipelineResponse
@@ -131,13 +124,8 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if !create.AllowDuplicateNames && spec.ParentPath == "" && spec.Name != "" {
 		for _, p := range s.Pipelines {
 			if p.Name == spec.Name {
-				return Response{
-					StatusCode: 409,
-					Body: map[string]string{
-						"error_code": "RESOURCE_CONFLICT",
-						"message":    fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name),
-					},
-				}
+				return apiError(409, "RESOURCE_CONFLICT",
+					fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name))
 			}
 		}
 	}
@@ -172,13 +160,9 @@ func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
 	if runAs == nil || runAs.UserName != "" || runAs.ServicePrincipalName != "" || runAs.GroupName != "" {
 		return nil
 	}
-	return &Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    "run_as object must have user_name, service_principal_name or group_name fields filled.",
-		},
-	}
+	resp := apiError(400, "INVALID_PARAMETER_VALUE",
+		"run_as object must have user_name, service_principal_name or group_name fields filled.")
+	return &resp
 }
 
 func setSpecDefaults(spec *pipelines.PipelineSpec, pipelineId string) {
@@ -273,6 +257,7 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 	updateId := nextUUID()
 	// GetUpdate echoes selectors; the execution engine resolves paths to tables.
 	s.PipelineUpdates[updateId] = pipelines.UpdateInfo{
+		PipelineId:                 pipelineId,
 		UpdateId:                   updateId,
 		State:                      pipelines.UpdateInfoStateCompleted,
 		FullRefresh:                start.FullRefresh,
@@ -334,7 +319,7 @@ func (s *FakeWorkspace) PipelineGetUpdate(pipelineId, updateId string) Response 
 
 	// Check if the update exists
 	update, updateExists := s.PipelineUpdates[updateId]
-	if !updateExists {
+	if !updateExists || update.PipelineId != pipelineId {
 		return Response{
 			StatusCode: 404,
 			Body:       map[string]string{"message": fmt.Sprintf("The specified update %s was not found.", updateId)},
@@ -365,4 +350,79 @@ func (s *FakeWorkspace) PipelineStop(pipelineId string) Response {
 			State:      pipelines.PipelineStateIdle,
 		},
 	}
+}
+
+func pipelineGraphKey(pipelineId, updateId string) string {
+	return pipelineId + "/" + updateId
+}
+
+// PipelineGraphRecord records the graph of an update, as a pipeline does when the update
+// finishes, since the fake has no engine to derive it from the pipeline's source.
+func (s *FakeWorkspace) PipelineGraphRecord(req Request) Response {
+	defer s.LockUnlock()()
+
+	pipelineId, updateId := req.Vars["pipeline_id"], req.Vars["update_id"]
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId),
+			},
+		}
+	}
+
+	var graph pipelines.ListGraphElementsResponse
+	if err := json.Unmarshal(req.Body, &graph); err != nil {
+		return Response{
+			Body:       fmt.Sprintf("cannot unmarshal request body: %s", err),
+			StatusCode: 400,
+		}
+	}
+	s.PipelineGraphs[pipelineGraphKey(pipelineId, updateId)] = graph.GraphElements
+	return Response{Body: map[string]any{}}
+}
+
+// PipelineListGraphElements pages through the graph recorded for an update, page_size
+// elements at a time. Tests stub the listing of updates, which the fake doesn't model,
+// so it serves a recorded graph for any update ID. Without one, it answers not found
+// for an update the pipeline didn't start, and GRAPH_NOT_READY for one it did.
+func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
+	defer s.LockUnlock()()
+
+	pipelineId, updateId := req.Vars["pipeline_id"], req.Vars["update_id"]
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId),
+			},
+		}
+	}
+
+	elements, ok := s.PipelineGraphs[pipelineGraphKey(pipelineId, updateId)]
+	if !ok {
+		update, exists := s.PipelineUpdates[updateId]
+		if !exists || update.PipelineId != pipelineId {
+			return Response{
+				StatusCode: 404,
+				Body: map[string]string{
+					"message": fmt.Sprintf("The specified update %s was not found.", updateId),
+				},
+			}
+		}
+		// The status and the reason token that starts the message are those the API
+		// documents for ListGraphElements; the rest of the message is assumed, since no
+		// workspace was checked.
+		return apiError(404, "NOT_FOUND",
+			fmt.Sprintf("GRAPH_NOT_READY: The graph of update %s is not available.", updateId))
+	}
+
+	page, nextPageToken, invalid := pageByOffset(req, elements, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: pipelines.ListGraphElementsResponse{
+		GraphElements: page,
+		NextPageToken: nextPageToken,
+	}}
 }

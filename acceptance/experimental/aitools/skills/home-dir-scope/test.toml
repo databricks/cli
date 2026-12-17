@@ -1,3 +1,4 @@
+Fixtures.ptytest = true
 # ptytest has no Windows ConPTY session yet.
 GOOS.windows = false
 Ignore = ["home"]
