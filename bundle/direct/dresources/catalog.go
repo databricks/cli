@@ -115,7 +115,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 		// Recorded without isolation_mode, so the next deploy only sets it.
 		partial := *config
 		partial.IsolationMode = ""
-		return "", nil, createdPartially(created.Name, &partial, created, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err))
+		return "", nil, createdPartially(created.Name, &partial, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err))
 	}
 	return response.Name, response, nil
 }

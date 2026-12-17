@@ -24,7 +24,7 @@ func waitCreateOperation[T any](ctx context.Context, wait func(context.Context, 
 func waitAccepted[R any](requestedID, id string, state any, wait func() (R, error)) (R, error) {
 	result, err := wait()
 	if err != nil && requestedID != "" {
-		return result, createdPartially(id, state, nil, err)
+		return result, createdPartially(id, state, err)
 	}
 	return result, err
 }

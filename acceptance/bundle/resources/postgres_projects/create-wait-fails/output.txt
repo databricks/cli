@@ -29,12 +29,12 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   }
 }
 
-=== The project is in state with its uid, so the next deploy finds it instead of creating it again
+=== The project is in state, so the next deploy finds it instead of creating it again
 
 >>> print_state.py
 {
   "id": "projects/test-pg-proj",
-  "uid": "[UUID][1]"
+  "uid": null
 }
 
 >>> [CLI] bundle plan
@@ -46,6 +46,12 @@ Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //postgres/projects
+
+>>> print_state.py
+{
+  "id": "projects/test-pg-proj",
+  "uid": "[UUID][1]"
+}
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

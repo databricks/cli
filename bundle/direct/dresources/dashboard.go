@@ -300,8 +300,8 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 			return r.publishDashboard(ctx, createResp.DashboardId, config)
 		})
 		if err != nil {
-			// Recorded as unpublished, so the next deploy only publishes it.
-			return "", nil, createdPartially(createResp.DashboardId, unpublished(config), nil, err)
+			// Recorded as unpublished, so the next deploy publishes it.
+			return "", nil, createdPartially(createResp.DashboardId, unpublished(config), err)
 		}
 	}
 
