@@ -359,6 +359,10 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		failed = fmt.Errorf("version %s of %s was registered and stays pending, because checking on its copy failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
 	}
 	if _, retryable := modelErrorCode(err); retryable {
+		// A register request that failed this way may still have reached the server.
+		if resp == nil {
+			return nil, fmt.Errorf("%w\n\nThe request may still have registered a version, which stays pending. %s", failed, registerAgain)
+		}
 		return nil, fmt.Errorf("%w\n\n%s", failed, registerAgain)
 	}
 	return nil, failed

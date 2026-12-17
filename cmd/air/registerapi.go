@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
@@ -167,8 +168,14 @@ func registerAndFinalize(ctx context.Context, w *databricks.WorkspaceClient, req
 		return nil, withCode(codeInternalError, false, fmt.Errorf("failed to create API client: %w", err))
 	}
 	p := modelServingPoller{api: apiClient, headers: auth.WorkspaceIDHeaders(w.Config), interval: interval}
+	// A logged model's registration isn't idempotent, so it is sent once: a repeat
+	// after a lost response would register a second version and report only that one.
+	register := p.post
+	if strings.HasPrefix(req.ModelSource, loggedModelSourcePrefix) {
+		register = p.postOnce
+	}
 	var resp registerModelPackageResponse
-	if err := p.post(ctx, registerModelPackagePath, req, &resp); err != nil {
+	if err := register(ctx, registerModelPackagePath, req, &resp); err != nil {
 		return nil, err
 	}
 	if resp.ModelVersion == "" {
@@ -265,12 +272,16 @@ func (p modelServingPoller) waitForWeights(ctx context.Context, model string, re
 // post sends a request, repeating it after a transient failure the SDK doesn't
 // retry: a wait of many minutes outlasts the SDK's own retries. The requests air
 // register sends here are safe to repeat: a checkpoint's registration is idempotent
-// per key, the status is a read, and finalizing a finalized version returns it. A
-// logged model's registration that is repeated after its response was lost registers
-// a second version and leaves the first pending, as MLflow's register_model does.
+// per key, the status is a read, and finalizing a finalized version returns it.
 func (p modelServingPoller) post(ctx context.Context, path string, body, out any) error {
 	_, err := retry.With(ctx, transientModelRequest, func(context.Context) (struct{}, error) {
 		return struct{}{}, p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out)
 	})
 	return describeEmptyAPIError(err)
+}
+
+// postOnce sends a request that isn't safe to repeat, without post's retries. The SDK
+// still repeats what it repeats for every request, such as a 429.
+func (p modelServingPoller) postOnce(ctx context.Context, path string, body, out any) error {
+	return describeEmptyAPIError(p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out))
 }

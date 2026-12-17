@@ -429,7 +429,7 @@ func TestRegisterRetryableRegistrationFailureSaysToRegisterAgain(t *testing.T) {
 	var buf bytes.Buffer
 	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "registering a version of main.models.qwen failed: Something went wrong.\n\nRun the command again to register a new version.")
+	assert.Contains(t, err.Error(), "registering a version of main.models.qwen failed: Something went wrong.\n\nThe request may still have registered a version, which stays pending. Run the command again to register a new version.")
 	// A request is repeated with its run's key, so a checkpoint is registered once.
 	bodies := fake.requests()
 	require.Len(t, bodies, retry.MaxRetries+1)
@@ -663,6 +663,36 @@ func TestRegisterLoggedModelFailedStagingSaysToRegisterAgain(t *testing.T) {
 	var buf bytes.Buffer
 	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig)
 	assert.ErrorContains(t, err, "copying the files of models:/m-0123456789abcdef0123456789abcdef into version 1 of main.models.fraud failed. Run the command again to register a new version. If that fails too, check that you can read the logged model's files")
+}
+
+// A logged model's registration isn't idempotent, so a request whose answer is lost
+// or is a server error isn't repeated: a repeat could register a second version.
+func TestRegisterLoggedModelSendsItsRegistrationOnce(t *testing.T) {
+	tests := []struct {
+		name     string
+		response string
+	}{
+		{
+			name:     "dropped response",
+			response: cutOffResponse,
+		},
+		{
+			name:     "server error",
+			response: serverErrorResponse,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, fake := registerServer(t, tt.response, loggedModelStagingInProgress)
+
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "registering a version of main.models.fraud failed: ")
+			assert.Contains(t, err.Error(), "\n\nThe request may still have registered a version, which stays pending. Run the command again to register a new version.")
+			assert.Len(t, fake.requests(), 1)
+		})
+	}
 }
 
 func TestRegisterLoggedModelTimesOutWhileStaging(t *testing.T) {
