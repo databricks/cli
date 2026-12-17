@@ -1,0 +1,2 @@
+Cloud = false
+Badness = "The state records the configured name after the bind, so the deploy does not rename main.original to main.renamed (as on main)."
