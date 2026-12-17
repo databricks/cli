@@ -31,11 +31,10 @@ Workspace:
   Path: ~/.bundle/${var.unique_name}
 
 Found 1 error
-Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[SPOG_HOST], account_id=spog-account, workspace_id=[WORKSPACE_ID], databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: host "[SPOG_HOST]" is not the workspace of this Databricks Runtime ("[DATABRICKS_URL]"). Config: host=[SPOG_HOST], account_id=spog-account, workspace_id=[WORKSPACE_ID], databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
 
 
 Exit code: 1
-Failed to configure auth "runtime": host "[SPOG_HOST]" is not the workspace of this Databricks Runtime ("[DATABRICKS_URL]")
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

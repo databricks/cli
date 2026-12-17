@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 )
@@ -381,4 +382,28 @@ func TestIsRuntimeProxy(t *testing.T) {
 			t.Errorf("isRuntimeProxy(%q) = %v, want %v", tc.host, got, tc.want)
 		}
 	}
+}
+
+// The chain only logs a strategy's error, so the CLI's chain adds why runtime
+// auth didn't apply to the error it returns when nothing applies.
+func TestDefaultCredentials_ReportsRuntimeAuthReason(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_RUNTIME_VERSION", "17.3")
+	missing := filepath.Join(t.TempDir(), "missing")
+	chain := &defaultCredentials{chain: config.NewCredentialsChain(RuntimeCredentials{procDir: missing})}
+
+	_, err := chain.Configure(t.Context(), &config.Config{})
+
+	assert.ErrorIs(t, err, config.ErrCannotConfigureDefault)
+	assert.ErrorContains(t, err, ". Runtime auth: open "+filepath.Join(missing, "host")+": no such file or directory")
+}
+
+// Off Databricks compute runtime auth has nothing to report.
+func TestDefaultCredentials_NoRuntimeAuthReasonOutsideDatabricksRuntime(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	chain := &defaultCredentials{chain: config.NewCredentialsChain(RuntimeCredentials{procDir: t.TempDir()})}
+
+	_, err := chain.Configure(t.Context(), &config.Config{})
+
+	assert.Equal(t, config.ErrCannotConfigureDefault, err)
 }

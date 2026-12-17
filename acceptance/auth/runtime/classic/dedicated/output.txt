@@ -86,11 +86,10 @@ Workspace:
   Path: ~/.bundle/${var.unique_name}
 
 Found 1 error
-Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], workspace_id=1, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: workspace ID "1" is not the workspace of this Databricks Runtime ("[WORKSPACE_ID]"). Config: host=[DATABRICKS_URL], workspace_id=1, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
 
 
 Exit code: 1
-Failed to configure auth "runtime": workspace ID "1" is not the workspace of this Databricks Runtime ("[WORKSPACE_ID]")
 
 >>> databricks bundle validate -t other_host --var=unique_name=[UNIQUE_NAME]-notebook
 Name: runtime-auth-inner
@@ -100,11 +99,10 @@ Workspace:
   Path: ~/.bundle/${var.unique_name}
 
 Found 1 error
-Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=https://other-workspace.cloud.databricks.com, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: host "https://other-workspace.cloud.databricks.com" is not the workspace of this Databricks Runtime ("[DATABRICKS_URL]"). Config: host=https://other-workspace.cloud.databricks.com, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
 
 
 Exit code: 1
-Failed to configure auth "runtime": host "https://other-workspace.cloud.databricks.com" is not the workspace of this Databricks Runtime ("[DATABRICKS_URL]")
 
 
 =======
@@ -178,11 +176,10 @@ Workspace:
   Path: ~/.bundle/${var.unique_name}
 
 Found 1 error
-Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], workspace_id=1, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: workspace ID "1" is not the workspace of this Databricks Runtime ("[WORKSPACE_ID]"). Config: host=[DATABRICKS_URL], workspace_id=1, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
 
 
 Exit code: 1
-Failed to configure auth "runtime": workspace ID "1" is not the workspace of this Databricks Runtime ("[WORKSPACE_ID]")
 
 >>> databricks bundle validate -t other_host --var=unique_name=[UNIQUE_NAME]-python
 Name: runtime-auth-inner
@@ -192,11 +189,10 @@ Workspace:
   Path: ~/.bundle/${var.unique_name}
 
 Found 1 error
-Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=https://other-workspace.cloud.databricks.com, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: host "https://other-workspace.cloud.databricks.com" is not the workspace of this Databricks Runtime ("[DATABRICKS_URL]"). Config: host=https://other-workspace.cloud.databricks.com, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
 
 
 Exit code: 1
-Failed to configure auth "runtime": host "https://other-workspace.cloud.databricks.com" is not the workspace of this Databricks Runtime ("[DATABRICKS_URL]")
 
 
 

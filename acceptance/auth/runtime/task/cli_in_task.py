@@ -197,13 +197,10 @@ def write_targets(bundle_file, targets):
 
 
 def validate_targets(targets, variables, inner):
-    """Validates the bundle in inner with each of targets, and prints why runtime
-    auth didn't apply where it fails."""
+    """Validates the bundle in inner with each of targets. Where runtime auth
+    doesn't apply, the CLI's error says why."""
     for target in targets:
-        args = ["bundle", "validate", "-t", target, *variables]
-        if run(*args, cwd=inner).returncode != 0:
-            for reason in runtime_auth_reasons(*args, cwd=inner):
-                print(reason)
+        run("bundle", "validate", "-t", target, *variables, cwd=inner)
 
 
 if __name__ == "__main__":

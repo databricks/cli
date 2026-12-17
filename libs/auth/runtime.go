@@ -60,7 +60,18 @@ func (c RuntimeCredentials) Name() string {
 	return "runtime"
 }
 
+// Configure records why it didn't apply on Databricks compute, for
+// [defaultCredentials] to report when no strategy applies: the chain only logs
+// a strategy's error at debug level.
 func (c RuntimeCredentials) Configure(ctx context.Context, cfg *config.Config) (credentials.CredentialsProvider, error) {
+	cp, err := c.configure(ctx, cfg)
+	if err != nil {
+		recordRuntimeAuthReason(ctx, err.Error())
+	}
+	return cp, err
+}
+
+func (c RuntimeCredentials) configure(ctx context.Context, cfg *config.Config) (credentials.CredentialsProvider, error) {
 	if cfg.GroupID != "" {
 		return nil, fmt.Errorf("auth type %q does not support group role assumption. Use Databricks OAuth authentication", c.Name())
 	}
@@ -90,7 +101,7 @@ func (c RuntimeCredentials) Configure(ctx context.Context, cfg *config.Config) (
 	procHost, err := readRuntimeHost(setupCtx, newRuntimeFile(filepath.Join(dir, "host")))
 	if errors.Is(err, fs.ErrNotExist) {
 		// No workspace filesystem, or it hides credentials on this compute.
-		logger.Debugf(ctx, "runtime auth: %v", err)
+		declineRuntimeAuth(ctx, "%v", err)
 		return nil, nil
 	}
 	if err != nil {
@@ -99,14 +110,14 @@ func (c RuntimeCredentials) Configure(ctx context.Context, cfg *config.Config) (
 	tokenFile := newRuntimeFile(filepath.Join(dir, "token"))
 	if _, err := readRuntimeToken(setupCtx, tokenFile); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			logger.Debugf(ctx, "runtime auth: %v", err)
+			declineRuntimeAuth(ctx, "%v", err)
 			return nil, nil
 		}
 		return nil, err
 	}
 	host, meta, err := runtimeWorkspaceHost(setupCtx, cfg, procHost)
 	if err != nil {
-		logger.Debugf(ctx, "runtime auth: %v", err)
+		declineRuntimeAuth(ctx, "%v", err)
 		return nil, nil
 	}
 	if meta != nil && meta.WorkspaceID != "" && cfg.WorkspaceID != "" && cfg.WorkspaceID != meta.WorkspaceID {
@@ -118,7 +129,7 @@ func (c RuntimeCredentials) Configure(ctx context.Context, cfg *config.Config) (
 		// Requests to a unified host route by workspace ID, so it must be
 		// configured and match the one the runtime reports. Setting it here
 		// would race with clients that read it unlocked.
-		logger.Debugf(ctx, "runtime auth: %q is a %s and the workspace ID is not configured or not reported", host, meta.HostType)
+		declineRuntimeAuth(ctx, "%q is a %s and the workspace ID is not configured or not reported", host, meta.HostType)
 		return nil, nil
 	}
 	switch {
@@ -130,6 +141,31 @@ func (c RuntimeCredentials) Configure(ctx context.Context, cfg *config.Config) (
 		return nil, fmt.Errorf("host %q is not the workspace of this Databricks Runtime (%q)", cfg.Host, host)
 	}
 	return runtimeTokenHeader(tokenFile, timeout), nil
+}
+
+// runtimeAuthReasonKey is the context key of where [RuntimeCredentials]
+// records why it didn't apply.
+type runtimeAuthReasonKey struct{}
+
+// withRuntimeAuthReason returns ctx with a place for [RuntimeCredentials] to
+// record why it didn't apply, and that place.
+func withRuntimeAuthReason(ctx context.Context) (context.Context, *string) {
+	reason := new(string)
+	return context.WithValue(ctx, runtimeAuthReasonKey{}, reason), reason
+}
+
+func recordRuntimeAuthReason(ctx context.Context, reason string) {
+	if r, ok := ctx.Value(runtimeAuthReasonKey{}).(*string); ok {
+		*r = reason
+	}
+}
+
+// declineRuntimeAuth logs and records why runtime auth doesn't apply on this
+// Databricks compute.
+func declineRuntimeAuth(ctx context.Context, format string, args ...any) {
+	reason := fmt.Sprintf(format, args...)
+	logger.Debugf(ctx, "runtime auth: %s", reason)
+	recordRuntimeAuthReason(ctx, reason)
 }
 
 // runtimeTokenHeader sets the token on every request: the workspace filesystem
