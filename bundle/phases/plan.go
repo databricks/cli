@@ -14,7 +14,18 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/logdiag"
 )
+
+// CheckServicePrincipalAccountID validates the client configuration used for role grants.
+func CheckServicePrincipalAccountID(ctx context.Context, b *bundle.Bundle) {
+	for _, principal := range b.Config.Resources.ServicePrincipals {
+		if principal.Permissions != nil && b.WorkspaceClient(ctx).Config.AccountID == "" {
+			logdiag.LogError(ctx, errors.New("service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile"))
+			return
+		}
+	}
+}
 
 // PreDeployChecks is common set of mutators between "bundle plan" and "bundle deploy".
 // Note, it is not run in "bundle migrate" so it must not modify the config

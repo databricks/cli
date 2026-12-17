@@ -6,18 +6,23 @@ trap cleanup EXIT
 add_repl "$DATABRICKS_ACCOUNT_ID" ACCOUNT_ID
 
 title "An account ID is required to grant roles"
-trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle deploy
-SP_ID=$(read_id.py sp1)
-APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
-add_repl "$APP_ID" APP_ID
 rm -f "$OUT_REQUESTS"
+trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle plan
+trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle deploy
+test -z "$(print_requests.py //ServicePrincipals --method POST)"
+trace $CLI bundle plan -o json > .databricks/saved.plan.json
+trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle deploy --plan .databricks/saved.plan.json
+test -z "$(print_requests.py //ServicePrincipals --method POST)"
 
 title "Grant roles before creating the job"
 trace $CLI bundle deploy
+SP_ID=$(read_id.py sp1)
+APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
+add_repl "$APP_ID" APP_ID
 trace print_requests.py //rule-sets //jobs/create --get --summary
 
-title "The plan has no changes without an account ID"
-trace env DATABRICKS_ACCOUNT_ID= $CLI bundle plan
+title "An account ID is required for a deployed principal"
+trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 
 title "Add an account group grant"
