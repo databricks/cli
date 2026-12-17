@@ -715,6 +715,88 @@ func TestRunAliveCheckOfARunningRunShowsNothingWhenAReadFails(t *testing.T) {
 	assert.Empty(t, status)
 }
 
+func TestRunAliveCheckOfAReconnectReadsNoStatusOnItsFirstPoll(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		return map[string]any{"ai_runtime_task_output": map[string]string{}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+
+	status, err := runAliveCheck(w, 42, true)(t.Context())
+
+	require.NoError(t, err)
+	assert.Empty(t, status)
+	// Its server is normally up, so the first fetch shouldn't wait on a status read.
+	assert.Zero(t, outputs)
+}
+
+func TestRunAliveCheckRereadsACapacityMessageUnderAStartedRunEachPoll(t *testing.T) {
+	// The Jobs run reads RUNNING throughout, so only AIR clearing its message shows the GPU came.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}}}
+	})
+	messages := []string{"STATUS: Waiting for GPU compute capacity to become available.", ""}
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		message := messages[0]
+		messages = messages[1:]
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": message}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	first, err := check(t.Context())
+	require.NoError(t, err)
+	second, err := check(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, waitingForComputeStatus, first)
+	assert.Empty(t, second)
+}
+
+func TestRunAliveCheckDropsTheOldMessageWhenATransitionReadFails(t *testing.T) {
+	// A run that starts belongs to a new status; a failed read must not keep the capacity text.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	polls := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		polls++
+		state := jobs.RunLifeCycleStatePending
+		if polls > 1 {
+			state = jobs.RunLifeCycleStateRunning
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: state}}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		if outputs > 1 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	first, err := check(t.Context())
+	require.NoError(t, err)
+	second, err := check(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, waitingForComputeStatus, first)
+	assert.Empty(t, second)
+}
+
 func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 	const capacity = "STATUS: Waiting for GPU compute capacity to become available."
 	for _, tc := range []struct {

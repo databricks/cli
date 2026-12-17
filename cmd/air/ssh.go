@@ -91,8 +91,9 @@ type SSHTunnel struct {
 // SSHServer is the server inside an `air ssh` run, as the tunnel client waits for it.
 type SSHServer struct {
 	Session string
-	// Returns an error once the run has ended and the server can no longer start, and the wait's
-	// status while the run appears not to have started.
+	// Returns an error once the run has ended and the server can no longer start, and a status to
+	// show instead of the default wait text: AIR's status message while it has one, else a
+	// neutral one until the run starts, else empty.
 	Check   func(ctx context.Context) (string, error)
 	Timeout time.Duration
 	IDE     string
@@ -817,6 +818,8 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 	var taskRunID int64
 	started := running
 	polls := 0
+	// A reconnect's run is running and its server normally up, so its first poll reads no status.
+	seeded := !running
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
 		// Rejected credentials, a lost permission or a missing run won't fix themselves.
@@ -834,33 +837,46 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		// A run that started or went back to waiting, or a preempted attempt requeued as a new
 		// task run (an `air ssh` run never retries), has a new status: read it at once.
 		latest, nowStarted := latestTaskRunID(run.Tasks), attemptStarted(run)
-		if latest != taskRunID || nowStarted != started {
-			taskRunID, started, polls = latest, nowStarted, 0
+		if !seeded {
+			taskRunID, seeded, polls = latest, true, 1
 		}
-		// Refreshed every few polls otherwise, since the wait can be long. With this wait's 2 s
-		// poll that is about every 10 s, against about 5 s in `air run --watch`.
-		if polls%statusMessageRefreshEveryNPolls == 0 {
-			// Display text only, so a slow read delays the wait by one poll at most, and a failed
-			// one keeps the last message.
+		if latest != taskRunID || nowStarted != started {
+			// The old message belongs to the old state, even if the read below fails.
+			taskRunID, started, message, polls = latest, nowStarted, "", 0
+		}
+		// Refreshed every few polls otherwise, since the wait can be long: with this wait's 2 s
+		// poll that is about every 10 s, against about 5 s in `air run --watch`. A capacity
+		// message under a started run is re-read every poll, since AIR clears it the moment the
+		// GPU arrives and nothing else would show that.
+		if polls%statusMessageRefreshEveryNPolls == 0 || (started && message != "") {
+			// Display text only, so a slow read delays the wait by one poll at most. A failed
+			// one keeps the last message and is retried on the next poll.
 			readCtx, cancel := context.WithTimeout(ctx, statusMessageReadTimeout)
 			msg, err := runStatusMessage(readCtx, w, run)
 			cancel()
-			if err == nil {
-				message = msg
+			if err != nil {
+				status = currentStatus(message, started)
+				return status, nil //nolint:nilerr // a failed status read is display text only
 			}
+			message = msg
 		}
 		polls++
-		switch {
-		case message != "":
-			// AIR's own status wins in any state: the Jobs run can read RUNNING while AIR still
-			// waits for GPU capacity, and AIR clears the message once the workload runs.
-			status = message
-		case started:
-			status = ""
-		default:
-			status = waitingForWorkloadStatus
-		}
+		status = currentStatus(message, started)
 		return status, nil
+	}
+}
+
+// currentStatus is the status to show for AIR's message and whether the run has started. AIR's
+// own status wins in any state: the Jobs run can read RUNNING while AIR still waits for GPU
+// capacity, and AIR clears the message once the workload runs.
+func currentStatus(message string, started bool) string {
+	switch {
+	case message != "":
+		return message
+	case started:
+		return ""
+	default:
+		return waitingForWorkloadStatus
 	}
 }
 
