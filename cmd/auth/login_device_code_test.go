@@ -56,18 +56,10 @@ func TestValidateDeviceCodeLogin(t *testing.T) {
 			flagVal: "https://workspace.test/ai-gateway/mcp-services/system.ai.github",
 			wantErr: "--use-device-code cannot be combined with --resource",
 		},
-		{
-			name:    "group is incompatible",
-			setFlag: "group-id",
-			flagVal: "group-a",
-			wantErr: "--use-device-code cannot be combined with --group-id",
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := &cobra.Command{}
-			cmd.Flags().StringArray("resource", nil, "")
-			cmd.Flags().String("group-id", "", "")
+			cmd := newLoginCommand(&auth.AuthArguments{})
 			if tt.setFlag != "" {
 				require.NoError(t, cmd.Flags().Set(tt.setFlag, tt.flagVal))
 			}

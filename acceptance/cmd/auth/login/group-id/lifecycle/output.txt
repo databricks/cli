@@ -94,6 +94,9 @@ Profile converted was successfully saved
 
 >>> [CLI] configure --token --host https://workspace.test --profile converted
 
+>>> [CLI] auth describe --profile converted -o json
+{"status":"success","auth_type":"pat"}
+
 >>> [CLI] auth login --profile converted
 Profile converted was successfully saved
 
@@ -110,6 +113,9 @@ oauth-token
 Profile converted was successfully saved
 
 >>> [CLI] configure --token --host https://workspace.test --profile converted
+
+>>> [CLI] auth describe --profile converted -o json
+{"status":"success","auth_type":"pat"}
 
 >>> [CLI] auth login --profile converted --use-device-code
 Using a browser on another device, visit:
