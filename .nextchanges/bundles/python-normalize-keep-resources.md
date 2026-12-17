@@ -1,1 +1,1 @@
-* Fix `bundle validate --output json` leaving out resources not added or updated by Python mutators when normalizing a resource from Python fails. ([#9078](https://github.com/databricks/cli/pull/9078))
+* Fix `bundle validate --output json` leaving out other resources when normalizing a resource added or updated by Python code fails. ([#9078](https://github.com/databricks/cli/pull/9078))

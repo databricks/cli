@@ -286,8 +286,8 @@ func applyToSelectedResources(
 
 	// Merge back even if apply failed: commands such as "bundle validate --output json"
 	// still print the configuration, which must include the resources not selected here.
-	// The merge runs as a nested mutator so that entering it syncs typed changes made by
-	// the last mutator of apply; after an error, no later mutator does that.
+	// Callers run inside a mutator, so the merge runs as a nested one: entering it syncs
+	// typed changes made by the last mutator of apply; after an error, no later mutator does.
 	bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
 		err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
 			return mergeResources(root, snapshot)
