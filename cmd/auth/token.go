@@ -91,7 +91,7 @@ and secret is not supported.`,
 		var mode storage.StorageMode
 		if !allAuthTypes {
 			var err error
-			tokenStore, mode, err = openTokenStore(ctx)
+			tokenStore, mode, err = storage.ResolveStore(ctx, "")
 			if err != nil {
 				return err
 			}
@@ -107,7 +107,6 @@ and secret is not supported.`,
 			profiler:           profile.DefaultProfiler,
 			tokenStore:         tokenStore,
 			mode:               mode,
-			openStore:          openTokenStore,
 			persistentAuthOpts: nil,
 		})
 		if err != nil {
@@ -187,24 +186,15 @@ type loadTokenArgs struct {
 	// key so older SDKs that still look up by host continue to find them.
 	mode storage.StorageMode
 
-	// openStore opens tokenStore and sets mode on first use when tokenStore is nil.
-	openStore func(context.Context) (storage.Store, storage.StorageMode, error)
-
 	// persistentAuthOpts are the options to pass to the persistent auth client.
 	persistentAuthOpts []u2m.PersistentAuthOption
 }
 
-// openTokenStore opens the token store that the user configured. loadToken
-// calls it through openStore, so that it can open the store late.
-func openTokenStore(ctx context.Context) (storage.Store, storage.StorageMode, error) {
-	return storage.ResolveStore(ctx, "")
-}
-
-// store returns the token store and its mode, and opens the store if the
-// caller left that to openStore.
+// store returns the token store and its mode. It opens the store that the
+// user configured on first use if the caller passed none.
 func (a *loadTokenArgs) store(ctx context.Context) (storage.Store, storage.StorageMode, error) {
 	if a.tokenStore == nil {
-		s, mode, err := a.openStore(ctx)
+		s, mode, err := storage.ResolveStore(ctx, "")
 		if err != nil {
 			return nil, "", err
 		}
@@ -220,6 +210,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	if args.allAuthTypes && args.authArguments.Host != "" {
 		return nil, errAllAuthTypesHost
 	}
+	// The IDs from --account-id and --workspace-id. Host discovery and the
+	// profile fill in more IDs below, which the chain resolves on its own.
+	flagIDs := auth.AuthArguments{AccountID: args.authArguments.AccountID, WorkspaceID: args.authArguments.WorkspaceID}
 
 	// The positional argument is a shorthand that resolves to either a
 	// profile or a host. It cannot be combined with explicit flags.
@@ -298,9 +291,10 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 
 	// The target is a profile or the environment, so this runs before the
 	// U2M path matches DATABRICKS_HOST to a profile: as in other commands, auth
-	// env vars for the host win.
+	// env vars for the host win. The U2M path gets the --timeout that is left.
+	deadline := time.Now().Add(args.tokenTimeout)
 	if args.allAuthTypes {
-		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments)
+		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments.Host, flagIDs)
 		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout, args.forceRefresh); ok {
 			return t, err
 		}
@@ -403,7 +397,10 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 
 	args.authArguments.Profile = args.profileName
 
-	ctx, cancel := context.WithTimeout(ctx, args.tokenTimeout)
+	if !args.allAuthTypes {
+		deadline = time.Now().Add(args.tokenTimeout)
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	oauthArgument, err := args.authArguments.ToOAuthArgument()
 	if err != nil {
@@ -466,16 +463,18 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 }
 
 // targetConfig returns the SDK config for the target that loadToken resolved.
-// The host and IDs come from it, so that both paths return a token for the same
-// target. As with --profile in other commands, an explicit profile's auth wins
-// over auth env vars (see [databrickscfg.ProfileAuthLoaders]). Otherwise the
-// environment comes first, as in the SDK.
-func targetConfig(profileName string, explicitProfile bool, authArgs *auth.AuthArguments) *config.Config {
+// As in other commands, the loaders resolve a profile's host and IDs: an
+// explicit profile wins over env vars (see [databrickscfg.ProfileAuthLoaders]),
+// and otherwise the environment comes first. Only the ID flags are set, and
+// the host when no profile names it, such as one entered at the host prompt.
+func targetConfig(profileName string, explicitProfile bool, host string, flagIDs auth.AuthArguments) *config.Config {
 	cfg := &config.Config{
 		Profile:     profileName,
-		Host:        authArgs.Host,
-		AccountID:   authArgs.AccountID,
-		WorkspaceID: authArgs.WorkspaceID,
+		AccountID:   flagIDs.AccountID,
+		WorkspaceID: flagIDs.WorkspaceID,
+	}
+	if profileName == "" {
+		cfg.Host = host
 	}
 	if explicitProfile {
 		cfg.Loaders = databrickscfg.ProfileAuthLoaders
@@ -504,6 +503,10 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 	if !databrickscfg.IsAnyAuthConfigured(cfg) {
 		return nil, false, nil
 	}
+	// A configured auth type is known before the token request.
+	if forceRefresh && cfg.AuthType != "" && rejectsForceRefresh(cfg.AuthType) {
+		return nil, true, forceRefreshError(cfg.AuthType)
+	}
 
 	r, err := chainToken(ctx, cfg, timeout)
 	switch {
@@ -521,8 +524,8 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 		return nil, false, nil
 	case r.authType == config.PatCredentials{}.Name() || r.authType == config.BasicCredentials{}.Name():
 		return nil, true, fmt.Errorf("the %s auth type has no OAuth token to return. Use an OAuth auth type, such as databricks-cli or oauth-m2m", r.authType)
-	case r.err == nil && forceRefresh && !authTypesWithNewTokenPerRun[r.authType]:
-		return nil, true, fmt.Errorf("--force-refresh is not supported for the %s auth type, which can return a token from a cache that the CLI does not control. Run the command without --force-refresh", r.authType)
+	case r.err == nil && forceRefresh && rejectsForceRefresh(r.authType):
+		return nil, true, forceRefreshError(r.authType)
 	case r.err == nil:
 		// Like the U2M path, print the access token only. Some token sources,
 		// such as Azure MSI, can also return a refresh token.
@@ -555,6 +558,16 @@ var authTypesWithNewTokenPerRun = map[string]bool{
 	config.FileOIDCCredentials{}.Name():          true,
 	config.AzureGithubOIDCCredentials{}.Name():   true,
 	config.AzureClientSecretCredentials{}.Name(): true,
+}
+
+// rejectsForceRefresh reports whether --force-refresh is an error for
+// authType. PAT and basic auth get their own error.
+func rejectsForceRefresh(authType string) bool {
+	return !authTypesWithNewTokenPerRun[authType] && authType != (config.PatCredentials{}).Name() && authType != (config.BasicCredentials{}).Name()
+}
+
+func forceRefreshError(authType string) error {
+	return fmt.Errorf("--force-refresh is not supported for the %s auth type, which can return a token from a cache that the CLI does not control. Run the command without --force-refresh", authType)
 }
 
 type chainResult struct {
