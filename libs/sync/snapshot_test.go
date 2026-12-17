@@ -636,3 +636,28 @@ func TestDiffDoesNotUploadUnreadableNotebookToProtectedPath(t *testing.T) {
 	assert.Empty(t, change.put)
 	assert.Empty(t, change.delete)
 }
+
+func TestSaveRecreatesDeletedSnapshotBasePath(t *testing.T) {
+	root := t.TempDir()
+	opts := defaultOptions(t)
+	opts.SnapshotBasePath = filepath.Join(root, ".databricks")
+	snapshot, err := newSnapshot(t.Context(), opts)
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(opts.SnapshotBasePath))
+	require.NoError(t, snapshot.Save(t.Context()))
+	assert.FileExists(t, snapshot.snapshotPath)
+}
+
+func TestSaveDoesNotRecreateDeletedSyncRoot(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "src")
+	opts := defaultOptions(t)
+	opts.SnapshotBasePath = filepath.Join(root, ".databricks")
+	snapshot, err := newSnapshot(t.Context(), opts)
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(root))
+	err = snapshot.Save(t.Context())
+	assert.ErrorContains(t, err, "failed to write sync snapshot to disk")
+	assert.NoDirExists(t, root)
+}

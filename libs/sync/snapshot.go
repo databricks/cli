@@ -127,8 +127,25 @@ func (s *Snapshot) Save(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to json marshal in-memory snapshot: %w", err)
 	}
-	if err := atomicfile.Write(s.snapshotPath, bytes, 0o644); err != nil {
+	err = recreateSnapshotDir(filepath.Dir(s.snapshotPath))
+	if err == nil {
+		err = atomicfile.Write(s.snapshotPath, bytes, 0o644)
+	}
+	if err != nil {
 		return fmt.Errorf("failed to write sync snapshot to disk: %v", err) //nolint:errorlint // files.Upload treats fs.ErrPermission as a workspace permission problem; this is a local file
+	}
+	return nil
+}
+
+// recreateSnapshotDir creates the snapshot directory and its parent (the
+// SnapshotBasePath, e.g. .databricks) when the user deleted them while sync
+// --watch was running. It creates nothing above that: a deleted sync root
+// ends the sync instead of being recreated.
+func recreateSnapshotDir(snapshotDir string) error {
+	for _, dir := range []string{filepath.Dir(snapshotDir), snapshotDir} {
+		if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return fmt.Errorf("create directory %s: %w", dir, err)
+		}
 	}
 	return nil
 }
