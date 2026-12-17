@@ -1,5 +1,7 @@
 # ptytest gives the CLI a terminal, which it does not support on Windows yet (no ConPTY).
 GOOS.windows = false
+# The edited list item is a line of 151 columns.
+Env.PTYTEST_SIZE = "160x40"
 # What the text plan shows is the same for every backend, so one local run records it.
 Cloud = false
 RecordRequests = false

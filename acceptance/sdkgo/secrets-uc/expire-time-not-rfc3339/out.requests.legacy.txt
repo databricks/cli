@@ -1,0 +1,55 @@
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-02T03:04:05.500Z",
+    "name": "comma",
+    "schema_name": "default",
+    "value": "value"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-02T03:04:05Z",
+    "name": "one-digit-hour",
+    "schema_name": "default",
+    "value": "value"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-01T03:04:05Z",
+    "name": "offset-24h",
+    "schema_name": "default",
+    "value": "value"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-01T03:04:05Z",
+    "name": "offset-60m",
+    "schema_name": "default",
+    "value": "value"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-02T03:04:05.500Z",
+    "name": "json-comma",
+    "schema_name": "default",
+    "value": "value"
+  }
+}

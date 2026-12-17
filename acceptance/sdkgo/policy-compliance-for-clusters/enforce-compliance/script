@@ -1,0 +1,36 @@
+create_pinned_policy
+CLUSTER_ID=$(create_pinned_cluster RUNNING_CLUSTER_ID)
+DEFERRED_ID=$(create_pinned_cluster DEFERRED_CLUSTER_ID)
+PENDING_ID=$(create_pinned_cluster PENDING_CLUSTER_ID --no-wait)
+repin_policy
+rm -f "$OUT_REQUESTS"
+
+trace $CLI policy-compliance-for-clusters enforce-compliance $CLUSTER_ID --validate-only
+
+# A running cluster restarts with the changes.
+trace $CLI policy-compliance-for-clusters enforce-compliance $CLUSTER_ID
+
+title "a cluster that complies"
+trace $CLI policy-compliance-for-clusters enforce-compliance $CLUSTER_ID
+
+title "an enforcement that waits for the cluster to terminate"
+trace $CLI policy-compliance-for-clusters enforce-compliance $DEFERRED_ID --enforce-mode WAIT_FOR_TERMINATION
+
+title "a cluster that is neither running nor terminated"
+trace musterr $CLI policy-compliance-for-clusters enforce-compliance $PENDING_ID
+
+title "a cluster that doesn't exist"
+trace musterr $CLI policy-compliance-for-clusters enforce-compliance 0123-456789-missing0
+
+title "Recorded requests"
+trace print_requests.py --get //policies/clusters
+
+title "The Spark versions of the clusters, before and after the deferred one terminates"
+trace $CLI clusters get $CLUSTER_ID | gron.py | grep spark_version
+trace $CLI clusters get $DEFERRED_ID | gron.py | grep spark_version
+# The deferred enforcement makes the change it was scheduled with, not one that a later
+# policy edit asks for.
+$CLI cluster-policies edit $POLICY_ID --name pinned --definition '{"spark_version": {"type": "fixed", "value": "16.4.x-scala2.12"}}' > LOG.edit_again
+$CLI clusters delete $DEFERRED_ID > LOG.delete
+trace $CLI clusters get $DEFERRED_ID | gron.py | grep spark_version
+rm -f "$OUT_REQUESTS"
