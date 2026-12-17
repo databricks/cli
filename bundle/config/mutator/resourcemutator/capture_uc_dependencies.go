@@ -44,8 +44,9 @@ func findSchema(b *bundle.Bundle, catalogName, schemaName string) (string, *reso
 		return "", nil
 	}
 
+	catalogRef := resolveCatalog(b, catalogName)
 	for k, s := range b.Config.Resources.Schemas {
-		if s != nil && s.CatalogName == catalogName && s.Name == schemaName {
+		if s != nil && s.Name == schemaName && (s.CatalogName == catalogName || s.CatalogName == catalogRef) {
 			return k, s
 		}
 	}
@@ -181,8 +182,6 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 	}
 
 	// Resolve resources that depend on schemas before resolving schemas themselves.
-	// The schema resolution below modifies schema.CatalogName, and findSchema
-	// (used by resolveSchema) matches against the original schema.CatalogName value.
 	for _, v := range b.Config.Resources.Volumes {
 		if v == nil {
 			continue
@@ -308,9 +307,6 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 		mps.Parent = resolveAiGatewayParent(b, mps.Parent)
 	}
 
-	// Schemas are resolved last because the schema catalog resolution modifies
-	// schema.CatalogName, and findSchema (used by resolveSchema above) matches
-	// against the original schema.CatalogName value.
 	for _, s := range b.Config.Resources.Schemas {
 		if s == nil {
 			continue

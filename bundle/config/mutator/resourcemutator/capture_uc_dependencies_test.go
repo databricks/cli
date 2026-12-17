@@ -71,6 +71,16 @@ func TestResolveSchema(t *testing.T) {
 	}
 }
 
+func TestResolveSchemaWithCatalogReference(t *testing.T) {
+	b := bundleWithCatalogs()
+	b.Config.Resources.Schemas = map[string]*resources.Schema{
+		"events": {CreateSchema: catalog.CreateSchema{CatalogName: "${resources.catalogs.dev_catalog.name}", Name: "events"}},
+	}
+
+	assert.Equal(t, "${resources.schemas.events.name}", resolveSchema(b, "catalog1", "events"))
+	assert.Equal(t, "events", resolveSchema(b, "catalog2", "events"))
+}
+
 func TestResolveCatalog(t *testing.T) {
 	b := bundleWithCatalogs()
 
@@ -93,8 +103,7 @@ func TestResolveCatalog(t *testing.T) {
 }
 
 // Test that all resource types are wired correctly by defining a catalog, schema,
-// and one of each resource type in a single bundle. Also verifies the ordering fix:
-// schemas must be resolved last since their CatalogName gets mutated.
+// and one of each resource type in a single bundle.
 func TestCaptureUCDependencies(t *testing.T) {
 	b := &bundle.Bundle{
 		Config: config.Root{
