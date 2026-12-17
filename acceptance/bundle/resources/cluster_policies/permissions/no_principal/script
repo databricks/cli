@@ -1,12 +1,6 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
-cleanup() {
-  trace $CLI bundle destroy --auto-approve
-}
-trap cleanup EXIT
-
-title "Deploy a cluster policy with a permission that names no principal"
-trace $CLI bundle validate
+title "A cluster policy permission that names no principal is rejected before anything is created"
+trace musterr $CLI bundle validate
 trace musterr $CLI bundle deploy
-replace_ids.py
-trace print_requests.py //permissions
+trace print_requests.py //policies //permissions

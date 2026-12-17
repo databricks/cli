@@ -1,0 +1,32 @@
+bundle:
+  name: test-bundle
+
+resources:
+  cluster_policies:
+    no_principal:
+      name: policy-no-principal
+      definition: '{}'
+      permissions:
+        # Missing principal: rejected.
+        - level: CAN_USE
+        - level: CAN_USE
+          group_name: users
+    empty_principal:
+      name: policy-empty-principal
+      definition: '{}'
+      permissions:
+        # Empty principal: rejected.
+        - level: CAN_USE
+          user_name: ""
+    valid:
+      name: policy-valid
+      definition: '{}'
+      permissions:
+        - level: CAN_USE
+          service_principal_name: my-sp
+  jobs:
+    job:
+      name: job
+      permissions:
+        # Not rejected: FixPermissions drops entries with no principal for jobs.
+        - level: CAN_VIEW
