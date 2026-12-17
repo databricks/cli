@@ -15,7 +15,8 @@ type noPathSyntaxInResourceKey struct{ bundle.RO }
 // NoPathSyntaxInResourceKey rejects resource keys that contain "." or "[".
 // The deployment engine identifies a resource by a path string such as
 // "resources.jobs.<key>" and parses it back into components, so such a key
-// resolves to a different resource path.
+// resolves to a different resource path. With b.AllowStarInResourceKey it only
+// warns, like NoStarInResourceKey.
 func NoPathSyntaxInResourceKey() bundle.ReadOnlyMutator {
 	return &noPathSyntaxInResourceKey{}
 }
@@ -26,6 +27,10 @@ func (m *noPathSyntaxInResourceKey) Name() string {
 
 func (m *noPathSyntaxInResourceKey) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
+	severity := diag.Error
+	if b.AllowStarInResourceKey {
+		severity = diag.Warning
+	}
 
 	_, err := dyn.MapByPattern(
 		b.Config.Value(),
@@ -34,8 +39,9 @@ func (m *noPathSyntaxInResourceKey) Apply(_ context.Context, b *bundle.Bundle) d
 			key := p[2].Key()
 			if strings.ContainsAny(key, ".[") {
 				diags = append(diags, diag.Diagnostic{
-					Severity:  diag.Error,
+					Severity:  severity,
 					Summary:   fmt.Sprintf("resource key %q must not contain \".\" or \"[\"", key),
+					Detail:    renameResourceKeyDetail,
 					Locations: v.Locations(),
 					Paths:     dyn.ToStructPaths(p),
 				})

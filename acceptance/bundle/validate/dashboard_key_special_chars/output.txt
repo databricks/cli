@@ -4,6 +4,8 @@ Error: resource key "reports[" must not contain "." or "["
   at resources.dashboards['reports[']
   in databricks.yml:9:11
 
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
 Name: test-bundle
 Target: bracket
 Workspace:

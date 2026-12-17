@@ -17,3 +17,9 @@ trace musterr $CLI bundle deploy
 title "The task's file and the job's settings are both unchanged"
 trace MSYS_NO_PATHCONV=1 $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/dot-in-resource-key/default/files/task.py
 trace $CLI jobs get $job_id | gron.py | grep -E 'settings\.(name|tasks\[0\]\.spark_python_task)'
+
+title "Summary, unbind and destroy only warn, so the deployed bundle can still be inspected and removed"
+trace $CLI bundle summary
+# a.b was never deployed, so there is nothing to unbind; this shows the qualified key resolves.
+trace $CLI bundle deployment unbind jobs.a.b
+trace $CLI bundle destroy --auto-approve
