@@ -1,0 +1,3 @@
+# Probe for out-of-band values of fields the config does not set; see script.
+RecordRequests = true
+Ignore = [".databricks", "databricks.yml"]

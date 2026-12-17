@@ -1,0 +1,37 @@
+# Probe: neither num_workers nor autoscale is in the config. Give the cluster workers out of band,
+# then deploy a change to an unrelated field (autotermination_minutes) and check num_workers.
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+export AUTOTERMINATION=30
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Deploy a cluster that sets neither num_workers nor autoscale"
+trace $CLI bundle deploy
+CLUSTER_ID=$($CLI bundle summary -o json | jq -r '.resources.clusters.mycluster.id')
+add_repl "$CLUSTER_ID" CLUSTER_ID
+trace $CLI clusters get "$CLUSTER_ID" | jq '{num_workers, autoscale, autotermination_minutes}'
+
+title "Set num_workers: 2 out of band"
+$CLI clusters get "$CLUSTER_ID" | jq '{cluster_id, cluster_name, spark_version, node_type_id, instance_pool_id, autotermination_minutes, num_workers: 2} | with_entries(select(.value != null))' > edit.json
+$CLI clusters edit --no-wait --json @edit.json > /dev/null
+rm edit.json
+trace $CLI clusters get "$CLUSTER_ID" | jq '{num_workers, autoscale}'
+
+title "Plan with no config change"
+trace $CLI bundle plan
+
+title "Deploy an unrelated change (autotermination_minutes)"
+export AUTOTERMINATION=31
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "num_workers after the unrelated deploy"
+trace $CLI clusters get "$CLUSTER_ID" | jq '{num_workers, autoscale, autotermination_minutes}'
+
+title "Cluster edit requests the deploys sent"
+jq -c 'select(.path | endswith("/clusters/edit")) | .body | {num_workers, autoscale, autotermination_minutes}' "$OUT_REQUESTS"

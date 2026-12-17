@@ -1,0 +1,6 @@
+# Probe for out-of-band values of fields the config does not set; see script.
+RecordRequests = true
+# The out-of-band publish counts as a create in the testserver, so its stale-read simulation
+# would fail the next plan; the read-after-write checks below go through retry instead.
+Env.INJECT_STALE_ON_DIRECT = "0"
+Ignore = [".databricks", "databricks.yml"]

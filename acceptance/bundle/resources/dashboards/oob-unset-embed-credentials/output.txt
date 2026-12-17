@@ -1,0 +1,60 @@
+
+=== Deploy a dashboard that does not set embed_credentials
+
+>>> [CLI] bundle deploy
+Bundle "oob-embed-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/oob-embed-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/oob-embed-[UNIQUE_NAME]/default/files...
+Created dashboards.my_dashboard
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+{
+  "embed_credentials": false
+}
+
+=== Publish out of band with embed_credentials: true
+
+>>> [CLI] lakeview get-published [DASHBOARD_ID]
+{
+  "embed_credentials": true
+}
+
+=== Plan with no config change
+
+>>> [CLI] bundle plan
+update dashboards.my_dashboard
+  ~ embed_credentials: false (remote: true)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Deploy an unrelated change (display_name)
+
+>>> [CLI] bundle plan
+update dashboards.my_dashboard
+  ~ display_name: "probe dashboard" → "probe dashboard renamed"
+  ~ embed_credentials: false (remote: true)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/oob-embed-[UNIQUE_NAME]/default/files...
+Updated dashboards.my_dashboard
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== embed_credentials after the unrelated deploy
+{
+  "embed_credentials": false
+}
+
+=== Publish requests the deploys sent
+{"path":"/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published","body":{"embed_credentials":false,"warehouse_id":"[TEST_DEFAULT_WAREHOUSE_ID]"}}
+{"path":"/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published","body":{"embed_credentials":true,"warehouse_id":"[TEST_DEFAULT_WAREHOUSE_ID]"}}
+{"path":"/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published","body":{"embed_credentials":false,"warehouse_id":"[TEST_DEFAULT_WAREHOUSE_ID]"}}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.my_dashboard
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/oob-embed-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

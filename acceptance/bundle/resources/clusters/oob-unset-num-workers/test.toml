@@ -1,0 +1,5 @@
+# Probe for out-of-band values of fields the config does not set; see script.
+Cloud = true
+CloudSlow = true
+RecordRequests = true
+Ignore = [".databricks", "databricks.yml"]

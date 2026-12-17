@@ -1,0 +1,39 @@
+# Probe: compute_min_instances and compute_max_instances are not in the config. Set them out of
+# band, then deploy a change to an unrelated field (description) and check whether they survive.
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+instances() {
+    jq '{compute_min_instances, compute_max_instances}'
+}
+
+export APP_DESCRIPTION="probe app"
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Deploy an app that does not set compute_min_instances or compute_max_instances"
+trace $CLI bundle deploy
+trace $CLI apps get $UNIQUE_NAME | instances
+
+title "Set them out of band through an app update with an explicit mask"
+$CLI apps create-update $UNIQUE_NAME --json '{"update_mask": "compute_min_instances,compute_max_instances", "app": {"compute_min_instances": 2, "compute_max_instances": 3}}' > /dev/null
+# The update is asynchronous; wait for it to apply (or give up and print whatever is there).
+retry bash -c "$CLI apps get $UNIQUE_NAME | jq -e '.compute_min_instances == 2'" > /dev/null 2>&1 || true
+trace $CLI apps get $UNIQUE_NAME | instances
+
+title "Plan with no config change"
+trace $CLI bundle plan
+
+title "Deploy an unrelated change (description)"
+export APP_DESCRIPTION="probe app updated"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "compute_min_instances and compute_max_instances after the unrelated deploy"
+trace $CLI apps get $UNIQUE_NAME | instances
+
+title "App update requests the deploys sent"
+jq -c 'select(.method == "POST" and (.path | endswith("/update"))) | {path, body}' "$OUT_REQUESTS"

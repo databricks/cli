@@ -1,0 +1,16 @@
+bundle:
+  name: oob-num-workers-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  clusters:
+    mycluster:
+      cluster_name: $UNIQUE_NAME
+      spark_version: 15.4.x-scala2.12
+      node_type_id: $NODE_TYPE_ID
+      instance_pool_id: $TEST_INSTANCE_POOL_ID
+      autotermination_minutes: $AUTOTERMINATION
+      lifecycle:
+        started: false

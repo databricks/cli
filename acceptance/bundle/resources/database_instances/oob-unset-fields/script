@@ -1,0 +1,44 @@
+# Probe: enable_pg_native_login and retention_window_in_days are not in the config. Set them out
+# of band, then deploy a change to an unrelated field (custom_tags) and check whether they survive.
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+NAME="test-db-oob-${UNIQUE_NAME}"
+fields() {
+    jq '{enable_pg_native_login, effective_enable_pg_native_login, retention_window_in_days, effective_retention_window_in_days, custom_tags}'
+}
+wait_available() {
+    RETRY_MAX_ATTEMPTS=60 RETRY_INTERVAL_MS=10000 retry --until '"AVAILABLE"' $CLI database get-database-instance "$NAME" > /dev/null
+}
+
+export TAG_VALUE=one
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Deploy an instance that sets neither enable_pg_native_login nor retention_window_in_days"
+trace $CLI bundle deploy
+wait_available
+trace $CLI database get-database-instance "$NAME" | fields
+
+title "Set them out of band with an explicit mask"
+$CLI database update-database-instance "$NAME" enable_pg_native_login,retention_window_in_days --json '{"name": "'$NAME'", "enable_pg_native_login": true, "retention_window_in_days": 14}' > /dev/null
+wait_available
+trace $CLI database get-database-instance "$NAME" | fields
+
+title "Plan with no config change"
+trace $CLI bundle plan
+
+title "Deploy an unrelated change (custom_tags)"
+export TAG_VALUE=two
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle plan
+trace $CLI bundle deploy
+wait_available
+
+title "The fields after the unrelated deploy"
+trace $CLI database get-database-instance "$NAME" | fields
+
+title "Update requests the deploys sent"
+jq -c 'select(.method == "PATCH" and (.path | startswith("/api/2.0/database/instances/"))) | {path, q: .q, body}' "$OUT_REQUESTS"
