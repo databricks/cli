@@ -15,9 +15,10 @@ import (
 )
 
 // registerModelPackagePath registers a model whose files Model Serving writes and
-// starts copying a checkpoint's weights into the version. It runs as the caller and
-// is idempotent per key: a repeat request with the same key and inputs continues
-// the registration. It leaves the version pending.
+// starts copying a checkpoint's weights into the version. It runs as the caller. A
+// checkpoint's registration is idempotent per key: a repeat request with the same
+// key and inputs continues it. A logged model's isn't: every request registers a
+// new version. It leaves the version pending.
 const registerModelPackagePath = "/api/2.0/serving-endpoints:registerModelPackage"
 
 // stagingStatusPath reports the recorded staging progress of a model version, a
@@ -46,14 +47,13 @@ const (
 )
 
 // registerModelPackageRequest is the RegisterModelPackageRequest body: the fields of
-// the registration YAML, with the key and the retry choice. Without Engine, the
-// checkpoint is served with dedicated inference.
+// the registration YAML, with the key. Without Engine, the checkpoint is served
+// with dedicated inference.
 type registerModelPackageRequest struct {
-	ModelSource        string              `json:"model_source"`
-	UCModel            string              `json:"uc_model"`
-	Engine             *modelPackageEngine `json:"engine,omitempty"`
-	IdempotencyKey     string              `json:"idempotency_key,omitempty"`
-	RetryFailedStaging bool                `json:"retry_failed_staging,omitempty"`
+	ModelSource    string              `json:"model_source"`
+	UCModel        string              `json:"uc_model"`
+	Engine         *modelPackageEngine `json:"engine,omitempty"`
+	IdempotencyKey string              `json:"idempotency_key,omitempty"`
 }
 
 // modelPackageEngine is the command that serves a checkpoint, the task it serves
@@ -133,11 +133,10 @@ func (r *registerModelPackageResponse) environmentState() string {
 }
 
 // errStagingFailed reports that Model Serving couldn't copy a checkpoint's weights
-// into the version. Rerunning with --retry-failed-staging stages them again.
+// into the version.
 var errStagingFailed = errors.New("staging failed")
 
 // finalizeError is a failed request to finalize the registered version.
-// Rerunning with the same key registers the same version again and retries it.
 type finalizeError struct{ err error }
 
 func (e *finalizeError) Error() string { return e.err.Error() }
@@ -148,8 +147,8 @@ func (e *finalizeError) Unwrap() error { return e.err }
 // calling progress with the registration response and every staging update. The
 // checkpoint's weights are copied into the version after registering: while they
 // are, it polls the staging status, a read. It then finalizes the version; the
-// server checks that the version is ready to finalize. A version that is already
-// ready, such as one an earlier run finalized, is returned as it is. Each
+// server checks that the version is ready to finalize. A version the server
+// reports as ready is returned as it is. Each
 // response's staging status replaces the last one, and a status without both
 // artifacts' states is an error, not progress. It waits as long as ctx allows, so
 // the caller sets the deadline. On error it returns nil when registering failed or
@@ -158,8 +157,8 @@ func (e *finalizeError) Unwrap() error { return e.err }
 // a *finalizeError when finalizing did. A request without an idempotency key is
 // refused before anything is sent.
 func registerAndFinalize(ctx context.Context, w *databricks.WorkspaceClient, req registerModelPackageRequest, interval time.Duration, progress func(*registerModelPackageResponse)) (*registerModelPackageResponse, error) {
-	// Only the key makes repeating the registration safe: without one, a request
-	// that registered a version but lost its response would register another.
+	// Only the key makes repeating a checkpoint's registration safe: without one, a
+	// request that registered a version but lost its response would register another.
 	if req.IdempotencyKey == "" {
 		return nil, withCode(codeInvalidArgs, false, errors.New("registering a model version needs an idempotency key"))
 	}
@@ -264,9 +263,11 @@ func (p modelServingPoller) waitForWeights(ctx context.Context, model string, re
 }
 
 // post sends a request, repeating it after a transient failure the SDK doesn't
-// retry: a wait of many minutes outlasts the SDK's own retries. Every request air
-// register sends here is safe to repeat: the registration is idempotent per key,
-// the status is a read, and finalizing a finalized version returns it.
+// retry: a wait of many minutes outlasts the SDK's own retries. The requests air
+// register sends here are safe to repeat: a checkpoint's registration is idempotent
+// per key, the status is a read, and finalizing a finalized version returns it. A
+// logged model's registration that is repeated after its response was lost registers
+// a second version and leaves the first pending, as MLflow's register_model does.
 func (p modelServingPoller) post(ctx context.Context, path string, body, out any) error {
 	_, err := retry.With(ctx, transientModelRequest, func(context.Context) (struct{}, error) {
 		return struct{}{}, p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out)

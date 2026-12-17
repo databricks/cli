@@ -240,9 +240,9 @@ func TestModelCommandsReportARefusedLogin(t *testing.T) {
 		{
 			name: "register",
 			run: func(t *testing.T, buf *bytes.Buffer, srvURL string) error {
-				return runRegisterCmd(t, flags.OutputJSON, buf, srvURL, commandRegisterConfig, "idempotency-key", "key-1")
+				return runRegisterCmd(t, flags.OutputJSON, buf, srvURL, commandRegisterConfig)
 			},
-			keeps: "with idempotency key key-1 failed",
+			keeps: "registering a version of main.models.qwen failed",
 		},
 	}
 	for _, tt := range tests {

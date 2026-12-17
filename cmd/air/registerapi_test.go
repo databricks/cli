@@ -247,7 +247,6 @@ func TestRegisterAndFinalizePollsStagingThenFinalizes(t *testing.T) {
 	fake := newFakeModelServing(t, stagingInProgress)
 	fake.statuses = []string{statusInProgress, statusSucceeded}
 	req := checkpointRequest()
-	req.RetryFailedStaging = true
 
 	resp, states, err := registerTestCheckpoint(t, fake, req)
 	require.NoError(t, err)
@@ -579,18 +578,16 @@ func TestRegisterModelPackageRequestJSON(t *testing.T) {
 
 func TestDedicatedRegistrationRequestJSON(t *testing.T) {
 	req := registerModelPackageRequest{
-		ModelSource:        "/Volumes/main/models/weights/qwen3_8b",
-		UCModel:            "main.models.qwen",
-		IdempotencyKey:     "k",
-		RetryFailedStaging: true,
+		ModelSource:    "/Volumes/main/models/weights/qwen3_8b",
+		UCModel:        "main.models.qwen",
+		IdempotencyKey: "k",
 	}
 	raw, err := json.Marshal(req)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{
 		"model_source": "/Volumes/main/models/weights/qwen3_8b",
 		"uc_model": "main.models.qwen",
-		"idempotency_key": "k",
-		"retry_failed_staging": true
+		"idempotency_key": "k"
 	}`, string(raw))
 }
 
