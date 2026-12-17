@@ -1,0 +1,29 @@
+
+=== get before the dashboard exists, which the API answers with an empty body
+
+>>> [CLI] provider-provider-analytics-dashboards get
+{
+  "dashboard_id": "",
+  "id": ""
+}
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/analytics_dashboard"
+}
+
+=== get after create
+
+>>> [CLI] provider-provider-analytics-dashboards get
+{
+  "dashboard_id": "[DASHBOARD_ID]",
+  "id": "[UUID]",
+  "version": 5
+}
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/analytics_dashboard"
+}

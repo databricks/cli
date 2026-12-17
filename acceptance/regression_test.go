@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
@@ -480,7 +481,7 @@ func exportTree(src, ref string, paths ...string) error {
 // buildCLIAtRef builds the CLI from the source tree of ref that exportTree put in src, and
 // returns the path of the binary.
 func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
-	cli := filepath.Join(src, "databricks"+exeSuffix)
+	cli := filepath.Join(src, "databricks"+internal.ExeSuffix)
 	// The exported tree has no .git, so VCS stamping would fail.
 	build := exec.Command("go", "build", "-buildvcs=false", "-o", cli, ".")
 	build.Dir = src
@@ -494,10 +495,9 @@ func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
 // buildWheelAtRef builds the databricks-bundles wheel from the source tree of ref that
 // exportTree put in src, and returns the path of the wheel. src must hold python/ and
 // vendoredPyPackagesDir: the wheel is built with the build backend vendored at ref, which is
-// the one its pyproject.toml pins, as buildDatabricksBundlesWheel does for this branch.
+// the one its pyproject.toml pins, as the wheel fixture does for this branch.
 func buildWheelAtRef(src, ref string) (string, error) {
-	// Not next to the sources, and not in the build directory of the harness, where
-	// prepareWheelBuildDirectory keeps a single wheel.
+	// Not next to the sources, and not in the cache directory of the wheel fixture.
 	outDir := filepath.Join(src, "wheel")
 	build := exec.Command("uv", "build", "-q", "--wheel", "--no-index", "--out-dir", outDir)
 	build.Dir = filepath.Join(src, "python")
