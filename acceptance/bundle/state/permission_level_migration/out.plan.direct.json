@@ -29,8 +29,7 @@
           "label": "${resources.jobs.my_job.id}"
         }
       ],
-      "action": "update",
-      "changes_id": true,
+      "action": "create",
       "new_state": {
         "value": {
           "object_id": "",
@@ -49,43 +48,13 @@
           "object_id": "/jobs/${resources.jobs.my_job.id}"
         }
       },
-      "remote_state": {
-        "object_id": "/jobs/123"
-      },
       "changes": {
-        "": {
-          "action": "update",
-          "old": {
-            "object_id": "/jobs/123",
-            "__embed__": [
-              {
-                "level": "CAN_VIEW",
-                "group_name": "viewers"
-              },
-              {
-                "level": "IS_OWNER",
-                "user_name": "[USERNAME]"
-              }
-            ]
-          },
-          "new": [
-            {
-              "level": "CAN_VIEW",
-              "group_name": "viewers"
-            },
-            {
-              "level": "IS_OWNER",
-              "user_name": "[USERNAME]"
-            }
-          ]
-        },
         "object_id": {
           "action": "update",
           "changes_id": true,
           "reason": "id_changes",
           "old": "/jobs/123",
-          "new": "",
-          "remote": "/jobs/123"
+          "new": ""
         }
       }
     }
