@@ -1843,3 +1843,11 @@ func TestServerVersion(t *testing.T) {
 	assert.Equal(t, "0.290.0", serverVersion(ClientOptions{ServerVersion: "0.290.0"}))
 	assert.Equal(t, build.GetInfo().Version, serverVersion(ClientOptions{}))
 }
+
+// A node other than 0 connects under its own host alias but checks the session's pinned key.
+func TestBuildSSHArgsChecksTheSessionKeyForANode(t *testing.T) {
+	opts := ClientOptions{ConnectionName: "air-ssh-0123", Node: 1}
+	args := buildSSHArgs("user", "/key", "/pins/air-ssh-0123", "proxy command", opts.hostAlias(), "", opts)
+	assert.Contains(t, args, "HostKeyAlias=air-ssh-0123")
+	assert.Contains(t, args, "air-ssh-0123-node-1")
+}
