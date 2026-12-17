@@ -376,10 +376,52 @@ type modularPlanner struct {
 	hooks map[*ServiceJSON]map[string]string
 
 	// fieldMasks takes a field mask that sdkgo.SetFieldMask sets from the classic
-	// command's string. It is off until a known difference with a case records that
-	// sdk-go sorts, deduplicates, collapses and checks the paths, which the classic
-	// command sends as given.
+	// command's string. KD-35 and KD-36 of libs/sdkgo/KNOWN_DIFFERENCES.md record how
+	// sdk-go's paths differ from the classic command's, which sends them as given.
 	fieldMasks bool
+
+	// keptClassic gives, for a command as typed after "databricks", why it keeps the
+	// classic SDK although the planner can plan it.
+	keptClassic map[string]classicOnly
+}
+
+// keptClassicCommands are the commands whose server takes an update_mask that sdk-go
+// refuses before sending, since a classic journey that works must not fail on the
+// modular SDK, and those whose server no live probe checked. Probes on dogfood: with
+// knowledge-assistants and sandbox on 2026-12-14, with the others on 2026-12-17.
+var keptClassicCommands = map[string]classicOnly{
+	"account federation-policy update":                                noFieldMaskProbe,
+	"account network-connectivity update-network-connectivity-config": noFieldMaskProbe,
+	"account network-connectivity update-private-endpoint-rule":       noFieldMaskProbe,
+	"account service-principal-federation-policy update":              noFieldMaskProbe,
+	"agent-kit update-memory-store":                                   pascalCaseTaken("Description"),
+	"agent-kit update-session":                                        pascalCaseTaken("Metadata"),
+	"agent-kit update-session-store":                                  pascalCaseTaken("Description"),
+	"external-metadata update-external-metadata": "no live probe checked which update_mask " +
+		"paths its server takes, since the server looks the object up before the mask " +
+		"and creating one needs CREATE EXTERNAL METADATA on the metastore",
+	"knowledge-assistants update-example": pascalCaseTaken("Question"),
+	"knowledge-assistants update-knowledge-source": "its server takes update_mask paths " +
+		"that sdk-go refuses before sending, in PascalCase, such as DisplayName, and in " +
+		"lowerCamelCase, such as displayName",
+	"sandbox update-sandbox": "its server takes update_mask paths that sdk-go refuses " +
+		"before sending, in PascalCase, such as DisplayName, and in lowerCamelCase, " +
+		"such as displayName",
+	"secrets-uc update-secret": "its server takes update_mask paths that sdk-go refuses " +
+		"before sending: one in PascalCase, such as Comment, and * beside another path, " +
+		"such as *,comment, which it takes as a full replacement",
+}
+
+// noFieldMaskProbe is the reason of an account command whose server no live probe
+// checked, since that needs an account admin.
+const noFieldMaskProbe classicOnly = "no live probe checked which update_mask paths " +
+	"its server takes, since that needs an account admin"
+
+// pascalCaseTaken is the reason of a command whose server takes the PascalCase
+// update_mask path example, which sdk-go refuses.
+func pascalCaseTaken(example string) classicOnly {
+	return classicOnlyf("its server takes an update_mask path in PascalCase, such as %s, "+
+		"which sdk-go refuses before sending", example)
 }
 
 func newModularPlanner(
@@ -391,7 +433,14 @@ func newModularPlanner(
 	for _, m := range doc.Methods {
 		byKey[m.JoinKey] = m
 	}
-	return &modularPlanner{climod: doc, classic: classic, byKey: byKey, hooks: hooks}
+	return &modularPlanner{
+		climod:      doc,
+		classic:     classic,
+		byKey:       byKey,
+		hooks:       hooks,
+		fieldMasks:  true,
+		keptClassic: keptClassicCommands,
+	}
 }
 
 // findOverrideHooks returns the override hooks that the hand-written files next to each
@@ -500,6 +549,9 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 			return nil, reason
 		}
 		plan.Prompt = prompt
+	}
+	if reason, ok := p.keptClassic[s.commandGroup()+" "+m.KebabName()]; ok {
+		return nil, reason
 	}
 	return plan, ""
 }
@@ -904,7 +956,7 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 func (p *modularPlanner) planFieldMask(fp *FieldPlan) classicOnly {
 	if !p.fieldMasks {
 		return classicOnlyf("request field %s is a field_mask, whose paths sdk-go sorts, "+
-			"deduplicates, collapses into a parent path or * and checks against its "+
+			"deduplicates, collapses into a parent path and checks against its "+
 			"message, while the classic command sends them as given", fp.Field.Name)
 	}
 	return ""

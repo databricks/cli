@@ -33,7 +33,7 @@ func TestSetFieldMask(t *testing.T) {
 		},
 		{
 			name:  "the wildcard",
-			paths: "*,description",
+			paths: "*",
 			want:  "*",
 		},
 		{
@@ -72,6 +72,11 @@ func TestSetFieldMaskFailsOnAnInvalidPath(t *testing.T) {
 			name:  "an empty path",
 			paths: "display_name,",
 			err:   `invalid field mask path "": path is empty`,
+		},
+		{
+			name:  "the wildcard beside another path",
+			paths: "*,description",
+			err:   `invalid field mask: path "*" cannot be combined with other paths`,
 		},
 	}
 	for _, tc := range testCases {

@@ -19,7 +19,7 @@ require (
 	github.com/databricks/databricks-sdk-go v0.212.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.5.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.15.0 // Apache-2.0
-	github.com/databricks/sdk-go/core v0.4.0 // Apache-2.0
+	github.com/databricks/sdk-go/core v0.5.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.6.0 // Apache-2.0
 	github.com/databricks/sdk-go/policyfamilies v0.9.0 // Apache-2.0

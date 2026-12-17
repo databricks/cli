@@ -71,8 +71,8 @@ github.com/databricks/sdk-go/auth v0.5.0 h1:MO6ch0LnPG1LOcI//PTSo2GAGCzqE2JUGTK4
 github.com/databricks/sdk-go/auth v0.5.0/go.mod h1:4bdT7iSdNr+JnT8qmH0UKIUoLqr34YbYx1QILeX7oao=
 github.com/databricks/sdk-go/clusterpolicies v0.15.0 h1:tBliqmjXmP5GbAeXS7jKq284o5lM8AA1Lld1C4i8uSQ=
 github.com/databricks/sdk-go/clusterpolicies v0.15.0/go.mod h1:d9awolpsz+GQsPi8AaZPQLGrWBtg2tWDBZvSDmOjthA=
-github.com/databricks/sdk-go/core v0.4.0 h1:rN759yrOcRmIWDATfUFdbq1jOFK0oQShBjDVdR4dp6g=
-github.com/databricks/sdk-go/core v0.4.0/go.mod h1:7Ckau34bOsaZhHJE6r7ORNa+/kO33jIs6DfrJL6UbsM=
+github.com/databricks/sdk-go/core v0.5.0 h1:7hSYetG+QR6AQxKCklZAW5znGLidODJOsKmidDFkIFo=
+github.com/databricks/sdk-go/core v0.5.0/go.mod h1:7Ckau34bOsaZhHJE6r7ORNa+/kO33jIs6DfrJL6UbsM=
 github.com/databricks/sdk-go/files v0.15.0 h1:tBTpm87RFt61/h1Hu9fmOahFWmMuUgqCUnFvIUkiIZU=
 github.com/databricks/sdk-go/files v0.15.0/go.mod h1:IXQQ2l40n9vOy/sNK2k+9tCUxc3eqP6uAmuSSF5LI5A=
 github.com/databricks/sdk-go/options v0.6.0 h1:I7q9kjbD17YOf58bB9FQJbEnIQobeocFQfBR8gReaUg=

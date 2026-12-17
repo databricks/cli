@@ -1,0 +1,5 @@
+# MONITOR is the monitor that the update-mask cases create and update. The test server
+# takes any update_mask and replaces both configs, so these cases show the mask that
+# each Go SDK sends.
+MONITOR_TABLE_ID=00000000-0000-0000-0000-000000000001
+MONITOR='{"object_type": "table", "object_id": "00000000-0000-0000-0000-000000000001", "anomaly_detection_config": {}, "data_profiling_config": {"output_schema_id": "00000000-0000-0000-0000-000000000002", "snapshot": {}, "schedule": {"quartz_cron_expression": "0 0 12 * * ?", "timezone_id": "UTC"}}}'

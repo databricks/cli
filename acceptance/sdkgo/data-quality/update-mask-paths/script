@@ -1,0 +1,12 @@
+$CLI data-quality create-monitor --json "$MONITOR" > /dev/null
+
+# KD-35: a mask that names a path twice, out of order.
+title "update with a mask that names a path twice, out of order"
+trace $CLI data-quality update-monitor table $MONITOR_TABLE_ID data_profiling_config.schedule,anomaly_detection_config,data_profiling_config.schedule --json "$MONITOR" &> out.duplicate.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-35: a mask that names a path under another path that it names.
+title "update with a mask that names a path under another path"
+trace $CLI data-quality update-monitor table $MONITOR_TABLE_ID data_profiling_config.schedule,data_profiling_config --json "$MONITOR" &> out.nested.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests"
+print_requests.py //api/data-quality/v1/monitors/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

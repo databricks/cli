@@ -47,7 +47,7 @@ account federation-policy create: modular
 account federation-policy delete: modular
 account federation-policy get: modular
 account federation-policy list: modular
-account federation-policy update: classic-only: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+account federation-policy update: classic-only: no live probe checked which update_mask paths its server takes, since that needs an account admin
 account groups-v2 create: modular
 account groups-v2 delete: modular
 account groups-v2 get: modular
@@ -126,8 +126,8 @@ account network-connectivity get-network-connectivity-configuration: modular
 account network-connectivity get-private-endpoint-rule: modular
 account network-connectivity list-network-connectivity-configurations: modular
 account network-connectivity list-private-endpoint-rules: modular
-account network-connectivity update-network-connectivity-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
-account network-connectivity update-private-endpoint-rule: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+account network-connectivity update-network-connectivity-config: classic-only: no live probe checked which update_mask paths its server takes, since that needs an account admin
+account network-connectivity update-private-endpoint-rule: classic-only: no live probe checked which update_mask paths its server takes, since that needs an account admin
 account network-policies create-network-policy-rpc: modular
 account network-policies delete-network-policy-rpc: modular
 account network-policies get-network-policy-rpc: modular
@@ -158,7 +158,7 @@ account service-principal-federation-policy create: modular
 account service-principal-federation-policy delete: modular
 account service-principal-federation-policy get: modular
 account service-principal-federation-policy list: modular
-account service-principal-federation-policy update: classic-only: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+account service-principal-federation-policy update: classic-only: no live probe checked which update_mask paths its server takes, since that needs an account admin
 account service-principal-secrets create: classic-only: request field lifetime has type string in the classic SDK and duration in sdk-go
 account service-principal-secrets delete: modular
 account service-principal-secrets list: modular
@@ -222,7 +222,7 @@ account workspaces create: classic-only: sdk-go's waiter doesn't return the star
 account workspaces delete: modular
 account workspaces get: modular
 account workspaces list: classic-only: the override hook in overrides.go has no modular counterpart
-account workspaces update: classic-only: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+account workspaces update: classic-only: flag --network-id sets a member of a oneof
 agent-bricks cancel-optimize: modular
 agent-bricks create-custom-llm: modular
 agent-bricks delete-custom-llm: modular
@@ -260,10 +260,10 @@ agent-kit pop-session-item: modular
 agent-kit revoke-memory-store-permission: modular
 agent-kit revoke-session-store-permission: modular
 agent-kit search-memories: modular
-agent-kit update-memory-store: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+agent-kit update-memory-store: classic-only: its server takes an update_mask path in PascalCase, such as Description, which sdk-go refuses before sending
 agent-kit update-memory: classic-only: path parameter name is managed_memory_entry.name in sdk-go, which flag --name also sets
-agent-kit update-session-store: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
-agent-kit update-session: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+agent-kit update-session-store: classic-only: its server takes an update_mask path in PascalCase, such as Description, which sdk-go refuses before sending
+agent-kit update-session: classic-only: its server takes an update_mask path in PascalCase, such as Metadata, which sdk-go refuses before sending
 ai-functions ai-classify: modular
 ai-functions ai-decide: modular
 ai-functions ai-extract: modular
@@ -315,7 +315,7 @@ alerts create: modular
 alerts delete: modular
 alerts get: modular
 alerts list: modular
-alerts update: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+alerts update: modular
 alerts-legacy create: classic-only: no sdk-go method for POST /api/2.0/preview/sql/alerts
 alerts-legacy delete: classic-only: no sdk-go method for DELETE /api/2.0/preview/sql/alerts/{}
 alerts-legacy get: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts/{}
@@ -325,7 +325,7 @@ alerts-v2 create-alert: classic-only: positional argument evaluation: request fi
 alerts-v2 get-alert: modular
 alerts-v2 list-alerts: modular
 alerts-v2 trash-alert: modular
-alerts-v2 update-alert: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+alerts-v2 update-alert: classic-only: positional argument evaluation: request field evaluation has type non-scalar in the classic SDK and object in sdk-go
 apps create-space: classic-only: sdk-go exports no operation for --no-wait to print
 apps create-update: classic-only: the override hook in overrides.go has no modular counterpart
 apps create: classic-only: the override hook in overrides.go has no modular counterpart
@@ -348,10 +348,10 @@ apps list: classic-only: the override hook in overrides.go has no modular counte
 apps set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/apps/{}
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
-apps update-app-deployment-scan-finding: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+apps update-app-deployment-scan-finding: modular
 apps update-app-thumbnail: modular
 apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
-apps update-space: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+apps update-space: classic-only: sdk-go exports no operation for --no-wait to print
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart
 apps-settings create-custom-template: classic-only: positional argument manifest: request field manifest has type non-scalar in the classic SDK and object in sdk-go
 apps-settings delete-custom-template: modular
@@ -435,7 +435,7 @@ clusters spark-versions: classic-only: the override hook in overrides.go has no 
 clusters start: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters unpin: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/clusters/{}
-clusters update: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+clusters update: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 compute-migrations approve-migration-execution: modular
 compute-migrations approve-migration-translation: modular
 compute-migrations cancel-migration: modular
@@ -498,8 +498,8 @@ data-quality get-monitor: modular
 data-quality get-refresh: modular
 data-quality list-monitor: modular
 data-quality list-refresh: modular
-data-quality update-monitor: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
-data-quality update-refresh: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+data-quality update-monitor: modular
+data-quality update-refresh: modular
 data-sources list: classic-only: no sdk-go method for GET /api/2.0/preview/sql/data_sources
 database create-database-catalog: modular
 database create-database-instance-role: modular
@@ -522,9 +522,9 @@ database list-database-catalogs: modular
 database list-database-instance-roles: modular
 database list-database-instances: modular
 database list-synced-database-tables: modular
-database update-database-catalog: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
-database update-database-instance: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
-database update-synced-database-table: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+database update-database-catalog: modular
+database update-database-instance: modular
+database update-synced-database-table: modular
 domains create-domain: modular
 domains delete-domain: modular
 domains get-domain: modular
@@ -534,7 +534,7 @@ entity-tag-assignments create: modular
 entity-tag-assignments delete: modular
 entity-tag-assignments get: modular
 entity-tag-assignments list: modular
-entity-tag-assignments update: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+entity-tag-assignments update: modular
 environments create-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 environments delete-workspace-base-environment: modular
 environments get-default-workspace-base-environment: modular
@@ -594,7 +594,7 @@ experiments update-run: modular
 external-lineage create-external-lineage-relationship: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
 external-lineage delete-external-lineage-relationship: modular
 external-lineage list-external-lineage-relationships: modular
-external-lineage update-external-lineage-relationship: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+external-lineage update-external-lineage-relationship: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
 external-locations create: modular
 external-locations delete: modular
 external-locations get: modular
@@ -604,7 +604,7 @@ external-metadata create-external-metadata: modular
 external-metadata delete-external-metadata: modular
 external-metadata get-external-metadata: modular
 external-metadata list-external-metadata: modular
-external-metadata update-external-metadata: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+external-metadata update-external-metadata: classic-only: no live probe checked which update_mask paths its server takes, since the server looks the object up before the mask and creating one needs CREATE EXTERNAL METADATA on the metastore
 feature-engineering backfill-features: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 feature-engineering create-feature-spec: modular
@@ -632,18 +632,18 @@ feature-engineering list-materialized-features: modular
 feature-engineering list-streams: modular
 feature-engineering purge-feature-entities: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering trigger-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
-feature-engineering update-feature: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
-feature-engineering update-kafka-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+feature-engineering update-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
+feature-engineering update-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go, which flag --materialization-set-id also sets
 feature-engineering update-materialized-feature: classic-only: path parameter materialized_feature_id is materialized_feature.materialized_feature_id in sdk-go, which flag --materialized-feature-id also sets
-feature-engineering update-stream: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+feature-engineering update-stream: classic-only: positional argument source_config: request field source_config has type non-scalar in the classic SDK and object in sdk-go
 feature-store create-online-store: modular
 feature-store delete-online-store: modular
 feature-store delete-online-table: modular
 feature-store get-online-store: modular
 feature-store list-online-stores: modular
 feature-store publish-table: modular
-feature-store update-online-store: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+feature-store update-online-store: modular
 forecasting create-experiment: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 forecasting get-experiment: modular
 functions create: modular
@@ -776,9 +776,9 @@ knowledge-assistants list-knowledge-assistants: modular
 knowledge-assistants list-knowledge-sources: modular
 knowledge-assistants set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/knowledge-assistants/{}
 knowledge-assistants sync-knowledge-sources: modular
-knowledge-assistants update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+knowledge-assistants update-example: classic-only: its server takes an update_mask path in PascalCase, such as Question, which sdk-go refuses before sending
 knowledge-assistants update-knowledge-assistant: classic-only: path parameter name is knowledge_assistant.name in sdk-go, which flag --name also sets
-knowledge-assistants update-knowledge-source: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+knowledge-assistants update-knowledge-source: classic-only: its server takes update_mask paths that sdk-go refuses before sending, in PascalCase, such as DisplayName, and in lowerCamelCase, such as displayName
 knowledge-assistants update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/knowledge-assistants/{}
 lakeview create-schedule: classic-only: request field etag isn't in sdk-go's lakeview/v1.ScheduleCreate
 lakeview create-subscription: classic-only: request field etag isn't in sdk-go's lakeview/v1.SubscriptionCreate
@@ -928,7 +928,7 @@ policies create-policy: classic-only: positional argument to_principals: request
 policies delete-policy: modular
 policies get-policy: modular
 policies list-policies: modular
-policies update-policy: classic-only: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+policies update-policy: classic-only: positional argument to_principals: request field to_principals has type non-scalar in the classic SDK and array in sdk-go
 policy-compliance-for-clusters cancel-pending-cluster-enforcement: modular
 policy-compliance-for-clusters enforce-compliance: modular
 policy-compliance-for-clusters get-compliance: modular
@@ -1062,7 +1062,7 @@ queries delete: modular
 queries get: modular
 queries list-visualizations: modular
 queries list: classic-only: the override hook in overrides.go has no modular counterpart
-queries update: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+queries update: modular
 queries-legacy create: classic-only: no sdk-go method for POST /api/2.0/preview/sql/queries
 queries-legacy delete: classic-only: no sdk-go method for DELETE /api/2.0/preview/sql/queries/{}
 queries-legacy get: classic-only: no sdk-go method for GET /api/2.0/preview/sql/queries/{}
@@ -1110,7 +1110,7 @@ resource-quotas get-quota: modular
 resource-quotas list-quotas: modular
 rfa batch-create-access-requests: modular
 rfa get-access-request-destinations: modular
-rfa update-access-request-destinations: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+rfa update-access-request-destinations: classic-only: positional argument securable: request field securable has type non-scalar in the classic SDK and object in sdk-go
 sandbox create-directory: modular
 sandbox create-sandbox: modular
 sandbox delete-path: modular
@@ -1125,7 +1125,7 @@ sandbox list-sandboxes: modular
 sandbox rename-path: modular
 sandbox start-sandbox: modular
 sandbox stop-sandbox: modular
-sandbox update-sandbox: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+sandbox update-sandbox: classic-only: its server takes update_mask paths that sdk-go refuses before sending, in PascalCase, such as DisplayName, and in lowerCamelCase, such as displayName
 schemas create: modular
 schemas delete: modular
 schemas get: modular
@@ -1145,7 +1145,7 @@ secrets-uc create-secret: modular
 secrets-uc delete-secret: modular
 secrets-uc get-secret: modular
 secrets-uc list-secrets: modular
-secrets-uc update-secret: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+secrets-uc update-secret: classic-only: its server takes update_mask paths that sdk-go refuses before sending: one in PascalCase, such as Comment, and * beside another path, such as *,comment, which it takes as a full replacement
 serverless-compute-service create-compute-policy: modular
 serverless-compute-service delete-compute-policy: modular
 serverless-compute-service get-compute-policy: modular
@@ -1268,7 +1268,7 @@ supervisor-agents list-examples: modular
 supervisor-agents list-supervisor-agents: modular
 supervisor-agents list-tools: modular
 supervisor-agents set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/supervisor-agents/{}
-supervisor-agents update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+supervisor-agents update-example: classic-only: positional argument guidelines: request field guidelines has type non-scalar in the classic SDK and array in sdk-go
 supervisor-agents update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/supervisor-agents/{}
 supervisor-agents update-supervisor-agent: classic-only: path parameter name is supervisor_agent.name in sdk-go, which flag --name also sets
 supervisor-agents update-tool: classic-only: path parameter name is tool.name in sdk-go, which flag --name also sets
@@ -1288,7 +1288,7 @@ tag-policies create-tag-policy: modular
 tag-policies delete-tag-policy: modular
 tag-policies get-tag-policy: modular
 tag-policies list-tag-policies: modular
-tag-policies update-tag-policy: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+tag-policies update-tag-policy: modular
 temporary-path-credentials generate-temporary-path-credentials: modular
 temporary-table-credentials generate-temporary-table-credentials: modular
 temporary-volume-credentials generate-temporary-volume-credentials: modular
@@ -1382,7 +1382,7 @@ workspace-entity-tag-assignments create-tag-assignment: modular
 workspace-entity-tag-assignments delete-tag-assignment: modular
 workspace-entity-tag-assignments get-tag-assignment: modular
 workspace-entity-tag-assignments list-tag-assignments: modular
-workspace-entity-tag-assignments update-tag-assignment: classic-only: positional argument update_mask: request field update_mask is a field_mask, whose paths sdk-go sorts, deduplicates, collapses into a parent path or * and checks against its message, while the classic command sends them as given
+workspace-entity-tag-assignments update-tag-assignment: modular
 workspace-files-v2 list-objects: modular
 workspace-iam-v2 create-direct-group-member-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 create-group-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/groups
