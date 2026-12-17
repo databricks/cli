@@ -151,8 +151,9 @@ Exit codes:
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
       stops and does not send later batches
-  13  the token request was denied: no grant on the table, or no such table;
-      the command stops and does not send later batches
+  13  the token request was denied (no grant on the table, or no such table),
+      or Zerobus rejected the request for the table; the command stops and
+      does not send later batches
   14  Zerobus reports that the table does not exist (rare: after a token was
       issued); the command stops and does not send later batches
   15  invalid input found before sending (parse error, unknown extension or
