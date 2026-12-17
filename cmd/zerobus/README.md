@@ -29,13 +29,18 @@ table. Ask the table owner to grant them.
 
 Select the profile with `--profile SERVICE_PRINCIPAL`, or let the usual
 profile selection pick it. User logins (`databricks auth login`) are not
-supported yet. If `DATABRICKS_CLIENT_ID` or `DATABRICKS_CLIENT_SECRET` is set,
-the command stops (exit 11).
+supported yet. A client ID or secret from `DATABRICKS_CLIENT_ID` or
+`DATABRICKS_CLIENT_SECRET` stops the command (exit 11). With `--profile`, these
+variables only fill a value that the profile lacks.
 
 The command mints a table-scoped OAuth token with the client-credentials
-grant. The token is cached with the CLI's login tokens and reused by later
-commands for the same workspace, service principal and table until it is about
-to expire.
+grant. The table-scoped token is cached with the CLI's login tokens, in the OS
+keyring or `~/.databricks/token-cache.json`, according to the token storage
+setting. The default can fall back to the file if the keyring is unavailable.
+The token is reused for the same workspace, service principal and table even
+after a secret change, until it is about to expire (typically up to about
+1 hour). To remove it, delete its `zerobus|v1|` entry by hand from the
+`databricks-cli` keyring or the file.
 
 ## Examples
 
@@ -104,7 +109,7 @@ databricks zerobus ingest main.default.events --path events.jsonl -p SERVICE_PRI
 code=$?
 case $code in
   0)  echo "all records written" ;;
-  16) echo "partially written: resend the records after the written range" ;;
+  16) echo "partially written: read the message, then send only the records it names" ;;
   17) echo "service unavailable: retry later" ;;
   12|13) echo "fix the credentials or the grants of the service principal" ;;
   *)  echo "failed with exit code $code" ;;
@@ -124,17 +129,24 @@ If a batch fails, the command stops. It reports which records were written,
 which batch failed, and which records were not sent.
 
 On exit 16, earlier batches were written. The message names the written
-range, for example:
+records, the failed batch, the records that were not sent, and the next step.
+The next step depends on what happened to the failed batch.
+
+If the service did not answer after retries, the failed batch may or may not
+have been written. Check the table first:
 
 ```
-records 1-200 written; records 201-400 (batch 2 of 3) failed, so they may or
-may not have been written; records 401-500 were not sent: ... Records 1-200
-are written: do not send them again
+records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written
 ```
 
-Resend only the records after the written range, here records 201-500. The
-failed batch may already be written, so a resend can write it twice. Do not
-re-run the whole input: records 1-200 would be written twice.
+If the server refused the batch, it was not written. The message says what to
+fix before you send the rest:
+
+```
+records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: record 4 is not valid UTF-8. Fix record 4, then send only records 3-5 again
+```
+
+Do not re-run the whole input: records 1-2 would be written twice.
 
 ## Output
 
@@ -163,17 +175,18 @@ happened to the failed batch:
 - `rejected`: the server refused the batch.
 - `unknown`: there was no answer after retries.
 
-Example for exit 16, a batch with an unknown outcome after earlier batches
-were written:
+Example for exit 16, a batch with an unknown outcome after an earlier batch was
+written (the message is the first one in the Delivery section):
 
 ```json
-{"error":{"exit_code":16,"message":"...","records":{"written":[1,200],"failed":[201,400],"failed_outcome":"unknown","not_sent":[401,500]}}}
+{"error":{"exit_code":16,"message":"records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written","records":{"written":[1,2],"failed":[3,4],"failed_outcome":"unknown","not_sent":[5,5]}}}
 ```
 
-Example for exit 10, without the `records` field:
+Example for exit 10, without the `records` field. The profile has no
+`zerobus_endpoint`:
 
 ```json
-{"error":{"exit_code":10,"message":"..."}}
+{"error":{"exit_code":10,"message":"the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"}}
 ```
 
 ## Exit codes
@@ -182,14 +195,17 @@ Example for exit 10, without the `records` field:
 | --- | --- |
 | 0 | all records written |
 | 1 | unexpected error or flag error |
-| 10 | configuration error: the profile has no zerobus_endpoint, or it is not valid (not https, no numeric workspace ID first, or for another workspace than the profile's workspace_id); the profile can't be loaded, has no host or is an account profile; --target or --environment is set, or the command runs in a bundle directory without --profile; or DATABRICKS_AUTH_STORAGE is invalid |
-| 11 | the profile is not an OAuth M2M profile (no client_id and client_secret), or the credentials come from environment variables |
+| 10 | configuration error: the profile has no zerobus_endpoint, or it is not valid (not https, no numeric workspace ID first, or for another workspace than the profile's workspace_id); the profile can't be loaded, is an account profile, or is a service principal profile with no host (and DATABRICKS_HOST is not set); --target or --environment is set; the command runs in a bundle directory without --profile; or the token storage setting (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid |
+| 11 | the profile is not an OAuth M2M (service principal) profile, or a credential comes from an environment variable |
 | 12 | the service principal's client ID or secret was rejected |
-| 13 | the service principal may not write to the table, or the table does not exist |
-| 14 | the table does not exist (after the token was issued) |
-| 15 | input not valid (including an unknown file extension or --format), or the server rejected a record; nothing from the failed batch was written |
-| 16 | partially written: earlier batches were written, the failed batch was not written or may or may not have been written, and the rest were not sent |
-| 17 | the service or the token endpoint stayed unavailable, throttled or unreachable after retries |
+| 13 | the token request was denied: no grant on the table, or no such table |
+| 14 | Zerobus reports that the table does not exist (rare: after a token was issued) |
+| 15 | input not valid (including an unknown file extension or --format), or the server rejected a record; no records were written |
+| 16 | a failure after one or more batches were written; the failed batch was not written or may or may not have been written, and the rest were not sent |
+| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; the first batch may or may not have been written |
+
+Codes 12, 13, 14, 15 and 17 come only before any batch is written; a failure
+after one or more written batches is 16.
 
 ## Other formats
 
