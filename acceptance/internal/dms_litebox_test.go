@@ -188,6 +188,8 @@ func TestRouteLiteboxGetStatusGitInfoInsideRepo(t *testing.T) {
 				return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{}}
 			case "/Repos/me/repo/null":
 				return testserver.Response{StatusCode: http.StatusOK, Body: []byte("null")}
+			case "/Repos/me/repo/unread":
+				return testserver.Response{StatusCode: http.StatusOK, Body: map[string]string{"path": path}}
 			}
 			body := []byte(`{"object_type":"DIRECTORY","path":"` + path + `","object_id":777}`)
 			// Litebox's headers declare the length of its own body.
@@ -281,11 +283,14 @@ func TestRouteLiteboxGetStatusGitInfoInsideRepo(t *testing.T) {
 	status, _ = getStatus("path=/Repos/me/repo/missing&return_git_info=true")
 	assert.Equal(t, http.StatusNotFound, status)
 
-	// A Litebox answer that is no object can't carry the Git info, so it reaches the client as is.
-	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me/repo/null"}`))
-	status, body = getStatus("path=/Repos/me/repo/null&return_git_info=true")
-	assert.Equal(t, http.StatusOK, status)
-	assert.Nil(t, body)
+	// A Litebox answer that is no workspace object, or not the bytes the handler read, can't carry the
+	// Git info, so the request fails rather than lose it.
+	for _, path := range []string{"/Repos/me/repo/null", "/Repos/me/repo/unread"} {
+		require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"`+path+`"}`))
+		status, body = getStatus("path=" + path + "&return_git_info=true")
+		assert.Equal(t, http.StatusBadGateway, status, path)
+		assert.Equal(t, "LITEBOX_UNEXPECTED_RESPONSE", body["error_code"], path)
+	}
 }
 
 // Litebox never saw the dashboard, so a delete by its Lakeview path must be answered by testserver.
