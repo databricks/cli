@@ -144,30 +144,30 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateProject(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitAccepted(ctx, req, config, waiter)
 	if err != nil {
-		return r.createdButNotReady(ctx, req, config, err)
+		return "", nil, err
 	}
 	return remote.Name, remote, nil
 }
 
-// createdButNotReady handles a create request that was accepted but whose operation could not be
-// waited for: the project exists, so it is recorded and the next deploy finds it instead of failing
+// waitAccepted waits for the operation of a create request that the backend accepted. When the
+// wait fails, the project exists, so it is recorded and the next deploy finds it instead of failing
 // to create it again. The project is read to record its uid (internal_id_field); a failed read
-// leaves the uid for a later save. Without a project_id the backend names the project, so there is
-// nothing to record.
-func (r *ResourcePostgresProject) createdButNotReady(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waitErr error) (string, *PostgresProjectRemote, error) {
-	if req.ProjectId == "" {
-		return "", nil, waitErr
+// leaves the uid for a later save.
+func (r *ResourcePostgresProject) waitAccepted(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
+	remote, err := r.waitCreated(ctx, waiter)
+	if err == nil {
+		return remote, nil
 	}
 	name := "projects/" + req.ProjectId
-	var remote any
-	if found, err := r.client.Postgres.GetProject(ctx, postgres.GetProjectRequest{Name: name}); err == nil {
-		remote = makePostgresProjectRemote(found)
+	var found any
+	if project, getErr := r.client.Postgres.GetProject(ctx, postgres.GetProjectRequest{Name: name}); getErr == nil {
+		found = makePostgresProjectRemote(project)
 	}
-	return "", nil, createdPartially(name, config, remote, waitErr)
+	return nil, createdPartially(name, config, found, err)
 }
 
 // waitCreated waits for the create operation of a project that a create request returned.
@@ -183,7 +183,7 @@ func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgr
 // the request without looking first fails with "already exists" when the failed request did create
 // the project, so look for it before repeating. Without a project_id there is no name to look up;
 // the API rejects such a request with 400 anyway.
-func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
 	if req.ProjectId == "" {
 		return "", nil, createErr
 	}
@@ -209,7 +209,7 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresProjectRemote, error) { return r.waitAccepted(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

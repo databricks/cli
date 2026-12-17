@@ -111,16 +111,13 @@ func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *Postgres
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateCatalog(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := waitAccepted(req.CatalogId, "catalogs/"+req.CatalogId, config, func() (*PostgresCatalogRemote, error) {
+		return r.waitCreated(ctx, waiter)
+	})
 	if err != nil {
-		// The create request was accepted, so the resource exists: record it, so the next deploy
-		// finds it instead of failing to create it again.
-		if req.CatalogId == "" {
-			return "", nil, err
-		}
-		return "", nil, createdPartially("catalogs/"+req.CatalogId, config, nil, err)
+		return "", nil, err
 	}
 	return remote.Name, remote, nil
 }
@@ -147,7 +144,7 @@ type foundPostgresCatalog struct {
 // DEADLINE_EXCEEDED (observed on Azure, 2026-12) now and then, and the request may have created the
 // catalog anyway, so look for it before repeating the request. The catalog id is the Unity Catalog
 // catalog name, unique in the metastore.
-func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req postgres.CreateCatalogRequest, start time.Time, createErr error) (string, *PostgresCatalogRemote, error) {
+func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req postgres.CreateCatalogRequest, config *PostgresCatalogState, start time.Time, createErr error) (string, *PostgresCatalogRemote, error) {
 	if req.CatalogId == "" {
 		return "", nil, createErr
 	}
@@ -180,7 +177,9 @@ func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req p
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresCatalogRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresCatalogRemote, error) {
+				return waitAccepted(req.CatalogId, name, config, func() (*PostgresCatalogRemote, error) { return r.waitCreated(ctx, waiter) })
+			}, nil
 		},
 	}, createErr)
 	if err != nil {

@@ -145,16 +145,13 @@ func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRol
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateRole(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := waitAccepted(req.RoleId, req.Parent+"/roles/"+req.RoleId, config, func() (*PostgresRoleRemote, error) {
+		return r.waitCreated(ctx, waiter)
+	})
 	if err != nil {
-		// The create request was accepted, so the resource exists: record it, so the next deploy
-		// finds it instead of failing to create it again.
-		if req.RoleId == "" {
-			return "", nil, err
-		}
-		return "", nil, createdPartially(req.Parent+"/roles/"+req.RoleId, config, nil, err)
+		return "", nil, err
 	}
 	return remote.Name, remote, nil
 }
@@ -171,7 +168,7 @@ func (r *ResourcePostgresRole) waitCreated(ctx context.Context, waiter postgres.
 // recoverFailedCreate handles a create request that failed; see recoverCreate. Role
 // creates on a just-created branch are answered with 500 INTERNAL_ERROR now and then, and the
 // request may have created the role anyway, so look for it before repeating the request.
-func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req postgres.CreateRoleRequest, start time.Time, createErr error) (string, *PostgresRoleRemote, error) {
+func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req postgres.CreateRoleRequest, config *PostgresRoleState, start time.Time, createErr error) (string, *PostgresRoleRemote, error) {
 	if req.RoleId == "" {
 		return "", nil, createErr
 	}
@@ -198,7 +195,9 @@ func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req post
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresRoleRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresRoleRemote, error) {
+				return waitAccepted(req.RoleId, name, config, func() (*PostgresRoleRemote, error) { return r.waitCreated(ctx, waiter) })
+			}, nil
 		},
 	}, createErr)
 	if err != nil {

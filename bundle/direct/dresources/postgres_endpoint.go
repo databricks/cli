@@ -161,16 +161,13 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateEndpoint(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := waitAccepted(req.EndpointId, req.Parent+"/endpoints/"+req.EndpointId, config, func() (*PostgresEndpointRemote, error) {
+		return r.waitCreated(ctx, waiter)
+	})
 	if err != nil {
-		// The create request was accepted, so the resource exists: record it, so the next deploy
-		// finds it instead of failing to create it again.
-		if req.EndpointId == "" {
-			return "", nil, err
-		}
-		return "", nil, createdPartially(req.Parent+"/endpoints/"+req.EndpointId, config, nil, err)
+		return "", nil, err
 	}
 	return remote.Name, remote, nil
 }
@@ -186,7 +183,7 @@ func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, waiter postg
 }
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req postgres.CreateEndpointRequest, start time.Time, createErr error) (string, *PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req postgres.CreateEndpointRequest, config *PostgresEndpointState, start time.Time, createErr error) (string, *PostgresEndpointRemote, error) {
 	if req.EndpointId == "" {
 		return "", nil, createErr
 	}
@@ -223,7 +220,9 @@ func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req 
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresEndpointRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresEndpointRemote, error) {
+				return waitAccepted(req.EndpointId, name, config, func() (*PostgresEndpointRemote, error) { return r.waitCreated(ctx, waiter) })
+			}, nil
 		},
 	}, createErr)
 	if err != nil {

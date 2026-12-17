@@ -16,3 +16,15 @@ func waitCreateOperation[T any](ctx context.Context, wait func(context.Context, 
 		return wait(ctx)
 	})
 }
+
+// waitAccepted waits for the operation of a create request that the backend accepted. When the wait
+// fails, the resource exists, so the error carries a partial state that records it under id, and
+// the next deploy finds it instead of failing with "already exists". requestedID is the id the
+// bundle chose; when it is empty the backend assigns one, and there is nothing to record.
+func waitAccepted[R any](requestedID, id string, state any, wait func() (R, error)) (R, error) {
+	result, err := wait()
+	if err != nil && requestedID != "" {
+		return result, createdPartially(id, state, nil, err)
+	}
+	return result, err
+}
