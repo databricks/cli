@@ -324,14 +324,14 @@ func (s *FakeWorkspace) permissionsDenied(requestObjectType, objectId, token str
 	var resp Response
 	switch requestObjectType {
 	case "jobs":
+		// A deleted job's ACL still counts, which no read of the backend covers.
 		jobId, err := strconv.ParseInt(objectId, 10, 64)
 		if err != nil || s.guestCanManage(requestObjectType, objectId, principal) {
 			return nil
 		}
 		resp = jobManagePermissionDenied(principal, jobId)
 	case "pipelines":
-		// The ACL that a deleted pipeline keeps passes no guest. A deleted job's ACL still
-		// counts, which no read of the backend covers.
+		// The ACL that a deleted pipeline keeps passes no guest.
 		if _, ok := s.Pipelines[objectId]; ok && s.guestCanManage(requestObjectType, objectId, principal) {
 			return nil
 		}

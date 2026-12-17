@@ -531,7 +531,7 @@ func (s *FakeWorkspace) JobsGet(req Request) Response {
 
 // JobsDelete deletes a job. A guest that can't manage the job gets a permission error, even
 // after the job is gone (permission check precedes existence check). The error names the
-// levels that pass, Admin, the API's older name for CAN_MANAGE, and Owner.
+// levels that pass: Admin (the API's older name for CAN_MANAGE) and Owner.
 func (s *FakeWorkspace) JobsDelete(req Request, jobId int64) Response {
 	defer s.LockUnlock()()
 
