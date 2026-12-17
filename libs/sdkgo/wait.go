@@ -3,13 +3,12 @@ package sdkgo
 import (
 	"context"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/databricks-sdk-go/logger"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/useragent"
 )
 
@@ -30,44 +29,27 @@ type WaitFor[T any] struct {
 	Message func(*T) (string, bool)
 }
 
-// defaultWaitTimeout is how long the classic SDK waits when the timeout is zero.
-const defaultWaitTimeout = 20 * time.Minute
-
-// Wait polls w until its object reaches a success state, as the classic SDK's waiters
-// do, showing each status message in a spinner as the classic commands do. It fails with
-// the classic error on a failure state, and with "timed out: " and the last status
-// message once timeout passes or ctx ends. A zero timeout waits 20 minutes and a negative
-// one without a limit. A poll's error is returned as it is.
+// Wait polls w until its object reaches a success state with the classic SDK's
+// retries.Poll, as the classic SDK's waiters do, showing each status message in a spinner
+// as the classic commands do. It fails with the classic error on a failure state, and with
+// "timed out: " and the last status message once timeout passes or ctx ends. A zero
+// timeout waits 20 minutes and a negative one without a limit. A poll's error is returned
+// as it is.
 func Wait[T any](ctx context.Context, timeout time.Duration, w WaitFor[T]) (*T, error) {
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
-	return wait(ctx, timeout, w, sp.Update, backoff)
+	return wait(ctx, timeout, w, sp.Update)
 }
 
-func wait[T any](
-	ctx context.Context,
-	timeout time.Duration,
-	w WaitFor[T],
-	progress func(string),
-	backoff func(attempt int) time.Duration,
-) (*T, error) {
+func wait[T any](ctx context.Context, timeout time.Duration, w WaitFor[T], progress func(string)) (*T, error) {
 	// The classic SDK adds this segment to the User-Agent of each poll.
-	pollCtx := useragent.InContext(ctx, "sdk-feature", "long-running")
-	if timeout == 0 {
-		timeout = defaultWaitTimeout
-	}
-	// As in the classic SDK, the timeout ends the sleep between polls, not a poll.
-	sleepCtx := ctx
-	if timeout > 0 {
-		var cancel context.CancelFunc
-		sleepCtx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
-	}
-	for attempt := 1; ; attempt++ {
-		object, err := w.Poll(pollCtx)
+	ctx = useragent.InContext(ctx, "sdk-feature", "long-running")
+	object, err := retries.Poll(ctx, timeout, func() (*T, *retries.Err) {
+		// As in the classic waiters, a poll gets ctx and not Poll's context with the
+		// timeout, so the timeout ends the sleep between polls, not a poll.
+		object, err := w.Poll(ctx)
 		if err != nil {
-			logger.Debugf(ctx, "non-retriable error: %s", err)
-			return nil, err
+			return nil, retries.Halt(err)
 		}
 		state := w.State(object)
 		message := "current status: " + state
@@ -88,27 +70,16 @@ func wait[T any](
 		case slices.Contains(w.Success, state):
 			return object, nil
 		case slices.Contains(w.Failure, state):
-			err := fmt.Errorf("failed to reach %s, got %s: %s",
-				strings.Join(w.Success, " or "), state, message)
-			logger.Debugf(ctx, "non-retriable error: %s", err)
-			return nil, err
+			return nil, retries.Halt(fmt.Errorf("failed to reach %s, got %s: %s",
+				strings.Join(w.Success, " or "), state, message))
+		default:
+			return nil, retries.Continues(message)
 		}
-		sleep := backoff(attempt)
-		logger.Tracef(ctx, "%s. Sleeping %s",
-			strings.TrimSuffix(message, "."), sleep.Round(time.Millisecond))
-		timer := time.NewTimer(sleep)
-		select {
-		case <-sleepCtx.Done():
-			timer.Stop()
-			return nil, fmt.Errorf("timed out: %s", message)
-		case <-timer.C:
-		}
+	})
+	// Poll returns the error that halts it in a *retries.Err, and the command renders an
+	// API error of sdk-go only when nothing wraps it.
+	if halt, ok := err.(*retries.Err); ok { //nolint:errorlint // Only the error that Poll returns.
+		return nil, halt.Err
 	}
-}
-
-// backoff returns the classic SDK's sleep before the next poll: a second per attempt, at
-// most 10 seconds, with 50 to 750 milliseconds of jitter.
-func backoff(attempt int) time.Duration {
-	sleep := min(time.Duration(attempt)*time.Second, 10*time.Second)
-	return sleep + 50*time.Millisecond + rand.N(700*time.Millisecond+1)
+	return object, err
 }
