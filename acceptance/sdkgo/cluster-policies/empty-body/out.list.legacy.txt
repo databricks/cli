@@ -1,5 +1,0 @@
-
->>> [CLI] cluster-policies list -o json
-[
-  
-]

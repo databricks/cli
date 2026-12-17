@@ -141,13 +141,15 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 		}
 		var stamped bool
 		switch v := sv.Value.(type) {
+		// An id already there is at most the one saved state recorded, stamped when the history
+		// read failed; the deployment just created replaces it.
 		case *jobs.JobSettings:
-			if v.Deployment.DeploymentId == "" {
+			if v.Deployment != nil && v.Deployment.DeploymentId != deploymentID {
 				v.Deployment.DeploymentId = deploymentID
 				stamped = true
 			}
 		case *dresources.PipelineState:
-			if v.Deployment.DeploymentId == "" {
+			if v.Deployment != nil && v.Deployment.DeploymentId != deploymentID {
 				v.Deployment.DeploymentId = deploymentID
 				stamped = true
 			}
@@ -399,6 +401,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, safeerr.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
 		}
+		if b.HistoryAutoEnrolled {
+			skipDeploymentIDAttach(entry.Changes)
+		}
 
 		if remoteState == nil {
 			// Even if local action is "recreate" which is higher than "create", we should still pick "create" here
@@ -429,6 +434,12 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
+		}
+		if action == deployplan.Skip && !slices.Equal(dbentry.DependsOn, entry.DependsOn) {
+			// The edges changed without a change to the resource, e.g. another resource now refers to
+			// it. Applying a state-only update records them, so a later destroy follows the current edges.
+			action = deployplan.Update
+			entry.StateOnly = true
 		}
 
 		// Note, this unconditionally stores remoteState. However, it may updated post-deploy, so whether
@@ -474,6 +485,23 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	return plan, nil
+}
+
+// skipDeploymentIDAttach skips setting deployment.deployment_id on a job or pipeline whose remote
+// has none, for a deployment that records history only because the workspace is enrolled by
+// default. Recording then starts without any change to the bundle, and the first deploy has no
+// deployment_id at plan time; attaching it on its own would update every job and pipeline once.
+// The id is sent with the next update made for another reason. A deployment that asks for history
+// explicitly gets no skip, so a missing id is always added.
+func skipDeploymentIDAttach(changes deployplan.Changes) {
+	ch, ok := changes["deployment.deployment_id"]
+	if !ok || ch.Action != deployplan.Update {
+		return
+	}
+	if text, isString := ch.Remote.(string); ch.Remote == nil || (isString && text == "") {
+		ch.Action = deployplan.Skip
+		ch.Reason = deployplan.ReasonAuto
+	}
 }
 
 func getMaxAction(m map[string]*deployplan.ChangeDesc) deployplan.ActionType {

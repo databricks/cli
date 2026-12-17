@@ -67,7 +67,12 @@ func FormatAPIErrorEndpoint(apiErr *apierr.APIError) string {
 		return ""
 	}
 	req := rw.Response.Request
-	return req.Method + " " + req.URL.Path
+	return FormatEndpoint(req.Method, req.URL.Path)
+}
+
+// FormatEndpoint returns a request's method and path, e.g. "GET /api/2.0/clusters/get".
+func FormatEndpoint(method, path string) string {
+	return method + " " + path
 }
 
 // safeErrorCodes are the canonical platform error codes, as mapped by the SDK's

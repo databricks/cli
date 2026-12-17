@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
 // SeedState records every terraform-state resource in stateDB, which must be open for write, so
@@ -205,6 +206,7 @@ func BuildStateFromTF(
 			pendingRefs = append(pendingRefs, refEntry{fieldPathStr, refTemplate})
 		}
 
+		clearedUndeployed := false
 		for _, pending := range pendingRefs {
 			fieldPath, err := structpath.ParsePath(pending.fieldPathStr)
 			if err != nil {
@@ -219,6 +221,7 @@ func BuildStateFromTF(
 					return warningsSeen, safeerr.Errorf("%s: %w", key, err)
 				}
 				delete(sv.Refs, pending.fieldPathStr)
+				clearedUndeployed = true
 				continue
 			}
 
@@ -251,6 +254,10 @@ func BuildStateFromTF(
 
 		if len(sv.Refs) > 0 {
 			return warningsSeen, safeerr.Errorf("%s: unresolved references: %v", key, sv.Refs)
+		}
+
+		if clearedUndeployed {
+			dropEntriesWithoutPrincipal(sv.Value)
 		}
 
 		// Handle etag for dashboards: read it directly from TF state attributes.
@@ -318,6 +325,24 @@ func unsetField(value any, fieldPath *structpath.PathNode) error {
 		return fmt.Errorf("cannot unset field %q: %w", fieldPath, err)
 	}
 	return nil
+}
+
+// dropEntriesWithoutPrincipal removes the permission and grant entries left with no principal after
+// unsetField cleared one that referenced an undeployed resource. Terraform could not have granted
+// anything to a principal that did not exist yet, so the entry was never deployed; the first direct
+// plan adds it. Keeping it would break planning: entries are diffed by principal, and an empty one
+// yields a path that does not parse.
+func dropEntriesWithoutPrincipal(value any) {
+	switch state := value.(type) {
+	case *dresources.PermissionsState:
+		state.EmbeddedSlice = slices.DeleteFunc(state.EmbeddedSlice, func(p dresources.StatePermission) bool {
+			return p.UserName == "" && p.ServicePrincipalName == "" && p.GroupName == ""
+		})
+	case *dresources.GrantsState:
+		state.EmbeddedSlice = slices.DeleteFunc(state.EmbeddedSlice, func(g catalog.PrivilegeAssignment) bool {
+			return g.Principal == ""
+		})
+	}
 }
 
 // referencesUndeployed reports whether refTemplate references a resource that is not in the terraform state.

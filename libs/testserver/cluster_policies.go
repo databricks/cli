@@ -234,11 +234,11 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
 			continue
 		}
-		segments := strings.Split(path, ".")
+		segments := policyPath(path)
 		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
-		setPatch(patch, segments, value)
+		setPatch(patch, segments, policyPatchValue(segments, value))
 	}
 	if len(patch) == 0 {
 		return ""
@@ -260,7 +260,7 @@ func fixedValueMismatches(definition clusterpolicy.Definition, doc map[string]an
 		if element.Type != "fixed" || element.Value == nil {
 			continue
 		}
-		segments := strings.Split(path, ".")
+		segments := policyPath(path)
 		existing, ok := lookup(doc, segments)
 		if !ok || clusterpolicy.ValueEquals(element.Value, existing) {
 			continue

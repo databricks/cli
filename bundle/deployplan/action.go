@@ -43,7 +43,6 @@ type ActionType string
 const (
 	Undefined    ActionType = ""
 	Skip         ActionType = "skip"
-	Resize       ActionType = "resize"
 	Update       ActionType = "update"
 	UpdateWithID ActionType = "update_id"
 	Create       ActionType = "create"
@@ -54,12 +53,11 @@ const (
 var actionOrder = map[ActionType]int{
 	Undefined:    0,
 	Skip:         1,
-	Resize:       2,
-	Update:       3,
-	UpdateWithID: 4,
-	Create:       5,
-	Recreate:     6,
-	Delete:       7,
+	Update:       2,
+	UpdateWithID: 3,
+	Create:       4,
+	Recreate:     5,
+	Delete:       6,
 }
 
 // SafeString implements safeerr.SafeStringer: a saved plan can carry any action
