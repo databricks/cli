@@ -30,7 +30,8 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle plan --output json
 {
   "id": "main.test-schema-[UNIQUE_NAME].myvolume-moved",
-  "action": "update_id",
+  "action": "update",
+  "changes_id": true,
   "state_only": true,
   "new_state": {
     "value": {
