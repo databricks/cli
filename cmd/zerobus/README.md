@@ -198,7 +198,7 @@ Example for exit 10, without the `records` field. The profile has no
 | 10 | configuration error: the profile has no zerobus_endpoint, or it is not valid (not https, no numeric workspace ID first, or for another workspace than the profile's workspace_id); the profile can't be loaded, is an account profile, or is a service principal profile with no host (and DATABRICKS_HOST is not set); --target or --environment is set; the command runs in a bundle directory without --profile; or the token storage setting (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid |
 | 11 | the profile is not an OAuth M2M (service principal) profile, or a credential comes from an environment variable |
 | 12 | the service principal's client ID or secret was rejected |
-| 13 | the token request was denied: no grant on the table, or no such table |
+| 13 | the token request was denied (no grant on the table, or no such table), or Zerobus rejected the request for the table |
 | 14 | Zerobus reports that the table does not exist (rare: after a token was issued) |
 | 15 | input not valid (including an unknown file extension or --format), or the server rejected a record; no records were written |
 | 16 | a failure after one or more batches were written; the failed batch was not written or may or may not have been written, and the rest were not sent |
