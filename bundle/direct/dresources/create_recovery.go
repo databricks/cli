@@ -370,6 +370,17 @@ func sdkTime(t *sdktime.Time) time.Time {
 	return t.AsTime()
 }
 
+// rfc3339Time converts a create time the API sends as an RFC 3339 string for Creation.Time. An
+// empty or unparsable value is the zero time: no create time, so the resource is not known to be
+// ours.
+func rfc3339Time(s string) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
 // unixMilliTime converts a create time in Unix milliseconds for Creation.Time. Zero means the
 // response omits it.
 func unixMilliTime(ms int64) time.Time {
@@ -405,12 +416,15 @@ func (e *recoveryError) Unwrap() []error {
 
 // isAlreadyExists reports whether a repeated create request failed because the resource exists.
 // Features, dashboards, vector search endpoints, AI Gateway services (checked for model provider
-// services) and Lakebase branches answer with 409 ALREADY_EXISTS; serving endpoints, Unity Catalog
+// services), Lakebase branches and database instances answer with 409 ALREADY_EXISTS (database
+// instances per the backend's CreateDatabaseInstance handler, not observed on a workspace); serving
+// endpoints, Unity Catalog
 // volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs and Unity
 // Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
 // SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11). Lakebase projects, databases and roles answer
 // with 400 BAD_REQUEST, e.g. "A project with this resource name already exists in the workspace.";
-// the API has no error code for it, so match the message. Pipelines answer with 409
+// cluster policies with 400 INVALID_PARAMETER_VALUE, "Cluster Policy with name `NAME` already
+// exists". The API has no error code for it, so match the message. Pipelines answer with 409
 // RESOURCE_CONFLICT when another pipeline has the name.
 //
 // A match only leads to another lookup and the create-time check, so matching too much cannot take

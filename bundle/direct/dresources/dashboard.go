@@ -336,13 +336,8 @@ func (r *ResourceDashboard) FindCreated(ctx context.Context, config *DashboardSt
 	if found.LifecycleState == dashboards.LifecycleStateTrashed {
 		return "", nil, unknownCreation, apierr.ErrNotFound
 	}
-	created, err := time.Parse(time.RFC3339, found.CreateTime)
-	if err != nil {
-		// An unparseable create time is no create time, so the dashboard is not known to be ours.
-		created = time.Time{}
-	}
 	remote := responseToState(found, nil, dashboard.SerializedDashboard, false)
-	return found.DashboardId, remote, Creation{Time: created, HasCreator: false, By: "", ThisDeploy: false}, nil
+	return found.DashboardId, remote, Creation{Time: rfc3339Time(found.CreateTime), HasCreator: false, By: "", ThisDeploy: false}, nil
 }
 
 // UseFound records the etag of a dashboard found after a failed create request and publishes it,
