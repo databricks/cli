@@ -11,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
@@ -29,9 +30,9 @@ const permissionsReadLimit = 10
 // addPermissionsChanges adds remote permission changes to the permissions field of their
 // resource: per principal where the config declares permissions, and as a whole for deployed
 // resources that declare none. remote holds the ACLs read by readRemotePermissions.
-func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.Plan, remote map[string][]dresources.StatePermission) error {
+func addPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, plan *deployplan.Plan, remote map[string][]dresources.StatePermission) error {
 	for resourceKey, entry := range plan.Plan {
-		if err := addDeclaredPermissionsChanges(changes, b, resourceKey, entry, true); err != nil {
+		if err := addDeclaredPermissionsChanges(ctx, changes, b, resourceKey, entry, true); err != nil {
 			return err
 		}
 	}
@@ -39,7 +40,7 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 	currentUser := currentUserName(b)
 	for resourceKey, permissions := range remote {
 		if entry := plan.Plan[resourceKey+".permissions"]; entry != nil && entry.Action == deployplan.Create {
-			if err := addUndeployedPermissionsChanges(changes, b, resourceKey, permissions); err != nil {
+			if err := addUndeployedPermissionsChanges(ctx, changes, b, resourceKey, permissions); err != nil {
 				return err
 			}
 			continue
@@ -66,11 +67,11 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 // "permissions[user_name='a'].level". Only entries written in the resource's config are changed:
 // the ones FixPermissions or bundle-level permissions add have no YAML node to write to.
 // deployed reports whether the plan's Old is the deployed state; permissions never deployed have none.
-func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry, deployed bool) error {
+func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry, deployed bool) error {
 	if _, ok := entry.RemoteState.(*dresources.PermissionsState); !ok {
 		return nil
 	}
-	declared := declaredPrincipals(b, resourceKey)
+	declared := declaredPrincipals(ctx, b, resourceKey)
 	if len(declared) == 0 {
 		return nil
 	}
@@ -119,7 +120,7 @@ func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKe
 // permissions its config declares but that were never deployed, e.g. after an import was saved.
 // The plan creates those without reading the ACL, and creating them replaces it, so a grant made
 // since would be dropped by the next deploy.
-func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKey string, remote []dresources.StatePermission) error {
+func addUndeployedPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, remote []dresources.StatePermission) error {
 	permissionsKey := resourceKey + ".permissions"
 	sv, ok := b.DeploymentBundle.StateCache.Load(permissionsKey)
 	if !ok {
@@ -142,12 +143,12 @@ func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resource
 	for _, ch := range diff {
 		entry.Changes[ch.Path.String()] = &deployplan.ChangeDesc{Action: deployplan.Update, New: ch.New, Remote: ch.Old}
 	}
-	return addDeclaredPermissionsChanges(changes, b, permissionsKey, entry, false)
+	return addDeclaredPermissionsChanges(ctx, changes, b, permissionsKey, entry, false)
 }
 
 // declaredPrincipals maps plan selectors to selectors in the resource's config.
 // Entries added by mutators have no location.
-func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string {
+func declaredPrincipals(ctx context.Context, b *bundle.Bundle, resourceKey string) map[string]string {
 	path, err := dyn.NewPathFromString(resourceKey)
 	if err != nil {
 		return nil
@@ -162,6 +163,21 @@ func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string 
 		for _, key := range []string{"user_name", "service_principal_name", "group_name"} {
 			if value, ok := permission.Get(key).AsString(); ok && value != "" {
 				selector := structpath.NewKeyValue(nil, key, value).String()
+				if ref, ok := resources.ServicePrincipalApplicationIDReference(value); ok {
+					resource := ref[:3].String()
+					entry := b.DeploymentBundle.Plan.Plan[resource]
+					var resolved any
+					var err error
+					if entry != nil && entry.Action == deployplan.Skip {
+						// The plan drops the new state of unchanged resources after resolving references.
+						resolved, err = lookupDeployedField(b, resource, "application_id")
+					} else if path, parseErr := structpath.ParsePath(ref.String()); parseErr == nil {
+						resolved, err = b.DeploymentBundle.LookupReferencePreDeploy(ctx, path)
+					}
+					if name, ok := resolved.(string); err == nil && ok && name != "" {
+						value = name
+					}
+				}
 				planKey := key
 				// The plan keys a UUID user name under service_principal_name.
 				if key == "user_name" && iamutil.IsServicePrincipalName(value) {

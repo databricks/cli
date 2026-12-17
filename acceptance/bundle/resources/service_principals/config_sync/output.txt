@@ -1,0 +1,75 @@
+
+=== Deploy a job with a referenced service principal
+
+>>> [CLI] bundle deploy
+Bundle "test-sync-principal-reference" path: /Workspace/Users/[USERNAME]/.bundle/test-sync-principal-reference/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-principal-reference/default/files...
+Created jobs.job
+Created jobs.job.permissions
+Created service_principals.sp
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Change the principal's permission remotely
+
+=== Sync the remote permission while keeping the reference
+
+>>> [CLI] bundle config-remote-sync --save
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.job
+  permissions[service_principal_name='${resources.service_principals.sp.application_id}'].level: replace
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -11,5 +11,5 @@
+       permissions:
+         - service_principal_name: ${resources.service_principals.sp.application_id}
+-          level: CAN_VIEW
++          level: CAN_MANAGE_RUN
+       tasks:
+         - task_key: task
+
+=== Redeploy the synchronized permission
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-principal-reference/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Sync a permission while the principal has a local update
+
+>>> [CLI] bundle config-remote-sync --save
+Detected changes in 2 resource(s):
+
+Resource: resources.jobs.job
+  permissions[service_principal_name='${resources.service_principals.sp.application_id}'].level: replace
+
+Resource: resources.service_principals.sp
+  display_name: replace
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -5,5 +5,5 @@
+   service_principals:
+     sp:
+-      display_name: renamed-principal
++      display_name: test-sync-principal
+   jobs:
+     job:
+@@ -11,5 +11,5 @@
+       permissions:
+         - service_principal_name: ${resources.service_principals.sp.application_id}
+-          level: CAN_MANAGE_RUN
++          level: CAN_VIEW
+       tasks:
+         - task_key: task

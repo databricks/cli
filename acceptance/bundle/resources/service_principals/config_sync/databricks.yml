@@ -1,0 +1,17 @@
+bundle:
+  name: test-sync-principal-reference
+
+resources:
+  service_principals:
+    sp:
+      display_name: test-sync-principal
+  jobs:
+    job:
+      name: test-sync-principal-reference
+      permissions:
+        - service_principal_name: ${resources.service_principals.sp.application_id}
+          level: CAN_VIEW
+      tasks:
+        - task_key: task
+          notebook_task:
+            notebook_path: /Shared/notebook

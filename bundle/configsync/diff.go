@@ -165,7 +165,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		log.Debugf(ctx, "Resource %s has %d changes", resourceKey, len(resourceChanges))
 	}
 
-	if err := addPermissionsChanges(changes, b, plan, remote); err != nil {
+	if err := addPermissionsChanges(ctx, changes, b, plan, remote); err != nil {
 		return nil, nil, err
 	}
 

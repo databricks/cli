@@ -1,0 +1,32 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+title "Deploy a job with a referenced service principal"
+trace $CLI bundle deploy
+job_id=$(read_id.py job)
+sp_id=$(read_id.py sp)
+app_id=$($CLI service-principals-v2 get "$sp_id" | jq -r .applicationId)
+add_repl "$app_id" APP_ID
+
+title "Change the principal's permission remotely"
+$CLI permissions update jobs "$job_id" --json '{"access_control_list":[{"service_principal_name":"'"$app_id"'","permission_level":"CAN_MANAGE_RUN"}]}' > /dev/null
+
+title "Sync the remote permission while keeping the reference"
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+contains.py 'level: CAN_MANAGE_RUN' 'service_principal_name: ${resources.service_principals.sp.application_id}' < databricks.yml > /dev/null
+
+title "Redeploy the synchronized permission"
+trace $CLI bundle deploy
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+
+title "Sync a permission while the principal has a local update"
+update_file.py databricks.yml 'display_name: test-sync-principal' 'display_name: renamed-principal'
+$CLI permissions update jobs "$job_id" --json '{"access_control_list":[{"service_principal_name":"'"$app_id"'","permission_level":"CAN_VIEW"}]}' > /dev/null
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+contains.py 'level: CAN_VIEW' 'service_principal_name: ${resources.service_principals.sp.application_id}' < databricks.yml > /dev/null
