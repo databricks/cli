@@ -35,11 +35,12 @@ func liteboxCreateRepo(t *testing.T, serverURL, path string) int64 {
 	req.Header.Set("Authorization", "Bearer test-token")
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	defer resp.Body.Close()
 	var repo struct {
 		ID int64 `json:"id"`
 	}
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&repo))
+	err = json.NewDecoder(resp.Body).Decode(&repo)
+	resp.Body.Close()
+	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	require.NotZero(t, repo.ID)
 	return repo.ID
