@@ -495,6 +495,43 @@ func TestRegisterDryRunNeedsNoWorkspace(t *testing.T) {
 	assert.Equal(t, &registerPlan{Variant: "dedicated", Request: registerModelPackageRequest{ModelSource: "/Volumes/main/models/weights/qwen3_8b", UCModel: "main.models.qwen"}}, got.Data.Plan)
 }
 
+// A model name the server refuses fails the dry run, from the flag, the file or
+// --override, before any version is registered.
+func TestRegisterDryRunRefusesAModelNameTheServerRefuses(t *testing.T) {
+	tests := []struct {
+		name    string
+		flags   []string
+		wantErr string
+	}{
+		{
+			name:    "flag with a colon",
+			flags:   []string{"uc-model", "main.default.air_caj:v1"},
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, got "main.default.air_caj:v1"`,
+		},
+		{
+			name:    "override with an at sign",
+			flags:   []string{"override", "uc_model=main.default.air@caj"},
+			wantErr: `uc_model can't have '@' in its model name, which Unity Catalog reserves: remove it, got "main.default.air@caj"`,
+		},
+		{
+			name:    "flag with a control character",
+			flags:   []string{"uc-model", "main.default.air\x01caj"},
+			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "main.default.air\x01caj"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, append(tt.flags, "dry-run", "true")...)
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Contains(t, got.Error.Message, tt.wantErr)
+		})
+	}
+}
+
 // A copied source with a space or newline at its end fails the dry run, from the
 // flag or --override, before anything is sent.
 func TestRegisterDryRunRefusesAModelSourceWithWhitespaceAtAnEnd(t *testing.T) {
