@@ -615,7 +615,7 @@ func TestRunAliveCheckReadsAIRsStatusAfreshForALaterWait(t *testing.T) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	states := []jobs.RunLifeCycleState{jobs.RunLifeCycleStatePending, jobs.RunLifeCycleStateRunning, jobs.RunLifeCycleStatePending}
-	messages := []string{"STATUS: Waiting for GPU compute capacity to become available.", ""}
+	messages := []string{"STATUS: Waiting for GPU compute capacity to become available.", "", ""}
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 		state := states[0]
 		states = states[1:]
@@ -759,13 +759,20 @@ func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 			want:  waitingForWorkloadStatus,
 		},
 		{
-			// Once the task runs, the server is starting: the client's own text applies, whatever
-			// the last status said.
-			name:          "running",
+			// The Jobs run can read RUNNING before AIR has its GPU: AIR's status still wins.
+			name:          "running while AIR waits for capacity",
 			state:         jobs.RunLifeCycleStateRunning,
 			tasks:         []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
 			statusMessage: capacity,
-			want:          "",
+			want:          waitingForComputeStatus,
+		},
+		{
+			// AIR clears its status once the workload runs: the server is starting, and the
+			// client's own text applies.
+			name:  "running",
+			state: jobs.RunLifeCycleStateRunning,
+			tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
+			want:  "",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

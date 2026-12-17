@@ -1255,6 +1255,7 @@ func TestNormalizeStatusMessage(t *testing.T) {
 		{"STATUS:", ""},    // empty payload
 		{"STATUS:   ", ""}, // whitespace-only payload
 		{"", ""},
+		{"STATUS: \x1b[2JWaiting for GPU\x07 capacity", "Waiting for GPU capacity..."}, // control text dropped
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, normalizeStatusMessage(tt.raw), "raw=%q", tt.raw)

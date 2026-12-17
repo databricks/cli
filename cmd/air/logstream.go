@@ -66,7 +66,8 @@ func normalizeStatusMessage(raw string) string {
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
 		return ""
 	}
-	payload = strings.TrimSpace(payload)
+	// The text reaches a terminal: drop escape sequences and control characters.
+	payload = strings.TrimSpace(stripControl(payload))
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
 	if payload == "" {

@@ -2298,6 +2298,8 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var lastErr error
+	// The check's last status, which says what the wait was for if it times out.
+	var lastStatus string
 	for waitCtx.Err() == nil {
 		status, err := check(waitCtx)
 		if err != nil {
@@ -2311,6 +2313,7 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 		if status != "" {
 			update(status)
 		}
+		lastStatus = status
 		meta, err := fetch(waitCtx)
 		if err == nil || errors.Is(err, errDriverProxyForbidden) {
 			return meta, err
@@ -2332,6 +2335,9 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	}
 	if lastErr == nil {
 		lastErr = context.DeadlineExceeded
+	}
+	if lastStatus != "" {
+		return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s (last status: %s): %w", timeout, lastStatus, lastErr)
 	}
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }

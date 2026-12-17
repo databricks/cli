@@ -800,22 +800,23 @@ func startedState(state string) bool {
 const statusMessageReadTimeout = 2 * time.Second
 
 // runAliveCheck returns an error once the run has ended, so the client stops waiting for a server
-// that will never start. While the run hasn't started, it returns AIR's status message, or a
-// neutral one; once the run is running, it returns "". running says the caller already knows the
+// that will never start. It returns AIR's status message while AIR has one; otherwise a neutral
+// status until the run has started, and "" after. running says the caller already knows the
 // run is running, as a reconnect does.
 func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) func(context.Context) (string, error) {
 	// status is the last status returned, kept while a read fails, since a failed read says
-	// nothing about whether the run started. message is AIR's last status message. A run not
-	// known to be running starts neutral, so a failed first read doesn't blame SSH.
+	// nothing about whether the run started. A run not known to be running starts neutral, so a
+	// failed first read doesn't blame SSH.
 	status := waitingForWorkloadStatus
 	if running {
 		status = ""
 	}
+	// message is AIR's last status message, read from task run taskRunID; started is whether the
+	// run had started at that read.
 	var message string
-	pendingPolls := 0
-	// The task run the message was read from. An `air ssh` run never retries, but a preempted
-	// attempt is requeued as a new task run, which has its own.
 	var taskRunID int64
+	started := running
+	polls := 0
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
 		// Rejected credentials, a lost permission or a missing run won't fix themselves.
@@ -830,17 +831,15 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		if err := runEndedError(run); err != nil {
 			return "", err
 		}
-		if attemptStarted(run) {
-			status, message, pendingPolls = "", "", 0
-			return "", nil
+		// A run that started or went back to waiting, or a preempted attempt requeued as a new
+		// task run (an `air ssh` run never retries), has a new status: read it at once.
+		latest, nowStarted := latestTaskRunID(run.Tasks), attemptStarted(run)
+		if latest != taskRunID || nowStarted != started {
+			taskRunID, started, polls = latest, nowStarted, 0
 		}
-		// A requeued attempt's wait belongs to its new task run: read its status at once.
-		if latest := latestTaskRunID(run.Tasks); latest != taskRunID {
-			taskRunID, message, pendingPolls = latest, "", 0
-		}
-		// Refreshed every few polls only, since the wait can be long. With this wait's 2 s poll
-		// that is about every 10 s, against about 5 s in `air run --watch`.
-		if pendingPolls%statusMessageRefreshEveryNPolls == 0 {
+		// Refreshed every few polls otherwise, since the wait can be long. With this wait's 2 s
+		// poll that is about every 10 s, against about 5 s in `air run --watch`.
+		if polls%statusMessageRefreshEveryNPolls == 0 {
 			// Display text only, so a slow read delays the wait by one poll at most, and a failed
 			// one keeps the last message.
 			readCtx, cancel := context.WithTimeout(ctx, statusMessageReadTimeout)
@@ -850,9 +849,15 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 				message = msg
 			}
 		}
-		pendingPolls++
-		status = message
-		if status == "" {
+		polls++
+		switch {
+		case message != "":
+			// AIR's own status wins in any state: the Jobs run can read RUNNING while AIR still
+			// waits for GPU capacity, and AIR clears the message once the workload runs.
+			status = message
+		case started:
+			status = ""
+		default:
 			status = waitingForWorkloadStatus
 		}
 		return status, nil

@@ -169,6 +169,17 @@ func TestWaitForExternalServerShowsNothingWhenTheServerIsUp(t *testing.T) {
 	assert.Empty(t, shown)
 }
 
+func TestWaitForExternalServerTimeoutNamesTheLastStatus(t *testing.T) {
+	// A wait that times out while the run waits for compute says so, not only that SSH failed.
+	fetch, _ := fetchSequence(notRunningYet)
+	waiting := func(context.Context) (string, error) { return "Waiting for compute...", nil }
+
+	_, err := waitForExternalServer(t.Context(), fetch, waiting, ignoreStatus, 20*time.Millisecond, 5*time.Millisecond)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "did not start within 20ms (last status: Waiting for compute...)")
+}
+
 func TestWaitForExternalServerCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	fetch, _ := fetchSequence(notRunningYet)
