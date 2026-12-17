@@ -667,13 +667,8 @@ func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable, 
 // ucDoesNotExist is UC's 404 for a missing securable, such as TABLE_DOES_NOT_EXIST with
 // "Table 'main.default.t' does not exist.", which names the securable as the request did.
 func ucDoesNotExist(errorCode, securable, name string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": errorCode,
-			"message":    fmt.Sprintf("%s '%s' does not exist.", securable, name),
-		},
-	}
+	return apiError(http.StatusNotFound, errorCode,
+		fmt.Sprintf("%s '%s' does not exist.", securable, name))
 }
 
 func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
