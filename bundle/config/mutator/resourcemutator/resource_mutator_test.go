@@ -1,11 +1,14 @@
 package resourcemutator
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -75,4 +78,39 @@ func TestSelectResourcesRestoreKeepsResourceType(t *testing.T) {
 	restore()
 	assert.Equal(t, "job_1", b.Config.Resources.Jobs["job_1"].Name)
 	assert.Nil(t, b.Config.Resources.Pipelines)
+}
+
+func TestApplyToSelectedResourcesKeepsResourcesOnError(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					"selected":   newJob("selected"),
+					"unselected": newJob("unselected"),
+				},
+			},
+		},
+	}
+
+	keys := NewResourceKeySet()
+	keys.AddResourceKey(ResourceKey{Type: "jobs", Name: "selected"})
+
+	ctx := logdiag.InitContext(t.Context())
+	logdiag.SetCollect(ctx, true)
+
+	applyToSelectedResources(b, keys, func() {
+		// Like ModelServingEndpointFixups: a mutator that changes the configuration
+		// and logs an error for another resource.
+		bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+			b.Config.Resources.Jobs["selected"].Name = "changed"
+			logdiag.LogError(ctx, errors.New("failed"))
+		})
+	})
+
+	diags := logdiag.FlushCollected(ctx)
+	require.Len(t, diags, 1)
+	assert.Equal(t, "failed", diags[0].Summary)
+
+	require.Contains(t, b.Config.Resources.Jobs, "unselected")
+	assert.Equal(t, "changed", b.Config.Resources.Jobs["selected"].Name)
 }
