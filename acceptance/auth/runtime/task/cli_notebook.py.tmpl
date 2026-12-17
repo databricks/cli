@@ -4,12 +4,14 @@
 # COMMAND ----------
 import contextlib
 import io
+import ipaddress
 import json
 import os
 import re
 import subprocess
 import sys
 import sysconfig
+import urllib.parse
 from pathlib import Path
 
 # The same checks as the Python task, from a notebook: the workspace filesystem
@@ -30,13 +32,27 @@ def databricks(*args):
 
 auth_type = json.loads(databricks("auth", "describe", "-o", "json").stdout)["details"]["auth_type"]
 if not auth_type:
-    # Compute that serves no credential: report why, as cli_in_task.py does, and stop.
+    # Compute that serves no credential, where the CLI can't export cli_in_task.py:
+    # report what it would, and stop.
+    try:
+        raw = Path("/Workspace/.proc/self/host").read_text().strip()
+        u = urllib.parse.urlparse(raw if "://" in raw else "https://" + raw)
+        try:
+            ip = ipaddress.ip_address(u.hostname or "")
+            where = "loopback address" if ip.is_loopback else "private address" if ip.is_private else "address"
+        except ValueError:
+            where = "URL on a name"
+        host_kind = f"{u.scheme} {where}"
+    except FileNotFoundError:
+        host_kind = "missing"
+    except PermissionError:
+        host_kind = "permission denied"
     reasons = []
     for line in databricks("current-user", "me", "--log-level", "debug").stderr.splitlines():
         match = re.search(r"Debug: (runtime auth: .*?)(?: pid=\d+.*)?$", line)
         if match and match.group(1) not in reasons:
             reasons.append(match.group(1))
-    dbutils.notebook.exit("\n".join(["auth type: none", *reasons]) + "\n")
+    dbutils.notebook.exit("\n".join([f"host file: {host_kind}", "auth type: none", *reasons]) + "\n")
 
 export = databricks("workspace", "export", "$TASK_DIR/cli_in_task.py", "--format", "AUTO")
 if export.returncode != 0:

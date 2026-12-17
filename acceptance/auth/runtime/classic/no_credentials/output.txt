@@ -17,11 +17,13 @@ Run URL: [DATABRICKS_URL]/jobs/[RUNTIME_AUTH_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 Output:
 =======
 Task notebook:
+host file: missing
 auth type: none
 runtime auth: open /Workspace/.proc/self/host: no such file or directory
 
 =======
 Task python:
+host file: missing
 auth type: none
 runtime auth: open /Workspace/.proc/self/host: no such file or directory
 

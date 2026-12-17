@@ -34,3 +34,14 @@ New = '[CLI_WHEEL]'
 [[Repls]]
 Old = '(?m)^Current Deployment Version: .*\n'
 New = ''
+
+# The workspace URL that job tasks of the local test server see; on cloud it is
+# the workspace's own.
+[[Repls]]
+Old = 'https://test-workspace\.cloud\.databricks\.com:\d+'
+New = '[DATABRICKS_URL]'
+
+# The SPOG host that job tasks of the local test server see.
+[[Repls]]
+Old = 'https://spog\.cloud\.databricks\.com:\d+'
+New = '[SPOG_HOST]'

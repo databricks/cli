@@ -991,7 +991,7 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 		}
 	}
 
-	cleanupRuntime, err := s.prepareTaskProcess(cmd)
+	cleanupRuntime, err := s.prepareTaskProcess(cmd, task)
 	if err != nil {
 		return "", err
 	}
@@ -1146,7 +1146,7 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 	testserverDir := filepath.Dir(filename)
 	exitFile := filepath.Join(tmpDir, "notebook-exit-value")
 	cmd.Env = append(os.Environ(), "PYTHONPATH="+testserverDir, "TESTSERVER_NOTEBOOK_EXIT_FILE="+exitFile)
-	cleanupRuntime, err := s.prepareTaskProcess(cmd)
+	cleanupRuntime, err := s.prepareTaskProcess(cmd, task)
 	if err != nil {
 		return nil, err
 	}
@@ -1220,7 +1220,7 @@ func (s *FakeWorkspace) executeSparkPythonTask(jobSettings *jobs.JobSettings, ta
 	runArgs = append(runArgs, task.SparkPythonTask.Parameters...)
 
 	cmd := exec.Command(venvPython(env.venvDir), runArgs...)
-	cleanupRuntime, err := s.prepareTaskProcess(cmd)
+	cleanupRuntime, err := s.prepareTaskProcess(cmd, task)
 	if err != nil {
 		return "", err
 	}
