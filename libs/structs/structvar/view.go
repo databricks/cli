@@ -98,7 +98,10 @@ func (x View) writtenZero(k string, forceEmpty bool, fv reflect.Value) bool {
 		reflect.Float32, reflect.Float64,
 		// A struct value (not a pointer) is always serialized; written empty or null
 		// (e.g. `bundle:`), it keeps its locations.
-		reflect.Struct:
+		reflect.Struct,
+		// A null written in an `any` field (e.g. `default: null` of a variable) merges
+		// like a null in the other formats: it keeps the value and adds its location.
+		reflect.Interface:
 		return len(x.loc.Key(k).Get()) > 0
 	default:
 		return false
