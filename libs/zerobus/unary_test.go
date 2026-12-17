@@ -127,7 +127,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			err:            status.Error(codes.Unavailable, "down"),
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Send only records 3-5 again",
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
 		},
 		{
 			name:           "a failed last batch is a partial write",
@@ -135,7 +135,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			err:            status.Error(codes.Unavailable, "down"),
 			batchesWritten: 2,
 			exitCode:       16,
-			want:           "records 1-4 written; record 5 (batch 3 of 3) failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Send only record 5 again",
+			want:           "records 1-4 written; record 5 (batch 3 of 3) failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Check the table for record 5, then send only record 5 if it is missing",
 		},
 		{
 			name:           "a rejected second batch was not written",
@@ -143,7 +143,32 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			err:            status.Error(codes.NotFound, "no table"),
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = NotFound desc = no table. Send only records 3-5 again",
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = NotFound desc = no table. Fix the table name, then send only records 3-5 again",
+		},
+		{
+			name:           "a failed last batch of two records is a partial write",
+			failAt:         2,
+			batches:        [][][]byte{{[]byte("1")}, {[]byte("2")}, {[]byte("3"), []byte("4")}},
+			err:            status.Error(codes.Unavailable, "down"),
+			batchesWritten: 2,
+			exitCode:       16,
+			want:           "records 1-2 written; records 3-4 (batch 3 of 3) failed, so they may or may not have been written: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-4 if they are missing",
+		},
+		{
+			name:           "a permission-denied second batch says to fix the grants",
+			failAt:         1,
+			err:            status.Error(codes.PermissionDenied, "no grant"),
+			batchesWritten: 1,
+			exitCode:       16,
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = PermissionDenied desc = no grant. Fix the table grants, then send only records 3-5 again",
+		},
+		{
+			name:           "an oversize second batch is a CLI error",
+			failAt:         1,
+			err:            fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationPayloadTooLarge, RecordIndex: 1}),
+			batchesWritten: 1,
+			exitCode:       16,
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: batch exceeds the Zerobus payload size limit of 10420224 bytes. Report this CLI error, then send only records 3-5 again",
 		},
 		{
 			name:           "a token error on the second batch was not written",
@@ -151,7 +176,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			err:            &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: minting Zerobus token: no connection. Check the host in profile SERVICE_PRINCIPAL and run again. Send only records 3-5 again",
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: minting Zerobus token: no connection. Check the host in profile SERVICE_PRINCIPAL and run again. Resolve the token error, then send only records 3-5 again",
 		},
 		// The SDK error wrapper has unexported fields, so wrap the validation cause here.
 		{
@@ -171,7 +196,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 				RecordIndex: 1,
 			}),
 			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): payload exceeds the Zerobus payload size limit of 10420224 bytes. Fix the input and run again",
+			want:     "no records written (batch 1 of 3 failed): batch exceeds the Zerobus payload size limit of 10420224 bytes. Report this CLI error",
 		},
 		{
 			name: "invalid UTF-8",
@@ -208,7 +233,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			}),
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: record 4 is not valid UTF-8. Send only records 3-5 again",
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: record 4 is not valid UTF-8. Fix record 4, then send only records 3-5 again",
 		},
 		{
 			name:    "single written and rejected records",
@@ -219,7 +244,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			}),
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "record 1 written; record 2 (batch 2 of 3) failed and was not written; records 3-5 were not sent: record 2 is not a single JSON object. Send only records 2-5 again",
+			want:           "record 1 written; record 2 (batch 2 of 3) failed and was not written; records 3-5 were not sent: record 2 is not a single JSON object. Fix record 2, then send only records 2-5 again",
 		},
 		{
 			name:           "all batches are written",
