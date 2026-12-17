@@ -12,5 +12,8 @@ add_repl "$SP_ID" SP_ID
 trace $CLI bundle deployment bind sp1 "$SP_ID" --auto-approve
 trace $CLI bundle deploy
 trace print_state.py --no-dms | jq -c '.state["resources.service_principals.sp1.permissions"].state'
+title "The bound deployer has a clean plan after deploy"
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
 title "The bound deployer has a clean plan after redeploy"
+trace $CLI bundle deploy
 trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
