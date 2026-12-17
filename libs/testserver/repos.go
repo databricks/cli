@@ -26,12 +26,22 @@ func (s *FakeWorkspace) ReposCreate(req Request) Response {
 		}
 	}
 
+	// The real API stores the path with duplicate and trailing slashes collapsed, so get, get-status
+	// and list report it cleaned, while the create response echoes it as sent. A create at the path
+	// of an existing repo, in any spelling, returns that repo as stored (AWS, 2026-12).
+	repoPath := cleanWorkspacePath(repoReq.Path)
+	if existingId, ok := s.repoIdByPath[repoPath]; ok && repoPath != "" {
+		return Response{
+			Body: s.Repos[strconv.FormatInt(existingId, 10)],
+		}
+	}
+
 	repoId := nextTreenodeID()
 	id := strconv.FormatInt(repoId, 10)
 
 	repoInfo := workspace.RepoInfo{
 		Id:           repoId,
-		Path:         repoReq.Path,
+		Path:         repoPath,
 		Provider:     repoReq.Provider,
 		Url:          repoReq.Url,
 		Branch:       "main",
@@ -39,10 +49,12 @@ func (s *FakeWorkspace) ReposCreate(req Request) Response {
 	}
 
 	s.Repos[id] = repoInfo
-	s.repoIdByPath[repoReq.Path] = repoId
+	s.repoIdByPath[repoInfo.Path] = repoId
 
+	created := repoInfo
+	created.Path = repoReq.Path
 	return Response{
-		Body: repoInfo,
+		Body: created,
 	}
 }
 
@@ -90,8 +102,10 @@ func (s *FakeWorkspace) ReposDelete(req Request) Response {
 
 	delete(s.Repos, req.Vars["repo_id"])
 	delete(s.repoIdByPath, repoInfo.Path)
-	// The clone goes with the repo, including what was written into it.
+	// The clone goes with the repo, including what was written into it. A dashboard in it is
+	// deleted, as on a recursive workspace delete of the Git folder (AWS, 2026-12).
 	if repoInfo.Path != "" {
+		s.deleteDashboardsUnder(repoInfo.Path, false)
 		s.removePathsUnder(repoInfo.Path)
 	}
 	return Response{}

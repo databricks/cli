@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1023,6 +1024,127 @@ func TestWorkspaceDeleteOfDashboardDeletesIt(t *testing.T) {
 			assert.Equal(t, "ACTIVE", siblingState.LifecycleState)
 			code, body = doRequest(t, http.MethodGet, sibling+"/published", "")
 			assert.Equal(t, 200, code, body)
+		})
+	}
+}
+
+// createPublishedDashboard creates a dashboard named "dash" in parentPath, publishes it, and
+// returns its Lakeview URL.
+func createPublishedDashboard(t *testing.T, baseURL, parentPath string) string {
+	t.Helper()
+	code, body := doRequest(t, http.MethodPost, baseURL+"/api/2.0/lakeview/dashboards",
+		`{"display_name":"dash","parent_path":"`+parentPath+`","serialized_dashboard":"{}"}`)
+	require.Equal(t, 200, code, body)
+	var dashboard struct {
+		DashboardID string `json:"dashboard_id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &dashboard))
+	require.NotEmpty(t, dashboard.DashboardID)
+	code, body = doRequest(t, http.MethodPost, baseURL+"/api/2.0/lakeview/dashboards/"+dashboard.DashboardID+"/published", `{}`)
+	require.Equal(t, 200, code, body)
+	return baseURL + "/api/2.0/lakeview/dashboards/" + dashboard.DashboardID
+}
+
+// createRepoID creates a repo at repoPath and returns its id, checking that the create response
+// echoes repoPath as sent.
+func createRepoID(t *testing.T, baseURL, repoPath string) string {
+	t.Helper()
+	code, body := doRequest(t, http.MethodPost, baseURL+"/api/2.0/repos",
+		`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+repoPath+`"}`)
+	require.Equal(t, 200, code, body)
+	var repo struct {
+		ID   int64  `json:"id"`
+		Path string `json:"path"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &repo))
+	require.NotZero(t, repo.ID)
+	assert.Equal(t, repoPath, repo.Path)
+	return strconv.FormatInt(repo.ID, 10)
+}
+
+// A delete of a repo by id deletes the dashboards in its Git folder, with their publications, as
+// a recursive workspace delete of the folder does (AWS, 2026-12). A dashboard in a sibling folder
+// stays.
+func TestReposDeleteDeletesDashboardsInIt(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/Workspace/Users/me/repo2")
+	repoID := createRepoID(t, server.URL, "/Workspace/Users/me/repo")
+	// The fake's Lakeview create takes only a parent it holds as a directory.
+	mkdirs(t, server.URL, "/Workspace/Users/me/repo/dir")
+
+	deleted := createPublishedDashboard(t, server.URL, "/Workspace/Users/me/repo/dir")
+	sibling := createPublishedDashboard(t, server.URL, "/Workspace/Users/me/repo2")
+
+	code, body := doRequest(t, http.MethodDelete, server.URL+"/api/2.0/repos/"+repoID, "")
+	require.Equal(t, 200, code, body)
+
+	code, body = doRequest(t, http.MethodGet, deleted, "")
+	assert.Equal(t, 404, code, body)
+	code, body = doRequest(t, http.MethodGet, deleted+"/published", "")
+	assert.Equal(t, 404, code, body)
+	code, body = doRequest(t, http.MethodDelete, deleted, "")
+	assert.Equal(t, 404, code, body)
+	assert.Equal(t, 404, getStatus(t, server.URL, "/Workspace/Users/me/repo/dir/dash.lvdash.json"))
+
+	code, body = doRequest(t, http.MethodGet, sibling, "")
+	assert.Equal(t, 200, code, body)
+	code, body = doRequest(t, http.MethodGet, sibling+"/published", "")
+	assert.Equal(t, 200, code, body)
+}
+
+// The real API stores a repo path with its duplicate and trailing slashes collapsed, so get,
+// get-status and delete find the repo under the cleaned path, while the create response echoes
+// the path as sent (AWS, 2026-12).
+func TestReposCreateStoresPathCleaned(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		repoPath string
+	}{
+		{
+			name:     "trailing slash",
+			repoPath: "/Users/me/repo/",
+		},
+		{
+			name:     "duplicate slashes",
+			repoPath: "/Users//me/repo",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+			repoID := createRepoID(t, server.URL, tc.repoPath)
+			const cleaned = "/Users/me/repo"
+
+			code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/repos/"+repoID, "")
+			require.Equal(t, 200, code, body)
+			var repo struct {
+				Path string `json:"path"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(body), &repo))
+			assert.Equal(t, cleaned, repo.Path)
+
+			assert.Equal(t, repoID, fmt.Sprintf("%.0f", getStatusBody(t, server.URL, cleaned, false)["object_id"]))
+
+			// A create at either spelling of the path returns the existing repo, as stored.
+			for _, again := range []string{cleaned, tc.repoPath} {
+				code, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/repos",
+					`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+again+`"}`)
+				require.Equal(t, 200, code, body)
+				var existing struct {
+					ID   int64  `json:"id"`
+					Path string `json:"path"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(body), &existing))
+				assert.Equal(t, repoID, strconv.FormatInt(existing.ID, 10), again)
+				assert.Equal(t, cleaned, existing.Path, again)
+			}
+
+			// A non-recursive delete is refused for the Git folder, which it finds under the cleaned path.
+			assert.Equal(t, 400, workspaceDelete(t, server.URL, cleaned, false))
+			assert.Equal(t, 200, workspaceDelete(t, server.URL, cleaned, true))
+			code, body = doRequest(t, http.MethodGet, server.URL+"/api/2.0/repos/"+repoID, "")
+			assert.Equal(t, 404, code, body)
 		})
 	}
 }
