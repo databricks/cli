@@ -120,6 +120,10 @@ func TestRunIngestResult(t *testing.T) {
 			exitCode: 17,
 			hint:     true,
 		},
+		"partially written unavailable endpoint gets no hint": {
+			writeErr: zb.WithExit(16, status.Error(codes.Unavailable, "unavailable")),
+			exitCode: 16,
+		},
 		"throttling gets no endpoint hint": {
 			writeErr: zb.WithExit(17, status.Error(codes.ResourceExhausted, "throttled")),
 			exitCode: 17,
@@ -128,11 +132,11 @@ func TestRunIngestResult(t *testing.T) {
 			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
 			exitCode: 17,
 		},
-		"text success": {},
+		"text success with two batches": {},
 		"skip_verify reaches the SDK client": {
 			insecureSkipVerify: true,
 		},
-		"JSON success": {
+		"JSON success with two batches": {
 			json: true,
 		},
 		"printing fails after the write": {
@@ -161,7 +165,7 @@ func TestRunIngestResult(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, "tok", token)
 				assert.Equal(t, []json.RawMessage{json.RawMessage(`{"id":1}`)}, rows)
-				return 1, tc.writeErr
+				return 2, tc.writeErr
 			}
 			var out bytes.Buffer
 			cli := root.NewTree(t.Context())
@@ -198,9 +202,9 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1)}, result)
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(2)}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 2 unary batch\(es\) in [0-9]+ ms\.\n$`, out.String())
 				}
 			}
 		})

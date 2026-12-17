@@ -70,14 +70,16 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte) 
 			code := ingestExitCode(err)
 			_, isTokenErr := errors.AsType[*TokenError](err)
 			if validation, ok := errors.AsType[*sdk.ValidationError](err); ok {
-				msg := validationMessage(validation, err, written, len(batch), i+1, len(batches))
-				msg += ". Fix the input and run again"
+				msg := validationMessage(validation, err, written, len(batch))
+				if written == 0 {
+					msg += ". Fix the input and run again"
+				}
 				err = &validationInputError{
 					message: msg,
 					err:     err,
 				}
 				code = ExitInvalidInput
-			} else if hint := serverHint(code); hint != "" && !isTokenErr {
+			} else if hint := serverHint(code); written == 0 && hint != "" && !isTokenErr {
 				// A token error already says what to do, so it gets no second hint.
 				err = WithHint(err, hint)
 			}
@@ -87,7 +89,10 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte) 
 			// have applied the batch before it failed.
 			rejected := isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
 			if written == 0 && rejected {
-				return i, WithExit(code, fmt.Errorf("no records written (batch 1 of %d failed): %w", len(batches), err))
+				if len(batches) > 1 {
+					return i, WithExit(code, fmt.Errorf("no records written (batch 1 of %d failed): %w", len(batches), err))
+				}
+				return i, WithExit(code, fmt.Errorf("no records written: %w", err))
 			}
 			if written > 0 {
 				code = ExitPartiallyWritten
@@ -108,7 +113,7 @@ type validationInputError struct {
 func (e *validationInputError) Error() string { return e.message }
 func (e *validationInputError) Unwrap() error { return e.err }
 
-func validationMessage(err *sdk.ValidationError, cause error, written, count, batch, batches int) string {
+func validationMessage(err *sdk.ValidationError, cause error, written, count int) string {
 	switch err.Kind {
 	case sdk.ValidationInvalidUTF8:
 		return fmt.Sprintf("record %d is not valid UTF-8", written+err.RecordIndex+1)
@@ -118,9 +123,9 @@ func validationMessage(err *sdk.ValidationError, cause error, written, count, ba
 		if count == 1 {
 			return fmt.Sprintf("record %d exceeds the Zerobus payload size limit of %d bytes, including JSON array brackets", written+1, maxBatchBytes)
 		}
-		return fmt.Sprintf("batch %d of %d exceeds the Zerobus payload size limit of %d bytes", batch, batches, maxBatchBytes)
+		return fmt.Sprintf("payload exceeds the Zerobus payload size limit of %d bytes", maxBatchBytes)
 	default:
-		return fmt.Sprintf("batch %d of %d has invalid input: %s", batch, batches, cause)
+		return fmt.Sprintf("invalid input: %s", cause)
 	}
 }
 
@@ -132,7 +137,11 @@ func partialWriteError(exit int, rejected bool, written, failed, total, batch, b
 	if written > 0 {
 		msg = recordRange(1, written) + " written; "
 	}
-	msg += fmt.Sprintf("%s (batch %d of %d) failed", recordRange(written+1, end), batch, batches)
+	msg += recordRange(written+1, end)
+	if batches > 1 {
+		msg += fmt.Sprintf(" (batch %d of %d)", batch, batches)
+	}
+	msg += " failed"
 	if rejected {
 		if failed == 1 {
 			msg += " and was not written"
@@ -152,13 +161,9 @@ func partialWriteError(exit int, rejected bool, written, failed, total, batch, b
 			msg += " were not sent"
 		}
 	}
-	// A user who re-runs the whole input would write these records twice.
 	suffix := ""
-	switch {
-	case written == 1:
-		suffix = ". Record 1 is written: do not send it again"
-	case written > 1:
-		suffix = fmt.Sprintf(". Records 1-%d are written: do not send them again", written)
+	if written > 0 {
+		suffix = ". Send only " + recordRange(written+1, total) + " again"
 	}
 	return WithExit(exit, fmt.Errorf("%s: %w%s", msg, err, suffix))
 }
