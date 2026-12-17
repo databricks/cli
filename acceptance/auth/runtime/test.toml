@@ -45,3 +45,14 @@ New = '[DATABRICKS_URL]'
 [[Repls]]
 Old = 'https://spog\.cloud\.databricks\.com:\d+'
 New = '[SPOG_HOST]'
+
+# Which attributes the SDK resolves from a workspace's metadata, and so lists in a
+# credentials error, depends on the cloud.
+[[Repls]]
+Old = '(account_id|azure_tenant_id)=[^,\s]+, '
+New = ''
+
+# Workspaces that have used up their recorded bundle deployments warn on each deploy.
+[[Repls]]
+Old = '(?m)^Warn: Could not (enable|record) deployment history for this (deploy|destroy): .*\n'
+New = ''
