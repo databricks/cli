@@ -60,25 +60,25 @@ Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workload
 Response.Body = '''
 {
   "accelerator_pool_workloads": [
-    {"workload_id": "w-8850", "state": "PENDING", "priority": "HIGH", "accelerator_count": 8, "creator_email": "alice@team.test", "job_id": "101", "job_run_id": "8850", "create_time": "2026-12-17T09:05:00Z", "message": "Held by the workspace GPU limit."},
-    {"workload_id": "w-nb41c", "state": "PENDING", "accelerator_count": 8, "creator_email": "cara@team.test", "notebook_id": "4113", "create_time": "2026-12-17T09:30:00.250Z", "message": "Waiting for 8 GPUs to free up."},
-    {"workload_id": "w-8846", "state": "PENDING", "priority": "PREEMPTABLE", "accelerator_count": 8, "creator_email": "dan@team.test", "job_id": "102", "job_run_id": "8846", "create_time": "2026-12-17T10:00:00Z"},
-    {"workload_id": "w-8841", "state": "RUNNING", "priority": "NORMAL", "accelerator_count": 8, "creator_email": "bob@team.test", "job_id": "100", "job_run_id": "8841", "create_time": "2026-12-17T08:00:00Z", "start_time": "2026-12-17T08:01:30Z"},
-    {"workload_id": "w-8839", "state": "STARTING", "priority": "NORMAL", "accelerator_count": 8, "creator_email": "erin@team.test", "job_id": "99", "job_run_id": "8839", "create_time": "2026-12-17T08:30:00Z"}
+    {"job_run_id":"8850","task_run_id":"9850","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"HIGH"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:05:00Z"},
+    {"metadata":{"creator_name":"cara@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8}},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:30:00Z","notebook_id":"4113"},
+    {"job_run_id":"8846","task_run_id":"9846","metadata":{"creator_name":"dan@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"PREEMPTABLE"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T10:00:00Z"},
+    {"job_run_id":"8841","task_run_id":"9841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","start_time":"2026-12-17T08:01:30Z"},"submit_time":"2026-12-17T08:00:00Z"},
+    {"job_run_id":"8839","task_run_id":"9839","metadata":{"creator_name":"erin@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING_SENT"},"submit_time":"2026-12-17T08:30:00Z"}
   ]
 }
 '''
 
 # One page without a queue. The state of the last row is not known to the CLI
-# today and is shown as received.
+# today and is shown as UNKNOWN.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xa10-beta/workloads"
 Response.Body = '''
 {
   "accelerator_pool_workloads": [
-    {"workload_id": "w-8790", "state": "RUNNING", "priority": "NORMAL", "accelerator_count": 1, "creator_email": "alice@team.test", "job_run_id": "8790"},
-    {"workload_id": "w-nb7f2", "state": "TERMINATING", "accelerator_count": 1, "creator_email": "cara@team.test", "notebook_id": "7002"},
-    {"workload_id": "w-x1", "state": "SOME_NEW_STATE", "priority": "HIGH", "accelerator_count": 1, "creator_email": "bob@team.test"}
+    {"job_run_id":"8790","task_run_id":"9790","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_1xA10","accelerator_count":1},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING"}},
+    {"metadata":{"creator_name":"cara@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_1xA10","accelerator_count":1}},"status":{"state":"TRAINING_WORKFLOW_STATE_TERMINATION_REQUESTED"},"notebook_id":"7002"},
+    {"metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_1xA10","accelerator_count":1},"priority_class":"HIGH"},"status":{"state":"TRAINING_WORKFLOW_STATE_UNSPECIFIED"}}
   ]
 }
 '''

@@ -67,6 +67,29 @@ type aiTrainingWorkflow struct {
 	// submit_time is a proto Timestamp, serialized over HTTP as either an RFC3339
 	// string or a {seconds, nanos} object.
 	SubmitTime json.RawMessage `json:"submit_time"`
+
+	// The fields below are set only by the GPU Pool workloads call.
+	TaskRunID  apiID                       `json:"task_run_id"`
+	NotebookID apiID                       `json:"notebook_id"`
+	Metadata   *aiTrainingWorkflowMetadata `json:"metadata"`
+	Spec       *aiTrainingWorkflowSpec     `json:"spec"`
+	Status     *aiTrainingWorkflowStatus   `json:"status"`
+}
+
+type aiTrainingWorkflowMetadata struct {
+	CreatorName string `json:"creator_name"`
+}
+
+type aiTrainingWorkflowSpec struct {
+	Compute *struct {
+		HardwareAcceleratorType string   `json:"hardware_accelerator_type"`
+		AcceleratorCount        apiInt64 `json:"accelerator_count"`
+	} `json:"compute"`
+	PriorityClass string `json:"priority_class"`
+}
+
+type aiTrainingWorkflowStatus struct {
+	State string `json:"state"`
 }
 
 type aiTrainingWorkflowsResponse struct {

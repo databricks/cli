@@ -25,8 +25,8 @@ Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workload
 Response.Body = '''
 {
   "accelerator_pool_workloads": [
-    {"workload_id": "w-8850", "state": "PENDING", "priority": "NORMAL", "accelerator_count": 8, "creator_email": "alice@team.test", "job_run_id": "8850"},
-    {"workload_id": "w-8841", "state": "RUNNING", "priority": "NORMAL", "accelerator_count": 8, "creator_email": "bob@team.test", "job_run_id": "8841"}
+    {"job_run_id":"8850","task_run_id":"9850","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
+    {"job_run_id":"8841","task_run_id":"9841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING"}}
   ]
 }
 '''

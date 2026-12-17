@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -134,55 +133,56 @@ func TestGetPoolWorkloadsNoPools(t *testing.T) {
 	assert.Contains(t, err.Error(), "no GPU Pools found")
 }
 
-func TestAPITimeUnmarshal(t *testing.T) {
-	var s struct {
-		RFC3339  apiTime `json:"a"`
-		Millis   apiTime `json:"b"`
-		MillisS  apiTime `json:"c"`
-		Bad      apiTime `json:"d"`
-		Missing  apiTime `json:"e"`
-		Explicit apiTime `json:"f"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(`{"a":"2026-12-17T09:30:00Z","b":1797499800000,"c":"1797499800000","d":"soon","f":null}`), &s))
-	want := time.Date(2026, 12, 17, 9, 30, 0, 0, time.UTC)
-	assert.True(t, want.Equal(s.RFC3339.Time))
-	assert.True(t, want.Equal(s.Millis.Time))
-	assert.True(t, want.Equal(s.MillisS.Time))
-	assert.True(t, s.Bad.IsZero())
-	assert.True(t, s.Missing.IsZero())
-	assert.True(t, s.Explicit.IsZero())
-}
-
 func TestPoolWorkloadsFrom(t *testing.T) {
 	// The server sends the queue first. The CLI moves it below the other rows in
-	// received order, and a workload seen twice (paging restarted) keeps only
-	// its last place.
-	ws := dedupWorkloads([]acceleratorPoolWorkload{
-		{WorkloadID: "w1", State: "PENDING"},
-		{WorkloadID: "w2", State: "PENDING"},
-		{WorkloadID: "w3", State: "STARTING"},
-		{WorkloadID: "w1", State: "PENDING"},
-		{State: "PENDING"},
-		{WorkloadID: "w4", State: "SOMETHING_NEW"},
-	})
-	data := poolWorkloadsFrom(poolDetailData{ID: "pool-a"}, poolWorkloads{Workloads: ws, QueueOrdered: true})
+	// received order, and a row seen twice keeps only its last place. A row is
+	// the same only when its run ids, notebook, owner and submit time all match.
+	var ws []aiTrainingWorkflow
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"job_run_id":"1","task_run_id":"11","metadata":{"creator_name":"a@x"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:00:00Z"},
+		{"job_run_id":"2","metadata":{"creator_name":"a@x"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:00:00Z"},
+		{"job_run_id":"2","metadata":{"creator_name":"a@x"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:05:00Z"},
+		{"job_run_id":"3","status":{"state":"TRAINING_WORKFLOW_STATE_PENDING_SENT"}},
+		{"job_run_id":"1","task_run_id":"11","metadata":{"creator_name":"a@x"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:00:00Z"},
+		{"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
+		{"notebook_id":"4","status":{"state":"TRAINING_WORKFLOW_STATE_SOMETHING_NEW"}},
+		{"status":{"state":"TRAINING_WORKFLOW_STATE_UNSPECIFIED"}}
+	]`), &ws))
+	data := poolWorkloadsFrom(poolDetailData{ID: "pool-a"}, poolWorkloads{Workloads: dedupWorkloads(ws), QueueOrdered: true})
 
 	var got []string
 	for _, w := range data.Workloads {
-		got = append(got, countCell(w.Position)+":"+w.WorkloadID+":"+w.State)
+		run, _ := workloadRun(w)
+		got = append(got, countCell(w.Position)+":"+run+":"+w.State)
 	}
-	assert.Equal(t, []string{"-:w3:STARTING", "-:w4:SOMETHING_NEW", "1:w2:PENDING", "2:w1:PENDING", "3::PENDING"}, got)
-	assert.Equal(t, int64(5), *data.TotalWorkloads)
-	assert.Equal(t, int64(3), *data.QueuedWorkloads)
+	assert.Equal(t, []string{
+		"-:3:STARTING", "-:4:SOMETHING_NEW", "-:-:UNKNOWN",
+		"1:2:PENDING", "2:2:PENDING", "3:1:PENDING", "4:-:PENDING",
+	}, got)
+	assert.Equal(t, int64(7), *data.TotalWorkloads)
+	assert.Equal(t, int64(4), *data.QueuedWorkloads)
 
 	// Where paging stopped early the counts are of the rows shown. Without a
 	// queue order the PENDING rows still come last, unnumbered.
-	data = poolWorkloadsFrom(poolDetailData{}, poolWorkloads{Workloads: ws, MoreNotShown: true})
+	data = poolWorkloadsFrom(poolDetailData{}, poolWorkloads{Workloads: dedupWorkloads(ws), MoreNotShown: true})
 	assert.True(t, data.MoreNotShown)
-	assert.Equal(t, int64(5), *data.TotalWorkloads)
-	assert.Equal(t, int64(3), *data.QueuedWorkloads)
-	assert.Nil(t, data.Workloads[2].Position)
-	assert.Equal(t, "w2", data.Workloads[2].WorkloadID)
+	assert.Equal(t, int64(7), *data.TotalWorkloads)
+	assert.Nil(t, data.Workloads[3].Position)
+}
+
+func TestDisplayWorkflowState(t *testing.T) {
+	for state, want := range map[string]string{
+		"TRAINING_WORKFLOW_STATE_PENDING":               "PENDING",
+		"TRAINING_WORKFLOW_STATE_PENDING_SENT":          "STARTING",
+		"TRAINING_WORKFLOW_STATE_RUNNING":               "RUNNING",
+		"TRAINING_WORKFLOW_STATE_TERMINATION_REQUESTED": "TERMINATING",
+		"TRAINING_WORKFLOW_STATE_TERMINATION_SENT":      "TERMINATING",
+		"TRAINING_WORKFLOW_STATE_UNSPECIFIED":           "UNKNOWN",
+		"":                                              "UNKNOWN",
+		"SOMETHING_ELSE":                                "SOMETHING_ELSE",
+	} {
+		assert.Equal(t, want, displayWorkflowState(state), state)
+	}
 }
 
 func TestPoolWorkloadsPaging(t *testing.T) {
@@ -193,11 +193,11 @@ func TestPoolWorkloadsPaging(t *testing.T) {
 				continue
 			}
 			if id == "_" {
-				// A row without a workload id.
-				rows = append(rows, `{"state":"PENDING"}`)
+				// A row without any identity.
+				rows = append(rows, `{"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}}`)
 				continue
 			}
-			rows = append(rows, fmt.Sprintf(`{"workload_id":%q}`, id))
+			rows = append(rows, fmt.Sprintf(`{"notebook_id":%q}`, id))
 		}
 		return fmt.Sprintf(`{"accelerator_pool_workloads":[%s],"next_page_token":%q}`, strings.Join(rows, ","), next)
 	}
@@ -290,7 +290,7 @@ func TestPoolWorkloadsPaging(t *testing.T) {
 			require.NoError(t, err)
 			var ids []string
 			for _, w := range pw.Workloads {
-				ids = append(ids, w.WorkloadID)
+				ids = append(ids, string(w.NotebookID))
 			}
 			assert.Equal(t, tc.wantIDs, ids)
 			assert.Equal(t, tc.wantTokens, tokens)
@@ -308,7 +308,7 @@ func TestPoolWorkloadsPagingCap(t *testing.T) {
 			return
 		}
 		calls++
-		fmt.Fprintf(w, `{"accelerator_pool_workloads":[{"workload_id":"w%d"}],"next_page_token":"t%d"}`, calls, calls)
+		fmt.Fprintf(w, `{"accelerator_pool_workloads":[{"notebook_id":"w%d"}],"next_page_token":"t%d"}`, calls, calls)
 	}))
 	t.Cleanup(srv.Close)
 

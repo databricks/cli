@@ -5,11 +5,11 @@
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  16        16    0     3
 
-POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED             MESSAGE
+POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
 -    8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
 -    8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
-1    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC  Held by the workspace GPU limit.
-2    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC  Waiting for 8 GPUs to free up.
+1    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC
+2    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC
 3    8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
@@ -34,64 +34,52 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED    
     "workloads": [
       {
         "position": null,
-        "workload_id": "w-8841",
         "state": "RUNNING",
         "priority": "NORMAL",
         "accelerators": 8,
         "owner": "bob@team.test",
-        "job_id": "100",
         "job_run_id": "8841",
-        "create_time": "[TIMESTAMP]",
-        "start_time": "[TIMESTAMP]"
+        "task_run_id": "9841",
+        "submit_time": "[TIMESTAMP]"
       },
       {
         "position": null,
-        "workload_id": "w-8839",
         "state": "STARTING",
         "priority": "NORMAL",
         "accelerators": 8,
         "owner": "erin@team.test",
-        "job_id": "99",
         "job_run_id": "8839",
-        "create_time": "[TIMESTAMP]",
-        "start_time": null
+        "task_run_id": "9839",
+        "submit_time": "[TIMESTAMP]"
       },
       {
         "position": 1,
-        "workload_id": "w-8850",
         "state": "PENDING",
         "priority": "HIGH",
         "accelerators": 8,
         "owner": "alice@team.test",
-        "job_id": "101",
         "job_run_id": "8850",
-        "create_time": "[TIMESTAMP]",
-        "start_time": null,
-        "message": "Held by the workspace GPU limit."
+        "task_run_id": "9850",
+        "submit_time": "[TIMESTAMP]"
       },
       {
         "position": 2,
-        "workload_id": "w-nb41c",
         "state": "PENDING",
         "priority": "",
         "accelerators": 8,
         "owner": "cara@team.test",
         "notebook_id": "4113",
-        "create_time": "[TIMESTAMP]",
-        "start_time": null,
-        "message": "Waiting for 8 GPUs to free up."
+        "submit_time": "[TIMESTAMP]"
       },
       {
         "position": 3,
-        "workload_id": "w-8846",
         "state": "PENDING",
         "priority": "PREEMPTABLE",
         "accelerators": 8,
         "owner": "dan@team.test",
-        "job_id": "102",
         "job_run_id": "8846",
-        "create_time": "[TIMESTAMP]",
-        "start_time": null
+        "task_run_id": "9846",
+        "submit_time": "[TIMESTAMP]"
       }
     ]
   }
@@ -107,20 +95,20 @@ POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED    
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  16        16    0     3
 
-POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED             MESSAGE
+POS  RUN   KIND      OWNER            PRIORITY     GPUS  STATE     SUBMITTED
 -    8841  job       bob@team.test    NORMAL       8     RUNNING   2026-12-17 08:00 UTC
 -    8839  job       erin@team.test   NORMAL       8     STARTING  2026-12-17 08:30 UTC
-1    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC  Held by the workspace GPU limit.
-2    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC  Waiting for 8 GPUs to free up.
+1    8850  job       alice@team.test  HIGH         8     PENDING   2026-12-17 09:05 UTC
+2    4113  notebook  cara@team.test   -            8     PENDING   2026-12-17 09:30 UTC
 3    8846  job       dan@team.test    PREEMPTABLE  8     PENDING   2026-12-17 10:00 UTC
 
 POOL             TYPE       RESERVED  USED  IDLE  QUEUED
 pool-1xa10-beta  GPU_1xA10  4         3     1     0
 
-POS  RUN   KIND      OWNER            PRIORITY  GPUS  STATE           SUBMITTED  MESSAGE
--    8790  job       alice@team.test  NORMAL    1     RUNNING         -
--    7002  notebook  cara@team.test   -         1     TERMINATING     -
--    w-x1  -         bob@team.test    HIGH      1     SOME_NEW_STATE  -
+POS  RUN   KIND      OWNER            PRIORITY  GPUS  STATE        SUBMITTED
+-    8790  job       alice@team.test  NORMAL    1     RUNNING      -
+-    7002  notebook  cara@team.test   -         1     TERMINATING  -
+-    -     -         bob@team.test    HIGH      1     UNKNOWN      -
 
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-1xh100-gamma  GPU_1xH100  2         0     2     0
@@ -156,64 +144,52 @@ No running or queued workloads.
         "workloads": [
           {
             "position": null,
-            "workload_id": "w-8841",
             "state": "RUNNING",
             "priority": "NORMAL",
             "accelerators": 8,
             "owner": "bob@team.test",
-            "job_id": "100",
             "job_run_id": "8841",
-            "create_time": "[TIMESTAMP]",
-            "start_time": "[TIMESTAMP]"
+            "task_run_id": "9841",
+            "submit_time": "[TIMESTAMP]"
           },
           {
             "position": null,
-            "workload_id": "w-8839",
             "state": "STARTING",
             "priority": "NORMAL",
             "accelerators": 8,
             "owner": "erin@team.test",
-            "job_id": "99",
             "job_run_id": "8839",
-            "create_time": "[TIMESTAMP]",
-            "start_time": null
+            "task_run_id": "9839",
+            "submit_time": "[TIMESTAMP]"
           },
           {
             "position": 1,
-            "workload_id": "w-8850",
             "state": "PENDING",
             "priority": "HIGH",
             "accelerators": 8,
             "owner": "alice@team.test",
-            "job_id": "101",
             "job_run_id": "8850",
-            "create_time": "[TIMESTAMP]",
-            "start_time": null,
-            "message": "Held by the workspace GPU limit."
+            "task_run_id": "9850",
+            "submit_time": "[TIMESTAMP]"
           },
           {
             "position": 2,
-            "workload_id": "w-nb41c",
             "state": "PENDING",
             "priority": "",
             "accelerators": 8,
             "owner": "cara@team.test",
             "notebook_id": "4113",
-            "create_time": "[TIMESTAMP]",
-            "start_time": null,
-            "message": "Waiting for 8 GPUs to free up."
+            "submit_time": "[TIMESTAMP]"
           },
           {
             "position": 3,
-            "workload_id": "w-8846",
             "state": "PENDING",
             "priority": "PREEMPTABLE",
             "accelerators": 8,
             "owner": "dan@team.test",
-            "job_id": "102",
             "job_run_id": "8846",
-            "create_time": "[TIMESTAMP]",
-            "start_time": null
+            "task_run_id": "9846",
+            "submit_time": "[TIMESTAMP]"
           }
         ]
       },
@@ -229,35 +205,30 @@ No running or queued workloads.
         "workloads": [
           {
             "position": null,
-            "workload_id": "w-8790",
             "state": "RUNNING",
             "priority": "NORMAL",
             "accelerators": 1,
             "owner": "alice@team.test",
             "job_run_id": "8790",
-            "create_time": null,
-            "start_time": null
+            "task_run_id": "9790",
+            "submit_time": null
           },
           {
             "position": null,
-            "workload_id": "w-nb7f2",
             "state": "TERMINATING",
             "priority": "",
             "accelerators": 1,
             "owner": "cara@team.test",
             "notebook_id": "7002",
-            "create_time": null,
-            "start_time": null
+            "submit_time": null
           },
           {
             "position": null,
-            "workload_id": "w-x1",
-            "state": "SOME_NEW_STATE",
+            "state": "UNKNOWN",
             "priority": "HIGH",
             "accelerators": 1,
             "owner": "bob@team.test",
-            "create_time": null,
-            "start_time": null
+            "submit_time": null
           }
         ]
       },

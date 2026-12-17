@@ -18,10 +18,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// pendingState is the state of a workload waiting in the pool's queue. The
-// others (STARTING, RUNNING, TERMINATING, or ones added later) are shown as
-// received.
-const pendingState = "PENDING"
+// pendingState is the state of a workload waiting in the pool's queue, the
+// only one that gets a position.
+const pendingState = "TRAINING_WORKFLOW_STATE_PENDING"
 
 const workloadsPageSize = 100
 
@@ -46,48 +45,56 @@ func (s *apiID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// apiTime decodes a timestamp: RFC 3339 per proto3 JSON, or epoch millis as
-// some gateways send. A value it cannot read is dropped rather than failing the
-// whole answer.
-type apiTime struct{ time.Time }
-
-func (t *apiTime) UnmarshalJSON(b []byte) error {
-	s := strings.Trim(string(b), `"`)
-	if s == "" || s == "null" {
-		return nil
-	}
-	if ms, err := strconv.ParseInt(s, 10, 64); err == nil {
-		t.Time = time.UnixMilli(ms)
-	} else if v, err := time.Parse(time.RFC3339Nano, s); err == nil {
-		t.Time = v
-	}
-	return nil
-}
-
-// The wire structs below mirror the JSON of the workloads call
-// (ListAcceleratorPoolWorkloads).
+// listAcceleratorPoolWorkloadsResponse is one page of the workloads call. Its
+// rows are TrainingWorkflows, as in the index `air list` reads.
 type listAcceleratorPoolWorkloadsResponse struct {
-	Workloads     []acceleratorPoolWorkload `json:"accelerator_pool_workloads"`
-	NextPageToken string                    `json:"next_page_token"`
+	Workloads     []aiTrainingWorkflow `json:"accelerator_pool_workloads"`
+	NextPageToken string               `json:"next_page_token"`
 }
 
-type acceleratorPoolWorkload struct {
-	WorkloadID       string   `json:"workload_id"`
-	State            string   `json:"state"`
-	Priority         string   `json:"priority"`
-	AcceleratorCount apiInt64 `json:"accelerator_count"`
-	CreatorEmail     string   `json:"creator_email"`
-	JobID            apiID    `json:"job_id"`
-	JobRunID         apiID    `json:"job_run_id"`
-	NotebookID       apiID    `json:"notebook_id"`
-	CreateTime       apiTime  `json:"create_time"`
-	StartTime        apiTime  `json:"start_time"`
-	Message          string   `json:"message"`
+// workloadKey identifies a row across pages. The rows carry no id of their
+// own, so a row is the same only when all of these match.
+type workloadKey struct {
+	jobRunID, taskRunID, notebookID, creator, submitTime string
+}
+
+func keyOf(w aiTrainingWorkflow) (workloadKey, bool) {
+	k := workloadKey{
+		jobRunID:   w.JobRunID.String(),
+		taskRunID:  string(w.TaskRunID),
+		notebookID: string(w.NotebookID),
+		submitTime: string(w.SubmitTime),
+	}
+	if w.Metadata != nil {
+		k.creator = w.Metadata.CreatorName
+	}
+	return k, k != workloadKey{}
+}
+
+func workflowState(w aiTrainingWorkflow) string {
+	if w.Status == nil {
+		return ""
+	}
+	return w.Status.State
+}
+
+// displayWorkflowState names a TrainingWorkflow state as `air list` names the
+// run states it shows. A state added later is shown without its prefix.
+func displayWorkflowState(state string) string {
+	switch state {
+	case "TRAINING_WORKFLOW_STATE_PENDING_SENT":
+		return "STARTING"
+	case "TRAINING_WORKFLOW_STATE_TERMINATION_REQUESTED", "TRAINING_WORKFLOW_STATE_TERMINATION_SENT":
+		return "TERMINATING"
+	case "", "TRAINING_WORKFLOW_STATE_UNSPECIFIED":
+		return "UNKNOWN"
+	}
+	return strings.TrimPrefix(state, "TRAINING_WORKFLOW_STATE_")
 }
 
 // poolWorkloads is the fully paged answer of the workloads call for one pool.
 type poolWorkloads struct {
-	Workloads []acceleratorPoolWorkload
+	Workloads []aiTrainingWorkflow
 	// MoreNotShown is set when paging stopped before the last page.
 	MoreNotShown bool
 	// QueueOrdered says the PENDING rows arrive in the order the scheduler tries
@@ -109,17 +116,15 @@ type poolWorkloadsData struct {
 
 type poolWorkloadRow struct {
 	Position     *int64  `json:"position"`
-	WorkloadID   string  `json:"workload_id"`
 	State        string  `json:"state"`
 	Priority     string  `json:"priority"`
 	Accelerators int64   `json:"accelerators"`
 	Owner        string  `json:"owner"`
-	JobID        string  `json:"job_id,omitempty"`
 	JobRunID     string  `json:"job_run_id,omitempty"`
+	TaskRunID    string  `json:"task_run_id,omitempty"`
 	NotebookID   string  `json:"notebook_id,omitempty"`
-	CreateTime   *string `json:"create_time"`
-	StartTime    *string `json:"start_time"`
-	Message      string  `json:"message,omitempty"`
+	SubmitTime   *string `json:"submit_time"`
+	submitTimeMs int64
 }
 
 // poolWorkloadsListData is the `air pools get` payload with no argument when
@@ -130,7 +135,7 @@ type poolWorkloadsListData struct {
 
 // workloads pages the workloads call of one pool to the end. The server may
 // restart paging from the first page, possibly a call before the CLI can tell.
-// So a page that repeats a workload of this pass, or a next token this pass
+// So a page that repeats a row of this pass, or a next token this pass
 // already followed, starts a new pass from the first page, and only the last
 // pass is kept.
 func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, error) {
@@ -139,8 +144,8 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 	// Not sent through call: this route exists only under the accelerator-pools
 	// path, so there is no legacy path to repeat it on.
 	path := poolsAPIPath + "/" + url.PathEscape(id) + "/workloads"
-	var pass []acceleratorPoolWorkload
-	seenIDs, seenTokens := map[string]bool{}, map[string]bool{}
+	var pass []aiTrainingWorkflow
+	seenRows, seenTokens := map[workloadKey]bool{}, map[string]bool{}
 	restarts := 0
 	pageToken := ""
 	// The cap bounds every call of the pool, restarts included.
@@ -154,21 +159,24 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 			return poolWorkloads{}, err
 		}
 		next := resp.NextPageToken
-		if seenTokens[next] || slices.ContainsFunc(resp.Workloads, func(w acceleratorPoolWorkload) bool { return seenIDs[w.WorkloadID] }) {
+		if seenTokens[next] || slices.ContainsFunc(resp.Workloads, func(w aiTrainingWorkflow) bool {
+			k, ok := keyOf(w)
+			return ok && seenRows[k]
+		}) {
 			if restarts == workloadsMaxRestarts {
 				break
 			}
 			restarts++
 			pass = nil
-			clear(seenIDs)
+			clear(seenRows)
 			clear(seenTokens)
 			pageToken = ""
 			continue
 		}
 		pass = append(pass, resp.Workloads...)
 		for _, w := range resp.Workloads {
-			if w.WorkloadID != "" {
-				seenIDs[w.WorkloadID] = true
+			if k, ok := keyOf(w); ok {
+				seenRows[k] = true
 			}
 		}
 		// A page may be empty while more remain, so only the token ends the loop.
@@ -184,18 +192,18 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 	return out, nil
 }
 
-// dedupWorkloads keeps each workload id at its last occurrence, in case one
-// pass of the server lists a workload twice.
-func dedupWorkloads(ws []acceleratorPoolWorkload) []acceleratorPoolWorkload {
-	last := make(map[string]int, len(ws))
+// dedupWorkloads keeps each row at its last occurrence, in case one pass of
+// the server lists a row twice.
+func dedupWorkloads(ws []aiTrainingWorkflow) []aiTrainingWorkflow {
+	last := make(map[workloadKey]int, len(ws))
 	for i, w := range ws {
-		if w.WorkloadID != "" {
-			last[w.WorkloadID] = i
+		if k, ok := keyOf(w); ok {
+			last[k] = i
 		}
 	}
-	out := make([]acceleratorPoolWorkload, 0, len(ws))
+	out := make([]aiTrainingWorkflow, 0, len(ws))
 	for i, w := range ws {
-		if w.WorkloadID == "" || last[w.WorkloadID] == i {
+		if k, ok := keyOf(w); !ok || last[k] == i {
 			out = append(out, w)
 		}
 	}
@@ -214,7 +222,7 @@ func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsDat
 	var queued []poolWorkloadRow
 	for _, w := range pw.Workloads {
 		row := poolWorkloadRowFrom(w)
-		if w.State != pendingState {
+		if workflowState(w) != pendingState {
 			data.Workloads = append(data.Workloads, row)
 			continue
 		}
@@ -231,28 +239,27 @@ func poolWorkloadsFrom(detail poolDetailData, pw poolWorkloads) poolWorkloadsDat
 	return data
 }
 
-func poolWorkloadRowFrom(w acceleratorPoolWorkload) poolWorkloadRow {
-	return poolWorkloadRow{
-		WorkloadID:   w.WorkloadID,
-		State:        w.State,
-		Priority:     w.Priority,
-		Accelerators: int64(w.AcceleratorCount),
-		Owner:        w.CreatorEmail,
-		JobID:        string(w.JobID),
-		JobRunID:     string(w.JobRunID),
-		NotebookID:   string(w.NotebookID),
-		CreateTime:   isoTime(w.CreateTime),
-		StartTime:    isoTime(w.StartTime),
-		Message:      w.Message,
+func poolWorkloadRowFrom(w aiTrainingWorkflow) poolWorkloadRow {
+	row := poolWorkloadRow{
+		State:      displayWorkflowState(workflowState(w)),
+		JobRunID:   w.JobRunID.String(),
+		TaskRunID:  string(w.TaskRunID),
+		NotebookID: string(w.NotebookID),
 	}
-}
-
-func isoTime(t apiTime) *string {
-	if t.IsZero() {
-		return nil
+	if w.Metadata != nil {
+		row.Owner = w.Metadata.CreatorName
 	}
-	s := isoFormat(t.Time)
-	return &s
+	if w.Spec != nil {
+		row.Priority = w.Spec.PriorityClass
+		if w.Spec.Compute != nil {
+			row.Accelerators = int64(w.Spec.Compute.AcceleratorCount)
+		}
+	}
+	if ms := parseSubmitTimeMs(w.SubmitTime); ms != 0 {
+		iso := isoFormat(time.UnixMilli(ms))
+		row.SubmitTime, row.submitTimeMs = &iso, ms
+	}
+	return row
 }
 
 // showPoolWorkloads prints the workload view. A named pool keeps the payload of
@@ -294,41 +301,35 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 			fmt.Fprintln(out, "No running or queued workloads.")
 			continue
 		}
-		rows := [][]string{{"POS", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "SUBMITTED", "MESSAGE"}}
+		rows := [][]string{{"POS", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "SUBMITTED"}}
 		for _, w := range p.Workloads {
 			run, kind := workloadRun(w)
 			rows = append(rows, []string{
 				countCell(w.Position), run, kind, orDash(w.Owner), orDash(w.Priority),
-				strconv.FormatInt(w.Accelerators, 10), w.State, submittedCell(w.CreateTime), w.Message,
+				strconv.FormatInt(w.Accelerators, 10), w.State, submittedCell(w.submitTimeMs),
 			})
 		}
 		writeColumns(out, rows)
 	}
 }
 
-// workloadRun names a workload by what the user submitted, falling back to the
-// workload id when it is neither a job nor a notebook.
+// workloadRun names a workload by its job run or notebook.
 func workloadRun(w poolWorkloadRow) (run, kind string) {
 	switch {
 	case w.JobRunID != "":
 		return w.JobRunID, "job"
 	case w.NotebookID != "":
 		return w.NotebookID, "notebook"
-	case w.JobID != "":
-		return w.JobID, "job"
 	}
-	return orNA(w.WorkloadID), "-"
+	return "-", "-"
 }
 
-func submittedCell(iso *string) string {
-	if iso == nil {
+// submittedCell formats a submit time as `air list` formats a start time.
+func submittedCell(ms int64) string {
+	if ms == 0 {
 		return "-"
 	}
-	t, err := time.Parse(time.RFC3339Nano, *iso)
-	if err != nil {
-		return "-"
-	}
-	return t.UTC().Format("2006-01-02 15:04 MST")
+	return time.UnixMilli(ms).UTC().Format("2006-01-02 15:04 MST")
 }
 
 func orDash(s string) string {

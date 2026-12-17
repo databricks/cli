@@ -19,25 +19,23 @@
         "workloads": [
           {
             "position": null,
-            "workload_id": "w-8841",
             "state": "RUNNING",
             "priority": "NORMAL",
             "accelerators": 8,
             "owner": "bob@team.test",
             "job_run_id": "8841",
-            "create_time": null,
-            "start_time": null
+            "task_run_id": "9841",
+            "submit_time": null
           },
           {
             "position": 1,
-            "workload_id": "w-8850",
             "state": "PENDING",
             "priority": "NORMAL",
             "accelerators": 8,
             "owner": "alice@team.test",
             "job_run_id": "8850",
-            "create_time": null,
-            "start_time": null
+            "task_run_id": "9850",
+            "submit_time": null
           }
         ]
       }
