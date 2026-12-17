@@ -688,16 +688,19 @@ func TestDeployRefusesAnEntryWhoseResourceLeftTheState(t *testing.T) {
 
 	// A saved plan's entry carries the ID a rename moved the resource to, but an unbind removed
 	// the resource from the state since: applying it must not update or recreate that ID.
-	for _, action := range []deployplan.ActionType{deployplan.Update, deployplan.UpdateWithID, deployplan.Recreate} {
-		entry := &deployplan.PlanEntry{Action: action, ID: "123"}
-		err := d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, action, entry)
-		require.EqualError(t, err, "state entry not found", action)
+	for name, entry := range map[string]*deployplan.PlanEntry{
+		"update":                     {Action: deployplan.Update, ID: "123"},
+		"update that changes the ID": {Action: deployplan.Update, ChangesID: true, ID: "123"},
+		"recreate":                   {Action: deployplan.Recreate, ID: "123"},
+	} {
+		err := d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, entry.Action, entry)
+		require.EqualError(t, err, "state entry not found", name)
 	}
 
 	// Only a state-only update that carries an ID (a bind) may address a resource the state lacks:
 	// a state-only rekey with an ID, or a state-only update without one, is refused as well.
 	for name, entry := range map[string]*deployplan.PlanEntry{
-		"state-only rekey with an ID":  {Action: deployplan.UpdateWithID, StateOnly: true, ID: "123"},
+		"state-only rekey with an ID":  {Action: deployplan.Update, ChangesID: true, StateOnly: true, ID: "123"},
 		"state-only update without ID": {Action: deployplan.Update, StateOnly: true},
 	} {
 		err := d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, entry.Action, entry)
