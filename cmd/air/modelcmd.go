@@ -17,10 +17,12 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v4"
@@ -294,6 +296,28 @@ func loginRefused(ctx context.Context, err error) bool {
 	}
 	credErr := credentialError(ctx, cmdctx.WorkspaceClient(ctx), err)
 	return errors.Is(credErr, apierr.ErrUnauthenticated) || errors.Is(credErr, apierr.ErrPermissionDenied)
+}
+
+// checkDryRunProfile fails a dry run whose profile, --profile or else
+// DATABRICKS_CONFIG_PROFILE, the real run refuses. The real run applies that profile
+// whether or not a bundle is in the working directory: with --profile it skips the
+// bundle, and otherwise the profile is applied to the bundle's client. The check
+// reads only the config file, through the SDK's loader for it, and sends no request.
+// The loader answers as the real run does for a profile the file doesn't have, the
+// reserved __settings__ section, and a file it can't parse; its message is the real
+// run's, without the "resolve:" prefix and config dump. A missing file passes, since
+// the environment can supply the host and token. The file's default_profile isn't
+// checked. A bundle pinning a missing profile, with no --profile or environment
+// profile, is a known gap: the dry run passes, as it did before this check.
+func checkDryRunProfile(ctx context.Context, cmd *cobra.Command) error {
+	name := cmd.Flag("profile").Value.String()
+	if name == "" {
+		name = env.Get(ctx, "DATABRICKS_CONFIG_PROFILE")
+	}
+	if name == "" {
+		return nil
+	}
+	return config.ConfigFile.Configure(&config.Config{Profile: name, ConfigFile: env.Get(ctx, "DATABRICKS_CONFIG_FILE")})
 }
 
 // renderModelError renders a model command's failure, if any, with its JSON error

@@ -32,8 +32,17 @@ func registerServer(t *testing.T, responses ...string) (*httptest.Server, *fakeM
 }
 
 // runModelCmd runs cmd with the given flags. An empty srvURL runs it without a
-// workspace client, as --dry-run does.
+// workspace client, as --dry-run does. A dry run reads the config file for the
+// profile it checks, so the command gets a file of its own, which doesn't exist.
 func runModelCmd(t *testing.T, cmd *cobra.Command, out flags.Output, buf *bytes.Buffer, srvURL string, flagValues ...string) error {
+	t.Helper()
+	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "databrickscfg"))
+	return execModelCmd(t, cmd, out, buf, srvURL, flagValues...)
+}
+
+// execModelCmd is runModelCmd without the config file: the environment decides which
+// config file the command reads.
+func execModelCmd(t *testing.T, cmd *cobra.Command, out flags.Output, buf *bytes.Buffer, srvURL string, flagValues ...string) error {
 	t.Helper()
 	// JSON tests parse buf, so stderr's progress lines go elsewhere.
 	var stderr io.Writer = buf
@@ -521,6 +530,77 @@ func TestRegisterDryRunRefusesAModelNameTheServerRefuses(t *testing.T) {
 			assert.Contains(t, got.Error.Message, tt.wantErr)
 		})
 	}
+}
+
+// A copied source with a space or newline at its end fails the dry run, from the
+// flag or --override, before anything is sent.
+func TestRegisterDryRunRefusesAModelSourceWithWhitespaceAtAnEnd(t *testing.T) {
+	tests := []struct {
+		name    string
+		flags   []string
+		wantErr string
+	}{
+		{
+			name:    "flag with a trailing space",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b "},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "logged model with a trailing newline",
+			flags:   []string{"model-source", "models:/m-0123456789abcdef0123456789abcdef\n"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "models:/m-0123456789abcdef0123456789abcdef\n"`,
+		},
+		{
+			name:    "quoted override with a trailing space",
+			flags:   []string{"override", `model_source="/Volumes/main/models/weights/qwen3_8b "`},
+			wantErr: `model_source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "flag with a slash after a trailing space",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b /"},
+			wantErr: `the folder name "qwen3_8b " in --model-source can't start or end with whitespace, such as a space or newline: remove it`,
+		},
+		{
+			name:    "flag with a leading space in the last folder",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/ qwen3_8b"},
+			wantErr: `the folder name " qwen3_8b" in --model-source can't start or end with whitespace, such as a space or newline: remove it`,
+		},
+		{
+			name:    "flag with a leading space",
+			flags:   []string{"model-source", " /Volumes/main/models/weights/qwen3_8b"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got " /Volumes/main/models/weights/qwen3_8b"`,
+		},
+		{
+			name:    "flag with a leading tab",
+			flags:   []string{"model-source", "\t/Volumes/main/models/weights/qwen3_8b"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "\t/Volumes/main/models/weights/qwen3_8b"`,
+		},
+		{
+			name:    "flag with a trailing newline on a volume path",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b\n"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b\n"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, append(tt.flags, "dry-run", "true")...)
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Contains(t, got.Error.Message, tt.wantErr)
+		})
+	}
+
+	// A folder in the middle of the path may end in a space, so its dry run passes.
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, "model-source", "/Volumes/main/models/weights/qwen3_8b /base", "dry-run", "true"))
+	var got struct {
+		Data registerResult `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
 }
 
 func TestRegisterDryRunOfALoggedModel(t *testing.T) {

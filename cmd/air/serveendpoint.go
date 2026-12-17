@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -182,6 +184,9 @@ type endpointConfig struct {
 // its units and profile, and any other by its workload type and concurrency range.
 // State is how its deployment is going, with the server's reason when it failed.
 type observedEntity struct {
+	// Name is the served entity's name. air serve sends none, so the server gives the
+	// model's name and version.
+	Name                      string                    `json:"name"`
 	EntityName                string                    `json:"entity_name"`
 	EntityVersion             string                    `json:"entity_version"`
 	WorkloadType              string                    `json:"workload_type"`
@@ -408,7 +413,7 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 			if own == nil {
 				return endpoint, nil
 			}
-			return nil, retries.Halt(updateFailure(endpoint, *own, state))
+			return nil, retries.Halt(updateFailure(endpoint, *own, state, runtime.GOOS, e.w.Config.Profile))
 		default:
 			return nil, retries.Continues(string(state))
 		}
@@ -422,11 +427,14 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 // the pending config, with the reason in that entity's state; a reason there for
 // anything but entity is another update's. The deployment ends failed or aborted,
 // such as when no capacity came or the server didn't start in time; both say why.
-func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate) error {
-	ended := fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state)
+// A failed deployment also gets the logs commands, quoted for goos's shell and with
+// profile, unless the served name is in the current config; see servedModelLogsHint.
+func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate, goos, profile string) error {
 	if state != serving.EndpointStateConfigUpdateUpdateFailed {
-		return ended
+		return fmt.Errorf("the endpoint's update ended in %s\n\n%s", state, servingUIPointer)
 	}
+	var reason, hint string
+	var failed bool
 	for _, served := range pendingEntities(endpoint) {
 		stopped := served.State != nil && (served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed ||
 			served.State.Deployment == serving.ServedModelStateDeploymentDeploymentAborted)
@@ -434,11 +442,59 @@ func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving
 			continue
 		}
 		// The reason is the server's text, shown on one line.
-		if reason := stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " ")); reason != "" {
-			ended = fmt.Errorf("the endpoint's update ended in %s: %s", state, reason)
+		reason = stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " "))
+		failed = served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
+		// The logs commands read the current config when the served name is in it, so
+		// they would show that version, not this failed one. An aborted deployment gets no
+		// logs commands: it may never have started a server, and its reason is already in
+		// the message.
+		running := slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
+		hint = ""
+		if failed && !running {
+			hint = servedModelLogsHint(goos, profile, endpoint.Name, served.Name)
 		}
 	}
-	return withCode(codeEndpointUpdateFailed, false, ended)
+	message := fmt.Sprintf("the endpoint's update ended in %s", state)
+	if reason != "" {
+		message += ": " + reason
+	}
+	switch {
+	case hint != "":
+		message += "\n\n" + hint
+	case failed || reason == "":
+		message += "\n\n" + servingUIPointer
+	}
+	return withCode(codeEndpointUpdateFailed, false, errors.New(message))
+}
+
+// servingUIPointer says where to look when the error names no logs command.
+const servingUIPointer = "Check its events and logs in the Serving UI"
+
+// servedModelLogsHint names the two commands that read the logs of served on endpoint,
+// quoted for goos's shell and with profile, so they reach the same workspace. The
+// service logs hold why the model server didn't start and the build logs why the image
+// didn't build; the state doesn't tell those apart, so both are named. It is empty when
+// a value can't be quoted for that shell: a command without the profile would reach
+// another workspace.
+func servedModelLogsHint(goos, profile, endpoint, served string) string {
+	var args []string
+	for _, value := range []string{endpoint, served} {
+		quoted, ok := shellquote.Arg(goos, value)
+		if !ok {
+			return ""
+		}
+		args = append(args, quoted)
+	}
+	if profile != "" {
+		quoted, ok := shellquote.Arg(goos, profile)
+		if !ok {
+			return ""
+		}
+		args = append(args, "-p", quoted)
+	}
+	logs := strings.Join(append([]string{"databricks", "serving-endpoints", "logs"}, args...), " ")
+	build := strings.Join(append([]string{"databricks", "serving-endpoints", "build-logs"}, args...), " ")
+	return "To read the service logs, run:\n  " + logs + "\nTo read the build logs, run:\n  " + build
 }
 
 // waitServes waits until the endpoint's update finishes, then checks that it

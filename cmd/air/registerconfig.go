@@ -143,13 +143,32 @@ func (e *registerEngineConfig) validate() error {
 // validateModelSource checks the model source named by field: a logged model by its
 // ID, or else a Unity Catalog volume directory holding a checkpoint.
 func validateModelSource(field, v string) error {
-	if !strings.HasPrefix(v, loggedModelSourcePrefix) {
-		return validateVolumeDirectory(field, v)
+	// The source is sent as written, so a space or newline copied at either end would
+	// be part of the path. It is refused, not trimmed.
+	if strings.TrimSpace(v) != v {
+		return errWhitespaceAtEnd(field, v)
 	}
-	if !loggedModelSourceRe().MatchString(v) {
-		return fmt.Errorf("%s must name a logged model by its ID, as models:/m-<id>, got %q", field, v)
+	if strings.HasPrefix(v, loggedModelSourcePrefix) {
+		if !loggedModelSourceRe().MatchString(v) {
+			return fmt.Errorf("%s must name a logged model by its ID, as models:/m-<id>, got %q", field, v)
+		}
+		return nil
+	}
+	if err := validateVolumeDirectory(field, v); err != nil {
+		return err
+	}
+	// The folder the path names is its last part, without the one "/" that may end the
+	// path. A space at either end of that name is part of the name, so it is refused too.
+	trimmed := strings.TrimSuffix(v, "/")
+	if name := trimmed[strings.LastIndex(trimmed, "/")+1:]; strings.TrimSpace(name) != name {
+		return fmt.Errorf("the folder name %q in %s can't start or end with whitespace, such as a space or newline: remove it", name, field)
 	}
 	return nil
+}
+
+// errWhitespaceAtEnd is the error for a model source with whitespace at either end.
+func errWhitespaceAtEnd(field, v string) error {
+	return fmt.Errorf("%s can't start or end with whitespace, such as a space or newline: remove it, got %q", field, v)
 }
 
 // validateVolumeDirectory checks a Unity Catalog volume directory the server
@@ -292,9 +311,9 @@ func loadModelConfig[T any](ctx context.Context, path string, overrides []string
 		name = "from --override"
 		document, validationYAML, err = overridesConfig(ctx, overrides, schema)
 	case len(overrides) == 0:
-		document, validationYAML, err = readRunConfigDocument(path)
+		document, validationYAML, err = readRunConfigDocument(path, true)
 	default:
-		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, schema)
+		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, schema, true)
 	}
 	if err != nil {
 		return nil, nil, err

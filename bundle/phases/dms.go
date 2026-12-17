@@ -29,9 +29,11 @@ import (
 
 // HistoryDecision is whether a command records deployment history. Err is set when the
 // enrollment check failed or timed out: Records is then false, and the caller decides what an
-// unknown answer means.
+// unknown answer means. Auto is set when the answer came from the workspace's enrollment rather
+// than the bundle's or the environment's own setting.
 type HistoryDecision struct {
 	Records bool
+	Auto    bool
 	Err     error
 }
 
@@ -68,7 +70,7 @@ func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, tim
 			log.Debugf(ctx, "Deployment history enrollment: %s", err)
 			err = nil
 		}
-		result <- HistoryDecision{Records: enrollments[dms.FeatureRecordHistoryAuto], Err: err}
+		result <- HistoryDecision{Records: enrollments[dms.FeatureRecordHistoryAuto], Auto: true, Err: err}
 	}()
 	return result
 }

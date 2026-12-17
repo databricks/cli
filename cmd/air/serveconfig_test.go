@@ -445,6 +445,59 @@ func TestServeConfigValidation(t *testing.T) {
 	}
 }
 
+func TestServeConfigTabIndentation(t *testing.T) {
+	const hint = "a tab can't indent YAML, use spaces"
+	tests := []struct {
+		name string
+		text string
+		// want is the end of the error, after "invalid config <path>: ".
+		want string
+	}{
+		{
+			name: "a tab that indents the line the parser stops on gets the hint",
+			text: "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n",
+			want: "yaml: line 4: found character that cannot start any token; " + hint,
+		},
+		{
+			name: "a tab inside a quoted value on the line the parser stops on gets none",
+			text: "uc_model: main.models.qwen\nendpoint_name: \"qwen\tchat\" x: y\n",
+			want: "yaml: line 2: mapping values are not allowed in this context",
+		},
+		{
+			name: "a tab in a flow collection, where it is legal, gets none",
+			text: "uc_model: main.models.qwen\nmodel_version: [\n\t\"3\" 4]\n",
+			want: "yaml: line 3: did not find expected ',' or ']'",
+		},
+		{
+			name: "an error after the tab in a flow collection gets none",
+			text: "uc_model: main.models.qwen\nmodel_version: [\n\t@x]\n",
+			want: "yaml: line 3: found character that cannot start any token",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadServeConfigText(t, tt.text)
+			require.Error(t, err)
+			assert.True(t, strings.HasSuffix(err.Error(), ": "+tt.want), err.Error())
+		})
+	}
+
+	t.Run("the hint is kept with an override", func(t *testing.T) {
+		_, err := loadServeConfigText(t, "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n", "model_version=3")
+		require.ErrorContains(t, err, "yaml: line 4: found character that cannot start any token; "+hint)
+	})
+}
+
+func TestServeConfigSuggestsByParts(t *testing.T) {
+	_, err := loadServeConfigText(t, "uc_model: main.models.qwen\nendpoint: qwen-chat\n")
+	require.ErrorContains(t, err, `line 2: unknown field "endpoint"; did you mean "endpoint_name"? Run "databricks air serve -h config" for the list of fields`)
+
+	// model is a part of uc_model and of model_version, so it gets no suggestion.
+	_, err = loadServeConfigText(t, "uc_model: main.models.qwen\nmodel: qwen-chat\n")
+	require.ErrorContains(t, err, `line 2: unknown field "model"; run "databricks air serve -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+}
+
 func TestLoadServeConfigFromFlags(t *testing.T) {
 	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "main.models.qwen", endpoint: "qwen-chat", modelVersion: "4"})
 	require.NoError(t, err)
