@@ -650,6 +650,12 @@ func InstallAfterAppsInitYes(ctx context.Context) error {
 		Options: InstallOptions{Scope: ScopeGlobal},
 		Rerun:   rerun,
 	}.Run(ctx)
+	if errors.Is(err, ErrRunLocked) {
+		// Running apps init again would start another app, so the step names
+		// the command that installs the skills alone.
+		cmdText, _ := CommandText(runtime.GOOS, rerun, nil)
+		return fmt.Errorf("another Databricks AI tools installation or update is already running; to install the skills when it finishes, run: %s", cmdText)
+	}
 	// An optional setup step (apps init) has nothing to install; that is no
 	// failure for it.
 	if errors.Is(err, ErrNoSkillsResolved) {

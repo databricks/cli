@@ -61,10 +61,17 @@ type UpdateSummary struct {
 	UnknownAgentErr error
 }
 
-// Run updates the scopes of u. A failed or skipped plugin update, or a check
-// whose manifest could not be fetched, is only a warning, unless every
-// attempt failed and nothing else ran.
+// Run updates the scopes of u. A global update that writes holds the run
+// lock, and fails at once with ErrRunLocked while another process holds it.
+// A failed or skipped plugin update, or a check whose manifest could not be
+// fetched, is only a warning, unless every attempt failed and nothing else
+// ran.
 func (u Updater) Run(ctx context.Context) (UpdateSummary, error) {
+	return u.update(ctx, false)
+}
+
+// update runs u. locked says the caller holds the run lock.
+func (u Updater) update(ctx context.Context, locked bool) (UpdateSummary, error) {
 	u.Deps = u.Deps.withDefaults()
 	if u.Source == nil {
 		u.Source = &GitHubManifestSource{}
@@ -87,6 +94,15 @@ func (u Updater) Run(ctx context.Context) (UpdateSummary, error) {
 		dir, err := skillsDir(ctx, scope)
 		if err != nil {
 			return sum, err
+		}
+		if scope == ScopeGlobal && !u.Check && !locked {
+			// Never update while an automatic run installs or updates the same
+			// tools. A check writes nothing, so it does not wait for one.
+			unlock, err := LockRun(ctx)
+			if err != nil {
+				return sum, err
+			}
+			defer unlock()
 		}
 		state, err := LoadState(dir)
 		if err != nil {

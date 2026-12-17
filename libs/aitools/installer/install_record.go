@@ -18,11 +18,11 @@ func WithInstallRecord(ctx context.Context) context.Context {
 	return context.WithValue(ctx, installRecordKey{}, new(atomic.Bool))
 }
 
-// RecordGlobalInstall records that a global install runs during the execution
-// of ctx. Installer.Run records every global install. The install after a
-// "yes" at `auth login` also records itself before it takes the lock, so that
-// AutoUpdater does nothing after it, also when another process holds the lock.
-func RecordGlobalInstall(ctx context.Context) {
+// recordGlobalInstall records that a global install runs during the execution
+// of ctx. Installer.Run records every global install before it takes the run
+// lock, so that AutoUpdater does nothing after it, also when another process
+// holds the lock.
+func recordGlobalInstall(ctx context.Context) {
 	if r, ok := ctx.Value(installRecordKey{}).(*atomic.Bool); ok {
 		r.Store(true)
 	}

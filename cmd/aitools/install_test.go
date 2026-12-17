@@ -1992,3 +1992,41 @@ func TestInstallRejectsGlobalOverProjectStateInHomeDir(t *testing.T) {
 		})
 	}
 }
+
+// A global install never runs while another global command or automatic run
+// holds the run lock: it fails at once (printing JSON under --output json).
+// The consent was stored when it started.
+func TestInstallGlobalFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
+	isolateAgents(t, "CURSOR_AGENT", "1")
+	setupTestAgents(t)
+	t.Chdir(t.TempDir())
+	calls := setupInstallMock(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	unlock, ok := consent.TryLock(ctx)
+	require.True(t, ok)
+	t.Cleanup(unlock)
+
+	ctx, err := runInstall(t, ctx, "--scope=global", "--skills-only")
+	// The message is the behavior: it tells the user what to do.
+	assert.ErrorContains(t, err, installer.ErrRunLocked.Error())
+	assert.Empty(t, *calls, "must not install while the run lock is held")
+	state, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.Given, state.Consent())
+
+	// --output json must still print structured JSON and return ErrAlreadyPrinted.
+	var stdout bytes.Buffer
+	jctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	jcmd := newTestInstallCmd()
+	jcmd.SetOut(&stdout)
+	jcmd.SetErr(io.Discard)
+	jcmd.SetArgs([]string{"--agents=cursor", "--scope=global", "--skills-only", "--output=json"})
+	jcmd.SetContext(jctx)
+	jerr := jcmd.Execute()
+	assert.ErrorIs(t, jerr, root.ErrAlreadyPrinted)
+	assert.Empty(t, *calls, "json run must not install while the run lock is held")
+	var payload installOutput
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &payload), "stdout: %s", stdout.String())
+	assert.Contains(t, payload.Error, installer.ErrRunLocked.Error())
+	assert.Empty(t, payload.Recovery)
+}
