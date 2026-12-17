@@ -1,0 +1,14 @@
+# KD-29: --json that sets content and schema, which the classic SDK holds as raw JSON.
+title "--json with content and schema"
+trace_fails_on_legacy $CLI ai-functions ai-extract --json '{"content": "Acme Analytics invoice INV-42, total $2,400.", "schema": ["vendor", "invoice_number"]}' &> out.extract.$DATABRICKS_CLI_GO_SDK.txt
+
+title "--json without content and schema"
+trace musterr $CLI ai-functions ai-extract --json '{"options": {"enable_citations": true, "mode": "precision"}}'
+
+title "ai-extract takes its input only from --json"
+trace musterr $CLI ai-functions ai-extract
+
+# KD-29: the modular command sends content and schema, and leaves them out when --json
+# does, where the legacy command sends them as null.
+title "Recorded requests"
+trace print_requests.py //ai-functions &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
