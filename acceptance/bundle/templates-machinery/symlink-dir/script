@@ -23,10 +23,10 @@ musterr trace $CLI bundle init . --output-dir out
 find.py --dirs --expect 0 '^out($|/)'
 
 title "A skipped symlink is not followed, so a cycle in it does not matter"
+# template/skip.tmpl skips "loop"; in the steps above it matches nothing.
 rm shared/sub/back
 ln -s . template/loop
-echo '{{skip "loop"}}' > template/skip.tmpl
 trace $CLI bundle init . --output-dir out
 find.py '^out'
 
-rm -r out template/linked_file.txt template/linked_dir template/loop template/skip.tmpl
+rm -r out template/linked_file.txt template/linked_dir template/loop

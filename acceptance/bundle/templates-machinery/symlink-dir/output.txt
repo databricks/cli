@@ -5,6 +5,7 @@
 ✨ Successfully initialized template
 out/linked_file.txt
 out/regular.txt
+out/skip
 shared file
 
 === A symlink to a directory is rendered as a regular directory
@@ -14,6 +15,7 @@ shared file
 out/linked_dir/common.txt
 out/linked_file.txt
 out/regular.txt
+out/skip
 shared file
 
 === A symlink to a directory that contains it is rejected before anything is written

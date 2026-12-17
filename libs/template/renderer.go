@@ -249,8 +249,8 @@ func (r *renderer) walk() error {
 	directories := []string{"."}
 	var currentDirectory string
 
-	// Directories reached through a symlink, by their path in the template.
-	linkedDirs := map[string]bool{}
+	// Targets of the directory symlinks found so far, by the link's path in the template.
+	linkedDirs := map[string]fs.FileInfo{}
 
 	for len(directories) > 0 {
 		currentDirectory, directories = directories[0], directories[1:]
@@ -270,8 +270,8 @@ func (r *renderer) walk() error {
 		}
 
 		// Checked only once the link is not skipped: a skipped link is never followed.
-		if linkedDirs[currentDirectory] {
-			err := r.checkSymlinkCycle(currentDirectory, instanceDirectory)
+		if target, ok := linkedDirs[currentDirectory]; ok {
+			err := r.checkSymlinkCycle(currentDirectory, target)
 			if err != nil {
 				return err
 			}
@@ -330,7 +330,7 @@ func (r *renderer) walk() error {
 				}
 				isDir = info.IsDir()
 				if isDir {
-					linkedDirs[entryPath] = true
+					linkedDirs[entryPath] = info
 				}
 			}
 			if isDir {
@@ -355,18 +355,14 @@ func (r *renderer) walk() error {
 // checkSymlinkCycle returns an error if the directory symlink at linkPath points to
 // one of its own ancestors, which would make the walk endless. Every endless walk
 // passes such a link, so checking the ancestors on the current path catches all cycles.
-func (r *renderer) checkSymlinkCycle(linkPath, instancePath string) error {
-	target, err := fs.Stat(r.srcFS, linkPath)
-	if err != nil {
-		return err
-	}
+func (r *renderer) checkSymlinkCycle(linkPath string, target fs.FileInfo) error {
 	for dir := path.Dir(linkPath); ; dir = path.Dir(dir) {
 		info, err := fs.Stat(r.srcFS, dir)
 		if err != nil {
 			return err
 		}
 		if os.SameFile(target, info) {
-			return fmt.Errorf("symlink %s points to a directory that contains it, so the template would be infinitely deep", instancePath)
+			return fmt.Errorf("symlink %s points to a directory that contains it, so the template would be infinitely deep", linkPath)
 		}
 		if dir == "." {
 			return nil
