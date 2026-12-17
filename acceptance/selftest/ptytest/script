@@ -162,7 +162,7 @@ TAPE
 # ptytest fails, which is the expected outcome.
 trace musterr ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 wait "ready"
-wait "never shown" --timeout 1s
+wait "never shown" --timeout 250ms
 TAPE
 
 # --term sets TERM for the program, and the program reads it back.
@@ -222,7 +222,7 @@ TAPE
 # the wait. The bound is explicit because the default timeout is 10s, and the wait would otherwise run that long.
 trace musterr ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 wait "ready"
-wait-regex 'never [0-9]+' --timeout 1s
+wait-regex 'never [0-9]+' --timeout 250ms
 TAPE
 
 # --stdout sends the program's stdout to the file, so the screen shows only what reaches the terminal. cat prints the file.

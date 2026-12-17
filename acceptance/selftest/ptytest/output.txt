@@ -181,7 +181,7 @@ exit code: 3
 exit code: 3
 
 >>> musterr ptytest -- sh -c echo ready; exec cat
---- ptytest FAILED: line 2: wait "never shown" --timeout 1s: timed out after 1s ---
+--- ptytest FAILED: line 2: wait "never shown" --timeout 250ms: timed out after 250ms ---
 --- screen at failure ---
 ready
 --- end screen at failure ---
@@ -257,7 +257,7 @@ ready
 "ready\r"
 
 >>> musterr ptytest -- sh -c echo ready; exec cat
---- ptytest FAILED: line 2: wait-regex 'never [0-9]+' --timeout 1s: timed out after 1s ---
+--- ptytest FAILED: line 2: wait-regex 'never [0-9]+' --timeout 250ms: timed out after 250ms ---
 --- screen at failure ---
 ready
 --- end screen at failure ---
