@@ -18,6 +18,10 @@ trap cleanup EXIT
 title "Creating the skill provisions its bundle path under /Skills/"
 MSYS_NO_PATHCONV=1 trace $CLI api post "/api/2.1/unity-catalog/skills?parent=schemas/${CATALOG_NAME}.${SCHEMA_NAME}&skill_id=${SKILL_NAME}" --json '{"skill": {}}' | skill_fields
 
+# A new skill's bundle root isn't a directory yet: fs cp checks that the
+# target's parent exists, so create it first.
+trace $CLI fs mkdir ${DIR}
+
 title "Upload the bundle files"
 trace $CLI fs cp SKILL.md ${DIR}/SKILL.md
 trace $CLI fs cp local.txt ${DIR}/README.md

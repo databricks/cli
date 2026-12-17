@@ -29,6 +29,13 @@ func skillsTestCreate(t *testing.T, baseURL, id string) catalog.Skill {
 	return skill
 }
 
+// skillsTestMkdir creates a skill's bundle root, which the create doesn't.
+func skillsTestMkdir(t *testing.T, baseURL, id string) {
+	t.Helper()
+	code, body := doRequest(t, http.MethodPut, baseURL+"/api/2.0/fs/directories/Skills/main/default/"+id, "")
+	require.Equal(t, http.StatusOK, code, body)
+}
+
 func TestSkillsCreateFinalizeGetDelete(t *testing.T) {
 	baseURL := skillsTestServer(t)
 
@@ -36,6 +43,11 @@ func TestSkillsCreateFinalizeGetDelete(t *testing.T) {
 	assert.Equal(t, "skills/main.default.my-skill", skill.Name, "the service stores the name in lowercase")
 	assert.Equal(t, "c", skill.Comment)
 	assert.Empty(t, skill.BundleName, "unset until FinalizeSkill succeeds")
+
+	// On a workspace the bundle root isn't a directory right after the create.
+	code, _ := doRequest(t, http.MethodHead, baseURL+"/api/2.0/fs/directories/Skills/main/default/my-skill", "")
+	assert.Equal(t, http.StatusNotFound, code)
+	skillsTestMkdir(t, baseURL, "my-skill")
 
 	code, body := doRequest(t, http.MethodPut, baseURL+"/api/2.0/fs/files/Skills/main/default/my-skill/SKILL.md", skillsTestManifest)
 	require.Equal(t, http.StatusOK, code, body)
@@ -97,6 +109,7 @@ func TestSkillsFinalizeRejectsBadManifest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			baseURL := skillsTestServer(t)
 			skillsTestCreate(t, baseURL, "s")
+			skillsTestMkdir(t, baseURL, "s")
 			if tc.manifest != "" {
 				code, body := doRequest(t, http.MethodPut, baseURL+"/api/2.0/fs/files/Skills/main/default/s/SKILL.md", tc.manifest)
 				require.Equal(t, http.StatusOK, code, body)

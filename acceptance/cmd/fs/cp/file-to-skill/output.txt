@@ -6,6 +6,8 @@
   "name": "skills/main.default.fs-cp-test-[UNIQUE_NAME]"
 }
 
+>>> [CLI] fs mkdir dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]
+
 === Upload the bundle files
 
 >>> [CLI] fs cp SKILL.md dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]/SKILL.md

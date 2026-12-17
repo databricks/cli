@@ -20,10 +20,12 @@ import (
 //
 // `parent` (schemas/{catalog}.{schema}) and `skill_id` arrive as query
 // parameters and the Skill is wrapped in "skill". The server derives the
-// resource name skills/{catalog}.{schema}.{skill}, stored in lowercase, and
-// provisions the bundle root /Skills/{catalog}/{schema}/{skill}, which the
-// Files API then writes to. The map is keyed by the {catalog}.{schema}.{skill}
-// portion, the path segment of the later get, finalize and delete.
+// resource name skills/{catalog}.{schema}.{skill}, stored in lowercase. As on
+// a real workspace, the bundle root /Skills/{catalog}/{schema}/{skill} isn't
+// a directory the Files API reports until something creates it, so a HEAD on
+// it is a 404 right after the create. The map is keyed by the
+// {catalog}.{schema}.{skill} portion, the path segment of the later get,
+// finalize and delete.
 func (s *FakeWorkspace) SkillsCreate(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -62,7 +64,6 @@ func (s *FakeWorkspace) SkillsCreate(req Request) Response {
 	}
 	skill.Etag = skillEtag(skill)
 	s.Skills[key] = skill
-	s.AddDirectory(skillRootPath(key))
 	return Response{
 		Body: skill,
 	}
