@@ -47,8 +47,10 @@ const (
 	// HTTP status identity/me answered, transport, timeout or decode for a failure below HTTP,
 	// or memo when an earlier read in this process already saw the failure. The small value
 	// set keeps server request logs countable.
-	fallbackReasonKey  = "current-user-fallback-reason"
-	fallbackReasonMemo = "memo"
+	fallbackReasonKey       = "current-user-fallback-reason"
+	fallbackReasonMemo      = "memo"
+	fallbackReasonTransport = "transport"
+	fallbackReasonTimeout   = "timeout"
 )
 
 // errNoPrincipal is what identity/me answers when its 200 body names no user, group or
@@ -166,7 +168,7 @@ func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient) (*curren
 
 func scimMeFallback(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes, reason, tagReason string) (*iam.User, error) {
 	// A transport failure or timeout may affect both endpoints, so SCIM gets one attempt.
-	singleAttempt := reason == "transport" || reason == "timeout"
+	singleAttempt := reason == fallbackReasonTransport || reason == fallbackReasonTimeout
 	c, err := newSDKClient(w, singleAttempt)
 	if err != nil {
 		return nil, err
@@ -189,12 +191,12 @@ func fallbackReason(err error) string {
 		return strconv.Itoa(apiErr.StatusCode)
 	}
 	if errors.Is(err, context.DeadlineExceeded) || retry.IsInactivityTimeout(err) {
-		return "timeout"
+		return fallbackReasonTimeout
 	}
 	if errors.Is(err, errNoPrincipal) || strings.Contains(err.Error(), "failed to unmarshal response body") {
 		return "decode"
 	}
-	return "transport"
+	return fallbackReasonTransport
 }
 
 // SCIM identifies a group caller only through this sentence on a 400 response.
