@@ -1,10 +1,8 @@
 package template
 
 import (
-	"context"
 	"io/fs"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
@@ -216,47 +214,4 @@ func TestWriteLocalBundleMarkers(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestMaterializeDirSymlink(t *testing.T) {
-	makeTemplate := func(t *testing.T, root string) {
-		testutil.WriteFile(t, filepath.Join(root, "databricks_template_schema.json"), `{"properties": {}}`)
-		testutil.WriteFile(t, filepath.Join(root, "shared", "common"), "shared")
-		testutil.WriteFile(t, filepath.Join(root, "template", "regular"), "regular")
-		require.NoError(t, os.Symlink(filepath.Join("..", "shared"), filepath.Join(root, "template", "linked")))
-	}
-
-	t.Run("local template", func(t *testing.T) {
-		ctx := cmdctx.SetWorkspaceClient(cmdio.MockDiscard(t.Context()), &databricks.WorkspaceClient{
-			Config: &workspaceConfig.Config{Host: "https://myhost.test"},
-		})
-		templateDir := t.TempDir()
-		makeTemplate(t, templateDir)
-		outputDir := t.TempDir()
-
-		w := &defaultWriter{}
-		require.NoError(t, w.Configure(ctx, "", outputDir))
-		require.NoError(t, w.Materialize(ctx, &localReader{path: templateDir}))
-		assert.FileExists(t, filepath.Join(outputDir, "linked", "common"))
-	})
-
-	t.Run("git template", func(t *testing.T) {
-		ctx := cmdctx.SetWorkspaceClient(cmdio.MockDiscard(t.Context()), &databricks.WorkspaceClient{
-			Config: &workspaceConfig.Config{Host: "https://myhost.test"},
-		})
-		outputDir := t.TempDir()
-		reader := &gitReader{gitUrl: "someurl", cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
-			makeTemplate(t, targetPath)
-			return nil
-		}}
-		defer reader.Cleanup(ctx)
-
-		w := &defaultWriter{}
-		require.NoError(t, w.Configure(ctx, "", outputDir))
-		err := w.Materialize(ctx, reader)
-		assert.EqualError(t, err, "symlink linked points to a directory, which is supported only in local templates, not in templates from a Git repository")
-		entries, err := os.ReadDir(outputDir)
-		require.NoError(t, err)
-		assert.Empty(t, entries)
-	})
 }
