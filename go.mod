@@ -17,9 +17,13 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.0 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
 	github.com/databricks/databricks-sdk-go v0.212.0 // Apache-2.0
+	github.com/databricks/sdk-go/aifunctions v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.5.0 // Apache-2.0
+	github.com/databricks/sdk-go/cleanrooms v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.15.0 // Apache-2.0
+	github.com/databricks/sdk-go/computemigrations v0.5.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.4.0 // Apache-2.0
+	github.com/databricks/sdk-go/customllms v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/marketplaces v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.6.0 // Apache-2.0

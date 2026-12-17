@@ -21,7 +21,12 @@ import (
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
 var modularGroups = map[string]bool{
+	"agent-bricks":                           true,
+	"ai-functions":                           true,
+	"clean-room-asset-revisions":             true,
+	"clean-room-task-runs":                   true,
 	"cluster-policies":                       true,
+	"compute-migrations":                     true,
 	"policy-families":                        true,
 	"provider-exchange-filters":              true,
 	"provider-exchanges":                     true,
