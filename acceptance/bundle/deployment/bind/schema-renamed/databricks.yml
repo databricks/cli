@@ -1,0 +1,9 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    schema1:
+      name: renamed
+      catalog_name: main
+      comment: This schema was created from DABs

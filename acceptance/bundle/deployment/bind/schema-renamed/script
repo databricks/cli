@@ -1,0 +1,13 @@
+# The bound schema's configured name differs from its name in the workspace. Planned as a deploy, that
+# is an update that changes the ID; the bind only records the schema at the bound ID.
+$CLI schemas create original main | jq '{full_name}'
+
+title "Bind the schema under its old name"
+trace $CLI bundle deployment bind schema1 main.original --auto-approve
+jq '.state["resources.schemas.schema1"] | {__id__, name: .state.name}' .databricks/bundle/default/resources.json
+
+title "Deploy after the bind"
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve
+trace musterr $CLI schemas get main.renamed
+trace $CLI schemas get main.original | jq '{full_name, comment}'

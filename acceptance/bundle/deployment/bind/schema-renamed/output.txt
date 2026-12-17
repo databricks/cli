@@ -1,0 +1,39 @@
+{
+  "full_name": "main.original"
+}
+
+=== Bind the schema under its old name
+
+>>> [CLI] bundle deployment bind schema1 main.original --auto-approve
+Successfully bound schema with an id 'main.original'
+Run 'bundle deploy' to deploy changes to your workspace
+{
+  "__id__": "main.original",
+  "name": "renamed"
+}
+
+=== Deploy after the bind
+
+>>> [CLI] bundle plan
+update schemas.schema1
+  + comment:
+      = "This schema was created from DABs"
+      @ not set
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated schemas.schema1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> musterr [CLI] schemas get main.renamed
+Error: Schema 'main.renamed' does not exist.
+
+>>> [CLI] schemas get main.original
+{
+  "full_name": "main.original",
+  "comment": "This schema was created from DABs"
+}
