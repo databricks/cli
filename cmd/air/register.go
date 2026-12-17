@@ -72,10 +72,20 @@ func newModelsCommand() *cobra.Command {
 		Short: "Register model versions in Unity Catalog",
 		// Hidden until the registration API is available in every workspace.
 		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+		RunE:   runModels,
 	}
 	cmd.AddCommand(newRegisterCommand())
 	return cmd
+}
+
+// runModels runs `air models` itself, which only lists its subcommands. An unknown
+// subcommand is reported as root reports it, and as the JSON error envelope in JSON mode.
+func runModels(cmd *cobra.Command, args []string) error {
+	err := root.ReportUnknownSubcommand(cmd, args)
+	if err == nil || !jsonOutput(cmd) {
+		return err
+	}
+	return renderInvalidArgs(cmd, err)
 }
 
 func newRegisterCommand() *cobra.Command {
@@ -86,7 +96,7 @@ func newRegisterCommandWithPollInterval(pollInterval time.Duration) *cobra.Comma
 	var opts registerOptions
 	cmd := &cobra.Command{
 		Use:   "register",
-		Args:  root.NoArgs,
+		Args:  noModelArgs,
 		Short: "Register a checkpoint or logged model as a model version in Unity Catalog",
 		Long: `Register a checkpoint in a Unity Catalog volume, or a logged model, as a new
 version of a Unity Catalog model, ready to serve with databricks air serve.
@@ -118,6 +128,7 @@ separate argument:
   databricks air models register -f register.yaml --idempotency-key 3f6c0b52-4c7e-4d0b-9b8e-0f7ad6a4c2d1`,
 	}
 	cmd.SetHelpFunc(schemaHelp(registerSchema, registerCommandPath, false, nil))
+	cmd.SetFlagErrorFunc(modelFlagErrorFunc)
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -197,13 +208,19 @@ func validateRegisterFlags(opts registerOptions) error {
 		}
 	}
 	if opts.ucModel != "" {
-		return validateUCModelName(opts.ucModel, "--"+ucModelFlag)
+		return validateUCModelName(opts.ucModel, "--"+ucModelFlag, "")
 	}
 	return nil
 }
 
 func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Duration) error {
 	ctx := cmd.Context()
+	if opts.dryRun {
+		// The real run fails on the profile before it reads anything else.
+		if err := checkDryRunProfile(ctx, cmd); err != nil {
+			return withCode(codeInvalidArgs, false, err)
+		}
+	}
 	if opts.timeout <= 0 {
 		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
 	}
@@ -325,7 +342,8 @@ func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, opts registe
 }
 
 // registerVersion registers the version and makes it ready to serve, showing
-// progress on a spinner when show is true. Its errors say how to continue.
+// progress on a spinner in a terminal, or as lines on a stderr that isn't one. Its
+// errors say how to continue.
 func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *registerConfig, opts registerOptions, key string, pollInterval time.Duration, show bool) (*registerModelPackageResponse, error) {
 	// Printed to stderr in every output mode, before the first request, so a run
 	// that is killed can still be continued with this key.
@@ -333,15 +351,11 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	req := cfg.registrationRequest(key)
 	req.RetryFailedStaging = opts.retryFailedStaging
 
-	progress := func(*registerModelPackageResponse) {}
-	if show {
-		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		defer sp.Close()
-		progress = func(resp *registerModelPackageResponse) {
-			sp.Update(registrationProgress(cfg, resp))
-		}
-	}
-	resp, err := registerAndFinalize(ctx, w, req, pollInterval, progress)
+	display := newWaitDisplay(ctx, show, "Registering a version of "+cfg.UCModel)
+	defer display.done()
+	resp, err := registerAndFinalize(ctx, w, req, pollInterval, func(resp *registerModelPackageResponse) {
+		display.update(registrationProgress(cfg, resp))
+	})
 	if err == nil {
 		return resp, nil
 	}

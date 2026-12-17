@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
@@ -30,8 +31,9 @@ import (
 // Parent-managed deletes are reported after the graph finishes so their cascades can be verified.
 //
 // currentUser is the deploying principal's user name (workspace.current_user.userName). Create
-// recovery compares it with the creator of a Unity Catalog resource found after a failed create
-// request, so that a resource another user created under the same name is not taken over.
+// recovery compares it with the creator of a resource found after a failed create request (a
+// Unity Catalog resource, a cluster policy or a database instance), so that a resource another
+// user created under the same name is not taken over.
 func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool) {
 	if plan == nil {
 		panic("Planning is not done")
@@ -214,10 +216,10 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			}
 		}
 
-		// TODO: Note, we only really need remote state if there are remote references.
-		//       The graph includes edges for both local and remote references. The local references are
-		//       already resolved and should not play a role here.
-		needRemoteState := len(g.Adj[resourceKey]) > 0
+		// Only a reference to this resource needs its remote state. An edge from lifecycle.depends_on
+		// only orders the nodes, so it does not need the remote state of this resource.
+		// TODO: references to local values are resolved already and need no remote state either.
+		needRemoteState := hasReferringDependents(g, resourceKey)
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {
@@ -266,6 +268,17 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
 		}
 	}
+}
+
+// hasReferringDependents reports whether a node refers to key, rather than only ordering after it through
+// lifecycle.depends_on.
+func hasReferringDependents(g *dagrun.Graph, key string) bool {
+	for _, edge := range g.Adj[key] {
+		if edge.Label != lifecycleDependsOnLabel {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {

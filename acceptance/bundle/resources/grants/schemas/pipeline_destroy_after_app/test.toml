@@ -1,0 +1,2 @@
+# Local only: the test server records the app and grants the app's service principal.
+Cloud = false

@@ -55,17 +55,16 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	case deployplan.Recreate:
 		return d.Recreate(ctx, db, oldID, newState)
 	case deployplan.Update:
-		if planEntry.StateOnly {
-			return d.RecordState(ctx, db, oldID, newState, planEntry)
-		}
-		return d.Update(ctx, db, oldID, newState, planEntry)
-	case deployplan.UpdateWithID:
-		if planEntry.StateOnly {
+		switch {
+		case planEntry.ChangesID && planEntry.StateOnly:
 			return d.Rekey(ctx, db, oldID, newState, planEntry)
+		case planEntry.ChangesID:
+			return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
+		case planEntry.StateOnly:
+			return d.RecordState(ctx, db, oldID, newState, planEntry)
+		default:
+			return d.Update(ctx, db, oldID, newState, planEntry)
 		}
-		return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
-	case deployplan.Resize:
-		return d.Resize(ctx, db, oldID, newState, planEntry)
 	default:
 		return fmt.Errorf("internal error: unexpected actionType: %#v", actionType)
 	}
@@ -233,7 +232,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, id, newState)
+		return d.Adapter.WaitAfterUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
@@ -286,7 +285,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 	}
 
 	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, newID, newState)
+		return d.Adapter.WaitAfterUpdate(ctx, newID, newState, planEntry)
 	})
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", newID, err)
@@ -374,11 +373,38 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 	return nil
 }
 
-// RecordState saves the state at its ID without a backend call. A state-only update does this to
-// record the internal ID the state lacks or holds stale (see staleInternalID), from the plan's remote
-// state.
+// RecordState saves the resource's state at its ID without a backend call, for a state-only update
+// (see PlanEntry.StateOnly). Two cases, which differ in what they keep:
+//   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState,
+//     the config-derived state, is saved and the ID is recorded from the remote state.
+//   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
+//     the config does not, such as a dashboard's etag, and only the edges are saved.
 func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
-	err := d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState)
+	persisted, err := d.loadPersistedState(db)
+	if err != nil {
+		return err
+	}
+
+	state := persisted
+	stale := false
+	if d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
+		remote, err := d.Adapter.RemapState(planEntry.RemoteState)
+		if err != nil {
+			return fmt.Errorf("remapping remote state id=%s: %w", id, err)
+		}
+		stale, err = staleInternalID(d.Adapter, persisted, remote)
+		if err != nil {
+			return fmt.Errorf("checking internal id id=%s: %w", id, err)
+		}
+	}
+	// An edge-only update must keep the saved ID used to find moved resources.
+	var planRemote any
+	if stale {
+		state = newState
+		planRemote = planEntry.RemoteState
+	}
+
+	err = d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", id, err)
 	}
@@ -480,22 +506,6 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 		return false
 	}
 	return d.Adapter.IsGone(remote)
-}
-
-func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState, id string, newState any, entry *deployplan.PlanEntry) error {
-	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
-		return struct{}{}, d.Adapter.DoResize(ctx, id, newState, entry)
-	})
-	if err != nil {
-		return fmt.Errorf("resizing id=%s: %w", id, err)
-	}
-
-	err = d.saveState(ctx, db, id, newState, d.DependsOn, entry.RemoteState)
-	if err != nil {
-		return fmt.Errorf("saving state id=%s: %w", id, err)
-	}
-
-	return nil
 }
 
 // saveState compacts the state (replacing fields declared in hashed_fields

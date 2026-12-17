@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"uuid"
 
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
@@ -23,7 +25,7 @@ var requestObjectTypeToObjectType = map[string]string{
 	"directories":             "directory",
 	"files":                   "file",
 	"repos":                   "repo",
-	"authorization":           "tokens", // maps to both "tokens" and "passwords"
+	"authorization":           "tokens", // maps to both "tokens" and "passwords"; see permissionsObjectType
 	"sql/warehouses":          "warehouses",
 	"dbsql-dashboards":        "dashboard",
 	"sql/alerts":              "alert",
@@ -38,6 +40,49 @@ var requestObjectTypeToObjectType = map[string]string{
 	"database-instances":      "database-instances",
 	"database-projects":       "database-projects",
 	"alertsv2":                "alertv2",
+}
+
+// permissionsRequestObjectType returns the request object type that a permissions
+// request's path names. The Warehouses API's permission methods name a warehouse
+// "warehouses", which the API reads as "sql/warehouses", the type that its object_id
+// names (verified against the backend).
+func permissionsRequestObjectType(req Request) string {
+	requestObjectType := req.Vars["object_type"]
+	if prefix := req.Vars["prefix"]; prefix != "" {
+		requestObjectType = prefix + "/" + requestObjectType
+	}
+	if requestObjectType == "warehouses" {
+		return "sql/warehouses"
+	}
+	return requestObjectType
+}
+
+// permissionsObjectType returns the object type of a permissions request's object, or ""
+// for an unknown one. The ID of an authorization object, tokens or passwords, is its type;
+// without an ID, the caller's check for a missing ID answers.
+func permissionsObjectType(requestObjectType, objectId string) string {
+	if requestObjectType == "authorization" && objectId != "" {
+		if objectId == "tokens" || objectId == "passwords" {
+			return objectId
+		}
+		return ""
+	}
+	return requestObjectTypeToObjectType[requestObjectType]
+}
+
+// permissionLevelsByObjectType lists the permission levels of each object type that
+// GetPermissionLevels models. Clusters, jobs and tokens list them as dogfood does
+// (reported 2026-12-15), and so do instance pools and warehouses (read 2026-12-16).
+// That gives clusters CAN_VIEW, a level that the SDK's ClusterPermissionLevel lacks.
+var permissionLevelsByObjectType = map[string][]iam.PermissionLevel{
+	"cluster":        {"CAN_MANAGE", "CAN_RESTART", "CAN_ATTACH_TO", "CAN_VIEW"},
+	"cluster-policy": {"CAN_USE"},
+	"instance-pool":  {"CAN_MANAGE", "CAN_ATTACH_TO"},
+	"job":            {"CAN_VIEW", "CAN_MANAGE_RUN", "CAN_MANAGE", "IS_OWNER"},
+	"passwords":      {"CAN_USE"},
+	"pipelines":      {"CAN_VIEW", "CAN_RUN", "CAN_MANAGE", "IS_OWNER"},
+	"tokens":         {"CAN_MANAGE", "CAN_USE"},
+	"warehouses":     {"CAN_MANAGE", "CAN_USE", "IS_OWNER", "CAN_MONITOR", "CAN_VIEW"},
 }
 
 // aclPrincipalKey returns a unique key identifying the principal in an ACL entry.
@@ -117,11 +162,7 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	defer s.LockUnlock()()
 
 	objectId := req.Vars["object_id"]
-	requestObjectType := req.Vars["object_type"]
-	prefix := req.Vars["prefix"]
-	if prefix != "" {
-		requestObjectType = prefix + "/" + requestObjectType
-	}
+	requestObjectType := permissionsRequestObjectType(req)
 
 	// A guest without manage access cannot read a job's permissions, mirroring
 	// the backend's pre-existence permission check.
@@ -138,7 +179,7 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 		}
 	}
 
-	objectType := requestObjectTypeToObjectType[requestObjectType]
+	objectType := permissionsObjectType(requestObjectType, objectId)
 	if objectType == "" {
 		return Response{
 			StatusCode: 400,
@@ -153,13 +194,20 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 		}
 	}
 
+	if errResponse := s.permissionsObjectMissing(requestObjectType, objectId, req.Token); errResponse != nil {
+		return *errResponse
+	}
+
 	responseObjectID := fmt.Sprintf("/%s/%s", requestObjectType, objectId)
 
 	// V2 permissions APIs cascade-delete ACLs with the parent, so the cloud
 	// returns 404 once the parent is gone. V1 APIs (jobs, pipelines, etc.)
 	// retain ACL data after delete via async/soft delete; for those, we
 	// fall through to the "empty ACL on miss" branch below, which is close
-	// enough. New V2 resources should add a case to permissionsParentExists.
+	// enough. A type whose GET, PUT and PATCH all fail on a missing object goes
+	// in permissionsObjectMissing, which can also refuse only some callers, as a
+	// guest on a pipeline; permissionsParentExists covers types where only GET
+	// fails.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
 		return Response{
 			StatusCode: 404,
@@ -200,103 +248,195 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 	return true
 }
 
-func (s *FakeWorkspace) SetPermissions(req Request) any {
-	defer s.LockUnlock()()
+// permissionsObjectMissing returns the API's error for a permissions request on an
+// instance pool or a warehouse that doesn't exist, or a guest's on a pipeline that
+// doesn't exist, which the API's Manage check refuses first (verified against the
+// backend), and nil otherwise. A guest's request on a pipeline that exists isn't checked
+// against the pipeline's ACL, as guestHasJobAccess does for a job. Call with s.mu held.
+func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId, token string) *Response {
+	var message string
+	switch requestObjectType {
+	case "instance-pools":
+		if s.instancePoolExists(objectId) {
+			return nil
+		}
+		message = fmt.Sprintf("instance-pool %s does not exist", objectId)
+	case "sql/warehouses":
+		if _, ok := s.SqlWarehouses[objectId]; ok {
+			return nil
+		}
+		// The API names a warehouse by its former name, a SQL endpoint.
+		message = fmt.Sprintf("endpoints %s does not exist", objectId)
+	case "pipelines":
+		if _, ok := s.Pipelines[objectId]; ok || !isGuestToken(token) {
+			return nil
+		}
+		return &Response{
+			StatusCode: 403,
+			Body: map[string]string{
+				"error_code": permissionDeniedErrorCode,
+				"message":    fmt.Sprintf("%s does not have Manage permissions on Pipeline with ID: %s. Please contact the owner or an administrator for access.", userForToken(token).UserName, objectId),
+			},
+		}
+	default:
+		return nil
+	}
+	return &Response{
+		StatusCode: 404,
+		Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": message},
+	}
+}
 
-	objectId := req.Vars["object_id"]
-	requestObjectType := req.Vars["object_type"]
-	prefix := req.Vars["prefix"]
-	if prefix != "" {
-		requestObjectType = prefix + "/" + requestObjectType
+// permissionsUpdate is a parsed PUT or PATCH request on an object's permissions.
+type permissionsUpdate struct {
+	requestObjectType string
+	objectId          string
+	objectType        string
+	request           iam.UpdateObjectPermissions
+}
+
+// objectKey is the object's key in Permissions, which is also its object_id.
+func (u permissionsUpdate) objectKey() string {
+	return fmt.Sprintf("/%s/%s", u.requestObjectType, u.objectId)
+}
+
+// permissions returns the object's stored permissions, or an empty ACL for an object
+// whose permissions were never set. Call with s.mu held.
+func (s *FakeWorkspace) permissions(u permissionsUpdate) iam.ObjectPermissions {
+	existing, exists := s.Permissions[u.objectKey()]
+	if !exists {
+		existing = iam.ObjectPermissions{
+			ObjectId:          u.objectKey(),
+			ObjectType:        u.objectType,
+			AccessControlList: []iam.AccessControlResponse{},
+		}
+	}
+	return existing
+}
+
+// parsePermissionsUpdate parses and validates a PUT or PATCH request on an object's
+// permissions.
+func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
+	update := permissionsUpdate{
+		requestObjectType: permissionsRequestObjectType(req),
+		objectId:          req.Vars["object_id"],
 	}
 
-	if requestObjectType == "" {
-		return Response{
+	if update.requestObjectType == "" {
+		return update, &Response{
 			StatusCode: 400,
 			Body:       map[string]string{"message": "request_object_type is required"},
 		}
 	}
 
-	objectType := requestObjectTypeToObjectType[requestObjectType]
-	if objectType == "" {
-		return Response{
+	update.objectType = permissionsObjectType(update.requestObjectType, update.objectId)
+	if update.objectType == "" {
+		return update, &Response{
 			StatusCode: 400,
-			Body:       map[string]string{"message": "request_object_type is not recognized: " + requestObjectType},
+			Body:       map[string]string{"message": "request_object_type is not recognized: " + update.requestObjectType},
 		}
 	}
 
-	if objectId == "" {
-		return Response{
+	if update.objectId == "" {
+		return update, &Response{
 			StatusCode: 400,
 			Body:       map[string]string{"message": "object_id is required"},
 		}
 	}
 
-	var updateRequest iam.UpdateObjectPermissions
-	if err := json.Unmarshal(req.Body, &updateRequest); err != nil {
-		return Response{
+	if err := json.Unmarshal(req.Body, &update.request); err != nil {
+		return update, &Response{
 			StatusCode: 400,
 			Body:       map[string]string{"message": fmt.Sprintf("Failed to parse permissions update: %s", err)},
 		}
 	}
 
+	// The real API rejects an entry that names no user, group or service principal.
+	for _, acl := range update.request.AccessControlList {
+		if acl.UserName == "" && acl.GroupName == "" && acl.ServicePrincipalName == "" {
+			resp := apiError(400, "INVALID_PARAMETER_VALUE", "Principal name not defined")
+			return update, &resp
+		}
+	}
+
 	// Cluster policies only support CAN_USE; the real API rejects other levels
 	// with this exact message. Model it so deploys fail the same way on cloud.
-	if requestObjectType == "cluster-policies" {
-		for _, acl := range updateRequest.AccessControlList {
+	if update.requestObjectType == "cluster-policies" {
+		for _, acl := range update.request.AccessControlList {
 			if acl.PermissionLevel != "" && acl.PermissionLevel != "CAN_USE" {
-				return Response{
-					StatusCode: 400,
-					Body: map[string]string{
-						"error_code": "INVALID_PARAMETER_VALUE",
-						"message":    fmt.Sprintf("Unknown Cluster Policy Permission Level: %s", acl.PermissionLevel),
-					},
-				}
+				resp := apiError(400, "INVALID_PARAMETER_VALUE",
+					fmt.Sprintf("Unknown Cluster Policy Permission Level: %s", acl.PermissionLevel))
+				return update, &resp
 			}
 		}
 	}
+	return update, nil
+}
 
-	responseObjectID := fmt.Sprintf("/%s/%s", requestObjectType, objectId)
-
-	// Get existing permissions or create new ones
-	existingPermissions, exists := s.Permissions[responseObjectID]
-	if !exists {
-		existingPermissions = iam.ObjectPermissions{
-			ObjectId:          responseObjectID,
-			ObjectType:        objectType,
-			AccessControlList: []iam.AccessControlResponse{},
-		}
+// aclResponse converts an ACL entry of a request to the entry that the API returns.
+func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
+	display := acl.UserName
+	if display == "" {
+		display = acl.ServicePrincipalName
 	}
 
-	// Convert AccessControlRequest to AccessControlResponse and replace the ACL.
+	response := iam.AccessControlResponse{
+		UserName:             acl.UserName,
+		GroupName:            acl.GroupName,
+		ServicePrincipalName: acl.ServicePrincipalName,
+		DisplayName:          display,
+	}
+
+	if acl.PermissionLevel != "" {
+		response.AllPermissions = []iam.Permission{{
+			Inherited:       false,
+			PermissionLevel: acl.PermissionLevel,
+			ForceSendFields: []string{"Inherited"},
+		}}
+	}
+	return response
+}
+
+func (s *FakeWorkspace) SetPermissions(req Request) any {
+	defer s.LockUnlock()()
+
+	update, errResponse := parsePermissionsUpdate(req)
+	if errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
+		return *errResponse
+	}
+	requestObjectType := update.requestObjectType
+	responseObjectID := update.objectKey()
+	existingPermissions := s.permissions(update)
+
+	// Replace the ACL with the request's.
 	existingPermissions.AccessControlList = nil
-	for _, acl := range updateRequest.AccessControlList {
-		display := acl.UserName
-		if display == "" {
-			display = acl.ServicePrincipalName
-		}
+	for _, acl := range update.request.AccessControlList {
+		upsertACL(&existingPermissions, aclResponse(acl))
+	}
+	existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, defaultPermissions(requestObjectType)...)
 
-		response := iam.AccessControlResponse{
-			UserName:             acl.UserName,
-			GroupName:            acl.GroupName,
-			ServicePrincipalName: acl.ServicePrincipalName,
-			DisplayName:          display,
-		}
-
-		if acl.PermissionLevel != "" {
-			response.AllPermissions = []iam.Permission{{
-				Inherited:       false,
-				PermissionLevel: acl.PermissionLevel,
-				ForceSendFields: []string{"Inherited"},
-			}}
-		}
-
-		upsertACL(&existingPermissions, response)
+	if errResponse := s.checkOwners(update, existingPermissions, req.Token, 1); errResponse != nil {
+		return *errResponse
 	}
 
+	s.Permissions[responseObjectID] = existingPermissions
+
+	return Response{
+		Body: s.permissionsResponse(update, existingPermissions),
+	}
+}
+
+// defaultPermissions returns the entries that an object of the request type has besides
+// the ones that a PUT sets, which PUT appends and which a PATCH of an object whose
+// permissions were never set starts from.
+func defaultPermissions(requestObjectType string) []iam.AccessControlResponse {
+	switch requestObjectType {
 	// Apply cloud environment fixups - better match cloud env
-	if requestObjectType == "jobs" {
-		existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, iam.AccessControlResponse{
+	case "jobs":
+		return []iam.AccessControlResponse{{
 			AllPermissions: []iam.Permission{
 				{
 					Inherited:           true,
@@ -305,12 +445,11 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 				},
 			},
 			GroupName: "admins",
-		})
-	}
+		}}
 
 	// Add default ACLs for alertsv2 to match cloud environment
-	if requestObjectType == "alertsv2" {
-		existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, iam.AccessControlResponse{
+	case "alertsv2":
+		return []iam.AccessControlResponse{{
 			AllPermissions: []iam.Permission{
 				{
 					Inherited:           true,
@@ -320,7 +459,7 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 			},
 			UserName:    "shreyas.goenka@databricks.com",
 			DisplayName: "shreyas.goenka@databricks.com",
-		}, iam.AccessControlResponse{
+		}, {
 			AllPermissions: []iam.Permission{
 				{
 					Inherited:           true,
@@ -329,16 +468,44 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 				},
 			},
 			GroupName: "admins",
-		})
+		}}
 	}
+	return nil
+}
 
+// permissionsResponse is the response of a PUT or a PATCH that stored the given
+// permissions. Call with s.mu held.
+func (s *FakeWorkspace) permissionsResponse(update permissionsUpdate, stored iam.ObjectPermissions) iam.ObjectPermissions {
+	// A directory under /Workspace/Users/<owner> grants the owner CAN_MANAGE
+	// (inherited), mirroring real workspaces where a user manages everything in their
+	// home folder. This holds regardless of what the request configured for them, so
+	// it overrides any lower level. SetPermissions replaces the direct ACL but this
+	// inherited access persists, so we add it to the response (not the stored value).
+	response := stored
+	if update.requestObjectType == "directories" {
+		if owner := s.directoryHomeOwner(update.objectId); owner != "" {
+			response.AccessControlList = slices.Clone(stored.AccessControlList)
+			upsertACL(&response, iam.AccessControlResponse{
+				UserName:       owner,
+				AllPermissions: []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
+			})
+		}
+	}
+	return response
+}
+
+// checkOwners applies the owner rules of jobs and pipelines to the ACL that a PUT or a
+// PATCH would store, which needs at least minOwners owners. A PATCH can't take away the
+// owner of the ACL that it starts from, and passes 0 only when that ACL has none, as for
+// a job that doesn't exist. Call with s.mu held.
+func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.ObjectPermissions, token string, minOwners int) *Response {
 	// Jobs and pipelines require exactly one owner. The real Permissions API rejects
 	// a PUT with zero owners OR more than one owner (verified against the backend);
 	// both cases return "The <type> must have exactly one owner."
-	ownerNoun := map[string]string{"jobs": "job", "pipelines": "pipeline"}[requestObjectType]
+	ownerNoun := map[string]string{"jobs": "job", "pipelines": "pipeline"}[update.requestObjectType]
 	if ownerNoun != "" {
 		owners := 0
-		for _, acl := range existingPermissions.AccessControlList {
+		for _, acl := range permissions.AccessControlList {
 			for _, perm := range acl.AllPermissions {
 				if perm.PermissionLevel == "IS_OWNER" {
 					owners++
@@ -346,51 +513,183 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 			}
 		}
 
-		if owners != 1 {
-			return Response{
-				StatusCode: 400,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "The " + ownerNoun + " must have exactly one owner.",
-				},
-			}
+		if owners < minOwners || owners > 1 {
+			resp := apiError(400, "INVALID_PARAMETER_VALUE",
+				"The "+ownerNoun+" must have exactly one owner.")
+			return &resp
 		}
 	}
 
 	// Only a workspace admin can change the owner of a job (verified against the backend). The
 	// primary identity is treated as an admin. An as-test-sp guest that owns the job may pass
 	// ownership on; whether the backend allows that is not modeled.
-	if requestObjectType == "jobs" && isGuestToken(req.Token) {
-		caller := userForToken(req.Token).UserName
-		if jobId, err := strconv.ParseInt(objectId, 10, 64); err == nil {
+	if update.requestObjectType == "jobs" && isGuestToken(token) {
+		caller := userForToken(token).UserName
+		if jobId, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
 			owner := s.jobOwner(jobId)
-			if owner != caller && aclOwner(existingPermissions) != owner {
-				return jobPermissionDenied(caller + " does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access.")
+			if owner != caller && aclOwner(permissions) != owner {
+				response := jobPermissionDenied(caller + " does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access.")
+				return &response
 			}
 		}
 	}
+	return nil
+}
 
-	s.Permissions[responseObjectID] = existingPermissions
+// UpdatePermissions handles PATCH, which adds or replaces the request's ACL entries and
+// keeps the object's other entries.
+func (s *FakeWorkspace) UpdatePermissions(req Request) any {
+	defer s.LockUnlock()()
 
-	// A directory under /Workspace/Users/<owner> grants the owner CAN_MANAGE
-	// (inherited), mirroring real workspaces where a user manages everything in their
-	// home folder. This holds regardless of what the request configured for them, so
-	// it overrides any lower level. SetPermissions replaces the direct ACL but this
-	// inherited access persists, so we add it to the response (not the stored value).
-	response := existingPermissions
-	if requestObjectType == "directories" {
-		if owner := s.directoryHomeOwner(objectId); owner != "" {
-			response.AccessControlList = slices.Clone(existingPermissions.AccessControlList)
-			upsertACL(&response, iam.AccessControlResponse{
-				UserName:       owner,
-				AllPermissions: []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
-			})
+	update, errResponse := parsePermissionsUpdate(req)
+	if errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
+		return *errResponse
+	}
+	permissions := s.permissions(update)
+	permissions.AccessControlList = slices.Clone(permissions.AccessControlList)
+	if _, stored := s.Permissions[update.objectKey()]; !stored {
+		permissions.AccessControlList = append(permissions.AccessControlList, s.creatorOwner(update)...)
+		permissions.AccessControlList = append(permissions.AccessControlList, defaultPermissions(update.requestObjectType)...)
+	}
+	minOwners := 0
+	if aclOwner(permissions) != "" {
+		minOwners = 1
+	}
+	for _, acl := range update.request.AccessControlList {
+		upsertACL(&permissions, withInheritedPermissions(permissions, aclResponse(acl)))
+	}
+	if errResponse := s.checkOwners(update, permissions, req.Token, minOwners); errResponse != nil {
+		return *errResponse
+	}
+	s.Permissions[update.objectKey()] = permissions
+	return Response{Body: s.permissionsResponse(update, permissions)}
+}
+
+// creatorOwner returns the IS_OWNER entry of a job's or pipeline's creator, who owns it
+// until its permissions are set. Call with s.mu held.
+func (s *FakeWorkspace) creatorOwner(update permissionsUpdate) []iam.AccessControlResponse {
+	var creator string
+	switch update.requestObjectType {
+	case "jobs":
+		if jobId, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
+			creator = s.Jobs[jobId].CreatorUserName
+		}
+	case "pipelines":
+		creator = s.Pipelines[update.objectId].CreatorUserName
+	}
+	if creator == "" {
+		return nil
+	}
+
+	// A service principal's user name is its application ID, a UUID.
+	acl := iam.AccessControlRequest{UserName: creator, PermissionLevel: "IS_OWNER"}
+	if _, err := uuid.Parse(creator); err == nil {
+		acl = iam.AccessControlRequest{ServicePrincipalName: creator, PermissionLevel: "IS_OWNER"}
+	}
+	return []iam.AccessControlResponse{aclResponse(acl)}
+}
+
+// withInheritedPermissions adds to a PATCH's entry the permissions that its principal
+// inherits on the object, which a PATCH of the principal's direct permission keeps.
+func withInheritedPermissions(permissions iam.ObjectPermissions, entry iam.AccessControlResponse) iam.AccessControlResponse {
+	key := aclPrincipalKey(entry)
+	for _, existing := range permissions.AccessControlList {
+		if key == "" || aclPrincipalKey(existing) != key {
+			continue
+		}
+		for _, permission := range existing.AllPermissions {
+			if permission.Inherited {
+				entry.AllPermissions = append(entry.AllPermissions, permission)
+			}
+		}
+	}
+	return entry
+}
+
+// GetPermissionLevels returns the permission levels of an object whose type
+// permissionLevelsByObjectType lists.
+func (s *FakeWorkspace) GetPermissionLevels(req Request) Response {
+	requestObjectType := permissionsRequestObjectType(req)
+	levels, ok := permissionLevelsByObjectType[permissionsObjectType(requestObjectType, req.Vars["object_id"])]
+	if !ok {
+		return Response{
+			StatusCode: 400,
+			Body:       map[string]string{"message": "the test server doesn't model the permission levels of " + requestObjectType},
 		}
 	}
 
-	return Response{
-		Body: response,
+	var response iam.GetPermissionLevelsResponse
+	for _, level := range levels {
+		response.PermissionLevels = append(response.PermissionLevels, iam.PermissionsDescription{PermissionLevel: level})
 	}
+	return Response{Body: response}
+}
+
+// MigratePermissions moves the ACL entries of a workspace group to an account group, in
+// the order of the objects' keys and up to the request's size when it sets one. An entry
+// moves into the account group's entry when the object has one.
+func (s *FakeWorkspace) MigratePermissions(req Request) Response {
+	defer s.LockUnlock()()
+
+	var request iam.MigratePermissionsRequest
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       map[string]string{"message": fmt.Sprintf("Failed to parse the request: %s", err)},
+		}
+	}
+	// An empty group name would match the entries of users and service principals.
+	if request.FromWorkspaceGroupName == "" || request.ToAccountGroupName == "" {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"from_workspace_group_name and to_account_group_name are required.")
+	}
+	if request.WorkspaceId != TestWorkspaceID {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("Workspace %d is not the workspace of the request.", request.WorkspaceId))
+	}
+
+	migrated := 0
+	for _, key := range slices.Sorted(maps.Keys(s.Permissions)) {
+		permissions := s.Permissions[key]
+		index := slices.IndexFunc(permissions.AccessControlList, func(acl iam.AccessControlResponse) bool {
+			return acl.GroupName == request.FromWorkspaceGroupName
+		})
+		if index < 0 {
+			continue
+		}
+		if request.Size > 0 && migrated == request.Size {
+			break
+		}
+		entry := permissions.AccessControlList[index]
+		permissions.AccessControlList = slices.Delete(slices.Clone(permissions.AccessControlList), index, index+1)
+		target := iam.AccessControlResponse{GroupName: request.ToAccountGroupName, AllPermissions: entry.AllPermissions}
+		for _, acl := range permissions.AccessControlList {
+			if acl.GroupName == request.ToAccountGroupName {
+				target.AllPermissions = mergePermissions(acl.AllPermissions, entry.AllPermissions)
+			}
+		}
+		upsertACL(&permissions, target)
+		s.Permissions[key] = permissions
+		migrated++
+	}
+	return Response{Body: map[string]int{"permissions_migrated": migrated}}
+}
+
+// mergePermissions adds to a principal's permissions each added one that it doesn't hold
+// yet with the same level and inheritance.
+func mergePermissions(existing, added []iam.Permission) []iam.Permission {
+	merged := slices.Clone(existing)
+	for _, permission := range added {
+		if !slices.ContainsFunc(merged, func(p iam.Permission) bool {
+			return p.PermissionLevel == permission.PermissionLevel && p.Inherited == permission.Inherited
+		}) {
+			merged = append(merged, permission)
+		}
+	}
+	return merged
 }
 
 // directoryHomeOwner returns the home-directory owner for the directory with the
