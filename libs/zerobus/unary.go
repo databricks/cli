@@ -16,6 +16,8 @@ const maxBatchBytes = 10*1024*1024 - 64*1024
 
 // IngestUnary writes all rows in one request with the SDK unary client.
 // The SDK retries retryable errors, so a timeout can result in duplicate writes.
+// insecureSkipVerify turns off TLS certificate checks for the Zerobus endpoint,
+// as the profile's skip_verify does for the workspace host.
 func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool) error {
 	client, err := sdk.New(endpoint, workspaceURL, sdkOptions(insecureSkipVerify)...)
 	if err != nil {

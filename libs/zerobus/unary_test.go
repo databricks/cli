@@ -64,7 +64,7 @@ func TestWriteRecords(t *testing.T) {
 			name:     "unavailable",
 			err:      status.Error(codes.Unavailable, "down"),
 			exitCode: 17,
-			want:     "the request failed, so the records may or may not have been written: rpc error: code = Unavailable desc = down",
+			want:     "the request failed, so the records may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
 		},
 		{
 			name:     "canceled context",

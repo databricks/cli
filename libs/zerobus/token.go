@@ -170,9 +170,9 @@ const tableGrantsHint = "ask the table owner to grant the service principal USE 
 // https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/zerobus/token.go
 // https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/zerobus/unary.go
 // https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/purego/internal/stream/supervisor.go
-// A rejected secret or grant fails the same
-// way on every try, so it is final, even when its body could not be read and Err
-// is set. A throttled, failing or unreachable token endpoint may recover.
+// A rejected secret or grant fails the same way on every try, so it is final,
+// even when its body could not be read and Err is set. A throttled, failing or
+// unreachable token endpoint may recover.
 func (e *TokenError) IsRetryable() bool {
 	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
 		return false

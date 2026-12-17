@@ -52,8 +52,8 @@ func WithExit(code int, err error) error {
 	return &ExitError{Code: code, Err: err}
 }
 
-// ingestExitCode maps a failed request to an exit code from the token error or
-// the gRPC status that the SDK unary client returned.
+// ingestExitCode maps a failed request to an exit code: from the token error, then
+// from a deadline or an error the SDK retried, then from the gRPC status.
 func ingestExitCode(err error) int {
 	if tokenErr, ok := errors.AsType[*TokenError](err); ok {
 		return tokenErr.exitCode()
@@ -85,6 +85,10 @@ func serverHint(code int) string {
 		return "Check the table name and run again"
 	case ExitInvalidInput:
 		return "Fix the input and run again"
+	case ExitUnavailable:
+		// Not "the service is down": the SDK also retries other errors, such as a
+		// TLS error from a proxy, and they end here too.
+		return "Check the table before you run the command again: a new run can write the records twice"
 	}
 	return ""
 }
