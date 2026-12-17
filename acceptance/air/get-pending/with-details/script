@@ -1,0 +1,5 @@
+title "Text capacity details"
+trace $CLI air get 123 | contains.py "Waiting for accelerator compute capacity to become available... Queue position: 3. Estimated total wait: 3h 14m."
+
+title "JSON capacity details"
+trace $CLI air get 123 -o json | contains.py '"status_message": "Waiting for accelerator compute capacity to become available... Queue position: 3. Estimated total wait: 3h 14m."'

@@ -1261,103 +1261,203 @@ func TestNormalizeStatusMessage(t *testing.T) {
 	}
 }
 
-func TestNormalizeCapacityStatusDetails(t *testing.T) {
+func TestNormalizeStatusMessageParts(t *testing.T) {
 	for _, tt := range []struct {
-		name string
-		raw  string
-		want string
+		name     string
+		raw      string
+		headline string
+		details  string
 	}{
 		{
-			name: "plain waiting sentence is unchanged",
-			raw:  "STATUS:Waiting for GPU compute capacity to become available.",
-			want: waitingForComputeStatus,
+			name:     "plain waiting sentence",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available.",
+			headline: waitingForComputeStatus,
 		},
 		{
-			name: "plain waiting ellipsis is unchanged",
-			raw:  "STATUS:Waiting for GPU compute capacity to become available...",
-			want: waitingForComputeStatus,
+			name:     "plain waiting ellipsis",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available...",
+			headline: waitingForComputeStatus,
 		},
 		{
-			name: "position and estimate",
-			raw:  "STATUS:Waiting for GPU compute capacity to become available. Queue position: 3. Estimated total wait: 3h 14m.",
-			want: waitingForComputeStatus + " Queue position: 3. Estimated total wait: 3h 14m.",
+			name:     "position and estimate",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available.\nQueue position: 3. Estimated total wait: 3h 14m.",
+			headline: waitingForComputeStatus,
+			details:  "Queue position: 3. Estimated total wait: 3h 14m.",
 		},
 		{
-			name: "position only",
-			raw:  "STATUS:Waiting for GPU compute capacity to become available. Queue position: 3.",
-			want: waitingForComputeStatus + " Queue position: 3.",
+			name:     "position only",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available.\nQueue position: 3.",
+			headline: waitingForComputeStatus,
+			details:  "Queue position: 3.",
 		},
 		{
-			name: "estimate only",
-			raw:  "STATUS:Waiting for GPU compute capacity to become available. Estimated total wait: 3h 14m.",
-			want: waitingForComputeStatus + " Estimated total wait: 3h 14m.",
+			name:     "estimate only",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available.\nEstimated total wait: 3h 14m.",
+			headline: waitingForComputeStatus,
+			details:  "Estimated total wait: 3h 14m.",
 		},
 		{
-			name: "changed position",
-			raw:  "STATUS:Waiting for GPU compute capacity to become available. Queue position: 2. Estimated total wait: 3h 14m.",
-			want: waitingForComputeStatus + " Queue position: 2. Estimated total wait: 3h 14m.",
+			name:     "changed position",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available.\nQueue position: 2. Estimated total wait: 3h 14m.",
+			headline: waitingForComputeStatus,
+			details:  "Queue position: 2. Estimated total wait: 3h 14m.",
 		},
 		{
-			name: "case insensitive leading sentence",
-			raw:  "status:waiting for gpu compute capacity to become available. Queue position: 3.",
-			want: waitingForComputeStatus + " Queue position: 3.",
+			name:     "reworded headline",
+			raw:      "STATUS:Finding accelerator workers.\nQueue position: 3.",
+			headline: "Finding accelerator workers...",
+			details:  "Queue position: 3.",
 		},
 		{
-			name: "pool limit keeps existing normalization",
-			raw:  "STATUS:Pool limit: 4 of 8 GPUs in use",
-			want: "Pool limit: 4 of 8 GPUs in use...",
+			name:     "case insensitive type and headline",
+			raw:      "status:waiting for gpu compute capacity to become available.\nQueue position: 3.",
+			headline: waitingForComputeStatus,
+			details:  "Queue position: 3.",
 		},
 		{
-			name: "starting compute keeps existing normalization",
-			raw:  "STATUS:Starting GPU compute.",
-			want: "Starting GPU compute...",
+			name:     "CRLF separator",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available.\r\nQueue position: 3.\r\n",
+			headline: waitingForComputeStatus,
+			details:  "Queue position: 3.",
 		},
 		{
-			name: "only the full leading sentence matches",
-			raw:  "STATUS:Waiting for GPU compute capacity to become available soon. Queue position: 3.",
-			want: "Waiting for GPU compute capacity to become available soon. Queue position: 3...",
+			name:     "empty details",
+			raw:      "STATUS:Starting GPU compute.\n",
+			headline: "Starting GPU compute...",
+		},
+		{
+			name:     "blank details",
+			raw:      "STATUS:Starting GPU compute.\n \r\n\t",
+			headline: "Starting GPU compute...",
+		},
+		{
+			name:     "trailing blank lines",
+			raw:      "STATUS:Finding compute.\nQueue position: 3.\n\n",
+			headline: "Finding compute...",
+			details:  "Queue position: 3.",
+		},
+		{
+			name: "leading blank lines are not a headline",
+			raw:  "STATUS:\n\nFinding compute.\nQueue position: 3.",
+		},
+		{
+			name: "empty first line does not promote details",
+			raw:  "STATUS:\nQueue position: 3.",
+		},
+		{
+			name: "whitespace first line",
+			raw:  "STATUS: \t\r\nQueue position: 3.",
+		},
+		{
+			name:     "multiple detail lines stay opaque",
+			raw:      "STATUS:Finding compute.\nQueue position: 3.\n\nEstimated total wait: 3h 14m.\n",
+			headline: "Finding compute...",
+			details:  "Queue position: 3.\n\nEstimated total wait: 3h 14m.",
+		},
+		{
+			name:     "CRLF inside details stays opaque",
+			raw:      "STATUS:Finding compute.\r\nQueue position: 3.\r\nEstimated total wait: 3h 14m.\r\n",
+			headline: "Finding compute...",
+			details:  "Queue position: 3.\r\nEstimated total wait: 3h 14m.",
+		},
+		{
+			name:     "outer whitespace and punctuation",
+			raw:      "STATUS: Finding compute. \n\t queue: unranked; estimate: ?! \t",
+			headline: "Finding compute...",
+			details:  "queue: unranked; estimate: ?!",
+		},
+		{
+			name:     "old single line details follow main normalization",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available. Queue position: 3.",
+			headline: "Waiting for GPU compute capacity to become available. Queue position: 3...",
+		},
+		{
+			name:     "single line ellipsis does not gain dots",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available... Queue position: 3.",
+			headline: "Waiting for GPU compute capacity to become available... Queue position: 3...",
+		},
+		{
+			name:     "ellipsis headline with details",
+			raw:      "STATUS:Waiting for GPU compute capacity to become available...\nQueue position: 3.",
+			headline: waitingForComputeStatus,
+			details:  "Queue position: 3.",
+		},
+		{
+			name:     "pool limit remains unchanged",
+			raw:      "STATUS:Pool limit: 4 of 8 GPUs in use",
+			headline: "Pool limit: 4 of 8 GPUs in use...",
+		},
+		{
+			name: "unknown type",
+			raw:  "INFO:Finding compute.\nQueue position: 3.",
+		},
+		{
+			name: "bare message",
+			raw:  "Finding compute.\nQueue position: 3.",
+		},
+		{
+			name: "punctuation only headline",
+			raw:  "STATUS:...\nQueue position: 3.",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, normalizeStatusMessage(tt.raw))
+			headline, details := normalizeStatusMessageParts(tt.raw)
+			assert.Equal(t, tt.headline, headline)
+			assert.Equal(t, tt.details, details)
+			flat := tt.headline
+			if tt.details != "" {
+				flat += " " + tt.details
+			}
+			assert.Equal(t, flat, normalizeStatusMessage(tt.raw))
 		})
 	}
 }
 
-func TestLayoutWaitingSpinnerText(t *testing.T) {
+func TestStatusMessageLayouts(t *testing.T) {
 	for _, tt := range []struct {
-		name    string
-		message string
-		want    string
+		name     string
+		headline string
+		details  string
+		spinner  string
+		line     string
 	}{
 		{
-			name:    "capacity details",
-			message: waitingForComputeStatus + " Queue position: 3. Estimated total wait: 3h 14m.",
-			want:    waitingForComputeStatus + "\nQueue position: 3. Estimated total wait: 3h 14m.",
+			name:     "capacity details",
+			headline: waitingForComputeStatus,
+			details:  "Queue position: 3. Estimated total wait: 3h 14m.",
+			spinner:  waitingForComputeStatus + "\nQueue position: 3. Estimated total wait: 3h 14m.",
+			line:     waitingForComputeStatus + " Queue position: 3. Estimated total wait: 3h 14m.",
 		},
 		{
-			name:    "plain waiting sentence",
-			message: waitingForComputeStatus,
-			want:    waitingForComputeStatus,
+			name:     "any headline can have details",
+			headline: "Finding compute...",
+			details:  "Queue position: 3.",
+			spinner:  "Finding compute...\nQueue position: 3.",
+			line:     "Finding compute... Queue position: 3.",
 		},
 		{
-			name:    "starting compute",
-			message: "Starting GPU compute...",
-			want:    "Starting GPU compute...",
+			name:     "plain headline",
+			headline: "Starting GPU compute...",
+			spinner:  "Starting GPU compute...",
+			line:     "Starting GPU compute...",
 		},
 		{
-			name:    "pool limit",
-			message: "Pool limit: 4 of 8 GPUs in use...",
-			want:    "Pool limit: 4 of 8 GPUs in use...",
+			name:     "old single line is not split",
+			headline: "Waiting for GPU compute capacity to become available... Queue position: 3...",
+			spinner:  "Waiting for GPU compute capacity to become available... Queue position: 3...",
+			line:     "Waiting for GPU compute capacity to become available... Queue position: 3...",
 		},
 		{
-			name:    "waiting sentence is not the prefix",
-			message: "Other status: " + waitingForComputeStatus + " Details.",
-			want:    "Other status: " + waitingForComputeStatus + " Details.",
+			name:     "multiple detail lines stay opaque",
+			headline: "Finding compute...",
+			details:  "Queue position: 3.\nEstimated total wait: 3h 14m.",
+			spinner:  "Finding compute...\nQueue position: 3.\nEstimated total wait: 3h 14m.",
+			line:     "Finding compute... Queue position: 3.\nEstimated total wait: 3h 14m.",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, layoutWaitingSpinnerText(tt.message))
+			assert.Equal(t, tt.spinner, layoutWaitingSpinnerText(tt.headline, tt.details))
+			assert.Equal(t, tt.line, joinStatusMessage(tt.headline, tt.details, " "))
 		})
 	}
 }

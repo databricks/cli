@@ -64,9 +64,9 @@ else:
     path = Path(sys.argv[2])
     separator = "\n" if sys.argv[1] == "advance-pty" else " "
     wait_for(path, DISPLAY)
-    message("STATUS:" + WAITING + " " + RICH)
+    message("STATUS:" + WAITING + "\n" + RICH)
     wait_for(path, DISPLAY + separator + RICH)
-    message("STATUS:" + WAITING + " " + NEXT)
+    message("STATUS:" + WAITING + "\n" + NEXT)
     wait_for(path, DISPLAY + separator + NEXT)
     message("")
     run("RUNNING")
