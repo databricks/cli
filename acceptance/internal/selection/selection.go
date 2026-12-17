@@ -423,7 +423,23 @@ const (
 	scoreMoved      = 1
 )
 
-func (d *changedDir) score(newVariant bool) int {
+// scoreVariant scores one variant the dir is restricted to, by what selected that variant: a
+// change to the dir itself would have dropped the restriction.
+func scoreVariant(f variantFilter) int {
+	score := 0
+	if f.newVariant {
+		score += scoreNewTest
+	}
+	if f.configChanged {
+		score += scoreChange
+	}
+	if f.subscribed {
+		score += scoreSubscribed
+	}
+	return score
+}
+
+func (d *changedDir) score() int {
 	if d.moved && !d.nonRenameChange {
 		// The files of a moved dir all arrive as renames. Moving a test does not change what
 		// it does, so those renames do not also count as changes.
@@ -434,7 +450,7 @@ func (d *changedDir) score(newVariant bool) int {
 	}
 
 	score := 0
-	if d.newTest || newVariant {
+	if d.newTest {
 		score += scoreNewTest
 	}
 	if d.fixture {
@@ -454,7 +470,7 @@ func (d *changedDir) score(newVariant bool) int {
 }
 
 // variantFilter is one variant of a dir, selected because the invariant config it is
-// generated from changed.
+// generated from changed or uses a changed fixture the dir subscribes to.
 type variantFilter struct {
 	// env is the KEY=value the variant is selected by.
 	env string
@@ -462,25 +478,31 @@ type variantFilter struct {
 	// newVariant is set when the config is new, so this variant of the dir is new while its
 	// other variants are not.
 	newVariant bool
+
+	// configChanged is set when the config changed; subscribed when it uses a changed fixture.
+	configChanged bool
+	subscribed    bool
 }
 
 // changedDirs maps a test dir, relative to acceptance/, to how it changed.
 type changedDirs map[string]*changedDir
 
 // addFilter restricts the dir to one more variant, unless a change to the dir itself
-// already runs every variant. Repeating a variant (a config and its setup script) keeps the
-// stronger record.
-func (d *changedDir) addFilter(env string, newVariant bool) {
+// already runs every variant. Repeating a variant (a config and its setup script, or a
+// config that also uses a changed fixture) merges the records.
+func (d *changedDir) addFilter(add variantFilter) {
 	if d.allVariants {
 		return
 	}
 	for i, filter := range d.filters {
-		if filter.env == env {
-			d.filters[i].newVariant = filter.newVariant || newVariant
+		if filter.env == add.env {
+			d.filters[i].newVariant = filter.newVariant || add.newVariant
+			d.filters[i].configChanged = filter.configChanged || add.configChanged
+			d.filters[i].subscribed = filter.subscribed || add.subscribed
 			return
 		}
 	}
-	d.filters = append(d.filters, variantFilter{env: env, newVariant: newVariant})
+	d.filters = append(d.filters, add)
 }
 
 func (c changedDirs) get(dir string) *changedDir {
@@ -593,9 +615,8 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 				// adds one variant of each dir, so only that variant is new; the
 				// -init.sh / -cleanup.sh companions of a config change how an existing
 				// variant runs.
-				d.fixture = true
 				isNewConfig := status == "A" && strings.HasSuffix(path, configName)
-				d.addFilter(filter, isNewConfig)
+				d.addFilter(variantFilter{env: filter, newVariant: isNewConfig, configChanged: true})
 			}
 			continue
 		}
@@ -650,15 +671,17 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 					for _, config := range configsUsing[name] {
 						filter := "INPUT_CONFIG=" + config
 						if hasVariant(root, dir, filter) {
-							d := dirs.get(dir)
-							d.subscribed = true
-							d.addFilter(filter, false)
+							dirs.get(dir).addFilter(variantFilter{env: filter, subscribed: true})
 						}
 					}
 					continue
 				}
 				d := dirs.get(dir)
-				// The test runs on what the fixture builds, whichever variant it is.
+				// The test runs on what the fixture builds, whichever variant it is. The
+				// changed configs it was restricted to still count as changes to it.
+				for _, filter := range d.filters {
+					d.fixture = d.fixture || filter.configChanged
+				}
 				d.allVariants = true
 				d.filters = nil
 				d.subscribed = true
@@ -670,11 +693,11 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
 		d := dirs[dir]
 		if len(d.filters) == 0 {
-			tests = append(tests, Test{Dir: dir, Score: d.score(false)})
+			tests = append(tests, Test{Dir: dir, Score: d.score()})
 			continue
 		}
 		for _, filter := range d.filters {
-			tests = append(tests, Test{Dir: dir, Filter: filter.env, Score: d.score(filter.newVariant)})
+			tests = append(tests, Test{Dir: dir, Filter: filter.env, Score: scoreVariant(filter)})
 		}
 	}
 

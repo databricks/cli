@@ -23,6 +23,17 @@ const invariantConfigsPrefix = "acceptance/bundle/invariant/configs/"
 // source outside acceptance/. A change there selects the tests that subscribe to the wheel.
 const wheelSourcesPrefix = "python/databricks/"
 
+// isWheelSource reports whether file is under wheelSourcesPrefix and built into the wheel. It
+// repeats the selection's IsUnbuiltSourceFile: tests, docs and testdata build into nothing.
+func isWheelSource(file string) bool {
+	rest, ok := strings.CutPrefix(file, wheelSourcesPrefix)
+	if !ok {
+		return false
+	}
+	return !strings.HasSuffix(rest, "_test.go") && !strings.HasSuffix(rest, ".md") &&
+		!strings.HasPrefix(rest, "testdata/") && !strings.Contains(rest, "/testdata/")
+}
+
 // NeedsCloudRun reports whether the PR cloud run has anything to run. files are the files in
 // which the checked-out commit differs from main (GetFilesChangedFromMain), and root is the
 // root of that checkout.
@@ -33,7 +44,7 @@ const wheelSourcesPrefix = "python/databricks/"
 // to run. Whatever is in doubt counts as a cloud test: skipping the run must never cost a test.
 func NeedsCloudRun(root string, files []string) bool {
 	for _, file := range files {
-		if isCloudRunPlumbing(file) || strings.HasPrefix(file, invariantConfigsPrefix) || strings.HasPrefix(file, wheelSourcesPrefix) {
+		if isCloudRunPlumbing(file) || strings.HasPrefix(file, invariantConfigsPrefix) || isWheelSource(file) {
 			return true
 		}
 		if !strings.HasPrefix(file, "acceptance/") {

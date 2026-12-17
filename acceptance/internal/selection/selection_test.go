@@ -603,6 +603,15 @@ func TestFromDiffFixtureNarrowsInvariantTests(t *testing.T) {
 		"bundle/invariant/bitmap":   nil,
 	}, result.Tests())
 
+	// Each variant scores for what selected it: the changed config as a change, the config
+	// that uses the fixture as a subscription.
+	both := diffLines("M\tpython/databricks/bundles/core.py", "M\tacceptance/bundle/invariant/configs/job.yml.tmpl")
+	result = selection.FromDiff(root, both, map[string]bool{"bundle/invariant/no_drift": true}, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, []selection.Test{
+		{Dir: "bundle/invariant/no_drift", Filter: "INPUT_CONFIG=job.yml.tmpl", Score: 5},
+		{Dir: "bundle/invariant/no_drift", Filter: "INPUT_CONFIG=py.yml.tmpl", Score: 2},
+	}, result.Selected)
+
 	// Without a pattern to tell which configs use it, every variant runs.
 	wheel.Uses = nil
 	result = selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)

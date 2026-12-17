@@ -14,6 +14,9 @@
 // changed file instead, and counts as modified unless it carries a status ("A:path" for an
 // added file, "R100:old:new" for a rename); the commit message is not read then.
 //
+// On cloud the test runner cuts to the limit only after dropping the tests that run skips;
+// this prints the local cut, which can list local-only tests the cloud run doesn't count.
+//
 // Each line is a `go test -run` pattern, so a selected test can be run as printed:
 //
 //	go test ./acceptance -run 'TestAccept/^bundle$/^invariant$/^no_drift$/^INPUT_CONFIG=job.yml.tmpl$'
