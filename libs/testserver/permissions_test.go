@@ -66,6 +66,15 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 			wantCode:    "RESOURCE_DOES_NOT_EXIST",
 			wantMessage: "endpoints missing does not exist",
 		},
+		{
+			name:        "a pipeline that doesn't exist, for an admin",
+			objectType:  "pipelines",
+			objectId:    "missing",
+			token:       "dbapi123",
+			wantStatus:  404,
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "pipelines missing does not exist",
+		},
 	}
 	for _, tc := range tests {
 		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
@@ -82,16 +91,6 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 			})
 		}
 	}
-}
-
-// The admin passes the API's Manage check, so a pipeline that doesn't exist keeps the
-// "empty ACL on miss" fallback of GetPermissions.
-func TestPermissionsOfMissingPipelineForAdmin(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
-
-	response := permissionsRequest(workspace, http.MethodGet, "", "pipelines", "missing", "dbapi123")
-	require.Equal(t, 0, response.StatusCode)
-	assert.Equal(t, "/pipelines/missing", response.Body.(iam.ObjectPermissions).ObjectId)
 }
 
 // The Warehouses API's path and the Permissions API's path name the same object.
