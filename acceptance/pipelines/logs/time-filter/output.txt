@@ -17,7 +17,7 @@ View your pipeline my_pipeline here: [DATABRICKS_URL]/pipelines/[UUID]?w=[WORKSP
   "method": "GET",
   "path": "/api/2.0/pipelines/[UUID]/events",
   "q": {
-    "filter": "update_id = 'u1' AND timestamp >= '1999-01-15T10:30:00.000Z' AND timestamp <= '1999-01-15T12:00:00.000Z'",
+    "filter": "update_id = 'u1' AND timestamp >= '1999-01-15T08:30:00.000Z' AND timestamp <= '1999-01-15T17:00:00.000Z'",
     "order_by": "timestamp desc"
   }
 }
