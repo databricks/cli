@@ -100,13 +100,16 @@ func TestRestoreFromSiblings_CompoundCandidatesAgree(t *testing.T) {
 func TestRestoreCompoundInterpolation(t *testing.T) {
 	resolved := dyn.V(map[string]dyn.Value{
 		"variables": dyn.V(map[string]dyn.Value{
-			"host":  dyn.V(map[string]dyn.Value{"value": dyn.V("dev-sql.example.com")}),
-			"port":  dyn.V(map[string]dyn.Value{"value": dyn.V("1433")}),
-			"db":    dyn.V(map[string]dyn.Value{"value": dyn.V("analytics_dev")}),
-			"acct":  dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
-			"tier":  dyn.V(map[string]dyn.Value{"value": dyn.V("acc")}),
-			"env":   dyn.V(map[string]dyn.Value{"value": dyn.V("dev")}),
-			"brace": dyn.V(map[string]dyn.Value{"value": dyn.V("{")}),
+			"host":     dyn.V(map[string]dyn.Value{"value": dyn.V("dev-sql.example.com")}),
+			"port":     dyn.V(map[string]dyn.Value{"value": dyn.V("1433")}),
+			"db":       dyn.V(map[string]dyn.Value{"value": dyn.V("analytics_dev")}),
+			"acct":     dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"tier":     dyn.V(map[string]dyn.Value{"value": dyn.V("acc")}),
+			"env":      dyn.V(map[string]dyn.Value{"value": dyn.V("dev")}),
+			"brace":    dyn.V(map[string]dyn.Value{"value": dyn.V("{")}),
+			"a":        dyn.V(map[string]dyn.Value{"value": dyn.V("x$")}),
+			"b":        dyn.V(map[string]dyn.Value{"value": dyn.V("y")}),
+			"currency": dyn.V(map[string]dyn.Value{"value": dyn.V("$")}),
 		}),
 	})
 
@@ -151,6 +154,18 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 			template: "${var.env}-${var.brace}",
 			remote:   "dev-${1}",
 			want:     "${var.env}-${1}",
+		},
+		{
+			name:     "dropping an escaped reference can escape the next one",
+			template: "${var.a}${var.b}",
+			remote:   "$x$y",
+			want:     "$x$y",
+		},
+		{
+			name:     "dollar sign supplied by another reference",
+			template: "${var.currency}${var.acct}",
+			remote:   "$acct",
+			want:     "${var.currency}${var.acct}",
 		},
 		{
 			name:     "completely unrelated value falls back to hardcoded",
