@@ -19,7 +19,7 @@
               }
             }
           ],
-          "name": "nyc taxi loader",
+          "name": "nyc taxi loader t_service_principal_name",
           "run_as": {
             "service_principal_name": "[USERNAME]"
           }
