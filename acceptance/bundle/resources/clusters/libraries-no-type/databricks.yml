@@ -1,0 +1,14 @@
+bundle:
+  name: test-bundle
+
+resources:
+  clusters:
+    mycluster:
+      cluster_name: mycluster
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        #ADD_LIBRARY#- wheel: ./dist/my.whl
+        - pypi:
+            package: requests

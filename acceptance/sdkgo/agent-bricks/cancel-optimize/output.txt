@@ -1,0 +1,7 @@
+
+>>> [CLI] agent-bricks cancel-optimize [UUID]
+
+=== The optimization run is canceled
+json.optimization_state = "CANCELLED";
+
+=== Recorded requests

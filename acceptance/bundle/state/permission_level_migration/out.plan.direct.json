@@ -29,7 +29,8 @@
           "label": "${resources.jobs.my_job.id}"
         }
       ],
-      "action": "update_id",
+      "action": "update",
+      "changes_id": true,
       "new_state": {
         "value": {
           "object_id": "",
@@ -79,7 +80,8 @@
           ]
         },
         "object_id": {
-          "action": "update_id",
+          "action": "update",
+          "changes_id": true,
           "reason": "id_changes",
           "old": "/jobs/123",
           "new": "",

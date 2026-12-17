@@ -1,0 +1,14 @@
+bundle:
+  name: dms-existing
+
+resources:
+  jobs:
+    foo:
+      name: job
+      #ADD_DESC#description: changed
+    #ADD_JOB#added: {name: added-job}
+  pipelines:
+    bar:
+      name: pipeline
+      #ADD_CASCADE#cascade_on_destroy: false
+      #ADD_CATALOG#catalog: main

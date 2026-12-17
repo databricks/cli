@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle
+
+resources:
+  registered_models:
+    model1:
+      name: mymodel
+      catalog_name: main
+      #ADD_ALIAS#aliases:
+      #ADD_ALIAS#  - alias_name: champion
+      #ADD_ALIAS#    version_num: 1
+      schema_name: default
+      comment: first

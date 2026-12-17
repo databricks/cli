@@ -1,7 +1,17 @@
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/my_app
 
->>> [CLI] apps create --json {"name": "my_app", "source_code_path": "/Workspace/Users/[USERNAME]/my_app"} --no-wait
+>>> [CLI] apps create my_app --no-wait
+{
+  "name": "my_app"
+}
+
+>>> MSYS_NO_PATHCONV=1 [CLI] apps deploy my_app --source-code-path /Workspace/Users/[USERNAME]/my_app
+{
+  "source_code_path": "/Workspace/Users/[USERNAME]/my_app"
+}
+
+>>> [CLI] apps get my_app
 {
   "name": "my_app",
   "default_source_code_path": "/Workspace/Users/[USERNAME]/my_app"
