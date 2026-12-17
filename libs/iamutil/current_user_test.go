@@ -225,7 +225,9 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 							mu.Lock()
 							agents = append(agents, req.Headers.Get("User-Agent"))
 							mu.Unlock()
-							if status != http.StatusOK {
+							// Only the first read's single attempt sees the failed answer; the
+							// memo-served read recovers on its retry.
+							if scimCalls.Load() == 1 && status != http.StatusOK {
 								return errorResponse(status, "TEMPORARILY_UNAVAILABLE")
 							}
 							return scimUserBody
@@ -242,20 +244,28 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 					ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 					for attempt := range 2 {
 						user, err := read.read(ctx, w)
-						if status == http.StatusOK {
+						if attempt == 0 && status != http.StatusOK {
+							require.Error(t, err)
+						} else {
+							// The second read is served from the memo, and its retries let it
+							// recover from the failed first SCIM answer.
 							require.NoError(t, err)
 							assert.Equal(t, "scim-user@databricks.com", user.UserName)
-						} else {
-							require.Error(t, err)
 						}
-						assert.Equal(t, int32(attempt+1), scimCalls.Load())
+						if attempt == 0 {
+							assert.Equal(t, int32(1), scimCalls.Load(), "the fallback after a transport error or timeout is a single attempt")
+						} else {
+							assert.Greater(t, scimCalls.Load(), int32(1), "the memo-served read makes its own request")
+						}
 					}
 					assert.Equal(t, int32(1), identityCalls.Load())
 					mu.Lock()
 					defer mu.Unlock()
-					require.Len(t, agents, 2)
+					require.NotEmpty(t, agents)
 					assert.Contains(t, agents[0], "current-user-fallback-reason/"+reason)
-					assert.Contains(t, agents[1], "current-user-fallback-reason/memo")
+					for _, agent := range agents[1:] {
+						assert.Contains(t, agent, "current-user-fallback-reason/memo")
+					}
 				})
 			}
 		}
@@ -374,6 +384,74 @@ func TestSCIMFallbackMakesOneAttemptWhenConnectionsAreRefused(t *testing.T) {
 			require.Error(t, read.read(ctx, w))
 			assert.Equal(t, 1, refusals.refused(scimMePath), "the SCIM fallback makes one attempt")
 			assert.GreaterOrEqual(t, refusals.refused(identityMePath), 1)
+		})
+	}
+}
+
+// A read served from the memo keeps SCIM's retries: it skips identity/me, so it spends at
+// most one SCIM window either way, and the retries are the ones main's SCIM read had.
+func TestMemoServedFallbackRetriesTransientFailures(t *testing.T) {
+	for _, read := range []struct {
+		name string
+		read func(context.Context, *databricks.WorkspaceClient) error
+	}{
+		{
+			name: "current user",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetCurrentUser(ctx, w)
+				return err
+			},
+		},
+		{
+			name: "bundle",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetUserPrincipalAndGroups(ctx, w)
+				return err
+			},
+		},
+	} {
+		t.Run(read.name, func(t *testing.T) {
+			var identityCalls, scimCalls atomic.Int32
+			var mu sync.Mutex
+			var agents []string
+			w := newWorkspaceWithSCIM(t,
+				func(testserver.Request) any { identityCalls.Add(1); return identityMeUserBody },
+				func(testserver.Request) any { return map[string]any{"me_transitive_parent_groups": []any{}} },
+				func(req testserver.Request) any {
+					scimCalls.Add(1)
+					mu.Lock()
+					agents = append(agents, req.Headers.Get("User-Agent"))
+					mu.Unlock()
+					// The first read's single attempt and the memo read's first try both see
+					// the 500; the memo read's retry succeeds.
+					if scimCalls.Load() <= 2 {
+						return errorResponse(http.StatusInternalServerError, "TEMPORARILY_UNAVAILABLE")
+					}
+					return scimUserBody
+				})
+			// The first read fails identity/me with a transport error, and its single SCIM
+			// attempt answers 500.
+			c, err := client.New(w.Config)
+			require.NoError(t, err)
+			require.NoError(t, c.Do(t.Context(), http.MethodPost, "/__testserver/fault", nil, nil, map[string]any{
+				"pattern": "GET " + identityMePath, "times": 100, "truncate": true,
+			}, nil))
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			require.Error(t, read.read(ctx, w))
+			assert.Equal(t, int32(1), identityCalls.Load())
+			assert.Equal(t, int32(1), scimCalls.Load())
+
+			// The next read is served from the memo and retries the 500 to success.
+			require.NoError(t, read.read(ctx, w))
+			assert.Equal(t, int32(1), identityCalls.Load())
+			assert.Equal(t, int32(3), scimCalls.Load())
+			mu.Lock()
+			defer mu.Unlock()
+			require.NotEmpty(t, agents)
+			assert.Contains(t, agents[0], "current-user-fallback-reason/transport")
+			for _, agent := range agents[1:] {
+				assert.Contains(t, agent, "current-user-fallback-reason/memo")
+			}
 		})
 	}
 }

@@ -143,9 +143,8 @@ func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRet
 	if err := authenticateForRead(ctx, w); err != nil {
 		return nil, err
 	}
-	reason, remembered := rememberedSCIMFallback(w, apiIdentityMe)
 	tagReason := fallbackReasonMemo
-	if !remembered {
+	if !isSCIMFallbackRemembered(w, apiIdentityMe) {
 		p, err := readIdentityMe(ctx, w)
 		if err == nil {
 			return p, nil
@@ -153,12 +152,11 @@ func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRet
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		reason = fallbackReason(err)
-		rememberSCIMFallback(w, apiIdentityMe, reason)
+		tagReason = fallbackReason(err)
+		rememberSCIMFallback(w, apiIdentityMe)
 		log.Debugf(ctx, "identity/me failed (%v); reading the current user from SCIM /Me", err)
-		tagReason = reason
 	}
-	u, err := scimMeFallback(ctx, w, shouldRetry, attributes, reason, tagReason)
+	u, err := scimMeFallback(ctx, w, shouldRetry, attributes, tagReason)
 	if err != nil {
 		return nil, err
 	}
@@ -182,9 +180,11 @@ func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient) (*curren
 	return &currentPrincipal{user: user, group: me.Group != nil}, nil
 }
 
-func scimMeFallback(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes, reason, tagReason string) (*iam.User, error) {
-	// A transport failure or timeout may affect both endpoints, so SCIM gets one attempt.
-	singleAttempt := reason == fallbackReasonTransport || reason == fallbackReasonTimeout
+func scimMeFallback(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes, tagReason string) (*iam.User, error) {
+	// A transport failure or timeout may affect both endpoints, so the SCIM read in the call
+	// that saw it gets one attempt. Reads served from the memo keep SCIM's retries: they skip
+	// identity/me, so either way they spend at most one window.
+	singleAttempt := tagReason == fallbackReasonTransport || tagReason == fallbackReasonTimeout
 	c, err := newSDKClient(w, singleAttempt)
 	if err != nil {
 		return nil, err
@@ -407,9 +407,9 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 	if err := authenticateForRead(ctx, w); err != nil {
 		return nil, err
 	}
-	if reason, ok := rememberedSCIMFallback(w, apiIdentityMe); ok {
+	if isSCIMFallbackRemembered(w, apiIdentityMe) {
 		log.Debugf(ctx, "identity/me failed earlier in this process; reading the current user from SCIM /Me")
-		return scimUserAndGroups(ctx, w, reason, fallbackReasonMemo)
+		return scimUserAndGroups(ctx, w, fallbackReasonMemo)
 	}
 	// Set the tag before forking to avoid concurrent appends to the shared context.
 	idCtx := useragent.InContext(ctx, currentUserAPIKey, currentUserAPIIdentityMe) //nolint:fatcontext
@@ -451,9 +451,9 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 			return nil, ctx.Err()
 		}
 		reason := fallbackReason(err)
-		rememberSCIMFallback(w, apiIdentityMe, reason)
+		rememberSCIMFallback(w, apiIdentityMe)
 		log.Debugf(ctx, "identity/me failed (%v); reading the current user from SCIM /Me", err)
-		return scimUserAndGroups(ctx, w, reason, reason)
+		return scimUserAndGroups(ctx, w, reason)
 	}
 
 	if ctx.Err() != nil {
@@ -482,8 +482,8 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if reason != fallbackReasonMemo {
-			rememberSCIMFallback(w, apiParentGroups, reason)
+		if !groupsRemembered {
+			rememberSCIMFallback(w, apiParentGroups)
 		}
 		if err != nil {
 			res.GroupsErr = err
@@ -506,8 +506,8 @@ func parentGroupsNotEnabled(err error) bool {
 }
 
 // scimUserAndGroups reads the user and groups from one SCIM /Me call.
-func scimUserAndGroups(ctx context.Context, w *databricks.WorkspaceClient, reason, tagReason string) (*CurrentUserAndGroups, error) {
-	u, err := scimMeFallback(ctx, w, true, "", reason, tagReason)
+func scimUserAndGroups(ctx context.Context, w *databricks.WorkspaceClient, tagReason string) (*CurrentUserAndGroups, error) {
+	u, err := scimMeFallback(ctx, w, true, "", tagReason)
 	if err != nil {
 		return nil, err
 	}
