@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -152,7 +153,14 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 					req.Workspace.RepoExists(statusPath) {
 					return local(req)
 				}
-				return handler(req)
+				response := handler(req).(testserver.Response)
+				if req.URL.Query().Get("return_git_info") != "true" || response.StatusCode < 200 || response.StatusCode >= 300 {
+					return response
+				}
+				// A folder that mkdirs made inside a Git folder lives in Litebox, which never saw
+				// the repo, so its Git info comes from testserver.
+				// Ask the workspace itself, not the registered handler, which a test can stub.
+				return withTestserverGitInfo(response, req.Workspace.WorkspaceGetStatus(statusPath, true, false))
 			}
 		case "/api/2.0/workspace/delete":
 			local := h
@@ -204,6 +212,50 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 		}
 		notFound(w, r)
 	}
+}
+
+// gitInfoFields are the get-status fields testserver adds for an object inside a Git folder.
+var gitInfoFields = []string{"git_info", "directory_info"}
+
+// withTestserverGitInfo returns Litebox's get-status answer with the Git folder fields of
+// testserver's answer for the same path, when testserver places the path in a Git folder.
+func withTestserverGitInfo(litebox, local testserver.Response) testserver.Response {
+	if local.StatusCode != 0 && local.StatusCode != http.StatusOK {
+		return litebox
+	}
+	localJSON, err := json.Marshal(local.Body)
+	if err != nil {
+		return liteboxFailure(err)
+	}
+	var localFields map[string]json.RawMessage
+	if err := json.Unmarshal(localJSON, &localFields); err != nil {
+		return liteboxFailure(err)
+	}
+	if _, ok := localFields["git_info"]; !ok {
+		return litebox
+	}
+
+	// The Litebox handler returns the body it read.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(litebox.Body.([]byte), &fields); err != nil {
+		return liteboxFailure(err)
+	}
+	if fields == nil {
+		return liteboxFailure(errors.New("get-status from Litebox returned no object"))
+	}
+	for _, key := range gitInfoFields {
+		if value, ok := localFields[key]; ok {
+			fields[key] = value
+		}
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return liteboxFailure(err)
+	}
+	headers := litebox.Headers.Clone()
+	// The body changed length.
+	headers.Del("Content-Length")
+	return testserver.Response{StatusCode: litebox.StatusCode, Headers: headers, Body: body}
 }
 
 func liteboxFailure(err error) testserver.Response {
