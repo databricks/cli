@@ -80,6 +80,9 @@ Exit codes:
 
 Exit code 12 means no batch was confirmed written.
 
+With --output json, errors are printed to stdout as a JSON object with the exit
+code; flag errors are printed as text.
+
 Examples:
 
   databricks zerobus ingest main.default.events --records '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
@@ -382,6 +385,42 @@ Exit code: 15
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --format csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: unsupported format "csv". Set --format to json (the only supported value)
+
+Exit code: 15
+
+=== with --output json, a configuration error is a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile MISSING_ENDPOINT -o json
+{
+  "error": {
+    "exit_code": 10,
+    "message": "the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"
+  }
+}
+
+Exit code: 10
+
+=== with --output json, a profile that is not OAuth M2M is a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile my-workspace -o json
+{
+  "error": {
+    "exit_code": 11,
+    "message": "databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile my-workspace uses pat. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:\n\n  [SERVICE_PRINCIPAL]\n  host             = [DATABRICKS_URL]\n  workspace_id     = [WORKSPACE_ID]\n  client_id        = \u003cclient-id\u003e\n  client_secret    = \u003cclient-secret\u003e\n  zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e\n\nSee https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
+  }
+}
+
+Exit code: 11
+
+=== with --output json, invalid input is a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --records [{"id": 1}, 2] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
+{
+  "error": {
+    "exit_code": 15,
+    "message": "record 2 is not a JSON object"
+  }
+}
 
 Exit code: 15
 

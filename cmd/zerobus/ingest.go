@@ -2,6 +2,7 @@ package zerobus
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/diag"
 	envlib "github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -46,6 +48,53 @@ type ingestResult struct {
 
 const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}} ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} batch{{if ne .Batches 1}}es{{end}} in {{.IngestMs}} ms.
 `
+
+// ingestJSONError is the JSON object that --output json prints to stdout for a
+// failure raised inside the command.
+type ingestJSONError struct {
+	ExitCode int                `json:"exit_code"`
+	Message  string             `json:"message"`
+	Records  *ingestJSONRecords `json:"records,omitempty"`
+}
+
+type ingestJSONErrorEnvelope struct {
+	Error ingestJSONError `json:"error"`
+}
+
+// ingestJSONRecords describes the input records of a failed write. The ranges
+// are 1-based and inclusive, and a range is omitted when it is empty.
+type ingestJSONRecords struct {
+	Written       *ingestRange `json:"written,omitempty"`
+	Failed        *ingestRange `json:"failed,omitempty"`
+	FailedOutcome string       `json:"failed_outcome,omitempty"`
+	NotSent       *ingestRange `json:"not_sent,omitempty"`
+}
+
+// ingestRange is a 1-based, inclusive record range, rendered as [first, last].
+type ingestRange struct {
+	First int
+	Last  int
+}
+
+func (r ingestRange) MarshalJSON() ([]byte, error) {
+	return json.Marshal([2]int{r.First, r.Last})
+}
+
+// recordsFromProgress reads the ranges from the write's progress.
+func recordsFromProgress(p zb.WriteProgress) *ingestJSONRecords {
+	out := &ingestJSONRecords{}
+	if p.Written > 0 {
+		out.Written = &ingestRange{First: 1, Last: p.Written}
+	}
+	if p.Failed > 0 {
+		out.Failed = &ingestRange{First: p.Written + 1, Last: p.Written + p.Failed}
+		out.FailedOutcome = string(p.Outcome)
+	}
+	if end := p.Written + p.Failed; end < p.Total {
+		out.NotSent = &ingestRange{First: end + 1, Last: p.Total}
+	}
+	return out
+}
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.
 var ingestUnary = zb.IngestUnary
@@ -179,6 +228,9 @@ Exit codes:
 
 Exit code 12 means no batch was confirmed written.
 
+With --output json, errors are printed to stdout as a JSON object with the exit
+code; flag errors are printed as text.
+
 Examples:
 
   databricks zerobus ingest main.default.events --records '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
@@ -187,18 +239,18 @@ Examples:
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
 		if path.repeated {
-			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--path is given more than once. Pass one file with --path, or join the records into one file")))
+			return reportError(cmd, zb.WithExit(zb.ExitInvalidInput, errors.New("--path is given more than once. Pass one file with --path, or join the records into one file")))
 		}
 		if records.repeated {
-			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--records is given more than once. Pass all records in one --records value")))
+			return reportError(cmd, zb.WithExit(zb.ExitInvalidInput, errors.New("--records is given more than once. Pass all records in one --records value")))
 		}
 		if format.repeated {
-			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--format is given more than once. Pass --format once")))
+			return reportError(cmd, zb.WithExit(zb.ExitInvalidInput, errors.New("--format is given more than once. Pass --format once")))
 		}
 		if path.value == "-" {
-			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--path takes a file path. To read records from stdin, omit --path")))
+			return reportError(cmd, zb.WithExit(zb.ExitInvalidInput, errors.New("--path takes a file path. To read records from stdin, omit --path")))
 		}
-		return withExitStatus(resolveClient(cmd))
+		return reportError(cmd, resolveClient(cmd))
 	}
 	cmd.Flags().Var(&path, "path", "Read records from this file")
 	cmd.Flags().Var(&records, "records", "Records as an inline JSON object, array, or JSON Lines")
@@ -206,7 +258,7 @@ Examples:
 	cmd.MarkFlagsMutuallyExclusive("path", "records")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return withExitStatus(run(cmd, args, path.value, records.value, format.value))
+		return reportError(cmd, run(cmd, args, path.value, records.value, format.value))
 	}
 }
 
@@ -263,6 +315,32 @@ func resolveClient(cmd *cobra.Command) error {
 	ctx = cmdctx.SetConfigUsed(cmdctx.SetWorkspaceClient(ctx, w), cfg)
 	cmd.SetContext(ctx)
 	return nil
+}
+
+// reportError gives err the exit code that the zerobus package chose, so the
+// process exits with it. With --output json, an error raised inside the command
+// is printed to stdout as a JSON object with the exit code, and root prints no
+// text; the flag and argument errors that cobra raises before this point stay
+// text. In text output err is returned as before.
+func reportError(cmd *cobra.Command, err error) error {
+	if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
+		return err
+	}
+	exit := 1
+	if e, ok := errors.AsType[*zb.ExitError](err); ok {
+		exit = e.Code
+	}
+	if root.OutputType(cmd) != flags.OutputJSON {
+		return withExitStatus(err)
+	}
+	object := ingestJSONError{ExitCode: exit, Message: err.Error()}
+	if w, ok := errors.AsType[*zb.WriteError](err); ok {
+		object.Records = recordsFromProgress(w.Progress)
+	}
+	if rerr := cmdio.Render(cmd.Context(), ingestJSONErrorEnvelope{Error: object}); rerr != nil {
+		return rerr
+	}
+	return errors.Join(root.ErrAlreadyPrinted, &root.ExitStatusError{Status: exit, Err: err})
 }
 
 // withExitStatus gives err the exit code that the zerobus package chose, so the
