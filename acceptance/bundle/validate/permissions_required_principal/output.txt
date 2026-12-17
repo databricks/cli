@@ -1,0 +1,37 @@
+
+>>> [CLI] bundle validate
+Error: permission principal is required
+  at resources.cluster_policies.empty_principal.permissions[0]
+  in databricks.yml:15:7
+
+Set one of user_name, group_name or service_principal_name
+
+Error: permission principal is required
+  at resources.cluster_policies.no_principal.permissions[0]
+  in databricks.yml:7:7
+
+Set one of user_name, group_name or service_principal_name
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 2 errors
+
+>>> [CLI] bundle deploy
+Error: permission principal is required
+  at resources.cluster_policies.empty_principal.permissions[0]
+  in databricks.yml:15:7
+
+Set one of user_name, group_name or service_principal_name
+
+Error: permission principal is required
+  at resources.cluster_policies.no_principal.permissions[0]
+  in databricks.yml:7:7
+
+Set one of user_name, group_name or service_principal_name
+
+
+>>> print_requests.py //jobs //pipelines //policies //permissions
