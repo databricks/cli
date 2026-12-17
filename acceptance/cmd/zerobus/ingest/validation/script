@@ -178,6 +178,12 @@ title "an invalid token storage mode is refused"
 trace musterr DATABRICKS_AUTH_STORAGE=invalid $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "an invalid auth_storage setting is refused"
+update_file.py ./home/.databrickscfg '#auth_storage = invalid' 'auth_storage = invalid'
+trace musterr DATABRICKS_AUTH_STORAGE= $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+update_file.py ./home/.databrickscfg 'auth_storage = invalid' '#auth_storage = invalid'
+
 title "a corrupt token cache file gives a warning, and the run goes on to reject the secret"
 mkdir -p ./home/.databricks
 printf 'not json' > ./home/.databricks/token-cache.json

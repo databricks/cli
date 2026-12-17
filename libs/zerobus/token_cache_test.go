@@ -1,6 +1,7 @@
 package zerobus
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -338,6 +339,26 @@ func (s *countingStore) Delete(key string) error {
 		return errCache
 	}
 	return s.Store.Delete(key)
+}
+
+func TestTokenSourceReportsCacheErrors(t *testing.T) {
+	srv, _ := newMintServer(t, okMint)
+	store := newCountingStore()
+	store.failLookup = true
+	store.failPut = true
+	s := newCacheSource(srv, store)
+	var reported []error
+	s.CacheError = func(_ context.Context, err error) { reported = append(reported, err) }
+	_, err := s.Token(t.Context())
+	require.NoError(t, err)
+	require.Len(t, reported, 2)
+	assert.ErrorIs(t, reported[0], errCache)
+	assert.ErrorIs(t, reported[1], errCache)
+	store.failDelete = true
+	s.Invalidate(t.Context(), "c.s.t")
+	s.deleteRejected(t.Context())
+	require.Len(t, reported, 3)
+	assert.ErrorIs(t, reported[2], errCache)
 }
 
 func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
