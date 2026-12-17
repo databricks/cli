@@ -25,6 +25,26 @@ func liteboxTestRequest(t *testing.T, method, url, body string) int {
 	return resp.StatusCode
 }
 
+// liteboxCreateRepo creates a Git folder at path through the repos API, which testserver alone
+// serves, and returns its id.
+func liteboxCreateRepo(t *testing.T, serverURL, path string) int64 {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, serverURL+"/api/2.0/repos",
+		strings.NewReader(`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+path+`"}`))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer test-token")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	var repo struct {
+		ID int64 `json:"id"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&repo))
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.NotZero(t, repo.ID)
+	return repo.ID
+}
+
 // Litebox holds only the folders, so it would accept a non-recursive delete of a folder whose
 // files live in testserver. The route must answer it from testserver without reaching Litebox.
 func TestRouteLiteboxNonRecursiveDeleteOfNonEmptyFolder(t *testing.T) {
@@ -119,21 +139,7 @@ func TestRouteLiteboxGetStatusAndDeleteOfRepo(t *testing.T) {
 	})
 
 	createRepo := func(path string) string {
-		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/2.0/repos",
-			strings.NewReader(`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+path+`"}`))
-		require.NoError(t, err)
-		req.Header.Set("Authorization", "Bearer test-token")
-		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
-		var repo struct {
-			ID int64 `json:"id"`
-		}
-		err = json.NewDecoder(resp.Body).Decode(&repo)
-		resp.Body.Close()
-		require.NoError(t, err)
-		require.Equal(t, http.StatusOK, resp.StatusCode)
-		require.NotZero(t, repo.ID)
-		return fmt.Sprintf("%s/api/2.0/repos/%d", server.URL, repo.ID)
+		return fmt.Sprintf("%s/api/2.0/repos/%d", server.URL, liteboxCreateRepo(t, server.URL, path))
 	}
 	repoURL := createRepo("/Repos/me/repo")
 	require.Equal(t, int32(0), forwarded.Load(), "the repos API does not reach Litebox")
@@ -202,25 +208,8 @@ func TestRouteLiteboxGetStatusGitInfoInsideRepo(t *testing.T) {
 		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{}}
 	})
 
-	createRepo := func(path string) int64 {
-		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/2.0/repos",
-			strings.NewReader(`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+path+`"}`))
-		require.NoError(t, err)
-		req.Header.Set("Authorization", "Bearer test-token")
-		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
-		var repo struct {
-			ID int64 `json:"id"`
-		}
-		err = json.NewDecoder(resp.Body).Decode(&repo)
-		resp.Body.Close()
-		require.NoError(t, err)
-		require.Equal(t, http.StatusOK, resp.StatusCode)
-		require.NotZero(t, repo.ID)
-		return repo.ID
-	}
-	repoID := createRepo("/Repos/me/repo")
-	gitCliID := createRepo("/Users/me/gitcli")
+	repoID := liteboxCreateRepo(t, server.URL, "/Repos/me/repo")
+	gitCliID := liteboxCreateRepo(t, server.URL, "/Users/me/gitcli")
 	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me/repo/sub"}`))
 	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Users/me/gitcli/sub"}`))
 	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Users/me/plain"}`))
