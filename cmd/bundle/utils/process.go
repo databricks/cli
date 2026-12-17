@@ -2,6 +2,7 @@ package utils
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -92,6 +93,9 @@ type ProcessOptions struct {
 	Build           bool
 	PreDeployChecks bool
 	Deploy          bool
+
+	// If true, FastValidate runs validate.FastValidateForMigration instead of validate.FastValidate.
+	FastValidateForMigration bool
 
 	// Path to pre-computed plan JSON file (direct engine only).
 	// When set, skips Build and PreDeployChecks phases (except the deployment state
@@ -336,7 +340,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	if opts.FastValidate {
 		t1 := time.Now()
-		bundle.ApplyContext(ctx, b, validate.FastValidate())
+		fastValidate := validate.FastValidate()
+		if opts.FastValidateForMigration {
+			fastValidate = validate.FastValidateForMigration()
+		}
+		bundle.ApplyContext(ctx, b, fastValidate)
 		b.Metrics.ExecutionTimes = append(b.Metrics.ExecutionTimes, protos.IntMapEntry{
 			Key:   "validate.FastValidate",
 			Value: time.Since(t1).Milliseconds(),
@@ -423,10 +431,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			decision := <-recordsHistory
 			if decision.Err != nil {
 				log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", decision.Err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 			if decision.Records {
 				stateMode = dstate.WritingDeploymentHistoryShadow
 			}
+			// A failed check is only ever an auto decision (an explicit setting never asks), so
+			// the ids keepRecordedDeploymentID stamps follow the same rule as an enrolled deploy.
+			b.DeploymentBundle.HistoryAutoEnrolled = decision.Auto && (decision.Records || decision.Err != nil)
 			b.DeploymentBundle.StateDB.SetHistoryMarker(decision.Records)
 		case b.DeploymentBundle.StateDB.RecordsHistory():
 			// Other operations, including destroy, follow loaded state instead of configuration.
@@ -441,6 +453,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			dmsDeployment, err = prepareDeploymentHistoryShadow(ctx, b)
 			if err != nil {
 				log.Warnf(ctx, "Could not read deployment history: %s", err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 		}
 
@@ -816,6 +829,56 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 		bundle.ApplyContext(ctx, b, metadata.AnnotateDeployment(id))
 	}
 	return deployment, nil
+}
+
+// keepRecordedDeploymentID stamps each job and pipeline with the deployment_id the saved state
+// recorded, for a deploy that could not read deployment history or check enrollment. Without it the
+// deploy would clear the id, and an auto-enrolled deployment would not put it back until the
+// resource changes for another reason. A resource uses its own saved id; one the state has not
+// recorded yet (just bound or added) uses the id the others share, if they agree on one.
+func keepRecordedDeploymentID(ctx context.Context, b *bundle.Bundle) {
+	saved := map[string]string{}
+	shared := map[string]struct{}{}
+	for key, entry := range b.DeploymentBundle.StateDB.Data.State {
+		if !strings.HasPrefix(key, "resources.jobs.") && !strings.HasPrefix(key, "resources.pipelines.") {
+			continue
+		}
+		var state struct {
+			Deployment struct {
+				DeploymentID string `json:"deployment_id"`
+			} `json:"deployment"`
+		}
+		if json.Unmarshal(entry.State, &state) == nil && state.Deployment.DeploymentID != "" {
+			saved[key] = state.Deployment.DeploymentID
+			shared[state.Deployment.DeploymentID] = struct{}{}
+		}
+	}
+	if len(saved) == 0 {
+		return
+	}
+	idFor := func(key string) string {
+		if id := saved[key]; id != "" {
+			return id
+		}
+		if len(shared) == 1 {
+			for id := range shared {
+				return id
+			}
+		}
+		return ""
+	}
+	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+		for name, job := range b.Config.Resources.Jobs {
+			if id := idFor("resources.jobs." + name); id != "" && job.Deployment != nil {
+				job.Deployment.DeploymentId = id
+			}
+		}
+		for name, pipeline := range b.Config.Resources.Pipelines {
+			if id := idFor("resources.pipelines." + name); id != "" && pipeline.Deployment != nil {
+				pipeline.Deployment.DeploymentId = id
+			}
+		}
+	})
 }
 
 // isNewerVersion reports whether the state's recorded CLI version is strictly
