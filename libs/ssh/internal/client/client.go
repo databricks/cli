@@ -678,6 +678,14 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return err
 	}
 
+	// Checked here as well as in the ProxyCommand, so a node out of range fails before ssh starts,
+	// with the session's count, rather than as a closed connection.
+	if !opts.ProxyMode && opts.Node > 0 {
+		if err := checkNode(ctx, client, clusterID, serverPort, opts); err != nil {
+			return err
+		}
+	}
+
 	if !opts.ProxyMode {
 		cmdio.LogString(ctx, "Connected!")
 	}
@@ -1308,6 +1316,9 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 		"-o", "IdentitiesOnly=yes",
 		"-o", "StrictHostKeyChecking=yes",
 		"-o", "UserKnownHostsFile=" + knownHostsPath,
+		// The key is pinned under the session (pinServerHostKey); the host name is a node's alias
+		// on a multi-node session, where every node serves the same key.
+		"-o", "HostKeyAlias=" + opts.SessionIdentifier(),
 		"-o", "ConnectTimeout=360",
 		"-o", "ServerAliveInterval=" + strconv.Itoa(sshconfig.ServerAliveIntervalSeconds),
 		"-o", "ProxyCommand=" + proxyCommand,
@@ -1325,6 +1336,29 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 var runSSHClient = (*exec.Cmd).Run
 
 // spawnSSHClient runs ssh and reports whether it ran, with its error.
+func nodeInRange(node, nodeCount int) error {
+	if node >= nodeCount {
+		return fmt.Errorf("node %d is not one of this session's %d node(s): pass --node from 0 to %d", node, nodeCount, nodeCount-1)
+	}
+	return nil
+}
+
+// checkNode checks opts.Node against the session's node count. A server that doesn't answer
+// leaves the check to the server, which refuses an unknown node.
+func checkNode(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, opts ClientOptions) error {
+	var nodeCount int
+	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
+		var err error
+		_, nodeCount, err = serverCapabilities(ctx, client, clusterID, serverPort, opts.Liteswap)
+		return err
+	})
+	if err != nil {
+		log.Debugf(ctx, "Failed to read the session's node count: %v", err)
+		return nil
+	}
+	return nodeInRange(opts.Node, nodeCount)
+}
+
 // hostAlias is the SSH host name of the connection: the session, or for a node other than 0 of a
 // multi-node session, that node, so an IDE window per node gets its own host entry. Every node
 // serves the same host key, pinned under the session (HostKeyAlias).
@@ -1465,8 +1499,8 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 	})
 	if err != nil {
 		log.Debugf(ctx, "Failed to query the server capabilities: %v", err)
-	} else if opts.Node >= nodeCount {
-		return fmt.Errorf("node %d is not one of this session's %d node(s): pass --node from 0 to %d", opts.Node, nodeCount, nodeCount-1)
+	} else if err := nodeInRange(opts.Node, nodeCount); err != nil {
+		return err
 	}
 	if !resumable {
 		log.Infof(ctx, "The SSH server does not support session resume, a dropped connection will end the session")
