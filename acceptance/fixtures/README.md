@@ -67,8 +67,9 @@ A change under one makes the changed-test selection (`DATABRICKS_TEST_SELECT_CHA
 the tests that subscribe to the fixture. Tests (`_test.go`), docs (`.md`) and `testdata/` in a
 source directory don't count. An invariant test whose own scripts don't match the fixture's
 `Uses` runs only the configs whose files do. On a cloud run the limit counts only the test
-dirs the run doesn't skip. A source outside `acceptance/` (the wheel's `python/databricks/`)
-needs a matching rule in `tools/testmask`.
+dirs the run doesn't skip. A source outside `acceptance/` (only the wheel's
+`python/databricks/`) needs a rule in `tools/testmask` (`wheelSourcesPrefix`) and an entry in
+the allowlist of `TestSourcesExist`.
 
 ## Variants
 

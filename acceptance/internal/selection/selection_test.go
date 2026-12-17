@@ -612,6 +612,16 @@ func TestFromDiffFixtureNarrowsInvariantTests(t *testing.T) {
 		{Dir: "bundle/invariant/no_drift", Filter: "INPUT_CONFIG=py.yml.tmpl", Score: 2},
 	}, result.Selected)
 
+	// A script.prepare above the tests that uses the fixture runs with every variant.
+	require.NoError(t, os.WriteFile(filepath.Join(root, "bundle/invariant/script.prepare"), []byte("ls $DATABRICKS_BUNDLES_WHEEL\n"), 0o644))
+	result = selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)
+	assert.Equal(t, map[string][]string{
+		"bundle/invariant/no_drift": nil,
+		"bundle/invariant/bitmap":   nil,
+		"bundle/invariant/job_only": nil,
+	}, result.Tests())
+	require.NoError(t, os.Remove(filepath.Join(root, "bundle/invariant/script.prepare")))
+
 	// Without a pattern to tell which configs use it, every variant runs.
 	wheel.Uses = nil
 	result = selection.FromDiff(root, diff, dirs, map[string]internal.Fixture{"wheel": wheel}, 10)

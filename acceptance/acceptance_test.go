@@ -517,11 +517,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 			result = result.Keep(func(dir string) bool {
 				if _, ok := runs[dir]; !ok {
 					config, configPath := internal.LoadConfig(t, dir)
-					reason := getSkipReason(&config, configPath, namedTests.Exact(dir), liteboxConfigured)
-					if reason == "" && inprocessMode && !Forcerun {
-						reason = inprocessSkipReason(dir)
-					}
-					runs[dir] = reason == ""
+					runs[dir] = runSkipReason(&config, configPath, dir, namedTests.Exact(dir), liteboxConfigured, inprocessMode) == ""
 				}
 				return runs[dir]
 			}, changedLimit)
@@ -615,10 +611,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 				t.Skip("Skipping test execution (only regenerating out.test.toml)")
 			}
 
-			skipReason := getSkipReason(&config, configPath, namedTests.Exact(dir), liteboxConfigured)
-			if skipReason == "" && inprocessMode && !Forcerun {
-				skipReason = inprocessSkipReason(dir)
-			}
+			skipReason := runSkipReason(&config, configPath, dir, namedTests.Exact(dir), liteboxConfigured, inprocessMode)
 			if skipReason != "" {
 				skippedDirs += 1
 				t.Skip(skipReason)
@@ -750,6 +743,16 @@ func isSelectedVariant(changedTests map[string][]string, namedTests selection.Na
 		return true
 	}
 	return namedTests.Matches(dir, envset)
+}
+
+// runSkipReason is why this run skips the test dir, or "" if it runs it. The changed-test
+// selection on cloud asks it too, so that the limit counts only the tests that run.
+func runSkipReason(config *internal.TestConfig, configPath, dir string, named, liteboxConfigured, inprocessMode bool) string {
+	reason := getSkipReason(config, configPath, named, liteboxConfigured)
+	if reason == "" && inprocessMode && !Forcerun {
+		reason = inprocessSkipReason(dir)
+	}
+	return reason
 }
 
 // Return a reason to skip the test. Empty string means "don't skip". named is set for a test
