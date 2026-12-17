@@ -347,7 +347,6 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	batches, err := ingestUnary(ctx, endpoint, cfg.Host, tokens, rows, cfg.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
-	tokens.DeleteRejected(ctx)
 	// A *zb.BatchesError does not unwrap to its causes, so it gets the hint only
 	// when no batch was written and every failed batch was unreachable.
 	if zb.IsEndpointUnreachable(err) || endpointUnreachableBatches(err) {

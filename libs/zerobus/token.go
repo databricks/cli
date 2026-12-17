@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -59,45 +60,50 @@ type TokenSource struct {
 const minTokenLifetime = 5 * time.Minute
 
 // The key has no secret and no endpoint: after a secret rotation, a cached
-// token is still used until it expires.
+// token is still used until it expires. Bump the version if the request changes.
 func (s *TokenSource) cacheKey() string {
-	return "zerobus|" + strings.TrimRight(s.Host, "/") + "|" + s.WorkspaceID + "|" + s.Creds.ClientID + "|" + s.Table
+	return "zerobus|v1|" + strings.TrimRight(s.Host, "/") + "|" + s.WorkspaceID + "|" + s.Creds.ClientID + "|" + s.Table
 }
 
 // Token returns the current or cached token, or mints a new one.
 func (s *TokenSource) Token(ctx context.Context) (string, error) {
+	s.deleteRejected(ctx)
 	if s.token != "" {
 		return s.token, nil
 	}
-	s.DeleteRejected(ctx)
 	if s.Store != nil && !s.invalidated {
 		e, err := s.Store.Lookup(s.cacheKey())
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
 			log.Debugf(ctx, "zerobus token cache: lookup: %v", err)
 		}
-		if err == nil && e.Token != nil && e.Token.AccessToken != "" && time.Until(e.Token.Expiry) > minTokenLifetime {
-			s.token = e.Token.AccessToken
-			return s.token, nil
+		if err == nil && e.Token != nil {
+			if e.Token.AccessToken != "" && time.Until(e.Token.Expiry) > minTokenLifetime {
+				s.token = e.Token.AccessToken
+				return s.token, nil
+			}
+			if !e.Token.Expiry.IsZero() && time.Until(e.Token.Expiry) <= 0 {
+				s.pendingDelete = true
+				s.deleteRejected(ctx)
+			}
 		}
 	}
-	return s.Refresh(ctx)
+	return s.refresh(ctx)
 }
 
-// DeleteRejected deletes a token that Invalidate marked as rejected from the
-// store. Token calls it before a new mint; call it also when the command ends,
-// because the SDK can give up right after the last rejection.
-func (s *TokenSource) DeleteRejected(ctx context.Context) {
+// deleteRejected also runs after ingest because the SDK may stop on a rejection.
+func (s *TokenSource) deleteRejected(ctx context.Context) {
 	if s.Store == nil || !s.pendingDelete {
 		return
 	}
 	if err := s.Store.Delete(s.cacheKey()); err != nil {
 		log.Debugf(ctx, "zerobus token cache: delete: %v", err)
+		return
 	}
 	s.pendingDelete = false
 }
 
-// Refresh mints a new token and keeps it in memory.
-func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
+// refresh mints a token and keeps it in memory and, when usable, in the cache.
+func (s *TokenSource) refresh(ctx context.Context) (string, error) {
 	details, err := authorizationDetails(s.Table)
 	if err != nil {
 		return "", err
@@ -148,15 +154,19 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 	}
 	s.token = r.AccessToken
 	var seconds int64
-	if s.Store != nil && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 {
-		// Cache failures do not change the result of the token request.
-		err := s.Store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{
-			AccessToken: r.AccessToken,
-			TokenType:   "Bearer",
-			Expiry:      requestedAt.Add(time.Duration(seconds) * time.Second),
-		}})
-		if err != nil {
-			log.Debugf(ctx, "zerobus token cache: put: %v", err)
+	// Do not store a new token while a failed delete could still remove it.
+	if s.Store != nil && !s.pendingDelete && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 && seconds <= math.MaxInt64/int64(time.Second) {
+		expiry := requestedAt.Add(time.Duration(seconds) * time.Second)
+		if time.Until(expiry) > minTokenLifetime {
+			// Cache failures do not change the result of the token request.
+			err := s.Store.Put(s.cacheKey(), storage.Entry{Token: &oauth2.Token{
+				AccessToken: r.AccessToken,
+				TokenType:   "Bearer",
+				Expiry:      expiry,
+			}})
+			if err != nil {
+				log.Debugf(ctx, "zerobus token cache: put: %v", err)
+			}
 		}
 	}
 	return s.token, nil
