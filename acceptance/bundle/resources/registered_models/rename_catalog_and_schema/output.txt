@@ -21,7 +21,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan --output json
 {
   "resources.catalogs.catalog1": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "name": "test_catalog_renamed_[UNIQUE_NAME]"
@@ -36,7 +37,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -55,7 +57,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -74,7 +77,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -96,7 +100,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "remote": "[USERNAME]"
       },
       "schema_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "myschema",
         "new": "myschema2",
@@ -111,7 +116,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.catalogs.catalog1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "catalog_name": "test_catalog_renamed_[UNIQUE_NAME]",
@@ -129,14 +135,16 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "catalog_name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "parent_renamed",
         "old": "test_catalog_[UNIQUE_NAME]",
         "new": "test_catalog_renamed_[UNIQUE_NAME]",
         "remote": "test_catalog_[UNIQUE_NAME]"
       },
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "myschema",
         "new": "myschema2",

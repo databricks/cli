@@ -29,7 +29,7 @@ func TestAppliedLine(testingT *testing.T) {
 		{
 			name:        "child resource",
 			resourceKey: "resources.jobs.example.permissions",
-			action:      deployplan.UpdateWithID,
+			action:      deployplan.Update,
 			want:        "Updated jobs.example.permissions",
 		},
 	} {

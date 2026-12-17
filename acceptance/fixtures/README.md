@@ -2,8 +2,9 @@
 
 A fixture prepares something that tests need and that is too slow, or needs too much of
 the host, to do in every test: building the CLI, the databricks-bundles wheel or a helper
-binary, or downloading an old CLI release. Each fixture is a Go package here, and
-`fixtures.go` lists them under the names that `test.toml` uses.
+binary, or downloading an old CLI release. Each fixture is a Go package here that
+registers itself, from `init`, under the name that `test.toml` uses; `fixtures.go` imports
+them all.
 
 A test subscribes to fixtures in `test.toml`. Like other maps there, `Fixtures` is
 inherited, and a child can drop what a parent enables:
@@ -27,6 +28,10 @@ what the tests get:
 
 ```go
 var Fixture = internal.Fixture{Run: run}
+
+func init() {
+	internal.RegisterFixture("yamlfmt", Fixture)
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	path := filepath.Join(fx.CacheDir, "yamlfmt"+internal.ExeSuffix)
@@ -55,6 +60,12 @@ Set `Uses` to a pattern that matches a script that uses the fixture, such as the
 its tool or of a variable it exports. A test whose scripts (with the `script.prepare` files
 it inherits) match it but that does not subscribe fails before it runs, with the line to
 add to `test.toml`.
+
+Set `Sources` to the directories under `acceptance/`, ending in `/`, that the fixture is
+implemented in or builds, such as its package and `acceptance/internal/<tool>/`. A change
+under one makes the changed-test selection (`DATABRICKS_TEST_SELECT_CHANGED`) pick the
+tests that subscribe to the fixture. Tests (`_test.go`), docs (`.md`) and `testdata/` in a
+source directory don't count.
 
 ## Variants
 

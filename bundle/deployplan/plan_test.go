@@ -70,7 +70,7 @@ func TestHasChange(t *testing.T) {
 }
 
 func TestHasOnlySingleReason(t *testing.T) {
-	parentRenamed := &deployplan.ChangeDesc{Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed}
+	parentRenamed := &deployplan.ChangeDesc{Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed}
 	tests := []struct {
 		name    string
 		changes deployplan.Changes
@@ -99,7 +99,7 @@ func TestHasOnlySingleReason(t *testing.T) {
 		},
 		{
 			name:    "own rename",
-			changes: deployplan.Changes{"name": {Action: deployplan.UpdateWithID, Reason: "id_changes"}},
+			changes: deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Reason: "id_changes"}},
 			want:    false,
 		},
 		{
@@ -196,7 +196,7 @@ func TestCountApplied(t *testing.T) {
 		},
 		{
 			name:    "re-key applied is unchanged",
-			entry:   deployplan.PlanEntry{Action: deployplan.UpdateWithID, StateOnly: true, Attempted: true},
+			entry:   deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, StateOnly: true, Attempted: true},
 			applied: true,
 			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Unchanged: 1}},
 		},
@@ -382,7 +382,8 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 			Attempted: true,
 		},
 		"resources.jobs.rekeyed": {
-			Action:    deployplan.UpdateWithID,
+			Action:    deployplan.Update,
+			ChangesID: true,
 			StateOnly: true,
 			Attempted: true,
 		},
@@ -433,5 +434,71 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 	assert.Len(t, plan.Plan, len(originalEntries))
 	for key, original := range originalEntries {
 		assert.Equal(t, original, *plan.Plan[key], key)
+	}
+}
+
+func TestPlanEntryKeepsID(t *testing.T) {
+	tests := []struct {
+		name  string
+		entry deployplan.PlanEntry
+		want  bool
+	}{
+		{
+			name:  "skip",
+			entry: deployplan.PlanEntry{Action: deployplan.Skip},
+			want:  true,
+		},
+		{
+			name:  "update",
+			entry: deployplan.PlanEntry{Action: deployplan.Update},
+			want:  true,
+		},
+		{
+			name:  "update that changes the ID",
+			entry: deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true},
+		},
+		{
+			name:  "create",
+			entry: deployplan.PlanEntry{Action: deployplan.Create},
+		},
+		{
+			name:  "recreate",
+			entry: deployplan.PlanEntry{Action: deployplan.Recreate},
+		},
+		{
+			name:  "delete",
+			entry: deployplan.PlanEntry{Action: deployplan.Delete},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.entry.KeepsID())
+		})
+	}
+}
+
+func TestChangesHasIDChange(t *testing.T) {
+	tests := []struct {
+		name    string
+		changes deployplan.Changes
+		want    bool
+	}{
+		{
+			name:    "update of an ID field",
+			changes: deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true}},
+			want:    true,
+		},
+		{
+			name:    "update of another field",
+			changes: deployplan.Changes{"comment": {Action: deployplan.Update}},
+		},
+		{
+			name: "no changes",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.changes.HasIDChange())
+		})
 	}
 }
