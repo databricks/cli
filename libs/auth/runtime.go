@@ -49,11 +49,19 @@ const runtimeProcDir = "/Workspace/.proc/self"
 // /.well-known/databricks-config names, so that Host matches the workspace a
 // bundle or profile names. The token is never sent to the proxy itself,
 // since nothing authenticates it.
+//
+// A configured SPOG (unified) host also gets the token, with the configured
+// workspace ID routing requests to this workspace, when that ID is this
+// workspace's, the host reports that it is unified, and it is on a domain
+// Databricks controls. The notebook context names the account's custom URL
+// host, but a subprocess can't read it, so the domain stands in for it.
 type RuntimeCredentials struct {
 	// procDir overrides runtimeProcDir in tests.
 	procDir string
 	// setupTimeout overrides runtimeSetupTimeout in tests.
 	setupTimeout time.Duration
+	// isTrustedUnifiedHost overrides isDatabricksControlledDomain in tests.
+	isTrustedUnifiedHost func(hostname string) bool
 }
 
 func (c RuntimeCredentials) Name() string {
@@ -138,9 +146,47 @@ func (c RuntimeCredentials) configure(ctx context.Context, cfg *config.Config) (
 	case strings.EqualFold(cfg.Host, host):
 		// Keep the configured spelling of this workspace's URL.
 	default:
-		return nil, fmt.Errorf("host %q is not the workspace of this Databricks Runtime (%q)", cfg.Host, host)
+		if err := c.checkUnifiedHost(setupCtx, cfg, host, meta); err != nil {
+			return nil, err
+		}
 	}
 	return runtimeTokenHeader(tokenFile, timeout), nil
+}
+
+// checkUnifiedHost returns nil if cfg.Host, which isn't host, is a unified
+// host that cfg.WorkspaceID routes to this Databricks Runtime's workspace.
+// meta is the runtime's host metadata, if the host came from its proxy.
+func (c RuntimeCredentials) checkUnifiedHost(ctx context.Context, cfg *config.Config, host string, meta *config.HostMetadata) error {
+	notThisWorkspace := fmt.Errorf("host %q is not the workspace of this Databricks Runtime (%q)", cfg.Host, host)
+	u, err := url.Parse(cfg.Host)
+	if err != nil || u.Scheme != "https" || cfg.WorkspaceID == "" {
+		return notThisWorkspace
+	}
+	trusted := c.isTrustedUnifiedHost
+	if trusted == nil {
+		trusted = isDatabricksControlledDomain
+	}
+	if !trusted(u.Hostname()) {
+		return notThisWorkspace
+	}
+	// The configured host is on a Databricks domain, so its metadata can be
+	// believed; nothing is sent to it before it says that it is unified.
+	configured, err := fetchHostMetadata(ctx, cfg.Host)
+	if err != nil || configured.HostType != config.UnifiedHost {
+		return notThisWorkspace
+	}
+	if meta == nil || meta.WorkspaceID == "" {
+		// The runtime's host is its workspace's own URL: ask it which
+		// workspace it is.
+		meta, err = fetchHostMetadata(ctx, host)
+		if err != nil {
+			return fmt.Errorf("%w: %w", notThisWorkspace, err)
+		}
+	}
+	if meta.WorkspaceID == "" || meta.WorkspaceID != cfg.WorkspaceID {
+		return fmt.Errorf("workspace ID %q is not the workspace of this Databricks Runtime (%q)", cfg.WorkspaceID, meta.WorkspaceID)
+	}
+	return nil
 }
 
 // runtimeAuthReasonKey is the context key of where [RuntimeCredentials]
@@ -265,7 +311,7 @@ func runtimeWorkspaceHost(ctx context.Context, cfg *config.Config, procHost stri
 	if !isRuntimeProxy(u) {
 		return procHost, nil, nil
 	}
-	meta, err := fetchRuntimeProxyMetadata(ctx, procHost)
+	meta, err := fetchHostMetadata(ctx, procHost)
 	if err != nil {
 		return "", nil, err
 	}
@@ -285,11 +331,12 @@ func runtimeWorkspaceHost(ctx context.Context, cfg *config.Config, procHost stri
 // is a small JSON document.
 const runtimeProxyMetadataLimit = 64 << 10
 
-// fetchRuntimeProxyMetadata reads the proxy's /.well-known/databricks-config.
-// Nothing authenticates the proxy, so this doesn't use the refresh client:
-// it follows no redirects, uses no HTTP proxy, and reads a bounded body.
-func fetchRuntimeProxyMetadata(ctx context.Context, procHost string) (*config.HostMetadata, error) {
-	discoveryURL := procHost + "/.well-known/databricks-config"
+// fetchHostMetadata reads host's /.well-known/databricks-config. Nothing
+// authenticates a runtime proxy, so this doesn't use the refresh client: it
+// sends no credential, follows no redirects, uses no HTTP proxy, and reads a
+// bounded body.
+func fetchHostMetadata(ctx context.Context, host string) (*config.HostMetadata, error) {
+	discoveryURL := host + "/.well-known/databricks-config"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, discoveryURL, nil)
 	if err != nil {
 		return nil, err
@@ -314,6 +361,14 @@ func fetchRuntimeProxyMetadata(ctx context.Context, procHost string) (*config.Ho
 		return nil, fmt.Errorf("decoding host metadata from %q: %w", discoveryURL, err)
 	}
 	return &meta, nil
+}
+
+// isDatabricksControlledDomain reports whether hostname is on a domain only
+// Databricks can name hosts on: the workspaces' DNS zones, or databricks.com,
+// where accounts' custom URL hosts live.
+func isDatabricksControlledDomain(hostname string) bool {
+	hostname = strings.ToLower(hostname)
+	return isDatabricksDomain(hostname) || strings.HasSuffix(hostname, ".databricks.com")
 }
 
 func isDatabricksDomain(hostname string) bool {

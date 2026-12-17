@@ -159,10 +159,19 @@ def main(task_dir, unique_name, task, scenario="hosts"):
         workspace_id = run_json("api", "get", "/.well-known/databricks-config")["workspace_id"]
         if scenario == "spog":
             # The test workspaces have no SPOG host, so only the local test server's
-            # stands in for one.
-            targets = {"spog_host_and_id": {"host": os.environ["TESTSERVER_SPOG_HOST"], "workspace_id": workspace_id}}
+            # stands in for one. Runtime auth only sends the token to one on a
+            # Databricks domain, with this workspace's ID.
+            spog = os.environ["TESTSERVER_SPOG_HOST"]
+            targets = {
+                "spog_host_and_id": {"host": spog, "workspace_id": workspace_id},
+                "spog_host_other_id": {"host": spog, "workspace_id": "1"},
+                "spog_host_without_id": {"host": spog},
+                "spog_host_elsewhere": {"host": "https://unified.example.com", "workspace_id": workspace_id},
+            }
             write_targets(inner / "databricks.yml", targets)
             validate_targets(targets, variables, inner)
+            run("bundle", "deploy", "-t", "spog_host_and_id", *variables, cwd=inner)
+            run("bundle", "destroy", "--auto-approve", "-t", "spog_host_and_id", *variables, cwd=inner)
             return
         run("bundle", "validate", *variables, cwd=inner)
         run("bundle", "plan", *variables, cwd=inner)

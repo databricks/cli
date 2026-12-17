@@ -225,7 +225,7 @@ func newTaskRuntimeProxy(target *url.URL) http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]string{
 			"oidc_endpoint": "https://" + r.Host + "/oidc/accounts/" + runtimeSpogAccountID,
 			"account_id":    runtimeSpogAccountID,
-			"host_type":     "UNIFIED_HOST",
+			"host_type":     "unified",
 		})
 	})
 }
@@ -242,7 +242,7 @@ func newServerlessProxy(workspaceURL string) *httptest.Server {
 		_ = json.NewEncoder(w).Encode(map[string]string{
 			"oidc_endpoint": workspaceURL + "/oidc",
 			"workspace_id":  strconv.Itoa(TestWorkspaceID),
-			"host_type":     "WORKSPACE_HOST",
+			"host_type":     "workspace",
 		})
 	}))
 }

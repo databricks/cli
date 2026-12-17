@@ -407,3 +407,48 @@ func TestDefaultCredentials_NoRuntimeAuthReasonOutsideDatabricksRuntime(t *testi
 
 	assert.Equal(t, config.ErrCannotConfigureDefault, err)
 }
+
+// A configured host that isn't this workspace's only gets the token as a SPOG
+// host on a Databricks domain that the configured workspace ID routes to this
+// workspace. Each case here is refused before anything is sent to it.
+func TestRuntimeCredentials_RefusesUnifiedHostsItCannotTrust(t *testing.T) {
+	t.Setenv("DATABRICKS_RUNTIME_VERSION", "client.6.8")
+	proxyURL := runtimeTestProxy(t, `{"oidc_endpoint":"https://workspace.cloud.databricks.com/oidc","workspace_id":"123","host_type":"workspace"}`)
+	dir := writeRuntimeProcDir(t, proxyURL, map[string]string{"host": "{proxy}", "token": runtimeTestToken})
+	testCases := []struct {
+		name        string
+		host        string
+		workspaceID string
+		trusted     bool
+	}{
+		{name: "not on a Databricks domain", host: "https://spog.example.com", workspaceID: "123"},
+		{name: "no workspace ID", host: "https://spog.cloud.databricks.com", trusted: true},
+		{name: "plain http", host: "http://spog.cloud.databricks.com", workspaceID: "123", trusted: true},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &config.Config{Host: tc.host, WorkspaceID: tc.workspaceID}
+			creds := RuntimeCredentials{procDir: dir, isTrustedUnifiedHost: func(string) bool { return tc.trusted }}
+
+			cp, err := creds.Configure(t.Context(), cfg)
+
+			assert.Nil(t, cp)
+			assert.ErrorContains(t, err, "is not the workspace of this Databricks Runtime")
+		})
+	}
+}
+
+func TestIsDatabricksControlledDomain(t *testing.T) {
+	for hostname, want := range map[string]bool{
+		"acme.databricks.com":            true,
+		"dogfood.staging.databricks.com": true,
+		"dbc-1.cloud.databricks.com":     true,
+		"adb-1.2.azuredatabricks.net":    true,
+		"databricks.com.example.com":     false,
+		"notdatabricks.com":              false,
+		"spog.example.com":               false,
+		"acme.databricksapps.com":        false,
+	} {
+		assert.Equal(t, want, isDatabricksControlledDomain(hostname), hostname)
+	}
+}
