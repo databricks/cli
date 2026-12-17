@@ -321,6 +321,11 @@ func TestRegisterConfigValidation(t *testing.T) {
 			wantErr: "uc_model must be a Unity Catalog model name",
 		},
 		{
+			name:    "a quoted model source with a trailing space",
+			edit:    replaceFirst("model_source: /Volumes/main/models/weights/qwen3_8b", `model_source: "/Volumes/main/models/weights/qwen3_8b "`),
+			wantErr: `model_source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
 			name:    "backticked model name",
 			edit:    replaceFirst("uc_model: main.models.qwen", "uc_model: main.models.`qwen`"),
 			wantErr: "uc_model must be a Unity Catalog model name",

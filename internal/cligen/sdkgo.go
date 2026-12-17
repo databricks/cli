@@ -1053,56 +1053,74 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 			"which the modular prompt doesn't start at the first page yet", mapName)
 	}
 	fields := s.List.NamedIDFields
-	name := p.promptPath(list.Item, fields.NamePath, isPromptString)
-	if name == nil {
-		return nil, classicOnlyf("the %s prompt's name isn't a string field of sdk-go's %s",
-			mapName, list.Item)
+	name, stop := p.promptPath(list.Item, fields.NamePath, "string")
+	if stop != "" {
+		return nil, classicOnlyf("the %s prompt's name %s", mapName, stop)
 	}
-	id := p.promptPath(list.Item, fields.IDPath, isPromptID)
-	if id == nil {
-		return nil, classicOnlyf(
-			"the %s prompt's id isn't a string or int64 field of sdk-go's %s",
-			mapName, list.Item)
+	// sdkgo.NameToIDMap writes an int64 id as cmdio.Select writes the int64 of a classic
+	// map.
+	id, stop := p.promptPath(list.Item, fields.IDPath, "string", "int64")
+	if stop != "" {
+		return nil, classicOnlyf("the %s prompt's id %s", mapName, stop)
 	}
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
 // promptPath returns the fields that the JSON names of path name from a message of
-// schema down, or nil unless each field but the last is a message field and leaf
-// accepts the last.
+// schema down. Unless each but the last is a message field and the last has one of the
+// Go types leafTypes, it returns nil and a reason that names the step it stops at and
+// why, and the path when it has more than one step. The path isn't empty, since
+// CommandsBlock.Resolve refuses a named_id_map with an empty name or id path.
 func (p *modularPlanner) promptPath(
-	schema string, path []string, leaf func(*sdkgo.Field) bool,
-) FieldPath {
+	schema string, path []string, leafTypes ...string,
+) (FieldPath, string) {
 	var fields FieldPath
 	for i, name := range path {
 		f := p.field(schema, name)
-		last := i == len(path)-1
-		if last && !leaf(f) || !last && !isPromptMessage(f) {
-			return nil
+		if why := promptStepProblem(f, i == len(path)-1, leafTypes); why != "" {
+			step := fmt.Sprintf("%s in sdk-go's %s", name, schema)
+			if len(path) == 1 {
+				return nil, "field " + step + " " + why
+			}
+			return nil, fmt.Sprintf("path %s stops at %s, which %s",
+				strings.Join(path, "."), step, why)
 		}
 		fields = append(fields, f)
 		schema = f.Ref
 	}
-	return fields
+	return fields, ""
 }
 
-func isPromptString(f *sdkgo.Field) bool {
-	return isPromptScalar(f) && goType(f) == "string"
-}
-
-// isPromptID reports whether f can be the id of a prompt: a string, or an int64, whose
-// text sdkgo.NameToIDMap writes as cmdio.Select writes the int64 of a classic map.
-func isPromptID(f *sdkgo.Field) bool {
-	return isPromptScalar(f) && (goType(f) == "string" || goType(f) == "int64")
-}
-
-func isPromptScalar(f *sdkgo.Field) bool {
-	return f != nil && f.OneofVariant == "" && !strings.Contains(f.Go, ".")
-}
-
-func isPromptMessage(f *sdkgo.Field) bool {
-	return f != nil && f.Type == sdkgo.JSONTypeObject && f.Ref != "" &&
-		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
+// promptStepProblem returns why field f can't be a step of a prompt's path, such as
+// "is a list", or "". The last step has to have one of the Go types leafTypes.
+func promptStepProblem(f *sdkgo.Field, last bool, leafTypes []string) string {
+	want := "a message"
+	if last {
+		want = "a " + strings.Join(leafTypes, " or ")
+	}
+	switch {
+	case f == nil:
+		return "doesn't exist"
+	// A oneof member's Go path goes through its oneof field, so no Go selector reaches
+	// it.
+	case f.OneofVariant != "" || strings.Contains(f.Go, "."):
+		return "is a member of a oneof"
+	case f.Type == sdkgo.JSONTypeArray:
+		return "is a list"
+	case f.Type == sdkgo.JSONTypeMap:
+		return "is a map"
+	case f.Enum != "":
+		return "is an enum"
+	case f.Type == sdkgo.JSONTypeObject && f.Ref == "":
+		return "is a Struct"
+	case last && slices.Contains(leafTypes, goType(f)):
+		return ""
+	case !last && f.Type == sdkgo.JSONTypeObject:
+		return ""
+	case f.Type == sdkgo.JSONTypeObject:
+		return "is a message, not " + want
+	}
+	return "is " + describe(f) + ", not " + want
 }
 
 // commandGroup returns the command of service s as typed after "databricks", such as

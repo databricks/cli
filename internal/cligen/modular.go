@@ -23,8 +23,13 @@ import (
 var modularGroups = map[string]bool{
 	"access-control":                true,
 	"account o-auth-published-apps": true,
+	"agent-bricks":                  true,
+	"ai-functions":                  true,
 	"assume-group":                  true,
+	"clean-room-asset-revisions":    true,
+	"clean-room-task-runs":          true,
 	"cluster-policies":              true,
+	"compute-migrations":            true,
 	"current-user":                  true,
 	"groups-v2":                     true,
 	"permission-migration":          true,
