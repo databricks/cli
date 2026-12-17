@@ -97,8 +97,9 @@ class KnownFailuresRule:
         if direct:
             return "direct"
 
-        # A parent of a listed test fails when that test fails, so only its
-        # FAIL is known; its PASS or SKIP says nothing about the listed test.
+        # A parent of a listed test fails when that test fails. As in the Go
+        # test runner, its FAIL counts as known when any of its subtests failed;
+        # its PASS or SKIP says nothing about the listed test.
         if self._matches_path_prefix(self.test_pattern, test_name):
             return "ancestor"
 
