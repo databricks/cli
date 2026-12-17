@@ -15,9 +15,14 @@ import (
 	"github.com/databricks/cli/libs/termemu"
 )
 
+// DefaultCols and DefaultRows are the size a session starts at when Options
+// leaves it zero.
 const (
-	defaultCols = 120
-	defaultRows = 40
+	DefaultCols = 120
+	DefaultRows = 40
+)
+
+const (
 	defaultTerm = "xterm-256color"
 	// defaultHoldGap is the silence after which the pump flushes the grapheme
 	// the screen still holds, so a prompt without a newline shows up.
@@ -45,16 +50,17 @@ var ErrOutputTruncated = termemu.ErrOutputTruncated
 const truncatedMarker = "\n[ptyterm: the terminal stayed open after exit]\n"
 
 // Options configures Start. The zero value runs the command at 120x40 with
-// TERM=xterm-256color, a scrubbed copy of the environment, and stdout on the
-// PTY.
+// TERM=xterm-256color, the inherited environment with COLUMNS and LINES set to
+// the size, and stdout on the PTY.
 type Options struct {
 	// Cols and Rows are the initial size. Zero means 120 and 40.
 	Cols, Rows int
 	// Term is the TERM the child sees, unless Env sets TERM. Empty means
 	// xterm-256color.
 	Term string
-	// Env is the child environment. Nil means ScrubEnv(os.Environ()) without its
-	// TERM. If Env has no TERM, Term is appended to it; a TERM in Env wins.
+	// Env is the child environment. Nil means os.Environ() without its TERM,
+	// with COLUMNS and LINES set to the size. If Env has no TERM, Term is
+	// appended to it; a TERM in Env wins.
 	Env []string
 	// Dir is the working directory of the child. Empty means the current one.
 	Dir string

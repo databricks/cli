@@ -1,0 +1,1 @@
+* Fix `bundle deploy` of an app failing with `Setting deployment_source on CreateApp is not enabled in this workspace`: `source_code_path` and `git_source` are again sent only to the app Deploy API, not in app create and update requests. ([#9086](https://github.com/databricks/cli/pull/9086))

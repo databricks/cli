@@ -1,10 +1,25 @@
 
 === HTML
 
+>>> musterr [CLI] cluster-policies get a-policy
+Error: <html><body><h1>Bad Request</h1></body></html>
+
 === plain text
+
+>>> musterr [CLI] cluster-policies list
+Error: The request was rejected.
 
 === CODE: message
 
+>>> musterr [CLI] cluster-policies create --name x
+Error: The policy is locked.
+
 === HTML with the message in <pre>
 
+>>> musterr [CLI] cluster-policies delete a-policy
+Error: The policy is locked
+
 === an empty body
+
+>>> musterr [CLI] cluster-policies edit a-policy --name x
+Error: Bad Request
