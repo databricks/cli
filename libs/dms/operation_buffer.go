@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdctx"
@@ -33,6 +32,12 @@ const (
 	maxBatchOperations = 20
 	maxBatchBytes      = 1 << 20
 )
+
+// BestEffortRetryPause is the pause between attempts of a shadow history write, and of a
+// deployment create outside authoritative history (createDeployment in bundle/phases). Two retries and
+// their pauses fit in historyDrainTimeoutPerOperation when the attempts are quick, as they are
+// when the service answers with an error.
+const BestEffortRetryPause = time.Second
 
 type recordingState uint8
 
@@ -392,7 +397,7 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 		return nil
 	}
 
-	_, err := retry.With(ctx, b.retryable(retry.IsTransient), func(context.Context) (struct{}, error) {
+	_, err := retry.WithPause(ctx, b.pause(), b.retryable(retry.IsTransient), func(context.Context) (struct{}, error) {
 		err := b.send(ctx, w, batch)
 		if err == nil || isBatchNotServed(err) {
 			return struct{}{}, err
@@ -451,7 +456,7 @@ func (b *OperationBuffer) writeEach(ctx context.Context, w *databricks.Workspace
 func (b *OperationBuffer) writeOne(ctx context.Context, w *databricks.WorkspaceClient, e batchEntry) error {
 	b.heartbeat.renew()
 	entries := []batchEntry{e}
-	_, err := retry.With(ctx, b.retryable(retry.IsTransient), func(context.Context) (struct{}, error) {
+	_, err := retry.WithPause(ctx, b.pause(), b.retryable(retry.IsTransient), func(context.Context) (struct{}, error) {
 		operation, err := w.BundleDeployments.UpdateOperation(ctx, e.request)
 		if err == nil {
 			b.succeed(e, operation.SequenceId)
@@ -507,12 +512,13 @@ func (b *OperationBuffer) recoverApplied(ctx context.Context, w *databricks.Work
 		return false
 	}
 	readCheck := b.retryable(retry.IsTransientRead)
-	if b.readsFailed {
-		// One attempt each, so an outage of reads doesn't hold the apply once per update.
+	if b.readsFailed || b.bestEffort {
+		// One attempt each, so an outage of reads doesn't hold the apply once per update, and
+		// best-effort retries stay inside Drain's budget.
 		readCheck = neverRetry
 	}
 	e := entries[i]
-	recovered, err := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update)
+	recovered, err := recoverAppliedUpdate(ctx, w, readCheck, b.pause(), e.request.Name, e.request.Operation.SequenceId, e.entry.update)
 	if err != nil {
 		b.readsFailed = true
 	}
@@ -526,10 +532,18 @@ func (b *OperationBuffer) recoverApplied(ctx context.Context, w *databricks.Work
 }
 
 // retries reports whether a failed write may be tried again: after giving up, a retrying read-back
-// stalls each queued write as long, and in best-effort mode the pause between attempts outlasts
-// Drain's budget, so Drain would cancel a retry before it is sent.
+// stalls each queued write as long.
 func (b *OperationBuffer) retries() bool {
-	return !b.gaveUp && !b.resending && !b.bestEffort
+	return !b.gaveUp && !b.resending
+}
+
+// pause is the pause between attempts. The default one outlasts Drain's budget per operation in
+// best-effort mode, so Drain would cancel a retry before it is sent.
+func (b *OperationBuffer) pause() time.Duration {
+	if b.bestEffort {
+		return BestEffortRetryPause
+	}
+	return retry.DefaultInterval
 }
 
 // retryable returns check, or neverRetry when the write may not be tried again.
@@ -573,13 +587,24 @@ func isBatchNotServed(err error) bool {
 	return ok && apiErr.ErrorCode == "ENDPOINT_NOT_FOUND"
 }
 
+// sdkRetriedTransportMessages are the transport errors the SDK retries for its whole RetryTimeout.
+// The SDK matches them by message inside a *url.Error, so they are matched the same way here: a
+// platform's own wording, such as Windows' for a reset, is one the SDK did not retry either.
+var sdkRetriedTransportMessages = []string{
+	"connection reset by peer",
+	"TLS handshake timeout",
+	"connection refused",
+	"Unexpected error",
+	"i/o timeout",
+}
+
 // isShared reports whether every update of a failed batch would fail with err on its own, so a
 // resend per update would only multiply it: credentials, permissions, or an error the SDK already
 // retried, as it does throttling, transient messages and a reset, refused or timed-out connection.
 func isShared(ctx context.Context, err error) bool {
 	// A response body cut off mid-read is not a *url.Error, and the SDK did not retry it.
-	if urlErr, ok := errors.AsType[*url.Error](err); ok &&
-		(urlErr.Timeout() || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED)) {
+	if _, ok := errors.AsType[*url.Error](err); ok &&
+		slices.ContainsFunc(sdkRetriedTransportMessages, func(m string) bool { return strings.Contains(err.Error(), m) }) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
@@ -628,8 +653,8 @@ func mayHaveApplied(ctx context.Context, err error) bool {
 // writer of the version's operations, so while no earlier write for the resource failed, an
 // operation one past sequenceID with the status sent holds this update. The read retries while
 // check allows: after an outdated rejection the caller's loop makes no further attempt.
-func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, name string, sequenceID int64, update OperationUpdate) (*bundledeployments.Operation, error) {
-	operation, err := retry.With(ctx, check, func(ctx context.Context) (*bundledeployments.Operation, error) {
+func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, pause time.Duration, name string, sequenceID int64, update OperationUpdate) (*bundledeployments.Operation, error) {
+	operation, err := retry.WithPause(ctx, pause, check, func(ctx context.Context) (*bundledeployments.Operation, error) {
 		return w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
 	})
 	if err != nil {

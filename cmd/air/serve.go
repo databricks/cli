@@ -77,7 +77,7 @@ func newServeCommand() *cobra.Command {
 	var opts serveOptions
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Args:  root.NoArgs,
+		Args:  noModelArgs,
 		Short: "Serve a model version on a Model Serving endpoint",
 		// Hidden while air models register is, since the two ship together.
 		Hidden: true,
@@ -117,6 +117,7 @@ to -h as a separate argument:
   databricks air serve -f serve.yaml --dry-run`,
 	}
 	cmd.SetHelpFunc(schemaHelp(serveSchema, serveCommandPath, false, nil))
+	cmd.SetFlagErrorFunc(modelFlagErrorFunc)
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -217,6 +218,12 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 
 func runServe(cmd *cobra.Command, opts serveOptions) error {
 	ctx := cmd.Context()
+	if opts.dryRun {
+		// The real run fails on the profile before it reads anything else.
+		if err := checkDryRunProfile(ctx, cmd); err != nil {
+			return withCode(codeInvalidArgs, false, err)
+		}
+	}
 	if opts.timeout <= 0 {
 		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
 	}
@@ -361,29 +368,28 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 }
 
 // serveVersion serves entity on the endpoint, waiting until it's ready when watch
-// is set, and showing the endpoint's state on a spinner when show is true. It
-// says when it waits behind another update, and warns before an update replaces
-// the endpoint's configuration. It reports whether the endpoint serves entity and
-// is ready.
+// is set, and showing the endpoint's state on a spinner in a terminal, or as lines
+// on a stderr that isn't one. It says when it waits behind another update, and
+// warns before an update replaces the endpoint's configuration. It reports whether
+// the endpoint serves entity and is ready.
 func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch, show bool) (bool, error) {
+	if show {
+		cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
+	}
+	display := newWaitDisplay(ctx, show, "Waiting for endpoint "+name)
+	defer display.done()
 	// Printed to stderr in every output mode, before the update is sent.
 	beforeUpdate := func(endpoint *servingEndpoint) {
-		cmdio.LogString(ctx, replaceWarning(name, entity, endpoint))
+		display.note(replaceWarning(name, entity, endpoint))
 	}
 	// Printed to stderr in every output mode: the wait lasts as long as the other
 	// update does, and the spinner shows only on a terminal.
 	behindUpdate := func(endpoint *servingEndpoint) {
-		cmdio.LogString(ctx, waitingNotice(name, endpoint))
+		display.note(waitingNotice(name, endpoint))
 	}
-	if !show {
-		return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, nil)
-	}
-	cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
-	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-	defer sp.Close()
 	return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, func(endpoint *servingEndpoint) {
 		if endpoint.State != nil {
-			sp.Update(fmt.Sprintf("Waiting for endpoint %s (%s, %s)…", name, endpoint.State.Ready, endpoint.State.ConfigUpdate))
+			display.update(fmt.Sprintf("Waiting for endpoint %s (%s, %s)…", name, stripControl(string(endpoint.State.Ready)), stripControl(string(endpoint.State.ConfigUpdate))))
 		}
 	})
 }

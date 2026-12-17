@@ -1,0 +1,58 @@
+
+>>> [CLI] lakeview-embedded get-published-dashboard-token-info [PUBLISHED_DASHBOARD_ID]
+{
+  "authorization_details": [
+    {
+      "grant_rules": [
+        {
+          "permission_set": "dashboards.viewer"
+        }
+      ],
+      "resource_name": "workspaces/[WORKSPACE_ID]/dashboards/[PUBLISHED_DASHBOARD_ID]",
+      "type": "workspace_rule_set"
+    }
+  ],
+  "scope": "dashboards.genie dashboards.lakeview"
+}
+
+>>> [CLI] lakeview-embedded get-published-dashboard-token-info [PUBLISHED_DASHBOARD_ID] --external-value tenant-a --external-viewer-id viewer-1
+{
+  "authorization_details": [
+    {
+      "grant_rules": [
+        {
+          "permission_set": "dashboards.viewer"
+        }
+      ],
+      "resource_name": "workspaces/[WORKSPACE_ID]/dashboards/[PUBLISHED_DASHBOARD_ID]",
+      "type": "workspace_rule_set"
+    }
+  ],
+  "custom_claim": "urn:aibi:external_data:tenant-a:viewer-1:[PUBLISHED_DASHBOARD_ID]",
+  "scope": "dashboards.genie dashboards.lakeview"
+}
+
+=== a dashboard that isn't published
+
+>>> musterr [CLI] lakeview-embedded get-published-dashboard-token-info [DRAFT_DASHBOARD_ID]
+Error: Unable to find published dashboard [[DRAFT_DASHBOARD_ID]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[PUBLISHED_DASHBOARD_ID]/published/tokeninfo"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[PUBLISHED_DASHBOARD_ID]/published/tokeninfo",
+  "q": {
+    "external_value": "tenant-a",
+    "external_viewer_id": "viewer-1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards/[DRAFT_DASHBOARD_ID]/published/tokeninfo"
+}
