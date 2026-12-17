@@ -382,11 +382,12 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 // Nothing is lowered when a dependency is created or recreated: the reference may resolve to
 // the same value, but it names a new object, and the dependent may have to follow it (a
 // catalog registering a database that a project recreate deleted). Only an action that the
-// changes alone explain is lowered: an update that may give the resource a new ID (ChangesID,
-// such as one found at a new ID) or a state-only update stays.
+// changes alone explain is lowered, and only when none of them may move the ID: a resource
+// found at a new ID, one with a change that may rename it (a recreate lowered to a plain
+// update would send that change without moving the ID) or a state-only update stays.
 func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) deployplan.ActionType {
 	action := entry.Action
-	if action == deployplan.Create || entry.StateOnly || entry.ChangesID || entry.ID != "" || getMaxAction(entry.Changes) != action {
+	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || entry.Changes.HasIDChange() || getMaxAction(entry.Changes) != action {
 		return action
 	}
 	for _, dep := range entry.DependsOn {

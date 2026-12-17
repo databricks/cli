@@ -65,9 +65,22 @@ func TestDowngradeAction(t *testing.T) {
 			want:  deployplan.Recreate,
 		},
 		{
-			name:  "update that may change the ID",
-			entry: &deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
-			want:  deployplan.Update,
+			// The rename is left once the made-up recreate is dropped; lowering to a plain
+			// update would send it without changing the ID.
+			name: "recreate with a change that may move the ID",
+			entry: &deployplan.PlanEntry{Action: deployplan.Recreate, Changes: deployplan.Changes{
+				"description": placeholderChange(deployplan.Recreate, "by alice"),
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "old-name", New: "consumer", Remote: "old-name"},
+			}},
+			want: deployplan.Recreate,
+		},
+		{
+			// A placeholder in the name, which the ID is made from, resolved to the saved name.
+			name: "update that may change the ID",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, Changes: deployplan.Changes{
+				"name": {Action: deployplan.Update, ChangesID: true, Old: "consumer", New: "${resources.jobs.other.name}", Remote: "consumer"},
+			}},
+			want: deployplan.Update,
 		},
 		{
 			name: "dependency recreated",
