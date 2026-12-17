@@ -41,7 +41,7 @@ func TestServerSupportsResume(t *testing.T) {
 			defer server.Close()
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
-			resumable, err := serverSupportsResume(t.Context(), client, "cluster", 7772, "")
+			resumable, _, err := serverCapabilities(t.Context(), client, "cluster", 7772, "")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, resumable)
 		})
@@ -72,7 +72,7 @@ func TestCreateWebsocketConnectionReattachRejected(t *testing.T) {
 			require.NoError(t, err)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
-			_, err = createWebsocketConnection(ctx, client, proxy.DialRequest{ConnID: "test", ResumeCapable: true, Reattach: true}, "cluster", 7772, "")
+			_, err = createWebsocketConnection(ctx, client, proxy.DialRequest{ConnID: "test", ResumeCapable: true, Reattach: true}, "cluster", 7772, 0, "")
 			require.Error(t, err)
 			if tc.rejected {
 				assert.ErrorIs(t, err, proxy.ErrReattachRejected)
@@ -136,7 +136,7 @@ func TestCreateWebsocketConnectionRetriesRequestTimeout(t *testing.T) {
 	var output bytes.Buffer
 	err = proxy.RunClientProxy(ctx, input, &output, func() <-chan time.Time { return nil }, time.Hour, true,
 		func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
-			return createWebsocketConnection(ctx, client, req, "cluster", 7772, "")
+			return createWebsocketConnection(ctx, client, req, "cluster", 7772, 0, "")
 		})
 	// The client dials nothing more once RunClientProxy returns, so no handler can start after
 	// this Wait begins.
@@ -176,9 +176,18 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 	tests := []struct {
 		name string
 		host string
+		node int
 		dial proxy.DialRequest
 		want string
 	}{
+		{
+			// The server of a multi-node AI Runtime session passes the connection on to that node.
+			name: "a node other than 0 is named",
+			host: "http://127.0.0.1:8080",
+			node: 2,
+			dial: proxy.DialRequest{ConnID: "conn-1", ResumeCapable: true},
+			want: "ws://127.0.0.1:8080/driver-proxy-api/o/900800700600/1234-567890-abc/7772/ssh?delivered=0&id=conn-1&node=2&resume_version=2",
+		},
 		{
 			name: "https host is dialed over wss",
 			host: "https://my-workspace.cloud.databricks.test",
@@ -217,9 +226,53 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := buildProxyWebsocketURL(tt.host, "900800700600", "1234-567890-abc", 7772, tt.dial)
+			got, err := buildProxyWebsocketURL(tt.host, "900800700600", "1234-567890-abc", 7772, tt.node, tt.dial)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// A server that predates multi-node sessions, or sends no count, has one node.
+func TestServerCapabilitiesNodeCount(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   int
+	}{
+		{
+			name:   "old server",
+			status: http.StatusNotFound,
+			body:   "not found",
+			want:   1,
+		},
+		{
+			name:   "single-node server",
+			status: http.StatusOK,
+			body:   `{"resume_version":2}`,
+			want:   1,
+		},
+		{
+			name:   "multi-node server",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":4}`,
+			want:   4,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/capabilities", func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+			require.NoError(t, err)
+			_, nodes, err := serverCapabilities(t.Context(), client, "cluster", 7772, "")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, nodes)
 		})
 	}
 }

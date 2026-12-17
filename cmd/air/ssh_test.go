@@ -933,7 +933,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 		NotConnected: func(error) bool { return true },
 	}
 
-	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode"})
+	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode", Node: 2})
 
 	// The attach uses the session and CLI version of the run.
 	assert.EqualError(t, err, "no session")
@@ -941,6 +941,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 	assert.Equal(t, "0.290.0", got.Version)
 	assert.True(t, got.Reconnect)
 	assert.Equal(t, "vscode", got.IDE)
+	assert.Equal(t, 2, got.Node)
 	// A failed reconnect leaves the run up for the next one.
 	assert.Empty(t, canceled)
 }

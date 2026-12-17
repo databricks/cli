@@ -109,6 +109,9 @@ var acceleratorProvisioningNotice = map[string]string{
 type ClientOptions struct {
 	// Id of the cluster to connect to (for dedicated clusters)
 	ClusterID string
+	// The node of a multi-node AI Runtime session to connect to; 0, the default, is the node
+	// whose server answers, or node 0. A server that predates multi-node sessions has one node.
+	Node int
 	// Connection name (for serverless compute). Used as unique identifier instead of ClusterID.
 	ConnectionName string
 	// GPU accelerator type (for serverless compute)
@@ -213,6 +216,9 @@ func (o *ClientOptions) validateExternalServer() error {
 }
 
 func (o *ClientOptions) Validate() error {
+	if o.Node < 0 {
+		return fmt.Errorf("--node must not be negative, got %d", o.Node)
+	}
 	if o.ExternalServerCheck != nil {
 		return o.validateExternalServer()
 	}
@@ -388,6 +394,9 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 	}
 	if o.KeepDetachedProcesses {
 		proxyCommand += " --keep-detached-processes"
+	}
+	if o.Node > 0 {
+		proxyCommand += " --node=" + strconv.Itoa(o.Node)
 	}
 
 	// Both of these are fixed when the server job is submitted, and for a host configured by
@@ -767,8 +776,8 @@ func pinServerHostKey(ctx context.Context, client *databricks.WorkspaceClient, s
 }
 
 func runIDE(ctx context.Context, client *databricks.WorkspaceClient, userName, keyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
-	connectionName := opts.SessionIdentifier()
-	if connectionName == "" {
+	connectionName := opts.hostAlias()
+	if opts.SessionIdentifier() == "" {
 		return errors.New("connection name is required for IDE integration")
 	}
 
@@ -813,8 +822,8 @@ func ensureSSHConfigEntry(ctx context.Context, configPath, hostName, userName, k
 	}
 
 	// The host key is pinned under the session ID (see pinServerHostKey), so emit it as
-	// HostKeyAlias to keep the key lookup matching the pinned entry (DECO-27882). Here the
-	// host alias already is the session ID, but passing it explicitly keeps the two in step.
+	// HostKeyAlias to keep the key lookup matching the pinned entry (DECO-27882). The host alias
+	// is the session ID too, except for a node other than 0, which serves the same key.
 	hostConfig := sshconfig.GenerateHostConfig(hostName, userName, keyPath, knownHostsPath, opts.SessionIdentifier(), proxyCommand)
 
 	_, err = sshconfig.CreateOrUpdateHostConfig(ctx, hostName, hostConfig, true)
@@ -1302,6 +1311,16 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 var runSSHClient = (*exec.Cmd).Run
 
 // spawnSSHClient runs ssh and reports whether it ran, with its error.
+// hostAlias is the SSH host name of the connection: the session, or for a node other than 0 of a
+// multi-node session, that node, so an IDE window per node gets its own host entry. Every node
+// serves the same host key, pinned under the session (HostKeyAlias).
+func (o *ClientOptions) hostAlias() string {
+	if o.Node > 0 {
+		return o.SessionIdentifier() + "-node-" + strconv.Itoa(o.Node)
+	}
+	return o.SessionIdentifier()
+}
+
 func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) (bool, error) {
 	// Create a copy with metadata for the ProxyCommand
 	optsWithMetadata := opts
@@ -1312,7 +1331,7 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 		return false, fmt.Errorf("failed to generate ProxyCommand: %w", err)
 	}
 
-	hostName := opts.SessionIdentifier()
+	hostName := opts.hostAlias()
 
 	// For an interactive session (no remote command supplied), land the shell in
 	// the --folder value, or else the user's workspace home folder
@@ -1423,13 +1442,17 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 	// without resume, and the next network drop would end it. Any other failure to get an answer
 	// reads as no resume support, because resume is an optimization.
 	var resumable bool
+	// Without an answer, a node out of range is left to the server, which refuses it.
+	nodeCount := 0
 	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		resumable, err = serverSupportsResume(ctx, client, clusterID, serverPort, opts.Liteswap)
+		resumable, nodeCount, err = serverCapabilities(ctx, client, clusterID, serverPort, opts.Liteswap)
 		return err
 	})
 	if err != nil {
 		log.Debugf(ctx, "Failed to query the server capabilities: %v", err)
+	} else if opts.Node >= nodeCount {
+		return fmt.Errorf("node %d is not one of this session's %d node(s): pass --node from 0 to %d", opts.Node, nodeCount, nodeCount-1)
 	}
 	if !resumable {
 		log.Infof(ctx, "The SSH server does not support session resume, a dropped connection will end the session")
@@ -1437,7 +1460,7 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 	// Nothing has been read from stdin before the initial dial completes, so redialing it is safe.
 	createConn := retryInitialDialWhileOffline(opts.StartupDeadline, func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
 		req.ResumeCapable = resumable
-		return createWebsocketConnection(ctx, client, req, clusterID, serverPort, opts.Liteswap)
+		return createWebsocketConnection(ctx, client, req, clusterID, serverPort, opts.Node, opts.Liteswap)
 	})
 	requestHandoverTick := func() <-chan time.Time {
 		return time.After(opts.HandoverTimeout)
@@ -1450,13 +1473,13 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 // A var so tests can shorten it.
 var capabilitiesProbeTimeout = 10 * time.Second
 
-// serverSupportsResume reports whether the running SSH server speaks the resume protocol. The
-// error is the failure to get an answer from the server; any answer other than a supported
-// resume version reads as false with no error.
-func serverSupportsResume(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, liteswap string) (bool, error) {
+// serverCapabilities reports whether the running SSH server speaks the resume protocol, and how
+// many nodes its session has. The error is the failure to get an answer from the server; any
+// answer without them reads as no resume and one node, with no error.
+func serverCapabilities(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, liteswap string) (bool, int, error) {
 	req, err := newDriverProxyRequest(ctx, client, clusterID, serverPort, "capabilities", liteswap)
 	if err != nil {
-		return false, fmt.Errorf("failed to build the server capabilities request: %w", err)
+		return false, 1, fmt.Errorf("failed to build the server capabilities request: %w", err)
 	}
 	// Bounded on its own: this probe runs before the tunnel is dialed, and resume is an
 	// optimization, so a driver proxy that accepts the request and never answers must cost a
@@ -1464,21 +1487,22 @@ func serverSupportsResume(ctx context.Context, client *databricks.WorkspaceClien
 	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport), Timeout: capabilitiesProbeTimeout}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return false, err
+		return false, 1, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		log.Debugf(ctx, "The server does not serve /capabilities (status %d)", resp.StatusCode)
-		return false, nil
+		return false, 1, nil
 	}
 	var capabilities struct {
 		ResumeVersion int `json:"resume_version"`
+		NodeCount     int `json:"node_count"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&capabilities); err != nil {
 		log.Debugf(ctx, "Failed to decode the server capabilities: %v", err)
-		return false, nil
+		return false, 1, nil
 	}
-	return capabilities.ResumeVersion == proxy.ResumeProtocolVersion, nil
+	return capabilities.ResumeVersion == proxy.ResumeProtocolVersion, max(capabilities.NodeCount, 1), nil
 }
 
 // accessModeUILabel maps a cluster's access mode to the name shown in the Databricks UI.
