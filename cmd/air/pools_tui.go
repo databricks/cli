@@ -42,9 +42,10 @@ type runLinks struct {
 }
 
 // runURL is the row's run page: the one the server sent, else the page
-// `air list` links a job run to.
+// `air list` links a job run to. Without the workspace id that page could open
+// another workspace on a unified host, so the run is then not linked.
 func (l runLinks) runURL(r poolWorkloadRow) string {
-	if r.RunPageURL != "" || l.host == "" {
+	if r.RunPageURL != "" || l.host == "" || l.workspaceID == 0 {
 		return r.RunPageURL
 	}
 	runID, err := parseRunID(r.JobRunID)
@@ -100,11 +101,10 @@ var poolHideOrder = []poolColumn{
 const poolColumnIDWidth = 8
 
 // poolCols is the interactive view's layout: each column's width, 0 for a
-// column that is not shown, and whether STARTED is in its short form.
+// column that is not shown.
 type poolCols struct {
-	widths         [numPoolColumns]int
-	compactStarted bool
-	hidden         []string
+	widths [numPoolColumns]int
+	hidden []string
 }
 
 func (c poolCols) hiddenNames() []string { return c.hidden }
@@ -129,15 +129,13 @@ func (c poolCols) fitOwner(width int) poolCols {
 	return c
 }
 
-func (r poolTableRow) cells(compactStarted bool) [numPoolColumns]string {
+// cells are the row's texts. STARTED takes `air list`'s short form at every
+// width.
+func (r poolTableRow) cells() [numPoolColumns]string {
 	run, kind := workloadRun(r.poolWorkloadRow)
-	started := startedDisplay(r.started())
-	if compactStarted {
-		started = startedCompact(r.started())
-	}
 	return [numPoolColumns]string{
 		shortPoolID(r.pool), run, kind, orDash(r.Owner), orDash(r.Priority),
-		strconv.FormatInt(r.Accelerators, 10), "● " + r.State, started, r.duration(), r.mlflowLabel(),
+		strconv.FormatInt(r.Accelerators, 10), "● " + r.State, startedCompact(r.started()), r.duration(), r.mlflowLabel(),
 	}
 }
 
@@ -250,41 +248,34 @@ func (s poolsSource) next(int) ([]poolTableRow, error) { return nil, nil }
 func (s poolsSource) more() bool { return false }
 
 // layout follows `air list`: natural widths, OWNER shrunk to its floor, then
-// STARTED and MLFLOW in their short forms, then columns hidden in
-// poolHideOrder with OWNER refitted after each.
+// columns hidden in poolHideOrder with OWNER refitted after each.
 func (s poolsSource) layout(rows []poolTableRow, width int) poolCols {
-	natural := s.naturalCols(rows, false)
+	natural := s.naturalCols(rows)
 	if width <= 0 {
 		return natural
 	}
 	cols := natural.fitOwner(width)
-	if cols.tableWidth() <= width {
-		return cols
-	}
-	compact := s.naturalCols(rows, true)
-	compact.widths[poolColumnOwner] = natural.widths[poolColumnOwner]
-	cols = compact.fitOwner(width)
 	for _, col := range poolHideOrder {
 		if cols.tableWidth() <= width {
 			break
 		}
-		if compact.widths[col] == 0 {
+		if natural.widths[col] == 0 {
 			continue
 		}
-		compact.widths[col] = 0
-		compact.hidden = append(compact.hidden, poolColumnNames[col])
-		cols = compact.fitOwner(width)
+		natural.widths[col] = 0
+		natural.hidden = append(natural.hidden, poolColumnNames[col])
+		cols = natural.fitOwner(width)
 	}
 	return cols
 }
 
-func (s poolsSource) naturalCols(rows []poolTableRow, compactStarted bool) poolCols {
-	c := poolCols{compactStarted: compactStarted}
+func (s poolsSource) naturalCols(rows []poolTableRow) poolCols {
+	var c poolCols
 	for col := range numPoolColumns {
 		c.widths[col] = lipgloss.Width(poolColumnNames[col])
 	}
 	for _, row := range rows {
-		for col, text := range row.cells(compactStarted) {
+		for col, text := range row.cells() {
 			c.widths[col] = max(c.widths[col], lipgloss.Width(stripControl(text)))
 		}
 	}
@@ -322,7 +313,7 @@ func (s poolsSource) renderRow(cols poolCols, row poolTableRow, selected bool) s
 	}
 	colors := row.colors()
 	cells := []string{s.styles.cell(base, gutter, 1, fg(colN7), false, false, "")}
-	for col, text := range row.cells(cols.compactStarted) {
+	for col, text := range row.cells() {
 		width := cols.widths[col]
 		if width == 0 {
 			continue
