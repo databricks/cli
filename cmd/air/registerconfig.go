@@ -315,20 +315,31 @@ func loadModelConfig[T any](ctx context.Context, path string, overrides []string
 	return cfg, document, dropLines(keepLines, err)
 }
 
-// dropLines removes the line numbers from a config error unless keep is set. Only the
-// numbers that start its problems go, so a value that mentions a line keeps it.
+// dropLines removes the line numbers from a config error unless keep is set. A decoder
+// error is rebuilt from each problem's own message, since v4 joins the problems with "; "
+// and a value may contain that too. A check error loses only the numbers that start its
+// problems, so a value that names a line keeps it.
 func dropLines(keep bool, err error) error {
 	if keep || err == nil {
 		return err
 	}
-	return errors.New(problemLineRe().ReplaceAllString(err.Error(), "${1}"))
+	loadErrs, ok := errors.AsType[*yaml.LoadErrors](err)
+	if !ok {
+		return errors.New(problemLineRe().ReplaceAllString(err.Error(), "${1}"))
+	}
+	messages := make([]string, len(loadErrs.Errors))
+	for i, problem := range loadErrs.Errors {
+		messages[i] = problem.Message
+	}
+	// The path's prefix comes before the decoder's text, which is rebuilt as v4 builds it.
+	prefix := strings.TrimSuffix(err.Error(), loadErrs.Error())
+	return errors.New(prefix + "yaml: construct errors: " + strings.Join(messages, "; "))
 }
 
-// problemLineRe matches the line numbers that start a config error's problems: the first
-// after "invalid config <path>: ", the decoder's after "construct errors: ", and each later
-// one on its own indented line.
+// problemLineRe matches the line number that starts each of a check error's problems: the
+// first after "invalid config <path>: " and each later one on its own indented line.
 var problemLineRe = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(^invalid config [^\n]*?: |construct errors: |\n  )(?:line \d+: )+`)
+	return regexp.MustCompile(`(^invalid config [^\n]*?: |\n  )line \d+: `)
 })
 
 // overridesConfig builds a config from --override KEY=VALUE entries alone, checked

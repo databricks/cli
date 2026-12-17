@@ -246,10 +246,10 @@ func eachConfigKey(node *yaml.Node, field configField, keys []string, visit func
 }
 
 // valueProblems describes why node, the value of the field at keys, doesn't fit field.
-// A list of blocks is checked item by item, as unknownConfigFields checks it. Merge
-// keys and aliases are left to the decoder, which expands them.
+// An alias is left to the decoder, which expands it. A block is checked field by field,
+// so an alias in one of its fields doesn't hide the others.
 func valueProblems(node *yaml.Node, field configField, keys []string) []string {
-	if hasAlias(node) || isNullNode(node) {
+	if node.Kind == yaml.AliasNode || isNullNode(node) {
 		return nil
 	}
 	name := strings.Join(keys, ".")
@@ -260,7 +260,11 @@ func valueProblems(node *yaml.Node, field configField, keys []string) []string {
 		}
 		return blockProblems(node, field, keys)
 	}
-	// A scalar or a list of text: the decoder's own rules decide what it takes.
+	// A scalar or a list of text holding an alias is left to the decoder too.
+	if hasAlias(node) {
+		return nil
+	}
+	// The decoder's own rules decide what a scalar or a list of text takes.
 	if err := node.Decode(reflect.New(field.goType).Interface()); err == nil {
 		return nil
 	}

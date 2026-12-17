@@ -214,6 +214,11 @@ func TestRegisterConfigValueTypeErrors(t *testing.T) {
 			text: "model_source: [a]\nuc_model: main.models.qwen\n",
 			want: "line 1: model_source must be string",
 		},
+		{
+			name: "config given a single value",
+			text: "just a name\n",
+			want: "line 1: config must be a block with fields engine, model_source, uc_model",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -227,9 +232,9 @@ func TestRegisterConfigValueTypeErrors(t *testing.T) {
 
 func TestRegisterConfigVersionWithOverrides(t *testing.T) {
 	// With an override the line is left out: the decoder reads YAML rebuilt from the file.
-	_, err := loadRegisterConfigText(t, "\n"+commandRegisterConfig, "engine.environment.version=[6]")
-	require.ErrorContains(t, err, "engine.environment.version must be string or int")
-	assert.NotRegexp(t, `line \d+: `, err.Error())
+	path := writeConfigFile(t, "register.yaml", "\n"+commandRegisterConfig)
+	_, err := loadRegisterConfig(t.Context(), registerOptions{file: path, overrides: []string{"engine.environment.version=[6]"}})
+	require.EqualError(t, err, "invalid config "+path+": engine.environment.version must be string or int")
 	assertNoGoTypeNames(t, err)
 
 	_, err = loadRegisterConfig(t.Context(), registerOptions{overrides: []string{"engine.environment.version=[6]"}})
@@ -317,6 +322,16 @@ func TestServeConfigValueTypeErrors(t *testing.T) {
 			text: minimalServeConfig + "compute: 4\n",
 			want: "line 3: compute must be a block with fields gpu, mode, model_units",
 		},
+		{
+			name: "config given a single value",
+			text: "just a name\n",
+			want: "line 1: config must be a block with fields compute, endpoint_name, model_version, uc_model",
+		},
+		{
+			name: "a field beside an alias is still checked",
+			text: minimalServeConfig + "compute:\n  gpu:\n    min_replicas: &n 2\n    max_replicas: *n\n    accelerator_type: [x]\n",
+			want: "line 7: compute.gpu.accelerator_type must be string",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -336,20 +351,22 @@ func TestServeConfigValueTypeLinesWithOverrides(t *testing.T) {
 	text := "\n" + minimalServeConfig + "\ncompute:\n  gpu:\n    min_replicas: 1.5\n"
 
 	t.Run("a file with no override keeps the line", func(t *testing.T) {
-		_, err := loadServeConfigText(t, text)
-		require.ErrorContains(t, err, `: line 7: compute.gpu.min_replicas: "1.5" is not a whole number`)
+		path := writeConfigFile(t, "serve.yaml", text)
+		_, err := loadServeConfig(t.Context(), serveOptions{file: path})
+		require.EqualError(t, err, `invalid config `+path+`: line 7: compute.gpu.min_replicas: "1.5" is not a whole number`)
 	})
 
 	t.Run("a file with an override drops the line", func(t *testing.T) {
-		_, err := loadServeConfigText(t, text, "compute.gpu.max_replicas=2")
-		require.ErrorContains(t, err, `compute.gpu.min_replicas: "1.5" is not a whole number`)
-		assert.NotRegexp(t, `line \d+: `, err.Error())
+		path := writeConfigFile(t, "serve.yaml", text)
+		_, err := loadServeConfig(t.Context(), serveOptions{file: path, overrides: []string{"compute.gpu.max_replicas=2"}})
+		require.EqualError(t, err, `invalid config `+path+`: compute.gpu.min_replicas: "1.5" is not a whole number`)
 	})
 
 	// Only the line that starts a problem goes: a value that names a line keeps it.
 	t.Run("a value that names a line keeps it", func(t *testing.T) {
-		_, err := loadServeConfigText(t, text, `compute.gpu.min_replicas="x line 5: y"`)
-		require.ErrorContains(t, err, `compute.gpu.min_replicas: "x line 5: y" is not a whole number`)
+		path := writeConfigFile(t, "serve.yaml", text)
+		_, err := loadServeConfig(t.Context(), serveOptions{file: path, overrides: []string{`compute.gpu.min_replicas="x line 5: y"`}})
+		require.EqualError(t, err, `invalid config `+path+`: compute.gpu.min_replicas: "x line 5: y" is not a whole number`)
 
 		_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{`compute.gpu.min_replicas="x line 5: y"`}})
 		assert.EqualError(t, err, `invalid config from --override: compute.gpu.min_replicas: "x line 5: y" is not a whole number`)
@@ -358,6 +375,22 @@ func TestServeConfigValueTypeLinesWithOverrides(t *testing.T) {
 	t.Run("overrides without a file drop the line", func(t *testing.T) {
 		_, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.gpu.min_replicas=1.5"}})
 		assert.EqualError(t, err, `invalid config from --override: compute.gpu.min_replicas: "1.5" is not a whole number`)
+	})
+
+	// An alias is left to the decoder, whose problems carry their own lines. Each problem
+	// keeps one line in a file, and an override drops them all.
+	aliased := "uc_model: main.models.qwen\nendpoint_name: qwen-chat\nmodel_version: &half 1.5\ncompute:\n  gpu:\n    min_replicas: *half\n    max_replicas: *half\n"
+
+	t.Run("aliased numbers keep one line per problem in a file", func(t *testing.T) {
+		path := writeConfigFile(t, "serve.yaml", aliased)
+		_, err := loadServeConfig(t.Context(), serveOptions{file: path})
+		require.EqualError(t, err, `invalid config `+path+`: yaml: construct errors: line 3: "1.5" is not a whole number; line 3: "1.5" is not a whole number`)
+	})
+
+	t.Run("aliased numbers drop every line with an override", func(t *testing.T) {
+		path := writeConfigFile(t, "serve.yaml", aliased)
+		_, err := loadServeConfig(t.Context(), serveOptions{file: path, overrides: []string{"endpoint_name=other"}})
+		require.EqualError(t, err, `invalid config `+path+`: yaml: construct errors: "1.5" is not a whole number; "1.5" is not a whole number`)
 	})
 }
 
@@ -370,7 +403,52 @@ func assertNoGoTypeNames(t *testing.T, err error) {
 	}
 }
 
-// TestDropLines checks that a decoder error loses only the line numbers that start its
+// twoWholeNumbers has two whole-number fields, so a text can give the decoder two problems.
+type twoWholeNumbers struct {
+	A wholeNumber `yaml:"a"`
+	B wholeNumber `yaml:"b"`
+}
+
+// TestDropLinesDecoderErrors checks that a decoder error is rebuilt from each problem's
+// own message. The errors come from the decoder itself, so they are the text v4 emits.
+func TestDropLinesDecoderErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		keep bool
+		text string
+		want string
+	}{
+		{
+			name: "each problem's line goes, joined as v4 joins them",
+			text: "a: 0.5\nb: 0.7\n",
+			want: `invalid config k.yaml: yaml: construct errors: "0.5" is not a whole number; "0.7" is not a whole number`,
+		},
+		{
+			name: "a value that holds the separator and a line keeps both",
+			text: "a: \"1; line 2: 3\"\nb: 0.5\n",
+			want: `invalid config k.yaml: yaml: construct errors: "1; line 2: 3" is not a whole number; "0.5" is not a whole number`,
+		},
+		{
+			name: "a line inside a value stays",
+			text: "a: \"x line 5: y\"\n",
+			want: `invalid config k.yaml: yaml: construct errors: "x line 5: y" is not a whole number`,
+		},
+		{
+			name: "lines stay when kept",
+			keep: true,
+			text: "a: 0.5\nb: 0.7\n",
+			want: `invalid config k.yaml: yaml: construct errors: line 1: "0.5" is not a whole number; line 2: "0.7" is not a whole number`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := decodeConfigReader[twoWholeNumbers](strings.NewReader(tt.text), "k.yaml")
+			require.EqualError(t, dropLines(tt.keep, err), tt.want)
+		})
+	}
+}
+
+// TestDropLines checks that a check error loses only the line numbers that start its
 // problems.
 func TestDropLines(t *testing.T) {
 	tests := []struct {
@@ -379,21 +457,6 @@ func TestDropLines(t *testing.T) {
 		err  string
 		want string
 	}{
-		{
-			name: "a problem's line goes",
-			err:  `yaml: construct errors: line 1: line 1: "0.5" is not a whole number`,
-			want: `yaml: construct errors: "0.5" is not a whole number`,
-		},
-		{
-			name: "each problem's line goes",
-			err:  "yaml: construct errors: line 2: a\n  line 3: b",
-			want: "yaml: construct errors: a\n  b",
-		},
-		{
-			name: "a line inside a value stays",
-			err:  `yaml: construct errors: line 1: line 1: "x line 5: y" is not a whole number`,
-			want: `yaml: construct errors: "x line 5: y" is not a whole number`,
-		},
 		{
 			name: "a check problem's line goes",
 			err:  "invalid config k.yaml: line 1: title must be string",
@@ -410,15 +473,45 @@ func TestDropLines(t *testing.T) {
 			want: `invalid config from --override: compute.gpu.min_replicas: "x line 5: y" is not a whole number`,
 		},
 		{
+			name: "a separator in a check problem's value stays",
+			err:  `invalid config k.yaml: line 1: compute.gpu.min_replicas: "x; line 5: y" is not a whole number`,
+			want: `invalid config k.yaml: compute.gpu.min_replicas: "x; line 5: y" is not a whole number`,
+		},
+		{
 			name: "lines stay when kept",
 			keep: true,
-			err:  "yaml: construct errors: line 2: a",
-			want: "yaml: construct errors: line 2: a",
+			err:  "invalid config k.yaml: line 2: title must be string",
+			want: "invalid config k.yaml: line 2: title must be string",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			require.EqualError(t, dropLines(tt.keep, errors.New(tt.err)), tt.want)
 		})
+	}
+}
+
+// TestSchemaLeavesHaveKindText checks that every field of the register and serve schemas
+// has a kind, so a value of the wrong kind there is named in the words -h uses. A new
+// bool or float field fails here until configKindText names its kind.
+func TestSchemaLeavesHaveKindText(t *testing.T) {
+	leaves := 0
+	for _, schema := range []configField{registerSchema(), serveSchema()} {
+		forEachLeaf(schema, func(leaf configField) {
+			leaves++
+			assert.NotEmpty(t, configKindText(indirectType(leaf.goType)), "%s has no kind text", leaf.path)
+		})
+	}
+	require.NotZero(t, leaves, "the walk found no fields")
+}
+
+// forEachLeaf calls visit for each field under field that has no fields of its own.
+func forEachLeaf(field configField, visit func(configField)) {
+	if len(field.children) == 0 {
+		visit(field)
+		return
+	}
+	for _, child := range field.children {
+		forEachLeaf(child, visit)
 	}
 }
