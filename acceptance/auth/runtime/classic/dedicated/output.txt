@@ -104,7 +104,6 @@ Error: failed during request visitor: default auth: cannot configure default cre
 
 Exit code: 1
 
-
 =======
 Task python:
 host file: http private address
@@ -193,7 +192,6 @@ Error: failed during request visitor: default auth: cannot configure default cre
 
 
 Exit code: 1
-
 
 
 >>> [CLI] bundle destroy --auto-approve
