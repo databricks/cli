@@ -136,7 +136,7 @@ func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd, task jobs.Task) (func(
 	}
 	cmd.Env = nil
 	for _, kv := range environ {
-		if !strings.HasPrefix(kv, "DATABRICKS_") {
+		if !isCredentialEnv(kv) {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
@@ -186,6 +186,26 @@ func writeTaskRuntimeFiles(procDir, hostsFile, certFile, token, host string, cer
 		return err
 	}
 	return os.WriteFile(certFile, certPEM, 0o644)
+}
+
+// credentialEnvPrefixes are the variables the SDK reads credentials from.
+// Databricks compute sets none of them for a task; a CI runner may set some,
+// such as GitHub Actions' OIDC token request.
+var credentialEnvPrefixes = []string{
+	"DATABRICKS_",
+	"ACTIONS_ID_TOKEN_REQUEST_",
+	"SYSTEM_ACCESSTOKEN=",
+	"ARM_",
+	"GOOGLE_CREDENTIALS=",
+}
+
+func isCredentialEnv(kv string) bool {
+	for _, prefix := range credentialEnvPrefixes {
+		if strings.HasPrefix(kv, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // newTaskRuntimeProxy forwards the task's requests to target. On the SPOG host
