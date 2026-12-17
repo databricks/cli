@@ -580,8 +580,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
-	if opts.Deploy || opts.PreDeployChecks {
-		phases.CheckServicePrincipalAccountID(ctx, b)
+	if plan != nil {
+		phases.CheckServicePrincipalAccountID(ctx, b, plan)
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}

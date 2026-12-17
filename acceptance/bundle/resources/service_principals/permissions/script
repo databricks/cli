@@ -11,7 +11,17 @@ trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle plan
 trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle deploy
 test -z "$(print_requests.py //ServicePrincipals --method POST)"
 trace $CLI bundle plan -o json > .databricks/saved.plan.json
+cp databricks.yml .databricks/original.yml
+grep -v REMOVE_PERMISSIONS databricks.yml > .databricks/without-permissions.yml
+cp .databricks/without-permissions.yml databricks.yml
 trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle deploy --plan .databricks/saved.plan.json
+test -z "$(print_requests.py //ServicePrincipals --method POST)"
+cp .databricks/original.yml databricks.yml
+update_file.py databricks.yml ' # REMOVE_PERMISSIONS' ''
+
+title "Select an unrelated job without an account ID"
+trace env DATABRICKS_ACCOUNT_ID= $CLI bundle plan --select jobs.independent
+trace env DATABRICKS_ACCOUNT_ID= $CLI bundle deploy --select jobs.independent
 test -z "$(print_requests.py //ServicePrincipals --method POST)"
 
 title "Grant roles before creating the job"
@@ -21,14 +31,16 @@ APP_ID=$($CLI service-principals-v2 get "$SP_ID" | jq -r .applicationId)
 add_repl "$APP_ID" APP_ID
 trace print_requests.py //rule-sets //jobs/create --get --summary
 
-title "An account ID is required for a deployed principal"
-trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle plan
+title "A no-op plan does not need an account ID"
+trace env DATABRICKS_ACCOUNT_ID= $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 
 title "Add an account group grant"
 trace update_file.py databricks.yml '          user_name: ${workspace.current_user.userName}' '          user_name: ${workspace.current_user.userName}
         - level: CAN_USE
           group_name: team'
+trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle plan
+trace musterr env DATABRICKS_ACCOUNT_ID= $CLI bundle deploy
 trace $CLI bundle deploy
 trace print_requests.py //rule-sets --method PUT --oneline | jq -c '{method, name: .body.name, rules: .body.rule_set.grant_rules}'
 

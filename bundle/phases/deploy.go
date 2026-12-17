@@ -391,6 +391,10 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 			return nil
 		}
 	}
+	CheckServicePrincipalAccountID(ctx, b, plan)
+	if logdiag.HasError(ctx) {
+		return nil
+	}
 	return plan
 }
 

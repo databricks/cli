@@ -6,8 +6,11 @@ Error: service principal permissions require an account ID; set workspace.accoun
 
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle deploy
+Bundle "test-service-principal-roles" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
 Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
 
+Files: 1 uploaded, 0 deleted
 
 >>> [CLI] bundle plan -o json
 
@@ -15,27 +18,38 @@ Error: service principal permissions require an account ID; set workspace.accoun
 Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
 
 
+=== Select an unrelated job without an account ID
+
+>>> env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan --select jobs.independent
+create jobs.independent
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
+
+>>> env DATABRICKS_ACCOUNT_ID= [CLI] bundle deploy --select jobs.independent
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
+Created jobs.independent
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 3 not selected
+
 === Grant roles before creating the job
 
 >>> [CLI] bundle deploy
-Bundle "test-service-principal-roles" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
 Created jobs.job1
 Created service_principals.sp1
 Created service_principals.sp1.permissions
-Files: 1 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //rule-sets //jobs/create --get --summary
 GET /api/2.0/preview/accounts/access-control/rule-sets etag= name=accounts/[ACCOUNT_ID]/servicePrincipals/[APP_ID]/ruleSets/default
 PUT /api/2.0/preview/accounts/access-control/rule-sets
 POST /api/2.2/jobs/create
 
-=== An account ID is required for a deployed principal
+=== A no-op plan does not need an account ID
 
->>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan
-Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
-
+>>> env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Add an account group grant
 
@@ -43,11 +57,21 @@ Error: service principal permissions require an account ID; set workspace.accoun
         - level: CAN_USE
           group_name: team
 
+>>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan
+Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
+
+
+>>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
+Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
+
+Files: 1 uploaded, 0 deleted
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
 Updated service_principals.sp1.permissions
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> print_requests.py //rule-sets --method PUT --oneline
 {"method":"PUT","name":"accounts/[ACCOUNT_ID]/servicePrincipals/[APP_ID]/ruleSets/default","rules":[{"principals":["users/[USERNAME]"],"role":"roles/servicePrincipal.manager"},{"principals":["groups/team","users/[USERNAME]"],"role":"roles/servicePrincipal.user"}]}
@@ -62,7 +86,7 @@ Created service_principals.sp1
 Created service_principals.sp1.permissions
 Updated jobs.job1
 Files: 0 uploaded, 0 deleted
-Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //rule-sets --method PUT --oneline
 {"name":"accounts/[ACCOUNT_ID]/servicePrincipals/[NEW_APP_ID]/ruleSets/default"}
@@ -84,7 +108,7 @@ Recreated service_principals.sp1
 Updated jobs.job1
 Updated service_principals.sp1.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 2 changed, 1 deleted, 0 unchanged
+Resources: 1 created, 2 changed, 1 deleted, 1 unchanged
 
 >>> print_requests.py //rule-sets --method PUT --oneline
 {"name":"accounts/[ACCOUNT_ID]/servicePrincipals/[FIXED_APP_ID]/ruleSets/default"}
@@ -92,12 +116,12 @@ Resources: 1 created, 2 changed, 1 deleted, 0 unchanged
 === A no-op deploy does not re-read the rule set
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 
 >>> print_requests.py --get //access-control/rule-sets
 {
