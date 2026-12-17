@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -492,10 +493,12 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if changedLimit > 0 {
 		// A failed selection (e.g. no origin/main in a shallow checkout) must fail the
 		// run: treating it as "nothing changed" would silently skip new tests.
-		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), changedLimit)
+		limit := changedLimit
+		if cloudEnv != "" {
+			limit = math.MaxInt
+		}
+		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), limit)
 		require.NoError(t, err)
-		t.Log(result.Summary())
-		changedTests = result.Tests()
 
 		// The tests the last commit message names run on top of the changed ones, without
 		// counting toward the limit.
@@ -506,6 +509,21 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		commit, err := selection.FromCommitMessage(".", testDirsSet, namedCloud)
 		require.NoError(t, err)
 		namedTests = commit.Named
+
+		// On cloud the limit goes to the tests the run doesn't skip: the local-only tests that
+		// subscribe to a changed fixture would otherwise take it.
+		if cloudEnv != "" {
+			runs := map[string]bool{}
+			result = result.Keep(func(dir string) bool {
+				if _, ok := runs[dir]; !ok {
+					config, configPath := internal.LoadConfig(t, dir)
+					runs[dir] = runSkipReason(&config, configPath, dir, namedTests.Exact(dir), liteboxConfigured, inprocessMode) == ""
+				}
+				return runs[dir]
+			}, changedLimit)
+		}
+		t.Log(result.Summary())
+		changedTests = result.Tests()
 		if len(namedTests) > 0 {
 			t.Log(commit.Summary())
 		}
@@ -593,10 +611,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 				t.Skip("Skipping test execution (only regenerating out.test.toml)")
 			}
 
-			skipReason := getSkipReason(&config, configPath, namedTests.Exact(dir), liteboxConfigured)
-			if skipReason == "" && inprocessMode && !Forcerun {
-				skipReason = inprocessSkipReason(dir)
-			}
+			skipReason := runSkipReason(&config, configPath, dir, namedTests.Exact(dir), liteboxConfigured, inprocessMode)
 			if skipReason != "" {
 				skippedDirs += 1
 				t.Skip(skipReason)
@@ -728,6 +743,16 @@ func isSelectedVariant(changedTests map[string][]string, namedTests selection.Na
 		return true
 	}
 	return namedTests.Matches(dir, envset)
+}
+
+// runSkipReason is why this run skips the test dir, or "" if it runs it. The changed-test
+// selection on cloud asks it too, so that the limit counts only the tests that run.
+func runSkipReason(config *internal.TestConfig, configPath, dir string, named, liteboxConfigured, inprocessMode bool) string {
+	reason := getSkipReason(config, configPath, named, liteboxConfigured)
+	if reason == "" && inprocessMode && !Forcerun {
+		reason = inprocessSkipReason(dir)
+	}
+	return reason
 }
 
 // Return a reason to skip the test. Empty string means "don't skip". named is set for a test
