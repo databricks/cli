@@ -96,6 +96,26 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			want:     "records 1-2 (batch 1 of 3) failed, so they may or may not have been written; records 3-5 were not sent: rpc error: code = Canceled desc = canceled. Check the table before you run the command again: a new run can write the records twice",
 		},
 		{
+			name:     "a plain canceled context has an unknown outcome",
+			err:      context.Canceled,
+			exitCode: 1,
+			want:     "records 1-2 (batch 1 of 3) failed, so they may or may not have been written; records 3-5 were not sent: context canceled",
+		},
+		{
+			name:     "a rejected single batch names no batch",
+			batches:  [][][]byte{{[]byte("1")}},
+			err:      status.Error(codes.NotFound, "no table"),
+			exitCode: 14,
+			want:     "no records written: rpc error: code = NotFound desc = no table. Check the table name and run again",
+		},
+		{
+			name:     "an unavailable single batch names no batch",
+			batches:  [][][]byte{{[]byte("1")}},
+			err:      status.Error(codes.Unavailable, "down"),
+			exitCode: 17,
+			want:     "record 1 failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
+		},
+		{
 			name:     "a token error on the first batch writes nothing",
 			err:      &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
 			exitCode: 17,
@@ -107,7 +127,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			err:            status.Error(codes.Unavailable, "down"),
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice. Records 1-2 are written: do not send them again",
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Send only records 3-5 again",
 		},
 		{
 			name:           "a failed last batch is a partial write",
@@ -115,7 +135,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			err:            status.Error(codes.Unavailable, "down"),
 			batchesWritten: 2,
 			exitCode:       16,
-			want:           "records 1-4 written; record 5 (batch 3 of 3) failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice. Records 1-4 are written: do not send them again",
+			want:           "records 1-4 written; record 5 (batch 3 of 3) failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Send only record 5 again",
 		},
 		{
 			name:           "a rejected second batch was not written",
@@ -123,7 +143,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			err:            status.Error(codes.NotFound, "no table"),
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = NotFound desc = no table. Check the table name and run again. Records 1-2 are written: do not send them again",
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = NotFound desc = no table. Send only records 3-5 again",
 		},
 		{
 			name:           "a token error on the second batch was not written",
@@ -131,7 +151,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			err:            &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: minting Zerobus token: no connection. Check the host in profile SERVICE_PRINCIPAL and run again. Records 1-2 are written: do not send them again",
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: minting Zerobus token: no connection. Check the host in profile SERVICE_PRINCIPAL and run again. Send only records 3-5 again",
 		},
 		// The SDK error wrapper has unexported fields, so wrap the validation cause here.
 		{
@@ -151,7 +171,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 				RecordIndex: 1,
 			}),
 			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): batch 1 of 3 exceeds the Zerobus payload size limit of 10420224 bytes. Fix the input and run again",
+			want:     "no records written (batch 1 of 3 failed): payload exceeds the Zerobus payload size limit of 10420224 bytes. Fix the input and run again",
 		},
 		{
 			name: "invalid UTF-8",
@@ -177,7 +197,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 				Kind: 99,
 			}),
 			exitCode: 15,
-			want:     "no records written (batch 1 of 3 failed): batch 1 of 3 has invalid input: sdk: invalid input: ValidationKind(99). Fix the input and run again",
+			want:     "no records written (batch 1 of 3 failed): invalid input: sdk: invalid input: ValidationKind(99). Fix the input and run again",
 		},
 		{
 			name:   "later validation failure",
@@ -188,7 +208,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			}),
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: record 4 is not valid UTF-8. Fix the input and run again. Records 1-2 are written: do not send them again",
+			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: record 4 is not valid UTF-8. Send only records 3-5 again",
 		},
 		{
 			name:    "single written and rejected records",
@@ -199,7 +219,7 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			}),
 			batchesWritten: 1,
 			exitCode:       16,
-			want:           "record 1 written; record 2 (batch 2 of 3) failed and was not written; records 3-5 were not sent: record 2 is not a single JSON object. Fix the input and run again. Record 1 is written: do not send it again",
+			want:           "record 1 written; record 2 (batch 2 of 3) failed and was not written; records 3-5 were not sent: record 2 is not a single JSON object. Send only records 2-5 again",
 		},
 		{
 			name:           "all batches are written",
