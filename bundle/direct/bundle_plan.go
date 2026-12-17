@@ -405,8 +405,6 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			skipDeploymentIDAttach(entry.Changes)
 		}
 
-		warnZeroRetention(ctx, resourceKey, entry.Changes)
-
 		if remoteState == nil {
 			// Even if local action is "recreate" which is higher than "create", we should still pick "create" here
 			// because we know remote does not exist.
@@ -458,6 +456,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		entry.Action = action
+		if action != deployplan.Recreate {
+			// A recreated object starts without the retention window, so the advice doesn't apply.
+			warnZeroRetention(ctx, resourceKey, entry.Changes)
+		}
 		if action == deployplan.Recreate && !adapter.HasDoDelete() {
 			entry.DeleteStateOnly = true
 		}
@@ -1277,7 +1279,8 @@ func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *str
 	return deployplan.ReasonBackendDefault, true
 }
 
-// CLI v1.18.0+ sent custom_max_retention_hours: 0 on updates (#6792), and UC can't clear it.
+// warnZeroRetention flags a remote custom_max_retention_hours: 0 the config doesn't set. CLI
+// v1.18.0 until #9073 sent that 0 on updates (#6792), and UC can't clear it.
 func warnZeroRetention(ctx context.Context, resourceKey string, changes deployplan.Changes) {
 	ch := changes["custom_max_retention_hours"]
 	if ch == nil || ch.New != nil || ch.Remote != int64(0) {
