@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create vector_search_endpoints.my_endpoint
 create vector_search_indexes.my_index
 create vector_search_indexes.my_index.grants

@@ -2,6 +2,7 @@
 === the consumer job implicitly depends on the model
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.consumer
 create models.my_model
 

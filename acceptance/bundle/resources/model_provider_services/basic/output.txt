@@ -137,6 +137,12 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml EXTERNAL_MODEL_PROVIDER_TYPE_CUSTOM EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 recreate model_provider_services.mps1
   ~ config.provider_type: (forces recreate)
       - "EXTERNAL_MODEL_PROVIDER_TYPE_CUSTOM"

@@ -13,6 +13,18 @@ Warn: planning resources.materialization_sets.streaming_mode: the member for fea
   "lineage": "[UUID][0]",
   "serial": 1,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "skip",
+      "changes": {
+        "content_hash": {
+          "action": "skip",
+          "reason": "missing_in_remote",
+          "old": "[CONTENT_HASH]",
+          "new": "[CONTENT_HASH]",
+          "remote": ""
+        }
+      }
+    },
     "resources.materialization_sets.external_trigger": {
       "action": "skip",
       "changes": {

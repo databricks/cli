@@ -17,6 +17,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === the unquoted number keeps the scope and its secret
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy

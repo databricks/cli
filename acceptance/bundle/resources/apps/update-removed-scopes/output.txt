@@ -14,6 +14,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 update apps.mykey
   - user_api_scopes: ["sql", "files.files"]
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy

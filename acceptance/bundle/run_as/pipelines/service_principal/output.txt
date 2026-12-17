@@ -28,6 +28,7 @@ Add a top-level permission so this identity can access deployed files and resour
     - user_name: tester@databricks.com
       level: CAN_VIEW
 
+create internal_files.bundle
 create pipelines.nyc_taxi_pipeline
 create pipelines.nyc_taxi_pipeline.permissions
 
@@ -84,6 +85,7 @@ Add a top-level permission so this identity can access deployed files and resour
     - user_name: different@databricks.com
       level: CAN_VIEW
 
+create internal_files.bundle
 create pipelines.nyc_taxi_pipeline
 create pipelines.nyc_taxi_pipeline.permissions
 
@@ -124,6 +126,7 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle plan -t t_service_principal_name
+create internal_files.bundle
 create pipelines.nyc_taxi_pipeline
 create pipelines.nyc_taxi_pipeline.permissions
 
@@ -164,6 +167,7 @@ Add a top-level permission so this identity can access deployed files and resour
     - user_name: [UUID]
       level: CAN_VIEW
 
+create internal_files.bundle
 create pipelines.nyc_taxi_pipeline
 create pipelines.nyc_taxi_pipeline.permissions
 

@@ -52,3 +52,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
     "new": "/Workspace/Users/[USERNAME]/.bundle/app-config-no-deployment/default/files/app"
   }
 }
+{
+  "config": null,
+  "source_code_path": null
+}

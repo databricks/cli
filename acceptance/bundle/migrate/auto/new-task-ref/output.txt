@@ -9,6 +9,8 @@
 
 >>> [CLI] bundle plan
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+create internal_files.bundle
+
 update jobs.job_a
   ~ tasks: (remote: not set)
     ~ [task_key='a'].description: "" → "b"

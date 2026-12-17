@@ -19,7 +19,7 @@ title "Delete the last resource and persist an empty state"
 grep -v REMOVE_RESOURCES databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle deploy
 test -f .databricks/bundle/default/resources.json
-trace print_state.py | contains.py '!__id__' > LOG.empty-state
+trace print_state.py | contains.py '!resources.jobs.' > LOG.empty-state
 trace $CLI jobs list --name my-job -o json | job_fields | contains.py '[]'
 
 for state_file in resources.json metadata.json; do
@@ -43,5 +43,5 @@ for state_file in resources.json metadata.json; do
     contains.py 'Fault injected by test.' '!Files:' '!Resources:' < "LOG.$state_file.quiet-all" > "LOG.$state_file.quiet-all.checked"
 done
 
-trace print_state.py | contains.py '!__id__' > LOG.empty-state-after-failure
+trace print_state.py | contains.py '!resources.jobs.' > LOG.empty-state-after-failure
 trace $CLI jobs list --name my-job -o json | job_fields | contains.py '[]'

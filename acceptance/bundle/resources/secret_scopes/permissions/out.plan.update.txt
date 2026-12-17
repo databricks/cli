@@ -1,3 +1,9 @@
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update secret_scopes.my_scope.permissions
   - acls[principal='[TEST_SP_APPLICATION_ID]']:
       - {permission: "WRITE", principal: "[TEST_SP_APPLICATION_ID]"}

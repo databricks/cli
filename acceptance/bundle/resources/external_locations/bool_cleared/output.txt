@@ -21,6 +21,12 @@ update external_locations.renamed
   ~ name: "old_loc" → "new_loc" (changes ID)
   - read_only: true
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
 === The UpdateExternalLocation payloads the deploy sends
@@ -87,6 +93,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 >>> [CLI] bundle plan
 update external_locations.kept
   - read_only: (remote: true)
+
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][1]"
+      + "[CONTENT_HASH][2]"
+      @ ""
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

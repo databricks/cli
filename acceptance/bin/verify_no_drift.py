@@ -17,6 +17,11 @@ def check_plan(path):
         data = json.loads(raw)
         for key, value in data["plan"].items():
             action = value.get("action")
+            # The files node tracks the bundle's files, which every log and plan the test
+            # writes into the bundle directory changes, and a state migrated from Terraform
+            # doesn't have it yet; drift is about the resources.
+            if key == "resources.internal_files.bundle" and action in ("update", "create"):
+                continue
             if action != "skip":
                 print(f"Unexpected {action=} for {key}")
                 changes_detected += 1

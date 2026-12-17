@@ -17,7 +17,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "lineage": "[UUID][0]",
   "serial": 1,
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   }
 }
 
@@ -44,9 +45,17 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
  "lineage": "[UUID][0]",
  "serial": 1,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-upload-fails-once-[UNIQUE_NAME]/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-upload-fails-once-[UNIQUE_NAME]/default/files",
+    "content_hash": "[CONTENT_HASH][0]"
+   }
+  },
   "resources.schemas.foo": {
    "__id__": "main.dms_upload_fails_once_schema_[UNIQUE_NAME]",
    "state": {
@@ -108,9 +117,17 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
  "lineage": "[UUID][0]",
  "serial": 2,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-upload-fails-once-[UNIQUE_NAME]/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-upload-fails-once-[UNIQUE_NAME]/default/files",
+    "content_hash": "[CONTENT_HASH][1]"
+   }
+  },
   "resources.schemas.foo": {
    "__id__": "dms_other_[UNIQUE_NAME].dms_upload_fails_once_schema_[UNIQUE_NAME]",
    "state": {

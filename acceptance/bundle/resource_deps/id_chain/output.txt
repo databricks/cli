@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan -q
+create internal_files.bundle
 create jobs.a
 create jobs.b
 create jobs.c
@@ -37,6 +38,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 >>> print_requests
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update jobs.a
 update jobs.b
 update jobs.c

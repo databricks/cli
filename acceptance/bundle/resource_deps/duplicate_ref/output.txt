@@ -33,6 +33,7 @@
 }
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create pipelines.bar
 create pipelines.baz
 create pipelines.foo

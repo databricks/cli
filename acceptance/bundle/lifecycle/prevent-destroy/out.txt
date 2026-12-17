@@ -5,6 +5,12 @@ resources.schemas.my_schema has lifecycle.prevent_destroy set, but the plan call
 
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 recreate pipelines.my_pipelines
   - catalog: "main"
   + storage: "dbfs:/my-storage" (forces recreate)
@@ -16,6 +22,12 @@ Error: resources.pipelines.my_pipelines has lifecycle.prevent_destroy set, but t
 
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][2]"
+      @ ""
+
 recreate pipelines.my_pipelines
   - catalog: "main"
   + storage: "dbfs:/my-storage" (forces recreate)
@@ -31,6 +43,12 @@ resources.schemas.my_schema has lifecycle.prevent_destroy set, but the plan call
 
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][3]"
+      @ ""
+
 recreate pipelines.my_pipelines
   - catalog: "main"
   + storage: "dbfs:/my-storage" (forces recreate)
@@ -57,6 +75,12 @@ Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 2 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][4]"
+      + "[CONTENT_HASH][5]"
+      @ ""
+
 delete pipelines.my_pipelines
 delete schemas.my_schema
 

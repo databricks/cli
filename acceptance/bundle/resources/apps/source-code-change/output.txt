@@ -67,6 +67,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan -q
 update apps.myapp
+update internal_files.bundle
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -124,6 +125,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> update_file.py other/notes.txt one two
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -136,6 +139,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 === Fresh checkout as in CI (no local state, no sync snapshot): every file is uploaded again, still no new app deployment
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy

@@ -303,6 +303,17 @@ func TestCountApplied(t *testing.T) {
 	}
 }
 
+func TestCountAppliedSkipsFilesNode(t *testing.T) {
+	p := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		deployplan.FilesKey: {Action: deployplan.Update, Attempted: true},
+		"resources.jobs.a":  {Action: deployplan.Create, Attempted: true},
+	}}
+	var deployDurations sync.Map
+	deployDurations.Store(deployplan.FilesKey, time.Duration(0))
+	deployDurations.Store("resources.jobs.a", time.Duration(0))
+	assert.Equal(t, deployplan.AppliedCounts{Create: 1}, p.CountApplied(&deployDurations))
+}
+
 func TestCountAppliedTopLevelDeletes(t *testing.T) {
 	var deployDurations sync.Map
 	assert.Empty(t, (&deployplan.Plan{}).CountAppliedTopLevelDeletes(&deployDurations))

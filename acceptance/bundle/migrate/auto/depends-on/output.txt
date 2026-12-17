@@ -21,6 +21,7 @@ direct_migrated_via_default true
 
 >>> [CLI] bundle plan -o json
 {
+  "resources.internal_files.bundle": null,
   "resources.jobs.other_job": [
     {
       "node": "resources.jobs.test_job",

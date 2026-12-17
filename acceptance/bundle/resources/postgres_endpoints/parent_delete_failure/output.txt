@@ -97,6 +97,7 @@ GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpo
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
 
 >>> print_state.py
+json.state.resources.internal_files.bundle.__id__ = "/Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files";
 json.state.resources.postgres_branches.develop.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]/branches/develop";
 json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-proj-[UNIQUE_NAME]";
 

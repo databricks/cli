@@ -9,6 +9,7 @@
 
 >>> [CLI] bundle plan -q
 create experiments.my_experiment
+create internal_files.bundle
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
@@ -54,6 +55,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -q
 update experiments.my_experiment
+update internal_files.bundle
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -99,6 +101,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -q
 recreate experiments.my_experiment
+update internal_files.bundle
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

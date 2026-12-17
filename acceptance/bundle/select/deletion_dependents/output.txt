@@ -27,12 +27,14 @@ Error: plan.json: cannot delete jobs.producer: jobs.consumer still references it
 >>> print_requests.py --sort //jobs/delete --keep
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update jobs.consumer
 delete jobs.producer
 
 Plan: 0 to add, 1 to change, 1 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -q --select jobs.producer
+update internal_files.bundle
 delete jobs.consumer
 delete jobs.producer
 

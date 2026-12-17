@@ -123,6 +123,12 @@ No changes detected.
 === Plan after sync
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 create jobs.transferred_owner.permissions
 
 Plan: 1 to add, 0 to change, 0 to delete, 8 unchanged

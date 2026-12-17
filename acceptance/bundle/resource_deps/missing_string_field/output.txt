@@ -23,6 +23,7 @@
     }
   }
 }
+create internal_files.bundle
 create pipelines.bar
 create pipelines.foo
 

@@ -4,6 +4,32 @@
   "lineage": "[UUID]",
   "serial": 1,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/quality-monitor-update-[UNIQUE_NAME]/default/files",
+          "content_hash": "[CONTENT_HASH][0]"
+        }
+      },
+      "remote_state": {
+        "assets_dir": null,
+        "drift_metrics_table_name": null,
+        "monitor_version": null,
+        "output_schema_name": null,
+        "profile_metrics_table_name": null,
+        "snapshot": null,
+        "table_name": null
+      },
+      "changes": {
+        "content_hash": {
+          "action": "update",
+          "old": "[CONTENT_HASH][1]",
+          "new": "[CONTENT_HASH][0]",
+          "remote": ""
+        }
+      }
+    },
     "resources.quality_monitors.monitor1": {
       "action": "recreate",
       "new_state": {

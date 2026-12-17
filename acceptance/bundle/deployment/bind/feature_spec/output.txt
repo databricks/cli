@@ -31,6 +31,8 @@ Resources:
 === The bound feature spec matches the config, so there is nothing to change
 
 >>> [CLI] bundle plan
+create internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle summary

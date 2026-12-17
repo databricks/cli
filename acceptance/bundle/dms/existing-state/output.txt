@@ -9,7 +9,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> jq {features: (.features // {}), job_id: .state["resources.jobs.one"].__id__} .databricks/bundle/default/resources.json
 {
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   },
   "job_id": "[ONE_ID]"
 }
@@ -23,6 +24,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> jq {features: (.features // {}), job_id: .state["resources.jobs.one"].__id__} .databricks/bundle/default/resources.json
 {
-  "features": {},
+  "features": {
+    "internal_files": {}
+  },
   "job_id": "[ONE_ID]"
 }

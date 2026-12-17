@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle plan
 create dashboards.inline_dash
+create internal_files.bundle
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 Bundle "dashboard-serialized-inline-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dashboard-serialized-inline-[UNIQUE_NAME]/default

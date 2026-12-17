@@ -24,6 +24,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> print_state.py
+json.state.resources.internal_files.bundle.__id__ = "/Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-ignored-delete-[UNIQUE_NAME]/default/files";
 json.state.resources.vector_search_endpoints.my_endpoint.__id__ = "vs-endpoint-[UNIQUE_NAME]";
 
 >>> [CLI] vector-search-indexes get-index [MY_INDEX_ID]

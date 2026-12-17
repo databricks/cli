@@ -60,6 +60,15 @@
           "remote": "[TIMESTAMP]"
         }
       }
+    },
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      }
     }
   }
 }

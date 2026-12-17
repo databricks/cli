@@ -1,0 +1,16 @@
+
+=== A bundle that copies its files gets the files node
+
+>>> [CLI] bundle plan -t default
+create internal_files.bundle
+create jobs.foo
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== An immutable-folder bundle gets the snapshot instead
+
+>>> [CLI] bundle plan -t immutable
+create internal_immutable_snapshots.immutable
+create jobs.foo
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged

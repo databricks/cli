@@ -1,0 +1,1 @@
+* `bundle plan` now shows whether the bundle's files or the artifacts it uploads changed since the last deploy, as an update of `internal_files.bundle`. Uploads work as before. State written by this version needs this version or newer to plan or deploy. ([#8877](https://github.com/databricks/cli/pull/8877))

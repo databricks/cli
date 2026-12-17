@@ -4,10 +4,18 @@ cp "$STATE_FILE" .databricks/bundle/default/resources.json
 DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=$(jq '.features | has("deployment_history")' "$STATE_FILE")
 export DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY
 
-trace $CLI bundle plan | contains.py "Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged"
+# -qq prints the summary only: the files node is planned for a file-backed state and not for
+# one the deployment metadata service holds (see dms.FilesStateKey), and isn't counted.
+trace $CLI bundle plan -qq | contains.py "Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged"
 trace cmp "$STATE_FILE" .databricks/bundle/default/resources.json
 
 trace $CLI bundle deploy
 trace jq '.state_version' .databricks/bundle/default/resources.json
-# Deployment upgrades the version and preserves the input's feature flags.
-diff <(jq -S '.features' "$STATE_FILE") <(jq -S '.features // {}' .databricks/bundle/default/resources.json)
+# Deployment upgrades the version and preserves the input's feature flags. It adds internal_files
+# where it saved the files node, which a state the service holds doesn't get.
+diff <(jq -S '.features' "$STATE_FILE") <(jq -S '.features // {} | del(.internal_files)' .databricks/bundle/default/resources.json)
+if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = "true" ]; then
+    jq -e '.features | has("internal_files") | not' .databricks/bundle/default/resources.json > /dev/null
+else
+    jq -e '.features | has("internal_files")' .databricks/bundle/default/resources.json > /dev/null
+fi

@@ -225,6 +225,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 === removing on_file_change is unchanged and does not run
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[FILE_HASH][3]"
+      + "[FILE_HASH][4]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === bundle deploy

@@ -11,6 +11,7 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create postgres_branches.dev_branch
 create postgres_projects.my_project
 

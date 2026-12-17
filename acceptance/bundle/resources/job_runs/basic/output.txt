@@ -11,6 +11,7 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create job_runs.my_run
 create jobs.my_job
 

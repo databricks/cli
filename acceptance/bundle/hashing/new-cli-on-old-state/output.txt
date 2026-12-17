@@ -5,4 +5,6 @@ json.state.resources.dashboards.dashboard1.state.serialized_dashboard = "{\"page
 === Current CLI reads the old state without a phantom update
 
 >>> [CLI] bundle plan
+create internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

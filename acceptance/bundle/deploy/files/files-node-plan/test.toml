@@ -1,0 +1,3 @@
+RecordRequests = true
+# The script writes the wheel, so its content can change between deploys.
+Ignore = ["dist"]

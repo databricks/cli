@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.my_job
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -15,6 +16,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === Remote returns webhook destinations in a different order
 
 >>> [CLI] bundle plan -v
+skip internal_files.bundle
+    content_hash: "[CONTENT_HASH]" (remote: "", skipped: missing_in_remote)
+
 skip jobs.my_job
     email_notifications: (remote: {}, skipped: empty)
     tasks[task_key='main']:

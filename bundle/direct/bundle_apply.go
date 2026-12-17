@@ -210,7 +210,9 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// even if the refresh fails.
 			b.DeployDurations.Store(resourceKey, time.Since(start))
 			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
-			if reportApplied && !entry.IsStateOnly() {
+			// The files node only records the files' hash; the deploy reports the upload on its
+			// "Files:" line.
+			if reportApplied && !entry.IsStateOnly() && resourceKey != deployplan.FilesKey {
 				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 			}
 		}

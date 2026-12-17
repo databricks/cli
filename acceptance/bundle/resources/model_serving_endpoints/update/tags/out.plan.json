@@ -4,6 +4,23 @@
   "lineage": "[UUID]",
   "serial": 1,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files",
+          "content_hash": "[CONTENT_HASH][0]"
+        }
+      },
+      "changes": {
+        "content_hash": {
+          "action": "update",
+          "old": "[CONTENT_HASH][1]",
+          "new": "[CONTENT_HASH][0]",
+          "remote": ""
+        }
+      }
+    },
     "resources.model_serving_endpoints.test_endpoint": {
       "action": "update",
       "new_state": {

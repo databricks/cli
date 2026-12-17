@@ -21,7 +21,8 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   "lineage": "[UUID]",
   "serial": 1,
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   }
 }
 
@@ -96,14 +97,28 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
  "lineage": "[UUID]",
  "serial": 1,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
- "state": {}
+ "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-record-failure-[UNIQUE_NAME]/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-record-failure-[UNIQUE_NAME]/default/files",
+    "content_hash": "[CONTENT_HASH]"
+   }
+  }
+ }
 }
 
 === Redeploying after pulling remote file state still creates the failed resource: it was never applied, so it must not be skipped as unchanged
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      = "[CONTENT_HASH]"
+      @ ""
+
 create jobs.doomed
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

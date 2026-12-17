@@ -6,6 +6,7 @@
 === create a model
 
 >>> [CLI] bundle plan -q
+create internal_files.bundle
 create models.my_model
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -29,6 +30,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 === update the description, this should update the description remotely as well
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update models.my_model
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -52,6 +54,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 === update the name, this should recreate the model with the new name
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 recreate models.my_model
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged

@@ -36,6 +36,15 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
     }
   }
 }
+{
+  "content_hash": {
+    "action": "skip",
+    "reason": "missing_in_remote",
+    "old": "[CONTENT_HASH]",
+    "new": "[CONTENT_HASH]",
+    "remote": ""
+  }
+}
 
 === Redeploy is a no-op (no UpdateCatalog call)
 

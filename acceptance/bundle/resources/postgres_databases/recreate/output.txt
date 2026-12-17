@@ -34,6 +34,7 @@ resources:
       role: ${resources.postgres_roles.owner.id}
 
 >>> [CLI] bundle plan -q
+create internal_files.bundle
 create postgres_branches.main
 create postgres_databases.my_database
 create postgres_projects.my_project

@@ -3,6 +3,12 @@
 
 >>> ptytest --svg -- [CLI] bundle plan
 --- snapshot: insert (160x40) ---
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update jobs.etl
   ~ email_notifications:
     ~ on_failure:
@@ -20,6 +26,12 @@ exit code: 0
 
 >>> ptytest --svg -- [CLI] bundle plan
 --- snapshot: edit (160x40) ---
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][2]"
+      @ ""
+
 update jobs.etl
   ~ email_notifications:
     ~ on_failure:
@@ -37,6 +49,12 @@ exit code: 0
 
 >>> ptytest --svg -- [CLI] bundle plan
 --- snapshot: workspace (160x40) ---
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][3]"
+      @ ""
+
 update jobs.etl
   ~ email_notifications.on_success:
       = […, "team-infra@example.com"]

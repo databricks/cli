@@ -51,6 +51,11 @@ const FeatureDeploymentHistory = "deployment_history"
 // Resource state stays in resources.json; recording errors only warn.
 const FeatureDeploymentHistoryShadow = "deployment_history_shadow"
 
+// FeatureInternalFiles marks a state that holds the bundle's files node
+// (resources.internal_files.bundle). A CLI that has no adapter for the node would fail to plan it,
+// so the marker has it refuse the state with an upgrade message instead.
+const FeatureInternalFiles = "internal_files"
+
 // featuresDocURL explains the state-features mechanism in the error shown when this CLI refuses a
 // state that depends on a feature it does not recognize.
 const featuresDocURL = "https://docs.databricks.com/aws/en/dev-tools/bundles/state-features#state-features"
@@ -61,6 +66,7 @@ const featuresDocURL = "https://docs.databricks.com/aws/en/dev-tools/bundles/sta
 var recognizedFeatures = map[string]struct{}{
 	FeatureDeploymentHistory:       {},
 	FeatureDeploymentHistoryShadow: {},
+	FeatureInternalFiles:           {},
 }
 
 // assertNoUnsupportedFeatures refuses a state that depends on a feature this CLI does not recognize.
@@ -95,6 +101,10 @@ type DeploymentState struct {
 
 	// persistedFeatures tracks disk markers separately from configuration changes in Data.
 	persistedFeatures map[string]struct{}
+
+	// filesNode is set when the deploy registers the bundle's files node, which the write it opens
+	// may save (see FeatureInternalFiles).
+	filesNode bool
 
 	// mode controls where resource state is read and written, whether DMS
 	// history is recorded, and whether DMS errors fail the deployment.
@@ -284,7 +294,7 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 // RecordFailure records that a resource did not apply, so the history says why rather than
 // leaving the resource out. resourceID is the id it had before the failure.
 func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, cause error) {
-	if !db.RecordsHistory() {
+	if !db.RecordsHistory() || !dms.IsRecorded(resourceKey) {
 		return
 	}
 
@@ -348,7 +358,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 	case WritingDeploymentHistoryOnly:
 		db.Data.State[key] = entry
 		db.stateIDs[key] = newID
-		if buf := db.operationBuffer; buf != nil {
+		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
 			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
 			if err != nil {
 				return err
@@ -363,7 +373,8 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 			return err
 		}
 		db.stateIDs[key] = newID
-		if buf := db.operationBuffer; buf != nil {
+		// The state file alone keeps an entry the service can't record (see dms.IsRecorded).
+		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
 			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
 			if err != nil {
 				return err
@@ -400,7 +411,7 @@ func (db *DeploymentState) DeleteState(ctx context.Context, key string, inProgre
 		return nil
 	case WritingDeploymentHistoryOnly:
 		delete(db.Data.State, key)
-		if buf := db.operationBuffer; buf != nil {
+		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
 			buf.RecordOperation(ctx, key, inProgress, deletedID, nil)
 		}
 		delete(db.stateIDs, key)
@@ -410,7 +421,7 @@ func (db *DeploymentState) DeleteState(ctx context.Context, key string, inProgre
 		if err := appendJSONLine(db.walFile, WALEntry{Key: key}); err != nil {
 			return err
 		}
-		if buf := db.operationBuffer; buf != nil {
+		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
 			buf.RecordOperation(ctx, key, inProgress, deletedID, nil)
 		}
 		delete(db.stateIDs, key)
@@ -523,6 +534,14 @@ func (db *DeploymentState) SetHistoryMarker(on bool) {
 		db.Data.Features = make(map[string]struct{})
 	}
 	db.Data.Features[FeatureDeploymentHistoryShadow] = struct{}{}
+}
+
+// SetFilesNodeMarker records that the deploy registered the bundle's files node, so the write it
+// opens marks the state with FeatureInternalFiles. Call it before UpgradeToWrite.
+func (db *DeploymentState) SetFilesNodeMarker(on bool) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.filesNode = on
 }
 
 // GetOrInitLineage returns the deployment lineage, generating and storing a new
@@ -1003,6 +1022,16 @@ func (db *DeploymentState) setupWal() error {
 		walHead.Features = map[string]struct{}{}
 	default:
 		// Other modes preserve the existing markers.
+	}
+	// The marker follows the node: a state that already holds it keeps it through writes that
+	// don't touch the node, such as bind.
+	if _, inState := db.Data.State[deployplan.FilesKey]; inState || db.filesNode {
+		if walHead.Features == nil {
+			walHead.Features = make(map[string]struct{})
+		}
+		walHead.Features[FeatureInternalFiles] = struct{}{}
+	} else {
+		delete(walHead.Features, FeatureInternalFiles)
 	}
 	if err := appendJSONLine(db.walFile, walHead); err != nil {
 		// Remove the WAL created just above: O_EXCL means it is ours, and

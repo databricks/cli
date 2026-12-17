@@ -1,11 +1,13 @@
 
 >>> [CLI] bundle plan --select jobs.my_job
+create internal_files.bundle
 create jobs.my_job
 create jobs.my_job.permissions
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 2 not selected
 
 >>> [CLI] bundle plan --select schemas.my_schema
+create internal_files.bundle
 create schemas.my_schema
 create schemas.my_schema.grants
 

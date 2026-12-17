@@ -3,6 +3,7 @@
 
 >>> [CLI] bundle plan -o json
 {
+  "resources.internal_files.bundle": null,
   "resources.jobs.notify": null,
   "resources.jobs.notify.permissions": [
     {

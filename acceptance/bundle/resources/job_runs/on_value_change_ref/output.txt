@@ -74,6 +74,7 @@ Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 === updating a referenced job in place does not re-fire the run
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update jobs.other
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged

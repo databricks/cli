@@ -29,6 +29,8 @@ def iter_ids_terraform(filename):
 
 def iter_ids_recorded(target):
     for key, value in get_resources_for_lookup(target).items():
+        if key.startswith("internal_"):
+            continue
         if value["id"]:
             yield key.split(".")[1], value["id"]
 
@@ -39,6 +41,9 @@ def iter_ids_direct(filename):
     state_map = data["state"]
 
     for key, value in state_map.items():
+        # Internal resources aren't the test's: the files node's ID is workspace.file_path.
+        if key.split(".")[1].startswith("internal_"):
+            continue
         name = key.split(".")[2]
         id = value.get("__id__")
         if id:

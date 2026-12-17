@@ -11,6 +11,12 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === Change an immutable synced-table field: no update API, so the plan recreates it
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 recreate synced_database_tables.my_synced_table
   ~ spec.scheduling_policy: "SNAPSHOT" → "TRIGGERED" (forces recreate)
 

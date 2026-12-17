@@ -1,3 +1,9 @@
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 recreate secret_scopes.my_scope
   ~ scope: (forces recreate)
       - "test-scope-permissions-[UNIQUE_NAME]"

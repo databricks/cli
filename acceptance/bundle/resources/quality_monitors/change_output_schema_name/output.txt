@@ -25,6 +25,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update quality_monitors.monitor1
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -40,6 +41,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> print_requests.py ^//api/2.0/bundle ^//import-file/ ^//workspace/ ^//telemetry-ext
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

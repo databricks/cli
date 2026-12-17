@@ -39,5 +39,5 @@ rm -f "$OUT_REQUESTS"
 title "Apply the saved delete plan without claiming the external teardown"
 trace $CLI bundle deploy --plan .databricks/delete-plan.json 2>&1 | contains.py "Resources: 0 created, 0 changed, 0 deleted, 0 unchanged" "!Deleted apps.myapp" "!Removed apps.myapp from state"
 trace print_requests.py --get --summary //apps
-trace print_state.py | contains.py '!__id__'
+trace print_state.py | contains.py '!resources.apps.myapp'
 trace $CLI bundle plan

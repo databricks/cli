@@ -50,6 +50,12 @@
 }
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Declare aliases: 'champion' moves to version 2 and 'challenger' points at version 1
@@ -198,6 +204,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 }
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][2]"
+      + "[CONTENT_HASH][3]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Drift: out of band, 'champion' moves back to version 1 and 'challenger' is deleted; deploy restores both

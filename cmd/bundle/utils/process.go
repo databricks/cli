@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy"
+	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
@@ -103,6 +105,10 @@ type ProcessOptions struct {
 	// uploads are handled directly inside Deploy by reading the remote paths from
 	// the plan's new_state and finding the matching local files.
 	ReadPlanPath string
+
+	// PlanOutput is the file "bundle plan" writes its JSON plan to, when its stdout is one. The
+	// files' hash leaves it out (see files.RegisterFilesNode).
+	PlanOutput os.FileInfo
 
 	// PostStateFunc is called at the end of ProcessBundleRet, within the state lifecycle scope
 	// (after state is opened and IDs loaded, before deferred Finalize).
@@ -629,6 +635,23 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}
+	}
+
+	// Plan and deploy register the node that records the hash of the files and artifacts the
+	// deploy uploads, so both compute the same node. A deploy from a saved plan records the hash
+	// of the files it uploads, not the plan's (see recordUploadedFilesInPlan).
+	if opts.Deploy || opts.PreDeployChecks {
+		var attachSyncOptions func(context.Context) context.Context
+		var registerErr error
+		bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+			attachSyncOptions, registerErr = files.RegisterFilesNode(ctx, b, libs, opts.PlanOutput)
+		})
+		if registerErr != nil {
+			logdiag.LogError(ctx, registerErr)
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+		ctx = attachSyncOptions(ctx)
+		cmd.SetContext(ctx)
 	}
 
 	if opts.Deploy {

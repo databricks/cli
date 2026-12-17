@@ -52,6 +52,7 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
   at resources.pipelines.foo.development
   in databricks.yml:14:20
 
+update internal_files.bundle
 recreate pipelines.foo
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged

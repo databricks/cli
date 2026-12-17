@@ -9,6 +9,7 @@
 >>> [CLI] bundle summary -o json
 
 >>> [CLI] bundle plan -q
+create internal_files.bundle
 update pipelines.foo
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

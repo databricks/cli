@@ -27,8 +27,8 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 1
 
 >>> state_ids
-first name: {"resources.jobs.job1":"[JOB1_ID]","resources.schemas.schema1":"[SCHEMA1_ID]"}
-renamed:    {"resources.jobs.job1":"[JOB1_ID]","resources.schemas.schema1":"[SCHEMA1_ID]"}
+first name: {"resources.internal_files.bundle":"/Workspace/Users/[USERNAME]/.bundle/rename-a-[UNIQUE_NAME]/default/files","resources.jobs.job1":"[JOB1_ID]","resources.schemas.schema1":"[SCHEMA1_ID]"}
+renamed:    {"resources.internal_files.bundle":"/Workspace/Users/[USERNAME]/.bundle/rename-b-[UNIQUE_NAME]/default/files","resources.jobs.job1":"[JOB1_ID]","resources.schemas.schema1":"[SCHEMA1_ID]"}
 
 === Rename again, without the local cache (a CI runner that does not keep .databricks)
 

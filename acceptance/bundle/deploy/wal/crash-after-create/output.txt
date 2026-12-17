@@ -18,6 +18,16 @@ Exit code: [KILLED]
   "serial": 1
 }
 {
+  "k": "resources.internal_files.bundle",
+  "v": {
+    "__id__": "/Workspace/Users/[USERNAME]/.bundle/wal-crash-test/default/files",
+    "state": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/wal-crash-test/default/files",
+      "content_hash": "[CONTENT_HASH]"
+    }
+  }
+}
+{
   "k": "resources.jobs.job_a",
   "v": {
     "__id__": "[JOB_A_ID]",

@@ -5,6 +5,12 @@
 <div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    isolation_mode:</span> <span style="color:#808080">(remote: </span><span style="color:#8b8b8b">"OPEN"</span><span style="color:#808080">, skipped: backend_default)</span></div>
 <div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">name:</span> "sales<span style="color:#cd3131;font-weight:bold">_dev</span>"<span style="color:#8b8b8b"> → </span>"sales" <span style="color:#808080">(reason: id_changes, changes ID)</span></div>
 <div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"><span style="color:#d4d4d4;font-weight:bold">update</span> <span style="color:#d4d4d4;font-weight:bold">internal_files.bundle</span></div>
+<div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">content_hash:</span></div>
+<div style="height:150px;white-space:pre">      <span style="color:#cd3131">-</span> "[CONTENT_HASH][0]"</div>
+<div style="height:150px;white-space:pre">      <span style="color:#0dbc79">+</span> "[CONTENT_HASH][1]"</div>
+<div style="height:150px;white-space:pre">      <span style="color:#808080">@</span> ""</div>
+<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"><span style="color:#8b8b8b">update schemas.orders</span> <span style="color:#808080">(state only)</span></div>
 <div style="height:150px;white-space:pre">  <span style="color:#e5e510">~</span> <span style="color:#8b8b8b">catalog_name:</span> "sales<span style="color:#cd3131;font-weight:bold">_dev</span>"<span style="color:#8b8b8b"> → </span>"sales" <span style="color:#808080">(parent renamed)</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    schema_id:</span> <span style="color:#8b8b8b">"[UUID][0]"</span> <span style="color:#808080">(skipped: internal_id)</span></div>
@@ -15,12 +21,6 @@
 <div style="height:150px;white-space:pre"><span style="color:#8b8b8b">    volume_id:</span> <span style="color:#8b8b8b">"[UUID][2]"</span> <span style="color:#808080">(skipped: internal_id)</span></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged</div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>

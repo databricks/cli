@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/serving"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/cli/libs/structs/structwalk"
@@ -590,6 +591,11 @@ func TestResolveKeySkipsInternalResources(t *testing.T) {
 
 	_, _, err = r.ResolveKey("internal_files." + resources.FilesResourceKey)
 	assert.EqualError(t, err, "no such resource: internal_files.bundle")
+}
+
+// deployplan can't import the resources package, so it keeps its own copy of the key.
+func TestFilesKeyMatchesDeployplan(t *testing.T) {
+	assert.Equal(t, resources.FilesKey, deployplan.FilesKey)
 }
 
 func TestResolveDependsOn(t *testing.T) {

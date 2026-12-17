@@ -25,6 +25,21 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
   "lineage": "[UUID][0]",
   "serial": 1,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "skip",
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-with-endpoint-[UNIQUE_NAME]/default/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "skip",
+          "reason": "missing_in_remote",
+          "old": "[CONTENT_HASH]",
+          "new": "[CONTENT_HASH]",
+          "remote": ""
+        }
+      }
+    },
     "resources.vector_search_endpoints.my_endpoint": {
       "action": "recreate",
       "new_state": {

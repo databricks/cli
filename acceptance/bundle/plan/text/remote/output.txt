@@ -29,6 +29,12 @@ exit code: 0
 
 >>> ptytest --svg -- [CLI] bundle plan
 --- snapshot: config_and_workspace (120x40) ---
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update jobs.etl
   ~ description:
       - "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"

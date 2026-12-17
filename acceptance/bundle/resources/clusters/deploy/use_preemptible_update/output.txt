@@ -17,6 +17,12 @@
 update clusters.test_cluster
   + gcp_attributes.use_preemptible_executors: false
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === use_preemptible_executors change in the plan:
@@ -25,6 +31,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
   "new": false,
   "remote": false
 }
+null
 
 >>> [CLI] bundle deploy -qq
 
@@ -48,6 +55,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 update clusters.test_cluster
   - gcp_attributes.use_preemptible_executors: false
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][1]"
+      + "[CONTENT_HASH][0]"
+      @ ""
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === use_preemptible_executors change in the plan:
@@ -56,6 +69,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
   "old": false,
   "remote": false
 }
+null
 
 >>> [CLI] bundle deploy -qq
 

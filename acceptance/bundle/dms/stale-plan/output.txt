@@ -11,6 +11,7 @@
 }
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -38,9 +39,17 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
  "lineage": "[UUID]",
  "serial": 1,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-stale-plan-[UNIQUE_NAME]/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-stale-plan-[UNIQUE_NAME]/default/files",
+    "content_hash": "[CONTENT_HASH]"
+   }
+  },
   "resources.jobs.foo": {
    "__id__": "[FOO_ID]",
    "state": {
@@ -72,7 +81,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Replay: re-deploying the same plan is rejected - it predates the recorded version
 
 >>> musterr [CLI] bundle deploy --plan tmp.plan.json
-Error: plan lineage "" does not match state lineage "[UUID]"; the state may have been modified by another process
+Error: this plan was created for a different set of state features than the target now has; run 'bundle plan' again
 
 
 === Only the first deploy recorded a version; the rejected replay created none

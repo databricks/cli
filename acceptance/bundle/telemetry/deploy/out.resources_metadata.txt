@@ -2,6 +2,13 @@
   "state_engine": "direct",
   "resources": [
     {
+      "resource_type": "internal_files",
+      "count": 1,
+      "state_size_max_bytes": 172,
+      "state_size_mean_bytes": 172,
+      "state_size_median_bytes": 172
+    },
+    {
       "resource_type": "jobs",
       "count": 3,
       "state_size_max_bytes": 256,

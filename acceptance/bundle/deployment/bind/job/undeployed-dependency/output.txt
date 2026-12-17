@@ -30,6 +30,7 @@ To proceed, use --auto-approve after reviewing the plan above.
 
 >>> jq .state | keys .databricks/bundle/default/resources.json
 [
+  "resources.internal_files.bundle",
   "resources.jobs.deployed"
 ]
 
@@ -69,6 +70,7 @@ sync-snapshots
 === Deploy creates the new upstream and updates the bound job
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update jobs.job_1
 create jobs.new_upstream
 

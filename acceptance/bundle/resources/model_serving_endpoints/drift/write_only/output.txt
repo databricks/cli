@@ -17,6 +17,15 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan --output json
 {
+  "content_hash": {
+    "action": "skip",
+    "reason": "missing_in_remote",
+    "old": "[CONTENT_HASH]",
+    "new": "[CONTENT_HASH]",
+    "remote": ""
+  }
+}
+{
   "config.served_entities[0].burst_scaling_enabled": {
     "action": "skip",
     "reason": "spec:input_only",

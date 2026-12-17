@@ -63,6 +63,7 @@ Destroy: 1 deleted
 === Deploy and delete both jobs normally
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.bar
 create jobs.foo
 

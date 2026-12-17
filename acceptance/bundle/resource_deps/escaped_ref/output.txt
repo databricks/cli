@@ -3,6 +3,7 @@
 
 >>> jq .plan | map_values(.depends_on) plan.json
 {
+  "resources.internal_files.bundle": null,
   "resources.jobs.bar": null,
   "resources.jobs.foo": [
     {

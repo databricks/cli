@@ -21,6 +21,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "new": "changed_value"
   }
 }
+{}
 
 === Stop the app: the backend clears the active deployment
 
@@ -66,6 +67,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "new": "changed_value"
   }
 }
+{}
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

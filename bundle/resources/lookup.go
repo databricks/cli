@@ -2,6 +2,7 @@ package resources
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
 
@@ -55,6 +56,11 @@ func References(b *bundle.Bundle, filters ...Filter) (Map, Map) {
 
 	// Collect map of resource references indexed by their keys.
 	for _, group := range b.Config.Resources.AllResources() {
+		// Internal resources, which the deploy pipeline adds, are not the user's to look up, and
+		// would make a user key they share (such as "bundle") ambiguous, as in ResolveKey.
+		if strings.HasPrefix(group.Description.PluralName, "internal_") {
+			continue
+		}
 		for k, v := range group.Resources {
 			ref := Reference{
 				Key:         k,

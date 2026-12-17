@@ -40,7 +40,8 @@ func IndexDeployedResources(state *dstate.DeploymentState) map[string]string {
 			continue
 		}
 		resourceType, _, ok := strings.Cut(typeAndName, ".")
-		if !ok {
+		// Internal resources, such as the files node keyed by the workspace path, aren't selectable.
+		if !ok || strings.HasPrefix(resourceType, "internal_") {
 			continue
 		}
 		byTypeID[resourceType+":"+id] = key

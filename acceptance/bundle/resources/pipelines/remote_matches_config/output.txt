@@ -11,6 +11,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Force remote run_as to match the new config value
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update pipelines.my_pipeline
   ~ run_as.user_name: "original@example.test" → "changed@example.test"
 

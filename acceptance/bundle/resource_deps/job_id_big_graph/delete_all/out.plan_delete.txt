@@ -1,3 +1,9 @@
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 delete jobs.chain_bottom
 delete jobs.chain_mid
 delete jobs.chain_top

@@ -110,14 +110,18 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 
 	// waitCapped returns no error for a wait it skipped or cut short, so this records whether
 	// WaitAfterCreate itself succeeded.
-	waited := false
-	waitRemoteState, err := waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return d.Adapter.WaitAfterCreate(ctx, newID, newState)
+	// A resource with nothing to wait for skips the cap too, so it logs no "Not waiting" warning.
+	waited := !d.Adapter.HasWaitAfterCreate()
+	var waitRemoteState any
+	if !waited {
+		waitRemoteState, err = waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
+			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+				return d.Adapter.WaitAfterCreate(ctx, newID, newState)
+			})
+			waited = err == nil
+			return remoteState, err
 		})
-		waited = err == nil
-		return remoteState, err
-	})
+	}
 	if err != nil {
 		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
 	}

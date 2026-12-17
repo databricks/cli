@@ -9,6 +9,12 @@ update apps.portal
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update jobs.etl
   ~ description:
       - "Nightly ETL for sales data"
@@ -37,6 +43,12 @@ update apps.portal
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][2]"
+      @ ""
+
 update jobs.etl
   ~ description:
       - "Nightly ETL for sales data"
@@ -63,6 +75,12 @@ update apps.portal
 
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
+
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][3]"
+      @ ""
 
 update jobs.etl
   ~ description:

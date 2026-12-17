@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
@@ -61,6 +62,12 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 					b.Config.Bundle.ClusterId = clusterId
 				}
 			},
+		}
+		// A JSON plan redirected to a file in the bundle's directory is still empty while the
+		// files' hash is computed, so the hash leaves that file out. A text plan is a file like
+		// any other.
+		if root.OutputType(cmd) == flags.OutputJSON {
+			opts.PlanOutput, _ = os.Stdout.Stat()
 		}
 
 		b, _, err := utils.ProcessBundleRet(cmd, opts)

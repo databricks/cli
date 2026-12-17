@@ -1,38 +1,45 @@
 
 >>> [CLI] bundle plan --select jobs.etl_*
+create internal_files.bundle
 create jobs.etl_daily
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 4 not selected
 
 >>> [CLI] bundle plan --select jobs.*_etl
+create internal_files.bundle
 create jobs.cleanup_etl
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 4 not selected
 
 >>> [CLI] bundle plan --select jobs.*etl*
+create internal_files.bundle
 create jobs.cleanup_etl
 create jobs.etl_daily
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select jobs.r*p*t
+create internal_files.bundle
 create jobs.report
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 4 not selected
 
 >>> [CLI] bundle plan --select etl_*
+create internal_files.bundle
 create jobs.etl_daily
 create pipelines.etl_raw
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select e*l*a*
+create internal_files.bundle
 create jobs.etl_daily
 create pipelines.etl_raw
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select *
+create internal_files.bundle
 create jobs.cleanup_etl
 create jobs.etl_daily
 create jobs.report
@@ -42,18 +49,21 @@ create pipelines.ingest
 Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged, 0 not selected
 
 >>> [CLI] bundle plan --select *.etl_*
+create internal_files.bundle
 create jobs.etl_daily
 create pipelines.etl_raw
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select p*.*
+create internal_files.bundle
 create pipelines.etl_raw
 create pipelines.ingest
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select etl_*,report --select pipelines.in*
+create internal_files.bundle
 create jobs.etl_daily
 create jobs.report
 create pipelines.etl_raw

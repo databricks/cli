@@ -20,6 +20,11 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> jq .state | map_values({__id__, depends_on, description: .state.description}) .databricks/bundle/default/resources.json
 {
+  "resources.internal_files.bundle": {
+    "__id__": "/Workspace/Users/[USERNAME]/.bundle/bind-deleted-dependency/default/files",
+    "depends_on": null,
+    "description": null
+  },
   "resources.jobs.job_1": {
     "__id__": "[EXTERNAL_JOB_ID]",
     "depends_on": [
@@ -40,6 +45,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 === Deploy recreates the upstream job and updates the bound job
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update jobs.job_1
 create jobs.upstream
 

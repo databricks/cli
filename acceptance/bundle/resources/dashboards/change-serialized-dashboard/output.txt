@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle plan -q
 create dashboards.my_dashboard
+create internal_files.bundle
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 Bundle "change-serialized-dashboard-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/change-serialized-dashboard-[UNIQUE_NAME]/default
@@ -26,6 +27,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -q
 update dashboards.my_dashboard
+update internal_files.bundle
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/change-serialized-dashboard-[UNIQUE_NAME]/default/files...

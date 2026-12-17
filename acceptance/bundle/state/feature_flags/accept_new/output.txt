@@ -1,7 +1,5 @@
 
->>> [CLI] bundle plan
-create jobs.my_job
-
+>>> [CLI] bundle plan -qq
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> cmp [STATE_FILE] .databricks/bundle/default/resources.json

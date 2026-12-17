@@ -603,6 +603,11 @@ func (a *Adapter) HasDoDelete() bool {
 	return a.doDelete != nil
 }
 
+// HasWaitAfterCreate reports whether the resource implements WaitAfterCreate.
+func (a *Adapter) HasWaitAfterCreate() bool {
+	return a.waitAfterCreate != nil
+}
+
 func (a *Adapter) DoDelete(ctx context.Context, id string, state any) error {
 	if a.doDelete == nil {
 		return nil // no-op: deleting this resource has no backend effect

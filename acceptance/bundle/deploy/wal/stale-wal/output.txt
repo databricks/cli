@@ -15,6 +15,7 @@ Stale WAL deleted (expected)
 {
   "serial": 3,
   "state_keys": [
+    "resources.internal_files.bundle",
     "resources.jobs.test_job"
   ]
 }

@@ -5,6 +5,8 @@
 
 >>> [CLI] bundle plan
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+create internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> print_requests.py --get //api/2.1/unity-catalog/schemas
@@ -16,11 +18,14 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+create internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A resources.json with a higher serial wins: the direct state is authoritative, no migration
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create schemas.my_schema
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

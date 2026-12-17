@@ -4,6 +4,21 @@
   "lineage": "[UUID]",
   "serial": 1,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "skip",
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "skip",
+          "reason": "missing_in_remote",
+          "old": "[CONTENT_HASH]",
+          "new": "[CONTENT_HASH]",
+          "remote": ""
+        }
+      }
+    },
     "resources.jobs.foo": {
       "action": "create",
       "new_state": {

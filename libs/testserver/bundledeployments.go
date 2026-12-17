@@ -55,6 +55,7 @@ var dmsResourceTypes = []string{
 	"features",
 	"genie_spaces",
 	"instance_pools",
+	// No "internal_files" yet: the service doesn't accept it (see dms.FilesStateKey).
 	"internal_immutable_folders",
 	"internal_immutable_snapshots",
 	"job_runs",

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.test_job
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -12,6 +13,9 @@ Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan -v
+skip internal_files.bundle
+    content_hash: "[CONTENT_HASH]" (remote: "", skipped: missing_in_remote)
+
 skip jobs.test_job
     email_notifications: (remote: {}, skipped: empty)
     tags: {} (skipped: empty)

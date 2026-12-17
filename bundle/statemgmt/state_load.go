@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -132,6 +133,11 @@ func StateToBundle(ctx context.Context, state ExportedResourcesMap, config *conf
 
 			// Skip permissions for now as they are sub-resources
 			if len(parts) > 3 {
+				continue
+			}
+
+			// The files node is the deploy's, not a resource for summary, open or run to list.
+			if resourceKey == deployplan.FilesKey {
 				continue
 			}
 

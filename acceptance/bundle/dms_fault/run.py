@@ -97,6 +97,9 @@ def main():
         assert "deployment_history" not in features, data
         current = {key: value["__id__"] for key, value in data["state"].items()}
         for key, value in current.items():
+            # The files node's ID is workspace.file_path, which the output shows as is.
+            if key.split(".")[1].startswith("internal_"):
+                continue
             if value not in KNOWN_IDS:
                 add_repl(value, key.rsplit(".", 1)[1].upper() + "_ID")
                 KNOWN_IDS.add(value)

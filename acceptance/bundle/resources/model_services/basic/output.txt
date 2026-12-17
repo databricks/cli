@@ -80,6 +80,12 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml myservice myservice-renamed
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 recreate model_services.ms1
   ~ model_service_id: "myservice" → "myservice-renamed" (forces recreate)
 

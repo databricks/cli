@@ -1,0 +1,14 @@
+cleanup() { $CLI bundle destroy --auto-approve --var fp=files2 &> LOG.destroy; }
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "A saved plan that moves file_path records the hash of the files the deploy uploads"
+trace $CLI bundle plan -o json --var fp=files2 > plan.json
+trace plan_filter.py resources.internal_files.bundle < plan.json | gron.py | grep '^json.action'
+trace $CLI bundle deploy --plan plan.json --var fp=files2
+trace $CLI bundle plan --var fp=files2
+
+title "Writing a new plan over the deployed plan file shows the files update"
+trace $CLI bundle plan -o json --var fp=files2 > plan.json
+trace plan_filter.py resources.internal_files.bundle < plan.json | gron.py | grep '^json.action'

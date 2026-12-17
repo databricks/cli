@@ -20,6 +20,12 @@ import (
 
 const currentPlanVersion = 3
 
+// FilesKey is the plan key of the node that records the hash of the bundle's synced files and
+// artifacts (resources.FilesKey). It uploads nothing: the deploy reports the upload on its own
+// "Files:" line, so the node is left out of the resource counts, and every deploy uploads the
+// files, so --select keeps it.
+const FilesKey = "resources.internal_files.bundle"
+
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
 	CLIVersion  string `json:"cli_version,omitempty"`
@@ -55,7 +61,10 @@ type ActionCounts struct {
 // tally, so it iterates the plan map directly rather than the sorted GetActions.
 func (p *Plan) CountActions() ActionCounts {
 	var c ActionCounts
-	for _, entry := range p.Plan {
+	for key, entry := range p.Plan {
+		if key == FilesKey {
+			continue
+		}
 		switch entry.Action {
 		case Create:
 			c.Create++
@@ -112,6 +121,9 @@ func (p *Plan) CountAppliedTopLevelDeletes(deployDurations *sync.Map) AppliedCou
 func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool) AppliedCounts {
 	var c AppliedCounts
 	for key, entry := range p.Plan {
+		if key == FilesKey {
+			continue
+		}
 		if topLevelDeletesOnly && (entry.Action != Delete || (Action{ResourceKey: key}).IsChildResource()) {
 			continue
 		}
@@ -660,6 +672,9 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		slices.Sort(errs)
 		return errors.New(strings.Join(errs, "\n"))
 	}
+
+	// Every deploy uploads the files, --select or not, so the node that records them stays too.
+	p.enqueueReachable(reachable, &queue, FilesKey)
 
 	for key := range p.Plan {
 		if _, ok := reachable[key]; !ok {

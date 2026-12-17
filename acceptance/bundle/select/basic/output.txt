@@ -1,22 +1,26 @@
 
 >>> [CLI] bundle plan --select bar
+create internal_files.bundle
 create jobs.bar
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 2 not selected
 
 >>> [CLI] bundle plan --select jobs.bar --select jobs.baz
+create internal_files.bundle
 create jobs.bar
 create jobs.baz
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 1 not selected
 
 >>> [CLI] bundle plan --select jobs.bar,jobs.baz
+create internal_files.bundle
 create jobs.bar
 create jobs.baz
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 1 not selected
 
 >>> [CLI] bundle plan --select jobs.foo
+create internal_files.bundle
 create jobs.bar
 create jobs.foo
 

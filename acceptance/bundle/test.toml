@@ -60,3 +60,12 @@ Old = "sha256:[0-9a-f]{64}"
 New = "sha256:[HASH]"
 Order = -1
 Distinct = true
+
+# Mask the content hash of the bundle's files (resources.internal_files.bundle), which every
+# plan shows and every change to a test's files moves. Order 2 runs after the tests' own
+# hash rules (Order 1) and before the generic numeric rules.
+[[Repls]]
+Old = "\\b[0-9a-f]{64}\\b"
+New = "[CONTENT_HASH]"
+Order = 2
+Distinct = true
