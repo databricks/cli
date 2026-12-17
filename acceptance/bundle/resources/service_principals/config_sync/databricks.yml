@@ -3,12 +3,18 @@ bundle:
 
 resources:
   service_principals:
+    #ADD_ALIAS#alias:
+    #ADD_ALIAS#  display_name: test-sync-principal
     sp:
       display_name: test-sync-principal
   jobs:
     job:
       name: test-sync-principal-reference
       permissions:
+        #ADD_GRANT#- service_principal_name: ${resources.service_principals.alias.application_id}
+        #ADD_GRANT#  level: CAN_MANAGE
+        #ADD_GRANT#- group_name: test-group
+        #ADD_GRANT#  level: CAN_MANAGE
         - service_principal_name: ${resources.service_principals.sp.application_id}
           level: CAN_VIEW
       tasks:
