@@ -35,6 +35,10 @@ We try to adhere to the following rules:
 A request that failed with 6 may still have taken effect, so retry a command
 that creates or changes something only if repeating it is safe.
 
+A command that reports several errors, such as a deploy that fails for more
+than one resource, exits with the lowest of their codes, so 6 means that every
+failure may pass on retry.
+
 A rate limit that the CLI recognizes exits 6 even when the service answered
 with another status, such as a 403. Codes follow the status a service answers with, so a
 4xx that a service uses for a state that passes, such as a resource that is

@@ -36,10 +36,15 @@ type LogDiagData struct {
 	FirstErrorSummary string
 	FirstErrorID      diag.ID
 
-	// The first error diagnostic logged, if any, and whether it came from loading or validating the
-	// configuration (see MarkConfigurationErrors). The exit status comes from them.
-	FirstError                  *diag.Diagnostic
-	FirstErrorFromConfiguration bool
+	// The error diagnostics logged, in order. The exit status comes from them.
+	ErrorDiagnostics []ErrorDiagnostic
+}
+
+// ErrorDiagnostic is an error diagnostic that was logged, and whether it came from loading or selecting the
+// configuration (see MarkConfigurationErrors).
+type ErrorDiagnostic struct {
+	Diagnostic        diag.Diagnostic
+	FromConfiguration bool
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -153,27 +158,21 @@ func GetFirstErrorID(ctx context.Context) diag.ID {
 	return val.FirstErrorID
 }
 
-// FirstError returns the first error diagnostic logged and whether it came from loading or validating
-// the configuration. ok is false if none was logged or ctx has no diagnostics state: a command that
-// reports its errors as diagnostics returns only that it failed, and this says how.
-func FirstError(ctx context.Context) (d diag.Diagnostic, fromConfiguration, ok bool) {
+// GetErrorDiagnostics returns the error diagnostics logged, in order, or none if ctx has no diagnostics state: a
+// command that reports its errors as diagnostics returns only that it failed, and these say how.
+func GetErrorDiagnostics(ctx context.Context) []ErrorDiagnostic {
 	val, isSet := ctx.Value(key).(*LogDiagData)
 	if !isSet {
-		return diag.Diagnostic{}, false, false
+		return nil
 	}
 	val.mu.Lock()
 	defer val.mu.Unlock()
-
-	if val.FirstError == nil {
-		return diag.Diagnostic{}, false, false
-	}
-	return *val.FirstError, val.FirstErrorFromConfiguration, true
+	return slices.Clone(val.ErrorDiagnostics)
 }
 
-// MarkConfigurationErrors records that the first error diagnostic, if one was logged, came from
-// loading the configuration or selecting its target, for a caller that has just done that. An error
-// with no class of its own (a YAML syntax error, a target that does not exist) then exits as a usage
-// error.
+// MarkConfigurationErrors records that the error diagnostics logged so far came from loading the configuration or
+// selecting its target, for a caller that has just done that. An error with no class of its own (a YAML syntax error,
+// a target that does not exist) then exits as a usage error.
 func MarkConfigurationErrors(ctx context.Context) {
 	// A caller may load a configuration without diagnostics state: it found no bundle and logged nothing.
 	val, ok := ctx.Value(key).(*LogDiagData)
@@ -183,8 +182,8 @@ func MarkConfigurationErrors(ctx context.Context) {
 	val.mu.Lock()
 	defer val.mu.Unlock()
 
-	if val.FirstError != nil {
-		val.FirstErrorFromConfiguration = true
+	for i := range val.ErrorDiagnostics {
+		val.ErrorDiagnostics[i].FromConfiguration = true
 	}
 }
 
@@ -199,9 +198,8 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 		if val.FirstErrorSummary == "" {
 			val.FirstErrorSummary = d.Summary
 			val.FirstErrorID = d.ID
-			first := d
-			val.FirstError = &first
 		}
+		val.ErrorDiagnostics = append(val.ErrorDiagnostics, ErrorDiagnostic{Diagnostic: d})
 	case diag.Warning:
 		val.Warnings += 1
 	case diag.Recommendation:

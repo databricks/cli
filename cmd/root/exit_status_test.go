@@ -3,6 +3,7 @@ package root
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"reflect"
@@ -32,14 +33,10 @@ func runExit(t *testing.T, args []string, run func(cmd *cobra.Command) error) in
 	sub.Flags().String("name", "", "")
 	require.NoError(t, sub.MarkFlagRequired("name"))
 	root.AddCommand(sub)
-	root.SetOut(&discard{})
-	root.SetErr(&discard{})
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
 	return ExitStatus(execute(t.Context(), root, args))
 }
-
-type discard struct{}
-
-func (discard) Write(p []byte) (int, error) { return len(p), nil }
 
 func fail(err error) func(*cobra.Command) error {
 	return func(*cobra.Command) error { return err }
@@ -69,12 +66,14 @@ func TestExitStatusFromCommandBody(t *testing.T) {
 func TestExitStatusFromPrintedDiagnostic(t *testing.T) {
 	ok := []string{"run", "--name", "x"}
 
-	logged := func(d diag.Diagnostic) func(*cobra.Command) error {
+	logged := func(ds ...diag.Diagnostic) func(*cobra.Command) error {
 		return func(cmd *cobra.Command) error {
 			ctx := logdiag.InitContext(cmd.Context())
 			logdiag.SetCollect(ctx, true)
 			cmd.SetContext(ctx)
-			logdiag.LogDiag(ctx, d)
+			for _, d := range ds {
+				logdiag.LogDiag(ctx, d)
+			}
 			return ErrAlreadyPrinted
 		}
 	}
@@ -89,6 +88,13 @@ func TestExitStatusFromPrintedDiagnostic(t *testing.T) {
 	assert.Equal(t, exitcode.Usage, runExit(t, ok, logged(invalid)))
 
 	assert.Equal(t, exitcode.Failure, runExit(t, ok, logged(diag.Errorf("something failed")[0])))
+
+	// Of several, the lowest code, in whatever order they were logged.
+	notFound := diag.FromErr(&apierr.APIError{StatusCode: 404, Message: "m"})[0]
+	assert.Equal(t, exitcode.Rejected, runExit(t, ok, logged(fromErr, notFound)))
+	assert.Equal(t, exitcode.Rejected, runExit(t, ok, logged(notFound, fromErr)))
+	// A first error with no summary counts too.
+	assert.Equal(t, exitcode.Failure, runExit(t, ok, logged(diag.FromErr(errors.New(""))[0], fromErr)))
 }
 
 func TestExitStatusUnknownSubcommandOfGroup(t *testing.T) {
@@ -97,8 +103,8 @@ func TestExitStatusUnknownSubcommandOfGroup(t *testing.T) {
 	group := &cobra.Command{Use: "jobs", RunE: ReportUnknownSubcommand}
 	group.AddCommand(&cobra.Command{Use: "list", RunE: func(*cobra.Command, []string) error { return nil }})
 	root.AddCommand(group)
-	root.SetOut(&discard{})
-	root.SetErr(&discard{})
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
 	assert.Equal(t, exitcode.Usage, ExitStatus(execute(t.Context(), root, []string{"jobs", "nope"})))
 }
 
@@ -135,8 +141,8 @@ func TestExitStatusErrorFromPreRunHook(t *testing.T) {
 		sub.Flags().String("name", "", "")
 		require.NoError(t, sub.MarkFlagRequired("name"))
 		root.AddCommand(sub)
-		root.SetOut(&discard{})
-		root.SetErr(&discard{})
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
 		return root
 	}
 

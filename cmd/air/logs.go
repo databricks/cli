@@ -166,7 +166,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 		}
 		if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-				fmt.Errorf("run %d not found: check the run ID and that it is a job run ID", req.runID))
+				exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", req.runID), err))
 		}
 		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 			fmt.Errorf("failed to get status for run %d: %w", req.runID, err))
@@ -233,7 +233,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	if err != nil {
 		if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-				fmt.Errorf("run %d not found: check the run ID and that it is a job run ID", req.runID))
+				exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", req.runID), err))
 		}
 		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 			fmt.Errorf("failed to fetch logs for run %d: %w", req.runID, err))

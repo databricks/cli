@@ -230,7 +230,7 @@ may yet be retried.`,
 			// The backend returns this when the run ID is unknown to the user.
 			if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 				return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-					fmt.Errorf("run %d not found: check the run ID and that it is a job run ID", runID))
+					exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", runID), err))
 			}
 			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 				fmt.Errorf("failed to get status for run %d: %w", runID, err))

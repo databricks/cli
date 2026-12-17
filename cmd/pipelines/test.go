@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -778,7 +779,7 @@ cannot be parsed.`,
 			report.suiteName = args[0]
 		}
 		if err := checkTestFlags(cmd, args, f); err != nil {
-			return report.failed(cmd.Context(), err)
+			return report.failed(cmd.Context(), exitcode.AsUsage(err))
 		}
 		resume := cmd.Flags().Changed("resume")
 		target, err := resolveTestTarget(cmd, args, f, resume)

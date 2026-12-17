@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
@@ -1384,7 +1385,7 @@ func resolveAgentNames(_ context.Context, names string) ([]*agents.Agent, error)
 		seen[name] = true
 		agent, ok := available[name]
 		if !ok {
-			return nil, withCategory(fmt.Errorf("unknown agent %q. Available agents: %s", name, strings.Join(availableNames, ", ")), protos.AitoolsErrorCategoryUnknownAgent)
+			return nil, withCategory(exitcode.AsUsage(fmt.Errorf("unknown agent %q. Available agents: %s", name, strings.Join(availableNames, ", "))), protos.AitoolsErrorCategoryUnknownAgent)
 		}
 		result = append(result, agent)
 	}

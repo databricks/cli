@@ -93,7 +93,7 @@ func trackRun(slot *func(*cobra.Command, []string), p *phase, start, done phase)
 
 // withExitStatus returns err with the exit status that its error chain alone does not show. A status the command
 // chose stays; a command annotated with OwnExitStatus exits 1 for any other failure. A command that printed its errors
-// as diagnostics and returned ErrAlreadyPrinted exits with the status of the first one (logdiag). An InvalidArgsError,
+// as diagnostics and returned ErrAlreadyPrinted exits with the lowest status among them (logdiag). An InvalidArgsError,
 // and an unclassified error from cobra itself (before the pre-run hooks or between them and the body), is a usage
 // error; an error from a hook or the body keeps the class of its chain.
 func withExitStatus(ctx context.Context, cmd *cobra.Command, err error, p phase) error {
@@ -107,8 +107,14 @@ func withExitStatus(ctx context.Context, cmd *cobra.Command, err error, p phase)
 		return &ExitStatusError{Status: exitcode.Failure, Err: err}
 	}
 	if errors.Is(err, ErrAlreadyPrinted) {
-		if d, fromConfiguration, ok := logdiag.FirstError(ctx); ok {
-			return &ExitStatusError{Status: diagnosticExitStatus(d, fromConfiguration), Err: err}
+		if logged := logdiag.GetErrorDiagnostics(ctx); len(logged) > 0 {
+			// The lowest code, so that the status does not depend on the order in which parallel work logged its
+			// errors, and a transient code means that every failure may pass on retry.
+			status := diagnosticExitStatus(logged[0].Diagnostic, logged[0].FromConfiguration)
+			for _, e := range logged[1:] {
+				status = min(status, diagnosticExitStatus(e.Diagnostic, e.FromConfiguration))
+			}
+			return &ExitStatusError{Status: status, Err: err}
 		}
 	}
 	// The CLI's own argument errors are usage errors wherever they are raised: a command group's body reports an

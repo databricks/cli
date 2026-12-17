@@ -42,13 +42,14 @@ trace musterr $CLI jobs create --json @no-such-file.json
 code
 
 title "4: no cached login for a databricks-cli profile"
-mkdir -p home
-trace musterr env HOME="$PWD/home" DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI current-user me > "$logs/LOG.no-login-current-user" 2>&1
-code
-cd bundle
-trace musterr env HOME="$PWD/../home" DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI bundle deploy > "$logs/LOG.no-login-deploy" 2>&1
-code
-cd ..
+(
+    sethome home
+    trace musterr env DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI current-user me > "$logs/LOG.no-login-current-user" 2>&1
+    code
+    cd bundle
+    trace musterr env DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI bundle deploy > "$logs/LOG.no-login-deploy" 2>&1
+    code
+)
 rm -rf home
 
 title "4: the service rejects the credentials"
