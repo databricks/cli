@@ -41,12 +41,15 @@ func Wait[T any](ctx context.Context, timeout time.Duration, w WaitFor[T]) (*T, 
 	return wait(ctx, timeout, w, sp.Update)
 }
 
-func wait[T any](ctx context.Context, timeout time.Duration, w WaitFor[T], progress func(string)) (*T, error) {
+func wait[T any](
+	ctx context.Context, timeout time.Duration, w WaitFor[T], progress func(string),
+) (*T, error) {
 	// The classic SDK adds this segment to the User-Agent of each poll.
 	ctx = useragent.InContext(ctx, "sdk-feature", "long-running")
 	object, err := retries.Poll(ctx, timeout, func() (*T, *retries.Err) {
-		// As in the classic waiters, a poll gets ctx and not Poll's context with the
-		// timeout, so the timeout ends the sleep between polls, not a poll.
+		// As in the classic waiters, w.Poll gets ctx, not the context that
+		// retries.Poll derives with the timeout, so the timeout ends the sleep between
+		// polls, not a poll.
 		object, err := w.Poll(ctx)
 		if err != nil {
 			return nil, retries.Halt(err)
@@ -76,9 +79,9 @@ func wait[T any](ctx context.Context, timeout time.Duration, w WaitFor[T], progr
 			return nil, retries.Continues(message)
 		}
 	})
-	// Poll returns the error that halts it in a *retries.Err, and the command renders an
-	// API error of sdk-go only when nothing wraps it.
-	if halt, ok := err.(*retries.Err); ok { //nolint:errorlint // Only the error that Poll returns.
+	// retries.Poll returns the error that halts it in a *retries.Err, and the command
+	// renders an API error of sdk-go only when nothing wraps it.
+	if halt, ok := err.(*retries.Err); ok { //nolint:errorlint // Only the error that retries.Poll returns.
 		return nil, halt.Err
 	}
 	return object, err
