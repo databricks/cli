@@ -528,6 +528,59 @@ func TestServeReportsAFailedUpdateAsPermanent(t *testing.T) {
 		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4", got.Error.Message)
 }
 
+// The JSON error carries the lines of the service log in its logs field, as well as in its
+// message, so a script reads them without parsing the message.
+func TestServeEndpointFailureCarriesTheServiceLogInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.failure = "Model server crashed before it became ready (exit code 3)."
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	logs := "Loading weights\nerror: out of memory\n"
+	endpoints.serviceLog = &logs
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	// One envelope and nothing else on stdout.
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []string{"Loading weights", "error: out of memory"}, got.Error.Logs)
+	assert.Contains(t, got.Error.Message, "Last lines of the service logs:\n  Loading weights\n  error: out of memory\n\nTo read the service logs, run:")
+}
+
+// A dedicated checkpoint's failed update lists its events in the JSON error's events field,
+// newest first, and has no logs field: it has no service log.
+func TestServeReportsTheEventsOfAFailedDedicatedCheckpointInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.events = []fakeEvent{
+		{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000},
+		{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (POLICY_REJECTED).", timestamp: 1797469534000},
+	}
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	// One envelope and nothing else on stdout.
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
+	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED\n\n"+
+		"Latest events on the endpoint, newest first:\n"+
+		"  2026-12-17T01:05:35Z  Configuration deployment failed.\n"+
+		"  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (POLICY_REJECTED).\n"+
+		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events", got.Error.Message)
+	assert.Equal(t, []errorEvent{
+		{Time: "2026-12-17T01:05:35Z", Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."},
+		{Time: "2026-12-17T01:05:34Z", Type: "ENDPOINT_MODEL_SCAN_EVENT", Message: "Model preparation attempt failed during scan (POLICY_REJECTED)."},
+	}, got.Error.Events)
+	assert.Empty(t, got.Error.Logs)
+	assert.NotContains(t, buf.String(), `"logs"`)
+}
+
 func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	// The first read of the endpoint fails, and so does every retry of it.

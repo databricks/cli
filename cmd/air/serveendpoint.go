@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -408,62 +409,233 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 			if own == nil {
 				return endpoint, nil
 			}
-			return nil, retries.Halt(updateFailure(endpoint, *own, state, runtime.GOOS, e.w.Config.Profile))
+			return nil, retries.Halt(updateFailure(ctx, e, name, endpoint, *own, state, runtime.GOOS))
 		default:
 			return nil, retries.Continues(string(state))
 		}
 	})
 }
 
-// updateFailure is the error for air serve's update of endpoint to entity ending
-// in state. A canceled update is worth sending again. A failed one isn't marked
+// updateFailure is the error for air serve's update of endpoint named name to entity,
+// ending in state. A canceled update is worth sending again. A failed one isn't marked
 // retryable: whether another try helps depends on why it failed, which the error
 // says when the endpoint reports it. A failed update keeps what it was deploying in
 // the pending config, with the reason in that entity's state; a reason there for
 // anything but entity is another update's. The deployment ends failed or aborted,
 // such as when no capacity came or the server didn't start in time; both say why.
-// A failed deployment also gets the logs commands, quoted for goos's shell and with
-// profile, unless the served name is in the current config; see servedModelLogsHint.
-func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate, goos, profile string) error {
+// The reason is the one in the endpoint's state, when it has one.
+//
+// A failed deployment of a served version (replicas) gets the logs commands, quoted for
+// goos's shell and with the profile, unless the served name is in the current config; see
+// servedModelLogsHint. It also shows the last lines of its service log. A dedicated endpoint
+// has no logs: its error lists the newest events of the endpoint, and the command that lists
+// them. The events are read once, when the update has failed, so an event the server writes a
+// moment later is not in the list; the command lists them again.
+func updateFailure(ctx context.Context, e *endpointAPI, name string, endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate, goos string) error {
+	dedicated := entity.Dedicated != nil
 	if state != serving.EndpointStateConfigUpdateUpdateFailed {
-		return fmt.Errorf("the endpoint's update ended in %s\n\n%s", state, servingUIPointer)
+		return fmt.Errorf("the endpoint's update ended in %s\n\n%s", state, servingUIPointer(dedicated))
 	}
-	var reason, hint string
+	var reason, hint, served string
 	var failed bool
-	for _, served := range pendingEntities(endpoint) {
-		stopped := served.State != nil && (served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed ||
-			served.State.Deployment == serving.ServedModelStateDeploymentDeploymentAborted)
-		if !stopped || !strings.EqualFold(served.EntityName, entity.EntityName) || served.EntityVersion != entity.EntityVersion {
+	for _, pending := range pendingEntities(endpoint) {
+		stopped := pending.State != nil && (pending.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed ||
+			pending.State.Deployment == serving.ServedModelStateDeploymentDeploymentAborted)
+		if !stopped || !strings.EqualFold(pending.EntityName, entity.EntityName) || pending.EntityVersion != entity.EntityVersion {
 			continue
 		}
-		// The reason is the server's text, shown on one line.
-		reason = stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " "))
-		failed = served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
+		reason = oneLine(pending.State.DeploymentStateMessage)
+		failed = pending.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
 		// The logs commands read the current config when the served name is in it, so
 		// they would show that version, not this failed one. An aborted deployment gets no
 		// logs commands: it may never have started a server, and its reason is already in
-		// the message.
-		running := slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
-		hint = ""
-		if failed && !running {
-			hint = servedModelLogsHint(goos, profile, endpoint.Name, served.Name)
+		// the message. A dedicated endpoint has no logs, and its served entities have no
+		// names to read them by.
+		hint, served = "", ""
+		if failed && !dedicated && pending.Name != "" &&
+			!slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == pending.Name }) {
+			hint = servedModelLogsHint(goos, e.w.Config.Profile, name, pending.Name)
+			served = pending.Name
 		}
 	}
-	message := fmt.Sprintf("the endpoint's update ended in %s", state)
+	message := "the endpoint's update ended in UPDATE_FAILED"
 	if reason != "" {
 		message += ": " + reason
 	}
+	if dedicated {
+		events := e.recentEvents(ctx, name)
+		message += "\n\n" + eventsSection(goos, e.w.Config.Profile, name, events)
+		return &modelError{code: codeEndpointUpdateFailed, err: errors.New(message), details: errorDetails{Events: events}}
+	}
+	var logLines []string
+	if hint != "" {
+		logLines = e.serviceLogLines(ctx, name, served)
+	}
 	switch {
+	case hint != "" && len(logLines) > 0:
+		message += "\n\n" + logsBlock(logLines) + "\n\n" + hint
 	case hint != "":
 		message += "\n\n" + hint
 	case failed || reason == "":
-		message += "\n\n" + servingUIPointer
+		message += "\n\n" + servingUIPointer(false)
 	}
-	return withCode(codeEndpointUpdateFailed, false, errors.New(message))
+	return &modelError{code: codeEndpointUpdateFailed, err: errors.New(message), details: errorDetails{Logs: logLines}}
 }
 
-// servingUIPointer says where to look when the error names no logs command.
-const servingUIPointer = "Check its events and logs in the Serving UI"
+// servingUIPointer says where to look when the error names no logs command. A dedicated
+// endpoint has events but no logs.
+func servingUIPointer(dedicated bool) string {
+	if dedicated {
+		return "Check its events in the Serving UI"
+	}
+	return "Check its events and logs in the Serving UI"
+}
+
+// maxEvents is how many of an endpoint's newest events an update error lists.
+const maxEvents = 5
+
+// failureReadTimeout bounds each read an update error makes, of a dedicated endpoint's events
+// or a served version's service log. A read that runs past it counts as failed, so a slow read
+// can't hold the error back. It is a variable so that tests can shorten it.
+var failureReadTimeout = 10 * time.Second
+
+// endpointEvents is the events of an endpoint, as its events API returns them. Fields
+// air serve doesn't read are ignored; a field of another type fails the read.
+type endpointEvents struct {
+	Events []endpointEvent `json:"events"`
+}
+
+type endpointEvent struct {
+	EventType string `json:"event_type"`
+	Message   string `json:"message"`
+	// Timestamp is in milliseconds since the Unix epoch.
+	Timestamp int64 `json:"timestamp"`
+}
+
+// recentEvents returns the newest maxEvents events of the endpoint named name, newest first,
+// of every type. It returns none when the events can't be read or decoded, and nothing is then
+// said about them.
+func (e *endpointAPI) recentEvents(ctx context.Context, name string) []errorEvent {
+	ctx, cancel := context.WithTimeout(ctx, failureReadTimeout)
+	defer cancel()
+	var response endpointEvents
+	if err := e.api.Do(ctx, http.MethodGet, servingEndpointsPath+"/"+name+"/events", e.headers, nil, nil, &response); err != nil {
+		return nil
+	}
+	events := response.Events
+	slices.SortStableFunc(events, func(a, b endpointEvent) int { return cmp.Compare(b.Timestamp, a.Timestamp) })
+	events = events[:min(len(events), maxEvents)]
+	shown := make([]errorEvent, 0, len(events))
+	for _, event := range events {
+		shown = append(shown, errorEvent{
+			Time:    eventTime(event.Timestamp),
+			Type:    oneLine(event.EventType),
+			Message: cutLine(oneLine(event.Message)),
+		})
+	}
+	return shown
+}
+
+// eventTime is when an event was written, in the RFC 3339 form of the air envelopes, or
+// "unknown time" when the server sent none.
+func eventTime(millis int64) string {
+	if millis <= 0 {
+		return "unknown time"
+	}
+	return time.UnixMilli(millis).UTC().Format(time.RFC3339)
+}
+
+// eventsSection says what the endpoint's latest events are, and how to list them again.
+// It names no reason, since the events don't say which update they belong to. Without
+// events, it only gives the command that lists them.
+func eventsSection(goos, profile, name string, events []errorEvent) string {
+	command := eventsCommand(goos, profile, name)
+	if len(events) == 0 {
+		if command == "" {
+			return servingUIPointer(true)
+		}
+		return "To list its events, run:\n  " + command
+	}
+	var b strings.Builder
+	b.WriteString("Latest events on the endpoint, newest first:")
+	for _, event := range events {
+		text := event.Message
+		if text == "" {
+			text = event.Type
+		}
+		fmt.Fprintf(&b, "\n  %s  %s", event.Time, text)
+	}
+	if command != "" {
+		b.WriteString("\nTo list its events again, run:\n  " + command)
+	}
+	return b.String()
+}
+
+// eventsCommand is the command that lists the events of the endpoint named name, quoted for
+// goos's shell and with profile, so it reaches the same workspace. It is empty when a value
+// can't be quoted for that shell.
+func eventsCommand(goos, profile, name string) string {
+	path, ok := shellquote.Arg(goos, servingEndpointsPath+"/"+name+"/events")
+	if !ok {
+		return ""
+	}
+	args := []string{"databricks", "api", "get", path}
+	if profile != "" {
+		quoted, ok := shellquote.Arg(goos, profile)
+		if !ok {
+			return ""
+		}
+		args = append(args, "-p", quoted)
+	}
+	return strings.Join(args, " ")
+}
+
+// oneLine is s on one line, without terminal escape sequences or control characters.
+func oneLine(s string) string {
+	return stripControl(strings.Join(strings.Fields(s), " "))
+}
+
+// Limits on the service log lines and event texts an update error shows: at most maxLogLines
+// lines of a log, and every line or event text cut to maxLogChars characters.
+const (
+	maxLogLines = 20
+	maxLogChars = 200
+)
+
+// cutLine cuts line to maxLogChars characters, ending in "..." when it has to.
+func cutLine(line string) string {
+	if runes := []rune(line); len(runes) > maxLogChars {
+		return string(runes[:maxLogChars-3]) + "..."
+	}
+	return line
+}
+
+// serviceLogLines returns the last lines of the service log of served on the endpoint named
+// name, for an update error to show before the commands that read the whole log. Control
+// characters are stripped and blank lines dropped. It returns nil when the log can't be read
+// in time or has no lines, and the error then names only the commands.
+func (e *endpointAPI) serviceLogLines(ctx context.Context, name, served string) []string {
+	ctx, cancel := context.WithTimeout(ctx, failureReadTimeout)
+	defer cancel()
+	logs, err := e.w.ServingEndpoints.Logs(ctx, serving.LogsRequest{Name: name, ServedModelName: served})
+	if err != nil {
+		return nil
+	}
+	var lines []string
+	for line := range strings.SplitSeq(logs.Logs, "\n") {
+		line = strings.TrimSpace(stripControl(line))
+		if line == "" {
+			continue
+		}
+		lines = append(lines, cutLine(line))
+	}
+	return lines[max(0, len(lines)-maxLogLines):]
+}
+
+// logsBlock is the heading and the indented lines of a service log in an update error.
+func logsBlock(lines []string) string {
+	return "Last lines of the service logs:\n  " + strings.Join(lines, "\n  ")
+}
 
 // servedModelLogsHint names the two commands that read the logs of served on endpoint,
 // quoted for goos's shell and with profile, so they reach the same workspace. The
@@ -515,7 +687,12 @@ func checkServes(endpoint *servingEndpoint, entity servedEntity) (bool, error) {
 		return false, fmt.Errorf("endpoint %s was changed to serve %s while air serve waited for it", name, describeEntities(currentEntities(endpoint)))
 	}
 	if endpoint.State == nil || endpoint.State.Ready != serving.EndpointStateReadyReady {
-		return false, withCode(codeEndpointNotReady, false, fmt.Errorf("%w: endpoint %s serves version %s of %s but isn't ready; check its events and logs in the Serving UI", errEndpointNotReady, name, entity.EntityVersion, entity.EntityName))
+		// A dedicated endpoint has no logs, so its pointer names its events only.
+		pointer := "; check its events and logs in the Serving UI"
+		if entity.Dedicated != nil {
+			pointer = ". Check its events in the Serving UI"
+		}
+		return false, withCode(codeEndpointNotReady, false, fmt.Errorf("%w: endpoint %s serves version %s of %s but isn't ready%s", errEndpointNotReady, name, entity.EntityVersion, entity.EntityName, pointer))
 	}
 	return true, nil
 }

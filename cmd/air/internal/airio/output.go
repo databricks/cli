@@ -41,12 +41,30 @@ func RenderEnvelope(ctx context.Context, data any) error {
 	})
 }
 
-// JSONError is the error payload, matching the Python `air` CLI's shape (cli/json_output.py).
+// JSONError is the error payload, matching the Python `air` CLI's shape (cli/json_output.py),
+// with the optional Details fields added.
 type JSONError struct {
 	Code      string `json:"code"`
 	Kind      string `json:"kind"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+	Details
+}
+
+// Details is what an error names beyond its message, for a script to read without parsing
+// the message. Each field is omitted when the error names none.
+type Details struct {
+	// Logs are the last lines of a service log, one per element.
+	Logs []string `json:"logs,omitempty"`
+	// Events are events of an endpoint, newest first.
+	Events []Event `json:"events,omitempty"`
+}
+
+// Event is an event of an endpoint: when it was written (RFC 3339, UTC), its type and its message.
+type Event struct {
+	Time    string `json:"time"`
+	Type    string `json:"type"`
+	Message string `json:"message"`
 }
 
 // ErrorEnvelope is what a failed command prints in JSON mode:
@@ -61,8 +79,8 @@ type ErrorEnvelope struct {
 // RenderError prints err as a JSON error envelope when output is JSON, returning
 // root.ErrAlreadyPrinted so the command exits non-zero without Cobra reprinting
 // it; in text mode it returns err unchanged. code/kind/retryable match the
-// Python CLI's call site.
-func RenderError(ctx context.Context, cmd *cobra.Command, code, kind string, retryable bool, err error) error {
+// Python CLI's call site. details go in the envelope's error object.
+func RenderError(ctx context.Context, cmd *cobra.Command, code, kind string, retryable bool, err error, details Details) error {
 	if root.OutputType(cmd) != flags.OutputJSON {
 		return err
 	}
@@ -74,6 +92,7 @@ func RenderError(ctx context.Context, cmd *cobra.Command, code, kind string, ret
 			Kind:      kind,
 			Message:   err.Error(),
 			Retryable: retryable,
+			Details:   details,
 		},
 	}); rerr != nil {
 		return rerr
