@@ -248,7 +248,7 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 	// keeps no state, so they would wait for the lookup on every run. The
 	// version is not settled, so an agent set up later is still found.
 	if reason == autoinstall.ReasonGateOff {
-		tools, err := planTools(quietContext(ctx), in.State, in.AgreedNow)
+		tools, err := planTools(quietContext(ctx), installDeps(), in.State, in.AgreedNow)
 		if err == nil && tools.skip == protos.AitoolsAutoInstallOutcomeSkippedNoAgents {
 			log.Debugf(ctx, "auto-install: skipped: %s", tools.skipWhy)
 			return nil, false
@@ -352,7 +352,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Si
 	// resolved (see releasesAfter).
 	ctx = skills.WithLatestReleaseMemo(ctx)
 	qctx := quietContext(ctx)
-	tools, err := planTools(qctx, prior, r.afterYes)
+	tools, err := planTools(qctx, installDeps(), prior, r.afterYes)
 	if err == nil {
 		r.fromRelease = releaseForTelemetry(tools.fromRelease)
 	}
@@ -807,7 +807,7 @@ func (t toolsPlan) fresh() bool {
 // consent.State.PluginAgents): they keep that choice, and get no skill
 // files in place of the plugin. Planning reads only local state; prior is the
 // auto-install state.
-func planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPlan, error) {
+func planTools(ctx context.Context, deps installer.Deps, prior consent.State, plugins bool) (toolsPlan, error) {
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return toolsPlan{}, err
@@ -838,7 +838,7 @@ func planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPla
 	if !unfinished && installer.HasUntrackedSkills(ctx, installer.ScopeGlobal) {
 		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk", fromRelease: fromRelease}, nil
 	}
-	plan := buildPlan(ctx, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
+	plan := buildPlan(ctx, deps, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
 	if len(plan) == 0 {
 		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeSkippedNoAgents, skipWhy: "no supported coding agent has a config directory", fromRelease: fromRelease}, nil
 	}
@@ -849,7 +849,7 @@ func planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPla
 		// tools: installing the plugin again would rerun its CLI and announce
 		// the agent on every version until the install finishes.
 		plan = slices.DeleteFunc(plan, func(it agentPlanItem) bool {
-			return it.delivery == deliveryPlugin && pluginAlreadyInstalledFn(ctx, it.agent, installer.ScopeGlobal)
+			return it.delivery == deliveryPlugin && deps.PluginInstalled(ctx, it.agent, installer.ScopeGlobal)
 		})
 	case unfinished:
 		// The agents the install after a yes planned to give their plugin
@@ -1043,7 +1043,7 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	// else it stays out of that command's output, and after a yes at login
 	// reportAfterYes prints one line per agent in place of the installer's
 	// output.
-	outcomes, err := executePlan(ctx, &installer.GitHubManifestSource{}, t.plan, opts, installInvocation{scope: installer.ScopeGlobal}, true, beforePlugins)
+	outcomes, err := executePlan(ctx, installDeps(), &installer.GitHubManifestSource{}, t.plan, opts, installInvocation{scope: installer.ScopeGlobal}, true, beforePlugins)
 	topErr := topLevelFailure(err)
 	logInstallEvent(ctx, t.plan, installOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, classifyInstallError(topErr), outcomes)
 	if err != nil && topErr == nil {

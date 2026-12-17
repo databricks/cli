@@ -272,7 +272,7 @@ func TestPluginFailureText(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			reason, recovery := pluginFailureText(t.Context(), inv, item, tc.err)
+			reason, recovery := pluginFailureText(t.Context(), installDeps(), inv, item, tc.err)
 			assert.Equal(t, tc.wantReason, reason)
 			assert.Equal(t, tc.wantRecovery, recovery)
 		})
@@ -288,7 +288,7 @@ func TestPluginFailureTextKeepsTheRunsFlags(t *testing.T) {
 	item := agentPlanItem{agent: claude, delivery: deliveryPlugin, scope: agentScopeUser}
 	inv := installInvocation{scope: installer.ScopeGlobal, agents: "claude-code,codex", experimental: true, jsonOutput: true}
 
-	_, recovery := pluginFailureText(t.Context(), inv, item, &installer.BlockedError{Agent: claude.Name, Reason: installer.ReasonCLINotOnPath, Detail: "not found"})
+	_, recovery := pluginFailureText(t.Context(), installDeps(), inv, item, &installer.BlockedError{Agent: claude.Name, Reason: installer.ReasonCLINotOnPath, Detail: "not found"})
 	assert.Equal(t, "Install or update the Claude Code CLI so 'claude' is on PATH, then re-run 'databricks aitools install --scope=global --agents=claude-code --experimental --output json'. Or install skill files instead: databricks aitools install --scope=global --agents=claude-code --skills-only --experimental --output json", recovery)
 }
 
@@ -301,7 +301,7 @@ func TestPluginFailureTextForAgentWithPlugin(t *testing.T) {
 	item := agentPlanItem{agent: claude, delivery: deliveryPlugin, scope: agentScopeUser}
 	inv := installInvocation{scope: installer.ScopeGlobal, agents: agents.NameClaudeCode}
 
-	_, recovery := pluginFailureText(t.Context(), inv, item, errors.New("boom"))
+	_, recovery := pluginFailureText(t.Context(), installDeps(), inv, item, errors.New("boom"))
 	assert.Equal(t, "Re-run 'databricks aitools install --scope=global --agents=claude-code --debug' to see details, or install skill files instead: remove the plugin first with 'databricks aitools uninstall --scope=global --agents=claude-code', then run: databricks aitools install --scope=global --agents=claude-code --skills-only", recovery)
 }
 
@@ -327,7 +327,7 @@ func TestSkipRecoveryForUserOnlyPluginKeepsTheProjectScopeForSkillFiles(t *testi
 	// project install it skipped recovers with --skills-only in the same scope.
 	fakeBinsOnPath(t, "codex")
 	codex := agents.ByName(agents.NameCodex)
-	plan := buildPlan(t.Context(), []*agents.Agent{codex}, installer.ScopeProject, false, true)
+	plan := buildPlan(t.Context(), installDeps(), []*agents.Agent{codex}, installer.ScopeProject, false, true)
 	require.Len(t, plan, 1)
 	assert.Equal(t, deliverySkip, plan[0].delivery)
 
@@ -360,7 +360,7 @@ func TestPluginFailureTextCLIWithoutPluginCommand(t *testing.T) {
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	err := &installer.BlockedError{Agent: claude.Name, Reason: installer.ReasonCLINotOnPath, Detail: "unknown command 'plugin'"}
 
-	reason, recovery := pluginFailureText(t.Context(), installInvocation{scope: installer.ScopeGlobal}, agentPlanItem{agent: claude}, err)
+	reason, recovery := pluginFailureText(t.Context(), installDeps(), installInvocation{scope: installer.ScopeGlobal}, agentPlanItem{agent: claude}, err)
 	assert.Equal(t, "'claude plugin' is not available (unknown command 'plugin')", reason)
 	// The CLI is already on PATH, so the step asks for a version with plugins.
 	assert.Equal(t, "Update the Claude Code CLI to a version with the 'claude plugin' command, then re-run 'databricks aitools install --scope=global --agents=claude-code'. Or install skill files instead: databricks aitools install --scope=global --agents=claude-code --skills-only", recovery)
@@ -377,17 +377,17 @@ func TestRecoveryCommandsKeepTheProjectScope(t *testing.T) {
 	const want = "databricks aitools install --scope=project --agents=claude-code"
 
 	notOnPath := &installer.BlockedError{Agent: claude.Name, Reason: installer.ReasonCLINotOnPath, Detail: "not found"}
-	_, recovery := pluginFailureText(t.Context(), inv, item, notOnPath)
+	_, recovery := pluginFailureText(t.Context(), installDeps(), inv, item, notOnPath)
 	assert.Equal(t, "Install or update the Claude Code CLI so 'claude' is on PATH, then re-run '"+want+"'. Or install skill files instead: "+want+" --skills-only", recovery)
 	assert.Contains(t, skillsFallbackText(inv, item), "run '"+want+"'.")
 	assert.Contains(t, pluginKeptText(inv, item), "run '"+want+"'.")
 
 	timedOut := &installer.BlockedError{Agent: claude.Name, Reason: installer.ReasonCLINotOnPath, Detail: "timed out after 20s", TimedOut: true}
-	_, recovery = pluginFailureText(t.Context(), inv, item, timedOut)
+	_, recovery = pluginFailureText(t.Context(), installDeps(), inv, item, timedOut)
 	assert.Equal(t, "Re-run '"+want+"' (an agent CLI's first start can be slow), or install skill files instead: "+want+" --skills-only", recovery)
 
 	failed := &installer.BlockedError{Agent: claude.Name, Reason: installer.ReasonInstallFailed, Detail: "boom"}
-	_, recovery = pluginFailureText(t.Context(), inv, item, failed)
+	_, recovery = pluginFailureText(t.Context(), installDeps(), inv, item, failed)
 	assert.Contains(t, recovery, "'claude plugin install databricks@databricks-agent-skills --scope project'")
 	assert.Contains(t, recovery, want+" --skills-only")
 }

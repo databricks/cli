@@ -204,7 +204,7 @@ func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginA
 		return loginAnswer{}
 	}
 	// The install after a yes is the one with the plugins.
-	tools, err := planTools(quietContext(ctx), state, true)
+	tools, err := planTools(quietContext(ctx), installDeps(), state, true)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: %v", err)
 		return loginAnswer{}
