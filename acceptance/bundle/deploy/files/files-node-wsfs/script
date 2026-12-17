@@ -1,0 +1,34 @@
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+# workspace.file_path for the default target. Set before the trap, so cleanup can check the
+# path even when the first deploy fails.
+FILE_PATH="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/files-node-wsfs-${UNIQUE_NAME}/default/files"
+
+cleanup() {
+    title "After destroy the bundle's files are gone"
+    trace $CLI bundle destroy --auto-approve
+    trace MSYS_NO_PATHCONV=1 musterr $CLI workspace get-status "$FILE_PATH"
+}
+trap cleanup EXIT
+
+title "A fresh bundle plans the files node as a create"
+trace $CLI bundle plan
+
+title "The deploy creates the files node and uploads the files to workspace.file_path"
+trace $CLI bundle deploy
+trace MSYS_NO_PATHCONV=1 $CLI workspace list "$FILE_PATH" -o json | workspace_list_fields | sort
+
+title "With no edits the plan shows no files change"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'
+
+title "A deploy without edits uploads no files"
+trace $CLI bundle deploy
+
+title "After editing one file the plan shows the files update"
+trace update_file.py lib.py '"a"' '"b"'
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'
+
+title "The deploy uploads the edit"
+trace $CLI bundle deploy
+trace MSYS_NO_PATHCONV=1 $CLI workspace export "$FILE_PATH/lib.py"
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'

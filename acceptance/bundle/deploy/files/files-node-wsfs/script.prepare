@@ -1,0 +1,3 @@
+workspace_list_fields() {
+    jq -c '.[] | {path, object_type}'
+}

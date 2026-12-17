@@ -1,0 +1,66 @@
+
+=== A fresh bundle plans the files node as a create
+
+>>> [CLI] bundle plan
+create internal_files.bundle
+
+Plan: 0 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== The deploy creates the files node and uploads the files to workspace.file_path
+
+>>> [CLI] bundle deploy
+Bundle "files-node-wsfs-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files...
+Files: 4 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files -o json
+{"path":"/Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files/databricks.yml","object_type":"FILE"}
+{"path":"/Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files/databricks.yml.tmpl","object_type":"FILE"}
+{"path":"/Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files/lib.py","object_type":"FILE"}
+{"path":"/Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files/notebook","object_type":"NOTEBOOK"}
+
+=== With no edits the plan shows no files change
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -o json
+json.action = "skip";
+
+=== A deploy without edits uploads no files
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== After editing one file the plan shows the files update
+
+>>> update_file.py lib.py "a" "b"
+
+>>> [CLI] bundle plan -o json
+json.action = "update";
+
+=== The deploy uploads the edit
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files/lib.py
+value = "b"
+
+>>> [CLI] bundle plan -o json
+json.action = "skip";
+
+=== After destroy the bundle's files are gone
+
+>>> [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default
+
+Destroy: 0 deleted
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files) doesn't exist.

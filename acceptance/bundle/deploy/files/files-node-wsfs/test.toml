@@ -1,0 +1,4 @@
+# On DBR the test directory, and so the bundle's sync root, is a workspace (WSFS) folder,
+# so the files node hashes, and the deploy syncs, files read through the workspace filesystem.
+Cloud = true
+RunsOnDbr = true
