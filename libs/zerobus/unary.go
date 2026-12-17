@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 )
 
-// maxBatchBytes is the SDK unary client's payload limit, just
+// maxBatchBytes is the payload limit the CLI sets on the SDK unary client, just
 // under the 10 MiB service limit. It counts the JSON array brackets and commas.
 const maxBatchBytes = 10*1024*1024 - 64*1024
 
@@ -69,9 +70,14 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte) 
 		if _, err := unary.IngestRecords(ctx, batch); err != nil {
 			code := ingestExitCode(err)
 			_, isTokenErr := errors.AsType[*TokenError](err)
+			// fix is the step that precedes a resend when the batch was rejected.
+			fix := rejectionFix(code, isTokenErr)
 			if validation, ok := errors.AsType[*sdk.ValidationError](err); ok {
-				msg := validationMessage(validation, err, written, len(batch))
-				if written == 0 {
+				msg, validationFix := validationMessage(validation, err, written, len(batch))
+				fix = validationFix
+				if written == 0 && fix == cliErrorFix {
+					msg += ". " + fix
+				} else if written == 0 {
 					msg += ". Fix the input and run again"
 				}
 				err = &validationInputError{
@@ -97,7 +103,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte) 
 			if written > 0 {
 				code = ExitPartiallyWritten
 			}
-			return i, partialWriteError(code, rejected, written, len(batch), total, i+1, len(batches), err)
+			return i, partialWriteError(code, rejected, fix, written, len(batch), total, i+1, len(batches), err)
 		}
 		written += len(batch)
 	}
@@ -113,25 +119,49 @@ type validationInputError struct {
 func (e *validationInputError) Error() string { return e.message }
 func (e *validationInputError) Unwrap() error { return e.err }
 
-func validationMessage(err *sdk.ValidationError, cause error, written, count int) string {
+// cliErrorFix is the next step for a batch that the CLI built too large. The
+// splitting and the record pre-check make that a CLI bug, not an input problem.
+const cliErrorFix = "Report this CLI error"
+
+// validationMessage describes a validation error of the SDK and returns the
+// step that precedes a resend of the rejected records.
+func validationMessage(err *sdk.ValidationError, cause error, written, count int) (string, string) {
+	record := fmt.Sprintf("record %d", written+err.RecordIndex+1)
 	switch err.Kind {
 	case sdk.ValidationInvalidUTF8:
-		return fmt.Sprintf("record %d is not valid UTF-8", written+err.RecordIndex+1)
+		return record + " is not valid UTF-8", "Fix " + record
 	case sdk.ValidationNotJSONObject:
-		return fmt.Sprintf("record %d is not a single JSON object", written+err.RecordIndex+1)
+		return record + " is not a single JSON object", "Fix " + record
 	case sdk.ValidationPayloadTooLarge:
 		if count == 1 {
-			return fmt.Sprintf("record %d exceeds the Zerobus payload size limit of %d bytes, including JSON array brackets", written+1, maxBatchBytes)
+			record = fmt.Sprintf("record %d", written+1)
+			return fmt.Sprintf("%s exceeds the Zerobus payload size limit of %d bytes, including JSON array brackets", record, maxBatchBytes), "Fix " + record
 		}
-		return fmt.Sprintf("payload exceeds the Zerobus payload size limit of %d bytes", maxBatchBytes)
+		return fmt.Sprintf("batch exceeds the Zerobus payload size limit of %d bytes", maxBatchBytes), cliErrorFix
 	default:
-		return fmt.Sprintf("invalid input: %s", cause)
+		return fmt.Sprintf("invalid input: %s", cause), "Fix the input"
 	}
+}
+
+// rejectionFix returns the step before a resend for a batch that the server
+// rejected with a gRPC error, or for a token error.
+func rejectionFix(code int, isTokenErr bool) string {
+	switch {
+	case isTokenErr:
+		return "Resolve the token error"
+	case code == ExitNotAuthorized:
+		return "Fix the table grants"
+	case code == ExitTableNotFound:
+		return "Fix the table name"
+	}
+	return "Fix the input"
 }
 
 // partialWriteError reports the records written, rejected or not sent. A
 // rejected batch was not written; any other failed batch has an unknown outcome.
-func partialWriteError(exit int, rejected bool, written, failed, total, batch, batches int, err error) error {
+// The next step depends on that outcome: fix the cause of a rejection, or check
+// the table first when the outcome is unknown.
+func partialWriteError(exit int, rejected bool, fix string, written, failed, total, batch, batches int, err error) error {
 	end := written + failed
 	msg := ""
 	if written > 0 {
@@ -163,9 +193,24 @@ func partialWriteError(exit int, rejected bool, written, failed, total, batch, b
 	}
 	suffix := ""
 	if written > 0 {
-		suffix = ". Send only " + recordRange(written+1, total) + " again"
+		resend := recordRange(written+1, total)
+		switch {
+		case rejected:
+			suffix = ". " + fix + ", then send only " + resend + " again"
+		case end == total:
+			suffix = ". Check the table for " + resend + ", then send only " + resend + " if " + pronoun(resend) + " missing"
+		default:
+			suffix = ". Check the table for " + recordRange(written+1, end) + ", then send only " + resend + ", or " + recordRange(end+1, total) + " if " + recordRange(written+1, end) + " were written"
+		}
 	}
 	return WithExit(exit, fmt.Errorf("%s: %w%s", msg, err, suffix))
+}
+
+func pronoun(rng string) string {
+	if strings.HasPrefix(rng, "records") {
+		return "they are"
+	}
+	return "it is"
 }
 
 func recordRange(start, end int) string {
