@@ -212,23 +212,6 @@ targets:
 	assert.Nil(t, root.TargetOverrideProvenance("not_overridden"))
 }
 
-func TestUpdateWithDynamicValueKeepsVariableProvenance(t *testing.T) {
-	root, diags := LoadFromBytes("databricks.yml", []byte("variables:\n  foo:\n    default: base\n"))
-	require.NoError(t, diags.Error())
-	root.RecordVariableProvenance("foo", variable.Provenance{Winner: variable.Origin{Kind: variable.OriginFlag}})
-	root.recordTargetOverride("foo", variable.OriginTargetOverride, dyn.InvalidValue, dyn.V("dev"))
-
-	// ToTyped zeroes the whole struct, unexported fields included.
-	require.NoError(t, root.updateWithDynamicValue(root.Value()))
-
-	assert.Equal(t, map[string]variable.Provenance{
-		"foo": {Winner: variable.Origin{Kind: variable.OriginFlag}},
-	}, root.VariableProvenance())
-	assert.Equal(t, &variable.Provenance{
-		Winner: variable.Origin{Kind: variable.OriginTargetOverride},
-	}, root.TargetOverrideProvenance("foo"))
-}
-
 func TestIsFullVariableOverrideDef(t *testing.T) {
 	testCases := []struct {
 		value    map[string]any

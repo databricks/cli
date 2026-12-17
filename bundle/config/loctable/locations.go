@@ -37,11 +37,12 @@ type Locations struct {
 	basePath string
 }
 
-func (l *Locations) normalizeFilePath(file string) (string, error) {
+// RelativePath returns file relative to basePath, in the form [Locations] lists its files.
+func RelativePath(basePath, file string) (string, error) {
 	var err error
 
 	// Compute the relative path. The base path may be empty.
-	file, err = filepath.Rel(l.basePath, file)
+	file, err = filepath.Rel(basePath, file)
 	if err != nil {
 		return "", err
 	}
@@ -60,7 +61,7 @@ func (l *Locations) registerFileNames(locs []diag.Location) error {
 		}
 
 		// Normalize the file path.
-		out, err := l.normalizeFilePath(loc.File)
+		out, err := RelativePath(l.basePath, loc.File)
 		if err != nil {
 			return err
 		}
