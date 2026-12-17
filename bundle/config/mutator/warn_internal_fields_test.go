@@ -28,6 +28,8 @@ resources:
   apps:
     my_app:
       name: my-app
+      # App declares url itself and also embeds it from BaseResource: still one warning.
+      url: https://myworkspace.test/apps/my-app
       thumbnail: ./logo.png
       thumbnail_path: ./thumbnail.png
   job_runs:
@@ -51,12 +53,14 @@ resources:
 	}
 	assert.ElementsMatch(t, []string{
 		"resources.jobs.my_job.url",
+		"resources.apps.my_app.url",
 		"resources.apps.my_app.thumbnail",
 		"resources.job_runs.my_run.resolved_job_id",
 	}, got)
 
 	assert.Equal(t, "http://localhost:1234", b.Config.Workspace.MetadataServiceURL)
 	assert.Empty(t, b.Config.Resources.Jobs["my_job"].URL)
+	assert.Empty(t, b.Config.Resources.Apps["my_app"].URL)
 	assert.Empty(t, b.Config.Resources.Apps["my_app"].Thumbnail)
 	assert.Equal(t, "./thumbnail.png", b.Config.Resources.Apps["my_app"].ThumbnailPath)
 	assert.Zero(t, b.Config.Resources.JobRuns["my_run"].ResolvedJobID)
