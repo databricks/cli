@@ -655,13 +655,13 @@ func parseMaterializationSetUpdateMask(mask string) (materializationSetPauseMask
 		case materializationSetTablePausedMask:
 			pause.table = true
 		default:
-			response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 				fmt.Sprintf("Unsupported update mask path '%s'.", path))
 			return materializationSetPauseMask{}, false, &response
 		}
 	}
 	if broad && (pause.cron || pause.table) {
-		response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Pause-only update mask paths cannot be combined with broad materialized feature masks.")
 		return materializationSetPauseMask{}, false, &response
 	}
@@ -739,7 +739,7 @@ func (s *FakeWorkspace) updateMaterializationSetPause(
 	for _, member := range requested.MaterializedFeatures {
 		index, found := storedByKey[materializationSetMemberKey(member)]
 		if !found {
-			response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 				fmt.Sprintf("Materialized features cannot be added to an existing materialization "+
 					"set, and feature '%s' does not match any member of this set. Recreate the "+
 					"set instead.", member.FeatureName))
@@ -754,7 +754,7 @@ func (s *FakeWorkspace) updateMaterializationSetPause(
 		switch materializationSetTriggerKind(stored) {
 		case "cron_schedule_trigger":
 			if !mask.cron {
-				response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 					"The cron schedule trigger pause field is not selected by update_mask.")
 				return existing, &response
 			}
@@ -763,7 +763,7 @@ func (s *FakeWorkspace) updateMaterializationSetPause(
 			stored.CronScheduleTrigger = &trigger
 		case "table_trigger":
 			if !mask.table {
-				response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 					"The table trigger pause field is not selected by update_mask.")
 				return existing, &response
 			}
@@ -771,7 +771,7 @@ func (s *FakeWorkspace) updateMaterializationSetPause(
 			trigger.Paused = member.TableTrigger.Paused
 			stored.TableTrigger = &trigger
 		default:
-			response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 				fmt.Sprintf("Materialized feature '%s' does not have a pausable trigger.",
 					stored.MaterializedFeatureId))
 			return existing, &response
@@ -780,7 +780,7 @@ func (s *FakeWorkspace) updateMaterializationSetPause(
 	}
 
 	if !s.materializationSetPauseIsUniform(existing.MaterializedFeatures) {
-		response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"All eligible materialized features in a set must have the same paused value.")
 		return existing, &response
 	}
@@ -863,7 +863,7 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 		matched = append(matched, stored)
 	}
 	if !s.materializationSetPauseIsUniform(matched) {
-		return materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"All eligible materialized features in a set must have the same paused value.")
 	}
 
