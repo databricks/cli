@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"unicode/utf8"
 
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
@@ -198,19 +197,21 @@ func partialWriteError(exit int, rejected bool, fix string, written, failed, tot
 		case rejected:
 			suffix = ". " + fix + ", then send only " + resend + " again"
 		case end == total:
-			suffix = ". Check the table for " + resend + ", then send only " + resend + " if " + pronoun(resend) + " missing"
+			suffix = ". Check the table for " + resend + ", then send only " + resend + " if " + plural(failed, "it is", "they are") + " missing"
 		default:
-			suffix = ". Check the table for " + recordRange(written+1, end) + ", then send only " + resend + ", or " + recordRange(end+1, total) + " if " + recordRange(written+1, end) + " were written"
+			failedRange := recordRange(written+1, end)
+			suffix = ". Check the table for " + failedRange + ", then send only " + resend + ", or " + recordRange(end+1, total) + " if " + failedRange + " " + plural(failed, "was", "were") + " written"
 		}
 	}
 	return WithExit(exit, fmt.Errorf("%s: %w%s", msg, err, suffix))
 }
 
-func pronoun(rng string) string {
-	if strings.HasPrefix(rng, "records") {
-		return "they are"
+// plural returns one for a single record and many otherwise.
+func plural(count int, one, many string) string {
+	if count == 1 {
+		return one
 	}
-	return "it is"
+	return many
 }
 
 func recordRange(start, end int) string {

@@ -130,6 +130,15 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			want:           "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
 		},
 		{
+			name:           "a failed one-record middle batch is a partial write",
+			failAt:         1,
+			batches:        [][][]byte{{[]byte("1")}, {[]byte("2")}, {[]byte("3")}},
+			err:            status.Error(codes.Unavailable, "down"),
+			batchesWritten: 1,
+			exitCode:       16,
+			want:           "record 1 written; record 2 (batch 2 of 3) failed, so it may or may not have been written; record 3 was not sent: rpc error: code = Unavailable desc = down. Check the table for record 2, then send only records 2-3, or record 3 if record 2 was written",
+		},
+		{
 			name:           "a failed last batch is a partial write",
 			failAt:         2,
 			err:            status.Error(codes.Unavailable, "down"),
