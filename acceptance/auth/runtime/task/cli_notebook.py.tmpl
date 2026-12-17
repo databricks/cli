@@ -4,7 +4,9 @@
 # COMMAND ----------
 import contextlib
 import io
+import json
 import os
+import re
 import subprocess
 import sys
 import sysconfig
@@ -20,30 +22,31 @@ cli = next(
     if (d / "databricks").is_file() and str(d) != "/usr/local/bin"
 )
 env = {k: v for k, v in os.environ.items() if not k.startswith("DATABRICKS_") or k == "DATABRICKS_RUNTIME_VERSION"}
-export = subprocess.run(
-    [cli, "workspace", "export", "$TASK_DIR/cli_in_task.py", "--format", "AUTO"],
-    env=env,
-    capture_output=True,
-    text=True,
-)
+
+
+def databricks(*args):
+    return subprocess.run([cli, *args], env=env, capture_output=True, text=True)
+
+
+auth_type = json.loads(databricks("auth", "describe", "-o", "json").stdout)["details"]["auth_type"]
+if not auth_type:
+    # Compute that serves no credential: report why, as cli_in_task.py does, and stop.
+    reasons = []
+    for line in databricks("current-user", "me", "--log-level", "debug").stderr.splitlines():
+        match = re.search(r"Debug: (runtime auth: .*?)(?: pid=\d+.*)?$", line)
+        if match and match.group(1) not in reasons:
+            reasons.append(match.group(1))
+    dbutils.notebook.exit("\n".join(["auth type: none", *reasons]) + "\n")
+
+export = databricks("workspace", "export", "$TASK_DIR/cli_in_task.py", "--format", "AUTO")
 if export.returncode != 0:
-    debug = subprocess.run(
-        [cli, "workspace", "export", "$TASK_DIR/cli_in_task.py", "--log-level", "debug"],
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    runtime_lines = "\n".join(line for line in debug.stderr.splitlines() if "runtime" in line.lower())
-    raise SystemExit(
-        f"databricks workspace export failed with exit code {export.returncode}:\n{export.stderr}\n{runtime_lines}"
-    )
-source = export.stdout
+    raise SystemExit(f"databricks workspace export failed with exit code {export.returncode}:\n{export.stderr}")
 
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
     try:
         namespace = {"__name__": "cli_in_task"}
-        exec(compile(source, "cli_in_task.py", "exec"), namespace)
+        exec(compile(export.stdout, "cli_in_task.py", "exec"), namespace)
         namespace["main"]("$TASK_DIR", "$UNIQUE_NAME", "notebook")
     except SystemExit as e:
         print(e)

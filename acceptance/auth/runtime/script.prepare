@@ -5,7 +5,15 @@ if [ -z "${CLOUD_ENV:-}" ] && ! command -v bwrap > /dev/null; then
   exit 0
 fi
 
-cp -r "$TESTDIR/../task" .
+# Returns the nearest $1 in the test's directory or above it, so tests at any depth
+# share task/ and a parent's databricks.yml.tmpl.
+find_up() {
+  d="$TESTDIR"
+  while [ ! -e "$d/$1" ] && [ "$d" != / ]; do d=$(dirname "$d"); done
+  echo "$d/$1"
+}
+
+cp -r "$(find_up task)" .
 # Left by the doctest run, which imports the script.
 rm -rf task/__pycache__
 
@@ -23,4 +31,4 @@ export TASK_DIR="$bundle_root/files/task"
 export CLI_WHEEL_WORKSPACE_PATH="$bundle_root/artifacts/.internal/$(basename dist/*.whl)"
 envsubst '$TASK_DIR $CLI_WHEEL_WORKSPACE_PATH $UNIQUE_NAME' < task/cli_notebook.py.tmpl > task/cli_notebook.py
 rm task/cli_notebook.py.tmpl
-envsubst < databricks.yml.tmpl > databricks.yml
+envsubst < "$(find_up databricks.yml.tmpl)" > databricks.yml

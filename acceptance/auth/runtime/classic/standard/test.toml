@@ -1,0 +1,3 @@
+# The LTS releases in support that have standard access mode with Unity Catalog.
+Env.ACCESS_MODE = "USER_ISOLATION"
+EnvMatrix.SPARK_VERSION = ["15.4.x-scala2.12", "16.4.x-scala2.12", "17.3.x-scala2.13"]

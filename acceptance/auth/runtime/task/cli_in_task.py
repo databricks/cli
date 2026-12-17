@@ -7,8 +7,10 @@ TASK names the task that runs this, so that each task deploys an
 inner bundle of its own.
 """
 
+import importlib.metadata
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,19 +22,47 @@ from pathlib import Path
 def find_cli():
     """Returns the CLI that the task's environment installed from the wheel.
 
-    Databricks compute puts a `databricks` of its own first on PATH, so this looks
-    where pip puts scripts: next to the interpreter, or beside the site-packages
-    directory that cluster and notebook-scoped libraries use.
+    Databricks compute puts a `databricks` of its own first on PATH, so this asks
+    pip's record of the wheel where it put the script, and otherwise looks where pip
+    puts scripts: next to the interpreter, or beside the site-packages directory
+    that cluster and notebook-scoped libraries use.
     """
-    candidates = [Path(sysconfig.get_path("scripts"))]
+    candidates = []
+    try:
+        dist = importlib.metadata.distribution("databricks")
+        candidates += [Path(dist.locate_file(f)) for f in dist.files or [] if f.name == "databricks"]
+    except importlib.metadata.PackageNotFoundError:
+        pass
+    directories = [Path(sysconfig.get_path("scripts"))]
     for entry in sys.path:
         site = Path(entry)
-        candidates += [site / "bin", site.parent.parent.parent / "bin"]
-    for directory in candidates:
-        cli = directory / "databricks"
-        if cli.is_file() and os.access(cli, os.X_OK) and str(directory) != "/usr/local/bin":
-            return str(cli)
+        directories += [site / "bin", site.parent.parent.parent / "bin"]
+    candidates += [d / "databricks" for d in directories if str(d) != "/usr/local/bin"]
+    for cli in candidates:
+        if cli.is_file() and runs(cli):
+            return str(cli.resolve())
     raise SystemExit("the CLI from the wheel is not installed")
+
+
+def runs(cli):
+    """Reports whether this user can run cli: in standard access mode, the
+    runtime's own copies are on sys.path but not executable by the task's user."""
+    try:
+        return subprocess.run([cli, "--version"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def runtime_auth_reasons(*args):
+    """Returns why the CLI's runtime auth declined, from its debug log, without
+    timestamps or process IDs so that the output is the same on every run."""
+    out = subprocess.run([CLI, *args, "--log-level", "debug"], env=ENV, capture_output=True, text=True)
+    reasons = []
+    for line in out.stderr.splitlines():
+        match = re.search(r"Debug: (runtime auth: .*?)(?: pid=\d+.*)?$", line)
+        if match and match.group(1) not in reasons:
+            reasons.append(match.group(1))
+    return reasons
 
 
 def cli_env(cli):
@@ -60,26 +90,11 @@ def run(*args, cwd=None):
     return out
 
 
-def runtime_auth_diagnostics(*args):
-    """Returns why runtime auth declined, without the token: the CLI's debug log
-    lines about it and what the workspace filesystem serves."""
-    lines = []
-    proc = Path("/Workspace/.proc/self")
-    try:
-        lines.append(f"{proc}: {sorted(p.name for p in proc.iterdir())}")
-        lines.append(f"{proc}/host: {(proc / 'host').read_text().strip()!r}")
-    except OSError as e:
-        lines.append(f"{proc}: {e!r}")
-    out = subprocess.run([CLI, *args, "--log-level", "debug"], env=ENV, capture_output=True, text=True)
-    lines += [line for line in out.stderr.splitlines() if "runtime" in line.lower()]
-    return "\n".join(lines)
-
-
 def run_json(*args):
     out = subprocess.run([CLI, *args, "-o", "json"], env=ENV, capture_output=True, text=True)
     if out.returncode != 0:
-        diagnostics = runtime_auth_diagnostics(*args)
-        raise SystemExit(f"databricks {' '.join(args)} failed:\n{out.stderr}\n{diagnostics}")
+        reasons = "\n".join(runtime_auth_reasons(*args))
+        raise SystemExit(f"databricks {' '.join(args)} failed:\n{out.stderr}\n{reasons}")
     return json.loads(out.stdout)
 
 
@@ -88,7 +103,13 @@ def main(task_dir, unique_name, task):
     CLI = find_cli()
     ENV = cli_env(CLI)
 
-    print("auth type:", run_json("auth", "describe")["details"]["auth_type"])
+    auth_type = run_json("auth", "describe")["details"]["auth_type"]
+    print("auth type:", auth_type or "none")
+    if not auth_type:
+        # Compute that serves no credential: report why, and stop.
+        for reason in runtime_auth_reasons("current-user", "me"):
+            print(reason)
+        return
     print("user:", run_json("current-user", "me")["userName"])
 
     # Bundle commands write state next to databricks.yml, so work on a copy of the
