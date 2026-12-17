@@ -38,13 +38,8 @@ func PolicyFamiliesList(req Request) Response {
 
 // clusterPolicyNotFound is the backend's error for a policy ID that names no policy.
 func clusterPolicyNotFound(policyID string) Response {
-	return Response{
-		StatusCode: 404,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    fmt.Sprintf("Can't find a cluster policy with id: %s.", policyID),
-		},
-	}
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Can't find a cluster policy with id: %s.", policyID))
 }
 
 func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
@@ -57,13 +52,8 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 
 	// The backend rejects definition and policy_family_id together.
 	if policy.Definition != "" && policy.PolicyFamilyId != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "policy_family_id and definition cannot be used together",
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"policy_family_id and definition cannot be used together")
 	}
 
 	if policy.Definition == "" && policy.PolicyFamilyId != "" {
@@ -72,12 +62,27 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 
 	defer s.LockUnlock()()
 
+	// Policy names are unique in the workspace.
+	for _, existing := range s.ClusterPolicies {
+		if existing.Name == policy.Name {
+			return Response{
+				StatusCode: 400,
+				Body: map[string]string{
+					"error_code": "INVALID_PARAMETER_VALUE",
+					"message":    fmt.Sprintf("Cluster Policy with name `%s` already exists", policy.Name),
+				},
+			}
+		}
+	}
+
+	creatorName := userForToken(req.Token).UserName
 	id := nextUUID()
 	policy.PolicyId = id
+	policy.CreatedAtTimestamp = nowMilli()
+	policy.CreatorUserName = creatorName
 	s.ClusterPolicies[id] = policy
 
 	// The backend grants the creator CAN_USE on a new policy.
-	creatorName := userForToken(req.Token).UserName
 	creator := iam.AccessControlResponse{
 		DisplayName:    creatorName,
 		AllPermissions: []iam.Permission{{PermissionLevel: "CAN_USE", ForceSendFields: []string{"Inherited"}}},
@@ -234,11 +239,11 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
 			continue
 		}
-		segments := strings.Split(path, ".")
+		segments := policyPath(path)
 		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
-		setPatch(patch, segments, value)
+		setPatch(patch, segments, policyPatchValue(segments, value))
 	}
 	if len(patch) == 0 {
 		return ""
@@ -260,7 +265,7 @@ func fixedValueMismatches(definition clusterpolicy.Definition, doc map[string]an
 		if element.Type != "fixed" || element.Value == nil {
 			continue
 		}
-		segments := strings.Split(path, ".")
+		segments := policyPath(path)
 		existing, ok := lookup(doc, segments)
 		if !ok || clusterpolicy.ValueEquals(element.Value, existing) {
 			continue

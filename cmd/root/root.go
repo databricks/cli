@@ -271,8 +271,9 @@ Stack Trace:
 	// The error as the command returned it, before the enrichment below.
 	failure := suggestsFeedback(err)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
+		err = sdkgo.ReplaceDecodeError(cmd.Context(), err)
 		err = sdkgo.UnwrapTransportError(err)
-		err = sdkgo.DescribeAPIError(err)
+		err = sdkgo.DescribeAPIError(cmd.Context(), err)
 		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {
 			cfg := cmdctx.ConfigUsed(cmd.Context())

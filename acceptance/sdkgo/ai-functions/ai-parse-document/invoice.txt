@@ -1,0 +1,1 @@
+Invoice INV-42 from Acme Analytics: $2,400.

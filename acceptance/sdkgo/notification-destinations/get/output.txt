@@ -1,0 +1,31 @@
+
+>>> [CLI] notification-destinations get [UUID][0]
+{
+  "config": {
+    "email": {
+      "addresses": [
+        "oncall@example.test"
+      ]
+    }
+  },
+  "destination_type": "EMAIL",
+  "display_name": "On-call",
+  "id": "[UUID][0]"
+}
+
+=== an ID that names no destination
+
+>>> musterr [CLI] notification-destinations get [UUID][1]
+Error: Notification destination [UUID][1] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //notification-destinations
+{
+  "method": "GET",
+  "path": "/api/2.0/notification-destinations/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/notification-destinations/[UUID][1]"
+}
