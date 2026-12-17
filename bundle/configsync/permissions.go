@@ -12,13 +12,11 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/iamutil"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
@@ -33,10 +31,10 @@ const permissionsReadLimit = 10
 // addPermissionsChanges adds remote permission changes to the permissions field of their
 // resource: per principal where the config declares permissions, and as a whole for deployed
 // resources that declare none. remote holds the ACLs read by readRemotePermissions.
-func addPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, plan *deployplan.Plan, remote map[string][]dresources.StatePermission, source dyn.Value) ([]SkippedChange, error) {
+func addPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, plan *deployplan.Plan, remote map[string][]dresources.StatePermission) ([]SkippedChange, error) {
 	var skipped []SkippedChange
 	for resourceKey, entry := range plan.Plan {
-		unapplied, err := addDeclaredPermissionsChanges(ctx, changes, b, resourceKey, entry, true, source)
+		unapplied, err := addDeclaredPermissionsChanges(ctx, changes, b, resourceKey, entry, true)
 		if err != nil {
 			return nil, err
 		}
@@ -46,7 +44,7 @@ func addPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundl
 	currentUser := currentUserName(b)
 	for resourceKey, permissions := range remote {
 		if entry := plan.Plan[resourceKey+".permissions"]; entry != nil && entry.Action == deployplan.Create {
-			unapplied, err := addUndeployedPermissionsChanges(ctx, changes, b, resourceKey, permissions, source)
+			unapplied, err := addUndeployedPermissionsChanges(ctx, changes, b, resourceKey, permissions)
 			if err != nil {
 				return nil, err
 			}
@@ -75,12 +73,11 @@ func addPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundl
 // "permissions[user_name='a'].level". Only entries written in the resource's config are changed:
 // the ones FixPermissions or bundle-level permissions add have no YAML node to write to.
 // deployed reports whether the plan's Old is the deployed state; permissions never deployed have none.
-// source is the config as the files declare it, see sourceConfig.
-func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry, deployed bool, source dyn.Value) ([]SkippedChange, error) {
+func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry, deployed bool) ([]SkippedChange, error) {
 	if _, ok := entry.RemoteState.(*dresources.PermissionsState); !ok {
 		return nil, nil
 	}
-	declared := declaredPrincipals(ctx, b, resourceKey, source)
+	declared := declaredPrincipals(ctx, b, resourceKey)
 	if len(declared) == 0 {
 		return nil, nil
 	}
@@ -150,7 +147,7 @@ func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bund
 // permissions its config declares but that were never deployed, e.g. after an import was saved.
 // The plan creates those without reading the ACL, and creating them replaces it, so a grant made
 // since would be dropped by the next deploy.
-func addUndeployedPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, remote []dresources.StatePermission, source dyn.Value) ([]SkippedChange, error) {
+func addUndeployedPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, remote []dresources.StatePermission) ([]SkippedChange, error) {
 	permissionsKey := resourceKey + ".permissions"
 	sv, ok := b.DeploymentBundle.StateCache.Load(permissionsKey)
 	if !ok {
@@ -173,28 +170,18 @@ func addUndeployedPermissionsChanges(ctx context.Context, changes Changes, b *bu
 	for _, ch := range diff {
 		entry.Changes[ch.Path.String()] = &deployplan.ChangeDesc{Action: deployplan.Update, New: ch.New, Remote: ch.Old}
 	}
-	return addDeclaredPermissionsChanges(ctx, changes, b, permissionsKey, entry, false, source)
+	return addDeclaredPermissionsChanges(ctx, changes, b, permissionsKey, entry, false)
 }
 
 // declaredPrincipals maps plan selectors to selectors in the resource's config.
-// Entries added by mutators have no location. A principal declared more than once in the files
-// has one entry in b.Config, since FixPermissions merges identical ones; source, the config as the
-// files declare it, gives back each declaration.
-func declaredPrincipals(ctx context.Context, b *bundle.Bundle, resourceKey string, source dyn.Value) map[string][]string {
+// Entries added by mutators have no location.
+func declaredPrincipals(ctx context.Context, b *bundle.Bundle, resourceKey string) map[string][]string {
 	path, err := dyn.NewPathFromString(resourceKey)
 	if err != nil {
 		return nil
 	}
 	permissions, _ := dyn.GetByPath(b.Config.Value(), path)
 	sequence, _ := permissions.AsSequence()
-	sourcePermissions, _ := dyn.GetByPath(source, path)
-	sourceSequence, _ := sourcePermissions.AsSequence()
-	declarations := make(map[string]int)
-	for _, permission := range sourceSequence {
-		for _, selector := range principalSelectors(permission) {
-			declarations[selector]++
-		}
-	}
 	result := make(map[string][]string)
 	for _, permission := range sequence {
 		if permission.Location().File == "" {
@@ -224,48 +211,11 @@ func declaredPrincipals(ctx context.Context, b *bundle.Bundle, resourceKey strin
 					planKey = "service_principal_name"
 				}
 				planSelector := structpath.NewKeyValue(nil, planKey, value).String()
-				for range max(declarations[selector], 1) {
-					result[planSelector] = append(result[planSelector], selector)
-				}
+				result[planSelector] = append(result[planSelector], selector)
 			}
 		}
 	}
 	return result
-}
-
-// principalSelectors returns the selectors of the principal a permission entry names, as written
-// in the config, e.g. "[user_name='a']".
-func principalSelectors(permission dyn.Value) []string {
-	var selectors []string
-	for _, key := range []string{"user_name", "service_principal_name", "group_name"} {
-		if value, ok := permission.Get(key).AsString(); ok && value != "" {
-			selectors = append(selectors, structpath.NewKeyValue(nil, key, value).String())
-		}
-	}
-	return selectors
-}
-
-// sourceConfig returns the config as the files declare it: before FixPermissions merges identical
-// permission entries, and before variables resolve. It is dyn.NilValue when the plan has no
-// permissions or the bundle has no files, so the files are read only when they matter.
-func sourceConfig(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) dyn.Value {
-	if b.BundleRoot == nil || !slices.ContainsFunc(slices.Collect(maps.Keys(plan.Plan)), func(key string) bool {
-		return strings.HasSuffix(key, ".permissions")
-	}) {
-		return dyn.NilValue
-	}
-	// The diagnostics repeat those of the load that produced b, so they are collected and dropped.
-	loadCtx := logdiag.IsolatedContext(ctx)
-	logdiag.SetCollect(loadCtx, true)
-	fresh := &bundle.Bundle{BundleRootPath: b.BundleRootPath, BundleRoot: b.BundleRoot}
-	mutator.DefaultMutators(loadCtx, fresh)
-	if target := b.Config.Bundle.Target; target != "" {
-		if _, ok := fresh.Config.Targets[target]; ok {
-			bundle.ApplyContext(loadCtx, fresh, mutator.SelectTarget(target))
-		}
-	}
-	logdiag.FlushCollected(loadCtx)
-	return fresh.Config.Value()
 }
 
 func (c Changes) set(resourceKey, fieldPath string, change *ConfigChangeDesc) {

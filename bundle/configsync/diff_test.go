@@ -3,22 +3,16 @@ package configsync
 import (
 	"errors"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/mutator"
-	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -1190,63 +1184,6 @@ resources:
 	}, changes)
 }
 
-func TestExtractChangesRepeatedDeclarations(t *testing.T) {
-	ctx := logdiag.InitContext(t.Context())
-	dir := t.TempDir()
-	// FixPermissions merges the two declarations of viewer before the sync reads the config, so
-	// the sync has to read them from the files to know that viewer is declared twice.
-	yaml := `bundle:
-  name: repeated
-resources:
-  jobs:
-    my_job:
-      name: my_job
-      permissions:
-        - user_name: viewer@example.com
-          level: CAN_MANAGE
-        - user_name: viewer@example.com
-          level: CAN_MANAGE_RUN
-        - user_name: other@example.com
-          level: CAN_VIEW
-`
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(yaml), 0o644))
-	b, err := bundle.Load(ctx, dir)
-	require.NoError(t, err)
-	mutator.DefaultMutators(ctx, b)
-	require.False(t, logdiag.HasError(ctx))
-	b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "me@example.com"}}
-	require.NoError(t, resourcemutator.FixPermissions().Apply(ctx, b).Error())
-
-	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
-		"resources.jobs.my_job.permissions": {
-			Action:      deployplan.Update,
-			RemoteState: &dresources.PermissionsState{ObjectID: "/jobs/123"},
-			Changes: deployplan.Changes{
-				"[user_name='viewer@example.com'].level": {
-					Action: deployplan.Update, Old: "CAN_MANAGE_RUN", New: "CAN_MANAGE_RUN", Remote: "CAN_VIEW",
-				},
-				"[user_name='other@example.com'].level": {
-					Action: deployplan.Update, Old: "CAN_VIEW", New: "CAN_VIEW", Remote: "CAN_MANAGE",
-				},
-			},
-		},
-	}}
-
-	changes, skipped, err := ExtractChanges(ctx, b, plan)
-	require.NoError(t, err)
-	// A single declaration still syncs; viewer's two declarations are left for manual editing.
-	assert.Equal(t, Changes{
-		"resources.jobs.my_job": {
-			"permissions[user_name='other@example.com'].level": {Operation: OperationReplace, Value: "CAN_MANAGE"},
-		},
-	}, changes)
-	assert.Equal(t, []SkippedChange{{
-		ResourceKey: "resources.jobs.my_job",
-		Reason:      SkipReasonAmbiguousPermissions,
-		Entries:     []string{"[user_name='viewer@example.com']", "[user_name='viewer@example.com']"},
-	}}, skipped)
-}
-
 func TestWithoutCurrentUserDefaults(t *testing.T) {
 	permissions := []dresources.StatePermission{
 		{Level: iam.PermissionLevelIsOwner, UserName: "me@example.com"},
@@ -1364,7 +1301,7 @@ resources:
 		{Level: iam.PermissionLevelCanView, UserName: "viewer@example.com"},
 		{Level: iam.PermissionLevelCanView, GroupName: "users"},
 		{Level: iam.PermissionLevelCanManageRun, UserName: "late@example.com"},
-	}, dyn.NilValue)
+	})
 	require.NoError(t, err)
 	assert.Equal(t, Changes{
 		"resources.jobs.my_job": {

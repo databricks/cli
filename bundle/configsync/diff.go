@@ -165,7 +165,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		log.Debugf(ctx, "Resource %s has %d changes", resourceKey, len(resourceChanges))
 	}
 
-	permissionSkipped, err := addPermissionsChanges(ctx, changes, b, plan, remote, sourceConfig(ctx, b, plan))
+	permissionSkipped, err := addPermissionsChanges(ctx, changes, b, plan, remote)
 	if err != nil {
 		return nil, nil, err
 	}
