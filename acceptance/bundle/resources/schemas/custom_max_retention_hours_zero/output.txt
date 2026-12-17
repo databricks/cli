@@ -30,12 +30,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Planning warns about the 0-hour undrop window
 
 >>> [CLI] bundle plan
-Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so objects dropped from it are purged immediately and cannot be recovered with UNDROP. CLI versions starting with v1.18.0 set this on deploy when the bundle did not declare the field. Set custom_max_retention_hours to a value from 168 to 720 (7 to 30 days), or set it to 0 to keep it and silence this warning.
+Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so dropped objects cannot be undropped. Set it to 168-720 hours (7-30 days), or to 0 to keep it.
 
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan --output json
-Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so objects dropped from it are purged immediately and cannot be recovered with UNDROP. CLI versions starting with v1.18.0 set this on deploy when the bundle did not declare the field. Set custom_max_retention_hours to a value from 168 to 720 (7 to 30 days), or set it to 0 to keep it and silence this warning.
+Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so dropped objects cannot be undropped. Set it to 168-720 hours (7-30 days), or to 0 to keep it.
 
 {
   "action": "skip",
@@ -60,7 +60,7 @@ Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in th
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so objects dropped from it are purged immediately and cannot be recovered with UNDROP. CLI versions starting with v1.18.0 set this on deploy when the bundle did not declare the field. Set custom_max_retention_hours to a value from 168 to 720 (7 to 30 days), or set it to 0 to keep it and silence this warning.
+Warning: resources.schemas.schema1 has custom_max_retention_hours set to 0 in the workspace, so dropped objects cannot be undropped. Set it to 168-720 hours (7-30 days), or to 0 to keep it.
 
 Updated schemas.schema1
 Files: 2 uploaded, 0 deleted

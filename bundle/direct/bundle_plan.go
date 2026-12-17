@@ -1291,7 +1291,7 @@ func warnZeroRetention(ctx context.Context, resourceKey string, localState, remo
 		return
 	}
 	logdiag.LogDiag(ctx, diag.Warningf(
-		"%s has custom_max_retention_hours set to 0 in the workspace, so objects dropped from it are purged immediately and cannot be recovered with UNDROP. CLI versions starting with v1.18.0 set this on deploy when the bundle did not declare the field. Set custom_max_retention_hours to a value from 168 to 720 (7 to 30 days), or set it to 0 to keep it and silence this warning.",
+		"%s has custom_max_retention_hours set to 0 in the workspace, so dropped objects cannot be undropped. Set it to 168-720 hours (7-30 days), or to 0 to keep it.",
 		resourceKey)[0])
 }
 
