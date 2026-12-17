@@ -27,6 +27,7 @@ Main Commands
   init                  Initialize a new pipelines project
   logs                  Retrieve events for a pipeline
   open                  Open a pipeline in the browser
+  query                 Run a SQL statement or preview a dataset
   run                   Run a pipeline
   show                  Preview a table's columns and sample rows
   stop                  Stop a pipeline
