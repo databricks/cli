@@ -2,7 +2,7 @@
 >>> [CLI] bundle run validate -t oauth
 "oauth"
 
->>> print_requests.py --get //
+>>> print_requests.py --get // ^//identity/me
 {
   "method": "GET",
   "path": "/.well-known/databricks-config"
