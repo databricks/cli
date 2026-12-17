@@ -69,6 +69,8 @@ Exit codes:
       after retries; the command tries later batches, but a service failure may
       or may not have written that batch, while a token failure was not sent
 
+Exit code 12 means no batch was confirmed written.
+
 Examples:
 
   databricks zerobus ingest main.default.events --records '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
