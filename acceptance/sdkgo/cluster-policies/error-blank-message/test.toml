@@ -1,0 +1,19 @@
+# Errors whose body gives the classic parser an error code but a blank message, so the CLI
+# describes them with the code. The test server answers with a message, so these are stubs.
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.StatusCode = 400
+Response.Body = " \n"
+Response.Headers = { "Content-Type" = ["text/plain"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Response.StatusCode = 400
+Response.Body = 'INVALID_STATE: '
+Response.Headers = { "Content-Type" = ["text/plain"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/create"
+Response.StatusCode = 400
+Response.Body = '<html><body><pre> </pre></body></html>'
+Response.Headers = { "Content-Type" = ["text/html"] }

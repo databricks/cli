@@ -1,8 +1,14 @@
 # convert-to-dabs writes the bundle in place (next to train.yaml + src/). These are
 # generated artifacts, not committed inputs, so exclude them from the repo-diff check.
-Ignore = ["databricks.yml", "generated_artifacts", "generated-b300", "generated-databricks-ai", "generated-docker"]
+Ignore = ["databricks.yml", "generated_artifacts", "generated-b300", "generated-databricks-ai", "generated-docker", "jobs-api/databricks.yml", "jobs-api/generated_artifacts", "jobs-api/dist", "jobs-api/.databricks"]
+RecordRequests = true
 
 [[Repls]]
 # Fix path with reverse slashes in the output for Windows.
 Old = 'TEST_TMP_DIR]\\src'
 New = 'TEST_TMP_DIR]/src'
+
+# The testserver doesn't model this endpoint; the CLI keeps the case-insensitive exact match from the filtered list.
+[[Server]]
+Pattern = "GET /api/2.0/serverless-policies"
+Response.Body = '{"policies":[{"policy_id":"11111111-2222-3333-4444-555555555555","policy_name":"ml-team"}]}'
