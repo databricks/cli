@@ -458,16 +458,13 @@ func (s *FakeWorkspace) ServingEndpointPatchTelemetryConfig(req Request, name st
 
 	if endpointType, ok := telemetrySupported(endpoint); !ok {
 		return apiError(400, "INVALID_PARAMETER_VALUE",
-			fmt.Sprintf("Telemetry configuration is not supported for endpoint type "+
-				"'%s'. This API only supports endpoints with custom served models.",
-				endpointType))
+			fmt.Sprintf("Telemetry configuration is not supported for endpoint type '%s'. This API only supports endpoints with custom served models.", endpointType))
 	}
 
 	// The telemetry API returns 409 while another update is in progress.
 	if endpointUpdating(endpoint) {
 		return apiError(409, "RESOURCE_CONFLICT",
-			fmt.Sprintf("Endpoint %s is currently updating. Wait for the update to "+
-				"complete before updating its telemetry configuration.", name))
+			fmt.Sprintf("Endpoint %s is currently updating. Wait for the update to complete before updating its telemetry configuration.", name))
 	}
 
 	// An omitted telemetry_config removes the configuration from the endpoint.

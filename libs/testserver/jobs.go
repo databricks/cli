@@ -123,8 +123,7 @@ func validateSparkPythonTask(task *jobs.SparkPythonTask) *Response {
 		return nil
 	}
 	resp := apiError(400, "INVALID_PARAMETER_VALUE",
-		fmt.Sprintf("Invalid python file reference: %s. Please visit the Databricks "+
-			"user guide for supported python references", task.PythonFile))
+		fmt.Sprintf("Invalid python file reference: %s. Please visit the Databricks user guide for supported python references", task.PythonFile))
 	return &resp
 }
 

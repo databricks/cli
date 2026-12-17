@@ -188,8 +188,7 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 	// The Alerts API rejects, on create and update, a run_as with no identity, e.g. run_as: {}.
 	if alert.RunAs != nil && alert.RunAs.UserName == "" && alert.RunAs.ServicePrincipalName == "" {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-			"run_as is provided but doesn't contain any value, please remove this "+
-				"field if you don't want to set it")
+			"run_as is provided but doesn't contain any value, please remove this field if you don't want to set it")
 	}
 
 	defer s.LockUnlock()()
@@ -201,8 +200,7 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 		}
 		if existing.LifecycleState == sql.AlertLifecycleStateDeleted {
 			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-				fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash "+
-					"folder", path.Base(alertFilePath(existing)), alertId))
+				fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash folder", path.Base(alertFilePath(existing)), alertId))
 		}
 	} else {
 		alertId = nextUUID()

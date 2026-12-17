@@ -113,8 +113,7 @@ func notificationDestinationNotFound(id string) Response {
 
 func invalidNotificationDestinationConfig() Response {
 	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-		"Config must configure exactly one destination type, with the fields it "+
-			"requires.")
+		"Config must configure exactly one destination type, with the fields it requires.")
 }
 
 func (s *FakeWorkspace) NotificationDestinationCreate(req Request) Response {
@@ -213,8 +212,7 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 		}
 		if destinationType != destination.DestinationType {
 			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-				fmt.Sprintf("Cannot change the destination type from %s to %s.",
-					destination.DestinationType, destinationType))
+				fmt.Sprintf("Cannot change the destination type from %s to %s.", destination.DestinationType, destinationType))
 		}
 		destination.Config = request.Config
 	}

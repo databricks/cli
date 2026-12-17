@@ -29,9 +29,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	// nothing can look up. Message is UC's canned error, which names more than we check.
 	if createRequest.Name == "" {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-			`Invalid input: RPC CreateCatalog Field managedcatalog.CatalogInfo.name: `+
-				`name "" is not a valid name. Valid names cannot contain spaces, `+
-				`periods, forward slashes, or control characters.`)
+			`Invalid input: RPC CreateCatalog Field managedcatalog.CatalogInfo.name: name "" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.`)
 	}
 
 	if errResponse := validateCustomMaxRetentionHours(createRequest.CustomMaxRetentionHours); errResponse != nil {

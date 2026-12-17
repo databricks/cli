@@ -310,8 +310,7 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 		for _, acl := range update.request.AccessControlList {
 			if acl.PermissionLevel != "" && acl.PermissionLevel != "CAN_USE" {
 				resp := apiError(400, "INVALID_PARAMETER_VALUE",
-					fmt.Sprintf("Unknown Cluster Policy Permission Level: %s",
-						acl.PermissionLevel))
+					fmt.Sprintf("Unknown Cluster Policy Permission Level: %s", acl.PermissionLevel))
 				return update, &resp
 			}
 		}
@@ -591,8 +590,7 @@ func (s *FakeWorkspace) MigratePermissions(req Request) Response {
 	}
 	if request.WorkspaceId != TestWorkspaceID {
 		return apiError(400, "INVALID_PARAMETER_VALUE",
-			fmt.Sprintf("Workspace %d is not the workspace of the request.",
-				request.WorkspaceId))
+			fmt.Sprintf("Workspace %d is not the workspace of the request.", request.WorkspaceId))
 	}
 
 	migrated := 0

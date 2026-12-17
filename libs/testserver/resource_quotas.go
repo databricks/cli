@@ -65,8 +65,7 @@ func (s *FakeWorkspace) ResourceQuotaGet(req Request) Response {
 		}
 	}
 	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
-		fmt.Sprintf("Quota %s of %s '%s' does not exist.",
-			quotaName, parentType, parentName))
+		fmt.Sprintf("Quota %s of %s '%s' does not exist.", quotaName, parentType, parentName))
 }
 
 func (s *FakeWorkspace) ResourceQuotaList(req Request) Response {

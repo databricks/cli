@@ -198,8 +198,7 @@ func (s *FakeWorkspace) RegisteredModelsSetAlias(req Request, fullName, aliasNam
 	// An alias can only point at a registered version.
 	if request.VersionNum < 1 || request.VersionNum > s.RegisteredModelVersions[modelKey(fullName)] {
 		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Model version %d of registered model %s does not exist.",
-				request.VersionNum, fullName))
+			fmt.Sprintf("Model version %d of registered model %s does not exist.", request.VersionNum, fullName))
 	}
 
 	alias := catalog.RegisteredModelAlias{

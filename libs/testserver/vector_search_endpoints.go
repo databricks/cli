@@ -21,8 +21,7 @@ func (s *FakeWorkspace) VectorSearchEndpointCreate(req Request) Response {
 
 	if _, exists := s.VectorSearchEndpoints[createReq.Name]; exists {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS",
-			fmt.Sprintf("AI Search endpoint %s already exists. Please try again with a "+
-				"different endpoint name.", createReq.Name))
+			fmt.Sprintf("AI Search endpoint %s already exists. Please try again with a different endpoint name.", createReq.Name))
 	}
 
 	endpoint := vectorsearch.EndpointInfo{

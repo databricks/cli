@@ -188,8 +188,7 @@ func (s *FakeWorkspace) AppsStart(_ Request, name string) Response {
 
 	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateActive {
 		return apiError(400, "BAD_REQUEST",
-			fmt.Sprintf("Cannot start app %s as its compute is in ACTIVE state. "+
-				"App compute needs to be STOPPED to start.", name))
+			fmt.Sprintf("Cannot start app %s as its compute is in ACTIVE state. App compute needs to be STOPPED to start.", name))
 	}
 
 	app.ComputeStatus = &apps.ComputeStatus{
@@ -289,9 +288,8 @@ func (s *FakeWorkspace) AppsDelete(name string) Response {
 
 	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting {
 		return apiError(http.StatusBadRequest, "BAD_REQUEST",
-			fmt.Sprintf("Cannot delete app %s as it is not terminal with state "+
-				"DELETING, and was updated less than 20 minutes ago. Please wait "+
-				"before trying again.", name))
+			fmt.Sprintf("Cannot delete app %s as it is not terminal with state DELETING, "+
+				"and was updated less than 20 minutes ago. Please wait before trying again.", name))
 	}
 
 	app.ComputeStatus = &apps.ComputeStatus{

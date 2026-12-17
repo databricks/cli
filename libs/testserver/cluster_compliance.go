@@ -323,8 +323,7 @@ func (s *FakeWorkspace) ClusterComplianceEnforce(req Request) Response {
 		// The message follows the one that clusters/start gives for a cluster in the
 		// wrong state.
 		return apiError(http.StatusBadRequest, "INVALID_STATE",
-			fmt.Sprintf("Cluster %s is in unexpected state %s.",
-				cluster.ClusterId, cluster.State))
+			fmt.Sprintf("Cluster %s is in unexpected state %s.", cluster.ClusterId, cluster.State))
 	default:
 		if err := s.applyClusterPatch(cluster.ClusterId, patch); err != nil {
 			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())

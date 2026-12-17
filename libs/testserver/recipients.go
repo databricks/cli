@@ -79,8 +79,7 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 // unused activation link, as dogfood gives it for a made-up token.
 func activationTokenNotFound() Response {
 	return apiError(http.StatusNotFound, "RECIPIENT_DOES_NOT_EXIST",
-		"Activation nonce not found. The activation link you used is invalid or has "+
-			"expired. Regenerate the activation link and try again.")
+		"Activation nonce not found. The activation link you used is invalid or has expired. Regenerate the activation link and try again.")
 }
 
 // activationWorkspace returns the workspace whose recipient has the unused activation
@@ -110,8 +109,7 @@ func activationToken(req Request) (string, *Response) {
 		return token, nil
 	}
 	resp := apiError(http.StatusNotFound, "ENDPOINT_NOT_FOUND",
-		fmt.Sprintf("No API found for '%s %s'",
-			req.Method, strings.TrimPrefix(req.URL.Path, "/api/2.1")))
+		fmt.Sprintf("No API found for '%s %s'", req.Method, strings.TrimPrefix(req.URL.Path, "/api/2.1")))
 	return "", &resp
 }
 
@@ -198,8 +196,7 @@ func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 	}
 	if recipient.AuthenticationType != sharing.AuthenticationTypeOidcFederation {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-			fmt.Sprintf("Recipient '%s' does not use OIDC_FEDERATION authentication.",
-				recipientName))
+			fmt.Sprintf("Recipient '%s' does not use OIDC_FEDERATION authentication.", recipientName))
 	}
 	policy.Id = nextUUID()
 	// The name is optional. The backend's name for an unnamed policy isn't pinned, so the

@@ -61,8 +61,7 @@ func exportObject(objectPath string, entry FileEntry, format workspace.ExportFor
 	if entry.Info.ObjectType != workspace.ObjectTypeNotebook {
 		if format == workspace.ExportFormatJupyter {
 			return nil, apiError(http.StatusBadRequest, "BAD_REQUEST",
-				fmt.Sprintf("Exporting a FILE asset at %s in JUPYTER format is not "+
-					"supported.", objectPath))
+				fmt.Sprintf("Exporting a FILE asset at %s in JUPYTER format is not supported.", objectPath))
 		}
 		return entry.Data, Response{}
 	}

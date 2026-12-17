@@ -42,8 +42,7 @@ func (s *FakeWorkspace) WorkspaceSettingPatch(req Request) Response {
 	// body that carries only {"boolean_val": {"value": false}} arrives empty and is rejected.
 	if setting.Name == "" && (setting.BooleanVal == nil || !setting.BooleanVal.Value) {
 		return apiError(400, "INVALID_PARAMETER_VALUE",
-			"Field 'setting' is required and must contain at least one subfield with a "+
-				"non-default value!")
+			"Field 'setting' is required and must contain at least one subfield with a non-default value!")
 	}
 
 	defer s.LockUnlock()()

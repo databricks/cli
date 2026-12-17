@@ -378,8 +378,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	// A version records its whole operation set up front; there is no API to add one later.
 	if len(staged.Operations) > maxOperationsPerVersion {
 		return apiError(429, "RESOURCE_EXHAUSTED",
-			fmt.Sprintf("a version may stage at most %d operations, got %d",
-				maxOperationsPerVersion, len(staged.Operations)))
+			fmt.Sprintf("a version may stage at most %d operations, got %d", maxOperationsPerVersion, len(staged.Operations)))
 	}
 	seen := make(map[string]bool, len(staged.Operations))
 	for _, staged := range staged.Operations {

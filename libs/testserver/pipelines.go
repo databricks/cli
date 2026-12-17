@@ -98,10 +98,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	// also lists dashes and other characters as invalid.
 	if strings.Contains(spec.Target, ".") {
 		return apiError(400, "INVALID_PARAMETER_VALUE",
-			fmt.Sprintf("CreatePipeline target_schema_name %q is not a valid name. "+
-				"Valid names must contain only alphanumeric characters and underscores, "+
-				"and cannot contain spaces, periods, forward slashes, or control "+
-				"characters.", spec.Target))
+			fmt.Sprintf("CreatePipeline target_schema_name %q is not a valid name. Valid names must contain only alphanumeric characters and underscores, and cannot contain spaces, periods, forward slashes, or control characters.", spec.Target))
 	}
 
 	var r pipelines.GetPipelineResponse
@@ -128,9 +125,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 		for _, p := range s.Pipelines {
 			if p.Name == spec.Name {
 				return apiError(409, "RESOURCE_CONFLICT",
-					fmt.Sprintf("The pipeline name '%s' is already used by another "+
-						"pipeline. This check can be skipped by setting "+
-						"`allow_duplicate_names = true` in the request.", spec.Name))
+					fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name))
 			}
 		}
 	}
@@ -166,8 +161,7 @@ func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
 		return nil
 	}
 	resp := apiError(400, "INVALID_PARAMETER_VALUE",
-		"run_as object must have user_name, service_principal_name or group_name fields "+
-			"filled.")
+		"run_as object must have user_name, service_principal_name or group_name fields filled.")
 	return &resp
 }
 
@@ -420,8 +414,7 @@ func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
 		// documents for ListGraphElements; the rest of the message is assumed, since no
 		// workspace was checked.
 		return apiError(404, "NOT_FOUND",
-			fmt.Sprintf("GRAPH_NOT_READY: The graph of update %s is not available.",
-				updateId))
+			fmt.Sprintf("GRAPH_NOT_READY: The graph of update %s is not available.", updateId))
 	}
 
 	page, nextPageToken, invalid := pageByOffset(req, elements, "page_size")
