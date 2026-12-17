@@ -10,10 +10,14 @@ rm -f "$OUT_REQUESTS"
 # dashboard's ID.
 trace $CLI lakeview update $A --json "{\"dashboard_id\": \"$B\", \"display_name\": \"renamed\"}"
 
+# KD-37: an update that sets no dashboard_id of the body.
+title "An update without --json"
+trace $CLI lakeview update $A --display-name flags-only
+
 title "The other dashboard keeps its name"
 trace $CLI lakeview get $B | jq '{dashboard_id, display_name}'
 
-# KD-37: the legacy command sends the --json dashboard_id in the body and the argument in
-# the path, and the modular command sends the argument in both.
+# KD-37: the legacy command sends the argument in the path and only the dashboard_id that
+# --json sets in the body, and the modular command sends the argument in both.
 title "Recorded requests"
 trace print_requests.py //lakeview &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
