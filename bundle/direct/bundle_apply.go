@@ -188,7 +188,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 
-			newState := sv.Value
 			if downgraded := downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan); downgraded != action {
 				if reportApplied {
 					cmdio.LogString(ctx, downgradedLine(resourceKey, action, downgraded))
@@ -198,11 +197,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 					// for the plan's action PENDING. Run a state-only update instead: no API
 					// call, the saved state is written again (with the current dependencies),
 					// and that completes the staged operation.
-					newState, err = d.loadPersistedState(&b.StateDB)
-					if err != nil {
-						logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
-						return false
-					}
 					downgraded = deployplan.Update
 					entry.StateOnly = true
 				}
@@ -214,7 +208,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// Success is recorded by the state writes inside Deploy, so a recreate reports
 			// each of its steps.
 			start := time.Now()
-			err = d.Deploy(ctx, &b.StateDB, newState, action, entry)
+			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
 			entry.RecreateDeleted = d.recreateDeleted
 			if err != nil {
 				// Empty for a create that never got an ID, and for a recreate whose delete
