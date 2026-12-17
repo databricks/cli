@@ -19,7 +19,8 @@ smaller runs.
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
 principal. User logins (databricks auth login) are not supported yet.
-If DATABRICKS_CLIENT_ID or DATABRICKS_CLIENT_SECRET is set, the command stops (exit 11).
+Without --profile, DATABRICKS_CLIENT_ID or DATABRICKS_CLIENT_SECRET stops the
+command (exit 11); with --profile, the profile's credentials are used.
 DATABRICKS_HOST behaves as in other commands.
 The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table.
 
@@ -42,8 +43,8 @@ Exit codes:
   10  configuration error: the profile has no zerobus_endpoint, or it is not
       valid (not https, no numeric workspace ID first, or for another workspace
       than the profile's workspace_id)
-  11  the profile is not an OAuth M2M (service principal) profile, or the
-      credentials are set in environment variables
+  11  the profile is not an OAuth M2M (service principal) profile, or, without
+      --profile, the credentials are set in environment variables
   13  Zerobus reports that the service principal may not write to the table
   14  the table does not exist (after the token was issued)
   15  input not valid (including an unknown file extension or --format), or
@@ -139,7 +140,7 @@ Exit code: 15
 === credentials from the environment are refused
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
-Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET. Unset the variables, and pass the profile with --profile
+Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET. Unset the variables, or pass the profile with --profile
 
 Exit code: 11
 
