@@ -29,9 +29,8 @@ table. Ask the table owner to grant them.
 
 Select the profile with `--profile SERVICE_PRINCIPAL`, or let the usual
 profile selection pick it. User logins (`databricks auth login`) are not
-supported yet. Credentials in the environment (`DATABRICKS_CLIENT_ID`,
-`DATABRICKS_CLIENT_SECRET`) are refused: the command reads the service
-principal from the profile.
+supported yet. If `DATABRICKS_CLIENT_ID` or `DATABRICKS_CLIENT_SECRET` is set,
+the command stops (exit 11).
 
 The command mints a table-scoped OAuth token with the client-credentials
 grant. The token is cached with the CLI's login tokens and reused by later
@@ -129,11 +128,13 @@ range, for example:
 
 ```
 records 1-200 written; records 201-400 (batch 2 of 3) failed, so they may or
-may not have been written; records 401-500 were not sent: ...
+may not have been written; records 401-500 were not sent: ... Records 1-200
+are written: do not send them again
 ```
 
-Resend only the records after the written range, here records 401-500. Do not
-re-run the whole input: the written records would be written twice.
+Resend only the records after the written range, here records 201-500. The
+failed batch may already be written, so a resend can write it twice. Do not
+re-run the whole input: records 1-200 would be written twice.
 
 ## Output
 
@@ -152,11 +153,7 @@ With `--output json`, it prints the same result as JSON:
 ## JSON errors
 
 With `--output json`, errors after flag parsing are printed to stdout as JSON.
-Flag errors stay text. The shape is:
-
-```json
-{"error": {"exit_code": 16, "message": "...", "records": {"written": [1, 200], "failed": [201, 400], "failed_outcome": "unknown", "not_sent": [401, 500]}}}
-```
+Flag errors stay text.
 
 `records` is there only when records were read. Each range is `[first, last]`,
 1-based. A range is left out when it is empty. `failed_outcome` says what
