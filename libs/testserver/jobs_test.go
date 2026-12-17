@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
@@ -311,4 +312,183 @@ func TestJobsRunNow_NotebookOutputWithoutLogs(t *testing.T) {
 			assert.JSONEq(t, tc.want, string(body))
 		})
 	}
+}
+
+func TestUpdateJobSettings(t *testing.T) {
+	current := jobs.JobSettings{
+		Name:              "my-job",
+		MaxConcurrentRuns: 2,
+		Tags:              map[string]string{"team": "a", "env": "dev"},
+		Tasks: []jobs.Task{
+			{TaskKey: "a", NotebookTask: &jobs.NotebookTask{NotebookPath: "/a"}},
+			{TaskKey: "b", NotebookTask: &jobs.NotebookTask{NotebookPath: "/b"}},
+		},
+		JobClusters: []jobs.JobCluster{
+			{JobClusterKey: "c", NewCluster: &compute.ClusterSpec{SparkVersion: "15.4.x"}},
+		},
+	}
+	currentTasks := `[{"task_key": "a", "notebook_task": {"notebook_path": "/a"}}, {"task_key": "b", "notebook_task": {"notebook_path": "/b"}}]`
+	currentClusters := `[{"job_cluster_key": "c", "new_cluster": {"spark_version": "15.4.x"}}]`
+
+	for _, tc := range []struct {
+		name           string
+		newSettings    string
+		fieldsToRemove []string
+		want           string
+	}{
+		{
+			name:        "a top-level field replaces the job's whole, a zero value included",
+			newSettings: `{"tags": {"team": "b"}, "max_concurrent_runs": 0}`,
+			want:        `{"name": "my-job", "max_concurrent_runs": 0, "tags": {"team": "b"}, "tasks": ` + currentTasks + `, "job_clusters": ` + currentClusters + `}`,
+		},
+		{
+			name:        "a task replaces the job's task of its key, and a task of a new key is added",
+			newSettings: `{"tasks": [{"task_key": "b", "notebook_task": {"notebook_path": "/b2"}}, {"task_key": "d", "notebook_task": {"notebook_path": "/d"}}]}`,
+			want:        `{"name": "my-job", "max_concurrent_runs": 2, "tags": {"team": "a", "env": "dev"}, "tasks": [{"task_key": "a", "notebook_task": {"notebook_path": "/a"}}, {"task_key": "b", "notebook_task": {"notebook_path": "/b2"}}, {"task_key": "d", "notebook_task": {"notebook_path": "/d"}}], "job_clusters": ` + currentClusters + `}`,
+		},
+		{
+			name:        "a job cluster replaces the job's cluster of its key, and one of a new key is added",
+			newSettings: `{"job_clusters": [{"job_cluster_key": "c", "new_cluster": {"spark_version": "16.4.x"}}, {"job_cluster_key": "e", "new_cluster": {"spark_version": "15.4.x"}}]}`,
+			want:        `{"name": "my-job", "max_concurrent_runs": 2, "tags": {"team": "a", "env": "dev"}, "tasks": ` + currentTasks + `, "job_clusters": [{"job_cluster_key": "c", "new_cluster": {"spark_version": "16.4.x"}}, {"job_cluster_key": "e", "new_cluster": {"spark_version": "15.4.x"}}]}`,
+		},
+		{
+			name:           "fields_to_remove drops top-level fields, tasks and job clusters by key",
+			fieldsToRemove: []string{"tags", "tasks/a", "job_clusters/c"},
+			want:           `{"name": "my-job", "max_concurrent_runs": 2, "tasks": [{"task_key": "b", "notebook_task": {"notebook_path": "/b"}}]}`,
+		},
+		{
+			name:           "fields_to_remove applies after new_settings",
+			newSettings:    `{"tags": {"team": "b"}, "tasks": [{"task_key": "d", "notebook_task": {"notebook_path": "/d"}}], "job_clusters": [{"job_cluster_key": "e", "new_cluster": {"spark_version": "15.4.x"}}]}`,
+			fieldsToRemove: []string{"tags", "tasks/d", "job_clusters"},
+			want:           `{"name": "my-job", "max_concurrent_runs": 2, "tasks": ` + currentTasks + `}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var newSettings map[string]json.RawMessage
+			if tc.newSettings != "" {
+				require.NoError(t, json.Unmarshal([]byte(tc.newSettings), &newSettings))
+			}
+
+			settings, err := updateJobSettings(current, newSettings, tc.fieldsToRemove)
+			require.NoError(t, err)
+			got, err := json.Marshal(settings)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.want, string(got))
+		})
+	}
+}
+
+func updateJob(workspace *FakeWorkspace, body string) Response {
+	return workspace.JobsUpdate(Request{Body: []byte(body)})
+}
+
+func TestJobsUpdate_RejectsRemovingANestedField(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	jobID := createJob(t, workspace, jobs.Task{TaskKey: "main"})
+
+	for _, field := range []string{"email_notifications/on_failure", "tasks/main/notebook_task", "job_clusters/c/new_cluster"} {
+		t.Run(field, func(t *testing.T) {
+			response := updateJob(workspace, `{"job_id": `+strconv.FormatInt(jobID, 10)+`, "fields_to_remove": ["`+field+`"]}`)
+			assert.Equal(t, 400, response.StatusCode)
+			assert.Equal(t, "Removing nested field "+field+" is not supported.", response.Body.(map[string]string)["message"])
+		})
+	}
+	assert.Len(t, workspace.Jobs[jobID].Settings.Tasks, 1)
+}
+
+func TestJobsUpdate_RejectsAGitSourceWithoutProvider(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	jobID := createJob(t, workspace, jobs.Task{TaskKey: "main"})
+
+	response := updateJob(workspace, `{"job_id": `+strconv.FormatInt(jobID, 10)+`, "new_settings": {"git_source": {"git_url": "https://example.com/repo"}}}`)
+	assert.Equal(t, 400, response.StatusCode)
+	assert.Equal(t, missingJobGitProviderMessage, response.Body.(map[string]string)["message"])
+	assert.Nil(t, workspace.Jobs[jobID].Settings.GitSource)
+}
+
+func TestJobsExportRun(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	workspace.JobRuns[10] = jobs.Run{RunId: 10, JobId: 1, Tasks: []jobs.RunTask{
+		{RunId: 11, TaskKey: "notebook"},
+		{RunId: 12, TaskKey: "python"},
+	}}
+	workspace.JobTaskRunNotebooks[11] = "/Workspace/Users/me/main"
+	notebookView := []jobs.ViewItem{{Name: "main", Type: jobs.ViewTypeNotebook}}
+
+	for _, tc := range []struct {
+		name       string
+		query      string
+		wantStatus int
+		wantViews  []jobs.ViewItem
+	}{
+		{
+			name:      "CODE exports the code",
+			query:     "run_id=11&views_to_export=CODE",
+			wantViews: notebookView,
+		},
+		{
+			name:       "the run of another kind of task can't be exported",
+			query:      "run_id=12",
+			wantStatus: 400,
+		},
+		{
+			name:       "a multi-task job's run isn't a task run",
+			query:      "run_id=10",
+			wantStatus: 404,
+		},
+		{
+			name:       "a run that doesn't exist",
+			query:      "run_id=1",
+			wantStatus: 404,
+		},
+		{
+			name:       "a run ID that isn't an integer",
+			query:      "run_id=abc",
+			wantStatus: 400,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := workspace.JobsExportRun(Request{URL: &url.URL{RawQuery: tc.query}})
+			require.Equal(t, tc.wantStatus, response.StatusCode)
+			if tc.wantStatus != 0 {
+				return
+			}
+			output, ok := response.Body.(jobs.ExportRunOutput)
+			require.True(t, ok)
+			assert.Equal(t, tc.wantViews, output.Views)
+		})
+	}
+}
+
+func exportRunViews(t *testing.T, workspace *FakeWorkspace, runID int64) []jobs.ViewItem {
+	t.Helper()
+	response := workspace.JobsExportRun(Request{URL: &url.URL{RawQuery: "run_id=" + strconv.FormatInt(runID, 10)}})
+	require.Equal(t, 0, response.StatusCode)
+	return response.Body.(jobs.ExportRunOutput).Views
+}
+
+// A run exports the notebook it ran, whatever its job holds by then.
+func TestJobsExportRun_ExportsTheNotebookTheRunRan(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	jobID := createJob(t, workspace, jobs.Task{
+		TaskKey:      "main",
+		NotebookTask: &jobs.NotebookTask{NotebookPath: "/missing/first"},
+	})
+	runID := runNow(t, workspace, jobs.RunNow{JobId: jobID}).Body.(jobs.RunNowResponse).RunId
+	taskRunID := getRun(t, workspace, runID).Tasks[0].RunId
+
+	response := updateJob(workspace, `{"job_id": `+strconv.FormatInt(jobID, 10)+`, "new_settings": {"tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/missing/second"}}]}}`)
+	require.Equal(t, 0, response.StatusCode)
+
+	assert.Equal(t, []jobs.ViewItem{{Name: "first", Type: jobs.ViewTypeNotebook}}, exportRunViews(t, workspace, taskRunID))
+}
+
+func TestJobsExportRun_ExportsASubmittedNotebookRun(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	submitResponse := submitRun(t, workspace, jobs.SubmitRun{
+		Tasks: []jobs.SubmitTask{{TaskKey: "main", NotebookTask: &jobs.NotebookTask{NotebookPath: "/Workspace/nb"}}},
+	})
+	taskRunID := getRun(t, workspace, submitResponse.RunId).Tasks[0].RunId
+
+	assert.Equal(t, []jobs.ViewItem{{Name: "nb", Type: jobs.ViewTypeNotebook}}, exportRunViews(t, workspace, taskRunID))
 }

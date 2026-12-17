@@ -1,0 +1,14 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners"}}' > LOG.partners
+$CLI provider-exchanges create --json '{"exchange": {"name": "resellers"}}' > LOG.resellers
+$CLI provider-exchanges add-listing-to-exchange weather-listing $(jq -r .exchange_id LOG.partners) > LOG.partners-link
+$CLI provider-exchanges add-listing-to-exchange weather-listing $(jq -r .exchange_id LOG.resellers) > LOG.resellers-link
+# A link of another listing, which the list leaves out.
+$CLI provider-exchanges add-listing-to-exchange traffic-listing $(jq -r .exchange_id LOG.partners) > LOG.other-link
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchanges list-exchanges-for-listing weather-listing
+# One exchange per page, so the second request carries the page token.
+trace $CLI provider-exchanges list-exchanges-for-listing weather-listing --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange
