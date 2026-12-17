@@ -46,13 +46,8 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 			var appFields map[string]json.RawMessage
 			if err := json.Unmarshal(rawBody.App, &appFields); err == nil {
 				if _, ok := appFields["source_code_path"]; ok {
-					return Response{
-						StatusCode: http.StatusBadRequest,
-						Body: map[string]string{
-							"error_code": "INVALID_PARAMETER_VALUE",
-							"message":    "deployment_source.source_code_path cannot be set on UpdateApp.",
-						},
-					}
+					return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+						"deployment_source.source_code_path cannot be set on UpdateApp.")
 				}
 			}
 		}
@@ -192,13 +187,8 @@ func (s *FakeWorkspace) AppsStart(_ Request, name string) Response {
 	}
 
 	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateActive {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message":    fmt.Sprintf("Cannot start app %s as its compute is in ACTIVE state. App compute needs to be STOPPED to start.", name),
-			},
-		}
+		return apiError(400, "BAD_REQUEST",
+			fmt.Sprintf("Cannot start app %s as its compute is in ACTIVE state. App compute needs to be STOPPED to start.", name))
 	}
 
 	app.ComputeStatus = &apps.ComputeStatus{
@@ -297,15 +287,9 @@ func (s *FakeWorkspace) AppsDelete(name string) Response {
 	}
 
 	if app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message": fmt.Sprintf(
-					"Cannot delete app %s as it is not terminal with state DELETING, "+
-						"and was updated less than 20 minutes ago. Please wait before trying again.", name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "BAD_REQUEST",
+			fmt.Sprintf("Cannot delete app %s as it is not terminal with state DELETING, "+
+				"and was updated less than 20 minutes ago. Please wait before trying again.", name))
 	}
 
 	app.ComputeStatus = &apps.ComputeStatus{
@@ -350,24 +334,14 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		}
 		// Check if app already exists on create
 		if _, exists := s.Apps[name]; exists {
-			return Response{
-				StatusCode: 409,
-				Body: map[string]string{
-					"error_code": "RESOURCE_ALREADY_EXISTS",
-					"message":    "An app with the same name already exists: " + name,
-				},
-			}
+			return apiError(409, "RESOURCE_ALREADY_EXISTS",
+				"An app with the same name already exists: "+name)
 		}
 		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
 		// the CLI must pass source_code_path and git_source to the Deploy API only.
 		if app.SourceCodePath != "" || app.GitSource != nil {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "Setting deployment_source on CreateApp is not enabled in this workspace",
-				},
-			}
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+				"Setting deployment_source on CreateApp is not enabled in this workspace")
 		}
 	}
 
