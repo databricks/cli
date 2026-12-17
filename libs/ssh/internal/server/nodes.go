@@ -1,0 +1,114 @@
+package server
+
+import (
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"strconv"
+	"strings"
+)
+
+// A multi-node AI Runtime session (`databricks air ssh`) runs this server on every node. The
+// launcher that starts it names this node and every node, so a connection that lands on one node
+// can be passed on to the node the client asked for. A single-node session sets neither.
+const (
+	nodeIndexEnvVar = "DATABRICKS_AIR_SSH_NODE_INDEX"
+	nodeHostsEnvVar = "DATABRICKS_AIR_SSH_NODE_HOSTS"
+)
+
+// NodeQueryParameter names the node a client's /ssh request is for. Absent means this node.
+const NodeQueryParameter = "node"
+
+// NodeCountCapability is the /capabilities key that says how many nodes the session has. A server
+// that predates multi-node sessions doesn't send it, which a client reads as one node it can't route.
+const NodeCountCapability = "node_count"
+
+// Nodes are a session's nodes as this server sees them.
+type Nodes struct {
+	// This node's index into Hosts.
+	Index int
+	// Every node's host name, by index. Empty on a single-node session.
+	Hosts []string
+}
+
+// Count is the session's node count: 1 for a single-node session.
+func (n Nodes) Count() int {
+	return max(len(n.Hosts), 1)
+}
+
+// NodesFromEnv reads the launcher's view of the session's nodes. Neither variable set is a
+// single-node session; one without the other, or values that don't agree, is an error.
+func NodesFromEnv(getenv func(string) string) (Nodes, error) {
+	rawIndex, rawHosts := getenv(nodeIndexEnvVar), getenv(nodeHostsEnvVar)
+	if rawIndex == "" && rawHosts == "" {
+		return Nodes{}, nil
+	}
+	if rawIndex == "" || rawHosts == "" {
+		return Nodes{}, fmt.Errorf("%s and %s must be set together", nodeIndexEnvVar, nodeHostsEnvVar)
+	}
+	hosts := strings.Split(rawHosts, ",")
+	for _, host := range hosts {
+		if host == "" || strings.ContainsAny(host, ":/?#@ ") {
+			return Nodes{}, fmt.Errorf("%s has an invalid host name: %q", nodeHostsEnvVar, host)
+		}
+	}
+	index, err := strconv.Atoi(rawIndex)
+	if err != nil || index < 0 || index >= len(hosts) {
+		return Nodes{}, fmt.Errorf("%s=%q is not one of the session's %d nodes", nodeIndexEnvVar, rawIndex, len(hosts))
+	}
+	return Nodes{Index: index, Hosts: hosts}, nil
+}
+
+// routeToNode serves an /ssh request for this node with local, and passes a request for another
+// node, whole, to that node's server on port: the WebSocket upgrade and the session resume
+// parameters reach it unchanged, so a reconnect that lands on any node finds the same session.
+// It only ever forwards to the session's own nodes, on this server's port and path.
+func routeToNode(nodes Nodes, port int, local http.Handler) http.Handler {
+	peers := make([]http.Handler, len(nodes.Hosts))
+	for i, host := range nodes.Hosts {
+		if i != nodes.Index {
+			peers[i] = peerProxy(i, net.JoinHostPort(host, strconv.Itoa(port)))
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw := r.URL.Query().Get(NodeQueryParameter)
+		if raw == "" {
+			local.ServeHTTP(w, r)
+			return
+		}
+		node, err := strconv.Atoi(raw)
+		if err != nil || node < 0 || node >= nodes.Count() {
+			http.Error(w, fmt.Sprintf("node %s is not one of this session's %d node(s)", raw, nodes.Count()), http.StatusBadRequest)
+			return
+		}
+		if node == nodes.Index || peers[node] == nil {
+			local.ServeHTTP(w, r)
+			return
+		}
+		peers[node].ServeHTTP(w, r)
+	})
+}
+
+// peerProxy passes a request to node's server at hostPort as its own /ssh request, without the
+// node parameter, so the peer serves it locally.
+func peerProxy(node int, hostPort string) http.Handler {
+	return &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out.URL.Scheme = "http"
+			pr.Out.URL.Host = hostPort
+			pr.Out.URL.Path = "/ssh"
+			pr.Out.URL.RawPath = ""
+			query := pr.Out.URL.Query()
+			query.Del(NodeQueryParameter)
+			pr.Out.URL.RawQuery = query.Encode()
+			pr.Out.Host = hostPort
+		},
+		// SSH traffic must not wait in a buffer.
+		FlushInterval: -1,
+		// Called with the rewritten request, which no longer names the node.
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			http.Error(w, fmt.Sprintf("failed to reach node %d: %v", node, err), http.StatusBadGateway)
+		},
+	}
+}
