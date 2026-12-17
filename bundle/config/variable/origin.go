@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // OriginKind names the input that set a variable's value.
@@ -53,7 +53,7 @@ type OriginLocation struct {
 // definitions of all files, so it gets the last definition that sets one of its leaves (a
 // scalar, or an empty map or sequence), which may hold only part of the value. Values
 // without a file location get no file coordinates.
-func OriginAt(kind OriginKind, v dyn.Value) Origin {
+func OriginAt(kind OriginKind, v structvar.View) Origin {
 	o := Origin{Kind: kind}
 	locs := v.Locations()
 	if len(locs) == 0 {
@@ -62,7 +62,7 @@ func OriginAt(kind OriginKind, v dyn.Value) Origin {
 	// Merging lists the location of the winning scalar first. A map or sequence lists
 	// every definition, also an empty or null one that added nothing to it.
 	loc := locs[0]
-	if v.Kind() == dyn.KindMap || v.Kind() == dyn.KindSequence {
+	if v.Kind() == structvar.KindMap || v.Kind() == structvar.KindSequence {
 		loc = lastContributingLocation(v, locs)
 	}
 	if loc.File != "" {
@@ -75,7 +75,7 @@ func OriginAt(kind OriginKind, v dyn.Value) Origin {
 
 // lastContributingLocation returns the last of locs in a file that set a leaf of v, or
 // the last of locs when no such file is known.
-func lastContributingLocation(v dyn.Value, locs []diag.Location) diag.Location {
+func lastContributingLocation(v structvar.View, locs []diag.Location) diag.Location {
 	files := map[string]bool{}
 	addLeafFiles(v, files)
 	for _, loc := range slices.Backward(locs) {
@@ -89,17 +89,21 @@ func lastContributingLocation(v dyn.Value, locs []diag.Location) diag.Location {
 // addLeafFiles adds to files the file whose definition set each leaf of v. An empty map or
 // sequence is a leaf too: merging keeps its first definition's location first, and a later
 // empty or null definition adds nothing to it.
-func addLeafFiles(v dyn.Value, files map[string]bool) {
-	switch {
-	case v.Kind() == dyn.KindMap && v.MustMap().Len() > 0:
-		for _, pair := range v.MustMap().Pairs() {
-			addLeafFiles(pair.Value, files)
-		}
-	case v.Kind() == dyn.KindSequence && len(v.MustSequence()) > 0:
-		for _, item := range v.MustSequence() {
+func addLeafFiles(v structvar.View, files map[string]bool) {
+	leaf := true
+	switch v.Kind() {
+	case structvar.KindMap:
+		for _, item := range v.MapItems() {
+			leaf = false
 			addLeafFiles(item, files)
 		}
-	default:
+	case structvar.KindSequence:
+		for _, item := range v.Sequence() {
+			leaf = false
+			addLeafFiles(item, files)
+		}
+	}
+	if leaf {
 		if locs := v.Locations(); len(locs) > 0 {
 			files[locs[0].File] = true
 		}
