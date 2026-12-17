@@ -81,12 +81,12 @@ Resource: resources.pipelines.my_pipeline
 +          default: /data/main/30d/v2
          - name: tiered
 -          default: ${var.my_catalog}-${var.tier}
-+          default: ${var.my_${var.tier}alog}-cat-v2
++          default: ${var.my_catalog}-${var.tier}-v2
          # Compound resource reference to a resource no field references alone.
          - name: upstream
 -          default: job=${resources.jobs.upstream.id}
 +          default: upstream_job=[UPSTREAM_ID]
-+        - default: main
++        - default: ${var.my_catalog}
 +          name: data_catalog
 +        - default: ${var.target_env}
 +          name: deploy_env
@@ -163,7 +163,7 @@ Resource: resources.pipelines.my_pipeline
   "files_written_count": 1,
   "skipped_changes_count": 1,
   "refs_retargeted": 1,
-  "refs_from_siblings": 6,
+  "refs_from_siblings": 7,
   "state_serial": [SERIAL],
   "state_lineage": "[UUID]",
   "state_source": "local",
