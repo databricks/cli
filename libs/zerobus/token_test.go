@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/iotest"
 
@@ -166,6 +167,30 @@ func TestTokenErrorMessages(t *testing.T) {
 			want:        "the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL",
 		},
 		{
+			name:   "credentials rejected with proxy body",
+			status: http.StatusUnauthorized,
+			body:   "proxy denied access",
+			want:   "the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (proxy denied access); fix client_id and client_secret in profile SERVICE_PRINCIPAL",
+		},
+		{
+			name:   "table denied",
+			status: http.StatusForbidden,
+			want:   "the service principal (credentials from profile SERVICE_PRINCIPAL) may not write to c.s.t, or the table doesn't exist: check the table name, and ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+		},
+		{
+			name:        "table denied with description",
+			status:      http.StatusForbidden,
+			description: "grant missing",
+			body:        "ignored body",
+			want:        "the service principal (credentials from profile SERVICE_PRINCIPAL) may not write to c.s.t, or the table doesn't exist (grant missing): check the table name, and ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+		},
+		{
+			name:   "table denied with proxy body",
+			status: http.StatusForbidden,
+			body:   "IP access denied",
+			want:   "the service principal (credentials from profile SERVICE_PRINCIPAL) may not write to c.s.t, or the table doesn't exist (IP access denied): check the table name, and ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+		},
+		{
 			name:   "throttled",
 			status: http.StatusTooManyRequests,
 			body:   "busy",
@@ -190,11 +215,18 @@ func TestTokenErrorMessages(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := &TokenError{Source: "profile SERVICE_PRINCIPAL", StatusCode: tc.status, Body: tc.body}
+			err := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: tc.status, Body: tc.body}
 			err.oauth.Description = tc.description
 			assert.EqualError(t, err, tc.want)
 		})
 	}
+}
+
+func TestTokenErrorTruncatesProxyBody(t *testing.T) {
+	body := strings.Repeat("a", 511) + "é" + strings.Repeat("b", 100)
+	err := &TokenError{StatusCode: http.StatusForbidden, Body: body}
+	assert.Contains(t, err.Error(), strings.Repeat("a", 511)+"...")
+	assert.NotContains(t, err.Error(), strings.Repeat("b", 100))
 }
 
 func TestTokenSourceTransportErrorIsRetried(t *testing.T) {
@@ -244,6 +276,7 @@ func TestTokenSourceBodyReadError(t *testing.T) {
 			tokenErr, ok := errors.AsType[*TokenError](err)
 			require.True(t, ok, "%v", err)
 			assert.ErrorIs(t, err, readErr)
+			assert.ErrorContains(t, err, "connection reset")
 			assert.Equal(t, tc.retryable, tokenErr.IsRetryable())
 			assert.Equal(t, tc.exitCode, ingestExitCode(fmt.Errorf("headers provider: %w", err)))
 		})
