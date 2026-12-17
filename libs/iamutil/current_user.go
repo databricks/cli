@@ -125,13 +125,13 @@ func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRet
 	return p.user, nil
 }
 
-// authenticateForRead runs the SDK's credential setup once, on a request for the workspace
-// host, before the identity reads. Every SDK request re-runs the setup while it keeps failing,
-// each with its own retry window, so an unreachable workspace would otherwise spend a window
-// on identity/me, on the groups read and again on the fallback. SCIM needs the same
-// credentials, so a setup failure is returned as is instead of falling back.
+// authenticateForRead runs the SDK's credential setup once, on an empty request that no
+// credentials provider reads, before the identity reads. Every SDK request re-runs the setup
+// while it keeps failing, each with its own retry window, so an unreachable workspace would
+// otherwise spend a window on identity/me, on the groups read and again on the fallback. SCIM
+// needs the same credentials, so a setup failure is returned as is instead of falling back.
 func authenticateForRead(ctx context.Context, w *databricks.WorkspaceClient) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, w.Config.CanonicalHostName(), nil)
+	req, err := http.NewRequestWithContext(ctx, "", "", nil)
 	if err != nil {
 		return err
 	}
