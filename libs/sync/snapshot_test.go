@@ -2,6 +2,7 @@ package sync
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -493,6 +494,7 @@ func defaultOptions(t *testing.T) *SyncOptions {
 		Host:             "www.foobar.test",
 		RemotePath:       "/Repos/foo/bar",
 		SnapshotBasePath: t.TempDir(),
+		LocalRoot:        vfs.MustNew(t.TempDir()),
 	}
 }
 
@@ -701,4 +703,70 @@ func TestSaveDoesNotRecreateStateDirOutsideSyncRoot(t *testing.T) {
 	err = snapshot.Save(t.Context())
 	assert.ErrorContains(t, err, "failed to write sync snapshot to disk")
 	assert.NoDirExists(t, filepath.Join(tmp, ".databricks"))
+}
+
+func TestMkdirExistingDoesNotRecreateDeletedRoot(t *testing.T) {
+	// The state Save sees when "rm -rf src" removes src after .databricks was
+	// found to exist: creating the levels below it must fail, not bring src back.
+	root := filepath.Join(t.TempDir(), "src")
+	err := mkdirExisting(filepath.Join(root, ".databricks", "sync-snapshots"), 0o755)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.NoDirExists(t, root)
+}
+
+func TestSaveRecreatesDirsWithFreshModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix file modes")
+	}
+	for _, tc := range []struct {
+		name     string
+		basePath string
+		want     map[string]os.FileMode
+	}{
+		{
+			name:     "sync",
+			basePath: ".databricks",
+			want: map[string]os.FileMode{
+				".databricks":                0o755,
+				".databricks/sync-snapshots": 0o755,
+			},
+		},
+		{
+			name:     "bundle",
+			basePath: ".databricks/bundle/dev",
+			want: map[string]os.FileMode{
+				".databricks":                           0o700,
+				".databricks/bundle":                    0o700,
+				".databricks/bundle/dev":                0o700,
+				".databricks/bundle/dev/sync-snapshots": 0o755,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			opts := defaultOptions(t)
+			opts.LocalRoot = vfs.MustNew(root)
+			opts.SnapshotBasePath = filepath.Join(root, tc.basePath)
+			snapshot, err := newSnapshot(t.Context(), opts)
+			require.NoError(t, err)
+
+			require.NoError(t, os.RemoveAll(filepath.Join(root, ".databricks")))
+			require.NoError(t, snapshot.Save(t.Context()))
+			for dir, want := range tc.want {
+				info, err := os.Stat(filepath.Join(root, dir))
+				require.NoError(t, err)
+				assert.Equal(t, want&^umask(t), info.Mode().Perm(), dir)
+			}
+		})
+	}
+}
+
+// umask returns the bits the process umask clears, so mode checks hold under
+// any umask.
+func umask(t *testing.T) os.FileMode {
+	dir := filepath.Join(t.TempDir(), "probe")
+	require.NoError(t, os.Mkdir(dir, 0o777))
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
+	return 0o777 &^ info.Mode().Perm()
 }

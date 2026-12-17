@@ -39,7 +39,7 @@ type Snapshot struct {
 	snapshotPath string
 
 	// localRoot is the absolute sync root. Save recreates a deleted .databricks
-	// only below it; empty disables that recovery.
+	// only below it.
 	localRoot string
 
 	// New indicates if this is a fresh snapshot or if it was loaded from disk.
@@ -76,6 +76,7 @@ func NewSnapshot(localFiles []fileset.File, opts *SyncOptions) (*Snapshot, error
 
 	return &Snapshot{
 		snapshotPath:  snapshotPath,
+		localRoot:     opts.LocalRoot.Native(),
 		New:           true,
 		Version:       LatestSnapshotVersion,
 		Host:          opts.Host,
@@ -111,14 +112,9 @@ func newSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
 		return nil, err
 	}
 
-	var localRoot string
-	if opts.LocalRoot != nil {
-		localRoot = opts.LocalRoot.Native()
-	}
-
 	return &Snapshot{
 		snapshotPath: path,
-		localRoot:    localRoot,
+		localRoot:    opts.LocalRoot.Native(),
 		New:          true,
 
 		Version:    LatestSnapshotVersion,
@@ -152,13 +148,8 @@ func (s *Snapshot) Save(ctx context.Context) error {
 // the .databricks directory that holds it (or a directory under it) while sync
 // --watch was running, and reports whether it did. Only a .databricks below the
 // sync root qualifies, so a state directory elsewhere (DATABRICKS_BUNDLE_TMP)
-// or an unrelated ~/.databricks is never touched. .databricks itself is
-// created with a non-recursive Mkdir, so a deleted sync or bundle root is
-// never recreated and the original write error ends the sync.
+// or an unrelated ~/.databricks is never touched.
 func (s *Snapshot) recreateSnapshotDir(ctx context.Context) bool {
-	if s.localRoot == "" {
-		return false
-	}
 	snapshotDir, err := filepath.Abs(filepath.Dir(s.snapshotPath))
 	if err != nil {
 		return false
@@ -175,19 +166,49 @@ func (s *Snapshot) recreateSnapshotDir(ctx context.Context) bool {
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return false
 	}
+	below, err := filepath.Rel(stateDir, snapshotDir)
+	if err != nil {
+		return false
+	}
 
-	// 0o700, the bundle state directory's mode: for bundles these directories
-	// hold deployment state, and the owner keeps full access either way.
-	if err := os.Mkdir(stateDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	// Modes match a fresh run. SnapshotPath creates sync-snapshots with 0o755,
+	// and for `databricks sync` (.databricks/sync-snapshots) .databricks too.
+	// For bundles, Bundle.LocalStateDir creates .databricks and the state
+	// directories under it with 0o700.
+	names := strings.Split(below, string(filepath.Separator))
+	stateMode := os.FileMode(0o700)
+	if len(names) == 1 {
+		stateMode = 0o755
+	}
+	if err := mkdirExisting(stateDir, stateMode); err != nil {
 		log.Debugf(ctx, "Cannot recreate %s: %s", filepath.ToSlash(stateDir), err)
 		return false
 	}
 	WriteGitIgnore(ctx, filepath.Dir(stateDir))
-	if err := os.MkdirAll(snapshotDir, 0o700); err != nil {
-		log.Debugf(ctx, "Cannot recreate %s: %s", filepath.ToSlash(snapshotDir), err)
-		return false
+	dir := stateDir
+	for i, name := range names {
+		dir = filepath.Join(dir, name)
+		mode := os.FileMode(0o700)
+		if i == len(names)-1 {
+			mode = 0o755
+		}
+		if err := mkdirExisting(dir, mode); err != nil {
+			log.Debugf(ctx, "Cannot recreate %s: %s", filepath.ToSlash(dir), err)
+			return false
+		}
 	}
 	return true
+}
+
+// mkdirExisting creates dir unless it exists. It never creates a parent: when
+// the user deletes the sync root while this runs, a recursive mkdir would
+// bring the root back, so the missing parent must fail the recovery instead.
+func mkdirExisting(dir string, mode os.FileMode) error {
+	err := os.Mkdir(dir, mode)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	return err
 }
 
 func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
