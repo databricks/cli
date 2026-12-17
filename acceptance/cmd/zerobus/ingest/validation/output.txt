@@ -41,8 +41,6 @@ Find the workspace ID and region at:
 
 Exit codes:
 
-Codes 13, 14, 15 and 17 apply before any batch is confirmed written.
-
   0   all records written
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
@@ -58,6 +56,9 @@ Codes 13, 14, 15 and 17 apply before any batch is confirmed written.
       not written or may or may not have been written, and the rest were not sent
   17  the service or token endpoint stayed unavailable, throttled or unreachable
       after retries; the first batch may or may not have been written
+
+Codes 13, 14, 15 and 17 come only before any batch is written; a failure after
+one or more written batches is 16.
 
 Examples:
 
