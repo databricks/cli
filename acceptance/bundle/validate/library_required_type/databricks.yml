@@ -5,19 +5,32 @@ variables:
   lib:
     type: complex
     default:
-      pypi:
-        package: requests
+      pypi_package: requests
 
 resources:
   clusters:
-    mycluster:
-      cluster_name: mycluster
+    base:
+      cluster_name: base
       spark_version: 15.4.x-scala2.12
       node_type_id: i3.xlarge
       num_workers: 1
       libraries:
-        - wheel: ./dist/my.whl
         - whl: /Workspace/my.whl
+    copy:
+      cluster_name: copy
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        # Checked where it is defined, in clusters.base.
+        - ${resources.clusters.base.libraries[0]}
+
+  cluster_policies:
+    mypolicy:
+      name: mypolicy
+      definition: "{}"
+      libraries:
+        - jar_file: /Workspace/my.jar
 
   jobs:
     myjob:
@@ -29,10 +42,10 @@ resources:
             package_name: my
             entry_point: main
           libraries:
+            # Resolved before the check, so the entry it resolves to is checked.
             - ${var.lib}
             - maven:
                 coordinates: org.example:lib:1.0
-            - pypi_package: requests
         - task_key: repeat
           for_each_task:
             inputs: "[1]"

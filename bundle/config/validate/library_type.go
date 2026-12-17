@@ -17,7 +17,8 @@ var libraryTypeFields = []string{"whl", "jar", "pypi", "maven", "cran", "require
 // LibraryType rejects a library entry that sets none of the library types, for example
 // because of a typo such as "wheel" for "whl" (only a warning, and the field is dropped).
 // The API rejects such an entry, and plan cannot compare cluster libraries without a type:
-// they are matched by it.
+// they are matched by it. With b.AllowStarInResourceKey (destroy, summary, unbind) it only
+// warns: those commands send no libraries, and destroy worked on such a config before.
 func LibraryType() bundle.ReadOnlyMutator {
 	return &libraryType{}
 }
@@ -30,6 +31,10 @@ func (*libraryType) Name() string {
 
 func (*libraryType) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
+	severity := diag.Error
+	if b.AllowStarInResourceKey {
+		severity = diag.Warning
+	}
 
 	for _, pattern := range libraries.LibraryListPatterns() {
 		_, err := dyn.MapByPattern(b.Config.Value(), pattern.Append(dyn.AnyIndex()), func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
@@ -43,7 +48,7 @@ func (*libraryType) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics 
 				}
 			}
 			diags = diags.Append(diag.Diagnostic{
-				Severity:  diag.Error,
+				Severity:  severity,
 				Summary:   "library type is required",
 				Detail:    "Set one of whl, jar, pypi, maven, cran or requirements",
 				Locations: v.Locations(),

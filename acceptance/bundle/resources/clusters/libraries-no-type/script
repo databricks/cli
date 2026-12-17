@@ -1,6 +1,5 @@
 cleanup() {
-    # Destroy validates the config too, so comment the library out again first.
-    update_file.py databricks.yml '- wheel:' '#- wheel:'
+    # Destroy sends no libraries, so the entry is only a warning there.
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT

@@ -23,6 +23,16 @@ Set one of whl, jar, pypi, maven, cran or requirements
 
 
 >>> [CLI] bundle destroy --auto-approve
+Warning: unknown field: wheel
+  at resources.clusters.mycluster.libraries[0]
+  in databricks.yml:12:11
+
+Warning: library type is required
+  at resources.clusters.mycluster.libraries[0]
+  in databricks.yml:12:11
+
+Set one of whl, jar, pypi, maven, cran or requirements
+
 The following resources will be deleted:
   delete resources.clusters.mycluster
 
