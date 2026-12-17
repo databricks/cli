@@ -1277,10 +1277,7 @@ func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *str
 	return deployplan.ReasonBackendDefault, true
 }
 
-// warnZeroRetention warns when a catalog or schema has custom_max_retention_hours: 0 in the
-// workspace that its config does not declare. CLI v1.18.0+ sent that 0 on updates (#6792) and
-// UC has no value that clears it. Declaring the field, even as 0, silences the warning.
-// The diff records Remote only for an explicit 0 (ForceSendFields), never for an unset field.
+// CLI v1.18.0+ sent custom_max_retention_hours: 0 on updates (#6792), and UC can't clear it.
 func warnZeroRetention(ctx context.Context, resourceKey string, changes deployplan.Changes) {
 	ch := changes["custom_max_retention_hours"]
 	if ch == nil || ch.New != nil || ch.Remote != int64(0) {
