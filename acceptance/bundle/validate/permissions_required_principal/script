@@ -4,8 +4,7 @@
 musterr trace $CLI bundle validate
 
 title "Entries that are not rejected: the whole-entry reference is kept, the job entry is dropped"
-# validate exits with an error here (the rejected entries above); only its JSON matters.
-{ $CLI bundle validate -o json 2>/dev/null || true; } | jq -c '.resources.cluster_policies.policy_ref.permissions, .resources.jobs.job.permissions'
+musterr $CLI bundle validate -o json 2>LOG.validate | jq -c '.resources.cluster_policies.policy_ref.permissions, .resources.jobs.job.permissions'
 
 # Deploy must abort at validation: no scope is created, so no partial deploy.
 musterr trace $CLI bundle deploy
