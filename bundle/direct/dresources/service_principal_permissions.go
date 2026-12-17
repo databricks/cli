@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
@@ -38,19 +39,14 @@ type ServicePrincipalPermissionsState struct {
 }
 
 // NormalizeResolvedState combines grants that name the same resolved principal.
-func (s *ServicePrincipalPermissionsState) NormalizeResolvedState() {
-	indexes := make(map[string]int, len(s.EmbeddedSlice))
-	grants := make([]ServicePrincipalGrant, 0, len(s.EmbeddedSlice))
-	for _, grant := range s.EmbeddedSlice {
-		if i, ok := indexes[grant.Principal]; ok {
-			grants[i].CanUse = grants[i].CanUse || grant.CanUse
-			grants[i].CanManage = grants[i].CanManage || grant.CanManage
-		} else {
-			indexes[grant.Principal] = len(grants)
-			grants = append(grants, grant)
-		}
-	}
-	s.EmbeddedSlice = grants
+func (s *ServicePrincipalPermissionsState) NormalizeResolvedState(_ []deployplan.DependsOnEntry) {
+	s.EmbeddedSlice = mergeGrantsByPrincipal(s.EmbeddedSlice, servicePrincipalGrantKey, mergeServicePrincipalGrant)
+}
+
+func mergeServicePrincipalGrant(a, b ServicePrincipalGrant) ServicePrincipalGrant {
+	a.CanUse = a.CanUse || b.CanUse
+	a.CanManage = a.CanManage || b.CanManage
+	return a
 }
 
 type ResourceServicePrincipalPermissions struct {

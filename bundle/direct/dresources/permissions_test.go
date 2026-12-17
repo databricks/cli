@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,6 +64,29 @@ func TestPrepareInputConfigPassthrough(t *testing.T) {
 
 	assert.Same(t, input, sv.Value)
 	assert.Nil(t, sv.Refs)
+}
+
+func TestPermissionsNormalizeResolvedState(t *testing.T) {
+	grants := []StatePermission{
+		{Level: "CAN_MANAGE", ServicePrincipalName: "app-a"},
+		{Level: "CAN_VIEW", GroupName: "app-a"},
+		{Level: "IS_OWNER", ServicePrincipalName: "app-a"},
+		{Level: "IS_OWNER", ServicePrincipalName: "app-b"},
+		{Level: "CAN_MANAGE", ServicePrincipalName: "app-b"},
+		{Level: "CAN_MANAGE", UserName: "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"},
+		{Level: "IS_OWNER", ServicePrincipalName: "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"},
+	}
+	state := &PermissionsState{EmbeddedSlice: append([]StatePermission(nil), grants...)}
+	state.NormalizeResolvedState([]deployplan.DependsOnEntry{{Label: "${resources.jobs.job.id}"}})
+	assert.Equal(t, grants, state.EmbeddedSlice)
+
+	state.NormalizeResolvedState([]deployplan.DependsOnEntry{{Label: "${resources.service_principals.sp.application_id}"}})
+	assert.Equal(t, []StatePermission{
+		{Level: "IS_OWNER", ServicePrincipalName: "app-a"},
+		{Level: "CAN_VIEW", GroupName: "app-a"},
+		{Level: "IS_OWNER", ServicePrincipalName: "app-b"},
+		{Level: "IS_OWNER", ServicePrincipalName: "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"},
+	}, state.EmbeddedSlice)
 }
 
 func TestPermissionsNormalizeServicePrincipalUserName(t *testing.T) {

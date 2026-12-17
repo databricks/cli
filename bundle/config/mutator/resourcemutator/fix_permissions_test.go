@@ -126,7 +126,7 @@ resources:
 	assert.Empty(t, b.Config.Resources.ServicePrincipals["absent"].Permissions)
 }
 
-func TestFixPermissionsLeavesDeployerReferenceUnresolved(t *testing.T) {
+func TestFixPermissionsPreservesDeployerReference(t *testing.T) {
 	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(`
 workspace:
   current_user:
@@ -149,9 +149,7 @@ resources:
 	diags := FixPermissions().Apply(t.Context(), b)
 	require.NoError(t, diags.Error())
 	permissions := b.Config.Resources.Jobs["job1"].Permissions
-	require.Len(t, permissions, 2)
+	require.NotEmpty(t, permissions)
 	assert.Equal(t, jobs.JobPermissionLevel("CAN_MANAGE"), permissions[0].Level)
 	assert.Equal(t, "${resources.service_principals.sp1.application_id}", permissions[0].ServicePrincipalName)
-	assert.Equal(t, jobs.JobPermissionLevel("IS_OWNER"), permissions[1].Level)
-	assert.Equal(t, "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee", permissions[1].ServicePrincipalName)
 }

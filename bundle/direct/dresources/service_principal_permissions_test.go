@@ -91,7 +91,7 @@ func TestServicePrincipalPermissionsNormalizeResolvedState(t *testing.T) {
 		{Principal: "servicePrincipals/b", CanUse: true, CanManage: true},
 		{Principal: "servicePrincipals/b", CanUse: true},
 	}}
-	state.NormalizeResolvedState()
+	state.NormalizeResolvedState(nil)
 	assert.Equal(t, []ServicePrincipalGrant{
 		{Principal: "servicePrincipals/a", CanUse: true, CanManage: true},
 		{Principal: "groups/team", CanUse: true},
