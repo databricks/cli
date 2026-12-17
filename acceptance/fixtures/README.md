@@ -66,8 +66,8 @@ implemented in or builds, such as its package and `acceptance/internal/<tool>/`.
 under one makes the changed-test selection (`DATABRICKS_TEST_SELECT_CHANGED`) pick the
 tests that subscribe to the fixture. Tests (`_test.go`), docs (`.md`) and `testdata/` in a
 source directory don't count. An invariant test whose own scripts don't match the fixture's
-`Uses` runs only the configs whose files do. The limit counts only the tests the run doesn't
-skip, so on cloud only those enabled for it. A source outside `acceptance/` (the wheel's `python/databricks/`)
+`Uses` runs only the configs whose files do. On a cloud run the limit counts only the test
+dirs the run doesn't skip. A source outside `acceptance/` (the wheel's `python/databricks/`)
 needs a matching rule in `tools/testmask`.
 
 ## Variants

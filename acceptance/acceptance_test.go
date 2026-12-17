@@ -493,20 +493,12 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if changedLimit > 0 {
 		// A failed selection (e.g. no origin/main in a shallow checkout) must fail the
 		// run: treating it as "nothing changed" would silently skip new tests.
-		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), math.MaxInt)
+		limit := changedLimit
+		if cloudEnv != "" {
+			limit = math.MaxInt
+		}
+		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), limit)
 		require.NoError(t, err)
-		// The limit goes to tests this run doesn't skip: on cloud, the local-only tests that
-		// subscribe to a changed fixture would otherwise take it.
-		runs := map[string]bool{}
-		result = result.Keep(func(dir string) bool {
-			if _, ok := runs[dir]; !ok {
-				config, configPath := internal.LoadConfig(t, dir)
-				runs[dir] = getSkipReason(&config, configPath, false, liteboxConfigured) == ""
-			}
-			return runs[dir]
-		}, changedLimit)
-		t.Log(result.Summary())
-		changedTests = result.Tests()
 
 		// The tests the last commit message names run on top of the changed ones, without
 		// counting toward the limit.
@@ -517,6 +509,25 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		commit, err := selection.FromCommitMessage(".", testDirsSet, namedCloud)
 		require.NoError(t, err)
 		namedTests = commit.Named
+
+		// On cloud the limit goes to the tests the run doesn't skip: the local-only tests that
+		// subscribe to a changed fixture would otherwise take it.
+		if cloudEnv != "" {
+			runs := map[string]bool{}
+			result = result.Keep(func(dir string) bool {
+				if _, ok := runs[dir]; !ok {
+					config, configPath := internal.LoadConfig(t, dir)
+					reason := getSkipReason(&config, configPath, namedTests.Exact(dir), liteboxConfigured)
+					if reason == "" && inprocessMode && !Forcerun {
+						reason = inprocessSkipReason(dir)
+					}
+					runs[dir] = reason == ""
+				}
+				return runs[dir]
+			}, changedLimit)
+		}
+		t.Log(result.Summary())
+		changedTests = result.Tests()
 		if len(namedTests) > 0 {
 			t.Log(commit.Summary())
 		}
