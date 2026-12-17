@@ -1,4 +1,5 @@
 Cloud = false
+Badness = "pipelines run -o json prints three JSON documents: the run output, then the update summary and the progress-event durations that text mode shows, the last two with Go field names (PipelineId, Update, ProgressEvents). A single-document JSON parser such as Python json.loads rejects stdout. It should print one JSON document, the run output, as bundle run -o json does."
 
 [[Server]]
 Pattern = "GET /api/2.0/pipelines/{pipeline_id}/updates/{update_id}"
