@@ -58,6 +58,9 @@ type servePlan struct {
 	// Compute is the file's compute block as written, before serving fills in its
 	// defaults; nil when the file has none.
 	Compute *serveComputeConfig `json:"compute,omitempty"`
+	// Warnings are plain sentences about the endpoint name: the rules serving applies
+	// when it creates an endpoint, which the name breaks.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // serveOptions are the `air serve` flags.
@@ -169,12 +172,9 @@ func validateServeFlags(opts serveOptions) error {
 		}
 	}
 	if opts.ucModel != "" {
-		if err := validateUCModelName(opts.ucModel, "--"+ucModelFlag); err != nil {
+		if err := validateUCModelName(opts.ucModel, "--"+ucModelFlag, servedVersionHint); err != nil {
 			return err
 		}
-	}
-	if opts.endpoint != "" && !endpointNameRe().MatchString(opts.endpoint) {
-		return fmt.Errorf("--%s must be a serving endpoint name of letters, digits, '-' and '_', got %q", endpointNameFlag, opts.endpoint)
 	}
 	if opts.modelVersion != "" && !modelVersionRe().MatchString(opts.modelVersion) {
 		return fmt.Errorf("--%s must be a model version number such as 3, got %q", modelVersionFlag, opts.modelVersion)
@@ -316,7 +316,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 
 // renderServeDryRun reports what a valid config serves, without changing anything.
 func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) error {
-	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Engine: cfg.Engine, Compute: cfg.Compute}
+	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Engine: cfg.Engine, Compute: cfg.Compute, Warnings: endpointNameWarnings(cfg.Endpoint)}
 	if cfg.ModelVersion != nil {
 		plan.ModelVersion = *cfg.ModelVersion
 	}
@@ -336,6 +336,9 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 	}
 	if cfg.Engine != nil {
 		cmdio.LogString(ctx, "Dry run: engine.command would start the model server, in place of the command the version was registered with. Serving checks that the version was registered with one.")
+	}
+	for _, warning := range plan.Warnings {
+		cmdio.LogString(ctx, warning)
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil
