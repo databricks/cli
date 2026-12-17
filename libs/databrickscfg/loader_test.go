@@ -141,35 +141,50 @@ func TestProfileAuthLoadersConflictingEnvAuthMethodErrors(t *testing.T) {
 	require.ErrorContains(t, err, "more than one authorization method configured")
 }
 
-func TestProfileAuthLoadersPreserveGroupID(t *testing.T) {
-	t.Setenv("DATABRICKS_GROUP_ID", "ambient-group")
-	configPath := writeTestConfigFile(t, `[group]
-host = https://workspace.test
-auth_type = databricks-cli
-group_id = saved-group
-
-[user]
-host = https://workspace.test
-auth_type = databricks-cli
-`)
+func TestProfileAuthLoadersGroupIDPrecedence(t *testing.T) {
 	tests := []struct {
-		name        string
-		wantGroupID string
+		name           string
+		profileGroupID string
+		envGroupID     string
+		codeGroupID    string
+		wantGroupID    string
 	}{
 		{
-			name:        "group",
-			wantGroupID: "saved-group",
+			name: "no group",
 		},
 		{
-			name: "user",
+			name:           "saved group",
+			profileGroupID: "saved-group",
+			wantGroupID:    "saved-group",
+		},
+		{
+			name:        "environment with no saved group",
+			envGroupID:  "env-group",
+			wantGroupID: "env-group",
+		},
+		{
+			name:           "environment overrides saved group",
+			profileGroupID: "saved-group",
+			envGroupID:     "env-group",
+			wantGroupID:    "env-group",
+		},
+		{
+			name:           "code overrides environment and saved group",
+			profileGroupID: "saved-group",
+			envGroupID:     "env-group",
+			codeGroupID:    "code-group",
+			wantGroupID:    "code-group",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("DATABRICKS_GROUP_ID", tt.envGroupID)
+			configPath := writeTestConfigFile(t, "[selected]\nhost = https://workspace.test\ngroup_id = "+tt.profileGroupID+"\n")
 			cfg := config.Config{
 				Loaders:    ProfileAuthLoaders,
 				ConfigFile: configPath,
-				Profile:    tt.name,
+				Profile:    "selected",
+				GroupID:    tt.codeGroupID,
 			}
 			require.NoError(t, cfg.EnsureResolved())
 			assert.Equal(t, tt.wantGroupID, cfg.GroupID)

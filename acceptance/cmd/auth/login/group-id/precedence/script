@@ -19,5 +19,20 @@ trace $CLI auth login --profile saved-group --clear-group-id
 trace $CLI auth token --profile saved-group -o text
 trace authorization_requests
 
+title "CLI grants keep their principals despite the environment"
+trace $CLI auth login --profile saved-group --group-id 42
+trace $CLI auth token --profile saved-group -o text
+trace $CLI auth token --profile saved-user -o text
+trace authorization_requests
+trace $CLI current-user me --profile saved-group -o json | jq -c '{userName}'
+trace $CLI current-user me --profile saved-user -o json | jq -c '{userName}'
+trace print_requests.py --get --oneline //preview/scim/v2/Me
+
+title "Refreshing the group grant does not use the ambient group"
+trace $CLI auth token --profile saved-group --force-refresh -o text
+trace print_requests.py --summary //v1/token
+trace $CLI current-user me --profile saved-group -o json | jq -c '{userName}'
+trace print_requests.py --get --oneline //preview/scim/v2/Me
+
 unset DATABRICKS_GROUP_ID
 mv home/.databrickscfg out.databrickscfg
