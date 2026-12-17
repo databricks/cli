@@ -349,7 +349,7 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 }
 
 // TestFollowsParentRename pins when an ID field that references a renamed parent is
-// re-keyed (update_id) instead of recreated: only a provided_id_field that is also one of the
+// re-keyed (an update that changes the ID) instead of recreated: only a provided_id_field that is also one of the
 // resource's parent_id_fields, of a resource with DoUpdateWithID, and only if it was under that
 // parent before the rename.
 func TestFollowsParentRename(t *testing.T) {
@@ -362,13 +362,15 @@ func TestFollowsParentRename(t *testing.T) {
 		field          string
 		old            string
 		expectedAction deployplan.ActionType
+		changesID      bool
 	}{
 		{
 			name:           "child of the renamed parent follows it",
 			resource:       "volumes",
 			field:          "schema_name",
 			old:            "s_old",
-			expectedAction: deployplan.UpdateWithID,
+			expectedAction: deployplan.Update,
+			changesID:      true,
 		},
 		{
 			name:           "child moved from another parent is recreated",
@@ -399,10 +401,11 @@ func TestFollowsParentRename(t *testing.T) {
 			require.True(t, ok)
 			ch := &deployplan.ChangeDesc{Old: tt.old, New: "s_new", Remote: tt.old}
 			parentRenames := map[string]*deployplan.ChangeDesc{
-				tt.field: {Action: deployplan.UpdateWithID, Reason: "id_changes", Old: "s_old", New: "s_new", Remote: "s_old"},
+				tt.field: {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "s_old", New: "s_new", Remote: "s_old"},
 			}
 			require.NoError(t, addPerFieldActions(t.Context(), adapter, deployplan.Changes{tt.field: ch}, nil, nil, parentRenames))
 			assert.Equal(t, tt.expectedAction, ch.Action)
+			assert.Equal(t, tt.changesID, ch.ChangesID)
 		})
 	}
 }
@@ -983,7 +986,7 @@ func TestAddParentMoves(t *testing.T) {
 			name:          "recreated in the renamed schema",
 			schemaRenamed: true,
 			volumeChanges: deployplan.Changes{
-				"schema_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
+				"schema_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
 				"volume_type": {Action: deployplan.Recreate, Old: "MANAGED", New: "EXTERNAL"},
 			},
 			wantID:        "main.s1-renamed.vol",
@@ -996,7 +999,7 @@ func TestAddParentMoves(t *testing.T) {
 			volumeName:    "s1",
 			volumeChanges: deployplan.Changes{
 				"schema_name": {Action: deployplan.Recreate, Old: "s1", New: "s2"},
-				"name":        {Action: deployplan.UpdateWithID, Old: "s1", New: "vol2"},
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "vol2"},
 			},
 			wantID:        "main.s1-renamed.s1",
 			wantDependsOn: []deployplan.DependsOnEntry{schema2Dep, schema1Dep},
@@ -1008,8 +1011,8 @@ func TestAddParentMoves(t *testing.T) {
 			volumeName:     "s1",
 			nameRefsSchema: true,
 			volumeChanges: deployplan.Changes{
-				"schema_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
-				"name":        {Action: deployplan.UpdateWithID, Old: "s1", New: "s1-renamed"},
+				"schema_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "s1-renamed"},
 				"volume_type": {Action: deployplan.Recreate, Old: "MANAGED", New: "EXTERNAL"},
 			},
 			wantID:        "main.s1-renamed.s1",
@@ -1031,8 +1034,9 @@ func TestAddParentMoves(t *testing.T) {
 			schemaEntry := &deployplan.PlanEntry{Action: deployplan.Skip}
 			if tt.schemaRenamed {
 				schemaEntry = &deployplan.PlanEntry{
-					Action:  deployplan.UpdateWithID,
-					Changes: deployplan.Changes{"name": {Action: deployplan.UpdateWithID, Old: "s1", New: "s1-renamed"}},
+					Action:    deployplan.Update,
+					ChangesID: true,
+					Changes:   deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "s1-renamed"}},
 				}
 			}
 			plan := deployplan.NewPlanDirect()
@@ -1198,6 +1202,29 @@ func TestStampDeploymentIdForFirstVersion(t *testing.T) {
 
 			assert.Equal(t, tc.expected, job.Deployment.DeploymentId)
 			assert.Contains(t, string(plan.Plan[key].NewState.Value), `"deployment_id":"`+tc.expected+`"`)
+		})
+	}
+}
+
+func TestMakePlanRejectsPathSyntaxInResourceKey(t *testing.T) {
+	for _, key := range []string{"a.b", "a[0]"} {
+		t.Run(key, func(t *testing.T) {
+			configRoot, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    "`+key+`":
+      name: job
+`))
+			require.Empty(t, diags)
+
+			adapters, err := dresources.InitAll(nil)
+			require.NoError(t, err)
+
+			// Validation rejects these keys first; without it, makePlan must
+			// return an error rather than dereference a nil config.
+			b := &DeploymentBundle{Adapters: adapters}
+			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{})
+			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
 		})
 	}
 }

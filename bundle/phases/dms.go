@@ -85,7 +85,7 @@ func stagedOperations(plan *deployplan.Plan) ([]bundledeployments.StagedOperatio
 		if action.ActionType == deployplan.Skip || action.ActionType == deployplan.Undefined {
 			continue
 		}
-		actionType, err := actionToSDK(action.ActionType)
+		actionType, err := actionToSDK(action)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", action.ResourceKey, err)
 		}
@@ -100,20 +100,21 @@ func stagedOperations(plan *deployplan.Plan) ([]bundledeployments.StagedOperatio
 // actionToSDK maps a deployplan action to the DMS action type a staged operation records.
 // Only actions that mutate a resource are recordable; Skip and Undefined are rejected
 // rather than silently coerced.
-func actionToSDK(a deployplan.ActionType) (bundledeployments.OperationActionType, error) {
-	switch a {
+func actionToSDK(a deployplan.Action) (bundledeployments.OperationActionType, error) {
+	switch a.ActionType {
 	case deployplan.Create:
 		return bundledeployments.OperationActionTypeOperationActionTypeCreate, nil
 	case deployplan.Update:
+		if a.ChangesID {
+			return bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId, nil
+		}
 		return bundledeployments.OperationActionTypeOperationActionTypeUpdate, nil
-	case deployplan.UpdateWithID:
-		return bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId, nil
 	case deployplan.Recreate:
 		return bundledeployments.OperationActionTypeOperationActionTypeRecreate, nil
 	case deployplan.Delete:
 		return bundledeployments.OperationActionTypeOperationActionTypeDelete, nil
 	default:
-		return "", fmt.Errorf("cannot record operation: unsupported action %q", a)
+		return "", fmt.Errorf("cannot record operation: unsupported action %q", a.ActionType)
 	}
 }
 

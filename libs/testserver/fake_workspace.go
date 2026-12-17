@@ -505,6 +505,28 @@ func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *
 	}
 }
 
+// UC accepts custom_max_retention_hours of 0 (purge on drop) or a value within per-metastore
+// bounds. The bounds come from UC flags; these are the ones the test workspaces enforce.
+const (
+	minCustomMaxRetentionHours = 7 * 24
+	maxCustomMaxRetentionHours = 30 * 24
+)
+
+// validateCustomMaxRetentionHours returns UC's 400 for a catalog or schema retention that is
+// neither 0 nor within the metastore's bounds, and nil otherwise.
+func validateCustomMaxRetentionHours(hours int64) *Response {
+	if hours == 0 || (hours >= minCustomMaxRetentionHours && hours <= maxCustomMaxRetentionHours) {
+		return nil
+	}
+	return &Response{
+		StatusCode: http.StatusBadRequest,
+		Body: map[string]string{
+			"error_code": "INVALID_PARAMETER_VALUE",
+			"message":    "The recovery period must be 0 or between 7 and 30 days.",
+		},
+	}
+}
+
 // applyUpdatedFields copies every field the update payload names from update onto
 // existing, matched by JSON name, and marks it force-send so a zero value survives the
 // response encoding (the stored *Info types are all omitempty).
