@@ -1,0 +1,4 @@
+# The global suppression of "Warn: retrying" lines is disabled here: the second
+# deploy must record the first 500 answer, so a retry would show up as a Warn
+# line and as identity_me.ok in the golden.
+SuppressLines.warn_retry = ""

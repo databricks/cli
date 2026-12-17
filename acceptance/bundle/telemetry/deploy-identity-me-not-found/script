@@ -1,0 +1,7 @@
+fault.py "GET /api/2.0/identity/me" 404 0 1 NOT_FOUND
+trace $CLI bundle deploy
+trace print_telemetry_bool_values | grep '^identity_me\.'
+fault.py "GET /api/2.0/identity/me" 500 0 1
+trace $CLI bundle deploy
+trace print_telemetry_bool_values | grep '^identity_me\.'
+rm "$OUT_REQUESTS"

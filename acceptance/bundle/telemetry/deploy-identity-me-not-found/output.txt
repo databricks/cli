@@ -1,0 +1,19 @@
+
+>>> [CLI] bundle deploy
+Bundle "identity-me-shadow-404" path: /Workspace/Users/[USERNAME]/.bundle/identity-me-shadow-404/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/identity-me-shadow-404/default/files...
+Created jobs.job_one
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_telemetry_bool_values
+identity_me.status_404 true
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/identity-me-shadow-404/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_telemetry_bool_values
+identity_me.status_404 true
+identity_me.status_500 true
