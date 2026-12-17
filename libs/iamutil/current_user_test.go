@@ -307,6 +307,77 @@ func TestCurrentUserReadsFailAfterOneCredentialWindow(t *testing.T) {
 	assert.Zero(t, scimCalls.Load())
 }
 
+// refusingTransport refuses requests to the named paths, as an unreachable workspace does,
+// and counts the refused attempts per path. Other requests reach the server.
+type refusingTransport struct {
+	base  http.RoundTripper
+	paths []string
+
+	mu     sync.Mutex
+	counts map[string]int
+}
+
+func (t *refusingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	for _, path := range t.paths {
+		if r.URL.Path == path {
+			t.mu.Lock()
+			t.counts[path]++
+			t.mu.Unlock()
+			return nil, &url.Error{Op: http.MethodGet, URL: r.URL.String(), Err: errors.New("connection refused")}
+		}
+	}
+	return t.base.RoundTrip(r)
+}
+
+func (t *refusingTransport) refused(path string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.counts[path]
+}
+
+// The SDK retries connection errors whatever ErrorRetriable says, so the single-attempt
+// fallback must also bound the SDK's retry window: without that bound, the SCIM read retries
+// until the window runs out.
+func TestSCIMFallbackMakesOneAttemptWhenConnectionsAreRefused(t *testing.T) {
+	for _, read := range []struct {
+		name string
+		read func(context.Context, *databricks.WorkspaceClient) error
+	}{
+		{
+			name: "current user",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetCurrentUser(ctx, w)
+				return err
+			},
+		},
+		{
+			name: "bundle",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetUserPrincipalAndGroups(ctx, w)
+				return err
+			},
+		},
+	} {
+		t.Run(read.name, func(t *testing.T) {
+			w := newWorkspaceWithSCIM(t,
+				func(testserver.Request) any { return identityMeUserBody },
+				func(testserver.Request) any { return map[string]any{"me_transitive_parent_groups": []any{}} },
+				func(testserver.Request) any { return scimUserBody })
+			refusals := &refusingTransport{
+				base:   http.DefaultTransport,
+				paths:  []string{identityMePath, scimMePath},
+				counts: map[string]int{},
+			}
+			w.Config.HTTPTransport = refusals
+			w.Config.RetryTimeoutSeconds = 3
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			require.Error(t, read.read(ctx, w))
+			assert.Equal(t, 1, refusals.refused(scimMePath), "the SCIM fallback makes one attempt")
+			assert.GreaterOrEqual(t, refusals.refused(identityMePath), 1)
+		})
+	}
+}
+
 func TestSCIMFallbackReturnsCallerCancellation(t *testing.T) {
 	for _, read := range []struct {
 		name string
