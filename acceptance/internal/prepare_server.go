@@ -9,6 +9,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -564,15 +565,33 @@ func startLocalServer(t *testing.T,
 		s.ResponseCallback = logResponseCallback(t)
 	}
 
+	// Later stubs take precedence over earlier ones (leaf configs override parent configs).
+	// A pattern may end in "?key=value&...": that stub then answers only requests whose
+	// query carries those values, ahead of the same route's stub without a query. This
+	// lets a test serve different pages of a paginated call.
+	var routes []string
+	byRoute := map[string][]ServerStub{}
 	for ind := range stubs {
-		// Later stubs take precedence over earlier ones (leaf configs override parent configs).
-		// The first handler registered for a given pattern wins, so we reverse the order.
 		stub := stubs[len(stubs)-1-ind]
 		require.NotEmpty(t, stub.Pattern)
 		items := strings.Split(stub.Pattern, " ")
 		require.Len(t, items, 2)
+		path, _, _ := strings.Cut(items[1], "?")
+		route := items[0] + " " + path
+		if _, ok := byRoute[route]; !ok {
+			routes = append(routes, route)
+		}
+		byRoute[route] = append(byRoute[route], stub)
+	}
 
-		s.Handle(items[0], items[1], func(req testserver.Request) any {
+	for _, route := range routes {
+		method, path, _ := strings.Cut(route, " ")
+		routeStubs := byRoute[route]
+		s.Handle(method, path, func(req testserver.Request) any {
+			stub, ok := matchStub(t, routeStubs, req.URL.Query())
+			if !ok {
+				return testserver.Response{StatusCode: http.StatusNotFound, Body: "no stub matches the query of " + req.URL.String()}
+			}
 			if stub.Delay > 0 {
 				ctx := req.Context
 
@@ -599,6 +618,41 @@ func startLocalServer(t *testing.T,
 	testserver.AddDefaultHandlers(s)
 	configureDMSLitebox(t, s)
 	return s.URL, s.HostURLs()
+}
+
+// matchStub picks, from one route's stubs in precedence order, the first whose
+// pattern query the request carries, else the first without a pattern query.
+func matchStub(t *testing.T, stubs []ServerStub, query url.Values) (ServerStub, bool) {
+	var fallback *ServerStub
+	for i, stub := range stubs {
+		_, rawQuery, hasQuery := strings.Cut(stub.Pattern, "?")
+		if !hasQuery {
+			if fallback == nil {
+				fallback = &stubs[i]
+			}
+			continue
+		}
+		want, err := url.ParseQuery(rawQuery)
+		require.NoError(t, err)
+		if queryHas(query, want) {
+			return stub, true
+		}
+	}
+	if fallback == nil {
+		return ServerStub{}, false
+	}
+	return *fallback, true
+}
+
+func queryHas(query, want url.Values) bool {
+	for key, values := range want {
+		for _, v := range values {
+			if !slices.Contains(query[key], v) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func startProxyServer(t *testing.T,
