@@ -1,0 +1,56 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created apps.myapp
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Start from the project directory
+
+>>> [CLI] apps start
+Starting app 'myapp' from project configuration
+✔ App 'myapp' started successfully (status: ACTIVE)
+
+🔗 myapp-123.cloud.databricksapps.com
+
+
+=== Start again: already running
+
+>>> [CLI] apps start
+Starting app 'myapp' from project configuration
+✔ App 'myapp' is already running (status: ACTIVE)
+
+🔗 myapp-123.cloud.databricksapps.com
+
+
+=== Start again with NAME and -o json: already running is not an error
+
+>>> [CLI] apps start myapp -o json
+
+=== Start again from the project directory with -o json: already running
+
+>>> [CLI] apps start -o json
+Error: Cannot start app myapp as its compute is in ACTIVE state. App compute needs to be STOPPED to start.
+
+=== Stop from the project directory with --no-wait
+
+>>> [CLI] apps stop --no-wait
+Stopping app 'myapp' from project configuration
+⚠ App 'myapp' stopped but is unavailable (compute: STOPPED, app: UNAVAILABLE)
+
+=== Start from the project directory with -o json
+
+>>> [CLI] apps start -o json
+{
+  "message": "App compute is active.",
+  "state": "ACTIVE"
+}
+
+=== Stop from the project directory with -o json
+
+>>> [CLI] apps stop -o json
+{
+  "message": "Start the app compute to deploy the app.",
+  "state": "STOPPED"
+}
