@@ -22,15 +22,8 @@ const marketplaceAnalyticsDashboardTemplateVersion = 5
 // maxExchangesPerListing is the number of exchanges that one listing can be linked to.
 const maxExchangesPerListing = 10
 
-func marketplaceError(statusCode int, errorCode, message string) Response {
-	return Response{
-		StatusCode: statusCode,
-		Body:       map[string]string{"error_code": errorCode, "message": message},
-	}
-}
-
 func marketplaceNotFound(message string) Response {
-	return marketplaceError(http.StatusNotFound, "NOT_FOUND", message)
+	return apiError(http.StatusNotFound, "NOT_FOUND", message)
 }
 
 // marketplaceProviderNotFound is the API's 404 of a missing provider, to a consumer or to
@@ -40,7 +33,7 @@ func marketplaceProviderNotFound(id string) Response {
 }
 
 func marketplaceInvalid(message string) Response {
-	return marketplaceError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
 }
 
 // parseMarketplaceRequest decodes a request body into out, or returns the 400 of a body
@@ -107,7 +100,7 @@ func (s *FakeWorkspace) MarketplaceProviderCreate(req Request) Response {
 
 	provider := request.Provider
 	if s.marketplaceProviderNameTaken(provider.Name, "") {
-		return marketplaceError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same provider name + account id + cloud combination already exists.")
+		return apiError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same provider name + account id + cloud combination already exists.")
 	}
 	provider.Id = nextUUID()
 	// Create ignores the icons, which only an update sets, and the server fills their paths.
@@ -158,7 +151,7 @@ func (s *FakeWorkspace) MarketplaceProviderUpdate(req Request, id string) Respon
 	}
 	provider := request.Provider
 	if s.marketplaceProviderNameTaken(provider.Name, id) {
-		return marketplaceError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same provider name + account id + cloud combination already exists.")
+		return apiError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same provider name + account id + cloud combination already exists.")
 	}
 	for _, iconID := range []string{provider.IconFileId, provider.DarkModeIconFileId} {
 		if _, ok := s.MarketplaceFiles[iconID]; iconID != "" && !ok {
@@ -229,7 +222,7 @@ func (s *FakeWorkspace) MarketplaceFileCreate(req Request) Response {
 
 	// The API answers a missing parent with a 500, not a 404.
 	if _, ok := s.MarketplaceProviders[parent.ParentId]; parent.FileParentType == marketplace.FileParentTypeProvider && !ok {
-		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("File parent provider id %s is not found.", parent.ParentId))
+		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("File parent provider id %s is not found.", parent.ParentId))
 	}
 	now := req.nowMilli()
 	file := marketplace.FileInfo{
@@ -317,7 +310,7 @@ func (s *FakeWorkspace) MarketplaceExchangeCreate(req Request) Response {
 	defer s.LockUnlock()()
 
 	if s.marketplaceExchangeNameTaken(request.Exchange.Name, "") {
-		return marketplaceError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same exchange name under the same account and metastore already exists.")
+		return apiError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same exchange name under the same account and metastore already exists.")
 	}
 	now := req.nowMilli()
 	exchange := marketplace.Exchange{
@@ -401,7 +394,7 @@ func (s *FakeWorkspace) MarketplaceExchangeUpdate(req Request, id string) Respon
 		return marketplaceNotFound(fmt.Sprintf("Exchange id %s is not found", id))
 	}
 	if s.marketplaceExchangeNameTaken(request.Exchange.Name, id) {
-		return marketplaceError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same exchange name under the same account and metastore already exists.")
+		return apiError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same exchange name under the same account and metastore already exists.")
 	}
 	exchange.Name = request.Exchange.Name
 	exchange.Comment = request.Exchange.Comment
@@ -442,7 +435,7 @@ func (s *FakeWorkspace) MarketplaceExchangeFilterCreate(req Request) Response {
 	// The API finds a missing exchange only when its insert matches no row, which it
 	// answers with a 500, not a 404.
 	if _, ok := s.MarketplaceExchanges[filter.ExchangeId]; !ok {
-		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s with the given account and metastore information.", filter.ExchangeId))
+		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s with the given account and metastore information.", filter.ExchangeId))
 	}
 	now := req.nowMilli()
 	filter.Id = nextUUID()
@@ -514,7 +507,7 @@ func (s *FakeWorkspace) MarketplaceExchangeListingAdd(req Request) Response {
 			continue
 		}
 		if link.ExchangeId == request.ExchangeId {
-			return marketplaceError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same exchange id and listing id already exists.")
+			return apiError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same exchange id and listing id already exists.")
 		}
 		linked++
 	}
@@ -523,7 +516,7 @@ func (s *FakeWorkspace) MarketplaceExchangeListingAdd(req Request) Response {
 	}
 	// As for a filter, the API answers a missing exchange with a 500, not a 404.
 	if _, ok := s.MarketplaceExchanges[request.ExchangeId]; !ok {
-		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s or listing for id %s with the given account and metastore information.", request.ExchangeId, request.ListingId))
+		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s or listing for id %s with the given account and metastore information.", request.ExchangeId, request.ListingId))
 	}
 	link := marketplace.ExchangeListing{
 		Id:         nextUUID(),

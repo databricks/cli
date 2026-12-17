@@ -41,6 +41,10 @@ func (m *capturePipelineDependencies) Apply(ctx context.Context, b *bundle.Bundl
 			continue
 		}
 		node := "resources.pipelines." + key
+		// validate.NoPathSyntaxInResourceKey reports a key that does not parse, such as "p[x]".
+		if _, err := dyn.NewPathFromString(node); err != nil {
+			continue
+		}
 		deps, err := directDependencies(b, node)
 		if err != nil {
 			return diag.FromErr(err)
@@ -111,9 +115,15 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 		if err == nil && !reflect.ValueOf(res).IsNil() {
 			for _, dep := range res.GetLifecycle().GetDependsOn() {
 				// An entry that does not resolve is reported by validate.LifecycleDependsOn.
-				if target, err := b.Config.Resources.ResolveDependsOn(dep.Resource); err == nil {
-					deps = append(deps, target)
+				target, err := b.Config.Resources.ResolveDependsOn(dep.Resource)
+				if err != nil {
+					continue
 				}
+				// validate.NoPathSyntaxInResourceKey reports a key that does not parse, such as "p[x]".
+				if _, err := dyn.NewPathFromString(target); err != nil {
+					continue
+				}
+				deps = append(deps, target)
 			}
 		}
 	}

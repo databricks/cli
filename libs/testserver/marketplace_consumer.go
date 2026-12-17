@@ -138,7 +138,9 @@ func (s *FakeWorkspace) findMarketplaceListing(id string) (marketplaceListing, b
 
 // marketplaceListingRemoved is the API's 404 of a listing that doesn't reach a consumer.
 func marketplaceListingRemoved(id string) Response {
-	return marketplaceNotFound(fmt.Sprintf("Listing %s has been removed by the provider. This operation cannot be performed.", id))
+	return marketplaceNotFound(fmt.Sprintf(
+		"Listing %s has been removed by the provider. "+
+			"This operation cannot be performed.", id))
 }
 
 func MarketplaceProvidersList(req Request) Response {
@@ -241,13 +243,8 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 		return request.Status == marketplace.PersonalizationRequestStatusFulfilled
 	})
 	if listing.listingType == marketplace.ListingTypePersonalized && !fulfilled {
-		return Response{
-			StatusCode: http.StatusForbidden,
-			Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "Listing " + listing.id + " is personalized and has no fulfilled personalization request.",
-			},
-		}
+		return apiError(http.StatusForbidden, "PERMISSION_DENIED",
+			"Listing "+listing.id+" is personalized and has no fulfilled personalization request.")
 	}
 
 	s.MarketplaceInstallations[installation.Id] = installation
@@ -287,9 +284,9 @@ func (s *FakeWorkspace) MarketplaceListingInstallationsList(req Request, listing
 	return Response{Body: marketplace.ListInstallationsResponse{Installations: page, NextPageToken: nextPageToken}}
 }
 
-// MarketplaceInstallationsUpdate looks up the installation, and then, as the API does, the
-// listing only to rotate the token. So it updates an installation whose listing no longer
-// reaches the consumer, unless it rotates the token.
+// MarketplaceInstallationsUpdate looks up the installation, and then, as the API does,
+// the listing only to rotate the token. So it updates an installation whose listing no
+// longer reaches the consumer, unless it rotates the token.
 func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, installationID string) Response {
 	var request marketplace.UpdateInstallationRequest
 	var named struct {
@@ -305,7 +302,8 @@ func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, i
 	defer s.LockUnlock()()
 	installation, ok := s.MarketplaceInstallations[installationID]
 	if !ok || installation.ListingId != listingID {
-		return marketplaceNotFound(fmt.Sprintf("Installation id %s is not found", installationID))
+		return marketplaceNotFound(fmt.Sprintf(
+			"Installation id %s is not found", installationID))
 	}
 	if request.RotateToken && !listingFound {
 		return marketplaceListingRemoved(listingID)
@@ -323,8 +321,9 @@ func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, i
 	return Response{Body: marketplace.UpdateInstallationResponse{Installation: &installation}}
 }
 
-// MarketplaceInstallationsDelete looks up the listing before the installation, as the API
-// does, so it can't delete an installation of a listing that no longer reaches the consumer.
+// MarketplaceInstallationsDelete looks up the listing before the installation, as the
+// API does, so it can't delete an installation of a listing that no longer reaches the
+// consumer.
 func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID string) Response {
 	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return marketplaceListingRemoved(listingID)
@@ -332,7 +331,8 @@ func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID
 	defer s.LockUnlock()()
 	installation, ok := s.MarketplaceInstallations[installationID]
 	if !ok || installation.ListingId != listingID {
-		return marketplaceNotFound(fmt.Sprintf("Installation Id %s is not found.", installationID))
+		return marketplaceNotFound(fmt.Sprintf(
+			"Installation Id %s is not found.", installationID))
 	}
 	delete(s.MarketplaceInstallations, installationID)
 	return Response{}
@@ -376,13 +376,8 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	// A consumer makes at most one personalization request for a listing. The error's code
 	// and text are the fake's own, not checked against the real API.
 	if len(s.marketplacePersonalizationRequests(req, listing.id)) > 0 {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    "A personalization request for listing " + listing.id + " already exists.",
-			},
-		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			"A personalization request for listing "+listing.id+" already exists.")
 	}
 	s.MarketplacePersonalizationRequests[personalizationRequest.Id] = personalizationRequest
 	return Response{Body: marketplace.CreatePersonalizationRequestResponse{Id: personalizationRequest.Id}}

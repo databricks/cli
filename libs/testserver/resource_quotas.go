@@ -64,13 +64,8 @@ func (s *FakeWorkspace) ResourceQuotaGet(req Request) Response {
 			return Response{Body: catalog.GetQuotaResponse{QuotaInfo: &quota}}
 		}
 	}
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    fmt.Sprintf("Quota %s of %s '%s' does not exist.", quotaName, parentType, parentName),
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Quota %s of %s '%s' does not exist.", quotaName, parentType, parentName))
 }
 
 func (s *FakeWorkspace) ResourceQuotaList(req Request) Response {
