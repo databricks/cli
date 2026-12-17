@@ -42,10 +42,10 @@ var requestObjectTypeToObjectType = map[string]string{
 	"alertsv2":                "alertv2",
 }
 
-// permissionsRequestObjectType returns the object type that a permissions request's path
-// names. The Warehouses API's permission methods name a warehouse "warehouses", which the
-// API reads as "sql/warehouses", the type that its object_id names (verified against the
-// backend).
+// permissionsRequestObjectType returns the request object type that a permissions
+// request's path names. The Warehouses API's permission methods name a warehouse
+// "warehouses", which the API reads as "sql/warehouses", the type that its object_id
+// names (verified against the backend).
 func permissionsRequestObjectType(req Request) string {
 	requestObjectType := req.Vars["object_type"]
 	if prefix := req.Vars["prefix"]; prefix != "" {
