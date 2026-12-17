@@ -743,7 +743,7 @@ func TestRunAliveCheckOfAReconnectReadsNoStatusOnItsFirstPoll(t *testing.T) {
 	assert.Equal(t, 1, outputs)
 }
 
-func TestRunAliveCheckRereadsACapacityMessageUnderAStartedRunEachPoll(t *testing.T) {
+func TestRunAliveCheckRereadsACapacityMessageUnderAStartedRunEverySecondPoll(t *testing.T) {
 	// The Jobs run reads RUNNING throughout, so only AIR clearing its message shows the GPU came.
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
@@ -751,7 +751,9 @@ func TestRunAliveCheckRereadsACapacityMessageUnderAStartedRunEachPoll(t *testing
 		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}}}
 	})
 	messages := []string{"STATUS: Waiting for GPU compute capacity to become available.", ""}
+	reads := 0
 	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		reads++
 		message := messages[0]
 		messages = messages[1:]
 		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": message}}
@@ -764,9 +766,14 @@ func TestRunAliveCheckRereadsACapacityMessageUnderAStartedRunEachPoll(t *testing
 	require.NoError(t, err)
 	second, err := check(t.Context())
 	require.NoError(t, err)
+	third, err := check(t.Context())
+	require.NoError(t, err)
 
 	assert.Equal(t, waitingForComputeStatus, first)
-	assert.Empty(t, second)
+	// The second poll keeps the message without a read; the third reads that AIR cleared it.
+	assert.Equal(t, waitingForComputeStatus, second)
+	assert.Empty(t, third)
+	assert.Equal(t, 2, reads)
 }
 
 func TestRunAliveCheckDropsTheOldMessageWhenATransitionReadFails(t *testing.T) {

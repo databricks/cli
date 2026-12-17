@@ -177,7 +177,8 @@ func TestWaitForExternalServerTimeoutNamesTheLastStatus(t *testing.T) {
 	_, err := waitForExternalServer(t.Context(), fetch, waiting, ignoreStatus, 20*time.Millisecond, 5*time.Millisecond)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "did not start within 20ms (last status: Waiting for compute...)")
+	// The status's on-screen "..." is dropped mid-sentence.
+	assert.Contains(t, err.Error(), "did not start within 20ms (last status: Waiting for compute):")
 }
 
 func TestWaitForExternalServerCancelled(t *testing.T) {

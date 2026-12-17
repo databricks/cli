@@ -2340,7 +2340,8 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 		lastErr = context.DeadlineExceeded
 	}
 	if lastStatus != "" {
-		return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s (last status: %s): %w", timeout, lastStatus, lastErr)
+		// A status ends in "..." on screen, which would land mid-sentence here.
+		return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s (last status: %s): %w", timeout, strings.TrimSuffix(lastStatus, "..."), lastErr)
 	}
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }

@@ -820,7 +820,7 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 	polls := 0
 	// A reconnect's run is running and its server normally up, so its first poll reads no status;
 	// the next one does, in case AIR still waits for capacity under a run Jobs reads as RUNNING.
-	seeded := !running
+	skipFirstRead := running
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
 		// Rejected credentials, a lost permission or a missing run won't fix themselves.
@@ -838,18 +838,17 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		// A run that started or went back to waiting, or a preempted attempt requeued as a new
 		// task run (an `air ssh` run never retries), has a new status: read it at once.
 		latest, nowStarted := latestTaskRunID(run.Tasks), attemptStarted(run)
-		if !seeded {
-			taskRunID, seeded, polls = latest, true, statusMessageRefreshEveryNPolls-1
+		if skipFirstRead {
+			skipFirstRead, taskRunID = false, latest
+			if nowStarted == started {
+				return status, nil
+			}
 		}
 		if latest != taskRunID || nowStarted != started {
 			// The old message belongs to the old state, even if the read below fails.
 			taskRunID, started, message, polls = latest, nowStarted, "", 0
 		}
-		// Refreshed every few polls otherwise, since the wait can be long: with this wait's 2 s
-		// poll that is about every 10 s, against about 5 s in `air run --watch`. A capacity
-		// message under a started run is re-read every poll, since AIR clears it the moment the
-		// GPU arrives and nothing else would show that.
-		if polls%statusMessageRefreshEveryNPolls == 0 || (started && message != "") {
+		if shouldReadStatusMessage(polls, started, message) {
 			// Display text only, so a slow read delays the wait by one poll at most. A failed
 			// one keeps the last message and is retried at the next refresh.
 			readCtx, cancel := context.WithTimeout(ctx, statusMessageReadTimeout)
@@ -864,6 +863,23 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		return status, nil
 	}
 }
+
+// shouldReadStatusMessage reports whether the poll counted polls since the run's last change reads
+// AIR's status message. The first poll after a change does. After that it is every few polls,
+// since the wait can be long: with this wait's 2 s poll that is about every 10 s, against about
+// 5 s in `air run --watch`. A message under a started run is AIR still waiting for capacity, which
+// it clears the moment the GPU arrives, so it is re-read more often, at about `air run --watch`'s
+// rate: each read also costs the backend a workload lookup.
+func shouldReadStatusMessage(polls int, started bool, message string) bool {
+	if started && message != "" {
+		return polls%startedStatusMessageRefreshEveryNPolls == 0
+	}
+	return polls%statusMessageRefreshEveryNPolls == 0
+}
+
+// startedStatusMessageRefreshEveryNPolls is shouldReadStatusMessage's rate for a message under a
+// started run.
+const startedStatusMessageRefreshEveryNPolls = 2
 
 // currentStatus is the status to show for AIR's message and whether the run has started. AIR's
 // own status wins in any state: the Jobs run can read RUNNING while AIR still waits for GPU
