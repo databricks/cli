@@ -60,10 +60,26 @@ def run(*args, cwd=None):
     return out
 
 
+def runtime_auth_diagnostics(*args):
+    """Returns why runtime auth declined, without the token: the CLI's debug log
+    lines about it and what the workspace filesystem serves."""
+    lines = []
+    proc = Path("/Workspace/.proc/self")
+    try:
+        lines.append(f"{proc}: {sorted(p.name for p in proc.iterdir())}")
+        lines.append(f"{proc}/host: {(proc / 'host').read_text().strip()!r}")
+    except OSError as e:
+        lines.append(f"{proc}: {e!r}")
+    out = subprocess.run([CLI, *args, "--log-level", "debug"], env=ENV, capture_output=True, text=True)
+    lines += [line for line in out.stderr.splitlines() if "runtime" in line.lower()]
+    return "\n".join(lines)
+
+
 def run_json(*args):
     out = subprocess.run([CLI, *args, "-o", "json"], env=ENV, capture_output=True, text=True)
     if out.returncode != 0:
-        raise SystemExit(f"databricks {' '.join(args)} failed:\n{out.stderr}")
+        diagnostics = runtime_auth_diagnostics(*args)
+        raise SystemExit(f"databricks {' '.join(args)} failed:\n{out.stderr}\n{diagnostics}")
     return json.loads(out.stdout)
 
 

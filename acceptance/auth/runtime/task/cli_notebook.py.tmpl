@@ -27,7 +27,16 @@ export = subprocess.run(
     text=True,
 )
 if export.returncode != 0:
-    raise SystemExit(f"databricks workspace export failed with exit code {export.returncode}:\n{export.stderr}")
+    debug = subprocess.run(
+        [cli, "workspace", "export", "$TASK_DIR/cli_in_task.py", "--log-level", "debug"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    runtime_lines = "\n".join(line for line in debug.stderr.splitlines() if "runtime" in line.lower())
+    raise SystemExit(
+        f"databricks workspace export failed with exit code {export.returncode}:\n{export.stderr}\n{runtime_lines}"
+    )
 source = export.stdout
 
 out = io.StringIO()
