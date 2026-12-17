@@ -8,16 +8,12 @@ import (
 )
 
 const (
-	// FilesKey is the config key of the singleton node that syncs the bundle's source
-	// files. The plural segment must match ResourceDescription().PluralName below.
+	// FilesKey is the config key of the singleton node that reports the bundle's files and
+	// artifacts. The plural segment must match ResourceDescription().PluralName below.
 	FilesKey = "resources.internal_files." + FilesResourceKey
 
 	// FilesResourceKey is the map key of the singleton files node.
 	FilesResourceKey = "bundle"
-
-	// FilesRemotePathRef is a ${...} reference to the workspace path the files are synced
-	// to, so resources that read the synced files can depend on the sync.
-	FilesRemotePathRef = "${" + FilesKey + ".remote_path}"
 )
 
 // Files is an internal resource that reports a bundle's synced source files and uploaded
