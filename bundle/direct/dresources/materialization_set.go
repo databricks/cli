@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -71,6 +72,7 @@ var (
 const (
 	materializationSetCronPausedMask  = "materialized_features.*.cron_schedule_trigger.paused"
 	materializationSetTablePausedMask = "materialized_features.*.table_trigger.paused"
+	reasonMaterializationSetPause     = "pause"
 )
 
 // isRedactedDestinationField reports whether path names a destination field the read never returns.
@@ -102,10 +104,11 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 	// The trigger is immutable except for paused, which UpdateMaterializationSet exposes through
 	// dedicated masks. The lifecycle config keeps the whole trigger immutable so adding, removing,
 	// or changing any other trigger field still recreates the set.
-	if isMaterializationSetPausePath(path, materializedFeatureMemberCronPaused) ||
-		isMaterializationSetPausePath(path, materializedFeatureMemberTablePaused) {
+	if change.Action == deployplan.Recreate &&
+		(isMaterializationSetPausePath(path, materializedFeatureMemberCronPaused) ||
+			isMaterializationSetPausePath(path, materializedFeatureMemberTablePaused)) {
 		change.Action = deployplan.Update
-		change.Reason = ""
+		change.Reason = reasonMaterializationSetPause
 		return nil
 	}
 
@@ -282,10 +285,10 @@ func materializationSetOperationTarget(operation materializationSetOperation) st
 	return "operation " + operation.Name()
 }
 
-// DoUpdate reconciles the set's membership and waits for the long-running operation the update
-// returns. The reconciled set arrives as that operation's response.
+// DoUpdate sends pause-only plans under the narrow pause masks and reconciles membership for every
+// other update, then waits for the long-running operation to return the updated set.
 func (r *ResourceMaterializationSet) DoUpdate(ctx context.Context, id string, config *ml.MaterializationSet, entry *PlanEntry) (*ml.MaterializationSet, error) {
-	update, masks, err := materializationSetUpdate(*config, entry.Changes)
+	update, masks, err := materializationSetUpdate(*config, entry)
 	if err != nil {
 		return nil, err
 	}
@@ -315,60 +318,61 @@ type materializationSetPauseTargets struct {
 	table bool
 }
 
-// materializationSetUpdate uses sparse pause masks only when every actionable change is a pause
-// leaf. Mixing pause with membership or another update keeps the existing full-set semantics.
+// materializationSetUpdate uses the planner's pause classification to select the sparse API shape.
+// Mixing pause with membership or another update keeps the existing full-set semantics.
 func materializationSetUpdate(
 	config ml.MaterializationSet,
-	changes Changes,
+	entry *PlanEntry,
 ) (ml.MaterializationSet, []string, error) {
-	targets := map[string]materializationSetPauseTargets{}
-	useCronMask := false
-	useTableMask := false
-
-	for field, change := range changes {
-		if change.Action == deployplan.Skip {
-			continue
-		}
-		path, err := structpath.ParsePath(field)
-		if err != nil {
-			return ml.MaterializationSet{}, nil, fmt.Errorf(
-				"invalid materialization set change path %q: %w", field, err)
-		}
-
-		var cron, table bool
-		switch {
-		case isMaterializationSetPausePath(path, materializedFeatureMemberCronPaused):
-			cron = true
-			useCronMask = true
-		case isMaterializationSetPausePath(path, materializedFeatureMemberTablePaused):
-			table = true
-			useTableMask = true
-		default:
-			return config, []string{"*"}, nil
-		}
-
-		segments := path.AsSlice()
-		keyName, memberKey, ok := segments[1].KeyValue()
-		if !ok || keyName != "member" {
-			return config, []string{"*"}, nil
-		}
-		target := targets[memberKey]
-		target.cron = target.cron || cron
-		target.table = target.table || table
-		targets[memberKey] = target
-	}
-
-	if len(targets) == 0 {
+	if !entry.Changes.HasChangeExcept() ||
+		!entry.Changes.HasOnlySingleReason(reasonMaterializationSetPause) {
 		return config, []string{"*"}, nil
 	}
 
-	update := ml.MaterializationSet{ //nolint:exhaustruct_v5 // pause updates intentionally carry only sparse members
-		MaterializedFeatures: make([]ml.MaterializedFeature, 0, len(targets)),
+	remote, ok := entry.RemoteState.(*ml.MaterializationSet)
+	if !ok {
+		return ml.MaterializationSet{}, nil, errors.New("materialization set pause update requires the remote set")
 	}
+	remoteMembers := make(map[string]ml.MaterializedFeature, len(remote.MaterializedFeatures))
+	for _, member := range remote.MaterializedFeatures {
+		_, memberKey := resources.MaterializedFeatureMemberKey(member)
+		remoteMembers[memberKey] = member
+	}
+
+	update := ml.MaterializationSet{ //nolint:exhaustruct_v5 // pause updates intentionally carry only sparse members
+		MaterializedFeatures: make([]ml.MaterializedFeature, 0, len(config.MaterializedFeatures)),
+	}
+	useCronMask := false
+	useTableMask := false
 	for _, member := range config.MaterializedFeatures {
 		_, memberKey := resources.MaterializedFeatureMemberKey(member)
-		target, ok := targets[memberKey]
+		deployed, ok := remoteMembers[memberKey]
 		if !ok {
+			return ml.MaterializationSet{}, nil, fmt.Errorf(
+				"materialization set pause update could not find deployed member for feature %q",
+				member.FeatureName)
+		}
+
+		var target materializationSetPauseTargets
+		switch {
+		case member.CronScheduleTrigger != nil:
+			if deployed.CronScheduleTrigger == nil {
+				return ml.MaterializationSet{}, nil, fmt.Errorf(
+					"materialization set pause update found a different deployed trigger for feature %q",
+					member.FeatureName)
+			}
+			target.cron = member.CronScheduleTrigger.Paused != deployed.CronScheduleTrigger.Paused
+			useCronMask = useCronMask || target.cron
+		case member.TableTrigger != nil:
+			if deployed.TableTrigger == nil {
+				return ml.MaterializationSet{}, nil, fmt.Errorf(
+					"materialization set pause update found a different deployed trigger for feature %q",
+					member.FeatureName)
+			}
+			target.table = member.TableTrigger.Paused != deployed.TableTrigger.Paused
+			useTableMask = useTableMask || target.table
+		}
+		if !target.cron && !target.table {
 			continue
 		}
 
@@ -384,33 +388,21 @@ func materializationSetUpdate(
 		}
 
 		if target.cron {
-			if member.CronScheduleTrigger == nil {
-				return ml.MaterializationSet{}, nil, fmt.Errorf(
-					"materialization set pause update targets feature %q without a cron schedule trigger",
-					member.FeatureName)
-			}
 			sparse.CronScheduleTrigger = &ml.CronSchedule{ //nolint:exhaustruct_v5 // non-pause trigger settings are outside the mask
 				Paused:          member.CronScheduleTrigger.Paused,
-				ForceSendFields: []string{"Paused"},
+				ForceSendFields: []string{"Paused"}, // Include false when resuming.
 			}
 		}
 		if target.table {
-			if member.TableTrigger == nil {
-				return ml.MaterializationSet{}, nil, fmt.Errorf(
-					"materialization set pause update targets feature %q without a table trigger",
-					member.FeatureName)
-			}
 			sparse.TableTrigger = &ml.TableTrigger{ //nolint:exhaustruct_v5 // non-pause trigger settings are outside the mask
 				Paused:          member.TableTrigger.Paused,
-				ForceSendFields: []string{"Paused"},
+				ForceSendFields: []string{"Paused"}, // Include false when resuming.
 			}
 		}
 		update.MaterializedFeatures = append(update.MaterializedFeatures, sparse)
-		delete(targets, memberKey)
 	}
-	if len(targets) != 0 {
-		return ml.MaterializationSet{}, nil, fmt.Errorf(
-			"materialization set pause update could not resolve %d changed members", len(targets))
+	if len(update.MaterializedFeatures) == 0 {
+		return ml.MaterializationSet{}, nil, errors.New("materialization set pause update has no changed members")
 	}
 
 	var masks []string

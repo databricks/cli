@@ -32,9 +32,8 @@ func quotedMaterializedFeatureIDs(ids []string) string {
 	return strings.Join(quoted, ", ")
 }
 
-// materializedFeatureFieldCannotBeChanged refuses a field the set update cannot write. No
-// acceptance case reaches it: the planner classifies every member field as a recreate, so a
-// declared change never becomes an update request.
+// materializedFeatureFieldCannotBeChanged refuses a member field the update mask cannot write.
+// Pause leaves use dedicated masks; other trigger changes still recreate the set.
 func materializedFeatureFieldCannotBeChanged(
 	featureName, materializedFeatureID, fieldPath string,
 ) Response {

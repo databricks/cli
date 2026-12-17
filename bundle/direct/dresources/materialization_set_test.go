@@ -160,23 +160,136 @@ func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 		action deployplan.ActionType
 		reason string
 	}{
-		{"member the deployed set lacks", addedMember, added, remote, deployplan.Recreate, reasonMemberAdded},
-		{"member whose trigger turned streaming", streamingMember, turnedStreaming, remote, deployplan.Recreate, reasonMemberAdded},
-		{"member whose online store changed", movedStoreMember, movedStore, remote, deployplan.Recreate, reasonMemberAdded},
-		{"member the deployed set has", member, deployed, remote, deployplan.Update, "immutable"},
-		{"member the deployed set has, naming its feature in other case", member, mixedCase, remote, deployplan.Update, "immutable"},
-		{"member removed", member, nil, remote, deployplan.Update, "immutable"},
-		{"list holding a member the deployed set lacks", "materialized_features", []ml.MaterializedFeature{deployed, added}, remote, deployplan.Recreate, reasonMemberAdded},
-		{"list the deployed set has", "materialized_features", []ml.MaterializedFeature{deployed}, remote, deployplan.Update, "immutable"},
-		{"list emptied", "materialized_features", nil, remote, deployplan.Update, "immutable"},
-		{"set missing remotely", addedMember, added, nil, deployplan.Update, "immutable"},
-		{"feature name field", member + ".feature_name", "main.NS.Feat", remote, deployplan.Skip, reasonFeatureNameCaseOnly},
-		{"cron pause field", member + ".cron_schedule_trigger.paused", true, remote, deployplan.Update, ""},
-		{"table pause field", member + ".table_trigger.paused", true, remote, deployplan.Update, ""},
-		{"trigger field", member + ".cron_schedule_trigger", nil, remote, deployplan.Recreate, "immutable"},
-		{"cron expression field", member + ".cron_schedule_trigger.cron_expression", "0 1 * * * ?", remote, deployplan.Recreate, "immutable"},
-		{"destination field", member + ".online_store_config.table_name_prefix", nil, remote, deployplan.Recreate, "immutable"},
-		{"set id", "materialization_set_id", nil, remote, deployplan.Recreate, "immutable"},
+		{
+			name:   "member the deployed set lacks",
+			path:   addedMember,
+			new:    added,
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: reasonMemberAdded,
+		},
+		{
+			name:   "member whose trigger turned streaming",
+			path:   streamingMember,
+			new:    turnedStreaming,
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: reasonMemberAdded,
+		},
+		{
+			name:   "member whose online store changed",
+			path:   movedStoreMember,
+			new:    movedStore,
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: reasonMemberAdded,
+		},
+		{
+			name:   "member the deployed set has",
+			path:   member,
+			new:    deployed,
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "member the deployed set has, naming its feature in other case",
+			path:   member,
+			new:    mixedCase,
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "member removed",
+			path:   member,
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "list holding a member the deployed set lacks",
+			path:   "materialized_features",
+			new:    []ml.MaterializedFeature{deployed, added},
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: reasonMemberAdded,
+		},
+		{
+			name:   "list the deployed set has",
+			path:   "materialized_features",
+			new:    []ml.MaterializedFeature{deployed},
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "list emptied",
+			path:   "materialized_features",
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "set missing remotely",
+			path:   addedMember,
+			new:    added,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "feature name field",
+			path:   member + ".feature_name",
+			new:    "main.NS.Feat",
+			remote: remote,
+			action: deployplan.Skip,
+			reason: reasonFeatureNameCaseOnly,
+		},
+		{
+			name:   "cron pause field",
+			path:   member + ".cron_schedule_trigger.paused",
+			new:    true,
+			remote: remote,
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+		{
+			name:   "table pause field",
+			path:   member + ".table_trigger.paused",
+			new:    true,
+			remote: remote,
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+		{
+			name:   "trigger field",
+			path:   member + ".cron_schedule_trigger",
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "cron expression field",
+			path:   member + ".cron_schedule_trigger.cron_expression",
+			new:    "0 1 * * * ?",
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "destination field",
+			path:   member + ".online_store_config.table_name_prefix",
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "set id",
+			path:   "materialization_set_id",
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path, err := structpath.ParsePath(test.path)
@@ -189,6 +302,22 @@ func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 			assert.Equal(t, test.reason, change.Reason)
 		})
 	}
+}
+
+func TestMaterializationSetPauseOverridePreservesSkip(t *testing.T) {
+	path := structpath.MustParsePath(
+		"materialized_features[member='feature_name=main.ns.feat|is_streaming_mode=false'].cron_schedule_trigger.paused")
+	change := &ChangeDesc{
+		Action: deployplan.Skip,
+		Reason: deployplan.ReasonRemoteAlreadySet,
+		New:    false,
+	}
+
+	require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(
+		t.Context(), path, change, &ml.MaterializationSet{}))
+
+	assert.Equal(t, deployplan.Skip, change.Action)
+	assert.Equal(t, deployplan.ReasonRemoteAlreadySet, change.Reason)
 }
 
 // TestMaterializationSetDestinationSuppressionStillReachesMemberFields keeps the two blocks of
@@ -261,19 +390,40 @@ func TestMaterializationSetPauseUpdateUsesSparseMembersAndNarrowMasks(t *testing
 		tableMember,
 		unchangedMember,
 	}}
+	deployedCronMember := cronMember
+	deployedCronMember.CronScheduleTrigger = &ml.CronSchedule{
+		Mode:           ml.CronScheduleModeManual,
+		CronExpression: "0 0 * * * ?",
+		Paused:         false,
+	}
+	deployedTableMember := tableMember
+	deployedTableMember.TableTrigger = &ml.TableTrigger{
+		Condition: ml.TableTriggerTableTriggerConditionTableTriggerConditionAnyUpdated,
+		Paused:    true,
+	}
 	changes := Changes{
 		materializationSetMemberPath(cronMember, "cron_schedule_trigger.paused"): {
 			Action: deployplan.Update,
+			Reason: reasonMaterializationSetPause,
 			New:    true,
 		},
 		materializationSetMemberPath(tableMember, "table_trigger.paused"): {
 			Action: deployplan.Update,
+			Reason: reasonMaterializationSetPause,
 			Old:    true,
 			New:    nil,
 		},
 	}
+	entry := &PlanEntry{
+		Changes: changes,
+		RemoteState: &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{
+			deployedCronMember,
+			deployedTableMember,
+			unchangedMember,
+		}},
+	}
 
-	update, masks, err := materializationSetUpdate(config, changes)
+	update, masks, err := materializationSetUpdate(config, entry)
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		materializationSetCronPausedMask,
@@ -309,13 +459,24 @@ func TestMaterializationSetPauseUpdateKeepsBroadSemanticsForCombinedChanges(t *t
 	changes := Changes{
 		materializationSetMemberPath(member, "cron_schedule_trigger.paused"): {
 			Action: deployplan.Update,
+			Reason: reasonMaterializationSetPause,
 		},
 		"materialized_features": {
 			Action: deployplan.Update,
+			Reason: deployplan.ReasonCustom,
 		},
 	}
 
-	update, masks, err := materializationSetUpdate(config, changes)
+	update, masks, err := materializationSetUpdate(config, &PlanEntry{Changes: changes})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"*"}, masks)
+	assert.Equal(t, config, update)
+}
+
+func TestMaterializationSetUpdateWithoutActionableChangesKeepsBroadSemantics(t *testing.T) {
+	config := ml.MaterializationSet{MaterializationSetId: "my-set"}
+
+	update, masks, err := materializationSetUpdate(config, &PlanEntry{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"*"}, masks)
 	assert.Equal(t, config, update)
@@ -329,15 +490,23 @@ func TestMaterializationSetPauseUpdateIgnoresSuppressedChanges(t *testing.T) {
 	changes := Changes{
 		materializationSetMemberPath(member, "cron_schedule_trigger.paused"): {
 			Action: deployplan.Update,
+			Reason: reasonMaterializationSetPause,
 		},
 		"materialization_set_id": {
 			Action: deployplan.Skip,
 		},
 	}
+	deployed := member
+	deployed.CronScheduleTrigger = &ml.CronSchedule{Paused: true}
 
 	update, masks, err := materializationSetUpdate(
 		ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{member}},
-		changes,
+		&PlanEntry{
+			Changes: changes,
+			RemoteState: &ml.MaterializationSet{
+				MaterializedFeatures: []ml.MaterializedFeature{deployed},
+			},
+		},
 	)
 	require.NoError(t, err)
 	assert.Equal(t, []string{materializationSetCronPausedMask}, masks)
