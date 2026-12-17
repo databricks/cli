@@ -1,6 +1,6 @@
 //go:build unix
 
-package autoinstall
+package installer
 
 import (
 	"os"
