@@ -183,6 +183,29 @@ func TestRouteLiteboxGetStatusAndDeleteOfRepo(t *testing.T) {
 	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Repos/me","recursive":true}`))
 	assert.Equal(t, before+1, forwarded.Load(), "the delete of the parent reaches Litebox")
 	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, nestedURL, ""), "the delete of the parent removes the repo")
+
+	// testserver stores the /Workspace spelling apart, so a mkdirs under the other spelling of
+	// the Git folder also makes the recursive delete ask Litebox.
+	for _, tc := range []struct {
+		repoPath   string
+		mkdirsPath string
+	}{
+		{
+			repoPath:   "/Users/me/git",
+			mkdirsPath: "/Workspace/Users/me/git/sub",
+		},
+		{
+			repoPath:   "/Workspace/Users/me/git",
+			mkdirsPath: "/Users/me/git/sub",
+		},
+	} {
+		gitURL := createRepo(tc.repoPath)
+		require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"`+tc.mkdirsPath+`"}`))
+		before := forwarded.Load()
+		assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"`+tc.repoPath+`","recursive":true}`), tc.repoPath)
+		assert.Equal(t, before+1, forwarded.Load(), "the delete of %s reaches Litebox after mkdirs of %s", tc.repoPath, tc.mkdirsPath)
+		assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, gitURL, ""), "the delete removes the repo at %s", tc.repoPath)
+	}
 }
 
 // mkdirs puts a folder inside a Git folder in Litebox, which never saw the repo, so get-status of
