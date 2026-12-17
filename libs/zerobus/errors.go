@@ -21,18 +21,20 @@ const (
 	// profile, or credentials set in environment variables.
 	ExitNoCredentials = 11
 	// ExitNotAuthorized is a service principal that Zerobus reports may not write to the table.
+	// No records were written.
 	ExitNotAuthorized = 13
 	// ExitTableNotFound is a table that doesn't exist, as reported by Zerobus after
-	// the token was issued.
+	// the token was issued. No records were written.
 	ExitTableNotFound = 14
-	// ExitInvalidInput is invalid input, or a record the server rejected. Nothing from
-	// the failed batch was written.
+	// ExitInvalidInput is invalid input, or a record the server rejected. No records
+	// were written.
 	ExitInvalidInput = 15
 	// ExitPartiallyWritten is a failure after earlier batches were written. The failed
 	// batch was not written or may or may not have been written, and the rest were not sent.
 	ExitPartiallyWritten = 16
 	// ExitUnavailable is a service or token endpoint that stayed unavailable,
-	// throttled or unreachable after retries.
+	// throttled or unreachable after retries, before any batch was confirmed written.
+	// The first batch may or may not have been written.
 	ExitUnavailable = 17
 )
 
