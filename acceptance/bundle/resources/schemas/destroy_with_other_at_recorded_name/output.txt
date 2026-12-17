@@ -16,16 +16,27 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "schema_id": "[SCHEMA_ID]"
 }
 
-=== Destroy sends no delete for the other schema: it warns and only drops the bundle's entry from the state
+=== Destroy finds the bundle's schema by its schema_id and deletes it at its new name, not the other one
 
 >>> [CLI] bundle destroy --auto-approve
-Warning: resources.schemas.schema1: id="main.test-schema-[UNIQUE_NAME]" holds another object: its schema_id is "[FOREIGN_SCHEMA_ID]", not "[SCHEMA_ID]" as recorded, so no delete is sent for it, and its entry is dropped from the deployment state. If the bundle's was renamed outside the bundle, it is left in place under its new name: delete it outside the bundle. If this object is the bundle's (deleted and created again outside the bundle), delete it outside the bundle.
+The following resources will be deleted:
+  delete resources.schemas.schema1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 0 deleted
+Destroy: 1 deleted
 
 >>> print_requests.py //unity-catalog
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-moved-[UNIQUE_NAME]",
+  "q": {
+    "force": "true"
+  }
+}
 
 >>> [CLI] bundle summary --output json
 {
@@ -41,10 +52,7 @@ Destroy: 0 deleted
   "schema_id": "[FOREIGN_SCHEMA_ID]"
 }
 
-=== The bundle's renamed schema is left behind
+=== The bundle's renamed schema is gone
 
->>> [CLI] schemas get main.test-schema-moved-[UNIQUE_NAME]
-{
-  "full_name": "main.test-schema-moved-[UNIQUE_NAME]",
-  "schema_id": "[SCHEMA_ID]"
-}
+>>> musterr [CLI] schemas get main.test-schema-moved-[UNIQUE_NAME]
+Error: Schema 'main.test-schema-moved-[UNIQUE_NAME]' does not exist.

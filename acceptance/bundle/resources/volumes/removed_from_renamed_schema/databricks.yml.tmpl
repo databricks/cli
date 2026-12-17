@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: test-schema-$UNIQUE_NAME # the script renames this to test-schema-renamed-$UNIQUE_NAME
+  volumes: # REMOVE_VOLUME
+    volume1: # REMOVE_VOLUME
+      catalog_name: main # REMOVE_VOLUME
+      schema_name: ${resources.schemas.schema1.name} # REMOVE_VOLUME
+      name: myvolume # REMOVE_VOLUME
