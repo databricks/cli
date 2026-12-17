@@ -226,7 +226,8 @@ func parseAndFormatTimestamp(timestamp string) (string, error) {
 		return "", err
 	}
 
-	return t.Format("2006-01-02T15:04:05.000Z"), nil
+	// The format's literal Z claims UTC, so convert first or the offset is dropped.
+	return t.UTC().Format("2006-01-02T15:04:05.000Z"), nil
 }
 
 // parseTimeToUnixMillis parses a time string and returns the number of milliseconds since epoch in UTC.
