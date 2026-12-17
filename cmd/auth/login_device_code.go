@@ -54,7 +54,7 @@ var (
 // Clearing the group makes a saved group profile usable for device code login.
 func matchDeviceCodeProfiles(clearGroupID bool) profile.ProfileMatchFunction {
 	return func(p profile.Profile) bool {
-		return len(u2mResourcesFromProfile(&p)) == 0 && (clearGroupID || p.GroupID == "")
+		return len(u2mResourcesFromProfile(&p)) == 0 && (clearGroupID || u2mGroupIDFromProfile(&p) == "")
 	}
 }
 

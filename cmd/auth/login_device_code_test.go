@@ -353,13 +353,23 @@ func TestMatchDeviceCodeProfilesGroupID(t *testing.T) {
 	}{
 		{
 			name:    "saved group",
-			profile: profile.Profile{GroupID: "group-a"},
+			profile: profile.Profile{AuthType: authTypeDatabricksCLI, GroupID: "group-a"},
 		},
 		{
 			name:         "clearing a saved group",
-			profile:      profile.Profile{GroupID: "group-a"},
+			profile:      profile.Profile{AuthType: authTypeDatabricksCLI, GroupID: "group-a"},
 			clearGroupID: true,
 			want:         true,
+		},
+		{
+			name:    "group on PAT profile",
+			profile: profile.Profile{AuthType: "pat", GroupID: "group-a"},
+			want:    true,
+		},
+		{
+			name:    "group on implicit auth profile",
+			profile: profile.Profile{GroupID: "group-a"},
+			want:    true,
 		},
 		{
 			name:         "clearing a group still excludes resources",
@@ -389,6 +399,12 @@ resources = https://workspace.test/ai-gateway/mcp-services/system.ai.github
 
 [group-prof]
 host = https://workspace.test
+auth_type = databricks-cli
+group_id = group-a
+
+[pat-prof]
+host = https://workspace.test
+auth_type = pat
 group_id = group-a
 `)
 	tm.WaitForScreen(profilePickerEnterHostLabel)
@@ -397,6 +413,7 @@ group_id = group-a
 	assert.Contains(t, screen, "account-prof")
 	assert.NotContains(t, screen, "scoped-prof")
 	assert.NotContains(t, screen, "group-prof")
+	assert.Contains(t, screen, "pat-prof")
 	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")

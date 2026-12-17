@@ -282,7 +282,8 @@ a new profile is created.
 		if groupIDChanged && clearGroupID {
 			return errors.New("--group-id and --clear-group-id cannot be used together")
 		}
-		if groupIDChanged && strings.TrimSpace(groupID) == "" {
+		groupID = strings.TrimSpace(groupID)
+		if groupIDChanged && groupID == "" {
 			return errors.New("--group-id cannot be empty")
 		}
 
@@ -446,8 +447,8 @@ a new profile is created.
 		if err != nil {
 			return err
 		}
-		if !groupIDChanged && !clearGroupID && existingProfile != nil {
-			groupID = existingProfile.GroupID
+		if !groupIDChanged && !clearGroupID {
+			groupID = u2mGroupIDFromProfile(existingProfile)
 		}
 		if useDeviceCode && groupID != "" {
 			return fmt.Errorf("--use-device-code cannot be used with profile %s because it sets group_id. Log in without --use-device-code, or use --clear-group-id", profileName)
@@ -1277,6 +1278,14 @@ func u2mClientIDFromProfile(p *profile.Profile) string {
 		return ""
 	}
 	return p.ClientID
+}
+
+// u2mGroupIDFromProfile excludes group selection left by other auth types.
+func u2mGroupIDFromProfile(p *profile.Profile) string {
+	if p == nil || p.AuthType != authTypeDatabricksCLI {
+		return ""
+	}
+	return p.GroupID
 }
 
 // u2mResourcesFromProfile returns the RFC 8707 resource indicators saved on a

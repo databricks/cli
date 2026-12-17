@@ -21,3 +21,8 @@ host         = [DATABRICKS_URL]
 workspace_id = [WORKSPACE_ID]
 group_id     = 84
 auth_type    = databricks-cli
+
+[converted]
+host         = [DATABRICKS_URL]
+workspace_id = [WORKSPACE_ID]
+auth_type    = databricks-cli
