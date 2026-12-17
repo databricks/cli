@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -257,6 +258,9 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 	// The root error path and telemetry read the config from the context; without it they lose the profile and host.
 	assert.Equal(t, "P", cmdctx.ConfigUsed(cmd.Context()).Profile)
 	assert.Equal(t, "https://ws.test", cmdctx.WorkspaceClient(cmd.Context()).Config.Host)
+	transport := cmdctx.WorkspaceClient(cmd.Context()).Config.HTTPTransport
+	require.NotNil(t, transport)
+	assert.Nil(t, httptransport.ConfiguredTransport(transport))
 }
 
 func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
