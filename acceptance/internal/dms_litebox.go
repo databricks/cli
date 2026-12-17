@@ -175,8 +175,11 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 				if parsed && req.Workspace.RepoExists(input.Path) {
 					// testserver keeps a mkdirs at or under the Git folder, which seeds its root,
 					// only once Litebox accepted it, so a root directory there means Litebox
-					// holds folders that a recursive delete must clear first.
-					if input.Recursive && req.Workspace.GitFolderRootIsDirectory(input.Path) {
+					// holds folders that a recursive delete must clear first. testserver stores
+					// the /Workspace spelling apart, so a mkdirs under either spelling counts;
+					// Litebox answers 404 when it holds neither.
+					if input.Recursive && (req.Workspace.DirectoryExists(input.Path) ||
+						req.Workspace.DirectoryExists(otherWorkspaceSpelling(input.Path))) {
 						response := handler(req).(testserver.Response)
 						if (response.StatusCode < 200 || response.StatusCode >= 300) && response.StatusCode != http.StatusNotFound {
 							return response
@@ -211,6 +214,14 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 		}
 		notFound(w, r)
 	}
+}
+
+// otherWorkspaceSpelling returns p with its /Workspace prefix removed, or added when it has none.
+func otherWorkspaceSpelling(p string) string {
+	if p == "/Workspace" || strings.HasPrefix(p, "/Workspace/") {
+		return strings.TrimPrefix(p, "/Workspace")
+	}
+	return "/Workspace" + p
 }
 
 // gitInfoFields are the get-status fields testserver adds for an object inside a Git folder.

@@ -1716,23 +1716,6 @@ func (s *FakeWorkspace) gitFolderAlias(repoPath string) (string, bool) {
 	return alias, !isFile && !isRepo
 }
 
-// GitFolderRootIsDirectory reports whether path resolves to a Git folder whose root mkdirs seeded
-// as a directory, under either /Workspace spelling. It cleans path the way WorkspaceDelete does.
-func (s *FakeWorkspace) GitFolderRootIsDirectory(path string) bool {
-	defer s.LockUnlock()()
-
-	kind, root := s.resolveWorkspaceObject(cleanWorkspacePath(path))
-	if kind != workspaceObjectRepo {
-		return false
-	}
-	if _, ok := s.directories[root]; ok {
-		return true
-	}
-	alias, ok := s.gitFolderAlias(root)
-	_, isDir := s.directories[alias]
-	return ok && isDir
-}
-
 // RepoExists reports whether get-status or delete of path resolves to a Git folder root, cleaning
 // path the way WorkspaceDelete does.
 func (s *FakeWorkspace) RepoExists(path string) bool {
