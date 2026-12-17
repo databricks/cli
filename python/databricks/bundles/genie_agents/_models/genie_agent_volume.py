@@ -14,24 +14,18 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentVolume:
     """
-    :meta private: [EXPERIMENTAL]
-
     A Unity Catalog volume the Genie Agent can access.
     """
 
     path: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The volume path, for example `/Volumes/catalog/schema/volume`. May name a directory or file
+    The volume path, for example `/Volumes/catalog/schema/volume`. May name a directory or file
     within the volume.
     """
 
     description: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the volume.
+    Description of the volume.
     """
 
     @classmethod
@@ -47,17 +41,13 @@ class GenieAgentVolumeDict(TypedDict, total=False):
 
     path: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The volume path, for example `/Volumes/catalog/schema/volume`. May name a directory or file
+    The volume path, for example `/Volumes/catalog/schema/volume`. May name a directory or file
     within the volume.
     """
 
     description: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the volume.
+    Description of the volume.
     """
 
 

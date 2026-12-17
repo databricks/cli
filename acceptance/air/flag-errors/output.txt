@@ -1,0 +1,22 @@
+
+=== serve: -o json before an unknown flag
+
+=== serve: -o json before a bad value
+
+=== serve: DATABRICKS_OUTPUT_FORMAT=json with an unknown flag
+
+=== serve: text mode, unknown flag
+
+=== serve: -o json after an unknown flag is not read yet, so text
+
+=== register: -o json before an unknown flag
+
+=== serve: extra argument in JSON mode
+
+=== register: extra argument in JSON mode
+
+=== serve: extra argument in text mode
+
+=== models: unknown subcommand in JSON mode
+
+=== models: unknown subcommand in text mode
