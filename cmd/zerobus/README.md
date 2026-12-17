@@ -143,7 +143,7 @@ If the server refused the batch, it was not written. The message says what to
 fix before you send the rest:
 
 ```
-records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: record 4 is not valid UTF-8. Fix record 4, then send only records 3-5 again
+records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = NotFound desc = no table. Fix the table name, then send only records 3-5 again
 ```
 
 Do not re-run the whole input: records 1-2 would be written twice.
@@ -165,7 +165,7 @@ With `--output json`, it prints the same result as JSON:
 ## JSON errors
 
 With `--output json`, errors after flag parsing are printed to stdout as JSON.
-Flag errors stay text.
+Flag and argument errors stay text.
 
 `records` is there only when records were read. Each range is `[first, last]`,
 1-based. A range is left out when it is empty. `failed_outcome` says what
@@ -173,7 +173,7 @@ happened to the failed batch:
 
 - `not_sent`: the batch never left the CLI, for example the token was refused.
 - `rejected`: the server refused the batch.
-- `unknown`: there was no answer after retries.
+- `unknown`: there was no answer after retries, or the call was canceled.
 
 Example for exit 16, a batch with an unknown outcome after an earlier batch was
 written (the message is the first one in the Delivery section):
@@ -202,10 +202,10 @@ Example for exit 10, without the `records` field. The profile has no
 | 14 | Zerobus reports that the table does not exist (rare: after a token was issued) |
 | 15 | input not valid (including an unknown file extension or --format), or the server rejected a record; no records were written |
 | 16 | a failure after one or more batches were written; the failed batch was not written or may or may not have been written, and the rest were not sent |
-| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; the first batch may or may not have been written |
+| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; if the service failed, the first batch may or may not have been written |
 
-Codes 12, 13, 14, 15 and 17 come only before any batch is written; a failure
-after one or more written batches is 16.
+Codes 12, 13, 14, 15 and 17 come only before any batch is confirmed written; a
+failure after one or more written batches is 16.
 
 ## Other formats
 
