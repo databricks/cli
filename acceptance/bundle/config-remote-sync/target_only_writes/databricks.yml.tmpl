@@ -3,6 +3,7 @@ bundle:
 
 include:
   - dev.yml
+  - dev.json
 
 resources:
   jobs:
@@ -37,6 +38,10 @@ targets:
         anchored_job: &anchored_job
           name: anchored-$UNIQUE_NAME
           description: shared with prod
+        # Inherits its description from anchored_job through a merge key.
+        merge_job:
+          <<: *anchored_job
+          name: merge-$UNIQUE_NAME
   prod:
     resources:
       jobs:

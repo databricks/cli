@@ -4,3 +4,6 @@ targets:
       jobs:
         target_job:
           max_concurrent_runs: 2
+        # Defined only in this target, here and in dev.json.
+        split_job:
+          max_concurrent_runs: 3
