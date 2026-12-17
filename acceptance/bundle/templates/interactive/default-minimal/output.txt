@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] bundle init default-minimal --output-dir output
+>>> ptytest --svg -- [CLI] bundle init default-minimal --output-dir project
 --- snapshot: project-name (120x40) ---
 Welcome to the minimal Declarative Automation Bundle template!
 

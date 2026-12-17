@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] bundle init pydabs --output-dir output
+>>> ptytest --svg -- [CLI] bundle init pydabs --output-dir project
 --- snapshot: project-name (120x40) ---
 Welcome to PyDABs template for Declarative Automation Bundles!
 

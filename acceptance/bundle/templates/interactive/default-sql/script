@@ -1,4 +1,4 @@
-trace ptytest --svg -- $CLI bundle init default-sql --output-dir output <<'TAPE'
+trace ptytest --svg -- $CLI bundle init default-sql --output-dir project <<'TAPE'
 wait "project_name [sql_project]:"
 snapshot project-name
 type "my_default_sql"
@@ -21,5 +21,3 @@ wait "Your new project has been created"
 snapshot created
 expect-exit 0
 TAPE
-
-rm -rf output
