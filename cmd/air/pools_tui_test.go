@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/stretchr/testify/assert"
@@ -28,7 +30,7 @@ func testPoolsData(t *testing.T) []poolWorkloadsData {
 		poolWorkloads{Workloads: decodeWorkflows(t, `[
 			{"job_run_id":"8850","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"accelerator_count":8},"priority_class":"HIGH"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:05:00Z"},
 			{"notebook_id":"4113","metadata":{"creator_name":"cara@team.test"},"spec":{"compute":{"accelerator_count":8}},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
-			{"job_run_id":"8841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING"},"submit_time":"2026-12-17T08:00:00Z"}
+			{"job_run_id":"8841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","job":{"run_page_url":"https://x.test/jobs/runs/8841?o=7"},"mlflow":{"experiment_id":"4410","run_id":"0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"}},"submit_time":"2026-12-17T08:00:00Z"}
 		]`)})
 	beta := poolWorkloadsFrom(poolDetailData{ID: testPoolB, AcceleratorType: "GPU_1xA10", ReservedAccelerators: 4},
 		poolWorkloads{Workloads: decodeWorkflows(t, `[
@@ -49,14 +51,20 @@ func decodeWorkflows(t *testing.T, raw string) []aiTrainingWorkflow {
 	return ws
 }
 
+// testPoolsNow is the clock of the pools table tests, an hour and a bit after
+// the latest submit time of testPoolsData.
+var testPoolsNow = time.Date(2026, 12, 17, 10, 15, 30, 0, time.UTC)
+
 func newPoolsTableModel(t *testing.T, pools []poolWorkloadsData, reload func(context.Context) ([]poolWorkloadsData, error)) poolsTableModel {
 	t.Helper()
+	poolsNow = func() time.Time { return testPoolsNow }
+	t.Cleanup(func() { poolsNow = time.Now })
 	ctx := cmdio.MockDiscard(t.Context())
 	r, _ := cmdio.NewRenderer(ctx, io.Discard)
 	runs := runsSource{fetcher: &runFetcher{ctx: ctx, w: newTestWorkspaceClient(t, "https://x.test")}}
 	source := newPoolsSource(newListStyles(r), pools, runs, reload)
 	m := newTableModel[poolTableRow, poolCols](r, source, source.rows())
-	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
 	return next.(poolsTableModel)
 }
 
@@ -87,11 +95,11 @@ func TestPoolsTableShowsSummaryAndWorkloads(t *testing.T) {
 		"   pool-gamma                            GPU_1xH100  8         -     -     -",
 		"   pool-gamma: Workloads could not be read: permission denied.",
 		"",
-		"   POOL       RUN   KIND      OWNER            PRIORITY     GPUS  STATE      SUBMITTED",
-		"▸  1d224d78…  8841  job       bob@team.test    NORMAL          8  ● RUNNING  2026-12-17 08:00 UTC",
-		"   1d224d78…  8850  job       alice@team.test  HIGH            8  ● PENDING  2026-12-17 09:05 UTC",
-		"   1d224d78…  4113  notebook  cara@team.test   -               8  ● PENDING  -",
-		"   uw2-a10    8790  job       dan@team.test    PREEMPTABLE     1  ● RUNNING  2026-12-17 07:30 UTC",
+		"   POOL       RUN   KIND      OWNER            PRIORITY     GPUS  STATE      STARTED                DURATION  MLFLOW",
+		"▸  1d224d78…  8841  job       bob@team.test    NORMAL          8  ● RUNNING  2026-12-17T08:00:00  2h 15m 30s  …a6d7e8f9a01",
+		"   1d224d78…  8850  job       alice@team.test  HIGH            8  ● PENDING  2026-12-17T09:05:00  1h 10m 30s  -",
+		"   1d224d78…  4113  notebook  cara@team.test   -               8  ● PENDING  -                             -  -",
+		"   uw2-a10    8790  job       dan@team.test    PREEMPTABLE     1  ● RUNNING  2026-12-17T07:30:00  2h 45m 30s  -",
 		"↑/↓ navigate · ←/→ page · tab pool · i info · L logs · r reload · q quit  ·  row 1/4",
 	}, plainViewLines(m.render()))
 }
@@ -100,7 +108,7 @@ func TestPoolsTableColors(t *testing.T) {
 	// Primary cells take the body color, HIGH stands out and PREEMPTABLE
 	// recedes; secondary text alone is muted.
 	m := newPoolsTableModel(t, testPoolsData(t), nil)
-	assert.Equal(t, [numPoolColumns]cmdio.Color{colBlue, colRunID, colN11, colN11, colN11, colN11, colAmber, colN9}, m.rows[0].colors())
+	assert.Equal(t, [numPoolColumns]cmdio.Color{colBlue, colRunID, colN11, colN11, colN11, colN11, colAmber, colN9, colN9, colBlue}, m.rows[0].colors())
 	assert.Equal(t, colAmber, m.rows[1].colors()[poolColumnPriority])
 	assert.Equal(t, colN7, m.rows[3].colors()[poolColumnPriority])
 
@@ -131,7 +139,7 @@ func TestPoolsTableCyclesPools(t *testing.T) {
 	m = pressPoolsTable(t, m, "tab")
 	lines := plainViewLines(m.render())
 	assert.Equal(t, "▸  1d224d78-6f0e-4c1a-9d3b-5a7c2e9f0b11  GPU_8xH100  16        16    0     2", lines[1])
-	assert.Equal(t, "   RUN   KIND      OWNER            PRIORITY  GPUS  STATE      SUBMITTED", lines[6])
+	assert.Equal(t, "   RUN   KIND      OWNER            PRIORITY  GPUS  STATE      STARTED                DURATION  MLFLOW", lines[6])
 	assert.Len(t, m.rows, 3)
 	assert.Contains(t, lines[len(lines)-1], "row 1/3")
 
@@ -153,7 +161,7 @@ func TestPoolsTableOnePool(t *testing.T) {
 	// With one pool there is no POOL column and nothing to choose.
 	m := newPoolsTableModel(t, testPoolsData(t)[:1], nil)
 	lines := plainViewLines(m.render())
-	assert.Equal(t, "   RUN   KIND      OWNER            PRIORITY  GPUS  STATE      SUBMITTED", lines[3])
+	assert.Equal(t, "   RUN   KIND      OWNER            PRIORITY  GPUS  STATE      STARTED                DURATION  MLFLOW", lines[3])
 	assert.Equal(t, "↑/↓ navigate · ←/→ page · i info · L logs · r reload · q quit  ·  row 1/3", lines[len(lines)-1])
 	_, cmd := updatePoolsTable(t, m, teainput.Press("tab"))
 	assert.Nil(t, cmd)
@@ -226,14 +234,76 @@ func TestPoolsTableReload(t *testing.T) {
 	assert.Contains(t, lines[len(lines)-1], "(load failed)")
 }
 
+func TestPoolsTableHyperlinks(t *testing.T) {
+	// RUN links to the run page the server sent, else to the page `air list`
+	// builds from a job run id; MLFLOW links to the MLflow run's Logs tab. A
+	// notebook row has neither.
+	m := newPoolsTableModel(t, testPoolsData(t), nil)
+	source := m.source.(poolsSource)
+	source.links = runLinks{host: "https://x.test", workspaceID: 7}
+	m.source = source
+
+	withURL := source.renderRow(m.cols, m.rows[0], false)
+	assert.Contains(t, withURL, "\x1b]8;;https://x.test/jobs/runs/8841?o=7")
+	assert.Contains(t, withURL, "\x1b]8;;https://x.test/ml/experiments/4410/runs/0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01/logs")
+	fallback := source.renderRow(m.cols, m.rows[1], false)
+	assert.Contains(t, fallback, "\x1b]8;;https://x.test/jobs/runs/8850?o=7")
+	assert.NotContains(t, fallback, "/ml/experiments/")
+	assert.NotContains(t, source.renderRow(m.cols, m.rows[2], false), "\x1b]8;;")
+
+	// Without a host only the server's run page is linked.
+	plain := newPoolsTableModel(t, testPoolsData(t), nil)
+	assert.NotContains(t, plain.source.renderRow(plain.cols, plain.rows[1], false), "\x1b]8;;")
+}
+
+// widePoolsData is testPoolsData with ids and owners as long as real ones.
+func widePoolsData(t *testing.T) []poolWorkloadsData {
+	t.Helper()
+	pools := testPoolsData(t)
+	for i := range pools {
+		for j := range pools[i].Workloads {
+			w := &pools[i].Workloads[j]
+			if w.JobRunID != "" {
+				w.JobRunID = "33474706704" + w.JobRunID
+			}
+			w.Owner = "firstname.lastname." + w.Owner
+		}
+	}
+	return pools
+}
+
+func TestPoolsTableWidths(t *testing.T) {
+	// 140 columns show every column, OWNER shrunk as `air list` shrinks User;
+	// 100 columns compact STARTED and drop KIND and MLFLOW, keeping RUN, STATE,
+	// PRIORITY and OWNER.
+	m := newPoolsTableModel(t, widePoolsData(t), nil)
+	m, _ = updatePoolsTable(t, m, tea.WindowSizeMsg{Width: 140, Height: 24})
+	assert.Empty(t, m.cols.hiddenNames())
+	lines := plainViewLines(m.render())
+	assert.Equal(t, "   POOL       RUN              KIND      OWNER                   PRIORITY     GPUS  STATE      STARTED                DURATION  MLFLOW", lines[6])
+	for _, line := range lines {
+		assert.LessOrEqual(t, ansi.StringWidth(line), 140, line)
+	}
+
+	m, _ = updatePoolsTable(t, m, tea.WindowSizeMsg{Width: 100, Height: 24})
+	assert.Equal(t, []string{"KIND", "MLFLOW"}, m.cols.hiddenNames())
+	assert.True(t, m.cols.compactStarted)
+	lines = plainViewLines(m.render())
+	assert.Equal(t, "   POOL       RUN              OWNER           PRIORITY     GPUS  STATE      STARTED        DURATION", lines[6])
+	assert.Equal(t, "▸  1d224d78…  334747067048841  firstname.las…  NORMAL          8  ● RUNNING  12-17 08:00  2h 15m 30s", lines[7])
+	for _, line := range lines[6:11] {
+		assert.LessOrEqual(t, ansi.StringWidth(line), 100, line)
+	}
+}
+
 func TestPoolsTableNarrowTerminalHidesColumns(t *testing.T) {
-	// SUBMITTED fits a normal terminal with the short POOL column and goes first
-	// when the terminal narrows.
+	// Every column fits a normal terminal with the short POOL column; a narrow
+	// one drops KIND, MLFLOW and the time columns first.
 	m := newPoolsTableModel(t, testPoolsData(t), nil)
 	assert.Empty(t, m.cols.hiddenNames())
 	m, _ = updatePoolsTable(t, m, tea.WindowSizeMsg{Width: 70, Height: 24})
-	assert.Equal(t, []string{"SUBMITTED", "PRIORITY"}, m.cols.hiddenNames())
+	assert.Equal(t, []string{"KIND", "MLFLOW", "STARTED"}, m.cols.hiddenNames())
 	for _, line := range plainViewLines(m.render())[6:11] {
-		assert.LessOrEqual(t, len([]rune(line)), 70, line)
+		assert.LessOrEqual(t, ansi.StringWidth(line), 70, line)
 	}
 }

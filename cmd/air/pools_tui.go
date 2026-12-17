@@ -17,8 +17,10 @@ import (
 // tab and shift+tab pick the pool whose workloads the table shows.
 func runPoolsTable(ctx context.Context, cmd *cobra.Command, r *cmdio.Renderer, pools []poolWorkloadsData, reload func(context.Context) ([]poolWorkloadsData, error)) error {
 	out := cmd.OutOrStdout()
-	runs := runsSource{fetcher: &runFetcher{ctx: ctx, w: cmdctx.WorkspaceClient(ctx)}}
+	w := cmdctx.WorkspaceClient(ctx)
+	runs := runsSource{fetcher: &runFetcher{ctx: ctx, w: w}}
 	source := newPoolsSource(newListStyles(r), pools, runs, reload)
+	source.links = runLinks{host: w.Config.Host, workspaceID: workspaceIDForRunLink(ctx, w)}
 	_, err := cmdio.NewTeaProgram(
 		newTableModel[poolTableRow, poolCols](r, source, source.rows()),
 		cmd.InOrStdin(),
@@ -30,6 +32,35 @@ func runPoolsTable(ctx context.Context, cmd *cobra.Command, r *cmdio.Renderer, p
 		)...,
 	).Run()
 	return err
+}
+
+// runLinks builds the table's hyperlinks as `air list` does; with no host the
+// cells are plain text.
+type runLinks struct {
+	host        string
+	workspaceID int64
+}
+
+// runURL is the row's run page: the one the server sent, else the page
+// `air list` links a job run to.
+func (l runLinks) runURL(r poolWorkloadRow) string {
+	if r.RunPageURL != "" || l.host == "" {
+		return r.RunPageURL
+	}
+	runID, err := parseRunID(r.JobRunID)
+	if err != nil {
+		return ""
+	}
+	return dashboardURL(l.host, runID, l.workspaceID)
+}
+
+// mlflowURL is the row's MLflow run, linked to its Logs tab as in `air list`.
+func (l runLinks) mlflowURL(r poolWorkloadRow) string {
+	ids := r.mlflowIDs()
+	if ids == nil || l.host == "" {
+		return "-"
+	}
+	return mlflowLogsURL(l.host, ids)
 }
 
 // poolTableRow is one workload of the interactive view, with its pool.
@@ -49,25 +80,31 @@ const (
 	poolColumnPriority
 	poolColumnGPUs
 	poolColumnState
-	poolColumnSubmitted
+	poolColumnStarted
+	poolColumnDuration
+	poolColumnMLflow
 	numPoolColumns
 )
 
-var poolColumnNames = [numPoolColumns]string{"POOL", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "SUBMITTED"}
+var poolColumnNames = [numPoolColumns]string{"POOL", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "STARTED", "DURATION", "MLFLOW"}
 
 // poolHideOrder lists the columns a too-narrow terminal drops, lowest priority
-// first.
-var poolHideOrder = []poolColumn{poolColumnSubmitted, poolColumnPriority, poolColumnKind, poolColumnOwner}
+// first, so RUN, STATE, PRIORITY and OWNER stay longest.
+var poolHideOrder = []poolColumn{
+	poolColumnKind, poolColumnMLflow, poolColumnStarted, poolColumnDuration,
+	poolColumnGPUs, poolColumnPool, poolColumnOwner, poolColumnPriority,
+}
 
 // poolColumnIDWidth is how much of a pool id the POOL column shows; the
 // summary above the table has the full id to copy.
 const poolColumnIDWidth = 8
 
 // poolCols is the interactive view's layout: each column's width, 0 for a
-// column that is not shown.
+// column that is not shown, and whether STARTED is in its short form.
 type poolCols struct {
-	widths [numPoolColumns]int
-	hidden []string
+	widths         [numPoolColumns]int
+	compactStarted bool
+	hidden         []string
 }
 
 func (c poolCols) hiddenNames() []string { return c.hidden }
@@ -82,11 +119,25 @@ func (c poolCols) tableWidth() int {
 	return w
 }
 
-func (r poolTableRow) cells() [numPoolColumns]string {
+// fitOwner shrinks OWNER, as `air list` shrinks User, until the table fits or
+// OWNER reaches its floor.
+func (c poolCols) fitOwner(width int) poolCols {
+	floor := min(c.widths[poolColumnOwner], userMinWidth)
+	if over := c.tableWidth() - width; over > 0 && c.widths[poolColumnOwner] > 0 {
+		c.widths[poolColumnOwner] = max(c.widths[poolColumnOwner]-over, floor)
+	}
+	return c
+}
+
+func (r poolTableRow) cells(compactStarted bool) [numPoolColumns]string {
 	run, kind := workloadRun(r.poolWorkloadRow)
+	started := startedDisplay(r.started())
+	if compactStarted {
+		started = startedCompact(r.started())
+	}
 	return [numPoolColumns]string{
 		shortPoolID(r.pool), run, kind, orDash(r.Owner), orDash(r.Priority),
-		strconv.FormatInt(r.Accelerators, 10), "● " + r.State, submittedCell(r.submitTimeMs),
+		strconv.FormatInt(r.Accelerators, 10), "● " + r.State, started, r.duration(), r.mlflowLabel(),
 	}
 }
 
@@ -103,8 +154,13 @@ func shortPoolID(id string) string {
 func (r poolTableRow) colors() [numPoolColumns]cmdio.Color {
 	return [numPoolColumns]cmdio.Color{
 		colBlue, colRunID, colN11, colN11, priorityColor(r.Priority),
-		colN11, poolStateColor(r.State), colN9,
+		colN11, poolStateColor(r.State), colN9, colN9, colBlue,
 	}
+}
+
+// poolRightAligned reports the numeric columns, right-aligned as in `air list`.
+func poolRightAligned(col poolColumn) bool {
+	return col == poolColumnGPUs || col == poolColumnDuration
 }
 
 // priorityColor makes HIGH stand out and PREEMPTABLE recede.
@@ -136,6 +192,7 @@ type poolsSource struct {
 	pools    []poolWorkloadsData
 	selected string
 	runs     runsSource
+	links    runLinks
 	reloadFn func(context.Context) ([]poolWorkloadsData, error)
 }
 
@@ -192,25 +249,48 @@ func (s poolsSource) next(int) ([]poolTableRow, error) { return nil, nil }
 
 func (s poolsSource) more() bool { return false }
 
+// layout follows `air list`: natural widths, OWNER shrunk to its floor, then
+// STARTED and MLFLOW in their short forms, then columns hidden in
+// poolHideOrder with OWNER refitted after each.
 func (s poolsSource) layout(rows []poolTableRow, width int) poolCols {
-	var c poolCols
+	natural := s.naturalCols(rows, false)
+	if width <= 0 {
+		return natural
+	}
+	cols := natural.fitOwner(width)
+	if cols.tableWidth() <= width {
+		return cols
+	}
+	compact := s.naturalCols(rows, true)
+	compact.widths[poolColumnOwner] = natural.widths[poolColumnOwner]
+	cols = compact.fitOwner(width)
+	for _, col := range poolHideOrder {
+		if cols.tableWidth() <= width {
+			break
+		}
+		if compact.widths[col] == 0 {
+			continue
+		}
+		compact.widths[col] = 0
+		compact.hidden = append(compact.hidden, poolColumnNames[col])
+		cols = compact.fitOwner(width)
+	}
+	return cols
+}
+
+func (s poolsSource) naturalCols(rows []poolTableRow, compactStarted bool) poolCols {
+	c := poolCols{compactStarted: compactStarted}
 	for col := range numPoolColumns {
 		c.widths[col] = lipgloss.Width(poolColumnNames[col])
 	}
 	for _, row := range rows {
-		for col, text := range row.cells() {
+		for col, text := range row.cells(compactStarted) {
 			c.widths[col] = max(c.widths[col], lipgloss.Width(stripControl(text)))
 		}
 	}
+	c.widths[poolColumnOwner] = min(c.widths[poolColumnOwner], columnCap)
 	if !s.multi() || s.selected != "" {
 		c.widths[poolColumnPool] = 0
-	}
-	for _, col := range poolHideOrder {
-		if width <= 0 || c.tableWidth() <= width {
-			break
-		}
-		c.widths[col] = 0
-		c.hidden = append(c.hidden, poolColumnNames[col])
 	}
 	return c
 }
@@ -219,28 +299,55 @@ func (s poolsSource) renderHeader(cols poolCols) string {
 	cells := []string{" "}
 	for col := range numPoolColumns {
 		if cols.widths[col] > 0 {
-			right := col == poolColumnGPUs
-			cells = append(cells, s.styles.r.NewStyle().Foreground(colN9).Render(pad(poolColumnNames[col], cols.widths[col], right)))
+			cells = append(cells, s.styles.r.NewStyle().Foreground(colN9).Render(pad(poolColumnNames[col], cols.widths[col], poolRightAligned(col))))
 		}
 	}
 	return strings.TrimRight(strings.Join(cells, "  "), " ")
 }
 
+// renderRow renders a row as `air list` does, with RUN and MLFLOW as underlined
+// hyperlinks where the row has them.
 func (s poolsSource) renderRow(cols poolCols, row poolTableRow, selected bool) string {
+	base := s.styles.r.NewStyle()
+	gutter := " "
+	if selected {
+		base = base.Background(colOverlay)
+		gutter = "▸"
+	}
+	fg := func(c cmdio.Color) cmdio.Color {
+		if selected {
+			return colN12
+		}
+		return c
+	}
 	colors := row.colors()
-	var widths []int
-	var texts []string
-	var fgs []cmdio.Color
-	var right []bool
-	for col, text := range row.cells() {
-		if cols.widths[col] > 0 {
-			widths = append(widths, cols.widths[col])
-			texts = append(texts, text)
-			fgs = append(fgs, colors[col])
-			right = append(right, poolColumn(col) == poolColumnGPUs)
+	cells := []string{s.styles.cell(base, gutter, 1, fg(colN7), false, false, "")}
+	for col, text := range row.cells(cols.compactStarted) {
+		width := cols.widths[col]
+		if width == 0 {
+			continue
+		}
+		switch poolColumn(col) {
+		case poolColumnRun:
+			link := s.links.runURL(row.poolWorkloadRow)
+			cells = append(cells, s.styles.cell(base, text, width, fg(colors[col]), false, link != "", link))
+		case poolColumnMLflow:
+			if url := s.links.mlflowURL(row.poolWorkloadRow); url != "-" {
+				lr := listRow{MLflowURL: url, MLflowLabel: text}
+				cells = append(cells, s.styles.mlflowCell(base, width, lr, selected, true))
+				continue
+			}
+			// No host to link to: the label alone, in the link color.
+			mlflowFg := colBlue
+			if text == "-" {
+				mlflowFg = colN9
+			}
+			cells = append(cells, s.styles.cell(base, text, width, fg(mlflowFg), false, false, ""))
+		default:
+			cells = append(cells, s.styles.cell(base, text, width, fg(colors[col]), poolRightAligned(poolColumn(col)), false, ""))
 		}
 	}
-	return s.renderLine(texts, widths, fgs, right, selected)
+	return strings.TrimRight(strings.Join(cells, base.Render("  ")), " ")
 }
 
 // renderLine renders one line of cells as `air list` renders a row: a gutter,
@@ -309,7 +416,9 @@ func (s poolsSource) reload() rowAction {
 		if err != nil {
 			return reloadMsg[poolTableRow, poolCols]{err: err}
 		}
-		next := newPoolsSource(s.styles, pools, s.runs, s.reloadFn).withSelected(s.selected)
+		next := s
+		next.pools = pools
+		next = next.withSelected(s.selected)
 		return reloadMsg[poolTableRow, poolCols]{source: next, rows: next.rows()}
 	}}
 }
