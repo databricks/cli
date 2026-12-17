@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/spf13/cobra"
 )
@@ -240,15 +241,21 @@ func poolWorkloadRowFrom(w aiTrainingWorkflow) poolWorkloadRow {
 }
 
 // showPoolWorkloads prints the workload view. A named pool keeps the payload of
-// a single pool, as before the view.
-func showPoolWorkloads(ctx context.Context, cmd *cobra.Command, named bool, pools []poolWorkloadsData) error {
+// a single pool, as before the view. In a terminal with color the view is the
+// interactive table, which r reloads with reload; without a reload (the view
+// is off) it is printed.
+func showPoolWorkloads(ctx context.Context, cmd *cobra.Command, named bool, pools []poolWorkloadsData, reload func(context.Context) ([]poolWorkloadsData, error)) error {
 	if root.OutputType(cmd) != flags.OutputText {
 		if named {
 			return renderEnvelope(ctx, pools[0])
 		}
 		return renderEnvelope(ctx, poolWorkloadsListData{Pools: pools})
 	}
-	renderPoolWorkloads(cmd.OutOrStdout(), pools)
+	out := cmd.OutOrStdout()
+	if r, color := cmdio.NewRenderer(ctx, out); reload != nil && color && cmdio.IsPagerSupported(ctx) {
+		return runPoolsTable(ctx, cmd, r, pools, reload)
+	}
+	renderPoolWorkloads(out, pools)
 	return nil
 }
 
