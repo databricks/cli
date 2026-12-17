@@ -2272,13 +2272,12 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 // text of `ssh connect`'s wait for a server it submitted.
 const externalServerWaitStatus = "Waiting for the SSH server to start..."
 
-// TODO (v.chen): pin these lines in an acceptance test once libs/testserver models the ai-training
-// config check and a pending run with ai_runtime_task_output.status_message.
-//
 // waitStatusUpdater shows each new wait status on the spinner, which shows only the elapsed time
 // until there is one. A non-interactive stderr (agents, CI, pipes) gets no spinner, so
 // there each new status is printed as one line instead, as `air run --watch` does.
 func waitStatusUpdater(ctx context.Context, spinnerUpdate func(string)) func(string) {
+	// TODO(CNXT-2892): pin the non-terminal lines in an acceptance test once libs/testserver
+	// models the ai-training config check and a pending run with a status message.
 	interactive := cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone
 	var last string
 	return func(status string) {

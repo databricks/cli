@@ -860,7 +860,6 @@ func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 			name:  "running",
 			state: jobs.RunLifeCycleStateRunning,
 			tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
-			want:  "",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
