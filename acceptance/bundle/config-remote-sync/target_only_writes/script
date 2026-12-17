@@ -35,8 +35,8 @@ EOF2
 edit_resource.py jobs $anchored_id <<EOF2
 r.pop("description", None)
 EOF2
-# Expected (see Badness): the description comes through the merge key, so neither
-# change is written: the tag would be saved without the removal it was made with.
+# The description comes through the merge key, so neither change is written: the tag
+# would be saved without the removal it was made with.
 edit_resource.py jobs $merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
@@ -48,8 +48,7 @@ edit_resource.py jobs $top_merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
 EOF2
-# Expected (see Badness): dev.yml and dev.json hold as much of split_job, so the tag
-# goes to the YAML file.
+# dev.yml and dev.json hold as much of split_job, so the tag goes to the YAML file.
 edit_resource.py jobs $split_id <<EOF2
 r["tags"]["team"] = "data"
 EOF2
