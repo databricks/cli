@@ -1,0 +1,35 @@
+
+=== Deploy a cluster policy with a permission
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created cluster_policies.mypolicy
+Created cluster_policies.mypolicy.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a permission that names no principal
+
+>>> [CLI] bundle validate
+Name: test-bundle-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Validation OK!
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.cluster_policies.mypolicy.permissions: classifying changes: unexpected character ''' in key-value key at position 2
+
+Error: planning failed
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.mypolicy
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

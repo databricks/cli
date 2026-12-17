@@ -12,7 +12,18 @@ import (
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`)}
+// python/, which the wheel is built from, is not a source, so a change there selects no test.
+// As a source it would also have tools/testmask start the PR cloud run for every change to
+// the Python package.
+var Fixture = internal.Fixture{
+	Run:     run,
+	Uses:    regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`),
+	Sources: []string{"acceptance/fixtures/wheel/"},
+}
+
+func init() {
+	internal.RegisterFixture("wheel", Fixture)
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	if path := fx.Getenv("ACC_WHEELPATH"); path != "" {
