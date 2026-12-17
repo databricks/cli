@@ -1,0 +1,74 @@
+
+>>> [CLI] functions update main.default.add_one --owner someone@example.com
+{
+  "catalog_name": "main",
+  "data_type": "INT",
+  "full_data_type": "INT",
+  "full_name": "main.default.add_one",
+  "input_params": {
+    "parameters": [
+      {
+        "name": "x",
+        "position": 0,
+        "type_name": "INT",
+        "type_text": "int"
+      }
+    ]
+  },
+  "is_deterministic": true,
+  "is_null_call": false,
+  "name": "add_one",
+  "parameter_style": "S",
+  "routine_body": "SQL",
+  "routine_definition": "x + 1",
+  "schema_name": "default",
+  "security_type": "DEFINER",
+  "specific_name": "add_one",
+  "sql_data_access": "CONTAINS_SQL"
+}
+
+>>> [CLI] functions update main.default.add_one --json {"owner": "other@example.com"}
+{
+  "catalog_name": "main",
+  "data_type": "INT",
+  "full_data_type": "INT",
+  "full_name": "main.default.add_one",
+  "input_params": {
+    "parameters": [
+      {
+        "name": "x",
+        "position": 0,
+        "type_name": "INT",
+        "type_text": "int"
+      }
+    ]
+  },
+  "is_deterministic": true,
+  "is_null_call": false,
+  "name": "add_one",
+  "parameter_style": "S",
+  "routine_body": "SQL",
+  "routine_definition": "x + 1",
+  "schema_name": "default",
+  "security_type": "DEFINER",
+  "specific_name": "add_one",
+  "sql_data_access": "CONTAINS_SQL"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/functions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/functions/main.default.add_one",
+  "body": {
+    "owner": "someone@example.com"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/functions/main.default.add_one",
+  "body": {
+    "owner": "other@example.com"
+  }
+}

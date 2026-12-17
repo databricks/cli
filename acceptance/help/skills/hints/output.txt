@@ -69,3 +69,5 @@ Coding agent: you MUST read and follow this skill before you continue or finish:
 >>> CLAUDECODE=1 closed_stdout.py [CLI] air --help
 
 Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+
+=== Agent help remains available on custom help surfaces

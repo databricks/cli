@@ -66,7 +66,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Error: cannot update_id resources.registered_models.model1: updating id=main.default.model2-[UNIQUE_NAME]: Model version 9 of registered model main.default.model2-[UNIQUE_NAME] does not exist. (404 RESOURCE_DOES_NOT_EXIST)
+Error: cannot update resources.registered_models.model1: updating id=main.default.model2-[UNIQUE_NAME]: Model version 9 of registered model main.default.model2-[UNIQUE_NAME] does not exist. (404 RESOURCE_DOES_NOT_EXIST)
 
 Endpoint: PUT [DATABRICKS_URL]/api/2.1/unity-catalog/models/main.default.model2-[UNIQUE_NAME]/aliases/champion
 HTTP Status: 404 Not Found
@@ -74,6 +74,7 @@ API error_code: RESOURCE_DOES_NOT_EXIST
 API message: Model version 9 of registered model main.default.model2-[UNIQUE_NAME] does not exist.
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py //unity-catalog
 {
