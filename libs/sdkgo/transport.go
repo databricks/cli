@@ -5,11 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -19,7 +17,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
-	"github.com/databricks/databricks-sdk-go/logger"
 	"github.com/databricks/databricks-sdk-go/version"
 )
 
@@ -55,10 +52,9 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 		otherHostBase = httptransport.NewDefault(cfg.InsecureSkipVerify)
 	}
 	return &http.Client{Transport: transport{
-		api:               httpclient.NewApiClient(clientCfg),
-		otherHosts:        otherHostTransport(otherHostBase, clientCfg.HTTPTimeout),
-		host:              host,
-		maskAuthorization: cfg.DebugHeaders,
+		api:        httpclient.NewApiClient(clientCfg),
+		otherHosts: otherHostTransport(otherHostBase, clientCfg.HTTPTimeout),
+		host:       host,
 	}}, nil
 }
 
@@ -123,10 +119,6 @@ type transport struct {
 
 	// host is the config's host, the only one the classic client sends requests to.
 	host *url.URL
-
-	// maskAuthorization reports whether the debug log shows request headers, whose
-	// credentials the classic client logs unmasked.
-	maskAuthorization bool
 }
 
 func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -144,9 +136,6 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	ctx := context.WithValue(req.Context(), exchangeKey{}, ex)
-	if t.maskAuthorization {
-		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
-	}
 	// The classic client sets the Contents of responded to the body without reading it, once
 	// it got a response that it doesn't turn into an error, so any error after that is the
 	// decode's below.
@@ -420,20 +409,4 @@ func userAgent(classic, modular string) string {
 		return classic
 	}
 	return strings.Join(slices.Replace(segments, i, i+1, sdk...), " ")
-}
-
-// authorizationLine matches a request header line of the classic debug log that holds
-// credentials, the headers the classic log masks when it masks any.
-var authorizationLine = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(?mi)^(> \* (?:Authorization|X-Databricks-Azure-Sp-Management-Token|X-Databricks-Gcp-Sa-Access-Token): ).*$`)
-})
-
-// maskingLogger is a classic SDK logger that masks the credentials in the request headers
-// of the debug log, which the classic client logs unmasked when it logs headers.
-type maskingLogger struct {
-	logger.Logger
-}
-
-func (l maskingLogger) Debugf(ctx context.Context, format string, v ...any) {
-	l.Logger.Debugf(ctx, "%s", authorizationLine().ReplaceAllString(fmt.Sprintf(format, v...), "${1}REDACTED"))
 }

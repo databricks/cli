@@ -1,0 +1,1 @@
+* `--debug` with `DATABRICKS_DEBUG_HEADERS=true` now logs the request headers as the legacy commands log them, credential headers such as `Authorization` included, in commands that run on the modular Go SDK (`DATABRICKS_CLI_GO_SDK=modular`), such as `cluster-policies` and `policy-families`.
