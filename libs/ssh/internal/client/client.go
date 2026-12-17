@@ -1983,7 +1983,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
-		sp.Update("Waiting for the SSH server to start...")
+		sp.Update(externalServerWaitStatus)
 		lookup := func() (serverMetadata, error) {
 			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
 		}
@@ -2268,9 +2268,13 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 	}
 }
 
-// externalServerWaitStatus is the wait's text when its check has no status of its own.
+// externalServerWaitStatus is the wait's text when its check has no status of its own, and the
+// text of `ssh connect`'s wait for a server it submitted.
 const externalServerWaitStatus = "Waiting for the SSH server to start..."
 
+// TODO (v.chen): pin these lines in an acceptance test once libs/testserver models the ai-training
+// config check and a pending run with ai_runtime_task_output.status_message.
+//
 // waitStatusUpdater shows each new wait status on the spinner, which shows only the elapsed time
 // until there is one. A non-interactive stderr (agents, CI, pipes) gets no spinner, so
 // there each new status is printed as one line instead, as `air run --watch` does.
