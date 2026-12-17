@@ -1322,8 +1322,9 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 var runSSHClient = (*exec.Cmd).Run
 
 // spawnSSHClient runs ssh and reports whether it ran, with its error.
+// nodeInRange checks node against a known count; an unknown one (0) leaves it to the server.
 func nodeInRange(node, nodeCount int) error {
-	if node >= nodeCount {
+	if nodeCount > 0 && node >= nodeCount {
 		return fmt.Errorf("node %d is not one of this session's %d node(s): pass --node from 0 to %d", node, nodeCount, nodeCount-1)
 	}
 	return nil
@@ -1508,12 +1509,13 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 var capabilitiesProbeTimeout = 10 * time.Second
 
 // serverCapabilities reports whether the running SSH server speaks the resume protocol, and how
-// many nodes its session has. The error is the failure to get an answer from the server; any
-// answer without them reads as no resume and one node, with no error.
+// many nodes its session has. The error is the failure to get an answer from the server. A
+// capabilities answer without a node count is one node; no answer (an older server, or one not
+// serving yet) is an unknown count, 0.
 func serverCapabilities(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, liteswap string) (bool, int, error) {
 	req, err := newDriverProxyRequest(ctx, client, clusterID, serverPort, "capabilities", liteswap)
 	if err != nil {
-		return false, 1, fmt.Errorf("failed to build the server capabilities request: %w", err)
+		return false, 0, fmt.Errorf("failed to build the server capabilities request: %w", err)
 	}
 	// Bounded on its own: this probe runs before the tunnel is dialed, and resume is an
 	// optimization, so a driver proxy that accepts the request and never answers must cost a
@@ -1521,12 +1523,13 @@ func serverCapabilities(ctx context.Context, client *databricks.WorkspaceClient,
 	httpClient := &http.Client{Transport: httptransport.WithoutReadRetries(client.Config.HTTPTransport), Timeout: capabilitiesProbeTimeout}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return false, 1, err
+		return false, 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		log.Debugf(ctx, "The server does not serve /capabilities (status %d)", resp.StatusCode)
-		return false, 1, nil
+		// An older server, or one that isn't serving yet: the node count is unknown.
+		return false, 0, nil
 	}
 	var capabilities struct {
 		ResumeVersion int `json:"resume_version"`
@@ -1534,7 +1537,7 @@ func serverCapabilities(ctx context.Context, client *databricks.WorkspaceClient,
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&capabilities); err != nil {
 		log.Debugf(ctx, "Failed to decode the server capabilities: %v", err)
-		return false, 1, nil
+		return false, 0, nil
 	}
 	return capabilities.ResumeVersion == proxy.ResumeProtocolVersion, max(capabilities.NodeCount, 1), nil
 }
