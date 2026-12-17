@@ -26,3 +26,14 @@ func TestAsPartialState(t *testing.T) {
 	_, err = adapter.AsPartialState(createdPartially("mycatalog", CatalogState{}, cause))
 	assert.EqualError(t, err, "internal error: partial state has type dresources.CatalogState, expected *dresources.CatalogState")
 }
+
+func TestAcceptedCreateFailedWithoutRequestedID(t *testing.T) {
+	cause := errors.New("operation failed")
+	err := acceptedCreateFailed("", "projects/p/branches/b/roles/", &PostgresRoleState{}, cause)
+	assert.Same(t, cause, err)
+
+	err = acceptedCreateFailed("r", "projects/p/branches/b/roles/r", &PostgresRoleState{}, cause)
+	partial, ok := errors.AsType[*PartialStateError](err)
+	require.True(t, ok)
+	assert.Equal(t, "projects/p/branches/b/roles/r", partial.ID)
+}

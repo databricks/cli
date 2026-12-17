@@ -176,11 +176,15 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	}
 
 	if config.Thumbnail != "" {
-		if err := r.updateThumbnail(ctx, app.Name, config.Thumbnail); err != nil {
-			// A partial create skips WaitAfterCreate, so the app is recorded without the thumbnail
-			// and without the deployment WaitAfterCreate makes (see StateBeforeWait): the next
-			// deploy uploads the thumbnail and deploys the app.
-			partial := *r.StateBeforeWait(config)
+		// DoCreate is not retried on transient errors, so retry the upload here; it is idempotent.
+		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, r.updateThumbnail(ctx, app.Name, config.Thumbnail)
+		})
+		if err != nil {
+			// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
+			// make (the framework applies StateBeforeWait), so the next deploy uploads the thumbnail
+			// and deploys the app.
+			partial := *config
 			partial.Thumbnail = ""
 			return "", nil, createdPartially(app.Name, &partial, fmt.Errorf("app %s was created but uploading its thumbnail failed: %w", app.Name, err))
 		}

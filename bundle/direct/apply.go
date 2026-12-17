@@ -556,14 +556,21 @@ func (d *DeploymentUnit) savePartialState(ctx context.Context, db *dstate.Deploy
 	if partial == nil {
 		return err
 	}
+	state := partial.State
 	if id == "" {
 		id = partial.ID
-	}
-	if id == "" {
-		return fmt.Errorf("%w (create returned an empty resource id)", err)
+		if id == "" {
+			return fmt.Errorf("%w (create returned an empty resource id)", err)
+		}
+		// A partial create skips WaitAfterCreate, so leave out what only it makes true.
+		var stateErr error
+		state, stateErr = d.Adapter.StateBeforeWait(state)
+		if stateErr != nil {
+			return fmt.Errorf("%w (%w)", err, stateErr)
+		}
 	}
 	log.Infof(ctx, "Saving the partial state of %s id=%#v", d.ResourceKey, id)
-	saveErr := d.saveState(ctx, db, id, partial.State, d.DependsOn, planRemote)
+	saveErr := d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
 	if saveErr != nil {
 		return fmt.Errorf("%w (saving the partial state of id=%s also failed: %w)", err, id, saveErr)
 	}
