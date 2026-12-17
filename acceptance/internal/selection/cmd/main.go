@@ -37,6 +37,8 @@ import (
 	"slices"
 	"strings"
 
+	_ "github.com/databricks/cli/acceptance/fixtures"
+	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 )
 
@@ -66,9 +68,9 @@ func main() {
 	var commit selection.CommitSelection
 	fromGit := len(flag.Args()) == 0
 	if !fromGit {
-		result = selection.FromDiff(*root, diffFromArgs(flag.Args()), testDirs, *limit)
+		result = selection.FromDiff(*root, diffFromArgs(flag.Args()), testDirs, internal.RegisteredFixtures(), *limit)
 	} else {
-		result, err = selection.FromGit(*root, testDirs, *limit)
+		result, err = selection.FromGit(*root, testDirs, internal.RegisteredFixtures(), *limit)
 		if err != nil {
 			fatalf("%s", err)
 		}

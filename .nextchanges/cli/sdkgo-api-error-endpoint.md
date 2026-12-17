@@ -1,1 +1,0 @@
-* API errors without a message now end with `from <method> <path>` in commands that run on the modular Go SDK (`DATABRICKS_CLI_GO_SDK=modular`), such as `cluster-policies` and `policy-families`. ([#8702](https://github.com/databricks/cli/pull/8702))
