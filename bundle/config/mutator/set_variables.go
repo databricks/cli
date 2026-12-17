@@ -35,10 +35,19 @@ func VariableOverridesPath(target string) string {
 	return ".databricks/bundle/" + target + "/variable-overrides.json"
 }
 
-func setVariable(ctx context.Context, cfg *config.Root, variable *variable.Variable, name string, fileDefault structvar.View) error {
+// setVariable assigns the value of a variable from its inputs. See assignVariable.
+func setVariable(ctx context.Context, cfg *config.Root, vr *variable.Variable, name string, fileDefault structvar.View) error {
+	_, err := assignVariable(ctx, cfg, vr, name, fileDefault, nil)
+	return err
+}
+
+// assignVariable is setVariable that also returns the origin of the value it assigns,
+// or nil when it assigns nothing. targetDefault is the default set by a target
+// override, if any.
+func assignVariable(ctx context.Context, cfg *config.Root, vr *variable.Variable, name string, fileDefault structvar.View, targetDefault *variable.Provenance) (*variable.Provenance, error) {
 	// case: variable already has value initialized, so skip
-	if variable.HasValue() {
-		return nil
+	if vr.HasValue() {
+		return nil, nil
 	}
 
 	variablePath := structpath.NewPath(nil, "variables", name)
@@ -47,57 +56,62 @@ func setVariable(ctx context.Context, cfg *config.Root, variable *variable.Varia
 	// case: read and set variable value from process environment
 	envVarName := VariableEnvPrefix + name
 	if val, ok := env.Lookup(ctx, envVarName); ok {
-		if variable.IsComplex() {
-			return fmt.Errorf(`setting via environment variables (%s) is not supported for complex variable %s`, envVarName, name)
+		if vr.IsComplex() {
+			return nil, fmt.Errorf(`setting via environment variables (%s) is not supported for complex variable %s`, envVarName, name)
 		}
 
 		err := cfg.Set(valuePath, val)
 		if err != nil {
-			return fmt.Errorf(`failed to assign value "%s" to variable %s from environment variable %s with error: %w`, val, name, envVarName, err)
+			return nil, fmt.Errorf(`failed to assign value "%s" to variable %s from environment variable %s with error: %w`, val, name, envVarName, err)
 		}
-		return nil
+		return &variable.Provenance{Winner: variable.Origin{Kind: variable.OriginEnvironment}}, nil
 	}
 
 	// case: Defined a variable for named lookup for a resource
 	// It will be resolved later in ResolveResourceReferences mutator
-	if variable.Lookup != nil {
-		return nil
+	if vr.Lookup != nil {
+		return nil, nil
 	}
 
 	// case: Set the variable to the default value from the variable file
 	if fileDefault.Kind() != structvar.KindInvalid && fileDefault.Kind() != structvar.KindNil {
-		hasComplexType := variable.IsComplex()
+		hasComplexType := vr.IsComplex()
 		hasComplexValue := fileDefault.Kind() == structvar.KindMap || fileDefault.Kind() == structvar.KindSequence
 
 		if hasComplexType && !hasComplexValue {
-			return fmt.Errorf(`variable %s is of type complex, but the value in the variable file is not a complex type`, name)
+			return nil, fmt.Errorf(`variable %s is of type complex, but the value in the variable file is not a complex type`, name)
 		}
 		if !hasComplexType && hasComplexValue {
-			return fmt.Errorf(`variable %s is not of type complex, but the value in the variable file is a complex type`, name)
+			return nil, fmt.Errorf(`variable %s is not of type complex, but the value in the variable file is a complex type`, name)
 		}
 
 		err := cfg.Assign(valuePath, fileDefault)
 		if err != nil {
-			return fmt.Errorf(`failed to assign default value from variable file to variable %s with error: %w`, name, err)
+			return nil, fmt.Errorf(`failed to assign default value from variable file to variable %s with error: %w`, name, err)
 		}
 
-		return nil
+		return &variable.Provenance{Winner: variable.OriginAt(variable.OriginOverridesFile, fileDefault)}, nil
 	}
 
 	// case: Set the variable to its default value
-	if variable.HasDefault() {
+	if vr.HasDefault() {
 		// Assign copies the default (maps and slices are resolved in place later) with
 		// its locations.
 		defaultLocs := cfg.LocationTree().Sub(structpath.NewStringKey(variablePath, "default"))
-		err := cfg.Assign(valuePath, structvar.NewView(&variable.Default, nil, defaultLocs))
-		if err != nil {
-			return fmt.Errorf(`failed to assign default value from config "%s" to variable %s with error: %w`, variable.Default, name, err)
+		vDefault := structvar.NewView(&vr.Default, nil, defaultLocs)
+		if targetDefault == nil {
+			// Read before Assign: the view reads the default in place.
+			targetDefault = &variable.Provenance{Winner: variable.OriginAt(variable.OriginBundleDefault, vDefault)}
 		}
-		return nil
+		err := cfg.Assign(valuePath, vDefault)
+		if err != nil {
+			return nil, fmt.Errorf(`failed to assign default value from config "%s" to variable %s with error: %w`, vr.Default, name, err)
+		}
+		return targetDefault, nil
 	}
 
 	// We should have had a value to set for the variable at this point.
-	return fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the %s environment variable, or %s`, name, VariableEnvPrefix+name, VariableOverridesPath("<target>"))
+	return nil, fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the %s environment variable, or %s`, name, VariableEnvPrefix+name, VariableOverridesPath("<target>"))
 }
 
 func readVariablesFromFile(b *bundle.Bundle) (structvar.View, diag.Diagnostics) {
@@ -143,7 +157,10 @@ func (m *setVariables) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	for _, name := range slices.Sorted(maps.Keys(b.Config.Variables)) {
 		v := b.Config.Variables[name]
 		fileDefault := defaults.Get(name)
-		err := setVariable(ctx, &b.Config, v, name, fileDefault)
+		prov, err := assignVariable(ctx, &b.Config, v, name, fileDefault, b.Config.TargetOverrideProvenance(name))
+		if prov != nil {
+			b.Config.RecordVariableProvenance(name, *prov)
+		}
 		if err != nil {
 			return diags.Extend(diag.FromErr(err))
 		}
