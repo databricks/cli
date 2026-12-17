@@ -14,6 +14,12 @@ version_fields() {
     jq -S '{status, completion_reason}'
 }
 
+# deployment_resource_fields projects a `bundle-deployments list-resources -o json` response to
+# the fields the tests assert, sorted by resource key.
+deployment_resource_fields() {
+    jq -S 'map({resource_key, last_version_id, last_action_type}) | sort_by(.resource_key)'
+}
+
 deployment_history_telemetry() {
     jq -r 'select(.path? == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.experimental.bool_values[] | select(.key == "deployment_history_enabled") | "\(.key) \(.value)"' "$OUT_REQUESTS"
 }
