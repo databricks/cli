@@ -168,21 +168,39 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 		name string
 		read func(context.Context, *databricks.WorkspaceClient) (*iam.User, error)
 	}{
-		{"current user", GetCurrentUser},
-		{"current user once", GetCurrentUserOnce},
-		{"user principal", GetUserPrincipal},
-		{"user principal once", GetUserPrincipalOnce},
-		{"user name", GetUserPrincipalUserName},
-		{"bundle", func(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
-			res, err := GetUserPrincipalAndGroups(ctx, w)
-			if err != nil {
-				return nil, err
-			}
-			if !res.UserFromSCIM || !res.GroupsFromSCIM {
-				return nil, errors.New("bundle did not use SCIM for user and groups")
-			}
-			return res.User, nil
-		}},
+		{
+			name: "current user",
+			read: GetCurrentUser,
+		},
+		{
+			name: "current user once",
+			read: GetCurrentUserOnce,
+		},
+		{
+			name: "user principal",
+			read: GetUserPrincipal,
+		},
+		{
+			name: "user principal once",
+			read: GetUserPrincipalOnce,
+		},
+		{
+			name: "user name",
+			read: GetUserPrincipalUserName,
+		},
+		{
+			name: "bundle",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
+				res, err := GetUserPrincipalAndGroups(ctx, w)
+				if err != nil {
+					return nil, err
+				}
+				if !res.UserFromSCIM || !res.GroupsFromSCIM {
+					return nil, errors.New("bundle did not use SCIM for user and groups")
+				}
+				return res.User, nil
+			},
+		},
 	}
 	for _, read := range reads {
 		for _, reason := range []string{"transport", "timeout"} {
@@ -248,14 +266,20 @@ func TestSCIMFallbackReturnsCallerCancellation(t *testing.T) {
 		name string
 		read func(context.Context, *databricks.WorkspaceClient) error
 	}{
-		{"current user", func(ctx context.Context, w *databricks.WorkspaceClient) error {
-			_, err := GetCurrentUser(ctx, w)
-			return err
-		}},
-		{"bundle", func(ctx context.Context, w *databricks.WorkspaceClient) error {
-			_, err := GetUserPrincipalAndGroups(ctx, w)
-			return err
-		}},
+		{
+			name: "current user",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetCurrentUser(ctx, w)
+				return err
+			},
+		},
+		{
+			name: "bundle",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetUserPrincipalAndGroups(ctx, w)
+				return err
+			},
+		},
 	} {
 		t.Run(read.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -280,14 +304,20 @@ func TestSCIMFallbackKeepsRetriesAfterIdentityHTTP500(t *testing.T) {
 		name string
 		read func(context.Context, *databricks.WorkspaceClient) error
 	}{
-		{"current user", func(ctx context.Context, w *databricks.WorkspaceClient) error {
-			_, err := GetCurrentUser(ctx, w)
-			return err
-		}},
-		{"bundle", func(ctx context.Context, w *databricks.WorkspaceClient) error {
-			_, err := GetUserPrincipalAndGroups(ctx, w)
-			return err
-		}},
+		{
+			name: "current user",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetCurrentUser(ctx, w)
+				return err
+			},
+		},
+		{
+			name: "bundle",
+			read: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := GetUserPrincipalAndGroups(ctx, w)
+				return err
+			},
+		},
 	} {
 		for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable} {
 			t.Run(read.name+"/"+http.StatusText(status), func(t *testing.T) {
