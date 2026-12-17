@@ -50,6 +50,11 @@ title "with --profile, a variable that fills a missing profile value is refused"
 DATABRICKS_CLIENT_SECRET=env-secret musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile NO_SECRET
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "with --profile, the variables do not replace a complete profile"
+# The run gets past the credential check and stops at the empty input (exit 15).
+DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret musterr trace $CLI zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "a table that is not catalog.schema.table is refused before the input is read"
 musterr trace $CLI zerobus ingest main.events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<'{"id": 1'
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

@@ -221,9 +221,13 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 			}
 		}
 		if len(fromEnv) > 0 {
+			pronoun := "it"
+			if len(fromEnv) > 1 {
+				pronoun = "them"
+			}
 			return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 				"databricks zerobus ingest reads the service principal from a profile, but the environment sets %s. "+
-					"Unset the variables, and pass a profile that has client_id and client_secret with --profile", strings.Join(fromEnv, " and ")))
+					"Unset %s, and pass a profile that has client_id and client_secret with --profile", strings.Join(fromEnv, " and "), pronoun))
 		}
 		return zb.Credentials{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret}, "profile " + cfg.Profile, nil
 	}

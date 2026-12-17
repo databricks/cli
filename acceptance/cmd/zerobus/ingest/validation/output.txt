@@ -141,16 +141,23 @@ Exit code: 15
 === credentials from the environment are refused
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
-Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET. Unset the variables, and pass a profile that has client_id and client_secret with --profile
+Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET. Unset them, and pass a profile that has client_id and client_secret with --profile
 
 Exit code: 11
 
 === with --profile, a variable that fills a missing profile value is refused
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile NO_SECRET
-Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_SECRET. Unset the variables, and pass a profile that has client_id and client_secret with --profile
+Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_SECRET. Unset it, and pass a profile that has client_id and client_secret with --profile
 
 Exit code: 11
+
+=== with --profile, the variables do not replace a complete profile
+
+>>> [CLI] zerobus ingest main.default.events --records [] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+Error: no records to ingest
+
+Exit code: 15
 
 === a table that is not catalog.schema.table is refused before the input is read
 
