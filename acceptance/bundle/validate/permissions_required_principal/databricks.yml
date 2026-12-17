@@ -25,6 +25,11 @@ resources:
       permissions:
         - level: READ
           group_name: users
+    entry_ref:
+      name: test-scope-entry-ref
+      permissions:
+        # Whole-entry reference: rejected, secret scopes cannot resolve it before deploy.
+        - ${resources.secret_scopes.valid.permissions[0]}
   cluster_policies:
     policy_no_principal:
       name: policy-no-principal
