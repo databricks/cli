@@ -143,6 +143,18 @@ title "unsupported format"
 musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --format csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "with --output json, a configuration error is a JSON object"
+musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile MISSING_ENDPOINT -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "with --output json, a profile that is not OAuth M2M is a JSON object"
+musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --profile my-workspace -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "with --output json, invalid input is a JSON object"
+musterr trace $CLI zerobus ingest main.default.events --records '[{"id": 1}, 2]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "a .json file is read"
 musterr trace $CLI zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT </dev/null
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
