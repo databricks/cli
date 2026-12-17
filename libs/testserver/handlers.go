@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -583,6 +585,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsReset(req)
 	})
 
+	server.Handle("POST", "/api/2.2/jobs/update", func(req Request) any {
+		return req.Workspace.JobsUpdate(req)
+	})
+
 	server.Handle("GET", "/api/2.0/jobs/get", func(req Request) any {
 		return req.Workspace.JobsGet(req)
 	})
@@ -629,6 +635,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(req Request) any {
 		return req.Workspace.JobsGetRunOutput(req)
+	})
+
+	server.Handle("GET", "/api/2.2/jobs/runs/export", func(req Request) any {
+		return req.Workspace.JobsExportRun(req)
 	})
 
 	server.Handle("GET", "/api/2.2/jobs/runs/list", func(req Request) any {
@@ -1477,9 +1487,56 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SecretsUcDeleteSecret(req)
 	})
 
-	// Groups:
-	server.Handle("POST", "/api/2.0/preview/scim/v2/Groups", func(req Request) any {
-		return req.Workspace.GroupsCreate(req)
+	// SCIM users, groups and service principals:
+	for _, resourceType := range slices.Sorted(maps.Keys(scimResourceTypes)) {
+		path := "/api/2.0/preview/scim/v2/" + resourceType
+		server.Handle("POST", path, func(req Request) any {
+			return req.Workspace.SCIMCreate(resourceType, req)
+		})
+		server.Handle("GET", path, func(req Request) any {
+			return req.Workspace.SCIMList(resourceType, req)
+		})
+		server.Handle("GET", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMGet(resourceType, req)
+		})
+		server.Handle("PUT", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMReplace(resourceType, req)
+		})
+		server.Handle("PATCH", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMPatch(resourceType, req)
+		})
+		server.Handle("DELETE", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMDelete(resourceType, req)
+		})
+	}
+
+	// Access control:
+	server.Handle("GET", "/api/2.0/access-control/check-policy-v2", func(req Request) any {
+		return req.Workspace.CheckPolicy(req)
+	})
+
+	server.Handle("POST", "/api/2.0/access-control/restricted-sharing-groups", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/access-control/restricted-sharing-groups", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupList(req)
+	})
+
+	server.Handle("GET", "/api/2.0/access-control/restricted-sharing-groups/{id}", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupGet(req)
+	})
+
+	server.Handle("DELETE", "/api/2.0/access-control/restricted-sharing-groups/{id}", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupDelete(req)
+	})
+
+	server.Handle("POST", "/api/2.0/permissionmigration", func(req Request) any {
+		return req.Workspace.MigratePermissions(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/published-apps", func(req Request) any {
+		return listPublishedOAuthApps(req)
 	})
 
 	// Database Instances:
@@ -1717,6 +1774,22 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("PUT", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}", func(req Request) any {
 		return req.Workspace.SetPermissions(req)
+	})
+
+	server.Handle("PATCH", "/api/2.0/permissions/{object_type}/{object_id}", func(req Request) any {
+		return req.Workspace.UpdatePermissions(req)
+	})
+
+	server.Handle("PATCH", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}", func(req Request) any {
+		return req.Workspace.UpdatePermissions(req)
+	})
+
+	server.Handle("GET", "/api/2.0/permissions/{object_type}/{object_id}/permissionLevels", func(req Request) any {
+		return req.Workspace.GetPermissionLevels(req)
+	})
+
+	server.Handle("GET", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}/permissionLevels", func(req Request) any {
+		return req.Workspace.GetPermissionLevels(req)
 	})
 
 	// Postgres Operations (must be before specific resource routes):

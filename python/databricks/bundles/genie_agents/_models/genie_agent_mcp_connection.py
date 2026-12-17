@@ -14,16 +14,12 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentMcpConnection:
     """
-    :meta private: [EXPERIMENTAL]
-
     A Unity Catalog MCP connection the Genie Agent can use.
     """
 
     mcp_connection: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The name of the Unity Catalog connection, for example `system.ai.google_calendar`.
+    The name of the Unity Catalog connection, for example `system.ai.google_calendar`.
     """
 
     @classmethod
@@ -39,9 +35,7 @@ class GenieAgentMcpConnectionDict(TypedDict, total=False):
 
     mcp_connection: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The name of the Unity Catalog connection, for example `system.ai.google_calendar`.
+    The name of the Unity Catalog connection, for example `system.ai.google_calendar`.
     """
 
 
