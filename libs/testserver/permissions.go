@@ -218,9 +218,10 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 
 	if !exists {
 		// Permissions that were never set are empty, except that a job or a pipeline
-		// lists its creator as owner, as dogfood does (read 2026-12-17), and then the
-		// type's default entries, which a PATCH starts from too. A job that doesn't exist
-		// has no creator, so its ACL stays empty.
+		// lists its creator as owner and then the type's default entries, the ACL that a
+		// PATCH starts from. Dogfood lists the same (read 2026-12-17), and also a
+		// pipeline's admins entry inherited from /pipelines/, which PUT and PATCH don't
+		// model either. A job that doesn't exist has no creator, so its ACL stays empty.
 		permissions = iam.ObjectPermissions{
 			ObjectId:          responseObjectID,
 			ObjectType:        objectType,
