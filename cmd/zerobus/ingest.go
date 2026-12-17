@@ -65,8 +65,9 @@ smaller runs.
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
 principal. User logins (databricks auth login) are not supported yet.
-Without --profile, DATABRICKS_CLIENT_ID or DATABRICKS_CLIENT_SECRET stops the
-command (exit 11); with --profile, the profile's credentials are used.
+A client ID or secret from DATABRICKS_CLIENT_ID or DATABRICKS_CLIENT_SECRET
+stops the command (exit 11). With --profile, these variables only fill a value
+that the profile lacks.
 DATABRICKS_HOST behaves as in other commands.
 The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table.
 
@@ -89,8 +90,8 @@ Exit codes:
   10  configuration error: the profile has no zerobus_endpoint, or it is not
       valid (not https, no numeric workspace ID first, or for another workspace
       than the profile's workspace_id)
-  11  the profile is not an OAuth M2M (service principal) profile, or, without
-      --profile, the credentials are set in environment variables
+  11  the profile is not an OAuth M2M (service principal) profile, or a
+      credential comes from an environment variable
   13  Zerobus reports that the service principal may not write to the table
   14  the table does not exist (after the token was issued)
   15  input not valid (including an unknown file extension or --format), or
@@ -210,7 +211,8 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 		// Credentials from the environment are refused: the command reads the
 		// service principal from the profile, so a stray variable can't pick it.
 		// With --profile, root loads the profile's credentials first
-		// (databrickscfg.ProfileAuthLoaders), so this applies only without it.
+		// (databrickscfg.ProfileAuthLoaders): the variables only fill a value the
+		// profile lacks, and that value is refused too.
 		details := cfg.GetAuthDetails().Configuration
 		var fromEnv []string
 		for _, name := range []string{"client_id", "client_secret"} {
@@ -221,7 +223,7 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 		if len(fromEnv) > 0 {
 			return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 				"databricks zerobus ingest reads the service principal from a profile, but the environment sets %s. "+
-					"Unset the variables, or pass the profile with --profile", strings.Join(fromEnv, " and ")))
+					"Unset the variables, and pass a profile that has client_id and client_secret with --profile", strings.Join(fromEnv, " and ")))
 		}
 		return zb.Credentials{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret}, "profile " + cfg.Profile, nil
 	}
