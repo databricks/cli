@@ -6,11 +6,10 @@ B=$(jq -r .dashboard_id LOG.b)
 add_repl "$B" DASHBOARD_B_ID
 rm -f "$OUT_REQUESTS"
 
-# KD-37: --json gives the dashboard_id of the body, which the argument also sets, another
-# dashboard's ID.
+# KD-37: --json sets the body's dashboard_id to another dashboard's ID.
 trace $CLI lakeview update $A --json "{\"dashboard_id\": \"$B\", \"display_name\": \"renamed\"}"
 
-# KD-37: an update that sets no dashboard_id of the body.
+# KD-37: an update without --json, so only the argument can set the body's dashboard_id.
 title "An update without --json"
 trace $CLI lakeview update $A --display-name flags-only
 
