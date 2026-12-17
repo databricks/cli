@@ -33,6 +33,8 @@ func (s *FakeWorkspace) ReposCreate(req Request) Response {
 	// stored when it names the same remote, with or without the ".git" suffix, and is refused
 	// otherwise (AWS, 2026-12). path.Clean also resolves dot segments, which the real API rejects; the
 	// fake keeps the /Workspace spelling of a path apart, so a create there makes a second repo.
+	// Repos created without a path all share the "" key without being at one path, so each such
+	// create makes a new repo.
 	repoPath := cleanWorkspacePath(repoReq.Path)
 	if existingId, ok := s.repoIdByPath[repoPath]; ok && repoPath != "" {
 		existing := s.Repos[strconv.FormatInt(existingId, 10)]
