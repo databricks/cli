@@ -199,20 +199,27 @@ func TestRouteLiteboxGetStatusGitInfoInsideRepo(t *testing.T) {
 		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{}}
 	})
 
-	req, err := http.NewRequest(http.MethodPost, server.URL+"/api/2.0/repos",
-		strings.NewReader(`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"/Repos/me/repo"}`))
-	require.NoError(t, err)
-	req.Header.Set("Authorization", "Bearer test-token")
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	var repo struct {
-		ID int64 `json:"id"`
+	createRepo := func(path string) int64 {
+		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/2.0/repos",
+			strings.NewReader(`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+path+`"}`))
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer test-token")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		var repo struct {
+			ID int64 `json:"id"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&repo)
+		resp.Body.Close()
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		require.NotZero(t, repo.ID)
+		return repo.ID
 	}
-	err = json.NewDecoder(resp.Body).Decode(&repo)
-	resp.Body.Close()
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, resp.StatusCode)
+	repoID := createRepo("/Repos/me/repo")
+	gitCliID := createRepo("/Users/me/gitcli")
 	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me/repo/sub"}`))
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Users/me/gitcli/sub"}`))
 	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Users/me/plain"}`))
 
 	getStatus := func(query string) (int, map[string]any) {
@@ -240,9 +247,23 @@ func TestRouteLiteboxGetStatusGitInfoInsideRepo(t *testing.T) {
 		"git_info": map[string]any{
 			"branch":         "main",
 			"head_commit_id": gitInfo["head_commit_id"],
-			"id":             float64(repo.ID),
+			"id":             float64(repoID),
 			"path":           "/Repos/me/repo",
 			"url":            "https://github.com/databricks/cli",
+		},
+	}, body)
+
+	// A Git folder with Git CLI access marks the folder in directory_info and keeps no Git metadata.
+	status, body = getStatus("path=/Users/me/gitcli/sub&return_git_info=true")
+	assert.Equal(t, http.StatusOK, status)
+	assert.Equal(t, map[string]any{
+		"object_type":    "DIRECTORY",
+		"path":           "/Users/me/gitcli/sub",
+		"object_id":      float64(777),
+		"directory_info": map[string]any{"is_git_folder": true},
+		"git_info": map[string]any{
+			"id":   float64(gitCliID),
+			"path": "/Users/me/gitcli",
 		},
 	}, body)
 
@@ -258,11 +279,11 @@ func TestRouteLiteboxGetStatusGitInfoInsideRepo(t *testing.T) {
 	status, _ = getStatus("path=/Repos/me/repo/missing&return_git_info=true")
 	assert.Equal(t, http.StatusNotFound, status)
 
-	// A Litebox answer that is no object can't carry the Git info.
+	// A Litebox answer that is no object can't carry the Git info, so it reaches the client as is.
 	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me/repo/null"}`))
 	status, body = getStatus("path=/Repos/me/repo/null&return_git_info=true")
-	assert.Equal(t, http.StatusBadGateway, status)
-	assert.Equal(t, "LITEBOX_CONNECTION_ERROR", body["error_code"])
+	assert.Equal(t, http.StatusOK, status)
+	assert.Nil(t, body)
 }
 
 // Litebox never saw the dashboard, so a delete by its Lakeview path must be answered by testserver.
