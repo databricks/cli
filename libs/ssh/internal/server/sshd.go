@@ -174,6 +174,8 @@ func restrictKeyExchange(ctx context.Context, configPath string) error {
 // configuration at configPath, as reported by sshd -T. Without a KexAlgorithms directive these are the binary's
 // defaults, which include every post-quantum hybrid the binary has. Errors leave out sshd -T's
 // standard output: it prints every SetEnv value, and those carry the server's environment.
+// sshd -T prints keywords in lowercase before OpenSSH 10.4 and capitalized from 10.4, so the
+// keyword is matched without regard to case.
 func sshdKexAlgorithms(ctx context.Context, sshd, configPath string) ([]string, error) {
 	output, err := exec.CommandContext(ctx, sshd, "-T", "-f", configPath).Output()
 	if err != nil {
@@ -183,7 +185,8 @@ func sshdKexAlgorithms(ctx context.Context, sshd, configPath string) ([]string, 
 		return nil, fmt.Errorf("failed to read the key exchange algorithms of %s: %w", sshd, err)
 	}
 	for line := range strings.SplitSeq(string(output), "\n") {
-		if value, ok := strings.CutPrefix(line, "kexalgorithms "); ok {
+		keyword, value, ok := strings.Cut(line, " ")
+		if ok && strings.EqualFold(keyword, "kexalgorithms") {
 			return strings.Split(strings.TrimSpace(value), ","), nil
 		}
 	}

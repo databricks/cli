@@ -192,6 +192,30 @@ func TestRestrictKeyExchangeWithInstalledSSHD(t *testing.T) {
 	assert.Equal(t, expected, kex)
 }
 
+func TestSSHDKexAlgorithmsReadsEitherKeywordCase(t *testing.T) {
+	// The tunnel server only runs on Linux compute; the fake sshd is a shell script.
+	if runtime.GOOS != "linux" {
+		t.Skip("the SSH tunnel server only runs on Linux")
+	}
+
+	// Lines as sshd -T prints them: OpenSSH 10.3p1 in lowercase, 10.6p2 capitalized (since 10.4).
+	kex := "mlkem768x25519-sha256,sntrup761x25519-sha512,ecdh-sha2-nistp384"
+	outputs := map[string]string{
+		"10.3p1": "port 22\nkexalgorithms " + kex + "\n",
+		"10.6p2": "Port 22\nKexAlgorithms " + kex + "\n",
+	}
+	for version, output := range outputs {
+		dir := t.TempDir()
+		fakeSSHD := filepath.Join(dir, "sshd")
+		script := "#!/bin/sh\nprintf '" + output + "'\n"
+		require.NoError(t, os.WriteFile(fakeSSHD, []byte(script), 0o700))
+
+		supported, err := sshdKexAlgorithms(t.Context(), fakeSSHD, filepath.Join(dir, "sshd_config"))
+		require.NoError(t, err, version)
+		assert.Equal(t, strings.Split(kex, ","), supported, version)
+	}
+}
+
 func TestSSHDKexAlgorithmsErrorLeavesOutSetEnv(t *testing.T) {
 	// The tunnel server only runs on Linux compute; the fake sshd is a shell script.
 	if runtime.GOOS != "linux" {
