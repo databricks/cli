@@ -77,7 +77,7 @@ func newServeCommand() *cobra.Command {
 	var opts serveOptions
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Args:  root.NoArgs,
+		Args:  noModelArgs,
 		Short: "Serve a model version on a Model Serving endpoint",
 		// Hidden while air models register is, since the two ship together.
 		Hidden: true,
@@ -117,6 +117,7 @@ to -h as a separate argument:
   databricks air serve -f serve.yaml --dry-run`,
 	}
 	cmd.SetHelpFunc(schemaHelp(serveSchema, serveCommandPath, false, nil))
+	cmd.SetFlagErrorFunc(modelFlagErrorFunc)
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -217,6 +218,12 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 
 func runServe(cmd *cobra.Command, opts serveOptions) error {
 	ctx := cmd.Context()
+	if opts.dryRun {
+		// The real run fails on the profile before it reads anything else.
+		if err := checkDryRunProfile(ctx, cmd); err != nil {
+			return withCode(codeInvalidArgs, false, err)
+		}
+	}
 	if opts.timeout <= 0 {
 		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
 	}

@@ -5,7 +5,9 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/log"
 	"golang.org/x/sync/errgroup"
 )
@@ -19,6 +21,9 @@ func ResolveLookupVariables() bundle.Mutator {
 func (m *resolveLookupVariables) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	errs, errCtx := errgroup.WithContext(ctx)
 
+	// Lookups still pending before resolution. Checking HasValue after Wait tells which
+	// ones the lookup supplied, without writing to shared state from the goroutines.
+	var pending []string
 	for k := range b.Config.Variables {
 		v := b.Config.Variables[k]
 		if v == nil || v.Lookup == nil {
@@ -30,6 +35,7 @@ func (m *resolveLookupVariables) Apply(ctx context.Context, b *bundle.Bundle) di
 			continue
 		}
 
+		pending = append(pending, k)
 		errs.Go(func() error {
 			id, err := v.Lookup.Resolve(errCtx, b.WorkspaceClient(errCtx))
 			if err != nil {
@@ -41,7 +47,20 @@ func (m *resolveLookupVariables) Apply(ctx context.Context, b *bundle.Bundle) di
 	}
 
 	// Note, diags are lost from all goroutines except the first one to return diag
-	return diag.FromErr(errs.Wait())
+	err := errs.Wait()
+	for _, k := range pending {
+		if !b.Config.Variables[k].HasValue() {
+			continue
+		}
+		lookup, _ := dyn.GetByPath(b.Config.Value(), dyn.NewPath(dyn.Key("variables"), dyn.Key(k), dyn.Key("lookup")))
+		p := variable.Provenance{Winner: variable.OriginAt(variable.OriginLookup, lookup)}
+		// Only the target merge saw the bundle default that a target's lookup replaced.
+		if t := b.Config.TargetOverrideProvenance(k); t != nil {
+			p.ReplacedDefault = t.ReplacedDefault
+		}
+		b.Config.RecordVariableProvenance(k, p)
+	}
+	return diag.FromErr(err)
 }
 
 func (*resolveLookupVariables) Name() string {
