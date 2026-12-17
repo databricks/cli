@@ -366,7 +366,7 @@ func TestUploadTunnelReleasesRefusesAnotherBinary(t *testing.T) {
 		return io.NopCloser(bytes.NewReader(githubArchive(t, "not the release's binary, from GitHub"))), nil
 	}
 
-	err = UploadTunnelReleases(ctx, client, testWheelVersion, "")
+	err = UploadTunnelReleases(ctx, client, testWheelVersion, "", func() {})
 	require.ErrorContains(t, err, "the databricks binary in the downloaded databricks_cli_1.27.0_linux_amd64.zip has SHA-256 digest")
 	require.ErrorContains(t, err, "Downloading it from the Python package index failed too: the databricks binary in the downloaded")
 	step, class := binaryUploadFailure(err)
@@ -399,7 +399,7 @@ func TestUploadTunnelReleasesTakesTheReleaseBinaryFromAnySource(t *testing.T) {
 	githubReleaseProvider = func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
 		return io.NopCloser(bytes.NewReader(githubArchive(t, "not the release's binary, from GitHub"))), nil
 	}
-	require.NoError(t, UploadTunnelReleases(ctx, client, testWheelVersion, ""))
+	require.NoError(t, UploadTunnelReleases(ctx, client, testWheelVersion, "", func() {}))
 
 	versionedDir, err := workspace.GetWorkspaceVersionedDir(ctx, client, testWheelVersion)
 	require.NoError(t, err)
