@@ -654,6 +654,7 @@ func TestSaveRecreatesDeletedStateDir(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			opts := defaultOptions(t)
+			opts.LocalRoot = vfs.MustNew(root)
 			opts.SnapshotBasePath = filepath.Join(root, tc.basePath)
 			snapshot, err := newSnapshot(t.Context(), opts)
 			require.NoError(t, err)
@@ -669,6 +670,7 @@ func TestSaveRecreatesDeletedStateDir(t *testing.T) {
 func TestSaveDoesNotRecreateDeletedSyncRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "src")
 	opts := defaultOptions(t)
+	opts.LocalRoot = vfs.MustNew(root)
 	opts.SnapshotBasePath = filepath.Join(root, ".databricks")
 	snapshot, err := newSnapshot(t.Context(), opts)
 	require.NoError(t, err)
@@ -677,4 +679,18 @@ func TestSaveDoesNotRecreateDeletedSyncRoot(t *testing.T) {
 	err = snapshot.Save(t.Context())
 	assert.ErrorContains(t, err, "failed to write sync snapshot to disk")
 	assert.NoDirExists(t, root)
+}
+
+func TestSaveDoesNotRecreateStateDirOutsideSyncRoot(t *testing.T) {
+	tmp := t.TempDir()
+	opts := defaultOptions(t)
+	opts.LocalRoot = vfs.MustNew(filepath.Join(tmp, "src"))
+	opts.SnapshotBasePath = filepath.Join(tmp, ".databricks", "tmp")
+	snapshot, err := newSnapshot(t.Context(), opts)
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(filepath.Join(tmp, ".databricks")))
+	err = snapshot.Save(t.Context())
+	assert.ErrorContains(t, err, "failed to write sync snapshot to disk")
+	assert.NoDirExists(t, filepath.Join(tmp, ".databricks"))
 }

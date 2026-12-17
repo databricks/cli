@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/atomicfile"
@@ -36,6 +37,10 @@ type Snapshot struct {
 	// Path where this snapshot was loaded from and will be saved to.
 	// Intentionally not part of the snapshot state because it may be moved by the user.
 	snapshotPath string
+
+	// localRoot is the absolute sync root. Save recreates a deleted .databricks
+	// only below it; empty disables that recovery.
+	localRoot string
 
 	// New indicates if this is a fresh snapshot or if it was loaded from disk.
 	New bool `json:"-"`
@@ -106,8 +111,14 @@ func newSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
 		return nil, err
 	}
 
+	var localRoot string
+	if opts.LocalRoot != nil {
+		localRoot = opts.LocalRoot.Native()
+	}
+
 	return &Snapshot{
 		snapshotPath: path,
+		localRoot:    localRoot,
 		New:          true,
 
 		Version:    LatestSnapshotVersion,
@@ -128,11 +139,8 @@ func (s *Snapshot) Save(ctx context.Context) error {
 		return fmt.Errorf("failed to json marshal in-memory snapshot: %w", err)
 	}
 	err = atomicfile.Write(s.snapshotPath, bytes, 0o644)
-	if errors.Is(err, fs.ErrNotExist) {
-		err = recreateSnapshotDir(ctx, filepath.Dir(s.snapshotPath))
-		if err == nil {
-			err = atomicfile.Write(s.snapshotPath, bytes, 0o644)
-		}
+	if errors.Is(err, fs.ErrNotExist) && s.recreateSnapshotDir(ctx) {
+		err = atomicfile.Write(s.snapshotPath, bytes, 0o644)
 	}
 	if err != nil {
 		return fmt.Errorf("failed to write sync snapshot to disk: %v", err) //nolint:errorlint // files.Upload treats fs.ErrPermission as a workspace permission problem; this is a local file
@@ -141,26 +149,47 @@ func (s *Snapshot) Save(ctx context.Context) error {
 }
 
 // recreateSnapshotDir recreates the snapshot directory after the user deleted
-// .databricks (or a directory under it) while sync --watch was running. The
-// .databricks directory itself is created with a non-recursive Mkdir, so a
-// deleted sync or bundle root is never recreated: its error ends the sync.
-func recreateSnapshotDir(ctx context.Context, snapshotDir string) error {
+// the .databricks directory that holds it (or a directory under it) while sync
+// --watch was running, and reports whether it did. Only a .databricks below the
+// sync root qualifies, so a state directory elsewhere (DATABRICKS_BUNDLE_TMP)
+// or an unrelated ~/.databricks is never touched. .databricks itself is
+// created with a non-recursive Mkdir, so a deleted sync or bundle root is
+// never recreated and the original write error ends the sync.
+func (s *Snapshot) recreateSnapshotDir(ctx context.Context) bool {
+	if s.localRoot == "" {
+		return false
+	}
+	snapshotDir, err := filepath.Abs(filepath.Dir(s.snapshotPath))
+	if err != nil {
+		return false
+	}
 	stateDir := snapshotDir
 	for filepath.Base(stateDir) != ".databricks" {
 		parent := filepath.Dir(stateDir)
-		if parent == stateDir {
-			return fmt.Errorf("snapshot directory %s does not exist", snapshotDir)
+		if parent == stateDir || stateDir == s.localRoot {
+			return false
 		}
 		stateDir = parent
 	}
-	if err := os.Mkdir(stateDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return fmt.Errorf("create directory %s: %w", stateDir, err)
+	rel, err := filepath.Rel(s.localRoot, stateDir)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
 	}
-	WriteGitIgnore(ctx, filepath.Dir(stateDir))
+
+	// 0o700 like the bundle state directory: these directories may hold deployment state.
+	err = os.Mkdir(stateDir, 0o700)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		log.Debugf(ctx, "Cannot recreate %s: %s", stateDir, err)
+		return false
+	}
+	if err == nil {
+		WriteGitIgnore(ctx, filepath.Dir(stateDir))
+	}
 	if err := os.MkdirAll(snapshotDir, 0o700); err != nil {
-		return fmt.Errorf("create directory %s: %w", snapshotDir, err)
+		log.Debugf(ctx, "Cannot recreate %s: %s", snapshotDir, err)
+		return false
 	}
-	return nil
+	return true
 }
 
 func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
