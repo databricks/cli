@@ -19,7 +19,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/databricks-sdk-go/service/agentbricks"
+	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/computemigrations"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
@@ -38,7 +42,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
+	"github.com/databricks/databricks-sdk-go/service/sharing"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -271,6 +277,7 @@ type FakeWorkspace struct {
 	JobRunIdempotency     map[string]int64
 	JobTaskRunNotebooks   map[int64]string
 	Pipelines             map[string]pipelines.GetPipelineResponse
+	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
@@ -313,6 +320,37 @@ type FakeWorkspace struct {
 	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
 	// marketplace listings, keyed by ID. A consumer sees only its own.
 	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
+	// MarketplaceListings holds the listings that the caller's provider profiles own, keyed by
+	// ID (see marketplace_listings.go).
+	MarketplaceListings map[string]marketplace.Listing
+
+	// The Marketplace objects of the provider and exchange APIs, keyed by ID (see
+	// marketplace.go).
+	MarketplaceProviders        map[string]marketplace.ProviderInfo
+	MarketplaceFiles            map[string]marketplace.FileInfo
+	MarketplaceExchanges        map[string]marketplace.Exchange
+	MarketplaceExchangeFilters  map[string]marketplace.ExchangeFilter
+	MarketplaceExchangeListings map[string]marketplace.ExchangeListing
+	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
+	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
+
+	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
+	CustomLlms map[string]agentbricks.CustomLlm
+
+	// AiBatches holds the batches of AI Functions, keyed by name.
+	AiBatches map[string]aifunctions.Batch
+
+	// CleanRoomAssets holds the revisions of each clean room asset, oldest first, keyed by
+	// clean room, asset type and asset name (see cleanRoomAssetKey). The last revision is the
+	// asset as it is now.
+	CleanRoomAssets map[string][]cleanrooms.CleanRoomAsset
+
+	// ComputeMigrations holds the compute migrations, keyed by ID,
+	// DeletedComputeMigrations the deleted ones as they were deleted, and
+	// ComputeMigrationRequests the ID of the migration that each create's request_id made.
+	ComputeMigrations        map[string]computemigrations.Migration
+	DeletedComputeMigrations map[string]computemigrations.Migration
+	ComputeMigrationRequests map[string]string
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
@@ -340,6 +378,20 @@ type FakeWorkspace struct {
 
 	// WorkspaceSettings holds settings written through the settings v2 public API, keyed by name.
 	WorkspaceSettings map[string]settingsv2.Setting
+
+	NotificationDestinations map[string]settings.NotificationDestination
+
+	// Recipients holds the Delta Sharing recipients, keyed by name.
+	Recipients map[string]sharing.RecipientInfo
+	// RecipientActivationTokens maps the token of each unused activation link to its
+	// recipient.
+	RecipientActivationTokens map[string]string
+	// RecipientFederationPolicies is keyed by "<recipient name>/<policy name>".
+	RecipientFederationPolicies map[string]sharing.FederationPolicy
+
+	// clusterPendingEnforcements holds the policy enforcements that wait for a cluster to
+	// terminate, keyed by cluster ID.
+	clusterPendingEnforcements map[string]pendingClusterEnforcement
 
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
@@ -450,6 +502,28 @@ func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *
 	}
 }
 
+// UC accepts custom_max_retention_hours of 0 (purge on drop) or a value within per-metastore
+// bounds. The bounds come from UC flags; these are the ones the test workspaces enforce.
+const (
+	minCustomMaxRetentionHours = 7 * 24
+	maxCustomMaxRetentionHours = 30 * 24
+)
+
+// validateCustomMaxRetentionHours returns UC's 400 for a catalog or schema retention that is
+// neither 0 nor within the metastore's bounds, and nil otherwise.
+func validateCustomMaxRetentionHours(hours int64) *Response {
+	if hours == 0 || (hours >= minCustomMaxRetentionHours && hours <= maxCustomMaxRetentionHours) {
+		return nil
+	}
+	return &Response{
+		StatusCode: http.StatusBadRequest,
+		Body: map[string]string{
+			"error_code": "INVALID_PARAMETER_VALUE",
+			"message":    "The recovery period must be 0 or between 7 and 30 days.",
+		},
+	}
+}
+
 // applyUpdatedFields copies every field the update payload names from update onto
 // existing, matched by JSON name, and marks it force-send so a zero value survives the
 // response encoding (the stored *Info types are all omitempty).
@@ -505,6 +579,14 @@ func resourceNotFound[T any](key string) Response {
 	return Response{
 		StatusCode: 404,
 		Body:       map[string]string{"message": fmt.Sprintf("Resource %T not found: %v", value, key)},
+	}
+}
+
+// apiError is an error response with the body that the Databricks REST APIs return.
+func apiError(statusCode int, errorCode, message string) Response {
+	return Response{
+		StatusCode: statusCode,
+		Body:       map[string]string{"error_code": errorCode, "message": message},
 	}
 }
 
@@ -642,6 +724,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		JobTaskRunNotebooks:   map[int64]string{},
 		Grants:                map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:             map[string]pipelines.GetPipelineResponse{},
+		PipelineGraphs:        map[string][]pipelines.GraphElement{},
 		PipelineUpdates:       map[string]pipelines.UpdateInfo{},
 		Monitors:              map[string]catalog.MonitorInfo{},
 		DataQualityMonitors:   map[string]dataquality.Monitor{},
@@ -680,6 +763,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
+		NotificationDestinations:  map[string]settings.NotificationDestination{},
+		Recipients:                map[string]sharing.RecipientInfo{},
+		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		scim:                      newSCIMStore(),
 		RestrictedSharingGroups:   map[string]bool{},
@@ -705,6 +791,13 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
+		MarketplaceListings:       map[string]marketplace.Listing{},
+		CustomLlms:                map[string]agentbricks.CustomLlm{},
+		AiBatches:                 map[string]aifunctions.Batch{},
+		CleanRoomAssets:           map[string][]cleanrooms.CleanRoomAsset{},
+		ComputeMigrations:         map[string]computemigrations.Migration{},
+		DeletedComputeMigrations:  map[string]computemigrations.Migration{},
+		ComputeMigrationRequests:  map[string]string{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},
@@ -732,6 +825,13 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RegisteredModelVersions:            map[string]int{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
+		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
+		MarketplaceFiles:                   map[string]marketplace.FileInfo{},
+		MarketplaceExchanges:               map[string]marketplace.Exchange{},
+		MarketplaceExchangeFilters:         map[string]marketplace.ExchangeFilter{},
+		MarketplaceExchangeListings:        map[string]marketplace.ExchangeListing{},
+		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
+		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}
 }
 
