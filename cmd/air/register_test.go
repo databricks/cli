@@ -397,6 +397,233 @@ func TestRegisterFailedStagingSaysHowToRetry(t *testing.T) {
 	assert.NotContains(t, err.Error(), "If that fails too")
 }
 
+// The reasons the server gives for a staging failure, and the command and files the
+// staging failure errors name for the checkpoint registered from flags.
+const (
+	stagingWeightsReason     = "Databricks couldn't find capacity to copy the weights. Try again in a few minutes."
+	stagingEnvironmentReason = "Databricks couldn't find capacity to prepare the serving environment. Try again in a few minutes."
+	stagingCopyFailed        = "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed."
+	stagingFiles             = "every file in /Volumes/main/models/weights/qwen3_8b"
+	stagingRerunCommand      = "databricks air models register --model-source /Volumes/main/models/weights/qwen3_8b --uc-model main.models.qwen --idempotency-key key-1 --retry-failed-staging"
+)
+
+// withFailureMessage returns response with the artifact's status carrying message, the
+// reason the server sends for a failed artifact.
+func withFailureMessage(response, artifact, message string) string {
+	return strings.Replace(response, `"`+artifact+`": {"state": "FAILED"}`, `"`+artifact+`": {"state": "FAILED", "failure_message": "`+message+`"}`, 1)
+}
+
+// withEnvironmentFailed returns response with the serving environment failed.
+func withEnvironmentFailed(response string) string {
+	return strings.Replace(response, `"environment_artifact": {"state": "SUCCEEDED"}`, `"environment_artifact": {"state": "FAILED"}`, 1)
+}
+
+// runFlagsRegister runs register with the checkpoint and the model as flags, so the
+// command an error names has no file path. retry adds --retry-failed-staging, as a rerun does.
+func runFlagsRegister(t *testing.T, out flags.Output, buf *bytes.Buffer, srvURL string, retry bool) error {
+	t.Helper()
+	flagValues := []string{"model-source", "/Volumes/main/models/weights/qwen3_8b", "uc-model", "main.models.qwen", "idempotency-key", "key-1"}
+	if retry {
+		flagValues = append(flagValues, "retry-failed-staging", "true")
+	}
+	return runModelCmd(t, newRegisterCommandWithPollInterval(time.Millisecond), out, buf, srvURL, flagValues...)
+}
+
+// Without a reason from the server, a failed staging's error is what it was before the
+// server sent reasons: the same words, and the same command to run again.
+func TestRegisterFailedStagingWithoutAReasonIsUnchanged(t *testing.T) {
+	srv, _ := registerServer(t, stagingFailed)
+
+	var buf bytes.Buffer
+	err := runFlagsRegister(t, flags.OutputText, &buf, srv.URL, false)
+	assert.EqualError(t, err, stagingCopyFailed+" To copy them again, run:\n  "+stagingRerunCommand+"\nIf that fails too, check that you can read "+stagingFiles)
+
+	err = runFlagsRegister(t, flags.OutputText, &buf, srv.URL, true)
+	assert.EqualError(t, err, stagingCopyFailed+" Check that you can read "+stagingFiles+", then run:\n  "+stagingRerunCommand)
+
+	buf.Reset()
+	err = runFlagsRegister(t, flags.OutputJSON, &buf, srv.URL, false)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "STAGING_FAILED", got.Error.Code)
+	assert.True(t, got.Error.Retryable)
+	assert.Equal(t, stagingCopyFailed+" To copy them again, run:\n  "+stagingRerunCommand+" -o json\nIf that fails too, check that you can read "+stagingFiles, got.Error.Message)
+}
+
+// With the server's reason for a failed part, the error says it and the command to run
+// again. The check of the files is left out, since the reason says what to do.
+func TestRegisterFailedStagingSaysTheServersReason(t *testing.T) {
+	const envSentence = "Preparing the serving environment failed too. " + stagingEnvironmentReason
+	weightsOnly := withFailureMessage(stagingFailed, "model_artifact", stagingWeightsReason)
+	environmentOnly := withFailureMessage(withEnvironmentFailed(stagingFailed), "environment_artifact", stagingEnvironmentReason)
+	both := withFailureMessage(environmentOnly, "model_artifact", stagingWeightsReason)
+	sameReason := withFailureMessage(withFailureMessage(withEnvironmentFailed(stagingFailed), "environment_artifact", stagingWeightsReason), "model_artifact", stagingWeightsReason)
+	tests := []struct {
+		name     string
+		response string
+		retry    bool
+		want     string
+	}{
+		{
+			name:     "first failure, weights reason",
+			response: weightsOnly,
+			want:     stagingCopyFailed + " " + stagingWeightsReason + " To copy them again, run:\n  " + stagingRerunCommand,
+		},
+		{
+			name:     "retry, weights reason",
+			response: weightsOnly,
+			retry:    true,
+			want:     stagingCopyFailed + " " + stagingWeightsReason + " To copy them again, run:\n  " + stagingRerunCommand,
+		},
+		{
+			name:     "first failure, environment reason",
+			response: environmentOnly,
+			want:     stagingCopyFailed + " " + envSentence + " To copy them again, run:\n  " + stagingRerunCommand + "\nIf that fails too, check that you can read " + stagingFiles,
+		},
+		{
+			name:     "retry, environment reason",
+			response: environmentOnly,
+			retry:    true,
+			want:     stagingCopyFailed + " " + envSentence + " Check that you can read " + stagingFiles + ", then run:\n  " + stagingRerunCommand,
+		},
+		{
+			name:     "first failure, both reasons",
+			response: both,
+			want:     stagingCopyFailed + " " + stagingWeightsReason + " " + envSentence + " To copy them again, run:\n  " + stagingRerunCommand,
+		},
+		{
+			name:     "retry, both reasons",
+			response: both,
+			retry:    true,
+			want:     stagingCopyFailed + " " + stagingWeightsReason + " " + envSentence + " To copy them again, run:\n  " + stagingRerunCommand,
+		},
+		{
+			name:     "first failure, the same reason for both",
+			response: sameReason,
+			want:     "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed, and so did preparing the serving environment. " + stagingWeightsReason + " To copy them again, run:\n  " + stagingRerunCommand,
+		},
+		{
+			name:     "retry, the same reason for both",
+			response: sameReason,
+			retry:    true,
+			want:     "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed, and so did preparing the serving environment. " + stagingWeightsReason + " To copy them again, run:\n  " + stagingRerunCommand,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := registerServer(t, tt.response)
+			var buf bytes.Buffer
+			assert.EqualError(t, runFlagsRegister(t, flags.OutputText, &buf, srv.URL, tt.retry), tt.want)
+		})
+	}
+}
+
+// The reason is text from the server. In JSON it goes in error.message, with control
+// characters removed and quotes escaped, so the envelope stays valid.
+func TestRegisterFailedStagingReasonInJSON(t *testing.T) {
+	// The raw message holds a JSON-escaped quote, an escape sequence and a bell.
+	message := `Databricks couldn't copy \"the weights\". \u001b[2mTry again\u0007 later.`
+	srv, _ := registerServer(t, withFailureMessage(stagingFailed, "model_artifact", message))
+
+	var buf bytes.Buffer
+	err := runFlagsRegister(t, flags.OutputJSON, &buf, srv.URL, false)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "STAGING_FAILED", got.Error.Code)
+	assert.True(t, got.Error.Retryable)
+	assert.Equal(t, stagingCopyFailed+" Databricks couldn't copy \"the weights\". Try again later. To copy them again, run:\n  "+stagingRerunCommand+" -o json", got.Error.Message)
+}
+
+// A reason the server sends with a poll of the staging status is shown too.
+func TestRegisterFailedStagingReasonFromThePoll(t *testing.T) {
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{withFailureMessage(statusFailed, "model_artifact", stagingWeightsReason)}
+
+	var buf bytes.Buffer
+	err := runFlagsRegister(t, flags.OutputText, &buf, srv.URL, false)
+	require.Error(t, err)
+	assert.Len(t, fake.statusRequests, 1)
+	assert.Equal(t, stagingCopyFailed+" "+stagingWeightsReason+" To copy them again, run:\n  "+stagingRerunCommand, err.Error())
+}
+
+// The serving environment's reason goes in the warning of a registration that is ready,
+// and in the JSON result's environment_staging_failure_message.
+func TestRegisterWarnsWithTheEnvironmentReason(t *testing.T) {
+	t.Run("register response", func(t *testing.T) {
+		srv, _ := registerServer(t, withFailureMessage(withEnvironmentFailed(stagingReady), "environment_artifact", stagingEnvironmentReason))
+
+		var buf bytes.Buffer
+		require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+		assert.Contains(t, buf.String(), "fail to start. "+stagingEnvironmentReason+"\n")
+		assert.Contains(t, buf.String(), "Version 3 of main.models.qwen is ready.")
+
+		buf.Reset()
+		require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
+		var got struct {
+			Data registerResult `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		assert.Equal(t, "READY", got.Data.Status)
+		assert.True(t, got.Data.EnvironmentStagingFailed)
+		assert.Equal(t, stagingEnvironmentReason, got.Data.EnvironmentStagingFailureMessage)
+	})
+
+	t.Run("finalize response", func(t *testing.T) {
+		srv, fake := registerServer(t, stagingInProgress)
+		fake.statuses = []string{statusSucceeded}
+		fake.finalizations = []string{withFailureMessage(strings.Replace(finalizedResponse, `"environment_artifact": {"state": "IN_PROGRESS"}`, `"environment_artifact": {"state": "FAILED"}`, 1), "environment_artifact", stagingEnvironmentReason)}
+
+		var buf bytes.Buffer
+		require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+		assert.Contains(t, buf.String(), "fail to start. "+stagingEnvironmentReason+"\n")
+	})
+}
+
+// Line breaks and tabs in a reason read as spaces, so the words either side stay apart.
+func TestRegisterFailedStagingReasonWithLineBreaks(t *testing.T) {
+	srv, _ := registerServer(t, withFailureMessage(stagingFailed, "model_artifact", `Databricks couldn't copy the weights.\nThe volume\tis busy.`))
+
+	var buf bytes.Buffer
+	err := runFlagsRegister(t, flags.OutputText, &buf, srv.URL, false)
+	assert.EqualError(t, err, stagingCopyFailed+" Databricks couldn't copy the weights. The volume is busy. To copy them again, run:\n  "+stagingRerunCommand)
+}
+
+// The server sends a failure message only for a FAILED artifact, and a message on an
+// artifact that didn't fail prints nothing.
+func TestRegisterIgnoresAFailureMessageOnAnArtifactThatDidNotFail(t *testing.T) {
+	t.Run("ready registration", func(t *testing.T) {
+		response := strings.Replace(stagingReady, `"model_artifact": {"state": "SUCCEEDED"}`, `"model_artifact": {"state": "SUCCEEDED", "failure_message": "`+stagingWeightsReason+`"}`, 1)
+		response = strings.Replace(response, `"environment_artifact": {"state": "SUCCEEDED"}`, `"environment_artifact": {"state": "SUCCEEDED", "failure_message": "`+stagingEnvironmentReason+`"}`, 1)
+		srv, _ := registerServer(t, response)
+
+		var buf bytes.Buffer
+		require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+		assert.NotContains(t, buf.String(), "Warning")
+		assert.NotContains(t, buf.String(), stagingWeightsReason)
+		assert.NotContains(t, buf.String(), stagingEnvironmentReason)
+
+		buf.Reset()
+		require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
+		var got struct {
+			Data registerResult `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		assert.False(t, got.Data.EnvironmentStagingFailed)
+		assert.Empty(t, got.Data.EnvironmentStagingFailureMessage)
+	})
+
+	t.Run("environment still staging in a failed copy", func(t *testing.T) {
+		response := strings.Replace(stagingFailed, `"environment_artifact": {"state": "SUCCEEDED"}`, `"environment_artifact": {"state": "IN_PROGRESS", "failure_message": "`+stagingEnvironmentReason+`"}`, 1)
+		srv, _ := registerServer(t, response)
+
+		var buf bytes.Buffer
+		err := runFlagsRegister(t, flags.OutputText, &buf, srv.URL, false)
+		assert.EqualError(t, err, stagingCopyFailed+" To copy them again, run:\n  "+stagingRerunCommand+"\nIf that fails too, check that you can read "+stagingFiles)
+	})
+}
+
 func TestRegisterReportsRegistrationErrors(t *testing.T) {
 	srv, _ := registerServer(t, conflictResponse)
 
@@ -566,6 +793,41 @@ func TestRegisterLoggedModelFailedStagingSaysHowToRetry(t *testing.T) {
 	assert.Contains(t, err.Error(), "into version 1 of main.models.fraud failed. Check that you can read the logged model's files, then run:\n  databricks air models register ")
 	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
 	assert.NotContains(t, err.Error(), "If that fails too")
+}
+
+// A logged model's files get the same reasons as a checkpoint's weights, and the error
+// names the files.
+func TestRegisterLoggedModelFailedStagingSaysTheServersReason(t *testing.T) {
+	const (
+		copyFailed = "copying the files of models:/m-0123456789abcdef0123456789abcdef into version 1 of main.models.fraud failed"
+		command    = "databricks air models register --model-source models:/m-0123456789abcdef0123456789abcdef --uc-model main.models.fraud --idempotency-key key-1 --retry-failed-staging"
+	)
+	environmentFailed := withEnvironmentFailed(loggedModelStagingFailed)
+	tests := []struct {
+		name     string
+		response string
+		want     string
+	}{
+		{
+			name:     "reason for the files",
+			response: withFailureMessage(loggedModelStagingFailed, "model_artifact", stagingWeightsReason),
+			want:     copyFailed + ". " + stagingWeightsReason + " To copy them again, run:\n  " + command,
+		},
+		{
+			name:     "the same reason for both",
+			response: withFailureMessage(withFailureMessage(environmentFailed, "environment_artifact", stagingWeightsReason), "model_artifact", stagingWeightsReason),
+			want:     copyFailed + ", and so did preparing the serving environment. " + stagingWeightsReason + " To copy them again, run:\n  " + command,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := registerServer(t, tt.response)
+			var buf bytes.Buffer
+			err := runModelCmd(t, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &buf, srv.URL,
+				"model-source", "models:/m-0123456789abcdef0123456789abcdef", "uc-model", "main.models.fraud", "idempotency-key", "key-1")
+			assert.EqualError(t, err, tt.want)
+		})
+	}
 }
 
 func TestRegisterLoggedModelTimesOutWhileStaging(t *testing.T) {

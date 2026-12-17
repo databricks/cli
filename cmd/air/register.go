@@ -35,6 +35,9 @@ type registerResult struct {
 	// EnvironmentStagingFailed is set when the version's serving environment
 	// couldn't be prepared ahead of time, so an endpoint can be slower to start.
 	EnvironmentStagingFailed bool `json:"environment_staging_failed,omitempty"`
+	// EnvironmentStagingFailureMessage is the server's reason the serving environment
+	// failed, set with EnvironmentStagingFailed when the server gives one.
+	EnvironmentStagingFailureMessage string `json:"environment_staging_failure_message,omitempty"`
 }
 
 // registerPlan is the registration a dry run reports: what serves the checkpoint,
@@ -277,18 +280,23 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 		return err
 	}
 	result := registerResult{
-		Status:                   "READY",
-		UCModel:                  cfg.UCModel,
-		ModelVersion:             resp.ModelVersion,
-		ModelID:                  resp.ModelID,
-		IdempotencyKey:           key,
-		EnvironmentStagingFailed: resp.environmentState() == stagingStateFailed,
+		Status:                           "READY",
+		UCModel:                          cfg.UCModel,
+		ModelVersion:                     resp.ModelVersion,
+		ModelID:                          resp.ModelID,
+		IdempotencyKey:                   key,
+		EnvironmentStagingFailed:         resp.environmentState() == stagingStateFailed,
+		EnvironmentStagingFailureMessage: resp.environmentFailureReason(),
 	}
 	if jsonOut {
 		return renderEnvelope(ctx, result)
 	}
 	if result.EnvironmentStagingFailed {
-		cmdio.LogString(ctx, "Warning: the version's serving environment couldn't be prepared ahead of time, so an endpoint can be slower to start, or fail to start.")
+		warning := "Warning: the version's serving environment couldn't be prepared ahead of time, so an endpoint can be slower to start, or fail to start."
+		if result.EnvironmentStagingFailureMessage != "" {
+			warning += " " + result.EnvironmentStagingFailureMessage
+		}
+		cmdio.LogString(ctx, warning)
 	}
 	serve := []string{serveCommandPath, "--" + ucModelFlag, shellquote.BashArg(cfg.UCModel), "--" + endpointNameFlag, "<endpoint>", "--" + modelVersionFlag, shellquote.BashArg(resp.ModelVersion)}
 	if profile := w.Config.Profile; profile != "" {
@@ -368,15 +376,19 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		if cfg.isLoggedModel() {
 			copying, files = "copying the files of "+cfg.ModelSource, "the logged model's files"
 		}
-		failed := fmt.Sprintf("%s into version %s of %s failed", copying, stripControl(resp.ModelVersion), cfg.UCModel)
-		// The server doesn't say why a copy failed, and it can fail for reasons that
-		// aren't the files, so the files are what to check once a retry failed too.
-		// The flag is the only sign of a retry: the server's answer doesn't say whether
-		// the copy had failed before this request, so the error doesn't say "again".
-		if opts.retryFailedStaging {
-			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. Check that you can read %s, then run:\n  %s", failed, files, command))
+		failed := fmt.Sprintf("%s into version %s of %s failed%s", copying, stripControl(resp.ModelVersion), cfg.UCModel, stagingFailureReasons(resp))
+		// The server's reason for the copy says what to do, so the check of the files is
+		// left out. Without one, the server doesn't say why a copy failed, and it can fail
+		// for reasons that aren't the files, so the files are what to check once a retry
+		// failed too. The flag is the only sign of a retry: the server's answer doesn't say
+		// whether the copy had failed before this request, so the error doesn't say "again".
+		switch {
+		case resp.weightsFailureReason() != "":
+			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s To copy them again, run:\n  %s", failed, command))
+		case opts.retryFailedStaging:
+			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s Check that you can read %s, then run:\n  %s", failed, files, command))
 		}
-		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. To copy them again, run:\n  %s\nIf that fails too, check that you can read %s", failed, command, files))
+		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s To copy them again, run:\n  %s\nIf that fails too, check that you can read %s", failed, command, files))
 	}
 	if stopped := stoppedWaiting(ctx, err); stopped != nil {
 		continuing := ""
@@ -403,6 +415,25 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		return nil, fmt.Errorf("%w\n\nTo try again, run:\n  %s", failed, resume)
 	}
 	return nil, failed
+}
+
+// stagingFailureReasons returns what follows "failed" in the error of a failed copy:
+// the server's reasons, one sentence each. The environment's is introduced by name,
+// since the server's sentence may not say which part failed. A reason both parts share
+// is given once, after saying that both failed.
+func stagingFailureReasons(resp *registerModelPackageResponse) string {
+	weights, environment := resp.weightsFailureReason(), resp.environmentFailureReason()
+	if weights != "" && weights == environment {
+		return ", and so did preparing the serving environment. " + weights
+	}
+	reasons := "."
+	if weights != "" {
+		reasons += " " + weights
+	}
+	if environment != "" {
+		reasons += " Preparing the serving environment failed too. " + environment
+	}
+	return reasons
 }
 
 // registrationProgress describes a registration response on the spinner.
