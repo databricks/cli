@@ -113,8 +113,10 @@ type SSHServer struct {
 	Version string
 	// The server was started by an earlier session, whose stored key pair it authorized.
 	Reconnect bool
-	// The node of a multi-node session to connect to.
-	Node int
+	// The node of a multi-node session to connect to, or, when ChooseNode is set, the node to use
+	// if the session has one node.
+	Node       int
+	ChooseNode func(ctx context.Context, nodeCount int) (int, error)
 }
 
 // libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
@@ -156,6 +158,7 @@ func attachOptions(s SSHServer) sshcmd.AttachOptions {
 		ServerVersion:     s.Version,
 		Reconnect:         s.Reconnect,
 		Node:              s.Node,
+		ChooseNode:        s.ChooseNode,
 	}
 }
 
@@ -281,6 +284,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				AutoApprove:       autoApprove,
 				SkipSettingsCheck: skipSettings,
 				Node:              node,
+				ChooseNode:        nodeChooser(cmd),
 			})
 		}
 		cfg, err := loadSSHRunConfig(ctx, file, overrides)
@@ -308,6 +312,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
 			Node:              node,
+			ChooseNode:        nodeChooser(cmd),
 			// Zero leaves the limit to the server and sends the idle delay, as when unset.
 			TimeLimitSet: timeLimit > 0,
 		}
