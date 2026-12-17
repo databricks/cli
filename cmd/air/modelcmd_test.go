@@ -498,7 +498,7 @@ func TestValidateEndpointNamePath(t *testing.T) {
 		assert.NoError(t, validateEndpointNamePath(name), name)
 	}
 	for _, name := range []string{"a/b", "x/../../jobs", "air caj", "café", "a?b", "a#b"} {
-		assert.EqualError(t, validateEndpointNamePath(name), fmt.Sprintf(`the endpoint name %q has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`, name), name)
+		assert.EqualError(t, validateEndpointNamePath(name), fmt.Sprintf(`the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`, name), name)
 	}
 }
 

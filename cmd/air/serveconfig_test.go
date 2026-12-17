@@ -328,7 +328,7 @@ func TestServeConfigValidation(t *testing.T) {
 		{
 			name:    "endpoint with a path",
 			text:    "uc_model: main.models.qwen\nendpoint_name: x/../../jobs\n",
-			wantErr: `the endpoint name "x/../../jobs" has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`,
+			wantErr: `the endpoint name "x/../../jobs" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`,
 		},
 		{
 			name:    "a version that isn't a number",
@@ -590,7 +590,7 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 		{
 			name:    "a bad endpoint",
 			opts:    serveOptions{ucModel: "a.b.c", endpoint: "a/b"},
-			wantErr: `the endpoint name "a/b" has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`,
+			wantErr: `the endpoint name "a/b" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`,
 		},
 	}
 	for _, tt := range tests {

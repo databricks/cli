@@ -443,8 +443,10 @@ func endpointNameProblems(name string) []string {
 	return problems
 }
 
-// validateNewEndpointName refuses a name that the server refuses when it creates an
-// endpoint. It is called where air serve creates one, after the endpoint lookup.
+// validateNewEndpointName refuses a name that breaks a create rule in endpointNameProblems.
+// It is called where air serve creates one, after the endpoint lookup. The config has
+// already refused an empty name and any character but ASCII letters, digits, '-' and '_',
+// which endpointNameProblems relies on: it indexes the name's first and last bytes.
 func validateNewEndpointName(name string) error {
 	problems := endpointNameProblems(name)
 	if len(problems) == 0 {
@@ -460,7 +462,7 @@ func validateEndpointNamePath(name string) error {
 	if endpointNameCharsRe().MatchString(name) {
 		return nil
 	}
-	return fmt.Errorf("the endpoint name %q has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name", name)
+	return fmt.Errorf("the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name", name)
 }
 
 // endpointNameWarnings are the sentences a dry run gives for the create rules a name

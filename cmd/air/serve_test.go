@@ -721,9 +721,20 @@ func TestServeDryRunRefusesAnEndpointNameWithAPathCharacter(t *testing.T) {
 			var got errorEnvelope
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
-			assert.Equal(t, fmt.Sprintf(`the endpoint name %q has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`, name), got.Error.Message)
+			assert.Equal(t, fmt.Sprintf(`the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`, name), got.Error.Message)
 		})
 	}
+}
+
+// A name set by --override is checked like one in the file, in the dry run too.
+func TestServeDryRunRefusesAnOverriddenEndpointNameWithAPathCharacter(t *testing.T) {
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "override", "endpoint_name=a b", "dry-run", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Equal(t, `the endpoint name "a b" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`, got.Error.Message)
 }
 
 // The dry run doesn't refuse an endpoint name that the server refuses on create. It
@@ -883,7 +894,7 @@ func TestServeRefusesAnEndpointNameWithAPathCharacterBeforeAnyRequest(t *testing
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
-	assert.Contains(t, got.Error.Message, `the endpoint name "x/../../jobs" has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`)
+	assert.Contains(t, got.Error.Message, `the endpoint name "x/../../jobs" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`)
 }
 
 func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
