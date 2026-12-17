@@ -389,6 +389,19 @@ func TestGenerateDefaultConnectionName(t *testing.T) {
 	})
 }
 
+// Pools must not share a default name, or a reconnect would reuse another pool's server.
+func TestGenerateDefaultConnectionNameAcceleratorPool(t *testing.T) {
+	const host = "https://my-workspace.cloud.databricks.com"
+	unset := client.GenerateDefaultConnectionName(host, "GPU_1xA10", "", 0, "")
+	poolA := client.GenerateDefaultConnectionName(host, "GPU_1xA10", "", 0, "pool-a")
+	poolB := client.GenerateDefaultConnectionName(host, "GPU_1xA10", "", 0, "pool-b")
+
+	assert.Equal(t, "databricks-gpu-1xa10-2db656b0", unset, "no pool keeps the name from before the flag")
+	assert.NotEqual(t, unset, poolA)
+	assert.NotEqual(t, unset, poolB)
+	assert.NotEqual(t, poolA, poolB)
+}
+
 func TestGenerateDefaultConnectionNameMatchesRegex(t *testing.T) {
 	hosts := []string{
 		"https://workspace1.cloud.databricks.com",

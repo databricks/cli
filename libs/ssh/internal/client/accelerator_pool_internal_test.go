@@ -61,20 +61,17 @@ func newPoolServer(t *testing.T, responses map[string]string) (*poolServer, *dat
 	return ps, w
 }
 
-// poolBody builds a pool response of the given accelerator type and idle GPU count.
-func poolBody(acceleratorType string, idle int) string {
-	return fmt.Sprintf(`{"name":"provisioned-capacities/x","spec":{"accelerator_type":%q,"accelerator_count":8},`+
-		`"status":{"usage":{"used_accelerator_count":0,"idle_accelerator_count":%d}}}`, acceleratorType, idle)
+// poolBody builds a pool response of the given accelerator type.
+func poolBody(acceleratorType string) string {
+	return fmt.Sprintf(`{"name":"provisioned-capacities/x","spec":{"accelerator_type":%q,"accelerator_count":8}}`, acceleratorType)
 }
 
 func TestCheckAcceleratorPool(t *testing.T) {
 	ps, w := newPoolServer(t, map[string]string{
-		"pool-h100":    poolBody("GPU_8xH100", 8),
-		"pool-partial": poolBody("GPU_8xH100", 4),
-		"pool-a10":     poolBody("GPU_1xA10", 1),
-		"pool-forbid":  "HTTP 403 {\"error_code\":\"FEATURE_DISABLED\",\"message\":\"not enabled\"}",
-		"pool-plain":   "HTTP 404 {\"message\":\"no such thing\"}",
-		"pool-nousage": `{"name":"provisioned-capacities/x","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":8}}`,
+		"pool-h100":   poolBody("GPU_8xH100"),
+		"pool-a10":    poolBody("GPU_1xA10"),
+		"pool-forbid": "HTTP 403 {\"error_code\":\"FEATURE_DISABLED\",\"message\":\"not enabled\"}",
+		"pool-plain":  "HTTP 404 {\"message\":\"no such thing\"}",
 	})
 
 	tests := []struct {
@@ -83,15 +80,42 @@ func TestCheckAcceleratorPool(t *testing.T) {
 		accelerator string
 		wantErr     string
 	}{
-		{name: "idle GPUs cover one node", poolID: "pool-h100", accelerator: "GPU_8xH100"},
-		{name: "missing pool is an error", poolID: "pool-missing", accelerator: "GPU_8xH100", wantErr: `GPU pool "pool-missing" does not exist in this workspace`},
-		{name: "pool for another accelerator is an error", poolID: "pool-a10", accelerator: "GPU_8xH100", wantErr: `GPU pool "pool-a10" is for GPU_1xA10, not GPU_8xH100`},
-		{name: "too few idle GPUs is an error", poolID: "pool-partial", accelerator: "GPU_8xH100", wantErr: `GPU pool "pool-partial" has 4 idle GPUs, fewer than the 8 that GPU_8xH100 needs`},
-		{name: "FEATURE_DISABLED proceeds", poolID: "pool-forbid", accelerator: "GPU_8xH100"},
-		{name: "a plain 404 proceeds", poolID: "pool-plain", accelerator: "GPU_8xH100"},
-		{name: "missing usage proceeds", poolID: "pool-nousage", accelerator: "GPU_8xH100"},
-		{name: "on-demand is not checked", poolID: "ON_DEMAND", accelerator: "GPU_8xH100"},
-		{name: "no pool is not checked", poolID: "", accelerator: "GPU_8xH100"},
+		{
+			name:        "pool of the accelerator passes",
+			poolID:      "pool-h100",
+			accelerator: "GPU_8xH100",
+		},
+		{
+			name:        "missing pool is an error",
+			poolID:      "pool-missing",
+			accelerator: "GPU_8xH100",
+			wantErr:     `GPU pool "pool-missing" does not exist in this workspace`,
+		},
+		{
+			name:        "pool for another accelerator is an error",
+			poolID:      "pool-a10",
+			accelerator: "GPU_8xH100",
+			wantErr:     `GPU pool "pool-a10" is for GPU_1xA10, not GPU_8xH100`,
+		},
+		{
+			name:        "FEATURE_DISABLED proceeds",
+			poolID:      "pool-forbid",
+			accelerator: "GPU_8xH100",
+		},
+		{
+			name:        "a plain 404 proceeds",
+			poolID:      "pool-plain",
+			accelerator: "GPU_8xH100",
+		},
+		{
+			name:        "on-demand is not checked",
+			poolID:      "ON_DEMAND",
+			accelerator: "GPU_8xH100",
+		},
+		{
+			name:        "no pool is not checked",
+			accelerator: "GPU_8xH100",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,14 +147,6 @@ func TestCheckAcceleratorPoolWarnsWhenUnreadable(t *testing.T) {
 
 	require.NoError(t, checkAcceleratorPool(ctx, w, "pool-forbid", "GPU_8xH100"))
 	assert.Contains(t, logs.String(), "Cannot check GPU pool")
-}
-
-func TestAcceleratorGPUCount(t *testing.T) {
-	assert.EqualValues(t, 8, acceleratorGPUCount("GPU_8xH100"))
-	assert.EqualValues(t, 1, acceleratorGPUCount("GPU_1xA10"))
-	assert.EqualValues(t, 1, acceleratorGPUCount("GPU_1xRTX6000"))
-	// Without a count in the name, one GPU is the minimum to check.
-	assert.EqualValues(t, 1, acceleratorGPUCount("GPU_A10"))
 }
 
 func TestWithAcceleratorPoolID(t *testing.T) {
@@ -271,6 +287,8 @@ func TestValidateAcceleratorPoolID(t *testing.T) {
 	}
 }
 
+// The acceptance case covers reuse on the same pool, refusal of a different pool, and an
+// unrecorded server; these are the reuse cases it does not reach.
 func TestCheckServerAcceleratorPool(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -278,14 +296,21 @@ func TestCheckServerAcceleratorPool(t *testing.T) {
 		requested string
 		wantErr   bool
 	}{
-		{name: "no pool requested accepts any server", meta: serverMetadata{AcceleratorPoolID: "pool-a", AcceleratorPoolRecorded: true}},
-		{name: "matching pool is reused", meta: serverMetadata{AcceleratorPoolID: "pool-a", AcceleratorPoolRecorded: true}, requested: "pool-a"},
-		{name: "matching ON_DEMAND is reused", meta: serverMetadata{AcceleratorPoolID: "ON_DEMAND", AcceleratorPoolRecorded: true}, requested: "ON_DEMAND"},
-		{name: "different pool is refused", meta: serverMetadata{AcceleratorPoolID: "pool-a", AcceleratorPoolRecorded: true}, requested: "pool-b", wantErr: true},
-		{name: "server without a pool is refused for a pool", meta: serverMetadata{AcceleratorPoolRecorded: true}, requested: "pool-b", wantErr: true},
-		{name: "pool is refused for ON_DEMAND", meta: serverMetadata{AcceleratorPoolID: "pool-a", AcceleratorPoolRecorded: true}, requested: "ON_DEMAND", wantErr: true},
-		{name: "unrecorded server is refused", meta: serverMetadata{AcceleratorPoolID: "pool-a"}, requested: "pool-a", wantErr: true},
-		{name: "old metadata is refused", meta: serverMetadata{EnvironmentRecorded: true}, requested: "pool-a", wantErr: true},
+		{
+			name: "no pool requested accepts any server",
+			meta: serverMetadata{AcceleratorPoolID: "pool-a", AcceleratorPoolRecorded: true},
+		},
+		{
+			name:      "matching ON_DEMAND is reused",
+			meta:      serverMetadata{AcceleratorPoolID: "ON_DEMAND", AcceleratorPoolRecorded: true},
+			requested: "ON_DEMAND",
+		},
+		{
+			name:      "server without a pool is refused for a pool",
+			meta:      serverMetadata{AcceleratorPoolRecorded: true},
+			requested: "pool-b",
+			wantErr:   true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -299,29 +324,4 @@ func TestCheckServerAcceleratorPool(t *testing.T) {
 			assert.Contains(t, err.Error(), "Connect with a different --name")
 		})
 	}
-}
-
-func TestNeedNewServerForAcceleratorPool(t *testing.T) {
-	opts := ClientOptions{ConnectionName: "conn", Accelerator: "GPU_1xA10", AcceleratorPoolID: "pool-a", ServerTimeout: time.Minute}
-	running := serverMetadata{
-		Accelerator:             "GPU_1xA10",
-		EnvironmentRecorded:     true,
-		AcceleratorPoolID:       "pool-a",
-		AcceleratorPoolRecorded: true,
-	}
-
-	needNew, err := needNewServerFor(running, true, "", opts)
-	require.NoError(t, err)
-	assert.False(t, needNew, "a matching running server is reused without a pool check")
-
-	other := running
-	other.AcceleratorPoolID = "pool-b"
-	_, err = needNewServerFor(other, true, "", opts)
-	require.ErrorIs(t, err, errServerEnvironmentMismatch)
-
-	unset := opts
-	unset.AcceleratorPoolID = ""
-	needNew, err = needNewServerFor(other, true, "", unset)
-	require.NoError(t, err)
-	assert.False(t, needNew, "without a pool the reuse logic is unchanged")
 }

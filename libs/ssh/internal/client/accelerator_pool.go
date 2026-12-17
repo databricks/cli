@@ -8,7 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
-	"strconv"
+	"sync"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/gpupools"
@@ -23,10 +23,9 @@ import (
 const OnDemandAcceleratorPool = "ON_DEMAND"
 
 // Shell-safe, since the ID is written into the ProxyCommand; the backend caps IDs at 255 characters.
-var acceleratorPoolIDRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$`)
-
-// gpuCountRegex reads the GPU count of one node from an accelerator name such as GPU_8xH100.
-var gpuCountRegex = regexp.MustCompile(`^GPU_([0-9]{1,9})x`)
+var acceleratorPoolIDRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$`)
+})
 
 // Found before any server is submitted, so telemetry must not count it as a start failure.
 type acceleratorPoolError struct {
@@ -40,7 +39,8 @@ func isAcceleratorPoolError(err error) bool {
 	return ok
 }
 
-// Other read failures only warn: the backend validates the pool on submit.
+// Fails for a missing pool or one for another accelerator type. Other read failures only
+// warn, since the backend validates the pool on submit. Empty and ON_DEMAND are not checked.
 func checkAcceleratorPool(ctx context.Context, client *databricks.WorkspaceClient, poolID, accelerator string) error {
 	if poolID == "" || poolID == OnDemandAcceleratorPool {
 		return nil
@@ -56,27 +56,7 @@ func checkAcceleratorPool(ctx context.Context, client *databricks.WorkspaceClien
 	if pool.Spec != nil && pool.Spec.AcceleratorType != "" && pool.Spec.AcceleratorType != accelerator {
 		return &acceleratorPoolError{msg: fmt.Sprintf("GPU pool %q is for %s, not %s", poolID, pool.Spec.AcceleratorType, accelerator)}
 	}
-	if pool.Status == nil || pool.Status.Usage == nil {
-		log.Warnf(ctx, "GPU pool %q did not report its usage, so its idle GPUs are not checked", poolID)
-		return nil
-	}
-	idle := int64(pool.Status.Usage.IdleAcceleratorCount)
-	needed := acceleratorGPUCount(accelerator)
-	if idle < needed {
-		return &acceleratorPoolError{msg: fmt.Sprintf("GPU pool %q has %d idle GPUs, fewer than the %d that %s needs", poolID, idle, needed, accelerator)}
-	}
 	return nil
-}
-
-// Defaults to 1 when the name states no count.
-func acceleratorGPUCount(accelerator string) int64 {
-	m := gpuCountRegex.FindStringSubmatch(accelerator)
-	if m == nil {
-		return 1
-	}
-	// At most nine digits, so this always parses.
-	n, _ := strconv.ParseInt(m[1], 10, 64)
-	return n
 }
 
 // A server that predates the recording cannot be shown to match, so it is refused too.

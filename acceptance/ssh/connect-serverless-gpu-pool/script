@@ -16,16 +16,15 @@ CLI_RELEASES_DIR="$PWD/releases"
 # A server that predates the pool recording: its metadata names no pool and records none.
 VERSION=$($CLI version --output json | jq -r .Version)
 TUNNEL_DIR="/Workspace/Users/$CURRENT_USER_NAME/.databricks/ssh-tunnel/$VERSION"
-echo '{"port":7772,"cluster_id":"1234-567890-serverless","accelerator":"GPU_1xA10","environment_recorded":true}' >metadata.json
 $CLI workspace mkdirs "$TUNNEL_DIR/pool-legacy"
 $CLI workspace import "$TUNNEL_DIR/pool-legacy/metadata.json" --format AUTO --file metadata.json
 # Drop the setup requests so the checks below only see what ssh connect sent.
-print_requests.py //api >/dev/null
+print_requests.py //api >LOG.setup
 
-title "A pool with idle GPUs: the pool is checked, and the server is submitted on it"
+title "A pool is checked, and the server is submitted on it"
 $CLI ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.pool.txt 2>LOG.pool
 trace print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
-trace print_requests.py //api/2.2/jobs/runs/submit | jq '.body.tasks[0].compute, .body.tasks[0].notebook_task.base_parameters.acceleratorPoolId'
+trace print_requests.py //api/2.2/jobs/runs/submit
 
 title "The same pool reuses the running server: no pool check and no new job"
 $CLI ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.reuse.txt 2>LOG.reuse
@@ -40,15 +39,12 @@ trace musterr $CLI ssh connect --name pool-legacy --accelerator=GPU_1xA10 --acce
 
 title "A pool that does not exist fails before a server is submitted"
 trace musterr $CLI ssh connect --name pool-missing --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-missing --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
-
-title "A pool with no idle GPU fails before a server is submitted"
-trace musterr $CLI ssh connect --name pool-busy --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-busy --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
 trace print_requests.py //api/2.2/jobs/runs/submit
 
 title "ON_DEMAND is sent as is, without a pool check"
 $CLI ssh connect --name pool-on-demand --accelerator=GPU_1xA10 --accelerator-pool-id=ON_DEMAND --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- "echo 'Connection successful'" >out.on-demand.txt 2>LOG.on-demand
 trace print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
-trace print_requests.py //api/2.2/jobs/runs/submit | jq '.body.tasks[0].compute'
+trace print_requests.py //api/2.2/jobs/runs/submit
 
 title "A pool needs serverless GPU compute"
 trace musterr $CLI ssh connect --name pool-cpu --accelerator-pool-id=gpu-pool-1 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true

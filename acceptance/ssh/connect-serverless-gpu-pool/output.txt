@@ -1,15 +1,55 @@
 
-=== A pool with idle GPUs: the pool is checked, and the server is submitted on it
+=== A pool is checked, and the server is submitted on it
 
 >>> print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
 {"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/gpu-pool-1"}
 
 >>> print_requests.py //api/2.2/jobs/runs/submit
 {
-  "accelerator_pool_id": "gpu-pool-1",
-  "hardware_accelerator": "GPU_1xA10"
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/submit",
+  "body": {
+    "environments": [
+      {
+        "environment_key": "ssh_tunnel_serverless",
+        "spec": {
+          "environment_version": "4"
+        }
+      }
+    ],
+    "run_name": "ssh-server-bootstrap-pool-test",
+    "tasks": [
+      {
+        "compute": {
+          "accelerator_pool_id": "gpu-pool-1",
+          "hardware_accelerator": "GPU_1xA10"
+        },
+        "environment_key": "ssh_tunnel_serverless",
+        "notebook_task": {
+          "base_parameters": {
+            "accelerator": "GPU_1xA10",
+            "acceleratorPoolId": "gpu-pool-1",
+            "authorizedKeySecretName": "client-public-key",
+            "baseEnvironment": "",
+            "environmentVersion": "4",
+            "keepDetachedProcesses": "false",
+            "maxClients": "10",
+            "secretScopeName": "[USERNAME]-pool-test-ssh-tunnel-keys",
+            "serverless": "true",
+            "sessionId": "pool-test",
+            "shutdownDelay": "10m0s",
+            "usagePolicyId": "",
+            "version": "[CLI_VERSION]"
+          },
+          "notebook_path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/pool-test/ssh-server-bootstrap"
+        },
+        "task_key": "start_ssh_server",
+        "timeout_seconds": 86400
+      }
+    ],
+    "timeout_seconds": 86400
+  }
 }
-"gpu-pool-1"
 
 === The same pool reuses the running server: no pool check and no new job
 
@@ -35,12 +75,6 @@ Error: failed to ensure that ssh server is running: the running SSH server canno
 Connecting to pool-missing...
 Error: failed to ensure that ssh server is running: GPU pool "gpu-pool-missing" does not exist in this workspace
 
-=== A pool with no idle GPU fails before a server is submitted
-
->>> musterr [CLI] ssh connect --name pool-busy --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-busy --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
-Connecting to pool-busy...
-Error: failed to ensure that ssh server is running: GPU pool "gpu-pool-busy" has 0 idle GPUs, fewer than the 1 that GPU_1xA10 needs
-
 >>> print_requests.py //api/2.2/jobs/runs/submit
 
 === ON_DEMAND is sent as is, without a pool check
@@ -49,8 +83,49 @@ Error: failed to ensure that ssh server is running: GPU pool "gpu-pool-busy" has
 
 >>> print_requests.py //api/2.2/jobs/runs/submit
 {
-  "accelerator_pool_id": "ON_DEMAND",
-  "hardware_accelerator": "GPU_1xA10"
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/submit",
+  "body": {
+    "environments": [
+      {
+        "environment_key": "ssh_tunnel_serverless",
+        "spec": {
+          "environment_version": "4"
+        }
+      }
+    ],
+    "run_name": "ssh-server-bootstrap-pool-on-demand",
+    "tasks": [
+      {
+        "compute": {
+          "accelerator_pool_id": "ON_DEMAND",
+          "hardware_accelerator": "GPU_1xA10"
+        },
+        "environment_key": "ssh_tunnel_serverless",
+        "notebook_task": {
+          "base_parameters": {
+            "accelerator": "GPU_1xA10",
+            "acceleratorPoolId": "ON_DEMAND",
+            "authorizedKeySecretName": "client-public-key",
+            "baseEnvironment": "",
+            "environmentVersion": "4",
+            "keepDetachedProcesses": "false",
+            "maxClients": "10",
+            "secretScopeName": "[USERNAME]-pool-on-demand-ssh-tunnel-keys",
+            "serverless": "true",
+            "sessionId": "pool-on-demand",
+            "shutdownDelay": "10m0s",
+            "usagePolicyId": "",
+            "version": "[CLI_VERSION]"
+          },
+          "notebook_path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/pool-on-demand/ssh-server-bootstrap"
+        },
+        "task_key": "start_ssh_server",
+        "timeout_seconds": 86400
+      }
+    ],
+    "timeout_seconds": 86400
+  }
 }
 
 === A pool needs serverless GPU compute

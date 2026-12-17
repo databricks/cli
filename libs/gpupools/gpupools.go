@@ -76,8 +76,7 @@ func List(ctx context.Context, w *databricks.WorkspaceClient) ([]Pool, error) {
 	var out []Pool
 	pageToken := ""
 	for range listMaxPages {
-		// GET query params ride the request arg (the SDK serializes them for a GET), matching the
-		// sibling workflows call.
+		// GET query params go in the request arg, which the SDK serializes for a GET.
 		query := map[string]any{"page_size": listPageSize}
 		if pageToken != "" {
 			query["page_token"] = pageToken

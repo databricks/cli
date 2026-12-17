@@ -237,7 +237,7 @@ func (o *ClientOptions) Validate() error {
 		if !o.IsServerlessMode() || o.Accelerator == "" {
 			return errors.New("--accelerator-pool-id can only be used with serverless GPU compute (--name and --accelerator=GPU_<type>)")
 		}
-		if o.AcceleratorPoolID != OnDemandAcceleratorPool && !acceleratorPoolIDRegex.MatchString(o.AcceleratorPoolID) {
+		if !acceleratorPoolIDRegex().MatchString(o.AcceleratorPoolID) {
 			return fmt.Errorf("invalid --accelerator-pool-id value %q: expected %s, or letters, numbers, dots, dashes and underscores (up to 255 characters)", o.AcceleratorPoolID, OnDemandAcceleratorPool)
 		}
 	}

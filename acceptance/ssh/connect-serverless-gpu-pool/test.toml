@@ -4,12 +4,11 @@ Cloud = false
 # refused connection starts no new server.
 RecordRequests = true
 
-# Local runs stage stand-in release archives here, the CLI pins the server's host key under
-# known-hosts, and the metadata seeded for the legacy server is written here; none are golden output.
+# Local runs stage stand-in release archives here and the CLI pins the server's host key under
+# known-hosts; neither is golden output.
 Ignore = [
   "releases",
   "known-hosts",
-  "metadata.json",
 ]
 
 # Linux-only: the local run drives a real sshd, reliable only there (and where
@@ -21,19 +20,11 @@ GOOS.windows = false
 # Serverless GPU is not available in GCP yet
 CloudEnvs.gcp = false
 
-# The stub pools: one with idle GPUs, one without, and none under the missing ID.
+# Pool stubs: one that exists, and one the workspace does not have.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/provisioned-capacities/gpu-pool-1"
 Response.Body = '''
-{"name": "provisioned-capacities/gpu-pool-1", "spec": {"accelerator_type": "GPU_1xA10", "accelerator_count": 2},
- "status": {"usage": {"used_accelerator_count": 1, "idle_accelerator_count": 1}}}
-'''
-
-[[Server]]
-Pattern = "GET /api/2.0/ai-training/provisioned-capacities/gpu-pool-busy"
-Response.Body = '''
-{"name": "provisioned-capacities/gpu-pool-busy", "spec": {"accelerator_type": "GPU_1xA10", "accelerator_count": 2},
- "status": {"usage": {"used_accelerator_count": 2, "idle_accelerator_count": 0}}}
+{"name": "provisioned-capacities/gpu-pool-1", "spec": {"accelerator_type": "GPU_1xA10", "accelerator_count": 2}}
 '''
 
 [[Server]]
