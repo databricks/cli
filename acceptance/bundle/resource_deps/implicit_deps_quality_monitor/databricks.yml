@@ -11,10 +11,21 @@ resources:
     my_schema:
       catalog_name: mycatalog
       name: myschema
+    reports:
+      catalog_name: ${resources.catalogs.my_catalog.name}
+      name: reports
   quality_monitors:
     my_monitor:
       table_name: mycatalog.myschema.mytable
       output_schema_name: mycatalog.myschema
+    report_monitor:
+      table_name: mycatalog.myschema.sales
+      output_schema_name: mycatalog.reports
+      assets_dir: /Shared/reports
+  model_services:
+    reporting:
+      parent: schemas/mycatalog.reports
+      model_service_id: reporting
 
 targets:
   dev:

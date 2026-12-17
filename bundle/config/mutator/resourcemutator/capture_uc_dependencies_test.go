@@ -71,6 +71,16 @@ func TestResolveSchema(t *testing.T) {
 	}
 }
 
+func TestResolveTwoPartNameWithCatalogReference(t *testing.T) {
+	b := bundleWithCatalogs()
+	b.Config.Resources.Schemas = map[string]*resources.Schema{
+		"events": {CreateSchema: catalog.CreateSchema{CatalogName: "${resources.catalogs.dev_catalog.name}", Name: "events"}},
+	}
+
+	assert.Equal(t, "${resources.catalogs.dev_catalog.name}.${resources.schemas.events.name}", resolveTwoPartName(b, "catalog1.events"))
+	assert.Equal(t, "${resources.catalogs.prod_catalog.name}.events", resolveTwoPartName(b, "catalog2.events"))
+}
+
 func TestResolveCatalog(t *testing.T) {
 	b := bundleWithCatalogs()
 
