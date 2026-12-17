@@ -69,6 +69,8 @@ type ServerOptions struct {
 	DefaultPort int
 	// If the default port is taken, the server will try to listen on the first free port in the DefaultPort + PortRange range
 	PortRange int
+	// The session's nodes, for a multi-node AI Runtime session; zero for one node.
+	Nodes Nodes
 }
 
 func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOptions) error {
@@ -138,15 +140,17 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		return createSSHDProcess(ctx, sshdConfigPath)
 	}
 	connections := proxy.NewConnectionsManager(opts.MaxClients, opts.ShutdownDelay)
-	http.Handle("/ssh", proxy.NewProxyServer(ctx, connections, createServerCommand))
+	// Every node of a multi-node session serves on the same port: the launcher checks it is free.
+	http.Handle("/ssh", routeToNode(opts.Nodes, port, proxy.NewProxyServer(ctx, connections, createServerCommand)))
 	http.HandleFunc("/metadata", serveMetadata)
 	http.HandleFunc("/logs", logBuf.serveHTTP)
-	http.HandleFunc("/capabilities", serveCapabilities)
+	capabilities := capabilitiesHandler(opts.Nodes)
+	http.Handle("/capabilities", capabilities)
 
-	http.Handle("/driver-proxy-http/ssh", proxy.NewProxyServer(ctx, connections, createServerCommand))
+	http.Handle("/driver-proxy-http/ssh", routeToNode(opts.Nodes, port, proxy.NewProxyServer(ctx, connections, createServerCommand)))
 	http.HandleFunc("/driver-proxy-http/metadata", serveMetadata)
 	http.HandleFunc("/driver-proxy-http/logs", logBuf.serveHTTP)
-	http.HandleFunc("/driver-proxy-http/capabilities", serveCapabilities)
+	http.Handle("/driver-proxy-http/capabilities", capabilities)
 
 	listenErr := make(chan error, 1)
 	go func() {
@@ -210,14 +214,20 @@ func reportDetachedDescendants(ctx context.Context, opts ServerOptions, root str
 	})
 }
 
-// serveCapabilities tells the client which optional parts of the tunnel protocol this server
+// capabilitiesHandler tells the client which optional parts of the tunnel protocol this server
 // speaks. A server from an older CLI has no such route and returns 404, which the client reads as
 // "none of them" - the negotiation this endpoint exists for.
-func serveCapabilities(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(map[string]int{proxy.ResumeVersionParameter: proxy.ResumeProtocolVersion}); err != nil {
-		http.Error(w, "Failed to write capabilities", http.StatusInternalServerError)
+func capabilitiesHandler(nodes Nodes) http.Handler {
+	capabilities := map[string]int{
+		proxy.ResumeVersionParameter: proxy.ResumeProtocolVersion,
+		NodeCountCapability:          nodes.Count(),
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(capabilities); err != nil {
+			http.Error(w, "Failed to write capabilities", http.StatusInternalServerError)
+		}
+	})
 }
 
 func serveMetadata(w http.ResponseWriter, r *http.Request) {
