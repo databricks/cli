@@ -309,6 +309,8 @@ func TestTableModelHeadingAndReload(t *testing.T) {
 	m, cmd := updatePoolModel(t, m, teainput.Type("r"))
 	require.NotNil(t, cmd)
 	assert.True(t, m.loading)
+	_, again := updatePoolModel(t, m, teainput.Type("r"))
+	assert.Nil(t, again, "a second reload waits for the first")
 	m, _ = updatePoolModel(t, m, cmd())
 	assert.False(t, m.loading)
 	require.Len(t, m.rows, 2)
