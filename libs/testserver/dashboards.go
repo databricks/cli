@@ -404,7 +404,9 @@ func (s *FakeWorkspace) deleteDashboardsUnder(root string, rootIsFolder bool) {
 		if isAtOrUnder(p, root) {
 			s.deleteDashboardOf(entry)
 		} else if rootIsFolder && entry.Info.ObjectType == workspace.ObjectTypeDashboard && !strings.HasPrefix(root, "/Workspace/") &&
-			isAtOrUnder(p, path.Join("/Workspace", root)) {
+			strings.HasPrefix(p, path.Join("/Workspace", root)+"/") {
+			// Only below root: a dashboard at root's own /Workspace spelling is a different
+			// object from the folder at root, which shadows it as in resolveWorkspaceObject.
 			s.deleteDashboardOf(entry)
 			delete(s.files, p)
 		}
