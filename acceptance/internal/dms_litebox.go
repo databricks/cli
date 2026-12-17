@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -218,7 +217,8 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 var gitInfoFields = []string{"git_info", "directory_info"}
 
 // withTestserverGitInfo returns Litebox's get-status answer with the Git folder fields of
-// testserver's answer for the same path, when testserver places the path in a Git folder.
+// testserver's answer for the same path, when testserver also holds the object, as it does for a
+// folder that mkdirs made, and places it in a Git folder.
 func withTestserverGitInfo(litebox, local testserver.Response) testserver.Response {
 	if local.StatusCode != 0 && local.StatusCode != http.StatusOK {
 		return litebox
@@ -235,13 +235,11 @@ func withTestserverGitInfo(litebox, local testserver.Response) testserver.Respon
 		return litebox
 	}
 
-	// The Litebox handler returns the body it read.
+	// The Litebox handler returns the body it read. A body that is no JSON object can't carry the
+	// Git info, so it goes to the client unchanged.
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(litebox.Body.([]byte), &fields); err != nil {
-		return liteboxFailure(err)
-	}
-	if fields == nil {
-		return liteboxFailure(errors.New("get-status from Litebox returned no object"))
+	if json.Unmarshal(litebox.Body.([]byte), &fields) != nil || fields == nil {
+		return litebox
 	}
 	for _, key := range gitInfoFields {
 		if value, ok := localFields[key]; ok {
