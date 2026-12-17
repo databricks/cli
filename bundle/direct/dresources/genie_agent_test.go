@@ -36,7 +36,7 @@ func TestGenieAgentDoUpdateSendsPlannedEtag(t *testing.T) {
 		Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "new", Etag: "etag-4"}, nil).
 		Once()
 
-	remote, err := r.DoUpdate(ctx, "agent-id", config, entry)
+	remote, err := r.DoUpdate(ctx, nil, "agent-id", config, entry)
 	require.NoError(t, err)
 	require.Equal(t, "agent-id", remote.GenieAgentId)
 	require.Equal(t, "new", remote.DisplayName)
@@ -60,7 +60,7 @@ func TestGenieAgentDoUpdateWithoutPlannedRemoteSendsNoEtag(t *testing.T) {
 		Return(&genieagents.GenieAgent{Name: "agents/agent-id"}, nil).
 		Once()
 
-	_, err := r.DoUpdate(ctx, "agent-id", config, &deployplan.PlanEntry{})
+	_, err := r.DoUpdate(ctx, nil, "agent-id", config, &deployplan.PlanEntry{})
 	require.NoError(t, err)
 }
 
@@ -123,7 +123,7 @@ func TestGenieAgentDoCreatePersistsEtag(t *testing.T) {
 	m.GetMockGenieAgentsAPI().EXPECT().CreateGenieAgent(ctx, genieagents.CreateGenieAgentRequest{
 		GenieAgent: config.GenieAgent,
 	}).Return(&genieagents.GenieAgent{Name: "agents/agent-id", Etag: "etag-1"}, nil).Once()
-	id, _, err := r.DoCreate(ctx, config)
+	id, _, err := r.DoCreate(ctx, nil, config)
 	require.NoError(t, err)
 	require.Equal(t, "agent-id", id)
 	require.Equal(t, "etag-1", config.Etag)

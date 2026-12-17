@@ -77,7 +77,7 @@ func (r *ResourceGenieAgent) DoRead(ctx context.Context, id string) (*resources.
 // DoCreate retries once after creating the default parent folder
 // (${workspace.resource_path}), which does not exist on a first deploy.
 // ResourceGenieSpace.DoCreate handles the same condition the same way.
-func (r *ResourceGenieAgent) DoCreate(ctx context.Context, config *resources.GenieAgentConfig) (string, *resources.GenieAgentConfig, error) {
+func (r *ResourceGenieAgent) DoCreate(ctx context.Context, _ *StateSaver, config *resources.GenieAgentConfig) (string, *resources.GenieAgentConfig, error) {
 	req := genieagents.CreateGenieAgentRequest{
 		GenieAgent:      config.GenieAgent,
 		GenieAgentId:    config.GenieAgentId,
@@ -111,7 +111,7 @@ func (r *ResourceGenieAgent) DoCreate(ctx context.Context, config *resources.Gen
 // fails if the definition was edited after planning instead of overwriting it.
 // Metadata edits do not change the etag, so they never trigger this. Drift is
 // otherwise detected on read by comparing the full config against the GET response.
-func (r *ResourceGenieAgent) DoUpdate(ctx context.Context, id string, config *resources.GenieAgentConfig, planEntry *PlanEntry) (*resources.GenieAgentConfig, error) {
+func (r *ResourceGenieAgent) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *resources.GenieAgentConfig, planEntry *PlanEntry) (*resources.GenieAgentConfig, error) {
 	resp, err := r.client.GenieAgents.UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
 		GenieAgent:      config.GenieAgent,
 		Name:            genieAgentNamePrefix + id,

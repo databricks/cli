@@ -176,7 +176,7 @@ func withLowercaseFeatureNames(set ml.MaterializationSet) ml.MaterializationSet 
 
 // DoCreate submits the set and waits for the long-running operation the create returns. The created
 // set arrives as that operation's response, which Wait reaches by polling GetOperation.
-func (r *ResourceMaterializationSet) DoCreate(ctx context.Context, config *ml.MaterializationSet) (string, *ml.MaterializationSet, error) {
+func (r *ResourceMaterializationSet) DoCreate(ctx context.Context, _ *StateSaver, config *ml.MaterializationSet) (string, *ml.MaterializationSet, error) {
 	// The endpoint takes an idempotency token, and a repeated request carrying one already used
 	// returns the operation the first request with the same idempotency token created. Minted here
 	// so the token the server sees is the one this call chose.
@@ -257,7 +257,7 @@ func materializationSetOperationTarget(operation materializationSetOperation) st
 
 // DoUpdate reconciles the set's membership and waits for the long-running operation the update
 // returns. The reconciled set arrives as that operation's response.
-func (r *ResourceMaterializationSet) DoUpdate(ctx context.Context, id string, config *ml.MaterializationSet, _ *PlanEntry) (*ml.MaterializationSet, error) {
+func (r *ResourceMaterializationSet) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *ml.MaterializationSet, _ *PlanEntry) (*ml.MaterializationSet, error) {
 	update := withLowercaseFeatureNames(*config)
 	update.MaterializationSetId = id
 

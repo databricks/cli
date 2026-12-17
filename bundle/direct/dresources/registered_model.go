@@ -73,7 +73,7 @@ func (*ResourceRegisteredModel) KeyedSlices() map[string]any {
 	return map[string]any{"aliases": registeredModelAliasKey}
 }
 
-func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.CreateRegisteredModelRequest) (string, *catalog.RegisteredModelInfo, error) {
+func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, saver *StateSaver, config *catalog.CreateRegisteredModelRequest) (string, *catalog.RegisteredModelInfo, error) {
 	create := func(ctx context.Context) (*catalog.RegisteredModelInfo, error) {
 		return r.client.RegisteredModels.Create(ctx, *config)
 	}
@@ -101,14 +101,16 @@ func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.
 		}
 	}
 
-	return response.FullName, response, nil
-}
-
-// WaitAfterCreate sets the configured aliases through the alias API. It is not a wait, but unlike
-// DoCreate it runs after the model is saved to state: an alias can only point at a registered version,
-// so a failure here leaves the model tracked and the next deploy plans the alias again.
-func (r *ResourceRegisteredModel) WaitAfterCreate(ctx context.Context, id string, config *catalog.CreateRegisteredModelRequest) (*catalog.RegisteredModelInfo, error) {
-	return nil, r.syncAliases(ctx, id, config.Aliases, nil)
+	// Aliases are set through the alias API after the model is saved to state: an alias can only
+	// point at a registered version, so a failure here leaves the model tracked and the next deploy
+	// plans the alias again.
+	if len(config.Aliases) == 0 {
+		return response.FullName, response, nil
+	}
+	_, err = waitAfterCreate(ctx, saver, response.FullName, config, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, r.syncAliases(ctx, response.FullName, config.Aliases, nil)
+	})
+	return response.FullName, response, err
 }
 
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.
@@ -152,7 +154,7 @@ func makeUpdateRegisteredModel(fullName, newName string, config *catalog.CreateR
 	}
 }
 
-func (r *ResourceRegisteredModel) DoUpdate(ctx context.Context, id string, config *catalog.CreateRegisteredModelRequest, entry *PlanEntry) (*catalog.RegisteredModelInfo, error) {
+func (r *ResourceRegisteredModel) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *catalog.CreateRegisteredModelRequest, entry *PlanEntry) (*catalog.RegisteredModelInfo, error) {
 	response, err := r.client.RegisteredModels.Update(ctx, makeUpdateRegisteredModel(id, "", config))
 	if err != nil {
 		return nil, err

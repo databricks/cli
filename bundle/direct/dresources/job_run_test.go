@@ -58,12 +58,12 @@ func jobRunClient(t *testing.T, state *jobs.RunState) *databricks.WorkspaceClien
 	})
 }
 
-// waitForTestRun drives the framework hook, so it covers parsing the id the
-// framework hands back from DoCreate along with the wait itself.
+// waitForTestRun drives the wait DoCreate runs, so it covers parsing the id
+// DoCreate hands back along with the wait itself.
 func waitForTestRun(t *testing.T, ctx context.Context, client *databricks.WorkspaceClient) (*JobRunRemote, error) {
 	t.Helper()
 	r := (&ResourceJobRun{}).New(client)
-	return r.WaitAfterCreate(ctx, "123", &JobRunState{})
+	return r.waitForRun(ctx, "123")
 }
 
 func TestJobRunWaitFailsOnFailedResult(t *testing.T) {
@@ -369,11 +369,18 @@ func TestJobRunCreateSendsAFreshIdempotencyToken(t *testing.T) {
 		tokens = append(tokens, body.IdempotencyToken)
 		return jobs.RunNowResponse{RunId: int64(123 + len(tokens))}
 	})
+	// DoCreate waits for the run it started.
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(req testserver.Request) any {
+		return jobs.Run{RunId: 123, JobId: 456, State: &jobs.RunState{
+			LifeCycleState: jobs.RunLifeCycleStateTerminated,
+			ResultState:    jobs.RunResultStateSuccess,
+		}}
+	})
 	r := (&ResourceJobRun{}).New(jobRunClientFor(t, server))
 	config := &JobRunState{JobId: 456}
 
 	for range 2 {
-		_, _, err := r.DoCreate(t.Context(), config)
+		_, _, err := r.DoCreate(t.Context(), nil, config)
 		require.NoError(t, err)
 	}
 

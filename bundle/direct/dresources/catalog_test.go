@@ -25,7 +25,7 @@ func TestResourceCatalog_DoCreate_IsolationMode(t *testing.T) {
 			adapter := (*ResourceCatalog)(nil).New(client)
 			ctx := t.Context()
 
-			id, remote, err := adapter.DoCreate(ctx, &CatalogState{
+			id, remote, err := adapter.DoCreate(ctx, nil, &CatalogState{
 				Name:          "test_catalog",
 				IsolationMode: tt.isolationMode,
 			})
@@ -49,18 +49,18 @@ func TestResourceCatalog_DoUpdate_IsolationMode(t *testing.T) {
 		Name:          "test_catalog",
 		IsolationMode: catalog.CatalogIsolationModeIsolated,
 	}
-	id, _, err := adapter.DoCreate(ctx, config)
+	id, _, err := adapter.DoCreate(ctx, nil, config)
 	require.NoError(t, err)
 
 	// An update that omits isolation_mode leaves the remote value alone (partial-update
 	// semantics), which is what lets a config drop the field without forcing OPEN.
 	config.IsolationMode = ""
-	remote, err := adapter.DoUpdate(ctx, id, config, &PlanEntry{})
+	remote, err := adapter.DoUpdate(ctx, nil, id, config, &PlanEntry{})
 	require.NoError(t, err)
 	assert.Equal(t, catalog.CatalogIsolationModeIsolated, remote.IsolationMode)
 
 	config.IsolationMode = catalog.CatalogIsolationModeOpen
-	remote, err = adapter.DoUpdate(ctx, id, config, &PlanEntry{})
+	remote, err = adapter.DoUpdate(ctx, nil, id, config, &PlanEntry{})
 	require.NoError(t, err)
 	assert.Equal(t, catalog.CatalogIsolationModeOpen, remote.IsolationMode)
 }

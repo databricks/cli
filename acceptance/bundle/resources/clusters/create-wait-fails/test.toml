@@ -1,0 +1,8 @@
+# Local only: the failed wait is staged by injecting a fault into the testserver.
+Cloud = false
+RecordRequests = true
+Ignore = [".databricks", "databricks.yml"]
+
+[[Repls]]
+Old = "[0-9]{4}-[0-9]{6}-[0-9a-z]{8}"
+New = "[CLUSTER_ID]"

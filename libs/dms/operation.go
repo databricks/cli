@@ -21,13 +21,14 @@ const maxStateSize = 64 * 1024
 // maxErrorMessageSize is how much of a failure's message the service stores.
 const maxErrorMessageSize = 16 * 1024
 
-// StatusPending is what the service calls an operation it has recorded but not applied, which
-// is where a recreate sits between deleting the old resource and creating the new one. Not in
+// StatusPending is what the service calls an operation it has recorded but not applied. A
+// recreate sits there between deleting the old resource and creating the new one, and a create
+// or update while it waits for the resource after its request. Not in
 // the SDK: the enum ships server-first while it is staged DEVELOPMENT, so the generated client
 // carries only the terminal two.
 //
-// TODO: use IN_PROGRESS here once the service supports it - it describes a half-applied recreate
-// better than "recorded but not applied".
+// TODO: use IN_PROGRESS here once the service supports it - it describes a half-applied
+// operation better than "recorded but not applied".
 const StatusPending bundledeployments.OperationStatus = "OPERATION_STATUS_PENDING"
 
 // OperationUpdate is one write to an operation the version staged: the fields it claims
@@ -47,8 +48,9 @@ type OperationUpdate struct {
 }
 
 // NewStateUpdate describes how the resource looks now: state is the serialized envelope the
-// state DB just persisted, and nil for a delete. inProgress marks a write that is half of a
-// larger change - a recreate's delete - so an interrupted deploy does not report it finished.
+// state DB just persisted, and nil for a delete. inProgress marks a write made before the change
+// is finished - a recreate's delete, or a create or update saved before its wait - so an
+// interrupted deploy does not report it finished.
 func NewStateUpdate(resourceID string, state json.RawMessage, inProgress bool) (OperationUpdate, error) {
 	if len(state) > maxStateSize {
 		return OperationUpdate{}, fmt.Errorf("serialized state is %d bytes, which exceeds the %d byte limit for recording deployment history", len(state), maxStateSize)

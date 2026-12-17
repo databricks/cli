@@ -39,7 +39,7 @@ func (r *ResourceFeatureSpec) DoRead(ctx context.Context, id string) (*ml.Featur
 	return featureSpec, nil
 }
 
-func (r *ResourceFeatureSpec) DoCreate(ctx context.Context, config *ml.FeatureSpec) (string, *ml.FeatureSpec, error) {
+func (r *ResourceFeatureSpec) DoCreate(ctx context.Context, _ *StateSaver, config *ml.FeatureSpec) (string, *ml.FeatureSpec, error) {
 	response, err := r.client.FeatureEngineering.CreateFeatureSpec(ctx, ml.CreateFeatureSpecRequest{FeatureSpec: *config})
 	if err != nil {
 		return "", nil, err

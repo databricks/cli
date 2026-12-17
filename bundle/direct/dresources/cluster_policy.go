@@ -48,7 +48,7 @@ func (r *ResourceClusterPolicy) DoRead(ctx context.Context, id string) (*compute
 	return r.client.ClusterPolicies.GetByPolicyId(ctx, id)
 }
 
-func (r *ResourceClusterPolicy) DoCreate(ctx context.Context, config *compute.CreatePolicy) (string, *compute.Policy, error) {
+func (r *ResourceClusterPolicy) DoCreate(ctx context.Context, _ *StateSaver, config *compute.CreatePolicy) (string, *compute.Policy, error) {
 	resp, err := r.client.ClusterPolicies.Create(ctx, *config)
 	if err != nil {
 		return "", nil, err
@@ -57,7 +57,7 @@ func (r *ResourceClusterPolicy) DoCreate(ctx context.Context, config *compute.Cr
 	return resp.PolicyId, nil, nil
 }
 
-func (r *ResourceClusterPolicy) DoUpdate(ctx context.Context, id string, config *compute.CreatePolicy, _ *PlanEntry) (*compute.Policy, error) {
+func (r *ResourceClusterPolicy) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *compute.CreatePolicy, _ *PlanEntry) (*compute.Policy, error) {
 	return nil, r.client.ClusterPolicies.Edit(ctx, compute.EditPolicy{
 		PolicyId:                        id,
 		Name:                            config.Name,

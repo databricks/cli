@@ -29,7 +29,7 @@ func (r *ResourceFeature) DoRead(ctx context.Context, id string) (*ml.Feature, e
 	return r.client.FeatureEngineering.GetFeature(ctx, ml.GetFeatureRequest{FullName: id})
 }
 
-func (r *ResourceFeature) DoCreate(ctx context.Context, config *ml.Feature) (string, *ml.Feature, error) {
+func (r *ResourceFeature) DoCreate(ctx context.Context, _ *StateSaver, config *ml.Feature) (string, *ml.Feature, error) {
 	create := func(ctx context.Context) (*ml.Feature, error) {
 		return r.client.FeatureEngineering.CreateFeature(ctx, ml.CreateFeatureRequest{Feature: *config})
 	}
@@ -62,7 +62,7 @@ func (r *ResourceFeature) DoCreate(ctx context.Context, config *ml.Feature) (str
 // field is excluded at plan level in configs/features.yml and features.generated.yml.
 const featureUpdateMask = "description"
 
-func (r *ResourceFeature) DoUpdate(ctx context.Context, id string, config *ml.Feature, _ *PlanEntry) (*ml.Feature, error) {
+func (r *ResourceFeature) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *ml.Feature, _ *PlanEntry) (*ml.Feature, error) {
 	// The whole feature goes in the body, with the mask limiting what is applied: full_name,
 	// function and source have no omitempty, so a body built from just the updatable fields would
 	// send them blanked out. Description is forced so clearing it sends "" rather than omitting it.

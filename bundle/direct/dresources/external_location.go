@@ -46,7 +46,7 @@ func (r *ResourceExternalLocation) DoRead(ctx context.Context, id string) (*cata
 	return r.client.ExternalLocations.GetByName(ctx, id)
 }
 
-func (r *ResourceExternalLocation) DoCreate(ctx context.Context, config *catalog.CreateExternalLocation) (string, *catalog.ExternalLocationInfo, error) {
+func (r *ResourceExternalLocation) DoCreate(ctx context.Context, _ *StateSaver, config *catalog.CreateExternalLocation) (string, *catalog.ExternalLocationInfo, error) {
 	create := func(ctx context.Context) (*catalog.ExternalLocationInfo, error) {
 		return r.client.ExternalLocations.Create(ctx, *config)
 	}
@@ -91,7 +91,7 @@ func (r *ResourceExternalLocation) DoCreate(ctx context.Context, config *catalog
 var externalLocationForceSend = []string{"Comment", "ReadOnly", "Fallback"}
 
 // DoUpdate updates the external location in place and returns remote state.
-func (r *ResourceExternalLocation) DoUpdate(ctx context.Context, id string, config *catalog.CreateExternalLocation, _ *PlanEntry) (*catalog.ExternalLocationInfo, error) {
+func (r *ResourceExternalLocation) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *catalog.CreateExternalLocation, _ *PlanEntry) (*catalog.ExternalLocationInfo, error) {
 	updateRequest := catalog.UpdateExternalLocation{
 		Comment:                   config.Comment,
 		CredentialName:            config.CredentialName,
