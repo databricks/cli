@@ -166,7 +166,7 @@ func (s *Snapshot) recreateSnapshotDir(ctx context.Context) bool {
 	stateDir := snapshotDir
 	for filepath.Base(stateDir) != ".databricks" {
 		parent := filepath.Dir(stateDir)
-		if parent == stateDir || stateDir == s.localRoot {
+		if parent == stateDir {
 			return false
 		}
 		stateDir = parent
@@ -176,17 +176,15 @@ func (s *Snapshot) recreateSnapshotDir(ctx context.Context) bool {
 		return false
 	}
 
-	// 0o700 like the bundle state directory: these directories may hold deployment state.
-	err = os.Mkdir(stateDir, 0o700)
-	if err != nil && !errors.Is(err, fs.ErrExist) {
-		log.Debugf(ctx, "Cannot recreate %s: %s", stateDir, err)
+	// 0o700, the bundle state directory's mode: for bundles these directories
+	// hold deployment state, and the owner keeps full access either way.
+	if err := os.Mkdir(stateDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		log.Debugf(ctx, "Cannot recreate %s: %s", filepath.ToSlash(stateDir), err)
 		return false
 	}
-	if err == nil {
-		WriteGitIgnore(ctx, filepath.Dir(stateDir))
-	}
+	WriteGitIgnore(ctx, filepath.Dir(stateDir))
 	if err := os.MkdirAll(snapshotDir, 0o700); err != nil {
-		log.Debugf(ctx, "Cannot recreate %s: %s", snapshotDir, err)
+		log.Debugf(ctx, "Cannot recreate %s: %s", filepath.ToSlash(snapshotDir), err)
 		return false
 	}
 	return true

@@ -641,14 +641,22 @@ func TestSaveRecreatesDeletedStateDir(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		basePath string
+		deleted  string
 	}{
 		{
 			name:     "sync",
 			basePath: ".databricks",
+			deleted:  ".databricks",
+		},
+		{
+			name:     "sync, only the snapshot directory",
+			basePath: ".databricks",
+			deleted:  ".databricks/sync-snapshots",
 		},
 		{
 			name:     "bundle",
 			basePath: ".databricks/bundle/dev",
+			deleted:  ".databricks",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -659,7 +667,7 @@ func TestSaveRecreatesDeletedStateDir(t *testing.T) {
 			snapshot, err := newSnapshot(t.Context(), opts)
 			require.NoError(t, err)
 
-			require.NoError(t, os.RemoveAll(filepath.Join(root, ".databricks")))
+			require.NoError(t, os.RemoveAll(filepath.Join(root, tc.deleted)))
 			require.NoError(t, snapshot.Save(t.Context()))
 			assert.FileExists(t, snapshot.snapshotPath)
 			assert.FileExists(t, filepath.Join(root, ".databricks", ".gitignore"))
