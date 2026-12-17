@@ -64,6 +64,25 @@ json.resources.jobs.job_two.tasks[0].task_key = "Task_One";
 json.resources.jobs.job_two.tasks[1].notebook_task.notebook_path = "/Shared/three";
 json.resources.jobs.job_two.tasks[1].task_key = "Task_Three";
 
+=== Variable origins still name the variables file and the target default for inlined variables
+
+>>> [CLI] bundle summary -o json --include-locations -t from_file
+Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
+
+Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/three". Please update this to "${workspace.file_path}/three".
+  at resources.jobs.job_one.tasks[3].notebook_task.notebook_path
+  in databricks.yml:140:32
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+json.__variable_origins.cluster.winner.kind = "overrides_file";
+json.__variable_origins.job_tasks.winner.kind = "overrides_file";
+
+>>> [CLI] bundle summary -o json --include-locations -t target_default
+Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
+
+json.__variable_origins.cluster.winner.kind = "target_override";
+
 === Target overrides merge into the target's own variable default
 
 >>> [CLI] bundle validate -o json -t target_default

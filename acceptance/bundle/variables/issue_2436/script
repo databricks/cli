@@ -6,6 +6,10 @@ trace $CLI bundle validate -o json | gron.py | grep -E "json\.(permissions|resou
 title "Target overrides merge into the value from the variables file"
 trace $CLI bundle validate -o json -t from_file | gron.py | grep -E "json\.resources\.(clusters|jobs\.job_(one|two)\.tasks)" | grep -E "$fields"
 
+title "Variable origins still name the variables file and the target default for inlined variables"
+trace $CLI bundle summary -o json --include-locations -t from_file | gron.py | grep -E '__variable_origins\.(cluster|job_tasks)\.winner\.kind'
+trace $CLI bundle summary -o json --include-locations -t target_default | gron.py | grep -E '__variable_origins\.cluster\.winner\.kind'
+
 title "Target overrides merge into the target's own variable default"
 trace $CLI bundle validate -o json -t target_default | gron.py | grep -E "json\.resources\.clusters" | grep -E "$fields"
 
