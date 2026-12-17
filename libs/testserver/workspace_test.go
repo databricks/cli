@@ -974,12 +974,19 @@ func TestWorkspaceDeleteOfDashboardDeletesIt(t *testing.T) {
 			deletePath: "/Workspace/Users/me/dir",
 			recursive:  true,
 		},
+		{
+			name:       "folder by the path Lakeview returns",
+			deletePath: "/Users/me/dir",
+			recursive:  true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := testserver.New(t)
 			testserver.AddDefaultHandlers(server)
 			mkdirs(t, server.URL, "/Workspace/Users/me/dir")
 			mkdirs(t, server.URL, "/Workspace/Users/me/dir2")
+			// The fake keeps the two spellings of a folder apart, so the delete needs one here.
+			mkdirs(t, server.URL, "/Users/me/dir")
 
 			createPublished := func(parentPath string) string {
 				code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards",
@@ -1005,6 +1012,7 @@ func TestWorkspaceDeleteOfDashboardDeletesIt(t *testing.T) {
 			assert.Equal(t, 404, code, body)
 			code, body = doRequest(t, http.MethodDelete, deleted, "")
 			assert.Equal(t, 404, code, body)
+			assert.Equal(t, 404, getStatus(t, server.URL, "/Workspace/Users/me/dir/dash.lvdash.json"))
 
 			code, body = doRequest(t, http.MethodGet, sibling, "")
 			require.Equal(t, 200, code, body)
