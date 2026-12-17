@@ -1,1 +1,0 @@
-* Workspace commands outside `bundle` no longer send `X-Databricks-Workspace-Id: none` when `DATABRICKS_WORKSPACE_ID=none` is set without a profile. `apps run-local` then gives the app the workspace's ID instead of `none`, `auth describe` shows no `workspace_id`, and `sandbox` commands send their requests instead of refusing. ([#8625](https://github.com/databricks/cli/pull/8625))

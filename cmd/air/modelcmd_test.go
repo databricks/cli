@@ -12,19 +12,58 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 )
+
+// A wait's display writes nothing until modelProgressInterval has passed, however
+// many updates it gets.
+func TestWaitDisplayWritesNothingWithinAnInterval(t *testing.T) {
+	original := modelProgressInterval
+	modelProgressInterval = time.Hour
+	t.Cleanup(func() { modelProgressInterval = original })
+
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	display := newWaitDisplay(ctx, false, "Waiting for endpoint qwen-chat")
+	defer display.done()
+	for range 100 {
+		display.update("Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS)…")
+	}
+	assert.Empty(t, stderr.String())
+}
+
+// A wait's display writes lines on its own, and writes none once done returns.
+func TestWaitDisplayStopsWithTheWait(t *testing.T) {
+	original := modelProgressInterval
+	modelProgressInterval = time.Millisecond
+	t.Cleanup(func() { modelProgressInterval = original })
+
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	display := newWaitDisplay(ctx, false, "Waiting for endpoint qwen-chat")
+	time.Sleep(50 * time.Millisecond)
+	display.done()
+	written := stderr.String()
+	require.NotEmpty(t, written)
+	assert.Contains(t, written, "Waiting for endpoint qwen-chat, ")
+
+	time.Sleep(20 * time.Millisecond)
+	assert.Equal(t, written, stderr.String())
+}
 
 func TestStoppedWaiting(t *testing.T) {
 	assert.NoError(t, stoppedWaiting(t.Context(), errors.New("boom")))
@@ -313,4 +352,303 @@ func TestValidateUCModelName(t *testing.T) {
 	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`"} {
 		assert.ErrorContains(t, validateUCModelName(name, "--uc-model"), "--uc-model must be a Unity Catalog model name", name)
 	}
+}
+
+// dryRunDevProfile is a config file with a profile that works.
+const dryRunDevProfile = "[dev]\nhost = https://dev.example.test\ntoken = dapi-test\n"
+
+// dryRunModelCommands are the model commands, with a config that is valid for each.
+var dryRunModelCommands = []struct {
+	name   string
+	newCmd func() *cobra.Command
+	config string
+}{
+	{
+		name:   "serve",
+		newCmd: newServeCommand,
+		config: minimalServeConfig,
+	},
+	{
+		name:   "register",
+		newCmd: func() *cobra.Command { return newRegisterCommandWithPollInterval(time.Millisecond) },
+		config: commandRegisterConfig,
+	},
+}
+
+// requireDryRunOK checks a dry run that passed: in JSON mode, its status is DRY_RUN_OK.
+func requireDryRunOK(t *testing.T, out flags.Output, buf *bytes.Buffer) {
+	t.Helper()
+	if out != flags.OutputJSON {
+		return
+	}
+	var got struct {
+		Data struct {
+			Status string `json:"status"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
+}
+
+// requireDryRunRefused checks a dry run that failed with an error containing wantErr. In
+// JSON mode the failure is an INVALID_ARGS error envelope, which is not retryable.
+func requireDryRunRefused(t *testing.T, out flags.Output, buf *bytes.Buffer, err error, wantErr string) {
+	t.Helper()
+	require.Error(t, err)
+	if out == flags.OutputText {
+		assert.ErrorContains(t, err, wantErr)
+		return
+	}
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Contains(t, got.Error.Message, wantErr)
+}
+
+// enterBundleDirectory makes the working directory a bundle that pins its own host.
+func enterBundleDirectory(t *testing.T) {
+	t.Helper()
+	bundle := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bundle, "databricks.yml"), []byte("bundle:\n  name: air-dry-run\nworkspace:\n  host: https://dev.example.test\n"), 0o600))
+	t.Chdir(bundle)
+}
+
+// TestDryRunAcceptsTheProfileTheRealRunLoads covers the dry runs that pass: their
+// profile is one the real run loads, or the real run gets past the profile without one.
+func TestDryRunAcceptsTheProfileTheRealRunLoads(t *testing.T) {
+	cases := []struct {
+		name       string
+		file       string
+		noFile     bool
+		profile    string
+		envProfile string
+		envHost    string
+	}{
+		{
+			name:    "named profile exists",
+			file:    dryRunDevProfile,
+			profile: "dev",
+		},
+		{
+			name:       "--profile wins over the environment",
+			file:       dryRunDevProfile,
+			profile:    "dev",
+			envProfile: "nope",
+		},
+		{
+			name: "no profile named",
+			file: dryRunDevProfile,
+		},
+		{
+			name: "missing default profile is not checked",
+			file: dryRunDevProfile + "\n[__settings__]\ndefault_profile = gone\n",
+		},
+		{
+			name:    "reserved section name passes with no config file",
+			noFile:  true,
+			profile: "__settings__",
+		},
+		{
+			name: "malformed config file passes when no profile is named",
+			file: "[dev\nhost = https://dev.example.test\n",
+		},
+		{
+			name:    "no config file passes, since the environment can supply the host",
+			noFile:  true,
+			profile: "nope",
+			envHost: "https://env.example.test",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					if !tt.noFile {
+						require.NoError(t, os.WriteFile(path, []byte(tt.file), 0o600))
+					}
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+					t.Setenv("DATABRICKS_HOST", tt.envHost)
+
+					var buf bytes.Buffer
+					err := execModelCmd(t, command.newCmd(), out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true", "profile", tt.profile)
+					require.NoError(t, err)
+					requireDryRunOK(t, out, &buf)
+				})
+			}
+		}
+	}
+}
+
+// TestDryRunRefusesTheProfileTheRealRunCannotLoad covers the dry runs that fail: their
+// profile is one the real run refuses, with the error the real run gives.
+func TestDryRunRefusesTheProfileTheRealRunCannotLoad(t *testing.T) {
+	cases := []struct {
+		name       string
+		file       string
+		profile    string
+		envProfile string
+		envHost    string
+		wantErr    string
+	}{
+		{
+			name:    "named profile is missing",
+			file:    dryRunDevProfile,
+			profile: "nope",
+			wantErr: "has no nope profile configured",
+		},
+		{
+			name:    "section with no keys is no profile",
+			file:    dryRunDevProfile + "\n[empty]\n",
+			profile: "empty",
+			wantErr: "has no empty profile configured",
+		},
+		{
+			name:       "environment names a missing profile",
+			file:       dryRunDevProfile,
+			envProfile: "nope",
+			wantErr:    "has no nope profile configured",
+		},
+		{
+			name:    "missing profile fails even with the host from the environment",
+			file:    dryRunDevProfile,
+			profile: "nope",
+			envHost: "https://env.example.test",
+			wantErr: "has no nope profile configured",
+		},
+		{
+			name:    "reserved section name is refused",
+			file:    dryRunDevProfile,
+			profile: "__settings__",
+			wantErr: "__settings__ is a reserved section name and cannot be used as a profile",
+		},
+		{
+			name:       "reserved section name from the environment is refused",
+			file:       dryRunDevProfile,
+			envProfile: "__settings__",
+			wantErr:    "__settings__ is a reserved section name and cannot be used as a profile",
+		},
+		{
+			name:    "malformed config file fails",
+			file:    "[dev\nhost = https://dev.example.test\n",
+			profile: "dev",
+			wantErr: "cannot parse config file",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					require.NoError(t, os.WriteFile(path, []byte(tt.file), 0o600))
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+					t.Setenv("DATABRICKS_HOST", tt.envHost)
+
+					var buf bytes.Buffer
+					err := execModelCmd(t, command.newCmd(), out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true", "profile", tt.profile)
+					requireDryRunRefused(t, out, &buf, err, tt.wantErr)
+				})
+			}
+		}
+	}
+}
+
+// TestDryRunInABundleDirectoryIgnoresTheDefaultProfile covers a bundle that pins its own
+// host. The real run applies DATABRICKS_CONFIG_PROFILE to the bundle, so a present one
+// passes; a file's default_profile is never used, so a stale one passes too.
+func TestDryRunInABundleDirectoryIgnoresTheDefaultProfile(t *testing.T) {
+	cases := []struct {
+		name       string
+		file       string
+		envProfile string
+	}{
+		{
+			name: "stale default profile passes",
+			file: dryRunDevProfile + "\n[__settings__]\ndefault_profile = gone\n",
+		},
+		{
+			name:       "present environment profile passes",
+			file:       dryRunDevProfile,
+			envProfile: "dev",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					enterBundleDirectory(t)
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					require.NoError(t, os.WriteFile(path, []byte(tt.file), 0o600))
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+
+					var buf bytes.Buffer
+					err := execModelCmd(t, command.newCmd(), out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true")
+					require.NoError(t, err)
+					requireDryRunOK(t, out, &buf)
+				})
+			}
+		}
+	}
+}
+
+// TestDryRunInABundleDirectoryRefusesAMissingProfile covers a bundle that pins its own
+// host with a profile the file doesn't have: the real run refuses it too, from the
+// environment or from --profile.
+func TestDryRunInABundleDirectoryRefusesAMissingProfile(t *testing.T) {
+	cases := []struct {
+		name       string
+		profile    string
+		envProfile string
+	}{
+		{
+			name:       "missing environment profile is refused, as the real run refuses it",
+			envProfile: "nope",
+		},
+		{
+			name:    "missing --profile is refused, as the real run refuses it",
+			profile: "nope",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					enterBundleDirectory(t)
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					require.NoError(t, os.WriteFile(path, []byte(dryRunDevProfile), 0o600))
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+
+					var buf bytes.Buffer
+					err := execModelCmd(t, command.newCmd(), out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true", "profile", tt.profile)
+					requireDryRunRefused(t, out, &buf, err, "has no nope profile configured")
+				})
+			}
+		}
+	}
+}
+
+// TestFlagErrorWithoutOutputFlag checks that a model command without the output flag, which
+// only a root command defines, reports a flag error in root's text instead of failing.
+func TestFlagErrorWithoutOutputFlag(t *testing.T) {
+	parent := &cobra.Command{Use: "databricks", SilenceErrors: true, SilenceUsage: true}
+	parent.AddCommand(newServeCommand())
+	parent.SetArgs([]string{"serve", "--replicas", "2"})
+	err := parent.Execute()
+	require.ErrorContains(t, err, "unknown flag: --replicas")
+}
+
+// TestFlagErrorWithoutParent checks that a model command run alone reports a flag error as
+// cobra does, with no usage.
+func TestFlagErrorWithoutParent(t *testing.T) {
+	cmd := newServeCommand()
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--replicas", "2"})
+	require.EqualError(t, cmd.Execute(), "unknown flag: --replicas")
 }
