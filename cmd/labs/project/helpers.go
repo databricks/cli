@@ -27,12 +27,12 @@ func tryLoadAndParseJSON[T any](jsonFile string) (*T, error) {
 		return nil, err
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", jsonFile, err)
+		return nil, fmt.Errorf("read %s: %w", filepath.ToSlash(jsonFile), err)
 	}
 	var v T
 	err = json.Unmarshal(raw, &v)
 	if err != nil {
-		return nil, fmt.Errorf("parse %s: %w", jsonFile, err)
+		return nil, fmt.Errorf("parse %s: %w", filepath.ToSlash(jsonFile), err)
 	}
 	return &v, nil
 }
