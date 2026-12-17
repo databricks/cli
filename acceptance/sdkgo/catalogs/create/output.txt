@@ -1,13 +1,13 @@
 
 === create a catalog, with flags
 
->>> [CLI] catalogs create mycatalog --comment from flags --custom-max-retention-hours 48 --storage-root s3://bucket/root
+>>> [CLI] catalogs create mycatalog --comment from flags --custom-max-retention-hours 240 --storage-root s3://bucket/root
 {
   "catalog_type": "MANAGED_CATALOG",
   "comment": "from flags",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
-  "custom_max_retention_hours": 48,
+  "custom_max_retention_hours": 240,
   "effective_predictive_optimization_flag": {
     "inherited_from_name": "[METASTORE_NAME]",
     "inherited_from_type": "METASTORE",
@@ -111,7 +111,7 @@ Error: Catalog 'mycatalog' already exists
   "path": "/api/2.1/unity-catalog/catalogs",
   "body": {
     "comment": "from flags",
-    "custom_max_retention_hours": 48,
+    "custom_max_retention_hours": 240,
     "name": "mycatalog",
     "storage_root": "s3://bucket/root"
   }

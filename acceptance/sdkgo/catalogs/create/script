@@ -2,7 +2,7 @@
 # classic enum of inherited_from_type, which lists CATALOG and SCHEMA, doesn't list.
 # inherited-from-catalog runs the command with a type that the enum lists.
 title "create a catalog, with flags"
-trace $CLI catalogs create mycatalog --comment "from flags" --custom-max-retention-hours 48 --storage-root s3://bucket/root
+trace $CLI catalogs create mycatalog --comment "from flags" --custom-max-retention-hours 240 --storage-root s3://bucket/root
 
 title "--json"
 trace $CLI catalogs create --json '{"name": "fromjson", "comment": "from json", "options": {"o": "1"}, "properties": {"k": "v"}}'

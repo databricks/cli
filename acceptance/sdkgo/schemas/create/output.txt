@@ -1,7 +1,7 @@
 
 === create a schema, with flags, that inherits predictive optimization from the metastore
 
->>> [CLI] schemas create myschema mycatalog --comment from flags --custom-max-retention-hours 48 --storage-root s3://bucket/root
+>>> [CLI] schemas create myschema mycatalog --comment from flags --custom-max-retention-hours 240 --storage-root s3://bucket/root
 {
   "browse_only": false,
   "catalog_name": "mycatalog",
@@ -9,7 +9,7 @@
   "comment": "from flags",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
-  "custom_max_retention_hours": 48,
+  "custom_max_retention_hours": 240,
   "effective_predictive_optimization_flag": {
     "inherited_from_name": "[METASTORE_NAME]",
     "inherited_from_type": "METASTORE",
@@ -80,7 +80,7 @@
 
 === --json sets its keys over the flags
 
->>> [CLI] schemas create --comment from flags --custom-max-retention-hours 48 --json {"name": "both", "catalog_name": "mycatalog", "comment": "from json"}
+>>> [CLI] schemas create --comment from flags --custom-max-retention-hours 240 --json {"name": "both", "catalog_name": "mycatalog", "comment": "from json"}
 {
   "browse_only": false,
   "catalog_name": "mycatalog",
@@ -88,7 +88,7 @@
   "comment": "from json",
   "created_at": [UNIX_TIME_MILLIS][3],
   "created_by": "[USERNAME]",
-  "custom_max_retention_hours": 48,
+  "custom_max_retention_hours": 240,
   "effective_predictive_optimization_flag": {
     "inherited_from_name": "[METASTORE_NAME]",
     "inherited_from_type": "METASTORE",
@@ -145,7 +145,7 @@ Error: Schema 'myschema' already exists
   "body": {
     "catalog_name": "mycatalog",
     "comment": "from flags",
-    "custom_max_retention_hours": 48,
+    "custom_max_retention_hours": 240,
     "name": "myschema",
     "storage_root": "s3://bucket/root"
   }
@@ -176,7 +176,7 @@ Error: Schema 'myschema' already exists
   "body": {
     "catalog_name": "mycatalog",
     "comment": "from json",
-    "custom_max_retention_hours": 48,
+    "custom_max_retention_hours": 240,
     "name": "both"
   }
 }
