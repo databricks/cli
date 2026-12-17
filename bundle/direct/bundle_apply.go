@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle/config"
@@ -12,11 +13,14 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -24,10 +28,12 @@ import (
 // is set, each resource is reported as soon as it is applied, so a long deploy shows
 // what it has done and a failing one still reports the resources it did apply. Nodes
 // run in parallel, so the lines come out in completion order, which varies per run.
+// Parent-managed deletes are reported after the graph finishes so their cascades can be verified.
 //
 // currentUser is the deploying principal's user name (workspace.current_user.userName). Create
-// recovery compares it with the creator of a Unity Catalog resource found after a failed create
-// request, so that a resource another user created under the same name is not taken over.
+// recovery compares it with the creator of a resource found after a failed create request (a
+// Unity Catalog resource, a cluster policy or a database instance), so that a resource another
+// user created under the same name is not taken over.
 func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool) {
 	if plan == nil {
 		panic("Planning is not done")
@@ -57,6 +63,14 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		return
 	}
 
+	// DeleteState drops IDs in every writing mode; retain their original IDs for verification.
+	initialDeleteIDs := make(map[string]string)
+	for resourceKey, entry := range plan.Plan {
+		if entry.Action == deployplan.Delete && !entry.IsStateOnly() {
+			initialDeleteIDs[resourceKey] = b.StateDB.GetResourceID(resourceKey)
+		}
+	}
+
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
 	// goroutine, off the apply path, and are drained below once every worker has finished recording.
@@ -73,6 +87,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		}
 
 		defer plan.WriteUnlockEntry(resourceKey)
+
+		// Mark the entry attempted: the graph ran and reached this node. Together with
+		// DeployDurations (set on success below) this lets the summary distinguish a resource that
+		// was attempted and failed from one Apply never reached.
+		entry.Attempted = true
 
 		action := entry.Action
 		errorPrefix := fmt.Sprintf("cannot %s %s", action, resourceKey)
@@ -123,23 +142,28 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		}
 
 		if action == deployplan.Delete {
+			start := time.Now()
 			if entry.IsStateOnly() {
 				// The resource is already deleted remotely (Gone) or has no delete
 				// operation (StateOnly); either way only remove it from the state,
 				// without calling the delete API.
 				err = b.StateDB.DeleteState(ctx, resourceKey, false)
 			} else {
-				err = d.Destroy(ctx, &b.StateDB)
+				err = d.Destroy(ctx, &b.StateDB, entry)
 			}
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			// A state-only delete performs no backend operation, so don't report it,
-			// consistent with the summary (CountActions excludes it) and the terraform
-			// path in logDeploySummary.
-			if reportApplied && !entry.IsStateOnly() {
-				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
+			// A state-only delete performs no backend operation, so it is neither recorded nor
+			// reported, consistent with the plan and apply summaries. Of the completed deletes,
+			// only countable deletions are reported here: already-missing cleanups are not, and
+			// parent-managed outcomes are reported after the graph, once remote deletion is checked.
+			if !entry.IsStateOnly() {
+				b.DeployDurations.Store(resourceKey, time.Since(start))
+				if reportApplied && entry.Deleted {
+					cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
+				}
 			}
 			return true
 		}
@@ -169,6 +193,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// each of its steps.
 			start := time.Now()
 			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
+			entry.RecreateDeleted = d.recreateDeleted
 			if err != nil {
 				// Empty for a create that never got an ID, and for a recreate whose delete
 				// step already dropped it.
@@ -177,23 +202,24 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			b.DeployDurations.Store(resourceKey, time.Since(start))
 			if d.createNotWaited {
 				b.CreatedNotWaited.Store(resourceKey, struct{}{})
 			}
 
-			// Reported before the remote-state refresh below: the resource is already
-			// deployed at this point, so the line is accurate even if the refresh fails.
+			// Marked (and reported) before the remote-state refresh below: the resource is
+			// already deployed at this point, so the summary count and the line are accurate
+			// even if the refresh fails.
+			b.DeployDurations.Store(resourceKey, time.Since(start))
 			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
-			if reportApplied && !entry.StateOnly {
+			if reportApplied && !entry.IsStateOnly() {
 				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 			}
 		}
 
-		// TODO: Note, we only really need remote state if there are remote references.
-		//       The graph includes edges for both local and remote references. The local references are
-		//       already resolved and should not play a role here.
-		needRemoteState := len(g.Adj[resourceKey]) > 0
+		// Only a reference to this resource needs its remote state. An edge from lifecycle.depends_on
+		// only orders the nodes, so it does not need the remote state of this resource.
+		// TODO: references to local values are resolved already and need no remote state either.
+		needRemoteState := hasReferringDependents(g, resourceKey)
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {
@@ -211,6 +237,48 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		return true
 	})
+
+	// Deletes run child-first, so a managed child's parent can only finish deleting after its node.
+	for _, action := range plan.GetActions() {
+		entry := plan.Plan[action.ResourceKey]
+		if _, applied := b.DeployDurations.Load(action.ResourceKey); !applied || !entry.Unbound || !entry.UnboundByParent {
+			continue
+		}
+		id := initialDeleteIDs[action.ResourceKey]
+		adapter, err := b.getAdapterForKey(action.ResourceKey)
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", action.ResourceKey, err))
+			continue
+		}
+		readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources."))
+		_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+			return adapter.DoRead(ctx, id)
+		})
+		switch {
+		case apierr.IsMissing(err):
+			entry.Unbound = false
+			entry.UnboundByParent = false
+			entry.Deleted = true
+		case err != nil:
+			log.Warnf(ctx, "Removed %s id=%s from state because it is managed by its parent; could not confirm remote deletion: %s", action.ResourceKey, id, err)
+		default:
+			log.Warnf(ctx, "Removed %s id=%s from state because it is managed by its parent, but it still exists", action.ResourceKey, id)
+		}
+		if reportApplied && !entry.Unbound {
+			cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
+		}
+	}
+}
+
+// hasReferringDependents reports whether a node refers to key, rather than only ordering after it through
+// lifecycle.depends_on.
+func hasReferringDependents(g *dagrun.Graph, key string) bool {
+	for _, edge := range g.Adj[key] {
+		if edge.Label != lifecycleDependsOnLabel {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {

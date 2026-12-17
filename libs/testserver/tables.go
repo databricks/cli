@@ -23,13 +23,8 @@ func (s *FakeWorkspace) TablesCreate(req Request) Response {
 
 	fullName := createRequest.CatalogName + "." + createRequest.SchemaName + "." + createRequest.Name
 	if _, exists := s.Tables[strings.ToLower(fullName)]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "TABLE_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Table '%s' already exists", fullName),
-			},
-		}
+		return apiError(http.StatusBadRequest, "TABLE_ALREADY_EXISTS",
+			fmt.Sprintf("Table '%s' already exists", fullName))
 	}
 
 	table := catalog.TableInfo{

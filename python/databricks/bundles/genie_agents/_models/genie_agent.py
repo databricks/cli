@@ -33,30 +33,22 @@ class GenieAgent(Resource):
 
     definition: VariableOr[GenieAgentDefinition]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.
+    The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.
     """
 
     display_name: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.
+    Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.
     """
 
     warehouse_id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] ID of the SQL warehouse used by this Genie Agent.
+    ID of the SQL warehouse used by this Genie Agent.
     """
 
     description: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the Genie Agent. The maximum length is 4,096 characters.
+    Description of the Genie Agent. The maximum length is 4,096 characters.
     """
 
     genie_agent_id: VariableOrOptional[str] = None
@@ -71,9 +63,7 @@ class GenieAgent(Resource):
 
     parent_path: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.
+    Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.
     """
 
     permissions: VariableOrList[Permission] = field(default_factory=list)
@@ -94,30 +84,22 @@ class GenieAgentDict(TypedDict, total=False):
 
     definition: VariableOr[GenieAgentDefinitionParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.
+    The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.
     """
 
     display_name: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.
+    Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.
     """
 
     warehouse_id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] ID of the SQL warehouse used by this Genie Agent.
+    ID of the SQL warehouse used by this Genie Agent.
     """
 
     description: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the Genie Agent. The maximum length is 4,096 characters.
+    Description of the Genie Agent. The maximum length is 4,096 characters.
     """
 
     genie_agent_id: VariableOrOptional[str]
@@ -132,9 +114,7 @@ class GenieAgentDict(TypedDict, total=False):
 
     parent_path: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.
+    Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.
     """
 
     permissions: VariableOrList[PermissionParam]
