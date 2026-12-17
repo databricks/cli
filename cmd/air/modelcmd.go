@@ -536,7 +536,8 @@ type wholeNumber int
 
 func (n *wholeNumber) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!int" {
-		return fmt.Errorf("line %d: %q is not a whole number", node.Line, node.Value)
+		// The decoder adds the line number to this error.
+		return fmt.Errorf("%q is not a whole number", node.Value)
 	}
 	var v int
 	if err := node.Decode(&v); err != nil {
