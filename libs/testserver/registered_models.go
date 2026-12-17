@@ -81,13 +81,8 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 	}
 
 	if updateRequest.NewName != "" && updateRequest.Name != "" {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "UpdateRegisteredModel Both new_name and name cannot be specified.",
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"UpdateRegisteredModel Both new_name and name cannot be specified.")
 	}
 
 	if updateRequest.NewName != "" {
@@ -382,13 +377,8 @@ func (s *FakeWorkspace) RegisteredModelsSetAlias(req Request, fullName, aliasNam
 	if !slices.ContainsFunc(s.RegisteredModelVersions[modelKey(fullName)].versions, func(v catalog.ModelVersionInfo) bool {
 		return v.Version == request.VersionNum
 	}) {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Model version %d of registered model %s does not exist.", request.VersionNum, fullName),
-			},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Model version %d of registered model %s does not exist.", request.VersionNum, fullName))
 	}
 
 	alias := catalog.RegisteredModelAlias{
@@ -438,43 +428,22 @@ func modelKey(fullName string) string {
 // registeredModelAlreadyExists is UC's answer to a create or rename onto a taken name; it names the
 // model by its short name (verified on AWS).
 func registeredModelAlreadyExists(name string) Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "RESOURCE_ALREADY_EXISTS",
-			"message":    fmt.Sprintf("Routine or Model '%s' already exists", name),
-		},
-	}
+	return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+		fmt.Sprintf("Routine or Model '%s' already exists", name))
 }
 
 func registeredModelNotFound(fullName string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    fmt.Sprintf("Routine or Model '%s' does not exist.", fullName),
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Routine or Model '%s' does not exist.", fullName))
 }
 
 func modelVersionNotFound(version int) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "NOT_FOUND",
-			"message":    fmt.Sprintf("Model version '%d' does not exist.", version),
-		},
-	}
+	return apiError(http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("Model version '%d' does not exist.", version))
 }
 
 func registeredModelAliasNotFound(aliasName string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    fmt.Sprintf("Registered Model Alias '%s' does not exist.", aliasName),
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Registered Model Alias '%s' does not exist.", aliasName))
 }
 
 // registeredModelVersions holds the versions registered on one model.

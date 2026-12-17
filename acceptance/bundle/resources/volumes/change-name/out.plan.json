@@ -5,7 +5,8 @@
   "serial": 1,
   "plan": {
     "resources.volumes.volume1": {
-      "action": "update_id",
+      "action": "update",
+      "changes_id": true,
       "new_state": {
         "value": {
           "catalog_name": "main",
@@ -32,7 +33,8 @@
       },
       "changes": {
         "name": {
-          "action": "update_id",
+          "action": "update",
+          "changes_id": true,
           "reason": "id_changes",
           "old": "myvolume",
           "new": "mynewvolume",
