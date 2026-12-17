@@ -22,11 +22,11 @@ var errInterrupted = errors.New("interrupted")
 // through it: `databricks aitools install`, the install after a "yes" at
 // `auth login` or `apps init`, and the repair of the auto-updater.
 //
-// A global install of `databricks aitools install` stores the user's consent
-// to keep the tools up to date once it set an agent up (an earlier opt-out
-// stays). The first installs that GlobalPlan.FirstInstaller returns record
-// themselves as in progress until every planned agent got its tools, so that
-// the auto-updater finishes an install that failed or stopped partway.
+// A global install stores the user's consent to keep the tools up to date when
+// it starts, also when it then fails (an earlier opt-out stays). The first
+// installs that GlobalPlan.FirstInstaller returns record themselves as in
+// progress until every planned agent got its tools, so that the auto-updater
+// finishes an install that failed or stopped partway.
 type Installer struct {
 	// Caller is what asks for the install; it must be set. It decides the
 	// consent event and the install event that the install logs.
@@ -63,10 +63,12 @@ type Result struct {
 }
 
 // Run installs the tools of the plan. A global install records in the
-// execution of ctx that it ran (see WithInstallRecord). A failure of an agent
-// that the user named, or a run that set up no agent, is an *AgentErrors.
+// execution of ctx that it ran (see WithInstallRecord), and stores the consent
+// of its Caller before it installs anything. A failure of an agent that the
+// user named, or a run that set up no agent, is an *AgentErrors.
 func (i Installer) Run(ctx context.Context) (Result, error) {
-	if !i.Caller.validRunCaller() {
+	occasion, ok := i.Caller.consentOccasion()
+	if !ok {
 		return Result{}, fmt.Errorf("install: unknown caller %d", i.Caller)
 	}
 	switch i.Options.Scope {
@@ -77,7 +79,30 @@ func (i Installer) Run(ctx context.Context) (Result, error) {
 		return Result{}, fmt.Errorf("install scope %q is neither %s nor %s", i.Options.Scope, ScopeGlobal, ScopeProject)
 	}
 	RecordGlobalInstall(ctx)
+	// For `aitools install`, a plan with nothing to install (empty or only
+	// skips) does not consent to installing later. A user who explicitly
+	// answered "yes" to a question always stores the consent.
+	if i.Caller != CallerInstallCommand || planHasInstalls(i.Plan) {
+		storeConsent(ctx, occasion)
+	}
 	return i.install(ctx)
+}
+
+// planHasInstalls reports whether plan includes at least one agent that will
+// receive a plugin or skill files (not solely DeliverySkip items).
+func planHasInstalls(plan []AgentPlanItem) bool {
+	return slices.ContainsFunc(plan, func(it AgentPlanItem) bool {
+		return it.Delivery != DeliverySkip
+	})
+}
+
+// StoreConsent stores the consent of a global install for caller, as Run does
+// when the install starts. The login calls it after a "yes" when it cannot
+// take the lock of auto-install, and so installs nothing.
+func StoreConsent(ctx context.Context, caller Caller) {
+	if occasion, ok := caller.consentOccasion(); ok {
+		storeConsent(ctx, occasion)
+	}
 }
 
 // install runs the plan.
@@ -111,13 +136,6 @@ func (i Installer) install(ctx context.Context) (Result, error) {
 		beforePlugins = saveDigest
 	}
 	outcomes, err := executePlan(ctx, i.Deps, i.Source, i.Plan, opts, i.Rerun, i.Quiet, beforePlugins)
-	// Auto-install keeps only the global scope up to date, and a global install
-	// that set no agent up is no consent. The questions of `auth login` and
-	// `apps init` store their own answer, and the auto-updater runs only after
-	// a consent.
-	if occasion, ok := i.Caller.consentOccasion(); ok && opts.Scope == ScopeGlobal && anyInstalled(outcomes) {
-		storeConsent(ctx, occasion)
-	}
 	i.logEvent(ctx, outcomes, err)
 	if err == nil && errors.Is(ctx.Err(), context.Canceled) {
 		// Ctrl+C stopped the install. It reports a plugin install the signal
@@ -145,12 +163,18 @@ func (i Installer) logEvent(ctx context.Context, outcomes []AgentOutcome, err er
 }
 
 // storeConsent records a global install as the user's consent to installing
-// the tools and keeping them up to date, unless the user answered before: an
-// earlier opt-out stays.
+// the tools and keeping them up to date, also when the install then fails,
+// unless the user answered before: an earlier opt-out stays. Auto-install keeps
+// only the global scope up to date.
 func storeConsent(ctx context.Context, occasion protos.AitoolsConsentOccasion) {
 	previous, err := consent.GiveIfUnknown(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
+		// Questions log the user's answer even when storing it failed
+		// (see libs/telemetry/protos/README.md).
+		if occasion == protos.AitoolsConsentOccasionAuthLoginQuestion || occasion == protos.AitoolsConsentOccasionAppsInitQuestion {
+			consent.Log(ctx, occasion, consent.Given, consent.Unknown)
+		}
 		return
 	}
 	consent.Log(ctx, occasion, consent.Given, previous)
