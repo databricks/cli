@@ -1,0 +1,7 @@
+
+>>> [CLI] provider-provider-analytics-dashboards create
+{
+  "id": "[UUID]"
+}
+
+=== Recorded requests
