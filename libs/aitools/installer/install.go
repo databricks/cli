@@ -15,7 +15,8 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// errInterrupted is why an install or a run stopped when it caught a signal.
+// errInterrupted is why an install or a run stopped when its context was
+// canceled, by Ctrl+C or a timeout.
 var errInterrupted = errors.New("interrupted")
 
 // Installer installs Databricks AI tools for coding agents. Every install goes
@@ -149,7 +150,6 @@ func (i Installer) install(ctx context.Context) (Result, error) {
 		beforePlugins = saveDigest
 	}
 	outcomes, err := executePlan(ctx, i.Deps, i.Source, i.Plan, opts, i.Rerun, i.Quiet, beforePlugins)
-	i.logEvent(ctx, outcomes, err)
 	if err == nil && errors.Is(ctx.Err(), context.Canceled) {
 		// Ctrl+C stopped the install. It reports a plugin install the signal
 		// stopped as that agent's failure, and the agents that got their tools
@@ -162,6 +162,7 @@ func (i Installer) install(ctx context.Context) (Result, error) {
 	if first != nil {
 		res.Unfinished = first.finish(ctx, err, outcomes)
 	}
+	i.logEvent(ctx, outcomes, err)
 	return res, err
 }
 

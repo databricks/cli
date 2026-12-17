@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -61,8 +59,9 @@ var skipOutcomes = map[reason]protos.AitoolsAutoInstallOutcome{
 // first run of a new CLI version, once the user agreed to it (see
 // consent.Status). It asks nothing, never fails the command and never writes
 // to stdout. On stderr it prints one line on what it did; why it skipped or
-// failed goes only to the debug log. It is agnostic of Cobra: callers filter
-// exempt commands before calling Run. Only main.go makes one.
+// failed goes only to the debug log. It is agnostic of Cobra and OS signals:
+// callers filter exempt commands before calling Run and stop an in-flight Run
+// by canceling ctx. Only main.go makes one.
 //
 // Every run stays within the install timeout and runs no agent CLI, also a
 // run that finishes the install after a yes at login when it did not finish:
@@ -82,9 +81,6 @@ type AutoUpdater struct {
 	// NewID draws the ID of a machine that has none; nil is the package's
 	// NewID.
 	NewID func() string
-	// NotifyInterrupt catches the signals that stop the gate lookup and the
-	// install or update; nil is process.NotifyInterrupt.
-	NotifyInterrupt func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal)
 	// GateTimeout bounds the gate lookup, InstallTimeout the install or the
 	// update, and InstallNoticeDelay is how long the install or the update
 	// runs before it prints what it does. Zero is the default.
@@ -100,7 +96,6 @@ type autoUpdater struct {
 	gateOn             func(ctx context.Context, version string) (bool, error)
 	rootInUserHome     func(context.Context) bool
 	newID              func() string
-	notifyInterrupt    func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal)
 	gateTimeout        time.Duration
 	installTimeout     time.Duration
 	installNoticeDelay time.Duration
@@ -114,7 +109,6 @@ func (u AutoUpdater) resolve() *autoUpdater {
 		gateOn:             u.GateOn,
 		rootInUserHome:     u.RootInUserHome,
 		newID:              u.NewID,
-		notifyInterrupt:    u.NotifyInterrupt,
 		gateTimeout:        cmp.Or(u.GateTimeout, defaultGateTimeout),
 		installTimeout:     cmp.Or(u.InstallTimeout, defaultInstallTimeout),
 		installNoticeDelay: cmp.Or(u.InstallNoticeDelay, defaultInstallNoticeDelay),
@@ -132,9 +126,6 @@ func (u AutoUpdater) resolve() *autoUpdater {
 	if r.newID == nil {
 		r.newID = NewID
 	}
-	if r.notifyInterrupt == nil {
-		r.notifyInterrupt = process.NotifyInterrupt
-	}
 	return r
 }
 
@@ -142,17 +133,22 @@ func (u AutoUpdater) resolve() *autoUpdater {
 // gate decides whether a run starts, the check finds what the installation
 // needs, and the update installs or updates it.
 //
-// It returns the signal that stopped it, if one did: Ctrl+C, a request to
-// terminate or the terminal closing during the gate lookup or during the
-// install or update. It records what it must first (the install records the
-// skills it finished). The caller then ends the CLI by the signal, so that the
-// shell stops the script, loop or command list that ran the command, as it
-// would have without auto-install.
-func (u AutoUpdater) Run(ctx context.Context) os.Signal {
+// Canceling ctx stops the run: a run canceled before it takes the run lock,
+// looks the remote gate up or counts the attempt does none of them, and what
+// a run completed is saved with context.WithoutCancel(ctx). The caller that
+// cancels ctx on Ctrl+C, a request to terminate or the terminal closing then
+// ends the CLI by the signal, so that the shell stops the script, loop or
+// command list that ran the command, as it would have without auto-install.
+//
+// Run returns nil when nothing failed, an interruption error when ctx was
+// canceled, or the error (or recovered panic) that stopped the run. Non-signal
+// failures are also recorded to the debug log and telemetry, so production
+// callers such as main.go may ignore the returned error.
+func (u AutoUpdater) Run(ctx context.Context) error {
 	return u.resolve().run(ctx)
 }
 
-func (u *autoUpdater) run(ctx context.Context) (sig os.Signal) {
+func (u *autoUpdater) run(ctx context.Context) (err error) {
 	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) installs
 	// nothing and asks nothing, so an eval baseline keeps its machine as it is.
 	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
@@ -161,20 +157,20 @@ func (u *autoUpdater) run(ctx context.Context) (sig os.Signal) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Debugf(ctx, "auto-install: panic: %v", r)
-			sig = nil
+			err = fmt.Errorf("auto-install: panic: %v", r)
 		}
 	}()
-	r, sig := u.gate(ctx)
+	r, err := u.gate(ctx)
 	if r == nil {
-		return sig
+		return err
 	}
 	defer r.unlock()
 	// The event reports the latest release that the install's own lookup
 	// resolved (see releasesAfter).
 	ctx = skills.WithLatestReleaseMemo(ctx)
-	plan, due := r.check(ctx)
+	plan, due, err := r.check(ctx)
 	if !due {
-		return nil
+		return err
 	}
 	return r.update(ctx, plan)
 }
@@ -190,9 +186,11 @@ func (u *autoUpdater) collectInputs(ctx context.Context) inputs {
 // this execution (see WithInstallRecord), the environment allows it, the user
 // consented, a run is due, no other process runs one, the remote gate is on,
 // and the machine is out of the holdout. gate returns the run, which holds the
-// run lock, or nil when no run starts, with the signal that stopped the gate
-// lookup, if one did.
-func (u *autoUpdater) gate(ctx context.Context) (*autoRun, os.Signal) {
+// run lock, or nil when no run starts.
+func (u *autoUpdater) gate(ctx context.Context) (*autoRun, error) {
+	if ctx.Err() != nil {
+		return nil, errInterrupted
+	}
 	if globalInstallRan(ctx) {
 		log.Debugf(ctx, "auto-install: skipped: the command ran a global install")
 		return nil, nil
@@ -212,7 +210,7 @@ func (u *autoUpdater) gate(ctx context.Context) (*autoRun, os.Signal) {
 	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
-		return nil, nil
+		return nil, err
 	}
 	consentExistingInstall(ctx, &in)
 	decision := checkState(in)
@@ -232,6 +230,10 @@ func (u *autoUpdater) gate(ctx context.Context) (*autoRun, os.Signal) {
 			return nil, nil
 		}
 	}
+	// Ctrl+C during the checks stops the run before it takes the lock.
+	if ctx.Err() != nil {
+		return nil, errInterrupted
+	}
 	unlock, ok := consent.TryLock(ctx)
 	if !ok {
 		log.Debugf(ctx, "auto-install: skipped: another CLI process is running it")
@@ -243,9 +245,9 @@ func (u *autoUpdater) gate(ctx context.Context) (*autoRun, os.Signal) {
 			unlock()
 		}
 	}()
-	r, sig := u.gateLocked(ctx, in)
+	r, err := u.gateLocked(ctx, in)
 	if r == nil {
-		return nil, sig
+		return nil, err
 	}
 	r.unlock = unlock
 	handedOff = true
@@ -255,12 +257,12 @@ func (u *autoUpdater) gate(ctx context.Context) (*autoRun, os.Signal) {
 // gateLocked runs the checks of gate that need the run lock, on the state
 // read again under it: another process may have finished a run since the
 // state was read.
-func (u *autoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, os.Signal) {
+func (u *autoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, error) {
 	var err error
 	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
-		return nil, nil
+		return nil, err
 	}
 	// Planning before the lock took time; the run is decided from here.
 	in.Now = u.now()
@@ -271,7 +273,7 @@ func (u *autoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, os.S
 		id, err = consent.EnsureID(ctx, u.newID())
 		if err != nil {
 			log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
-			return nil, nil
+			return nil, err
 		}
 	}
 	inHoldout := InHoldout(id)
@@ -297,24 +299,28 @@ func (u *autoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, os.S
 	case actionNeedsGate:
 	}
 	// The gate costs a manifest lookup, so it is resolved only when it is
-	// what decides the run.
-	on, sig, err := u.lookupGate(ctx, in.Version)
+	// what decides the run. Ctrl+C before the lookup stops the run without it,
+	// and records no gate failure.
+	if ctx.Err() != nil {
+		return nil, errInterrupted
+	}
+	on, err := u.lookupGate(ctx, in.Version)
 	if err != nil {
 		// The gate is unknown. A machine that cannot reach the manifest (no
 		// route to GitHub) would wait for the lookup after every command, so
 		// no other attempt runs until checkInterval passes (or a newer CLI
 		// runs). The feature may be off, so nothing is reported.
 		log.Debugf(ctx, "auto-install: could not resolve the gate, waiting before retrying: %v", err)
-		if recErr := recordGateFailure(ctx, in.Version, id, in.Now); recErr != nil {
+		if recErr := recordGateFailure(context.WithoutCancel(ctx), in.Version, id, in.Now); recErr != nil {
 			log.Debugf(ctx, "auto-install: could not save the state: %v", recErr)
 		}
-		return nil, sig
+		return nil, err
 	}
 	switch checkRollout(on, inHoldout) {
 	case rolloutGateOff:
 		// The feature is not launched, so the skip is not reported.
 		log.Debugf(ctx, "auto-install: skipped: %s", reasonGateOff)
-		if recErr := settleState(ctx, in.Version, id, in.Now); recErr != nil {
+		if recErr := settleState(context.WithoutCancel(ctx), in.Version, id, in.Now); recErr != nil {
 			log.Debugf(ctx, "auto-install: could not save the state: %v", recErr)
 		}
 		return nil, nil
@@ -326,22 +332,19 @@ func (u *autoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, os.S
 	return r, nil
 }
 
-// lookupGate looks the gate up for version. Ctrl+C, a request to terminate or
-// the terminal closing ends the lookup, which then fails, and the signal is
-// returned for the CLI to end by.
-func (u *autoUpdater) lookupGate(ctx context.Context, version string) (bool, os.Signal, error) {
-	sigCtx, stop := u.notifyInterrupt(ctx, process.InterruptSignals()...)
-	gateCtx, cancel := context.WithTimeout(sigCtx, u.gateTimeout)
+// lookupGate looks the gate up for version. Canceling ctx ends the lookup,
+// which then fails.
+func (u *autoUpdater) lookupGate(ctx context.Context, version string) (bool, error) {
+	gateCtx, cancel := context.WithTimeout(ctx, u.gateTimeout)
 	on, err := u.gateOn(gateCtx, version)
 	cancel()
-	sig := stop()
-	if err == nil && sig != nil {
+	if err == nil && ctx.Err() != nil {
 		// An interrupted lookup can still answer, from a manifest cached
 		// earlier. The user asked the CLI to stop, so the run ends here like
 		// one whose lookup failed.
 		err = errInterrupted
 	}
-	return on, sig, err
+	return on, err
 }
 
 // autoRun is a run that passed the gate, and what its outcome is reported
@@ -386,10 +389,14 @@ type autoResult struct {
 // check is the second phase of a run: it finds what the global installation
 // needs, and records the run as an attempt. due is false when the
 // installation needs nothing or the user opted out since gate read the state
-// (both settle the run), or when the check failed.
-func (r *autoRun) check(ctx context.Context) (plan GlobalPlan, due bool) {
+// (both settle the run), or when the check failed or ctx was canceled.
+func (r *autoRun) check(ctx context.Context) (plan GlobalPlan, due bool, err error) {
 	r.attempt = nextAttempt(r.prior, r.version, r.now)
 	plan, planErr := PlanGlobal(quietContext(ctx), r.updater.deps, r.prior, false)
+	// Ctrl+C before the attempt is counted stops the run without counting it.
+	if ctx.Err() != nil {
+		return GlobalPlan{}, false, errInterrupted
+	}
 	if planErr == nil {
 		r.fromRelease = releaseForTelemetry(plan.SkillsRelease)
 	}
@@ -399,38 +406,36 @@ func (r *autoRun) check(ctx context.Context) (plan GlobalPlan, due bool) {
 	started, err := startAttempt(ctx, r.version, r.attempt, r.id, r.now)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
-		return GlobalPlan{}, false
+		return GlobalPlan{}, false, err
 	}
 	if !started {
 		// The user opted out after this run read the state.
 		r.settle(ctx, protos.AitoolsAutoInstallOutcomeSkippedOptOut)
-		return GlobalPlan{}, false
+		return GlobalPlan{}, false, nil
 	}
 	if planErr != nil {
-		r.fail(ctx, planErr)
-		return GlobalPlan{}, false
+		return GlobalPlan{}, false, r.fail(ctx, planErr)
 	}
 	if plan.Skip != "" {
 		log.Debugf(ctx, "auto-install: nothing to do: %s", plan.SkipWhy)
 		r.toRelease, r.latestRelease = releasesAfter(ctx, plan.Dir, plan.Skip)
 		r.settle(ctx, plan.Skip)
-		return GlobalPlan{}, false
+		return GlobalPlan{}, false, nil
 	}
-	return plan, true
+	return plan, true, nil
 }
 
 // update is the third phase of a run: it makes the first install of plan (or
 // finishes one that stopped partway), or updates the installed tools, and
-// settles the run on completion or records a failed attempt on failure. It
-// returns the signal that stopped the install or the update, if one did.
-func (r *autoRun) update(ctx context.Context, plan GlobalPlan) os.Signal {
-	result, sig, err := r.updater.repairOrUpdate(ctx, quietContext(ctx), plan)
+// settles the run on completion or records a failed attempt on failure.
+func (r *autoRun) update(ctx context.Context, plan GlobalPlan) error {
+	result, err := r.updater.repairOrUpdate(ctx, quietContext(ctx), plan)
 	if err != nil {
-		r.fail(ctx, err)
+		err = r.fail(ctx, err)
 		if result.noticeShown {
 			cmdio.LogString(ctx, closingNotice(plan, true))
 		}
-		return sig
+		return err
 	}
 	r.toRelease, r.latestRelease = releasesAfter(ctx, plan.Dir, result.outcome)
 	if result.unfinished {
@@ -444,17 +449,18 @@ func (r *autoRun) update(ctx context.Context, plan GlobalPlan) os.Signal {
 	case result.noticeShown:
 		cmdio.LogString(ctx, closingNotice(plan, false))
 	}
-	return sig
+	return nil
 }
 
-// fail reports the attempt of r as failed with err.
-func (r *autoRun) fail(ctx context.Context, err error) {
+// fail reports the attempt of r as failed with err, and returns err.
+func (r *autoRun) fail(ctx context.Context, err error) error {
 	outcome := protos.AitoolsAutoInstallOutcomeFailed
 	if r.attempt >= maxAttempts {
 		outcome = protos.AitoolsAutoInstallOutcomeRetriesExhausted
 	}
 	log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", r.attempt, maxAttempts, err)
 	r.report(ctx, outcome, ErrorCategory(err))
+	return err
 }
 
 // repairOrUpdate carries out plan for a run that follows a command the user
@@ -463,13 +469,11 @@ func (r *autoRun) fail(ctx context.Context, err error) {
 // install notice delay it says on stderr (through ctx) what it does. qctx is
 // the quiet context the install runs in.
 //
-// Ctrl+C, a request to terminate or the terminal closing stops the install:
-// the installer records the skills it finished, and the attempt fails with the
-// interrupted category, so a later run retries it after the usual wait, and
-// the signal is returned for the CLI to end by (see AutoUpdater.Run).
-func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan) (autoResult, os.Signal, error) {
-	sigCtx, stop := u.notifyInterrupt(qctx, process.InterruptSignals()...)
-	runCtx, cancel := context.WithTimeout(sigCtx, u.installTimeout)
+// Canceling ctx, as Ctrl+C does, stops the install: the installer records
+// the skills it finished, and the attempt fails with the interrupted category,
+// so a later run retries it after the usual wait.
+func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan) (autoResult, error) {
+	runCtx, cancel := context.WithTimeout(qctx, u.installTimeout)
 	defer cancel()
 	stopNotice := noticeAfter(ctx, u.installNoticeDelay, installingNotice(plan))
 	var result autoResult
@@ -479,12 +483,14 @@ func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan)
 	} else {
 		result, err = u.repair(runCtx, plan)
 	}
-	result.noticeShown = stopNotice()
-	if sig := stop(); sig != nil {
-		log.Debugf(ctx, "auto-install: stopped by %v", sig)
-		return autoResult{}, sig, WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
+	shown := stopNotice()
+	if ctx.Err() != nil {
+		// The signal ends the CLI, so the line is left as it is.
+		log.Debugf(ctx, "auto-install: stopped: %v", ctx.Err())
+		return autoResult{}, WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
 	}
-	return result, nil, err
+	result.noticeShown = shown
+	return result, err
 }
 
 // repair makes the first install of plan, or finishes one that stopped
@@ -577,7 +583,7 @@ func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop fu
 // settle records the version as done and reports outcome.
 func (r *autoRun) settle(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome) {
 	log.Debugf(ctx, "auto-install: %s", strings.ToLower(string(outcome)))
-	if err := settleState(ctx, r.version, r.id, r.now); err != nil {
+	if err := settleState(context.WithoutCancel(ctx), r.version, r.id, r.now); err != nil {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 	}
 	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)
@@ -588,7 +594,7 @@ func (r *autoRun) settle(ctx context.Context, outcome protos.AitoolsAutoInstallO
 // it as a first install instead of updating what it recorded.
 func (r *autoRun) settleUnfinished(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome) {
 	log.Debugf(ctx, "auto-install: %s, the first install is unfinished", strings.ToLower(string(outcome)))
-	if err := recordUnfinished(ctx, r.version, r.id, r.now); err != nil {
+	if err := recordUnfinished(context.WithoutCancel(ctx), r.version, r.id, r.now); err != nil {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 	}
 	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)
