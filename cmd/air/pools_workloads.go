@@ -121,7 +121,46 @@ type poolWorkloadRow struct {
 	TaskRunID    string  `json:"task_run_id,omitempty"`
 	NotebookID   string  `json:"notebook_id,omitempty"`
 	SubmitTime   *string `json:"submit_time"`
+	RunPageURL   string  `json:"run_page_url,omitempty"`
+	MLflowExpID  string  `json:"mlflow_experiment_id,omitempty"`
+	MLflowRunID  string  `json:"mlflow_run_id,omitempty"`
 	submitTimeMs int64
+}
+
+// mlflowIDs are the row's MLflow experiment and run, or nil without both.
+func (r poolWorkloadRow) mlflowIDs() *mlflowIdentifiers {
+	if r.MLflowExpID == "" || r.MLflowRunID == "" {
+		return nil
+	}
+	return &mlflowIdentifiers{ExperimentID: r.MLflowExpID, RunID: r.MLflowRunID}
+}
+
+// mlflowLabel names the row's MLflow run as `air list` does when the run has
+// no name: by its id, cut to the column.
+func (r poolWorkloadRow) mlflowLabel() string {
+	if ids := r.mlflowIDs(); ids != nil {
+		return mlflowRunLabel("", ids.RunID, poolMLflowWidth)
+	}
+	return "-"
+}
+
+// poolMLflowWidth is how much of an MLflow run id the MLFLOW column shows.
+const poolMLflowWidth = 12
+
+// started is the row's submit time as `air list` shows a run's start: a Jobs
+// run starts when it is submitted.
+func (r poolWorkloadRow) started() listRow { return listRow{StartedAt: r.SubmitTime} }
+
+// poolsNow is the clock DURATION is measured against.
+var poolsNow = time.Now
+
+// duration is the time since the row was submitted, as `air list` shows it for
+// a run that is still active.
+func (r poolWorkloadRow) duration() string {
+	if r.submitTimeMs == 0 {
+		return "-"
+	}
+	return formatDuration(max(roundMillisToSeconds(poolsNow().UnixMilli()-r.submitTimeMs), 0))
 }
 
 // poolWorkloadsListData is the `air pools get` payload with no argument when
@@ -232,6 +271,12 @@ func poolWorkloadRowFrom(w aiTrainingWorkflow) poolWorkloadRow {
 			row.Accelerators = int64(w.Spec.Compute.AcceleratorCount)
 		}
 	}
+	if w.Status != nil && w.Status.Job != nil {
+		row.RunPageURL = w.Status.Job.RunPageURL
+	}
+	if w.Status != nil && w.Status.Mlflow != nil {
+		row.MLflowExpID, row.MLflowRunID = w.Status.Mlflow.ExperimentID, w.Status.Mlflow.RunID
+	}
 	if ms := parseSubmitTimeMs(w.SubmitTime); ms != 0 {
 		iso := isoFormat(time.UnixMilli(ms))
 		row.SubmitTime, row.submitTimeMs = &iso, ms
@@ -291,12 +336,12 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 			fmt.Fprintln(out, "No running or queued workloads.")
 			continue
 		}
-		rows := [][]string{{"RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "SUBMITTED"}}
+		rows := [][]string{{"RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "STARTED", "DURATION", "MLFLOW"}}
 		for _, w := range p.Workloads {
 			run, kind := workloadRun(w)
 			rows = append(rows, []string{
 				run, kind, orDash(w.Owner), orDash(w.Priority),
-				strconv.FormatInt(w.Accelerators, 10), w.State, submittedCell(w.submitTimeMs),
+				strconv.FormatInt(w.Accelerators, 10), w.State, startedDisplay(w.started()), w.duration(), w.mlflowLabel(),
 			})
 		}
 		writeColumns(out, rows)
@@ -312,14 +357,6 @@ func workloadRun(w poolWorkloadRow) (run, kind string) {
 		return w.NotebookID, "notebook"
 	}
 	return "-", "-"
-}
-
-// submittedCell formats a submit time as `air list` formats a start time.
-func submittedCell(ms int64) string {
-	if ms == 0 {
-		return "-"
-	}
-	return time.UnixMilli(ms).UTC().Format("2006-01-02 15:04 MST")
 }
 
 func orDash(s string) string {

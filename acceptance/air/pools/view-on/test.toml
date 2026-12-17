@@ -54,17 +54,18 @@ Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "GPU Pool 
 
 # The server sends the queue (PENDING) first, in the order the scheduler tries
 # it, then the rest. Paging is covered by unit tests. A notebook session has no
-# priority.
+# priority. Submit times are left out, as DURATION counts from them to now;
+# view-on-times covers them in JSON.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"
 Response.Body = '''
 {
   "accelerator_pool_workloads": [
-    {"job_run_id":"8850","task_run_id":"9850","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"HIGH"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:05:00Z"},
-    {"metadata":{"creator_name":"cara@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8}},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:30:00Z","notebook_id":"4113"},
-    {"job_run_id":"8846","task_run_id":"9846","metadata":{"creator_name":"dan@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"PREEMPTABLE"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T10:00:00Z"},
-    {"job_run_id":"8841","task_run_id":"9841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","start_time":"2026-12-17T08:01:30Z"},"submit_time":"2026-12-17T08:00:00Z"},
-    {"job_run_id":"8839","task_run_id":"9839","metadata":{"creator_name":"erin@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING_SENT"},"submit_time":"2026-12-17T08:30:00Z"}
+    {"job_run_id":"8850","task_run_id":"9850","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"HIGH"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
+    {"metadata":{"creator_name":"cara@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8}},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"notebook_id":"4113"},
+    {"job_run_id":"8846","task_run_id":"9846","metadata":{"creator_name":"dan@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"PREEMPTABLE"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
+    {"job_run_id":"8841","task_run_id":"9841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","start_time":"2026-12-17T08:01:30Z","job":{"run_page_url":"https://test.cloud.databricks.com/jobs/runs/8841"},"mlflow":{"experiment_id":"4410","run_id":"0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"}}},
+    {"job_run_id":"8839","task_run_id":"9839","metadata":{"creator_name":"erin@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING_SENT"}}
   ]
 }
 '''
