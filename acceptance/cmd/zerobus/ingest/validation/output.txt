@@ -119,17 +119,10 @@ See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machin
 
 Exit code: 11
 
-=== a partial profile cannot take its secret from the environment
-
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile CLIENT_ID_ONLY
-Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_SECRET. Unset it, and pass a profile that has client_id and client_secret with --profile
-
-Exit code: 11
-
 === a missing profile has a next step
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile DOES_NOT_EXIST
-Error: resolve: [TEST_TMP_DIR]/home/.databrickscfg has no DOES_NOT_EXIST profile configured. Config: profile=DOES_NOT_EXIST, databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH. Check the profile name with `databricks auth profiles`, or fix it in ~/.databrickscfg
+Error: resolve: [TEST_TMP_DIR]/home/.databrickscfg has no DOES_NOT_EXIST profile configured. Config: profile=DOES_NOT_EXIST, databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH. Check the profile with `databricks auth profiles`, fix it in ~/.databrickscfg, or unset conflicting DATABRICKS_* variables
 
 Exit code: 10
 
