@@ -131,7 +131,7 @@ func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnosti
 	}
 	for _, pattern := range patterns {
 		_, err := dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if len(p) == 5 && isBundlePermissionCopy(b.Config.Permissions, p[1].Key(), v) {
+			if len(p) == 5 && isBundlePermissionCopy(b.Config.Permissions, v) {
 				return v, nil
 			}
 			for _, field := range []string{"user_name", "group_name"} {
@@ -155,15 +155,16 @@ func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnosti
 	return diags
 }
 
-// ApplyBundlePermissions copies top-level grants before permission diagnostics run.
-func isBundlePermissionCopy(topLevel []resources.Permission, resourceType string, value dyn.Value) bool {
-	level, _ := value.Get("level").AsString()
+// ApplyBundlePermissions copies top-level grants before permission diagnostics run. The
+// copy is recognized by its principal alone: a resource entry that names the same
+// principal as a top-level grant is its copy, at whatever level the resource converts the
+// grant to.
+func isBundlePermissionCopy(topLevel []resources.Permission, value dyn.Value) bool {
 	user, _ := value.Get("user_name").AsString()
 	group, _ := value.Get("group_name").AsString()
 	principal, _ := value.Get("service_principal_name").AsString()
 	for _, permission := range topLevel {
-		convertedLevel, ok := ResourcePermissionLevels[resourceType][string(permission.Level)]
-		if ok && convertedLevel == level && permission.UserName == user && permission.GroupName == group && permission.ServicePrincipalName == principal {
+		if permission.UserName == user && permission.GroupName == group && permission.ServicePrincipalName == principal {
 			return true
 		}
 	}

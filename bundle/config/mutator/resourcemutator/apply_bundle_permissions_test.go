@@ -229,7 +229,7 @@ func TestResourcePermissionsOverrideRoot(t *testing.T) {
 }
 
 func TestResourcePermissionsOverrideDefaultsWithoutWarning(t *testing.T) {
-	for resourceType, lm := range permissions.ResourcePermissionLevels {
+	for resourceType, lm := range levelsMap {
 		for _, resourceLayer := range []string{"root", "target"} {
 			for _, defaultsLayer := range []string{"root", "target", "both"} {
 				t.Run(fmt.Sprintf("%s/resource=%s/defaults=%s", resourceType, resourceLayer, defaultsLayer), func(t *testing.T) {
@@ -346,14 +346,14 @@ func TestAllResourcesExplicitlyDefinedForPermissionsSupport(t *testing.T) {
 	r := config.Resources{}
 
 	for _, resource := range unsupportedResources {
-		_, ok := permissions.ResourcePermissionLevels[resource]
-		assert.False(t, ok, "Resource %s is defined in both permissions.ResourcePermissionLevels and unsupportedResources", resource)
+		_, ok := levelsMap[resource]
+		assert.False(t, ok, "Resource %s is defined in both levelsMap and unsupportedResources", resource)
 	}
 
 	for _, resource := range r.AllResources() {
-		_, ok := permissions.ResourcePermissionLevels[resource.Description.PluralName]
+		_, ok := levelsMap[resource.Description.PluralName]
 		if !slices.Contains(unsupportedResources, resource.Description.PluralName) && !ok {
-			assert.Fail(t, fmt.Sprintf("Resource %s is not explicitly defined in permissions.ResourcePermissionLevels or unsupportedResources", resource.Description.PluralName))
+			assert.Fail(t, fmt.Sprintf("Resource %s is not explicitly defined in levelsMap or unsupportedResources", resource.Description.PluralName))
 		}
 	}
 }

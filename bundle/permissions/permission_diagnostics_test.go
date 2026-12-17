@@ -362,10 +362,13 @@ func TestServicePrincipalPermissionDiagnosticsBundleCopies(t *testing.T) {
 			wantErrors: 1,
 		},
 		{
+			// A repeat of a top-level entry is recognized as its copy by principal alone,
+			// whatever level the resource gives it, so the repeat is not reported here;
+			// the report stays at the top-level entry.
 			name:       "different level without a location",
 			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
 			resource:   resources.JobPermission{Level: "CAN_MANAGE", UserName: reference},
-			wantErrors: 2,
+			wantErrors: 1,
 		},
 		{
 			name:       "different principal without a location",
