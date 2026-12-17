@@ -631,8 +631,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	// Plan and deploy register the node that records the hash of the files and artifacts the
-	// deploy uploads, so both compute the same node. A deploy from a saved plan applies the hash
-	// the plan holds.
+	// deploy uploads, so both compute the same node. A deploy from a saved plan records the hash
+	// of the files it uploads, not the plan's (see recordUploadedFilesInPlan).
 	if opts.Deploy || opts.PreDeployChecks {
 		var attachSyncOptions func(context.Context) context.Context
 		var registerErr error
