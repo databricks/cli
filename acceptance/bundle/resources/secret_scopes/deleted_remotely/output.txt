@@ -75,7 +75,8 @@ test-scope
           "label": "${resources.secret_scopes.my_scope.name}"
         }
       ],
-      "action": "update_id",
+      "action": "update",
+      "changes_id": true,
       "new_state": {
         "value": {
           "scope_name": "",
@@ -92,7 +93,8 @@ test-scope
       },
       "changes": {
         "scope_name": {
-          "action": "update_id",
+          "action": "update",
+          "changes_id": true,
           "reason": "id_changes",
           "old": "test-scope",
           "new": "",

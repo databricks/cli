@@ -1,0 +1,28 @@
+
+>>> [CLI] bundle deploy
+Bundle "files-node-saved-plan" path: /Workspace/Users/[USERNAME]/.bundle/files-node-saved-plan/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node-saved-plan/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A saved plan that moves file_path records the hash of the files the deploy uploads
+
+>>> [CLI] bundle plan -o json --var fp=files2
+
+>>> plan_filter.py resources.internal_files.bundle
+json.action = "recreate";
+
+>>> [CLI] bundle deploy --plan plan.json --var fp=files2
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node-saved-plan/default/files2...
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan --var fp=files2
+Plan: 0 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== Writing a new plan over the deployed plan file shows the files update
+
+>>> [CLI] bundle plan -o json --var fp=files2
+
+>>> plan_filter.py resources.internal_files.bundle
+json.action = "update";

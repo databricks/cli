@@ -575,7 +575,7 @@ func TestDescribeAndEnrichFilesError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			original := apierr.FromHTTP(apierr.HTTPInput{StatusCode: tc.status, Body: tc.body})
 			err := describeFilesError(original, tc.op, tc.path)
-			err = sdkgo.DescribeAPIError(err)
+			err = sdkgo.DescribeAPIError(t.Context(), err)
 			err = cliauth.EnrichAuthError(t.Context(), cfg, err)
 			assert.EqualError(t, err, tc.want)
 			assert.ErrorIs(t, err, original)

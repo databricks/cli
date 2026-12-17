@@ -1,0 +1,11 @@
+# Consumers request the listings, which the provider then lists.
+$CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first-name Ada --last-name Lovelace --company Initech --comment "Daily updates" --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}' > LOG.first
+$CLI consumer-personalization-requests create $FOOT_TRAFFIC_LISTING_ID --recipient-type DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS --json '{"intended_use": "Routing", "accepted_consumer_terms": {"version": "1"}}' > LOG.second
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-personalization-requests list
+# One request per page, so the second request carries the page token.
+trace $CLI provider-personalization-requests list --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider

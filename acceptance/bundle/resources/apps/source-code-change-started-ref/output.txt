@@ -15,8 +15,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "foo",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/foo"
+    "name": "foo"
   }
 }
 {
@@ -32,8 +31,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "bar",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/bar"
+    "name": "bar"
   }
 }
 {
