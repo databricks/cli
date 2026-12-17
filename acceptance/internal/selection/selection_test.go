@@ -612,3 +612,14 @@ func TestFromDiffFixtureNarrowsInvariantTests(t *testing.T) {
 		"bundle/invariant/job_only": nil,
 	}, result.Tests())
 }
+
+func TestResultKeep(t *testing.T) {
+	// The limit applies after the tests a run skips are dropped, which don't count as cut.
+	result := selection.Result{Selected: []selection.Test{
+		{Dir: "a", Score: 5}, {Dir: "local", Score: 5}, {Dir: "b", Filter: "X=1", Score: 2}, {Dir: "b", Filter: "X=2", Score: 2}, {Dir: "c", Score: 1},
+	}, Limit: math.MaxInt}
+	kept := result.Keep(func(dir string) bool { return dir != "local" }, 3)
+	assert.Equal(t, selection.Result{Selected: []selection.Test{
+		{Dir: "a", Score: 5}, {Dir: "b", Filter: "X=1", Score: 2}, {Dir: "b", Filter: "X=2", Score: 2},
+	}, Dropped: 1, Limit: 3}, kept)
+}

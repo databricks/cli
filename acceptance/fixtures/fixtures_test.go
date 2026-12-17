@@ -18,9 +18,10 @@ import (
 func TestSourcesExist(t *testing.T) {
 	for name, fixture := range internal.RegisteredFixtures() {
 		for _, source := range fixture.Sources {
-			// tools/testmask names the one source outside acceptance/ (wheelSourcesPrefix).
-			underAcceptance := strings.HasPrefix(source, "acceptance/") || source == "python/databricks/"
-			assert.True(t, underAcceptance && strings.HasSuffix(source, "/"), "%s: source %q must be a directory under acceptance/, ending in /", name, source)
+			// tools/testmask starts the cloud run for acceptance/ by its own rules, and for the
+			// one source outside it by name (wheelSourcesPrefix).
+			known := strings.HasPrefix(source, "acceptance/") || source == "python/databricks/"
+			assert.True(t, known && strings.HasSuffix(source, "/"), "%s: source %q must be a directory under acceptance/ ending in /, or one tools/testmask names", name, source)
 			info, err := os.Stat(repoPath(source))
 			if assert.NoError(t, err, "%s: source %q", name, source) {
 				assert.True(t, info.IsDir(), "%s: source %q is not a directory", name, source)

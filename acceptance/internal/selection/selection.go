@@ -91,6 +91,19 @@ func (r Result) Tests() map[string][]string {
 	return tests
 }
 
+// Keep returns the selection with only the tests whose dir keep accepts, cut to limit, so
+// that the limit goes to tests a run doesn't skip. Call it on a selection made without a limit.
+func (r Result) Keep(keep func(dir string) bool, limit int) Result {
+	var kept []Test
+	for _, test := range r.Selected {
+		if keep(test.Dir) {
+			kept = append(kept, test)
+		}
+	}
+	dropped := r.Dropped + max(len(kept)-limit, 0)
+	return Result{Selected: kept[:min(len(kept), limit)], Dropped: dropped, Limit: limit}
+}
+
 // Counts says how many tests were selected and how many the limit cut.
 func (r Result) Counts() string {
 	return fmt.Sprintf("Selected %d changed tests (limit=%d, %d not selected)", len(r.Selected), r.Limit, r.Dropped)
