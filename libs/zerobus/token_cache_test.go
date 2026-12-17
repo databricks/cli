@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -113,7 +114,7 @@ func TestTokenSourceReusesOnlyLongLivedToken(t *testing.T) {
 
 func TestTokenSourceStoresMintedToken(t *testing.T) {
 	for _, seconds := range []int{600, 3600, 7200} {
-		t.Run(fmt.Sprint(seconds), func(t *testing.T) {
+		t.Run(strconv.Itoa(seconds), func(t *testing.T) {
 			calls := 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				calls++
