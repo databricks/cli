@@ -94,6 +94,30 @@ func TestRestoreFromSiblings_CompoundCandidatesAgree(t *testing.T) {
 	assert.Equal(t, "${var.acct}-v2", result["default"])
 }
 
+// TestRestoreFromSiblings_PureAndCompoundCandidatesDisagree keeps an added
+// value literal when it equals one sibling's variable and also fits another
+// sibling's template: the two candidates disagree, as with two pure references.
+func TestRestoreFromSiblings_PureAndCompoundCandidatesDisagree(t *testing.T) {
+	resolved := dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"whole": dyn.V(map[string]dyn.Value{"value": dyn.V("acct-v2")}),
+			"acct":  dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"brace": dyn.V(map[string]dyn.Value{"value": dyn.V("{")}),
+		}),
+	})
+	for _, other := range []string{"${var.acct}-${var.brace}", "${var.acct}-old"} {
+		t.Run(other, func(t *testing.T) {
+			siblings := []dyn.Value{
+				dyn.V(map[string]dyn.Value{"default": dyn.V("${var.whole}")}),
+				dyn.V(map[string]dyn.Value{"default": dyn.V(other)}),
+			}
+			value := map[string]any{"default": "acct-v2"}
+			result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
+			assert.Equal(t, "acct-v2", result["default"])
+		})
+	}
+}
+
 // TestRestoreCompoundInterpolation covers the template alignment algorithm.
 // End-to-end coverage (pure ref match, sibling match, non-sequence skip, etc.)
 // lives in acceptance/bundle/config-remote-sync/resolve_variables.
@@ -162,7 +186,13 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 			want:     "$x$y",
 		},
 		{
-			name:     "dollar sign supplied by another reference",
+			name:     "dollar sign supplied by a later reference",
+			template: "${var.acct}${var.currency}",
+			remote:   "$acct",
+			want:     "${var.currency}${var.acct}",
+		},
+		{
+			name:     "dollar sign supplied by an earlier reference",
 			template: "${var.currency}${var.acct}",
 			remote:   "$acct",
 			want:     "${var.currency}${var.acct}",
