@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 )
 
-// maxBatchBytes matches the SDK unary client's default payload limit, just
+// maxBatchBytes is the SDK unary client's payload limit, just
 // under the 10 MiB service limit. It counts the JSON array brackets and commas.
 const maxBatchBytes = 10*1024*1024 - 64*1024
 
@@ -26,12 +27,12 @@ func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *Tok
 		return 0, err
 	}
 	defer client.Close()
-	unary, err := client.NewUnaryClientWithProvider(tokens.Table, tokens, sdk.WithUnaryJSON())
+	unary, err := client.NewUnaryClientWithProvider(tokens.Table, tokens, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
 		return 0, err
 	}
 
-	return writeBatches(ctx, unary, splitBatches(rows, maxBatchBytes), len(rows))
+	return writeBatches(ctx, unary, splitBatches(rows, maxBatchBytes))
 }
 
 func sdkOptions(insecureSkipVerify bool) []sdk.Option {
@@ -48,8 +49,20 @@ type recordsWriter interface {
 }
 
 // writeBatches sends the batches one after another and stops at the first
-// failing batch. total is the number of records in all batches.
-func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, total int) (int, error) {
+// failing batch. It validates every record before sending any batch.
+func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte) (int, error) {
+	total := 0
+	for _, batch := range batches {
+		for _, row := range batch {
+			total++
+			if len(row)+2 > maxBatchBytes {
+				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", total, len(row)+2, maxBatchBytes))
+			}
+			if !utf8.Valid(row) {
+				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", total))
+			}
+		}
+	}
 	written := 0
 	for i, batch := range batches {
 		// The result has no fields yet; a nil error means the batch is durable.
@@ -95,14 +108,14 @@ type validationInputError struct {
 func (e *validationInputError) Error() string { return e.message }
 func (e *validationInputError) Unwrap() error { return e.err }
 
-func validationMessage(err *sdk.ValidationError, cause error, written, size, batch, batches int) string {
+func validationMessage(err *sdk.ValidationError, cause error, written, count, batch, batches int) string {
 	switch err.Kind {
 	case sdk.ValidationInvalidUTF8:
 		return fmt.Sprintf("record %d is not valid UTF-8", written+err.RecordIndex+1)
 	case sdk.ValidationNotJSONObject:
 		return fmt.Sprintf("record %d is not a single JSON object", written+err.RecordIndex+1)
 	case sdk.ValidationPayloadTooLarge:
-		if size == 1 {
+		if count == 1 {
 			return fmt.Sprintf("record %d exceeds the Zerobus payload size limit of %d bytes, including JSON array brackets", written+1, maxBatchBytes)
 		}
 		return fmt.Sprintf("batch %d of %d exceeds the Zerobus payload size limit of %d bytes", batch, batches, maxBatchBytes)
@@ -158,23 +171,23 @@ func recordRange(start, end int) string {
 }
 
 // splitBatches splits rows into batches whose JSON array body (records, commas and
-// brackets) is at most maxBytes. A record larger than maxBytes gets a batch of
-// its own, which the SDK then rejects with a clear error.
+// brackets) is at most maxBytes. An oversized record gets a batch of its own.
 func splitBatches(rows []json.RawMessage, maxBytes int) [][][]byte {
+	records := make([][]byte, len(rows))
 	var out [][][]byte
-	var cur [][]byte
+	start := 0
 	// The closing bracket is one byte, and each record adds its length plus one separator.
 	size := 1
-	for _, row := range rows {
-		if len(cur) > 0 && size+len(row)+1 > maxBytes {
-			out = append(out, cur)
-			cur, size = nil, 1
+	for i, row := range rows {
+		if i > start && size+len(row)+1 > maxBytes {
+			out = append(out, records[start:i])
+			start, size = i, 1
 		}
-		cur = append(cur, row)
+		records[i] = row
 		size += len(row) + 1
 	}
-	if len(cur) > 0 {
-		out = append(out, cur)
+	if start < len(records) {
+		out = append(out, records[start:])
 	}
 	return out
 }

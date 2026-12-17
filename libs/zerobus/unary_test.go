@@ -1,6 +1,7 @@
 package zerobus
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,27 +19,36 @@ import (
 )
 
 func TestSplitBatchesFillUpToLimit(t *testing.T) {
-	rows := []json.RawMessage{json.RawMessage(`{"a":1}`), json.RawMessage(`{"a":2}`), json.RawMessage(`{"a":3}`)}
+	rows := []json.RawMessage{json.RawMessage(`{"a":1}`), json.RawMessage(`{"a":2}`), json.RawMessage(`{"a":3}`), json.RawMessage(`{"a":4}`), json.RawMessage(`{"a":5}`)}
 	// [{"a":1},{"a":2}] is 17 bytes, so a 17-byte limit fits two records per batch.
 	batches := splitBatches(rows, 17)
-	assert.Len(t, batches, 2)
+	require.Len(t, batches, 3)
 	assert.Len(t, batches[0], 2)
-	assert.Len(t, batches[1], 1)
+	assert.Len(t, batches[1], 2)
+	assert.Len(t, batches[2], 1)
+	assert.Equal(t, [][][]byte{{rows[0], rows[1]}, {rows[2], rows[3]}, {rows[4]}}, batches)
+
+	oversize := []json.RawMessage{[]byte(`{"a":1}`), []byte(`{"a":"1234567890"}`), []byte(`{"a":2}`)}
+	assert.Equal(t, [][][]byte{{oversize[0]}, {oversize[1]}, {oversize[2]}}, splitBatches(oversize, 17))
 
 	assert.Len(t, splitBatches(rows, 1000), 1)
 	assert.Empty(t, splitBatches(nil, 1000))
 }
 
-// failingWriter fails the batch with index failAt and counts the batches it is given.
+// failingWriter fails the batch with index failAt and captures the batches it is given.
 type failingWriter struct {
 	failAt int
 	err    error
-	calls  int
+	calls  [][][]byte
 }
 
-func (w *failingWriter) IngestRecords(_ context.Context, _ [][]byte) (*sdk.UnaryIngestResult, error) {
-	w.calls++
-	if w.calls-1 == w.failAt {
+func (w *failingWriter) IngestRecords(_ context.Context, records [][]byte) (*sdk.UnaryIngestResult, error) {
+	batch := make([][]byte, len(records))
+	for i, record := range records {
+		batch[i] = bytes.Clone(record)
+	}
+	w.calls = append(w.calls, batch)
+	if len(w.calls)-1 == w.failAt {
 		return nil, w.err
 	}
 	return &sdk.UnaryIngestResult{}, nil
@@ -203,11 +213,11 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			if tc.batches != nil {
 				input = tc.batches
 			}
-			batchesWritten, err := writeBatches(t.Context(), w, input, 5)
+			batchesWritten, err := writeBatches(t.Context(), w, input)
 			assert.Equal(t, tc.batchesWritten, batchesWritten)
 			if tc.err == nil {
 				require.NoError(t, err)
-				assert.Equal(t, 3, w.calls)
+				assert.Equal(t, input, w.calls)
 				return
 			}
 			assert.EqualError(t, err, tc.want)
@@ -215,7 +225,39 @@ func TestWriteBatchesStopsAtTheFirstFailure(t *testing.T) {
 			exitErr, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok)
 			assert.Equal(t, tc.exitCode, exitErr.Code)
-			assert.Equal(t, tc.failAt+1, w.calls)
+			assert.Equal(t, input[:tc.failAt+1], w.calls)
+		})
+	}
+}
+
+func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
+	large := []byte(strings.Repeat("a", maxBatchBytes-1))
+	for _, tc := range []struct {
+		name string
+		row  []byte
+		want string
+	}{
+		{
+			name: "oversize in a later batch",
+			row:  large,
+			want: fmt.Sprintf("no records written: record 3 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", len(large)+2, maxBatchBytes),
+		},
+		{
+			name: "invalid UTF-8 in a later batch",
+			row:  []byte{0xff},
+			want: "no records written: record 3 is not valid UTF-8. Fix the input and run again",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &failingWriter{failAt: -1}
+			batches := [][][]byte{{[]byte("{}"), []byte("{}")}, {tc.row}}
+			count, err := writeBatches(t.Context(), w, batches)
+			assert.Zero(t, count)
+			assert.EqualError(t, err, tc.want)
+			exit, ok := errors.AsType[*ExitError](err)
+			require.True(t, ok)
+			assert.Equal(t, ExitInvalidInput, exit.Code)
+			assert.Empty(t, w.calls)
 		})
 	}
 }
@@ -247,6 +289,12 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	var exit *ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, ExitInvalidInput, exit.Code)
-	assert.Contains(t, err.Error(), "exceeds the Zerobus payload size limit")
+	assert.EqualError(t, err, fmt.Sprintf("no records written: record 1 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", len(large)+2, maxBatchBytes))
 	assert.Equal(t, 1, requests)
+
+	atLimit := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes-10) + `"}`)
+	require.Equal(t, maxBatchBytes, len(atLimit)+2)
+	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{atLimit}, false)
+	require.ErrorAs(t, err, &tokenErr)
+	assert.Equal(t, 2, requests)
 }
