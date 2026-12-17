@@ -2,6 +2,7 @@ package aircmd
 
 import (
 	"bytes"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,8 +10,22 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestIsTransientCloneFailure(t *testing.T) {
+	for message, want := range map[string]bool{
+		"fatal: unable to access 'https://host/repo/': Could not resolve host: host":                    true,
+		"fatal: unable to access 'https://host/repo/': Failed to connect to host: Connection timed out": true,
+		"fatal: unable to access 'https://host/repo/': Failed to connect to host: Connection refused":   true,
+		"fatal: Remote branch mian not found in upstream origin":                                        false,
+		"fatal: repository 'https://host/repo/tree/main/dir/' not found":                                false,
+		`exec: "git": executable file not found in $PATH`:                                               false,
+	} {
+		assert.Equal(t, want, isTransientCloneFailure(errors.New(message)), message)
+	}
+}
 
 func TestInitWithoutWorkspaceCredentials(t *testing.T) {
 	t.Setenv("DATABRICKS_HOST", "")

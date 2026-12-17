@@ -34,17 +34,23 @@ README.md
 main.py
 workload.yaml
 
-=== Git recipes still require workspace credentials
+=== Git recipes without workspace credentials
 
->>> [CLI] air init --recipe recipe -o json
+>>> [CLI] air init --recipe recipe --output-dir no-auth-recipe -o json
+✨ Successfully initialized template
 
->>> jq -e .error.code == "UNAUTHENTICATED" no-auth-recipe-json
+>>> jq -e .v == 1 and (.data.outputs | length > 0) no-auth-recipe-json
 true
 
->>> [CLI] air init https://example.test/plain-template -o json
+>>> cmp ../plain/README.md no-auth-recipe/recipe/README.md
 
->>> jq -e .error.code == "UNAUTHENTICATED" no-auth-git-json
+>>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir no-auth-git -o json
+✨ Successfully initialized template
+
+>>> jq -e .v == 1 and (.data.outputs | length > 0) no-auth-git-json
 true
+
+>>> cmp ../plain/README.md no-auth-git/recipe/README.md
 
 === built-in quickstart in the current directory
 
@@ -509,15 +515,25 @@ true
 >>> jq -c {v, error} json-argument
 {"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"argument must be a Git repository URL; omit it to use the built-in quickstart","retryable":false}}
 
-=== JSON Git clone failure is transient
+=== JSON missing repository error
 
->>> jq -e .error.code == "INTERNAL_ERROR" and .error.kind == "TRANSIENT" and (.error.retryable == true) json-clone
+>>> jq -e .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-clone
 true
 
 >>> jq -c .error | {code, kind, retryable} json-clone
-{"code":"INTERNAL_ERROR","kind":"TRANSIENT","retryable":true}
+{"code":"INVALID_ARGS","kind":"PERMANENT","retryable":false}
 
 >>> test ! -e clone-failed
+
+=== JSON missing branch error
+
+>>> jq -e .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-branch
+true
+
+>>> jq -c .error | {code, kind, retryable} json-branch
+{"code":"INVALID_ARGS","kind":"PERMANENT","retryable":false}
+
+>>> test ! -e branch-failed
 
 === JSON missing recipe error
 

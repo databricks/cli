@@ -3,14 +3,32 @@ package aircmd
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/template"
 	"github.com/spf13/cobra"
 )
 
 const aiRuntimeCookbookURL = "https://github.com/databricks-solutions/ai-runtime-cookbook"
+
+// Git messages for clone failures that a retry can fix. Any other clone
+// failure (unknown repository, branch or tag) needs a different command.
+var transientCloneFailures = []string{
+	"Could not resolve host",
+	"Connection timed out",
+	"Connection refused",
+}
+
+func isTransientCloneFailure(err error) bool {
+	message := err.Error()
+	return slices.ContainsFunc(transientCloneFailures, func(failure string) bool {
+		return strings.Contains(message, failure)
+	})
+}
 
 func newInitCommand() *cobra.Command {
 	var outputDir, recipe, tag, branch string
@@ -75,7 +93,7 @@ Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 		}
 		result, err := r.Initialize(ctx)
 		if err != nil {
-			if _, ok := errors.AsType[*template.GitCloneError](err); ok {
+			if _, ok := errors.AsType[*template.GitCloneError](err); ok && isTransientCloneFailure(err) {
 				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
 			}
 			if missing, ok := errors.AsType[*template.GitDirectoryNotFoundError](err); ok && recipe != "" {
@@ -92,7 +110,9 @@ Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 	telemetryAuth = root.WithTelemetryAuth(cmd)
 	telemetryPreRun := cmd.PreRunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
-		if len(args) > 0 || recipe != "" {
+		// A copy on DBR can write to /Workspace, which needs the workspace
+		// client. Elsewhere only telemetry uses it, so it stays optional.
+		if (len(args) > 0 || recipe != "") && dbr.RunsOnRuntime(cmd.Context()) {
 			if err := root.MustWorkspaceClient(cmd, args); err != nil {
 				return renderWorkspaceClientError(cmd.Context(), cmd, err)
 			}

@@ -56,11 +56,13 @@ DATABRICKS_HOST= DATABRICKS_TOKEN= DATABRICKS_CONFIG_PROFILE= DATABRICKS_CONFIG_
 trace jq -e '.v == 1 and (.data.outputs | length == 3)' no-auth-json
 trace ls no-auth/python-quickstart
 
-title "Git recipes still require workspace credentials"
-DATABRICKS_HOST= DATABRICKS_TOKEN= DATABRICKS_CONFIG_PROFILE= DATABRICKS_CONFIG_FILE="$HOME/missing-config" musterr trace $CLI air init --recipe recipe -o json > no-auth-recipe-json
-trace jq -e '.error.code == "UNAUTHENTICATED"' no-auth-recipe-json
-DATABRICKS_HOST= DATABRICKS_TOKEN= DATABRICKS_CONFIG_PROFILE= DATABRICKS_CONFIG_FILE="$HOME/missing-config" musterr trace $CLI air init https://example.test/plain-template -o json > no-auth-git-json
-trace jq -e '.error.code == "UNAUTHENTICATED"' no-auth-git-json
+title "Git recipes without workspace credentials"
+DATABRICKS_HOST= DATABRICKS_TOKEN= DATABRICKS_CONFIG_PROFILE= DATABRICKS_CONFIG_FILE="$HOME/missing-config" trace $CLI air init --recipe recipe --output-dir no-auth-recipe -o json > no-auth-recipe-json
+trace jq -e '.v == 1 and (.data.outputs | length > 0)' no-auth-recipe-json
+trace cmp ../plain/README.md no-auth-recipe/recipe/README.md
+DATABRICKS_HOST= DATABRICKS_TOKEN= DATABRICKS_CONFIG_PROFILE= DATABRICKS_CONFIG_FILE="$HOME/missing-config" trace $CLI air init https://example.test/plain-template --recipe recipe --output-dir no-auth-git -o json > no-auth-git-json
+trace jq -e '.v == 1 and (.data.outputs | length > 0)' no-auth-git-json
+trace cmp ../plain/README.md no-auth-git/recipe/README.md
 
 title "built-in quickstart in the current directory"
 trace $CLI air init
@@ -204,11 +206,17 @@ musterr trace $CLI air init air-basic -o json > json-argument
 trace jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-argument
 trace jq -c '{v, error}' json-argument
 
-title "JSON Git clone failure is transient"
+title "JSON missing repository error"
 musterr $CLI air init https://example.test/missing-repository --recipe recipe --output-dir clone-failed -o json > json-clone
-trace jq -e '.error.code == "INTERNAL_ERROR" and .error.kind == "TRANSIENT" and (.error.retryable == true)' json-clone
+trace jq -e '.error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-clone
 trace jq -c '.error | {code, kind, retryable}' json-clone
 trace test ! -e clone-failed
+
+title "JSON missing branch error"
+musterr $CLI air init --recipe recipe --branch mian --output-dir branch-failed -o json > json-branch
+trace jq -e '.error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-branch
+trace jq -c '.error | {code, kind, retryable}' json-branch
+trace test ! -e branch-failed
 
 title "JSON missing recipe error"
 musterr trace $CLI air init --recipe recipe-typo --output-dir missing-json -o json > json-missing
