@@ -106,6 +106,9 @@ type ProcessOptions struct {
 
 	// Indicate whether the bundle operation originates from the pipelines CLI
 	IsPipelinesCLI bool
+
+	// If true, a failure while loading, initializing or validating the bundle exits with status 2.
+	ExitCode2OnValidationError bool
 }
 
 func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, error) {
@@ -149,7 +152,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	validating := true
-	if opts.Deploy && !opts.IsPipelinesCLI {
+	if opts.ExitCode2OnValidationError {
 		defer func() {
 			if validating && retErr != nil {
 				retErr = &root.ExitStatusError{Status: 2, Err: retErr}
