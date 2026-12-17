@@ -179,6 +179,14 @@ func (e *Entrypoint) getLoginConfig(cmd *cobra.Command) (*loginConfig, *config.C
 		}
 		return &loginConfig{}, cfg, nil
 	}
+	// A bundle's login takes precedence over login.json for workspace-level commands.
+	if e.IsBundleAware && !e.IsAccountLevel {
+		b := root.TryConfigureBundle(cmd)
+		if b != nil {
+			log.Infof(ctx, "Using login configuration from Declarative Automation Bundle")
+			return &loginConfig{}, b.WorkspaceClient(ctx).Config, nil
+		}
+	}
 	lc, err := e.loadLoginConfig(ctx)
 	isNoLoginConfig := errors.Is(err, fs.ErrNotExist)
 	if err != nil && !isNoLoginConfig {
@@ -187,16 +195,6 @@ func (e *Entrypoint) getLoginConfig(cmd *cobra.Command) (*loginConfig, *config.C
 	defaultConfig, err := e.envAwareConfig(ctx)
 	if err != nil {
 		return nil, nil, err
-	}
-	// A bundle's login takes precedence over login.json for workspace-level commands,
-	// so it is checked before the login.json fallbacks below.
-	if e.IsBundleAware && !e.IsAccountLevel {
-		ctx := cmd.Context()
-		b := root.TryConfigureBundle(cmd)
-		if b != nil {
-			log.Infof(ctx, "Using login configuration from Declarative Automation Bundle")
-			return &loginConfig{}, b.WorkspaceClient(ctx).Config, nil
-		}
 	}
 	if isNoLoginConfig && e.isAuthConfigured(ctx, defaultConfig) {
 		log.Debugf(ctx, "Login is configured via environment variables")
