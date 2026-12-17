@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/libs/env"
 )
@@ -115,5 +116,10 @@ func legacyStoreHasTokens(path string) bool {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return false
 	}
-	return len(f.Tokens) > 0
+	for key := range f.Tokens {
+		if !strings.HasPrefix(key, "zerobus|") {
+			return true
+		}
+	}
+	return false
 }
