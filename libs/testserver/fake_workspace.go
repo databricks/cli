@@ -639,13 +639,9 @@ func inUCSchema(catalogName, schemaName, wantCatalog, wantSchema string) bool {
 // it is negative.
 func pageUCItems[T any](req Request, items []T) ([]T, string, *Response) {
 	if maxResults, err := strconv.Atoi(req.URL.Query().Get("max_results")); err == nil && maxResults < 0 {
-		return nil, "", &Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "max_results must not be negative",
-			},
-		}
+		resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"max_results must not be negative")
+		return nil, "", &resp
 	}
 	return pageByOffset(req, items, "max_results")
 }
