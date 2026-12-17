@@ -112,6 +112,9 @@ type ClientOptions struct {
 	// The node of a multi-node AI Runtime session to connect to, numbered from 0. A server that
 	// predates multi-node sessions has only node 0.
 	Node int
+	// Called once the server is up, when its session has more than one node, to pick Node.
+	// Client-side only: not part of the ProxyCommand, which carries the node picked.
+	ChooseNode func(ctx context.Context, nodeCount int) (int, error)
 	// Connection name (for serverless compute). Used as unique identifier instead of ClusterID.
 	ConnectionName string
 	// GPU accelerator type (for serverless compute)
@@ -678,12 +681,14 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return err
 	}
 
-	// Checked here as well as in the ProxyCommand, so a node out of range fails before ssh starts,
-	// with the session's count, rather than as a closed connection.
-	if !opts.ProxyMode && opts.Node > 0 {
-		if err := checkNode(ctx, client, clusterID, serverPort, opts); err != nil {
+	// The node is picked, or checked against the session's node count, before ssh starts, so a
+	// node out of range fails with the count rather than as a closed connection.
+	if !opts.ProxyMode && (opts.Node > 0 || opts.ChooseNode != nil) {
+		node, err := resolveNode(ctx, client, clusterID, serverPort, opts)
+		if err != nil {
 			return err
 		}
+		opts.Node = node
 	}
 
 	if !opts.ProxyMode {
@@ -1347,15 +1352,23 @@ func nodeInRange(node, nodeCount int) error {
 	return nil
 }
 
-// checkNode checks opts.Node against the session's node count. A server that doesn't answer
-// leaves the check to the server, which refuses an unknown node.
-func checkNode(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, opts ClientOptions) error {
+// resolveNode reads the session's node count, asks opts.ChooseNode for the node when there is
+// more than one, and checks the node is in range. A server that doesn't answer leaves the node as
+// it is, and the check to the server, which refuses an unknown node.
+func resolveNode(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, opts ClientOptions) (int, error) {
 	caps, err := capabilitiesWhileOffline(ctx, client, clusterID, serverPort, opts)
 	if err != nil {
 		log.Debugf(ctx, "Failed to read the session's node count: %v", err)
-		return nil
+		return opts.Node, nil
 	}
-	return nodeInRange(opts.Node, caps.NodeCount)
+	node := opts.Node
+	if opts.ChooseNode != nil && caps.NodeCount > 1 {
+		var err error
+		if node, err = opts.ChooseNode(ctx, caps.NodeCount); err != nil {
+			return 0, err
+		}
+	}
+	return node, nodeInRange(node, caps.NodeCount)
 }
 
 // hostAlias is the SSH host name of the connection: the session, or for a node other than 0 of a

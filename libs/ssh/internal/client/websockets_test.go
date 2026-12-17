@@ -272,34 +272,53 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 	}
 }
 
-// Before ssh starts, a node out of the session's range fails with the count; no answer leaves the
-// node to the server.
-func TestCheckNode(t *testing.T) {
+// ChooseNode is asked only when the session's server reports more than one node. Otherwise the
+// node stays as it was: a single-node answer checks it, and no answer leaves it to the server.
+func TestResolveNode(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		status  int
 		body    string
 		node    int
+		asked   int
+		want    int
 		wantErr string
 	}{
 		{
-			name:   "in range",
+			name:   "single-node session",
 			status: http.StatusOK,
-			body:   `{"resume_version":2,"node_count":2}`,
-			node:   1,
+			body:   `{"resume_version":2}`,
+			want:   0,
 		},
 		{
+			name:   "multi-node session",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":3}`,
+			asked:  3,
+			want:   2,
+		},
+		{
+			name:   "no answer keeps the node",
+			status: http.StatusNotFound,
+			body:   "not found",
+			node:   2,
+			want:   2,
+		},
+		{
+			// The picked node is checked like --node.
 			name:    "out of range",
 			status:  http.StatusOK,
 			body:    `{"resume_version":2,"node_count":2}`,
 			node:    2,
+			asked:   2,
 			wantErr: "node 2 is not in this session, which has nodes 0 to 1",
 		},
 		{
-			name:   "no answer",
-			status: http.StatusNotFound,
-			body:   "not found",
-			node:   2,
+			name:    "single-node answer checks the node",
+			status:  http.StatusOK,
+			body:    `{"resume_version":2}`,
+			node:    2,
+			wantErr: "node 2 is not in this session, which has only node 0",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -312,12 +331,19 @@ func TestCheckNode(t *testing.T) {
 			defer server.Close()
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
-			err = checkNode(t.Context(), client, "cluster", 7772, ClientOptions{Node: tc.node})
-			if tc.wantErr == "" {
-				assert.NoError(t, err)
-			} else {
+			asked := 0
+			opts := ClientOptions{Node: tc.node, ChooseNode: func(_ context.Context, nodeCount int) (int, error) {
+				asked = nodeCount
+				return 2, nil
+			}}
+			node, err := resolveNode(t.Context(), client, "cluster", 7772, opts)
+			assert.Equal(t, tc.asked, asked)
+			if tc.wantErr != "" {
 				assert.EqualError(t, err, tc.wantErr)
+				return
 			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, node)
 		})
 	}
 }
