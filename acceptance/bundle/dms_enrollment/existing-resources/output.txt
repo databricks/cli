@@ -18,6 +18,10 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 === Attaching the deployment_id to resources whose remote has none is not a change
 {
+  "resources.internal_files.bundle": {
+    "action": "skip",
+    "deployment_id": null
+  },
   "resources.jobs.foo": {
     "action": "skip",
     "deployment_id": {
