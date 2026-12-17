@@ -235,13 +235,8 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 		return request.Status == marketplace.PersonalizationRequestStatusFulfilled
 	})
 	if listing.listingType == marketplace.ListingTypePersonalized && !fulfilled {
-		return Response{
-			StatusCode: http.StatusForbidden,
-			Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "Listing " + listing.id + " is personalized and has no fulfilled personalization request.",
-			},
-		}
+		return apiError(http.StatusForbidden, "PERMISSION_DENIED",
+			"Listing "+listing.id+" is personalized and has no fulfilled personalization request.")
 	}
 
 	s.MarketplaceInstallations[installation.Id] = installation
@@ -356,13 +351,8 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	// A consumer makes at most one personalization request for a listing. The error's code
 	// and text are the fake's own, not checked against the real API.
 	if len(s.marketplacePersonalizationRequests(req, listing.id)) > 0 {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    "A personalization request for listing " + listing.id + " already exists.",
-			},
-		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			"A personalization request for listing "+listing.id+" already exists.")
 	}
 	s.MarketplacePersonalizationRequests[personalizationRequest.Id] = personalizationRequest
 	return Response{Body: marketplace.CreatePersonalizationRequestResponse{Id: personalizationRequest.Id}}

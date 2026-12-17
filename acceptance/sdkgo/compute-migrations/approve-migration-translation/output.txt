@@ -39,27 +39,3 @@ Error: The etag does not match the current version of migration [UUID]
 Error: Migration [UUID] is in MIGRATION_REVIEW, not in TRANSLATION_READY
 
 === Recorded requests
-
->>> print_requests.py //compute-migrations
-{
-  "method": "POST",
-  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
-  "body": {
-    "etag": "1"
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
-  "body": {
-    "additional_feedback": "Keep the node type.",
-    "etag": "2"
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveTranslation",
-  "body": {
-    "additional_feedback": "Approve again."
-  }
-}

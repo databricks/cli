@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle
+
+resources:
+  sql_warehouses:
+    mywarehouse:
+      name: mywarehouse
+      cluster_size: "2X-Small"
+      enable_serverless_compute: true
+      auto_stop_mins: 10
+      lifecycle:
+        started: false
