@@ -6,7 +6,7 @@ trap cleanup EXIT
 title "Python typed and dict declarations preserve external triggers through validation and create"
 trace uv run $UV_ARGS -q $CLI bundle validate -o json | jq '.resources.materialization_sets.set1'
 trace uv run $UV_ARGS -q $CLI bundle deploy
-uv run $UV_ARGS -q replace_ids.py
+uv run $UV_ARGS -q python "$TESTROOT/bin/replace_ids.py"
 trace print_requests.py //feature-engineering/materialization-sets
 
 title "An unchanged Python external-trigger set deploys without a write"
