@@ -39,13 +39,13 @@ workload.yaml
 >>> [CLI] air init --recipe recipe --output-dir no-auth-recipe -o json
 ✨ Successfully initialized template
 
+>>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir no-auth-git -o json
+✨ Successfully initialized template
+
 >>> jq -e .v == 1 and (.data.outputs | length > 0) no-auth-recipe-json
 true
 
 >>> cmp ../plain/README.md no-auth-recipe/recipe/README.md
-
->>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir no-auth-git -o json
-✨ Successfully initialized template
 
 >>> jq -e .v == 1 and (.data.outputs | length > 0) no-auth-git-json
 true

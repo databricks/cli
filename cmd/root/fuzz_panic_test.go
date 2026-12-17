@@ -87,6 +87,10 @@ func newFuzzHarness(t *testing.T) *fuzzHarness {
 	// Pre-install everything auto-generated RunE bodies reach for into a base
 	// context. Cobra propagates this into subcommands during execute, so we
 	// don't need a PersistentPreRunE to re-install it per invocation.
+	//
+	// The runtime is mocked because "air init" reaches dbr.RunsOnRuntime, which
+	// panics on a context without a detection result. The root PersistentPreRunE
+	// that normally detects the runtime is disabled below.
 	baseCtx := dbr.MockRuntime(t.Context(), dbr.Environment{})
 	baseCtx = logdiag.InitContext(baseCtx)
 	baseCtx = cmdctx.SetWorkspaceClient(baseCtx, wc)
