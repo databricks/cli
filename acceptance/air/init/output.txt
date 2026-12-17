@@ -26,6 +26,12 @@ From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
+
 >>> jq -e .v == 1 and (.data.outputs | length == 3) no-auth-json
 true
 
@@ -39,8 +45,20 @@ workload.yaml
 >>> [CLI] air init --recipe recipe --output-dir no-auth-recipe -o json
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
+
 >>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir no-auth-git -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 
 >>> jq -e .v == 1 and (.data.outputs | length > 0) no-auth-recipe-json
 true
@@ -61,6 +79,12 @@ Created python-quickstart.
 From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 
 >>> ls python-quickstart
 README.md
@@ -89,6 +113,19 @@ print("Hello from Python on AI Runtime")
 print(f"GPU: {torch.cuda.get_device_name(0)}")
 {"template_name":"air-basic"}
 
+=== no skills hint when agent features are disabled
+
+>>> [CLI] air init --output-dir no-agent-features
+Welcome to the AI Runtime CLI quickstart!
+Created python-quickstart.
+
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
+
+>>> [CLI] air init --recipe recipe --output-dir no-agent-features
+✨ Successfully initialized template
+
 === the quickstart passes AIR validation from its directory
 
 >>> [CLI] air run --file workload.yaml --dry-run
@@ -104,6 +141,12 @@ Created python-quickstart.
 From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -121,6 +164,8 @@ README.md
 main.py
 workload.yaml
 {"template_name":"air-basic"}
+{"template_name":"custom"}
+{"template_name":"air-basic"}
 
 === an empty output directory keeps the quickstart in the current directory
 
@@ -131,6 +176,12 @@ Created python-quickstart.
 From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -158,6 +209,12 @@ Created python-quickstart.
 From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -216,6 +273,12 @@ existing content
 
 >>> [CLI] air init https://example.test/air-template --recipe nested --output-dir schema-copy -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -239,6 +302,12 @@ existing content
 >>> [CLI] air init --recipe recipe --branch test-branch --output-dir git-output
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
+
 >>> cat git-output/recipe/ref.txt
 existing content
 
@@ -249,6 +318,12 @@ existing content
 
 >>> [CLI] air init --recipe recipe --tag v1 --output-dir git-tag-output
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 
 >>> cat git-tag-output/recipe/ref.txt
 This is plain text, not Go template syntax: {{ unclosed
@@ -270,6 +345,12 @@ custom_value
 
 >>> [CLI] air init --recipe recipe --output-dir plain-output -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -306,6 +387,12 @@ Repository root file
 >>> [CLI] air init --recipe recipe --output-dir json-check -o json
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
+
 >>> jq -e .data.outputs json-success
 [
   "recipe/README.md",
@@ -324,8 +411,20 @@ true
 >>> [CLI] air init --recipe recipe --output-dir shared
 ✨ Successfully initialized template
 
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
+
 >>> [CLI] air init --recipe recipe-two --output-dir shared
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 
 >>> ls -A shared
 recipe
@@ -341,6 +440,12 @@ recipe-two
 
 >>> [CLI] air init --recipe recipe -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -365,6 +470,12 @@ recipe
 
 >>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir  -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -386,6 +497,12 @@ recipe
 
 >>> [CLI] air init https://example.test/plain-template -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -417,6 +534,12 @@ plain-template
 
 >>> [CLI] air init https://example.test/plain-template --recipe  --output-dir empty-recipe-root -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -445,6 +568,12 @@ plain-template
 
 >>> [CLI] air init https://example.test/plain-template --output-dir plain-root -o json
 ✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --agents claude-code --skills-only --skills databricks-ai-runtime
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
