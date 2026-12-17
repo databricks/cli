@@ -50,6 +50,8 @@ type TokenSource struct {
 	HTTPClient *http.Client
 	// Store optionally caches tokens across commands.
 	Store storage.Store
+	// CacheError reports store failures, which do not stop the token request.
+	CacheError func(context.Context, error)
 
 	token         string
 	invalidated   bool
@@ -74,7 +76,7 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 	if s.Store != nil && !s.invalidated {
 		e, err := s.Store.Lookup(s.cacheKey())
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
-			log.Debugf(ctx, "zerobus token cache: lookup: %v", err)
+			s.reportCacheError(ctx, "lookup", err)
 		}
 		if err == nil && e.Token != nil {
 			if e.Token.AccessToken != "" && time.Until(e.Token.Expiry) > minTokenLifetime {
@@ -90,13 +92,20 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 	return s.refresh(ctx)
 }
 
+func (s *TokenSource) reportCacheError(ctx context.Context, operation string, err error) {
+	log.Debugf(ctx, "zerobus token cache: %s: %v", operation, err)
+	if s.CacheError != nil {
+		s.CacheError(ctx, err)
+	}
+}
+
 // deleteRejected also runs after ingest because the SDK may stop on a rejection.
 func (s *TokenSource) deleteRejected(ctx context.Context) {
 	if s.Store == nil || !s.pendingDelete {
 		return
 	}
 	if err := s.Store.Delete(s.cacheKey()); err != nil {
-		log.Debugf(ctx, "zerobus token cache: delete: %v", err)
+		s.reportCacheError(ctx, "delete", err)
 		return
 	}
 	s.pendingDelete = false
@@ -165,7 +174,7 @@ func (s *TokenSource) refresh(ctx context.Context) (string, error) {
 				Expiry:      expiry,
 			}})
 			if err != nil {
-				log.Debugf(ctx, "zerobus token cache: put: %v", err)
+				s.reportCacheError(ctx, "put", err)
 			}
 		}
 	}
