@@ -1129,3 +1129,27 @@ func TestHostProfilesWithoutConflictingIDsPrefersHostSpelling(t *testing.T) {
 		})
 	}
 }
+
+func TestIsWorkspaceProfileForReadsHostAsLogin(t *testing.T) {
+	cases := []struct {
+		host string
+		want bool
+	}{
+		{host: "https://h.test/?o=1001/", want: true},
+		{host: "https://h.test/?o=1002/", want: false},
+		{host: "https://h.test/?o=ws-1001", want: false},
+		{host: "https://h.test/?o=&o=1002", want: false},
+		{host: "https://h.test/?x=100%", want: true},
+		{host: "10.0.0.5:8443", want: true},
+		{host: "10.0.0.5:8443/?o=1001", want: true},
+		{host: "10.0.0.5:8443/?o=1002", want: false},
+		{host: "https://h.test/?a=&a=acc-2", want: false},
+		{host: "https://h.test/#?o=1002", want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.host, func(t *testing.T) {
+			p := profile.Profile{Name: "p", Host: tc.host, AuthType: authTypeDatabricksCLI}
+			assert.Equal(t, tc.want, isWorkspaceProfileFor(p, &auth.AuthArguments{AccountID: "acc-123", WorkspaceID: "1001"}))
+		})
+	}
+}
