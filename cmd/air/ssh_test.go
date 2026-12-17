@@ -352,6 +352,58 @@ func TestSpellCLINamesThePATHBinaryDatabricks(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+func TestAirHintCLIKeepsOnlyARelativePath(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		goos string
+		arg0 string
+		want string
+	}{
+		{
+			name: "dev build",
+			goos: "linux",
+			arg0: "./databricks",
+			want: "./databricks",
+		},
+		{
+			name: "parent directory",
+			goos: "darwin",
+			arg0: "../cli/databricks",
+			want: "../cli/databricks",
+		},
+		{
+			name: "windows dev build",
+			goos: "windows",
+			arg0: `.\databricks.exe`,
+			want: `.\databricks.exe`,
+		},
+		// A shim execs the real binary by its versioned install path, which the next upgrade
+		// removes.
+		{
+			name: "version-manager shim",
+			goos: "linux",
+			arg0: "/home/me/.local/share/mise/installs/databricks/0.250.0/databricks",
+			want: "databricks",
+		},
+		{
+			name: "windows full path from PowerShell",
+			goos: "windows",
+			arg0: `C:\Users\me\AppData\Local\Microsoft\WinGet\Links\databricks.exe`,
+			want: "databricks",
+		},
+		{
+			name: "bare name",
+			goos: "linux",
+			arg0: "databricks",
+			want: "databricks",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, airHintCLIFor(tc.goos, tc.arg0))
+		})
+	}
+}
+
 func TestAirRunCommandNamesTheInvokedCLI(t *testing.T) {
 	saved := cliArg0
 	t.Cleanup(func() { cliArg0 = saved })

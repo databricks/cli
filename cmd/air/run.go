@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -421,14 +420,39 @@ func airCancelCommand(profile, runID string) string {
 	return airRunCommand(profile, "cancel", shellquote.BashArg(runID))
 }
 
-// airHintCLI is cliInvocation for an `air` hint, which falls back to "databricks" when the path
-// can't run as printed: a hint is a convenience, and the bare name was what it always printed.
+// airHintCLI is how an `air` hint spells this binary.
 func airHintCLI() string {
-	spelled, ok := spellCLI(runtime.GOOS, cliArg0, exec.LookPath)
+	return airHintCLIFor(runtime.GOOS, cliArg0)
+}
+
+// airHintCLIFor keeps a relative argv[0] (./databricks, ..\databricks.exe), which is how a dev build
+// is run, so the hint runs that same build from the same directory. Anything else is
+// "databricks", as hints always printed: a full path may come from a shell or a version-manager
+// shim the user never typed, and it goes stale on the next upgrade. So is a path the shell can't
+// run as printed.
+func airHintCLIFor(goos, arg0 string) string {
+	if !relativeCLIPath(goos, arg0) {
+		return "databricks"
+	}
+	spelled, ok := cliInvocationFor(goos, arg0)
 	if !ok {
 		return "databricks"
 	}
 	return spelled
+}
+
+// relativeCLIPath reports whether arg0 starts with "./" or "../", or on Windows ".\" or "..\".
+func relativeCLIPath(goos, arg0 string) bool {
+	prefixes := []string{"./", "../"}
+	if goos == "windows" {
+		prefixes = append(prefixes, `.\`, `..\`)
+	}
+	for _, p := range prefixes {
+		if strings.HasPrefix(arg0, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // airRunCommand is a `databricks air` command line for a hint, with the profile the run was
