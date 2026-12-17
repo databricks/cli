@@ -34,6 +34,10 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 				`periods, forward slashes, or control characters.`)
 	}
 
+	if errResponse := validateCustomMaxRetentionHours(createRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
+	}
+
 	if _, exists := s.Catalogs[createRequest.Name]; exists {
 		return apiError(http.StatusBadRequest, "CATALOG_ALREADY_EXISTS",
 			fmt.Sprintf("Catalog '%s' already exists", createRequest.Name))
@@ -105,6 +109,10 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 			Body:       fmt.Sprintf("internal error: %s", err),
 			StatusCode: http.StatusInternalServerError,
 		}
+	}
+
+	if errResponse := validateCustomMaxRetentionHours(updateRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
 	}
 
 	applyUpdatedFields(&existing, updateRequest, fields)

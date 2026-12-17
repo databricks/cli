@@ -296,6 +296,14 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 		}
 	}
 
+	// The real API rejects an entry that names no user, group or service principal.
+	for _, acl := range update.request.AccessControlList {
+		if acl.UserName == "" && acl.GroupName == "" && acl.ServicePrincipalName == "" {
+			resp := apiError(400, "INVALID_PARAMETER_VALUE", "Principal name not defined")
+			return update, &resp
+		}
+	}
+
 	// Cluster policies only support CAN_USE; the real API rejects other levels
 	// with this exact message. Model it so deploys fail the same way on cloud.
 	if update.requestObjectType == "cluster-policies" {

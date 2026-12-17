@@ -1,9 +1,6 @@
-# A standard listing of the catalog that the marketplace of every workspace lists
-# (libs/testserver/marketplace_consumer.go).
-TAXI_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01
-
 # The provider profile that owns the listings that the tests create, apart from the catalog's
-# providers. The fake keeps no provider profiles or shares, so it takes any ID and share name.
+# providers. The fake doesn't check a listing's provider ID or share, so it takes any ID and
+# share name.
 PROVIDER_ID=5b7e2d9c-4a1f-4c3e-8d6b-0f1e2a3b4c5d
 
 # create_listing creates a standard listing of a table with the name, the status, the

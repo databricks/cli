@@ -1,1 +1,0 @@
-* API errors now print as the legacy commands print them in commands that run on the modular Go SDK (`DATABRICKS_CLI_GO_SDK=modular`), such as `cluster-policies` and `policy-families`, alone or in the name prompt's text. ([#8710](https://github.com/databricks/cli/pull/8710))

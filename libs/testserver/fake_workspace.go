@@ -324,6 +324,16 @@ type FakeWorkspace struct {
 	// ID (see marketplace_listings.go).
 	MarketplaceListings map[string]marketplace.Listing
 
+	// The Marketplace objects of the provider and exchange APIs, keyed by ID (see
+	// marketplace.go).
+	MarketplaceProviders        map[string]marketplace.ProviderInfo
+	MarketplaceFiles            map[string]marketplace.FileInfo
+	MarketplaceExchanges        map[string]marketplace.Exchange
+	MarketplaceExchangeFilters  map[string]marketplace.ExchangeFilter
+	MarketplaceExchangeListings map[string]marketplace.ExchangeListing
+	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
+	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
+
 	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
 	CustomLlms map[string]agentbricks.CustomLlm
 
@@ -486,6 +496,24 @@ func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *
 	resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 		operation+" Nothing to update.")
 	return nil, &resp
+}
+
+// UC accepts custom_max_retention_hours of 0 (purge on drop) or a value within per-metastore
+// bounds. The bounds come from UC flags; these are the ones the test workspaces enforce.
+const (
+	minCustomMaxRetentionHours = 7 * 24
+	maxCustomMaxRetentionHours = 30 * 24
+)
+
+// validateCustomMaxRetentionHours returns UC's 400 for a catalog or schema retention that is
+// neither 0 nor within the metastore's bounds, and nil otherwise.
+func validateCustomMaxRetentionHours(hours int64) *Response {
+	if hours == 0 || (hours >= minCustomMaxRetentionHours && hours <= maxCustomMaxRetentionHours) {
+		return nil
+	}
+	resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		"The recovery period must be 0 or between 7 and 30 days.")
+	return &resp
 }
 
 // applyUpdatedFields copies every field the update payload names from update onto
@@ -785,6 +813,11 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RegisteredModelVersions:            map[string]int{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
+		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
+		MarketplaceFiles:                   map[string]marketplace.FileInfo{},
+		MarketplaceExchanges:               map[string]marketplace.Exchange{},
+		MarketplaceExchangeFilters:         map[string]marketplace.ExchangeFilter{},
+		MarketplaceExchangeListings:        map[string]marketplace.ExchangeListing{},
 		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
 		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}

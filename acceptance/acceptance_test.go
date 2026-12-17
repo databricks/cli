@@ -27,7 +27,7 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	allfixtures "github.com/databricks/cli/acceptance/fixtures"
+	_ "github.com/databricks/cli/acceptance/fixtures"
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/databricks/cli/internal/testutil"
@@ -306,6 +306,21 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
 	}
 
+	// The developer's terminal and the CI provider would change what commands
+	// print: termenv reads the color and terminal variables to pick a color
+	// profile, Bubble Tea reads WT_SESSION and TERM_PROGRAM, and the SDK's user
+	// agent and the agent hints read the CI providers (useragent/cicd.go). A test
+	// that needs one sets it in test.toml, or with ptytest --env.
+	for _, v := range []string{
+		"COLORTERM", "COLORFGBG", "NO_COLOR", "TERM_PROGRAM", "WT_SESSION",
+		"GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER",
+		"CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "TRAVIS",
+		"BITBUCKET_BUILD_NUMBER", "PROJECT_ID", "BUILD_ID", "PROJECT_NUMBER", "LOCATION",
+		"CODEBUILD_BUILD_ARN", "TFC_RUN_ID",
+	} {
+		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
+	}
+
 	if WorkspaceTmpDir != (WorkspaceTmpRoot != "") {
 		t.Fatal("-workspace-tmp-dir and -workspace-tmp-root must be set together")
 	}
@@ -386,7 +401,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	// A fixture starts when the first test that needs it does, and runs in the background.
 	// Close runs after all the parallel tests. Created before the test server sandboxes
 	// HOME, see NewFixtures.
-	fixtures := internal.NewFixtures(allfixtures.All, cwd, buildDir, os.Environ())
+	fixtures := internal.NewFixtures(internal.RegisteredFixtures(), cwd, buildDir, os.Environ())
 	t.Cleanup(func() {
 		for _, line := range fixtures.Close() {
 			t.Log(line)
@@ -477,7 +492,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if changedLimit > 0 {
 		// A failed selection (e.g. no origin/main in a shallow checkout) must fail the
 		// run: treating it as "nothing changed" would silently skip new tests.
-		result, err := selection.FromGit(".", testDirsSet, changedLimit)
+		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), changedLimit)
 		require.NoError(t, err)
 		t.Log(result.Summary())
 		changedTests = result.Tests()
