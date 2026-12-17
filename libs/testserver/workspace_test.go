@@ -956,6 +956,40 @@ func TestWorkspaceDeleteExactPathBeforeDashboardAlias(t *testing.T) {
 	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"])
 }
 
+// A repo at the /Users/... path wins over a dashboard at its /Workspace spelling, for delete as
+// for get-status.
+func TestWorkspaceRepoAtPathBeforeDashboardAlias(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/Workspace/Users/me")
+
+	code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards",
+		`{"display_name":"dash","parent_path":"/Workspace/Users/me","serialized_dashboard":"{}"}`)
+	require.Equal(t, 200, code, body)
+	var dashboard struct {
+		DashboardID string `json:"dashboard_id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &dashboard))
+	require.NotEmpty(t, dashboard.DashboardID)
+	const alias = "/Users/me/dash.lvdash.json"
+	require.Equal(t, dashboard.DashboardID, getStatusBody(t, server.URL, alias, false)["resource_id"])
+	createRepo(t, server.URL, alias)
+
+	repoID := getStatusBody(t, server.URL, alias, false)["object_id"]
+	require.NotNil(t, repoID)
+
+	// A non-recursive delete is refused for the repo instead of removing the dashboard.
+	assert.Equal(t, 400, workspaceDelete(t, server.URL, alias, false))
+	assert.Equal(t, repoID, getStatusBody(t, server.URL, alias, false)["object_id"])
+	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace"+alias, false)["object_type"])
+
+	// A recursive delete removes the repo and leaves the dashboard, which the alias reaches again.
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, alias, true))
+	code, _ = doRequest(t, http.MethodGet, fmt.Sprintf("%s/api/2.0/repos/%.0f", server.URL, repoID), "")
+	assert.Equal(t, 404, code)
+	assert.Equal(t, dashboard.DashboardID, getStatusBody(t, server.URL, alias, false)["resource_id"])
+}
+
 // A repo created without a path has no clone paths to remove on delete.
 func TestReposDeleteWithoutPathKeepsWorkspace(t *testing.T) {
 	server := testserver.New(t)

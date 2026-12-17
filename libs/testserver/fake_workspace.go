@@ -834,7 +834,9 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, re
 	// A Git folder root is reported as the repo, before any directory entry for
 	// the same path: mkdirs of a path inside a Git folder seeds its ancestors,
 	// which would otherwise shadow the root and report the wrong object id.
-	if repoId, ok := s.repoIdByPath[cleaned]; ok {
+	kind, resolved := s.resolveWorkspaceObject(cleaned)
+	switch kind {
+	case workspaceObjectRepo:
 		// Control-plane repos (under /Repos) report the REPO object type, while
 		// Git-CLI-enabled folders elsewhere are materialized as plain DIRECTORY
 		// nodes. Both resolve to a valid repo ID via the repos API.
@@ -842,15 +844,16 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, re
 		if isGitCliFolder(cleaned) {
 			objectType = workspace.ObjectTypeDirectory
 		}
-		info = workspace.ObjectInfo{ObjectType: objectType, Path: cleaned, ObjectId: repoId}
-	} else if dirInfo, ok := s.directories[cleaned]; ok {
-		info = dirInfo
-	} else if entry, ok := s.files[cleaned]; ok {
+		info = workspace.ObjectInfo{ObjectType: objectType, Path: cleaned, ObjectId: s.repoIdByPath[cleaned]}
+	case workspaceObjectDirectory:
+		info = s.directories[cleaned]
+	case workspaceObjectFile:
+		entry := s.files[cleaned]
 		info = entry.Info
 		exportFormat = notebookExportFormat(entry)
-	} else if entry, ok := s.dashboardEntry(cleaned); ok {
-		info = entry.Info
-	} else {
+	case workspaceObjectDashboard:
+		info = s.files[resolved].Info
+	default:
 		// Match the real Workspace API wording, which echoes the requested path.
 		return Response{
 			StatusCode: 404,
@@ -1051,19 +1054,10 @@ func exportDirectory(dirPath string) []byte {
 func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Response {
 	defer s.LockUnlock()()
 	// The real API collapses duplicate slashes, as in get-status.
-	cleaned := cleanWorkspacePath(requestPath)
-	// Resolve the dashboard alias the way get-status does: only when no object is at the path itself.
-	_, fileExists := s.files[cleaned]
-	_, dirExists := s.directories[cleaned]
-	if !fileExists && !dirExists && strings.HasPrefix(cleaned, "/") {
-		if dashboard, ok := s.dashboardEntry(cleaned); ok {
-			cleaned = dashboard.Info.Path
-		}
-	}
-	_, isFile := s.files[cleaned]
+	kind, cleaned := s.resolveWorkspaceObject(cleanWorkspacePath(requestPath))
 	_, isDir := s.directories[cleaned]
 	_, isRepo := s.repoIdByPath[cleaned]
-	if !isFile && !isDir && !isRepo {
+	if kind == workspaceObjectNone {
 		return Response{
 			StatusCode: 404,
 			Body: map[string]string{

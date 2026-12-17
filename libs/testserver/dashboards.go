@@ -384,7 +384,7 @@ func (s *FakeWorkspace) moveDashboardFile(oldPath, newPath, dashboardId string) 
 // (Dashboard.Path, without the /Workspace prefix), which the real Workspace API accepts as well.
 // Only dashboards are resolved this way. The caller must hold the lock.
 func (s *FakeWorkspace) dashboardEntry(filePath string) (FileEntry, bool) {
-	if strings.HasPrefix(filePath, "/Workspace/") {
+	if !strings.HasPrefix(filePath, "/") || strings.HasPrefix(filePath, "/Workspace/") {
 		return FileEntry{}, false
 	}
 	entry, ok := s.files[path.Join("/Workspace", filePath)]
@@ -394,29 +394,42 @@ func (s *FakeWorkspace) dashboardEntry(filePath string) (FileEntry, bool) {
 	return entry, true
 }
 
-// DashboardExists reports whether get-status of filePath resolves to a dashboard through the path
-// Lakeview returns for it, which FileExists misses because the workspace object is stored under
-// the /Workspace spelling. A repo, directory or file at the exact path wins, as in
-// WorkspaceGetStatus.
-func (s *FakeWorkspace) DashboardExists(filePath string) bool {
-	if !strings.HasPrefix(filePath, "/") {
-		return false
-	}
-	cleaned := path.Clean(filePath)
+type workspaceObjectKind int
 
-	defer s.LockUnlock()()
+const (
+	workspaceObjectNone workspaceObjectKind = iota
+	workspaceObjectRepo
+	workspaceObjectDirectory
+	workspaceObjectFile
+	workspaceObjectDashboard
+)
 
+// resolveWorkspaceObject finds what a get-status or delete of the cleaned path refers to: a repo,
+// then a directory, then a file at that path, then a dashboard by its Lakeview path. The returned
+// path is where the object is stored. The caller must hold the lock.
+func (s *FakeWorkspace) resolveWorkspaceObject(cleaned string) (workspaceObjectKind, string) {
 	if _, ok := s.repoIdByPath[cleaned]; ok {
-		return false
+		return workspaceObjectRepo, cleaned
 	}
 	if _, ok := s.directories[cleaned]; ok {
-		return false
+		return workspaceObjectDirectory, cleaned
 	}
 	if _, ok := s.files[cleaned]; ok {
-		return false
+		return workspaceObjectFile, cleaned
 	}
-	_, ok := s.dashboardEntry(cleaned)
-	return ok
+	if entry, ok := s.dashboardEntry(cleaned); ok {
+		return workspaceObjectDashboard, entry.Info.Path
+	}
+	return workspaceObjectNone, cleaned
+}
+
+// DashboardExists reports whether get-status of filePath resolves to a dashboard through the path
+// Lakeview returns for it, which FileExists misses because the workspace object is stored under
+// the /Workspace spelling.
+func (s *FakeWorkspace) DashboardExists(filePath string) bool {
+	defer s.LockUnlock()()
+	kind, _ := s.resolveWorkspaceObject(cleanWorkspacePath(filePath))
+	return kind == workspaceObjectDashboard
 }
 
 // bumpEtag advances the etag, as the cloud does on every write. ok is false, with the response to
