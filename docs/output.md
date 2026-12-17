@@ -28,7 +28,7 @@ We try to adhere to the following rules:
 | 1 | Any failure not listed below, including CLI defects. |
 | 2 | Usage: the CLI rejected the command line or the bundle configuration, such as an unknown command or flag, a missing argument, or a bundle configuration that does not validate. |
 | 3 | File system: a file or directory is missing or not accessible, or a program the command runs is not installed. |
-| 4 | Authentication: no credentials are configured, a login is missing or expired, or a service answered 401 or 403. |
+| 4 | Authentication or permission: no credentials are configured, a login is missing or expired, or a service answered 401 or 403. A 403 can also mean a missing permission, which logging in again does not fix. |
 | 5 | Rejected: a service refused the request for a reason a retry won't fix, such as 400, 404 or 409. |
 | 6 | Transient: a retry may succeed, after a 408, 429 or 5xx answer, a network error or a timeout. |
 
@@ -53,7 +53,9 @@ with a 5xx exits 4, and a `databricks.yml` symlink into a directory the user
 can't traverse exits 2 when the bundle root is discovered and 3 when it is set
 with `DATABRICKS_BUNDLE_ROOT`. Commands generated from the API reject a missing
 or malformed argument with exit 1, such as `jobs create` without `--json` or
-`jobs get abc`.
+`jobs get abc`. A file that is missing in the workspace exits 3 through the file
+commands, such as `fs cat`, as a local one does, and 5 through other API
+commands, such as `workspace get-status`.
 
 A failure that the CLI can't classify exits 1, so a script should treat any
 non-zero code as a failure. A command that hands the process over to another

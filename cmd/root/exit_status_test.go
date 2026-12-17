@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"reflect"
 	"testing"
 
 	"github.com/databricks/cli/libs/auth/storage"
@@ -33,6 +32,7 @@ func runExit(t *testing.T, args []string, run func(cmd *cobra.Command) error) in
 	sub.Flags().String("name", "", "")
 	require.NoError(t, sub.MarkFlagRequired("name"))
 	root.AddCommand(sub)
+	root.SetFlagErrorFunc(flagErrorFunc)
 	root.SetOut(io.Discard)
 	root.SetErr(io.Discard)
 	return ExitStatus(execute(t.Context(), root, args))
@@ -112,30 +112,31 @@ func TestExitStatusUnknownSubcommandOfGroup(t *testing.T) {
 	assert.Equal(t, exitcode.Usage, ExitStatus(execute(t.Context(), root, []string{"jobs", "nope"})))
 }
 
-func TestExitStatusByPhase(t *testing.T) {
-	ctx := t.Context()
-	cmd := &cobra.Command{}
-	plain := errors.New("plain")
-	status := func(err error, p phase) int { return ExitStatus(withExitStatus(ctx, cmd, err, p)) }
+func TestRejectedByCobra(t *testing.T) {
+	root := &cobra.Command{Use: "databricks"}
+	sub := &cobra.Command{Use: "run", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return nil }}
+	sub.Flags().String("name", "", "")
+	require.NoError(t, sub.MarkFlagRequired("name"))
+	root.AddCommand(sub)
 
-	// An unclassified error from cobra itself, before the hooks or between them and the body, is a usage error.
-	assert.Equal(t, exitcode.Usage, status(plain, phaseNotStarted))
-	assert.Equal(t, exitcode.Usage, status(plain, phaseHooksPassed))
-	// One from a hook or the body is a generic failure, such as a canceled prompt or a CLI defect.
-	assert.Equal(t, exitcode.Failure, status(plain, phaseInHook))
-	assert.Equal(t, exitcode.Failure, status(&InvariantError{Err: plain}, phaseInHook))
-	assert.Equal(t, exitcode.Failure, status(plain, phaseRunning))
-	// A classified error keeps its class in any phase.
-	assert.Equal(t, exitcode.Auth, status(&apierr.APIError{StatusCode: 401}, phaseNotStarted))
+	// Only the error that cobra's own check gives for these args.
+	assert.True(t, rejectedByCobra(root, []string{"run"}, sub.ValidateRequiredFlags()))
+	// Cobra parsed the flags while it ran the command, which leaves the positional arguments.
+	require.NoError(t, sub.ParseFlags([]string{"extra"}))
+	assert.True(t, rejectedByCobra(root, []string{"run", "extra"}, sub.ValidateArgs([]string{"extra"})))
+	_, _, unknown := root.Find([]string{"nope"})
+	assert.True(t, rejectedByCobra(root, []string{"nope"}, unknown))
+	// A command's own error, also for args that cobra would reject.
+	assert.False(t, rejectedByCobra(root, []string{"run"}, errors.New("canceled")))
 }
 
 func TestExitStatusOwnExitStatus(t *testing.T) {
 	ctx := t.Context()
 	cmd := &cobra.Command{Annotations: map[string]string{OwnExitStatus: "true"}}
 	// A command with exit statuses of its own exits 1 for any failure it does not set a status for.
-	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, errors.New("unknown flag"), phaseNotStarted)))
-	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, &apierr.APIError{StatusCode: 503}, phaseRunning)))
-	assert.Equal(t, 2, ExitStatus(withExitStatus(ctx, cmd, &ExitStatusError{Status: 2, Err: errors.New("x")}, phaseRunning)))
+	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, nil, errors.New("unknown flag"))))
+	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, nil, &apierr.APIError{StatusCode: 503})))
+	assert.Equal(t, 2, ExitStatus(withExitStatus(ctx, cmd, nil, &ExitStatusError{Status: 2, Err: errors.New("x")})))
 }
 
 func TestExitStatusErrorFromPreRunHook(t *testing.T) {
@@ -153,6 +154,8 @@ func TestExitStatusErrorFromPreRunHook(t *testing.T) {
 	// A hook's own error is not a usage error.
 	failing := newRoot(func(*cobra.Command, []string) error { return errors.New("canceled") })
 	assert.Equal(t, exitcode.Failure, ExitStatus(execute(t.Context(), failing, []string{"run", "--name", "x"})))
+	// Cobra runs the hooks before it checks required flags, so the hook's error is the one returned.
+	assert.Equal(t, exitcode.Failure, ExitStatus(execute(t.Context(), failing, []string{"run"})))
 
 	// After the hooks pass, cobra checks required flags: that is a usage error again.
 	passing := newRoot(func(*cobra.Command, []string) error { return nil })
@@ -162,30 +165,13 @@ func TestExitStatusErrorFromPreRunHook(t *testing.T) {
 	assert.Equal(t, 0, ExitStatus(execute(t.Context(), passing, []string{"run", "--name", "x"})))
 }
 
-func TestTrackPhaseRestores(t *testing.T) {
-	root := &cobra.Command{Use: "databricks", PersistentPreRunE: func(*cobra.Command, []string) error { return nil }}
-	sub := &cobra.Command{Use: "run", RunE: func(*cobra.Command, []string) error { return nil }}
-	root.AddCommand(sub)
-	pointer := func(f any) uintptr { return reflect.ValueOf(f).Pointer() }
-	hook, body := pointer(root.PersistentPreRunE), pointer(sub.RunE)
-
-	var p phase
-	restore := trackPhase(sub, &p)
-	assert.NotEqual(t, hook, pointer(root.PersistentPreRunE))
-	assert.NotEqual(t, body, pointer(sub.RunE))
-
-	restore()
-	assert.Equal(t, hook, pointer(root.PersistentPreRunE))
-	assert.Equal(t, body, pointer(sub.RunE))
-}
-
 func TestDiagnosticExitStatus(t *testing.T) {
 	located := diag.Diagnostic{Summary: "x", Locations: []diag.Location{{File: "databricks.yml", Line: 1, Column: 1}}}
 	assert.Equal(t, exitcode.Usage, diagnosticExitStatus(located, false))
 	assert.Equal(t, exitcode.Failure, diagnosticExitStatus(diag.Diagnostic{Summary: "x"}, false))
 
 	// An unclassified error from loading the configuration is a configuration error...
-	assert.Equal(t, exitcode.Usage, diagnosticExitStatus(diag.FromErr(errors.New("cycle"))[0], true))
+	assert.Equal(t, exitcode.Usage, diagnosticExitStatus(diag.FromErr(errors.New("target \"missing\" is not defined"))[0], true))
 	// ...but not a program the configuration runs that exits non-zero, such as a preinit script.
 	// The test binary exits non-zero on a flag it doesn't know, on every platform.
 	script := exec.Command(os.Args[0], "-test.no-such-flag")

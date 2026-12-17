@@ -310,3 +310,9 @@ func TestAsConsequence(t *testing.T) {
 	// On its own it keeps the class of its chain.
 	assert.Equal(t, Transient, FromError(err))
 }
+
+func TestCanceledIsUnclassified(t *testing.T) {
+	assert.Equal(t, Failure, FromError(context.Canceled))
+	// A connection that the canceled context ended.
+	assert.Equal(t, Failure, FromError(&net.OpError{Op: "dial", Net: "tcp", Err: context.Canceled}))
+}

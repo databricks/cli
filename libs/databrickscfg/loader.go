@@ -8,8 +8,6 @@ import (
 	"io/fs"
 	"strings"
 
-	"github.com/databricks/cli/libs/exitcode"
-
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -305,7 +303,7 @@ func (strictProfileLoader) Configure(cfg *config.Config) error {
 
 	configFile, err := config.LoadFile(cfg.ConfigFile)
 	if errors.Is(err, fs.ErrNotExist) {
-		return exitcode.WithCause(fmt.Sprintf("strict profile matching: config file %s not found", cmp.Or(cfg.ConfigFile, "~/.databrickscfg")), err)
+		return fmt.Errorf("strict profile matching: config file %s not found", cmp.Or(cfg.ConfigFile, "~/.databrickscfg"))
 	}
 	if err != nil {
 		return fmt.Errorf("strict profile matching: %w", err)

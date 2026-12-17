@@ -166,7 +166,7 @@ separate argument:
 // --model-source and --uc-model flags over it, and validates the result.
 func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerConfig, error) {
 	if err := validateRegisterFlags(opts); err != nil {
-		return nil, err
+		return nil, exitcode.AsUsage(err)
 	}
 	cfg := &registerConfig{}
 	switch {
@@ -190,7 +190,7 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 		cfg.UCModel = opts.ucModel
 	}
 	if opts.file == "" && (cfg.ModelSource == "" || cfg.UCModel == "") {
-		return nil, errors.New("set --file, or both --model-source and --uc-model")
+		return nil, exitcode.AsUsage(errors.New("set --file, or both --model-source and --uc-model"))
 	}
 	return cfg, cfg.validate()
 }

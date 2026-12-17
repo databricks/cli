@@ -86,7 +86,7 @@ func validatePytestArgs(args []string) error {
 func testFlagErrorFunc(cmd *cobra.Command, err error) error {
 	if notExist, ok := errors.AsType[*pflag.NotExistError](err); ok {
 		if name := notExist.GetSpecifiedName(); name == "k" || name == "m" {
-			return fmt.Errorf("-%s is a pytest argument: %s", name, pytestArgHint)
+			return exitcode.AsUsage(fmt.Errorf("-%s is a pytest argument: %s", name, pytestArgHint))
 		}
 	}
 	return cmd.Parent().FlagErrorFunc()(cmd, err)

@@ -1014,3 +1014,28 @@ func TestConfigCanSupplyMaxRetries(t *testing.T) {
 	reported := &jobs.Run{RunType: jobs.RunTypeSubmitRun, Tasks: []jobs.RunTask{{MaxRetries: 0, ForceSendFields: []string{"MaxRetries"}}}}
 	assert.False(t, configCanSupplyMaxRetries(reported))
 }
+
+// A request the service rejects is not retryable in the envelope, as its exit code says.
+func TestGetRunRejectedJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.2/jobs/runs/get" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error_code":"INVALID_PARAMETER_VALUE","message":"bad request"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"userName":"u@example.com"}`))
+	}))
+	t.Cleanup(srv.Close)
+	var buf bytes.Buffer
+	ctx := cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL))
+	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, nil, &buf, &buf, "", ""))
+	cmd := withOutput(newGetCommand(), flags.OutputJSON)
+	cmd.SetContext(ctx)
+
+	err := cmd.RunE(cmd, []string{"5"})
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "PERMANENT", got.Error.Kind)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
+}

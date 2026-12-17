@@ -158,6 +158,15 @@ func authError(ctx context.Context, cmd *cobra.Command, err error) error {
 		fmt.Errorf("failed to verify authentication: %w", err))
 }
 
+// renderAPIError renders a failed API call as INTERNAL_ERROR. A request that the service rejected (4xx) is permanent,
+// as the exit code says; any other failure may pass on retry.
+func renderAPIError(ctx context.Context, cmd *cobra.Command, err error) error {
+	if exitcode.FromError(err) == exitcode.Rejected {
+		return renderError(ctx, cmd, "INTERNAL_ERROR", "PERMANENT", false, err)
+	}
+	return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
+}
+
 // credentialError tells a bad credential apart from missing access after a call
 // fails with 401/403. MustWorkspaceClient only attaches credentials (it does not
 // check a PAT server-side), so the Me() probe runs here, only on failure. It
@@ -232,8 +241,7 @@ may yet be retried.`,
 				return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
 					exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", runID), err))
 			}
-			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
-				fmt.Errorf("failed to get status for run %d: %w", runID, err))
+			return renderAPIError(ctx, cmd, fmt.Errorf("failed to get status for run %d: %w", runID, err))
 		}
 		checked, rawDetails := newPreemptionChecker(w).markPreempted(ctx, run, true)
 
@@ -249,8 +257,7 @@ may yet be retried.`,
 		// Prefer the configured workspace ID; only look it up when it is unset.
 		id, err := auth.ResolveWorkspaceID(ctx, w)
 		if err != nil {
-			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
-				fmt.Errorf("failed to get workspace id for run %d: %w", runID, err))
+			return renderAPIError(ctx, cmd, fmt.Errorf("failed to get workspace id for run %d: %w", runID, err))
 		}
 		workspaceID, err := strconv.ParseInt(id, 10, 64)
 		if err != nil {

@@ -36,6 +36,12 @@ code
 title "2: flags a command rejects in its body"
 trace musterr $CLI aitools install --skills-only --path ./skills > "$logs/LOG.aitools-flags" 2>&1
 code
+trace musterr $CLI aitools install --agents bogus > "$logs/LOG.aitools-unknown-agent" 2>&1
+code
+trace musterr $CLI pipelines test --pipeline-id 1234 --timeout=-1s > "$logs/LOG.pipelines-test-flags" 2>&1
+code
+trace musterr $CLI pipelines test --pipeline-id 1234 --no-wait --timeout=1m > "$logs/LOG.pipelines-test-no-wait" 2>&1
+code
 
 title "3: a file the command reads is missing"
 trace musterr $CLI jobs create --json @no-such-file.json

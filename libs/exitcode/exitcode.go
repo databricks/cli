@@ -37,7 +37,9 @@ const (
 	// Auth is missing or rejected credentials: no authentication is
 	// configured, a login is missing or expired (cmd/root checks that, as
 	// libs/auth/u2m depends on packages that use this one), or a service
-	// answered 401 or 403.
+	// answered 401 or 403. A 403 can also be a missing permission: Databricks
+	// services answer 403 for an invalid token too, so the status can't tell
+	// them apart.
 	Auth = 4
 
 	// Rejected is a request a service refused for a reason a retry won't fix:
@@ -144,6 +146,10 @@ func FromError(err error) int {
 		}
 	}
 
+	// A user who stopped the command (Ctrl+C) gets no class, also when the canceled context ended a connection.
+	if errors.Is(err, context.Canceled) {
+		return Failure
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return Transient
 	}

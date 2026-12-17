@@ -8,11 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/exitcode"
-
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
 )
 
 type processRootIncludes struct{}

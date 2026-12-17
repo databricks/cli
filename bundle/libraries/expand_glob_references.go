@@ -6,11 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/databricks/cli/libs/exitcode"
-
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/patchwheel"
 )
 
@@ -22,7 +21,8 @@ func matchError(p dyn.Path, l []diag.Location, err error) diag.Diagnostic {
 		Summary:   err.Error(),
 		Locations: l,
 		Paths:     dyn.ToStructPaths(p),
-		// A library file that does not exist is a file system error, not a configuration error.
+		// The error from findMatches decides the exit status: a library file that does not exist is a file system error,
+		// a malformed pattern a usage error.
 		Err: err,
 	}
 }

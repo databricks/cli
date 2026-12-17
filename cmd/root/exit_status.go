@@ -16,88 +16,33 @@ import (
 // does not return with an ExitStatusError exits 1, rather than with the code of its class (libs/exitcode).
 const OwnExitStatus = "own-exit-status"
 
-// phase is how far cobra got in running a command when it failed.
-type phase int
-
-const (
-	// Cobra was resolving the command and parsing its flags and arguments.
-	phaseNotStarted phase = iota
-	// A pre-run hook was running.
-	phaseInHook
-	// The pre-run hooks returned; cobra checks required flags and flag groups next.
-	phaseHooksPassed
-	// The command body was running.
-	phaseRunning
-)
-
-// trackPhase wraps the pre-run hooks and the body of found, the command that cobra runs, to record in p which phase
-// the run reached. Cobra rejects an unknown flag, a wrong number of arguments and a missing required flag with errors
-// of no type of their own, and the phase is how execute tells them apart from the errors of a hook or the body. It
-// returns a function that restores the hooks and the body, so a tree that runs again is not wrapped twice.
-func trackPhase(found *cobra.Command, p *phase) (restore func()) {
-	var restores []func()
-
-	// Cobra runs only the nearest persistent pre-run hook in the command's ancestry.
-	for c := found; c != nil; c = c.Parent() {
-		if c.PersistentPreRunE != nil {
-			restores = append(restores, trackRunE(&c.PersistentPreRunE, p, phaseInHook, phaseHooksPassed))
-			break
-		}
-		if c.PersistentPreRun != nil {
-			restores = append(restores, trackRun(&c.PersistentPreRun, p, phaseInHook, phaseHooksPassed))
-			break
+// rejectedByCobra reports whether err is cobra rejecting the command line args: an unknown command, or arguments,
+// required flags or flag groups that are not valid. Cobra gives these errors no type of their own, so this runs its
+// checks again on the command that args select and compares the text. Errors from parsing flags are marked as usage
+// errors by the flag error functions instead.
+func rejectedByCobra(root *cobra.Command, args []string, err error) bool {
+	found, rest, findErr := root.Find(args)
+	if findErr != nil {
+		return findErr.Error() == err.Error()
+	}
+	positional := found.Flags().Args()
+	if found.DisableFlagParsing {
+		positional = rest
+	}
+	for _, check := range []error{found.ValidateArgs(positional), found.ValidateRequiredFlags(), found.ValidateFlagGroups()} {
+		if check != nil && check.Error() == err.Error() {
+			return true
 		}
 	}
-	if found.PreRunE != nil {
-		restores = append(restores, trackRunE(&found.PreRunE, p, phaseInHook, phaseHooksPassed))
-	} else if found.PreRun != nil {
-		restores = append(restores, trackRun(&found.PreRun, p, phaseInHook, phaseHooksPassed))
-	}
-	if found.RunE != nil {
-		restores = append(restores, trackRunE(&found.RunE, p, phaseRunning, phaseRunning))
-	} else if found.Run != nil {
-		restores = append(restores, trackRun(&found.Run, p, phaseRunning, phaseRunning))
-	}
-
-	return func() {
-		for _, r := range restores {
-			r()
-		}
-	}
-}
-
-// trackRunE replaces the function in slot with one that sets p to start while it runs and to done when it returns no
-// error, and returns a function that puts the original back.
-func trackRunE(slot *func(*cobra.Command, []string) error, p *phase, start, done phase) (restore func()) {
-	orig := *slot
-	*slot = func(cmd *cobra.Command, args []string) error {
-		*p = start
-		err := orig(cmd, args)
-		if err == nil {
-			*p = done
-		}
-		return err
-	}
-	return func() { *slot = orig }
-}
-
-// trackRun is trackRunE for a function that returns no error.
-func trackRun(slot *func(*cobra.Command, []string), p *phase, start, done phase) (restore func()) {
-	orig := *slot
-	*slot = func(cmd *cobra.Command, args []string) {
-		*p = start
-		orig(cmd, args)
-		*p = done
-	}
-	return func() { *slot = orig }
+	return false
 }
 
 // withExitStatus returns err with the exit status that its error chain alone does not show. A status the command
 // chose stays; a command annotated with OwnExitStatus exits 1 for any other failure. A command that printed its errors
 // as diagnostics and returned ErrAlreadyPrinted exits with the lowest status among them (logdiag). An InvalidArgsError,
-// and an unclassified error from cobra itself (before the pre-run hooks or between them and the body), is a usage
-// error; an error from a hook or the body keeps the class of its chain.
-func withExitStatus(ctx context.Context, cmd *cobra.Command, err error, p phase) error {
+// and cobra rejecting the command line args, is a usage error; an error from a hook or the body keeps the class of its
+// chain.
+func withExitStatus(ctx context.Context, cmd *cobra.Command, args []string, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -130,7 +75,7 @@ func withExitStatus(ctx context.Context, cmd *cobra.Command, err error, p phase)
 	if _, ok := errors.AsType[*InvalidArgsError](err); ok {
 		return exitcode.AsUsage(err)
 	}
-	if (p == phaseNotStarted || p == phaseHooksPassed) && classify(err) == exitcode.Failure {
+	if classify(err) == exitcode.Failure && rejectedByCobra(cmd.Root(), args, err) {
 		return exitcode.AsUsage(err)
 	}
 	return err

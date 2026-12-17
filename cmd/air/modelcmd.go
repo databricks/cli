@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
@@ -379,6 +380,8 @@ func renderInvalidArgs(cmd *cobra.Command, err error) error {
 	if invalid, ok := errors.AsType[*root.InvalidArgsError](err); ok {
 		err = errors.New(invalid.Message)
 	}
+	// An argument or flag the command rejects, in JSON mode as in text mode.
+	err = exitcode.AsUsage(err)
 	ctx := cmd.Context()
 	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), "", ""))
 	return renderError(ctx, cmd, codeInvalidArgs, "PERMANENT", false, err)
