@@ -15,7 +15,9 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -1175,4 +1177,12 @@ func TestReconnectTargetReadsWhetherTheRunHasATimeLimit(t *testing.T) {
 	_, _, timeLimitSet, err = reconnectTarget(t.Context(), w, 42)
 	require.NoError(t, err)
 	assert.True(t, timeLimitSet)
+}
+
+func TestSSHRequiresFileOrRunIsUsageError(t *testing.T) {
+	cmd := withOutput(newSSHCommand(SSHTunnel{}), flags.OutputText)
+	cmd.SetContext(cmdio.MockDiscard(t.Context()))
+	err := cmd.PreRunE(cmd, nil)
+	require.EqualError(t, err, "pass either -f FILE to start a session or --run RUN_ID to reconnect to one")
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 }

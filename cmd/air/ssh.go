@@ -226,7 +226,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		// Checked here rather than as a cobra flag group, whose message names neither use.
 		if cmd.Flags().Changed("file") == cmd.Flags().Changed("run") {
-			return errors.New("pass either -f FILE to start a session or --run RUN_ID to reconnect to one")
+			return exitcode.AsUsage(errors.New("pass either -f FILE to start a session or --run RUN_ID to reconnect to one"))
 		}
 		// As in ssh connect: the IDE's reconnects run outside any bundle, so auth must not come
 		// from one.
