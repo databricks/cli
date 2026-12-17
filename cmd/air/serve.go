@@ -236,9 +236,6 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	if opts.dryRun {
 		return renderServeDryRun(ctx, cfg, jsonOut)
 	}
-	if err := validateEndpointNamePath(cfg.Endpoint); err != nil {
-		return withCode(codeInvalidArgs, false, err)
-	}
 
 	w := cmdctx.WorkspaceClient(ctx)
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)

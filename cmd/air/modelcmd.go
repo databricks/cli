@@ -421,12 +421,10 @@ const externalModelQueryRouter = "databricks-query-router"
 // endpointNameProblems lists each rule the server applies when it creates an endpoint
 // that name breaks, in the order the server states them. The server checks these on
 // create only, so an update of an existing endpoint isn't refused for them. name is
-// never empty: the config requires it.
+// never empty, and is ASCII: the config refuses other characters first
+// (validateEndpointNamePath), so len counts the characters the server counts.
 func endpointNameProblems(name string) []string {
 	var problems []string
-	if !endpointNameCharsRe().MatchString(name) {
-		problems = append(problems, "it has a character other than a letter, digit, '-' or '_'")
-	}
 	if !isLetterOrDigit(name[0]) {
 		problems = append(problems, "it doesn't start with a letter or digit")
 	}
@@ -455,9 +453,9 @@ func validateNewEndpointName(name string) error {
 	return fmt.Errorf("can't create an endpoint named %q: %s; choose another name with --endpoint-name or endpoint_name", name, strings.Join(problems, "; "))
 }
 
-// validateEndpointNamePath refuses a name with a character its URL path can't carry. It
-// is checked before any request uses the name, since a lookup or an update of an
-// endpoint sends the name in its path.
+// validateEndpointNamePath refuses a name with a character its URL path can't carry. The
+// config checks it for a dry run and a real run alike, before any request uses the name,
+// since a lookup or an update of an endpoint sends the name in its path.
 func validateEndpointNamePath(name string) error {
 	if endpointNameCharsRe().MatchString(name) {
 		return nil
@@ -498,8 +496,18 @@ func validateUCModelName(name, source, pinHint string) error {
 		return fmt.Errorf("%s must be a Unity Catalog model name as <catalog>.<schema>.<model>, got %q", source, name)
 	}
 	parts := strings.Split(name, ".")
-	if strings.ContainsAny(parts[2], "@:") {
-		return fmt.Errorf("%s can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them%s, got %q", source, pinHint, name)
+	var reserved []string
+	for _, c := range []string{"@", ":"} {
+		if strings.Contains(parts[2], c) {
+			reserved = append(reserved, "'"+c+"'")
+		}
+	}
+	if len(reserved) > 0 {
+		pronoun := "it"
+		if len(reserved) > 1 {
+			pronoun = "them"
+		}
+		return fmt.Errorf("%s can't have %s in its model name, which Unity Catalog reserves: remove %s%s, got %q", source, strings.Join(reserved, " or "), pronoun, pinHint, name)
 	}
 	kinds := []string{"catalog", "schema", "model"}
 	for i, part := range parts {

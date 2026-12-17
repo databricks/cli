@@ -367,18 +367,24 @@ func TestValidateUCModelNameRefusesWhatTheServerRefuses(t *testing.T) {
 			name:    "colon in the model, for serve",
 			model:   "main.default.air_caj:3",
 			pinHint: servedVersionHint,
-			wantErr: `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air_caj:3"`,
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air_caj:3"`,
 		},
 		{
 			name:    "colon in the model, for register",
 			model:   "main.default.air_caj:v1",
-			wantErr: `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, got "main.default.air_caj:v1"`,
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, got "main.default.air_caj:v1"`,
 		},
 		{
 			name:    "at sign in the model",
 			model:   "main.default.air@caj",
 			pinHint: servedVersionHint,
-			wantErr: `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air@caj"`,
+			wantErr: `--uc-model can't have '@' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air@caj"`,
+		},
+		{
+			name:    "at sign and colon in the model, for serve",
+			model:   "main.default.air@caj:3",
+			pinHint: servedVersionHint,
+			wantErr: `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air@caj:3"`,
 		},
 		{
 			name:    "model too long",
@@ -438,11 +444,6 @@ func TestEndpointNameProblems(t *testing.T) {
 			name:  "ends with a dash",
 			value: "air-caj-",
 			want:  []string{"it doesn't end with a letter or digit"},
-		},
-		{
-			name:  "a slash",
-			value: "a/b",
-			want:  []string{"it has a character other than a letter, digit, '-' or '_'"},
 		},
 		{
 			name:  "68 characters",

@@ -326,6 +326,11 @@ func TestServeConfigValidation(t *testing.T) {
 			wantErr: "endpoint_name is required: set the serving endpoint to serve on",
 		},
 		{
+			name:    "endpoint with a path",
+			text:    "uc_model: main.models.qwen\nendpoint_name: x/../../jobs\n",
+			wantErr: `the endpoint name "x/../../jobs" has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`,
+		},
+		{
 			name:    "a version that isn't a number",
 			text:    minimalServeConfig + "model_version: v3\n",
 			wantErr: `model_version must be a model version number such as 3, got "v3"`,
@@ -581,6 +586,11 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 			name:    "a bad model",
 			opts:    serveOptions{ucModel: "qwen", endpoint: "ep"},
 			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`,
+		},
+		{
+			name:    "a bad endpoint",
+			opts:    serveOptions{ucModel: "a.b.c", endpoint: "a/b"},
+			wantErr: `the endpoint name "a/b" has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`,
 		},
 	}
 	for _, tt := range tests {

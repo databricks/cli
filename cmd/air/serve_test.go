@@ -707,7 +707,23 @@ func TestServeDryRunRefusesAModelNameTheServerRefuses(t *testing.T) {
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
-	assert.Contains(t, got.Error.Message, `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:v1"`)
+	assert.Contains(t, got.Error.Message, `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:v1"`)
+}
+
+// The character rule applies to the dry run too: the real run refuses such a name before
+// any request, so a dry run that passed it would say the config is valid.
+func TestServeDryRunRefusesAnEndpointNameWithAPathCharacter(t *testing.T) {
+	for _, name := range []string{"a b", "x/../../jobs", strings.Repeat("é", 32)} {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "endpoint-name", name, "dry-run", "true")
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Equal(t, fmt.Sprintf(`the endpoint name %q has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`, name), got.Error.Message)
+		})
+	}
 }
 
 // The dry run doesn't refuse an endpoint name that the server refuses on create. It

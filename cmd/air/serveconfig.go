@@ -115,6 +115,9 @@ func (c *serveConfig) validate() error {
 	if c.Endpoint == "" {
 		return errors.New("endpoint_name is required: set the serving endpoint to serve on")
 	}
+	if err := validateEndpointNamePath(c.Endpoint); err != nil {
+		return err
+	}
 	if c.ModelVersion != nil && !modelVersionRe().MatchString(*c.ModelVersion) {
 		return fmt.Errorf("model_version must be a model version number such as 3, got %q", *c.ModelVersion)
 	}

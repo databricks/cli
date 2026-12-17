@@ -506,12 +506,12 @@ func TestRegisterDryRunRefusesAModelNameTheServerRefuses(t *testing.T) {
 		{
 			name:    "flag with a colon",
 			flags:   []string{"uc-model", "main.default.air_caj:v1"},
-			wantErr: `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, got "main.default.air_caj:v1"`,
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, got "main.default.air_caj:v1"`,
 		},
 		{
 			name:    "override with an at sign",
 			flags:   []string{"override", "uc_model=main.default.air@caj"},
-			wantErr: `uc_model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, got "main.default.air@caj"`,
+			wantErr: `uc_model can't have '@' in its model name, which Unity Catalog reserves: remove it, got "main.default.air@caj"`,
 		},
 		{
 			name:    "flag with a control character",

@@ -55,7 +55,12 @@ Dry run: configuration for endpoint "databricks-qwen" is valid; nothing was chan
   }
 }
 
+=== an endpoint name with a space is refused in the dry run too
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name a b --dry-run
+Error: the endpoint name "a b" has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name
+
 === a model name with ':' is refused, and the error says to pin the version
 
 >>> [CLI] air serve --uc-model main.models.qwen:3 --endpoint-name qwen-chat --dry-run
-Error: --uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:3"
+Error: --uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:3"
