@@ -576,9 +576,11 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 			recreateReason, recreate = findMatchingRuleBidirectional(
 				path, generatedCfg.RecreateOnChanges)
 		}
-		// Empty values normally do not survive the API round trip. Preserve an explicit presence
-		// change only when the field is immutable and is not the backend default.
-		recreateEmptyChange := recreate && !structdiff.IsEqual(ch.Old, ch.New) &&
+		// An empty immutable object can select a trigger. Empty slices and maps are omitted
+		// from saved state, so their apparent presence changes are skipped.
+		recreateEmptyStructChange := recreate &&
+			(isEmptyStruct(reflect.ValueOf(ch.Old)) || isEmptyStruct(reflect.ValueOf(ch.New))) &&
+			!structdiff.IsEqual(ch.Old, ch.New) &&
 			!cfg.IsBackendDefault(path, ch.New) &&
 			!generatedCfg.IsBackendDefault(path, ch.New)
 
@@ -598,7 +600,7 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		if structdiff.IsEqual(ch.Remote, ch.New) && !ignoreRemoteChanges(cfg, generatedCfg, path) && !isFieldMissingInRemote(adapter, path) {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonRemoteAlreadySet
-		} else if allEmptyChange(ch) && !recreateEmptyChange {
+		} else if allEmptyChange(ch) && !recreateEmptyStructChange {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonEmpty
 		} else if reason, ok := shouldSkip(cfg, path, ch); ok {
@@ -1247,9 +1249,9 @@ func shouldSkipRemoteAddition(cfg *dresources.ResourceLifecycleConfig, path *str
 // nil) but the backend populated (remote set) is treated as a backend default and
 // left in place: the user does not manage it, and recreating to drop it would be
 // destructive (e.g. dropping an out-of-band UC trace location on an MLflow
-// experiment). This makes the backend default implicit for every optional immutable
-// field, so an explicit backend_defaults entry is only needed for a non-recreate
-// field. Any other change to an immutable field still recreates.
+// experiment). An explicitly configured empty object, such as table_trigger: {},
+// needs a backend_defaults entry to tell the planner it is equivalent to omission.
+// Other changes that reach this classifier recreate the resource.
 func recreateOrBackendDefault(ch *deployplan.ChangeDesc, reason string) (deployplan.ActionType, string) {
 	if ch.Old == nil && ch.New == nil && ch.Remote != nil {
 		return deployplan.Skip, deployplan.ReasonImmutableBackendValue
@@ -1358,8 +1360,7 @@ func isZeroScalar(v any) bool {
 }
 
 func isEmpty(rv reflect.Value) bool {
-	// Certain fields can change between "" and null when processed by the backend. A recreate
-	// rule only overrides this suppression when the saved and desired config values differ.
+	// Certain fields can change between "" and null when processed by the backend.
 	if rv.IsZero() {
 		return true
 	}
