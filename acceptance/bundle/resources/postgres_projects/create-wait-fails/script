@@ -9,7 +9,9 @@ fault.py "GET /api/2.0/postgres/projects/*/operations/*" 400 0 1 INVALID_PARAMET
 trace musterr $CLI bundle deploy
 trace print_requests.py //postgres/projects
 
-title "The next deploy"
+title "The project is in state with its uid, so the next deploy finds it instead of creating it again"
+trace print_state.py | jq '.state["resources.postgres_projects.my_project"] | {id: .__id__, uid: .state.uid}'
 trace $CLI bundle plan
-trace musterr $CLI bundle deploy
+trace $CLI bundle deploy
 trace print_requests.py //postgres/projects
+trace $CLI bundle plan

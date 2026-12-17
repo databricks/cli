@@ -562,6 +562,9 @@ func (d *DeploymentUnit) savePartialState(ctx context.Context, db *dstate.Deploy
 	if id == "" {
 		return fmt.Errorf("%w (create returned an empty resource id)", err)
 	}
+	if setErr := d.SetRemoteState(partial.Remote); setErr != nil {
+		return fmt.Errorf("%w (%w)", err, setErr)
+	}
 	log.Infof(ctx, "Saving the partial state of %s id=%#v", d.ResourceKey, id)
 	saveErr := d.saveState(ctx, db, id, partial.State, d.DependsOn, planRemote)
 	if saveErr != nil {

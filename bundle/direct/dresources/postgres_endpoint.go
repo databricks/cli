@@ -165,7 +165,12 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, err
+		// The create request was accepted, so the resource exists: record it, so the next deploy
+		// finds it instead of failing to create it again.
+		if req.EndpointId == "" {
+			return "", nil, err
+		}
+		return "", nil, createdPartially(req.Parent+"/endpoints/"+req.EndpointId, config, nil, err)
 	}
 	return remote.Name, remote, nil
 }

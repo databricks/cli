@@ -97,14 +97,14 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 	}
 
 	// UC only accepts isolation_mode on update, so a configured value takes a second call.
-	id := response.Name
+	created := response
 	response, err = r.client.Catalogs.Update(ctx, catalog.UpdateCatalog{
 		Comment:                      "",
 		CustomMaxRetentionHours:      0,
 		EnablePredictiveOptimization: "",
 		IsolationMode:                config.IsolationMode,
 		ManagedEncryptionSettings:    nil,
-		Name:                         id,
+		Name:                         created.Name,
 		NewName:                      "",
 		Options:                      nil,
 		Owner:                        "",
@@ -115,7 +115,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 		// Recorded without isolation_mode, so the next deploy only sets it.
 		partial := *config
 		partial.IsolationMode = ""
-		return "", nil, createdPartially(id, &partial, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err))
+		return "", nil, createdPartially(created.Name, &partial, created, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err))
 	}
 	return response.Name, response, nil
 }

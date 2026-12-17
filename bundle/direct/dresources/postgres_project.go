@@ -148,9 +148,26 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, err
+		return r.createdButNotReady(ctx, req, config, err)
 	}
 	return remote.Name, remote, nil
+}
+
+// createdButNotReady handles a create request that was accepted but whose operation could not be
+// waited for: the project exists, so it is recorded and the next deploy finds it instead of failing
+// to create it again. The project is read to record its uid (internal_id_field); a failed read
+// leaves the uid for a later save. Without a project_id the backend names the project, so there is
+// nothing to record.
+func (r *ResourcePostgresProject) createdButNotReady(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waitErr error) (string, *PostgresProjectRemote, error) {
+	if req.ProjectId == "" {
+		return "", nil, waitErr
+	}
+	name := "projects/" + req.ProjectId
+	var remote any
+	if found, err := r.client.Postgres.GetProject(ctx, postgres.GetProjectRequest{Name: name}); err == nil {
+		remote = makePostgresProjectRemote(found)
+	}
+	return "", nil, createdPartially(name, config, remote, waitErr)
 }
 
 // waitCreated waits for the create operation of a project that a create request returned.

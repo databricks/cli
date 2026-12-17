@@ -115,7 +115,12 @@ func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *Postgres
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, err
+		// The create request was accepted, so the resource exists: record it, so the next deploy
+		// finds it instead of failing to create it again.
+		if req.CatalogId == "" {
+			return "", nil, err
+		}
+		return "", nil, createdPartially("catalogs/"+req.CatalogId, config, nil, err)
 	}
 	return remote.Name, remote, nil
 }

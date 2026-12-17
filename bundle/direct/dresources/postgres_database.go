@@ -124,7 +124,12 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, err
+		// The create request was accepted, so the resource exists: record it, so the next deploy
+		// finds it instead of failing to create it again.
+		if req.DatabaseId == "" {
+			return "", nil, err
+		}
+		return "", nil, createdPartially(req.Parent+"/databases/"+req.DatabaseId, config, nil, err)
 	}
 	return remote.Name, remote, nil
 }

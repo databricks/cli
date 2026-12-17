@@ -120,7 +120,12 @@ func (r *ResourcePostgresSyncedTable) DoCreate(ctx context.Context, config *Post
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, err
+		// The create request was accepted, so the resource exists: record it, so the next deploy
+		// finds it instead of failing to create it again.
+		if req.SyncedTableId == "" {
+			return "", nil, err
+		}
+		return "", nil, createdPartially("synced_tables/"+req.SyncedTableId, config, nil, err)
 	}
 	return remote.Name, remote, nil
 }

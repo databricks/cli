@@ -18,11 +18,11 @@ func TestAsPartialState(t *testing.T) {
 	assert.Nil(t, partial)
 
 	state := &CatalogState{}
-	partial, err = adapter.AsPartialState(createdPartially("mycatalog", state, cause))
+	partial, err = adapter.AsPartialState(createdPartially("mycatalog", state, nil, cause))
 	require.NoError(t, err)
 	assert.Equal(t, "mycatalog", partial.ID)
 	assert.Same(t, state, partial.State)
 
-	_, err = adapter.AsPartialState(createdPartially("mycatalog", CatalogState{}, cause))
+	_, err = adapter.AsPartialState(createdPartially("mycatalog", CatalogState{}, nil, cause))
 	assert.EqualError(t, err, "internal error: partial state has type dresources.CatalogState, expected *dresources.CatalogState")
 }
