@@ -99,7 +99,9 @@ func (s *TokenSource) reportCacheError(ctx context.Context, operation string, er
 	}
 }
 
-// deleteRejected also runs after ingest because the SDK may stop on a rejection.
+// deleteRejected deletes the cache entry that Invalidate marked or that Token
+// found expired. Token calls it before a lookup and IngestUnary at the end,
+// because the SDK may stop on a rejection before it asks for another token.
 func (s *TokenSource) deleteRejected(ctx context.Context) {
 	if s.Store == nil || !s.pendingDelete {
 		return

@@ -326,8 +326,8 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return zb.WithExit(zb.ExitInvalidInput, errors.New("no records to ingest"))
 	}
 
-	// ResolveStore resolves the mode again, but this call separates invalid
-	// settings from cache failures, which must not stop the command.
+	// ResolveStorageMode rejects an invalid setting (exit 10). A ResolveStore
+	// failure below is a cache failure, so the command continues.
 	if _, err := storage.ResolveStorageMode(ctx, ""); err != nil {
 		return zb.WithExit(zb.ExitConfig, err)
 	}
