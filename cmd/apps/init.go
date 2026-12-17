@@ -1909,7 +1909,7 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 		if !agents.HasDatabricksToolingInstalled(ctx, installer.InstalledPluginAgents) {
 			agents.PrintSkillsTip(ctx)
 		}
-	} else if err := agents.RecommendSkillsInstall(ctx, installer.InstalledPluginAgents, installer.InstallAllSkills); err != nil {
+	} else if err := agents.RecommendSkillsInstall(ctx, installer.InstalledPluginAgents, installer.InstallAfterAppsInitYes); err != nil {
 		log.Warnf(ctx, "Skills recommendation failed: %v", err)
 	}
 
