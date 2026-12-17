@@ -32,6 +32,11 @@ Error: plan.json: cannot plan resources.jobs.consumer: ${resources.jobs.producer
 Error: plan.json: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 
+>>> [CLI] bundle deploy --plan plan.json --select jobs.keep
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-deldep-[UNIQUE_NAME]/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 2 not selected
+
 >>> print_requests.py --sort //jobs/delete --keep
 
 >>> [CLI] bundle plan -q
@@ -50,7 +55,7 @@ Plan: 0 to add, 0 to change, 2 to delete, 0 unchanged, 1 not selected
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-deldep-[UNIQUE_NAME]/default/files...
 Deleted jobs.consumer
 Deleted jobs.producer
-Files: 1 uploaded, 0 deleted
+Files: 1 uploaded, 1 deleted
 Resources: 0 created, 0 changed, 2 deleted, 0 unchanged, 1 not selected
 
 >>> print_requests.py //jobs/delete

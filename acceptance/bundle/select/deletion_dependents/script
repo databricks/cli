@@ -37,6 +37,8 @@ $CLI bundle plan -o json | jq '.plan["resources.jobs.consumer"].depends_on = [{"
 mv databricks.yml.with-ref databricks.yml
 musterr trace $CLI bundle deploy --plan plan.json
 musterr trace $CLI bundle deploy --plan plan.json --select jobs.producer
+# The check runs after --select, so deploying an unrelated resource from the same plan works.
+trace $CLI bundle deploy --plan plan.json --select jobs.keep
 rm plan.json
 
 # No delete request was sent by any of these commands.
