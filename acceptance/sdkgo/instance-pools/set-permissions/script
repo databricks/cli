@@ -1,0 +1,21 @@
+$CLI instance-pools create setup r5d.large > LOG.pool
+POOL_ID=$(jq -r .instance_pool_id LOG.pool)
+rm -f "$OUT_REQUESTS"
+
+title "--json with a user, a group and a service principal"
+trace $CLI instance-pools set-permissions $POOL_ID --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"group_name": "users", "permission_level": "CAN_ATTACH_TO"}, {"service_principal_name": "11111111-2222-4333-8444-555555555555", "permission_level": "CAN_ATTACH_TO"}]}'
+
+title "set replaces the list"
+trace $CLI instance-pools set-permissions $POOL_ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+
+title "without --json, it sends an empty body"
+trace $CLI instance-pools set-permissions $POOL_ID
+
+title "an unknown field in --json warns"
+trace $CLI instance-pools set-permissions $POOL_ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}], "not_a_field": true}'
+
+title "an instance pool that doesn't exist"
+trace musterr $CLI instance-pools set-permissions missing-pool --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}]}'
+
+title "Recorded requests"
+trace print_requests.py //permissions/instance-pools
