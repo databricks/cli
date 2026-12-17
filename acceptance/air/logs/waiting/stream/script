@@ -1,0 +1,17 @@
+for output in text json; do
+    title "$output output without a terminal"
+    python3 "$TESTDIR/../progress.py" setup
+    : > LOG.progress
+    python3 "$TESTDIR/../progress.py" advance LOG.progress > LOG.driver 2>&1 &
+    driver=$!
+    if [ "$output" = json ]; then
+        trace $CLI air run --file run.yaml --watch -o json > LOG.progress 2> LOG.stderr
+        cat LOG.stderr
+        cat LOG.progress
+    else
+        trace $CLI air logs 123 --follow > LOG.stdout 2> LOG.progress
+        cat LOG.progress
+        cat LOG.stdout
+    fi
+    wait "$driver"
+done

@@ -1,0 +1,22 @@
+
+>>> ptytest --size 80x40 -- [CLI] air logs 123 --follow
+--- snapshot: waiting (80x40) ---
+[ELAPSED] [SPINNER] Waiting for accelerator compute capacity to become available...
+--- end snapshot ---
+--- snapshot: estimate (80x40) ---
+[ELAPSED] [SPINNER] Waiting for accelerator compute capacity to become available...
+Queue position: 3. Estimated total wait: 3h 14m.
+--- end snapshot ---
+--- snapshot: position (80x40) ---
+[ELAPSED] [SPINNER] Waiting for accelerator compute capacity to become available...
+Queue position: 2. Estimated total wait: 3h 14m.
+--- end snapshot ---
+--- snapshot: running (80x40) ---
+[ELAPSED] [SPINNER] Waiting for run to start (node 0)...
+--- end snapshot ---
+exit code: 0
+--- snapshot: completed (80x40) ---
+training
+
+View job run at: [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
+--- end snapshot ---

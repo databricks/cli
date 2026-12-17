@@ -1,0 +1,25 @@
+python3 "$TESTDIR/../progress.py" setup
+python3 "$TESTDIR/../progress.py" advance-pty LOG.screens > LOG.driver 2>&1 &
+driver=$!
+
+# The narrow width verifies both details fit without clipping or stale rows.
+trace ptytest --size 80x40 -- $CLI air logs 123 --follow > LOG.screens <<'TAPE'
+wait "Waiting for accelerator compute capacity to become available..."
+snapshot waiting --now
+wait "Queue position: 3. Estimated total wait: 3h 14m."
+snapshot estimate --now
+wait "Queue position: 2. Estimated total wait: 3h 14m."
+wait-not "Queue position: 3."
+snapshot position --now
+wait "Waiting for run to start (node 0)..."
+wait-not "Queue position:"
+wait-not "Estimated total wait:"
+snapshot running --now
+wait "training"
+wait-not "Waiting for run to start"
+wait-not "Queue position:"
+expect-exit 0
+snapshot completed
+TAPE
+wait "$driver"
+cat LOG.screens

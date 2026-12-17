@@ -1,0 +1,25 @@
+
+=== text output without a terminal
+
+>>> [CLI] air logs 123 --follow
+Waiting for accelerator compute capacity to become available...
+Waiting for accelerator compute capacity to become available... Queue position: 3. Estimated total wait: 3h 14m.
+Waiting for accelerator compute capacity to become available... Queue position: 2. Estimated total wait: 3h 14m.
+Waiting for run to start (node 0)...
+training
+
+View job run at: [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
+
+=== json output without a terminal
+
+>>> [CLI] air run --file run.yaml --watch -o json
+{"type":"SUBMITTED","ts":"[TIMESTAMP]","run_id":"123","dashboard_url":"[DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]"}
+{"type":"STATUS","ts":"[TIMESTAMP]","status":"PENDING"}
+{"type":"WAITING","ts":"[TIMESTAMP]","message":"Waiting for accelerator compute capacity to become available..."}
+{"type":"WAITING","ts":"[TIMESTAMP]","message":"Waiting for accelerator compute capacity to become available... Queue position: 3. Estimated total wait: 3h 14m."}
+{"type":"WAITING","ts":"[TIMESTAMP]","message":"Waiting for accelerator compute capacity to become available... Queue position: 2. Estimated total wait: 3h 14m."}
+{"type":"STATUS","ts":"[TIMESTAMP]","status":"RUNNING","previous_status":"PENDING"}
+{"type":"WAITING","ts":"[TIMESTAMP]","message":"Waiting for run to start (node 0)..."}
+{"type":"STATUS","ts":"[TIMESTAMP]","status":"SUCCESS","previous_status":"RUNNING"}
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"training"}
+{"v":1,"ts":"[TIMESTAMP]","data":{"status":"SUCCESS","run_id":"123","dashboard_url":"[DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]"}}

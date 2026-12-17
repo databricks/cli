@@ -58,14 +58,27 @@ const waitingForComputeStatus = "Waiting for accelerator compute capacity to bec
 // pending when AIR does not provide a current status message.
 const waitingForWorkloadStatus = "Waiting for the latest workload status..."
 
-// normalizeStatusMessage returns the payload of a "STATUS:<payload>" message,
-// normalized for display (trailing "." stripped, "..." suffix added), or "" for
-// any other type or an empty/absent message.
 func normalizeStatusMessage(raw string) string {
+	headline, details := normalizeStatusMessageParts(raw)
+	return joinStatusMessage(headline, details, " ")
+}
+
+// A line break separates the backend's opaque details from the headline.
+func normalizeStatusMessageParts(raw string) (string, string) {
 	messageType, payload, ok := strings.Cut(raw, ":")
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
-		return ""
+		return "", ""
 	}
+	headline, details, _ := strings.Cut(payload, "\n")
+	headline = normalizeStatusHeadline(headline)
+	// Do not promote detail text to a status when its headline is missing.
+	if headline == "" {
+		return "", ""
+	}
+	return headline, strings.TrimSpace(details)
+}
+
+func normalizeStatusHeadline(payload string) string {
 	payload = strings.TrimSpace(payload)
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
@@ -76,6 +89,13 @@ func normalizeStatusMessage(raw string) string {
 		return waitingForComputeStatus
 	}
 	return payload + "..."
+}
+
+func joinStatusMessage(headline, details, separator string) string {
+	if details == "" {
+		return headline
+	}
+	return headline + separator + details
 }
 
 // retryCheckInterval is the wait between status/log polls. A var so tests can
@@ -478,7 +498,8 @@ type bricklensStreamer struct {
 	// log byte reaches stdout.
 	onFirstLog func()
 	// updateSpinner, when set, refreshes the waiting-spinner text each poll.
-	updateSpinner func(string)
+	updateSpinner    func(string)
+	multilineSpinner bool
 	// summary tracks whether the last emitted lines are an execution summary,
 	// from any attempt; tailComplete limits the rule to single-attempt runs.
 	// summarySeenAt is when that summary ended the stream.
@@ -605,38 +626,48 @@ func (st *bricklensStreamer) summaryIsFromAttempt(attempt int) bool {
 	return true
 }
 
+// Details need their own row to stay visible on narrow terminals.
+func layoutWaitingSpinnerText(headline, details string) string {
+	return joinStatusMessage(headline, details, "\n")
+}
+
 // waitingSpinnerText returns the waiting-spinner text: the server-set STATUS
 // message if present, else a neutral message for a run or task that appears
 // pending, else the default "waiting for run to start".
 func (st *bricklensStreamer) waitingSpinnerText() string {
-	if msg := st.serverStatusMessage(); msg != "" {
-		return msg
+	headline, details := st.serverStatusMessage()
+	if headline == "" {
+		if st.status.appearsPending() {
+			headline = waitingForWorkloadStatus
+		} else {
+			headline = fmt.Sprintf("Waiting for run to start (node %d)...", st.req.node)
+		}
 	}
-	if st.status.appearsPending() {
-		return waitingForWorkloadStatus
+	if st.multilineSpinner {
+		return layoutWaitingSpinnerText(headline, details)
 	}
-	return fmt.Sprintf("Waiting for run to start (node %d)...", st.req.node)
+	return joinStatusMessage(headline, details, " ")
 }
 
-// serverStatusMessage returns the run's server-set STATUS message (normalized for
-// display), or "" if unavailable. The message lives on the latest task run's
+// serverStatusMessage returns the run's server-set STATUS headline and details,
+// or empty strings if unavailable. The message lives on the latest task run's
 // output, re-resolved each call so a retry's new task run is picked up.
-// Best-effort: any fetch failure logs at debug and returns "".
-func (st *bricklensStreamer) serverStatusMessage() string {
+// Best-effort: any fetch failure logs at debug and returns empty strings.
+func (st *bricklensStreamer) serverStatusMessage() (string, string) {
 	run, err := st.w.Jobs.GetRun(st.ctx, jobs.GetRunRequest{RunId: st.req.runID})
 	if err != nil || len(run.Tasks) == 0 {
-		return ""
+		return "", ""
 	}
 	taskRunID := run.Tasks[len(run.Tasks)-1].RunId
 	out, err := st.w.Jobs.GetRunOutputByRunId(st.ctx, taskRunID)
 	if err != nil {
 		log.Debugf(st.ctx, "air logs: status_message fetch failed for run %d: %v", st.req.runID, err)
-		return ""
+		return "", ""
 	}
 	if out.AiRuntimeTaskOutput == nil {
-		return ""
+		return "", ""
 	}
-	return normalizeStatusMessage(out.AiRuntimeTaskOutput.StatusMessage)
+	return normalizeStatusMessageParts(out.AiRuntimeTaskOutput.StatusMessage)
 }
 
 // logWaitingStatus prints a waiting status as a plain stderr line, for terminals
@@ -691,6 +722,8 @@ func (st *bricklensStreamer) run() (bool, error) {
 		// instead; the caller only calls updateSpinner when the text changes.
 		if cmdio.GetInteractiveMode(st.ctx) == cmdio.InteractiveModeNone {
 			st.updateSpinner = st.logWaitingStatus
+		} else {
+			st.multilineSpinner = true
 		}
 	}
 
