@@ -110,7 +110,7 @@ func TestPermissionsOfDeletedPipeline(t *testing.T) {
 	for _, setBeforeDelete := range []bool{false, true} {
 		t.Run(fmt.Sprintf("set before delete: %t", setBeforeDelete), func(t *testing.T) {
 			workspace := NewFakeWorkspace("http://test", "dbapi123")
-			pipelineId := createTestPipeline(t, workspace)
+			pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
 			if setBeforeDelete {
 				patch := permissionsRequest(workspace, http.MethodPatch, "", "pipelines", pipelineId, "dbapi123")
 				require.Equal(t, 0, patch.StatusCode)
@@ -127,13 +127,6 @@ func TestPermissionsOfDeletedPipeline(t *testing.T) {
 			}
 		})
 	}
-}
-
-// createPipeline creates a pipeline with the given name and returns its ID.
-func createPipeline(t *testing.T, workspace *FakeWorkspace, name string) string {
-	response := workspace.PipelineCreate(Request{Body: []byte(`{"name": "` + name + `"}`)})
-	require.Equal(t, 0, response.StatusCode)
-	return response.Body.(pipelines.CreatePipelineResponse).PipelineId
 }
 
 // Until its permissions are set, a job or a pipeline lists its creator, a user or a
@@ -198,13 +191,13 @@ func TestPermissionsNeverSet(t *testing.T) {
 		{
 			name:       "a pipeline",
 			objectType: "pipelines",
-			objectId:   createTestPipeline(t, workspace),
+			objectId:   createTestPipeline(t, workspace, "Test Pipeline"),
 			want:       []iam.AccessControlResponse{userOwner, pipelineAdmins},
 		},
 		{
 			name:       "a pipeline after a PUT",
 			objectType: "pipelines",
-			objectId:   createPipeline(t, workspace, "put"),
+			objectId:   createTestPipeline(t, workspace, "put"),
 			put: `{"access_control_list": [` + setOwner +
 				`, {"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
 			want: []iam.AccessControlResponse{userOwner, usersCanView, pipelineAdmins},
@@ -212,7 +205,7 @@ func TestPermissionsNeverSet(t *testing.T) {
 		{
 			name:       "a pipeline after a PUT that names admins",
 			objectType: "pipelines",
-			objectId:   createPipeline(t, workspace, "put-admins"),
+			objectId:   createTestPipeline(t, workspace, "put-admins"),
 			put: `{"access_control_list": [` + setOwner +
 				`, {"group_name": "admins", "permission_level": "CAN_MANAGE"}]}`,
 			want: []iam.AccessControlResponse{userOwner, {
@@ -226,7 +219,7 @@ func TestPermissionsNeverSet(t *testing.T) {
 		{
 			name:       "a pipeline after a PATCH",
 			objectType: "pipelines",
-			objectId:   createPipeline(t, workspace, "patch"),
+			objectId:   createTestPipeline(t, workspace, "patch"),
 			patch:      `{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
 			want:       []iam.AccessControlResponse{userOwner, usersCanView, pipelineAdmins},
 		},

@@ -582,7 +582,8 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		upsertACL(&permissions, withInheritedPermissions(permissions, aclResponse(acl)))
 	}
 	// Dogfood lists a principal that a PATCH adds before the entries that are only
-	// inherited, such as a job's or a pipeline's admins (read 2026-12-17).
+	// inherited, such as a job's or a pipeline's admins (read 2026-12-17). An alert's
+	// inherited default entries are assumed to go last too, which wasn't read.
 	permissions.AccessControlList = inheritedLast(permissions.AccessControlList)
 	if errResponse := s.checkOwners(update, permissions, req.Token, minOwners); errResponse != nil {
 		return *errResponse
