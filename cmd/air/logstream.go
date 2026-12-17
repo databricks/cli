@@ -58,22 +58,27 @@ const waitingForComputeStatus = "Waiting for accelerator compute capacity to bec
 // pending when AIR does not provide a current status message.
 const waitingForWorkloadStatus = "Waiting for the latest workload status..."
 
-// normalizeStatusMessage returns the payload of a "STATUS:<payload>" message,
-// normalized for display (trailing "." stripped, "..." suffix added), or "" for
-// any other type or an empty/absent message.
+// normalizeStatusMessage returns the STATUS payload with display punctuation,
+// or "" for other types and empty messages. Capacity details keep their backend
+// wording and punctuation after the CLI's leading waiting sentence.
 func normalizeStatusMessage(raw string) string {
 	messageType, payload, ok := strings.Cut(raw, ":")
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
 		return ""
 	}
 	payload = strings.TrimSpace(payload)
+	const capacitySentence = "Waiting for GPU compute capacity to become available"
+	sentence, details, hasPeriod := strings.Cut(payload, ".")
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
 	if payload == "" {
 		return ""
 	}
-	if strings.EqualFold(payload, "Waiting for GPU compute capacity to become available") {
+	if strings.EqualFold(payload, capacitySentence) {
 		return waitingForComputeStatus
+	}
+	if hasPeriod && strings.EqualFold(sentence, capacitySentence) {
+		return waitingForComputeStatus + details
 	}
 	return payload + "..."
 }
@@ -605,6 +610,15 @@ func (st *bricklensStreamer) summaryIsFromAttempt(attempt int) bool {
 	return true
 }
 
+// Capacity details need their own row to stay visible on narrow terminals.
+func layoutWaitingSpinnerText(message string) string {
+	details, ok := strings.CutPrefix(message, waitingForComputeStatus+" ")
+	if !ok {
+		return message
+	}
+	return waitingForComputeStatus + "\n" + details
+}
+
 // waitingSpinnerText returns the waiting-spinner text: the server-set STATUS
 // message if present, else a neutral message for a run or task that appears
 // pending, else the default "waiting for run to start".
@@ -685,7 +699,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 		sp := cmdio.NewSpinner(st.ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
 		st.onFirstLog = sp.Close
-		st.updateSpinner = sp.Update
+		st.updateSpinner = func(message string) { sp.Update(layoutWaitingSpinnerText(message)) }
 		// A non-interactive stderr (agents, CI, pipes) gets no spinner, which made
 		// a provisioning run look hung. Print each new waiting status as one line
 		// instead; the caller only calls updateSpinner when the text changes.

@@ -1261,6 +1261,107 @@ func TestNormalizeStatusMessage(t *testing.T) {
 	}
 }
 
+func TestNormalizeCapacityStatusDetails(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "plain waiting sentence is unchanged",
+			raw:  "STATUS:Waiting for GPU compute capacity to become available.",
+			want: waitingForComputeStatus,
+		},
+		{
+			name: "plain waiting ellipsis is unchanged",
+			raw:  "STATUS:Waiting for GPU compute capacity to become available...",
+			want: waitingForComputeStatus,
+		},
+		{
+			name: "position and estimate",
+			raw:  "STATUS:Waiting for GPU compute capacity to become available. Queue position: 3. Estimated total wait: 3h 14m.",
+			want: waitingForComputeStatus + " Queue position: 3. Estimated total wait: 3h 14m.",
+		},
+		{
+			name: "position only",
+			raw:  "STATUS:Waiting for GPU compute capacity to become available. Queue position: 3.",
+			want: waitingForComputeStatus + " Queue position: 3.",
+		},
+		{
+			name: "estimate only",
+			raw:  "STATUS:Waiting for GPU compute capacity to become available. Estimated total wait: 3h 14m.",
+			want: waitingForComputeStatus + " Estimated total wait: 3h 14m.",
+		},
+		{
+			name: "changed position",
+			raw:  "STATUS:Waiting for GPU compute capacity to become available. Queue position: 2. Estimated total wait: 3h 14m.",
+			want: waitingForComputeStatus + " Queue position: 2. Estimated total wait: 3h 14m.",
+		},
+		{
+			name: "case insensitive leading sentence",
+			raw:  "status:waiting for gpu compute capacity to become available. Queue position: 3.",
+			want: waitingForComputeStatus + " Queue position: 3.",
+		},
+		{
+			name: "pool limit keeps existing normalization",
+			raw:  "STATUS:Pool limit: 4 of 8 GPUs in use",
+			want: "Pool limit: 4 of 8 GPUs in use...",
+		},
+		{
+			name: "starting compute keeps existing normalization",
+			raw:  "STATUS:Starting GPU compute.",
+			want: "Starting GPU compute...",
+		},
+		{
+			name: "only the full leading sentence matches",
+			raw:  "STATUS:Waiting for GPU compute capacity to become available soon. Queue position: 3.",
+			want: "Waiting for GPU compute capacity to become available soon. Queue position: 3...",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, normalizeStatusMessage(tt.raw))
+		})
+	}
+}
+
+func TestLayoutWaitingSpinnerText(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		message string
+		want    string
+	}{
+		{
+			name:    "capacity details",
+			message: waitingForComputeStatus + " Queue position: 3. Estimated total wait: 3h 14m.",
+			want:    waitingForComputeStatus + "\nQueue position: 3. Estimated total wait: 3h 14m.",
+		},
+		{
+			name:    "plain waiting sentence",
+			message: waitingForComputeStatus,
+			want:    waitingForComputeStatus,
+		},
+		{
+			name:    "starting compute",
+			message: "Starting GPU compute...",
+			want:    "Starting GPU compute...",
+		},
+		{
+			name:    "pool limit",
+			message: "Pool limit: 4 of 8 GPUs in use...",
+			want:    "Pool limit: 4 of 8 GPUs in use...",
+		},
+		{
+			name:    "waiting sentence is not the prefix",
+			message: "Other status: " + waitingForComputeStatus + " Details.",
+			want:    "Other status: " + waitingForComputeStatus + " Details.",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, layoutWaitingSpinnerText(tt.message))
+		})
+	}
+}
+
 func TestWaitingSpinnerText(t *testing.T) {
 	// A server that returns the run (with a task) and a STATUS-typed status_message.
 	newStreamer := func(t *testing.T, statusMessage, lifeCycle, latestTaskLifeCycle string) *bricklensStreamer {
