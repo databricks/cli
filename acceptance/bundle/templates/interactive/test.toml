@@ -1,5 +1,6 @@
 # ptytest gives the CLI a terminal, which Windows lacks here: ptytest has no ConPTY session yet.
 GOOS.windows = false
+Fixtures.ptytest = true
 
 # Two warehouses, so that default-sql and dbt-sql show the warehouse picker instead of picking the only one. The list
 # is a stub rather than warehouses created through the test server, because those get generated IDs: the picker and the
