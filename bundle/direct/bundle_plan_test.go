@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -955,6 +956,69 @@ func TestInternalIDChangesAreSkipped(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestRecordMissingInternalIDs pins which plan entries a migration takes the internal ID from:
+// only a state-only update that keeps the ID. One that changes it only re-keys the state, and its
+// remote state predates the parent's rename, so it is left to the deploy.
+func TestRecordMissingInternalIDs(t *testing.T) {
+	const key = "resources.volumes.v"
+	const saved = `{"catalog_name":"main","schema_name":"s","name":"v","volume_type":"MANAGED"}`
+	const recorded = `{"catalog_name":"main","schema_name":"s","name":"v","volume_type":"MANAGED","volume_id":"remote-volume-id"}`
+	remote := &catalog.VolumeInfo{CatalogName: "main", SchemaName: "s", Name: "v", VolumeType: catalog.VolumeTypeManaged, VolumeId: "remote-volume-id"}
+
+	tests := []struct {
+		name  string
+		entry deployplan.PlanEntry
+		want  string
+	}{
+		{
+			name:  "state-only update records the internal ID",
+			entry: deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, RemoteState: remote},
+			want:  recorded,
+		},
+		{
+			name:  "state-only update that changes the ID is left to the deploy",
+			entry: deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, ChangesID: true, RemoteState: remote},
+			want:  saved,
+		},
+		{
+			name:  "update that calls the backend is left to the deploy",
+			entry: deployplan.PlanEntry{Action: deployplan.Update, RemoteState: remote},
+			want:  saved,
+		},
+		{
+			// The plan makes this for a resource without DoDelete.
+			name:  "state-only delete",
+			entry: deployplan.PlanEntry{Action: deployplan.Delete, StateOnly: true, RemoteState: remote},
+			want:  saved,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &dstate.Database{State: map[string]dstate.ResourceEntry{
+				key: {ID: "main.s.v", State: []byte(saved)},
+			}}
+			plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{key: &tt.entry}}
+
+			require.NoError(t, RecordMissingInternalIDs(plan, data))
+			assert.JSONEq(t, tt.want, string(data.State[key].State))
+		})
+	}
+}
+
+func TestRecordMissingInternalIDsSkipsEntriesMissingFromState(t *testing.T) {
+	data := &dstate.Database{State: map[string]dstate.ResourceEntry{}}
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.volumes.v": {
+			Action:      deployplan.Update,
+			StateOnly:   true,
+			RemoteState: &catalog.VolumeInfo{VolumeId: "remote-volume-id"},
+		},
+	}}
+
+	require.NoError(t, RecordMissingInternalIDs(plan, data))
+	assert.Empty(t, data.State)
 }
 
 func TestAddParentMoves(t *testing.T) {
