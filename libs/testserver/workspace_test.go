@@ -1256,9 +1256,21 @@ func TestWorkspaceDeleteRecursiveRemovesNestedRepo(t *testing.T) {
 // A recursive delete of a parent folder takes a Git folder below it that was created under the
 // other /Workspace spelling, since get-status finds the Git folder under both.
 func TestWorkspaceDeleteRecursiveRemovesNestedRepoUnderOtherSpelling(t *testing.T) {
-	for _, tc := range []struct{ repo, mkdir, parent string }{
-		{"/Repos/me/repo", "/Workspace/Repos/me/x", "/Workspace/Repos/me"},
-		{"/Workspace/Repos/me/repo", "/Repos/me/x", "/Repos/me"},
+	for _, tc := range []struct {
+		repo   string
+		mkdir  string
+		parent string
+	}{
+		{
+			repo:   "/Repos/me/repo",
+			mkdir:  "/Workspace/Repos/me/x",
+			parent: "/Workspace/Repos/me",
+		},
+		{
+			repo:   "/Workspace/Repos/me/repo",
+			mkdir:  "/Repos/me/x",
+			parent: "/Repos/me",
+		},
 	} {
 		t.Run(tc.repo, func(t *testing.T) {
 			server := testserver.New(t)
