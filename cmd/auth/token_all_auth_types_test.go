@@ -20,6 +20,12 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// noHostMetadata resolves no host metadata, so the tests send no metadata
+// request.
+func noHostMetadata(context.Context, string) (*config.HostMetadata, error) {
+	return nil, nil
+}
+
 func TestAllAuthTypesFlagIsHidden(t *testing.T) {
 	cmd := newTokenCommand(&auth.AuthArguments{})
 	flag := cmd.Flag(allAuthTypesFlag)
@@ -28,7 +34,7 @@ func TestAllAuthTypesFlagIsHidden(t *testing.T) {
 }
 
 func TestNonInteractiveTokenWithoutAuthAttributesKeepsU2MPath(t *testing.T) {
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+	setHostMetadataResolver(t, noHostMetadata)
 	// Without auth attributes, the chain doesn't run: ambient credentials,
 	// such as those of `az login`, don't replace the user's login.
 	cfg := &config.Config{
@@ -69,7 +75,7 @@ func (refreshTokenStrategy) Configure(context.Context, *config.Config) (credenti
 }
 
 func TestNonInteractiveTokenDropsRefreshToken(t *testing.T) {
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+	setHostMetadataResolver(t, noHostMetadata)
 	cfg := &config.Config{
 		Host:          "https://workspace.test",
 		AuthType:      refreshTokenStrategy{}.Name(),
@@ -86,7 +92,7 @@ func TestNonInteractiveTokenDropsRefreshToken(t *testing.T) {
 }
 
 func TestNonInteractiveTokenRejectsForceRefreshForCachedAuthTypes(t *testing.T) {
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+	setHostMetadataResolver(t, noHostMetadata)
 	cfg := &config.Config{
 		Host:          "https://workspace.test",
 		AuthType:      refreshTokenStrategy{}.Name(),
@@ -139,7 +145,7 @@ func (tr entraTokenTransport) RoundTrip(r *http.Request) (*http.Response, error)
 }
 
 func TestNonInteractiveTokenAzureClientSecret(t *testing.T) {
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+	setHostMetadataResolver(t, noHostMetadata)
 	azureEnvironment := environment.GetEnvironmentForHostname("workspace.azuredatabricks.net")
 	cfg := &config.Config{
 		Host: "https://workspace.test",
@@ -170,7 +176,7 @@ func (tr blockingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestNonInteractiveTokenTimeout(t *testing.T) {
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
+	setHostMetadataResolver(t, noHostMetadata)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	cfg := &config.Config{

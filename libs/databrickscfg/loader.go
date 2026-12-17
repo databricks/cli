@@ -278,7 +278,8 @@ func IsAnyAuthConfigured(cfg *config.Config) bool {
 			return true
 		}
 	}
-	// For example, to force "azure-cli", only the host and the auth type will be set.
+	// The auth type alone counts: to force "azure-cli", only the host and the
+	// auth type will be set.
 	return cfg.AuthType != ""
 }
 

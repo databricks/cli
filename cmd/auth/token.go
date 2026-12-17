@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -189,7 +190,8 @@ type loadTokenArgs struct {
 	persistentAuthOpts []u2m.PersistentAuthOption
 }
 
-// openTokenStore opens the token store that the user configured.
+// openTokenStore opens the token store that the user configured. loadToken
+// calls it through openStore, so that it can open the store late.
 func openTokenStore(ctx context.Context) (storage.Store, storage.StorageMode, error) {
 	return storage.ResolveStore(ctx, "")
 }
@@ -223,6 +225,11 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// profile-first resolution.
 	if len(args.args) == 1 {
 		resolvedProfile, resolvedHost, err := resolvePositionalArg(ctx, args.args[0], args.profiler)
+		// As --profile does, the argument can name a profile without a host,
+		// which then uses DATABRICKS_HOST.
+		if errors.Is(err, errNoProfileFound) && args.allAuthTypes && hasConfigSection(ctx, args.profiler, args.args[0]) {
+			resolvedProfile, resolvedHost, err = args.args[0], "", nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -283,12 +290,24 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		return nil, err
 	}
 
+	// With allAuthTypes, the credentials chain can run before and after the
+	// host is matched to a profile. Both runs share one --timeout.
+	chainCtx := ctx
+	if args.allAuthTypes {
+		var cancelChain context.CancelFunc
+		chainCtx, cancelChain = context.WithTimeout(ctx, args.tokenTimeout)
+		defer cancelChain()
+	}
+	tryChain := func(explicit bool) (*oauth2.Token, bool, error) {
+		cfg := targetConfig(args.profileName, explicit, args.authArguments)
+		return nonInteractiveToken(chainCtx, cfg, args.tokenTimeout, args.forceRefresh)
+	}
+
 	// For a host without a profile, this runs before the host is matched to a
 	// profile, so that auth env vars win over that profile, as they do for a
 	// bundle's host (see [databrickscfg.ResolveProfileFromHost]).
 	if args.allAuthTypes {
-		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments)
-		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout, args.forceRefresh); ok {
+		if t, ok, err := tryChain(explicitProfile); ok {
 			return t, err
 		}
 	}
@@ -348,13 +367,15 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		// A profile for another auth type, such as one written by hand with
 		// client credentials, often records no IDs either. With allAuthTypes,
 		// use such profiles of the host's own workspace, so that --host finds
-		// the profile that --profile names.
+		// the profile that --profile names. A U2M profile for the host keeps
+		// the lookup above, as without the flag.
 		if len(matchingProfiles) == 0 && args.allAuthTypes && args.authArguments.AccountID != "" {
-			others, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments, usesOtherAuthType)
+			candidates, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments, profile.MatchAllProfiles)
 			if err != nil {
 				return nil, err
 			}
-			if len(others) > 0 && isHostsOwnWorkspace(args.authArguments) {
+			others := slices.DeleteFunc(slices.Clone(candidates), func(p profile.Profile) bool { return !usesOtherAuthType(p) })
+			if len(others) > 0 && len(others) == len(candidates) && isHostsOwnWorkspace(args.authArguments) {
 				matchingProfiles = others
 			}
 		}
@@ -396,14 +417,15 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// The profile that the host matches is the target, as it is for the U2M
 	// path and for `auth describe --host`.
 	if args.allAuthTypes && profileFromHost {
-		cfg := targetConfig(args.profileName, true, args.authArguments)
-		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout, args.forceRefresh); ok {
+		if t, ok, err := tryChain(true); ok {
 			return t, err
 		}
 	}
 
 	// Check if the resolved profile uses M2M authentication (client credentials).
-	// The auth token command only supports U2M OAuth tokens.
+	// The auth token command only supports U2M OAuth tokens. With allAuthTypes,
+	// the chain has already returned for such a profile, unless the profile
+	// sets auth_type = databricks-cli.
 	if existingProfile != nil && existingProfile.HasClientCredentials {
 		return nil, fmt.Errorf(
 			"profile %q uses M2M authentication (client_id/client_secret). "+
@@ -555,7 +577,8 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 
 // authTypesWithNewTokenPerRun get a new token on every run, because the CLI
 // caches no M2M, OIDC or Azure client secret token across runs. --force-refresh
-// has nothing to bypass for them.
+// has nothing to bypass for them. Add an SDK auth type here only if it also
+// gets a new token on every run.
 var authTypesWithNewTokenPerRun = map[string]bool{
 	config.M2mCredentials{}.Name():               true,
 	config.GitHubOIDCCredentials{}.Name():        true,
@@ -575,8 +598,9 @@ type chainResult struct {
 }
 
 // chainToken runs the credentials chain and gets a token from it. The SDK runs
-// the chain with a context of its own, so the timeout is applied around the
-// whole call. On timeout the call keeps running until the process exits.
+// the chain with a context of its own (Config.authenticateIfNeeded uses its
+// refreshCtx), so the timeout is applied around the whole call. On timeout the
+// call keeps running until the process exits.
 func chainToken(ctx context.Context, cfg *config.Config, timeout time.Duration) (chainResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -686,10 +710,32 @@ func isU2MProfile(p profile.Profile) bool {
 	return p.AuthType == authTypeDatabricksCLI && !p.HasClientCredentials
 }
 
-// usesOtherAuthType reports whether p sets client credentials or an auth type
-// other than databricks-cli.
+// usesOtherAuthType reports whether p sets client credentials, an auth type
+// other than databricks-cli, or a client ID without an auth type, as an OIDC
+// profile does when the chain detects its ID token.
 func usesOtherAuthType(p profile.Profile) bool {
-	return p.HasClientCredentials || (p.AuthType != "" && p.AuthType != authTypeDatabricksCLI)
+	if p.HasClientCredentials {
+		return true
+	}
+	if p.AuthType == "" {
+		return p.ClientID != ""
+	}
+	return p.AuthType != authTypeDatabricksCLI
+}
+
+// hasConfigSection reports whether the config file has a section named name.
+// The profiler skips a section without a host.
+func hasConfigSection(ctx context.Context, profiler profile.Profiler, name string) bool {
+	path, err := profiler.GetPath(ctx)
+	if err != nil {
+		return false
+	}
+	file, err := config.LoadFile(path)
+	if err != nil {
+		return false
+	}
+	_, err = file.GetSection(name)
+	return err == nil
 }
 
 // isWorkspaceProfileFor reports whether p can be the profile of the request's

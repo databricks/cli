@@ -10,3 +10,6 @@ client_secret = test-client-secret-value
 ENDCFG
 
 trace $CLI auth token --profile m2m --experimental-all-auth-types --output text
+
+title "The profile can be the positional argument"
+trace $CLI auth token m2m --experimental-all-auth-types --output text

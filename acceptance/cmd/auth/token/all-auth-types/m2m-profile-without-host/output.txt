@@ -1,3 +1,8 @@
 
 >>> [CLI] auth token --profile m2m --experimental-all-auth-types --output text
 oauth-token
+
+=== The profile can be the positional argument
+
+>>> [CLI] auth token m2m --experimental-all-auth-types --output text
+oauth-token

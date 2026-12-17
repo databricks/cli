@@ -8,3 +8,16 @@ Error: default auth: cannot configure default credentials, please check https://
 
 >>> musterr [CLI] auth token --host [DATABRICKS_URL] --workspace-id 1002 --experimental-all-auth-types --output text
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== A U2M profile for the host keeps the U2M lookup, as without the flag
+
+>>> [CLI] auth token --host [DATABRICKS_URL] --output text
+user-access-token
+
+>>> [CLI] auth token --host [DATABRICKS_URL] --experimental-all-auth-types --output text
+user-access-token
+
+=== An OIDC profile without an auth type and without IDs is the target
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] --experimental-all-auth-types --output text
+Error: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], account_id=acc-123, workspace_id=1001, profile=oidc, client_id=test-client-id, databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH. Run the command with --debug to see why the client credentials did not work

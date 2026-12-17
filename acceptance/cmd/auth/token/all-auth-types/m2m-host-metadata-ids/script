@@ -17,3 +17,35 @@ trace musterr $CLI auth token --host "$DATABRICKS_HOST_ORIG" --experimental-all-
 
 title "IDs other than the host's: not the profile without IDs"
 trace musterr $CLI auth token --host "$DATABRICKS_HOST_ORIG" --workspace-id 1002 --experimental-all-auth-types --output text
+
+title "A U2M profile for the host keeps the U2M lookup, as without the flag"
+cat >> "./home/.databrickscfg" <<ENDCFG
+
+[u2m]
+host = $DATABRICKS_HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+mkdir -p ./home/.databricks
+cat > ./home/.databricks/token-cache.json <<ENDCACHE
+{
+  "version": 1,
+  "tokens": {
+    "$DATABRICKS_HOST_ORIG": {
+      "access_token": "user-access-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+trace $CLI auth token --host "$DATABRICKS_HOST_ORIG" --output text
+trace $CLI auth token --host "$DATABRICKS_HOST_ORIG" --experimental-all-auth-types --output text
+
+title "An OIDC profile without an auth type and without IDs is the target"
+rm ./home/.databricks/token-cache.json
+cat > "./home/.databrickscfg" <<ENDCFG
+[oidc]
+host = $DATABRICKS_HOST_ORIG
+client_id = test-client-id
+ENDCFG
+DATABRICKS_OIDC_TOKEN=test-id-token trace musterr $CLI auth token --host "$DATABRICKS_HOST_ORIG" --experimental-all-auth-types --output text 2>&1 | contains.py 'profile=oidc'

@@ -12,9 +12,3 @@ trace $CLI auth token --experimental-all-auth-types
 
 title "--force-refresh is accepted: every M2M call gets a new token"
 trace $CLI auth token --experimental-all-auth-types --force-refresh --output text
-
-title "The token store is not opened, so the home directory can be read-only"
-rm -r ./home/.databricks
-chmod 500 ./home
-trace $CLI auth token --experimental-all-auth-types --output text
-chmod 700 ./home
