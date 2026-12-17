@@ -9,6 +9,7 @@ trap cleanup EXIT
 
 $CLI bundle deploy
 var_job_id="$(read_id.py var_job)"
+merge_key_job_id="$(read_id.py merge_key_job)"
 unset_job_id="$(read_id.py unset_job)"
 override_job_id="$(read_id.py override_job)"
 ui_schedule_job_id="$(read_id.py ui_schedule_job)"
@@ -16,6 +17,7 @@ anchor_job_id="$(read_id.py anchor_job)"
 
 set_pause_status() {
   edit_resource.py jobs $var_job_id <<< "r['schedule']['pause_status'] = '$1'"
+  edit_resource.py jobs $merge_key_job_id <<< "r['schedule']['pause_status'] = '$1'"
   edit_resource.py jobs $unset_job_id <<< "r['trigger']['pause_status'] = '$1'"
   edit_resource.py jobs $override_job_id <<< "r['schedule']['pause_status'] = '$1'"
   edit_resource.py jobs $anchor_job_id <<< "r['schedule']['pause_status'] = '$1'"

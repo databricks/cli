@@ -1,18 +1,22 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.anchor_job
+Created jobs.merge_key_job
 Created jobs.override_job
 Created jobs.ui_schedule_job
 Created jobs.unset_job
 Created jobs.var_job
 Files: 2 uploaded, 0 deleted
-Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 
 === Resume all jobs in the UI and save
-Detected changes in 5 resource(s):
+Detected changes in 6 resource(s):
 
 Resource: resources.jobs.anchor_job
   schedule.pause_status: replace
+
+Resource: resources.jobs.merge_key_job
+  schedule.pause_status: add
 
 Resource: resources.jobs.override_job
   schedule.pause_status: replace
@@ -29,9 +33,12 @@ Resource: resources.jobs.var_job
 
 
 === Pause all jobs in the UI again and save
-Detected changes in 5 resource(s):
+Detected changes in 6 resource(s):
 
 Resource: resources.jobs.anchor_job
+  schedule.pause_status: replace
+
+Resource: resources.jobs.merge_key_job
   schedule.pause_status: replace
 
 Resource: resources.jobs.override_job
@@ -53,20 +60,20 @@ Resource: resources.jobs.var_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -22,4 +22,5 @@
+@@ -29,4 +29,5 @@
            table_names:
              - samples.nyctaxi.trips
 +        pause_status: PAUSED
        tasks:
          - task_key: main
-@@ -38,5 +39,5 @@
+@@ -45,5 +46,5 @@
        schedule:
          quartz_cron_expression: "0 0 0 1 1 ?"
 -        pause_status: ${var.pause_status}
 +        pause_status: PAUSED
        tasks:
          - task_key: main
-@@ -48,4 +49,8 @@
+@@ -55,4 +56,8 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/notebook
 +      schedule:
@@ -75,9 +82,12 @@ Resource: resources.jobs.var_job
 +        timezone_id: UTC
 
  targets:
-@@ -63,4 +68,7 @@
+@@ -70,4 +75,10 @@
            schedule: &anchor_schedule
              timezone_id: UTC
++        merge_key_job:
++          schedule:
++            pause_status: PAUSED
 +        var_job:
 +          schedule:
 +            pause_status: PAUSED
@@ -88,6 +98,7 @@ Resource: resources.jobs.var_job
 
 >>> [CLI] bundle validate -t dev -o json
 anchor_job: schedule PAUSED
+merge_key_job: schedule PAUSED
 override_job: schedule PAUSED
 ui_schedule_job: schedule PAUSED
 unset_job: trigger PAUSED
@@ -95,6 +106,7 @@ var_job: schedule PAUSED
 
 >>> [CLI] bundle validate -t prod -o json
 anchor_job: schedule PAUSED
+merge_key_job: schedule UNPAUSED
 override_job: schedule UNPAUSED
 ui_schedule_job: schedule PAUSED
 unset_job: trigger PAUSED
@@ -103,6 +115,7 @@ var_job: schedule UNPAUSED
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.anchor_job
+  delete resources.jobs.merge_key_job
   delete resources.jobs.override_job
   delete resources.jobs.ui_schedule_job
   delete resources.jobs.unset_job
@@ -110,4 +123,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 
-Destroy: 5 deleted
+Destroy: 6 deleted
