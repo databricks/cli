@@ -224,7 +224,7 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 							agents = append(agents, req.Headers.Get("User-Agent"))
 							mu.Unlock()
 							// Only the first read's single attempt sees the failed answer; the
-							// memo-served read recovers on its retry.
+							// memo-served read makes its own request.
 							if scimCalls.Load() == 1 && status != http.StatusOK {
 								return errorResponse(status, "TEMPORARILY_UNAVAILABLE")
 							}
@@ -248,8 +248,8 @@ func TestSCIMFallbackSingleAttemptAfterTransportOrTimeout(t *testing.T) {
 						if attempt == 0 && status != http.StatusOK {
 							require.Error(t, err)
 						} else {
-							// The second read is served from the memo, and its retries let it
-							// recover from the failed first SCIM answer.
+							// The second read is served from the memo and makes its own request,
+							// which succeeds; whether it retries is up to the read itself.
 							require.NoError(t, err)
 							assert.Equal(t, "scim-user@databricks.com", user.UserName)
 						}
