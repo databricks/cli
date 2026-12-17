@@ -143,19 +143,19 @@ func (e *finalizeError) Error() string { return e.err.Error() }
 
 func (e *finalizeError) Unwrap() error { return e.err }
 
-// registerAndFinalize registers req's version and makes it ready to serve,
-// calling progress with the registration response and every staging update. The
+// registerAndFinalize registers req's version and makes it ready to serve, calling
+// progress with the registration response and every staging update. The
 // checkpoint's weights are copied into the version after registering: while they
 // are, it polls the staging status, a read. It then finalizes the version; the
 // server checks that the version is ready to finalize. A version the server
-// reports as ready is returned as it is. Each
-// response's staging status replaces the last one, and a status without both
-// artifacts' states is an error, not progress. It waits as long as ctx allows, so
-// the caller sets the deadline. On error it returns nil when registering failed or
-// returned a response it can't act on, and the registration response otherwise;
-// an error coded STAGING_FAILED that matches errStagingFailed when staging failed, and
-// a *finalizeError when finalizing did. A request without an idempotency key is
-// refused before anything is sent.
+// reports as ready is returned as it is. Each response's staging status replaces
+// the last one, and a status without both artifacts' states is an error, not
+// progress. It waits as long as ctx allows, so the caller sets the deadline. On
+// error it returns nil when registering failed or returned a response it can't act
+// on, and the registration response otherwise; an error coded STAGING_FAILED that
+// matches errStagingFailed when staging failed, and a *finalizeError when
+// finalizing did. A request without an idempotency key is refused before anything
+// is sent.
 func registerAndFinalize(ctx context.Context, w *databricks.WorkspaceClient, req registerModelPackageRequest, interval time.Duration, progress func(*registerModelPackageResponse)) (*registerModelPackageResponse, error) {
 	// Only the key makes repeating a checkpoint's registration safe: without one, a
 	// request that registered a version but lost its response would register another.

@@ -411,7 +411,7 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	assert.Empty(t, fake.finalizeRequests)
 }
 
-// The server refuses to finalize, which another run wouldn't change.
+// The server's refusal to finalize is reported as it is, with no advice added.
 func TestRegisterReportsAFinalizeFailure(t *testing.T) {
 	srv, fake := registerServer(t, stagingSucceeded)
 	fake.finalizations = []string{notFinalizableResponse}
@@ -430,7 +430,50 @@ func TestRegisterRetryableRegistrationFailureSaysToRegisterAgain(t *testing.T) {
 	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "registering a version of main.models.qwen failed: Something went wrong.\n\nRun the command again to register a new version.")
-	assert.Len(t, fake.requests(), retry.MaxRetries+1)
+	// A request is repeated with its run's key, so a checkpoint is registered once.
+	bodies := fake.requests()
+	require.Len(t, bodies, retry.MaxRetries+1)
+	for _, body := range bodies {
+		assert.Equal(t, bodies[0].IdempotencyKey, body.IdempotencyKey)
+	}
+}
+
+// Once a version is registered, an error names it: nothing finalizes it later.
+func TestRegisterNamesTheVersionWhenCheckingOnItsCopyFails(t *testing.T) {
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{conflictResponse}
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "version 3 of main.models.qwen was registered and stays pending, because checking on its copy failed: ")
+	assert.Empty(t, fake.finalizeRequests)
+}
+
+// A stop during the register request has no version to name: the request may not
+// have registered one.
+func TestRegisterTimesOutDuringTheRegisterRequest(t *testing.T) {
+	fake := newFakeModelServing(t, stagingInProgress)
+	// The body is read first: the server notices the client going away only once the
+	// body is consumed.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == registerModelPackagePath {
+			_, _ = io.ReadAll(r.Body)
+			<-r.Context().Done()
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "timeout", "500ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Equal(t, "air models register timed out while registering a version of main.models.qwen. Run the command again with a longer --timeout to register a new version.", got.Error.Message)
 }
 
 func TestRegisterDryRunNeedsNoWorkspace(t *testing.T) {

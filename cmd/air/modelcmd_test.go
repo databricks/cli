@@ -254,7 +254,7 @@ func TestModelCommandsReportARefusedLogin(t *testing.T) {
 			assert.Equal(t, "UNAUTHENTICATED", got.Error.Code)
 			assert.False(t, got.Error.Retryable)
 			assert.Contains(t, got.Error.Message, "authentication was not successful: ")
-			// What was done, and how to continue it, is kept.
+			// What was done is kept.
 			assert.Contains(t, got.Error.Message, tt.keeps)
 			assert.Contains(t, got.Error.Message, "Invalid access token.")
 

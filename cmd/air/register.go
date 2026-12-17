@@ -102,9 +102,9 @@ a training run logged, is served as it was logged.
 
 air models register copies the checkpoint's weights, or the logged model's files,
 into the version and waits until the version is ready. Every run registers a new
-version: one that fails or is interrupted leaves its version pending, and running
-the command again registers another. To look up a YAML field, pass its path to -h
-as a separate argument:
+version: one that fails or is interrupted may leave its version pending, and
+running the command again registers another. To look up a YAML field, pass its
+path to -h as a separate argument:
 
   databricks air models register -h config                 all fields, with examples
   databricks air models register -h config.engine          one section`,
@@ -307,8 +307,8 @@ func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, jsonOut bool
 	return nil
 }
 
-// registerAgain is what to do about a registration that didn't finish. Nothing
-// continues one: its version stays pending, and another run registers a new one.
+// registerAgain is what to do about a registration that didn't finish: nothing
+// continues one, so another run registers a new version.
 const registerAgain = "Run the command again to register a new version."
 
 // registerVersion registers the version and makes it ready to serve, showing
@@ -354,6 +354,9 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	failed := fmt.Errorf("registering a version of %s failed: %w", cfg.UCModel, err)
 	if _, ok := errors.AsType[*finalizeError](err); ok {
 		failed = fmt.Errorf("finalizing version %s of %s failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
+	} else if resp != nil {
+		// The version exists, and nothing finalizes it once this run gives up on it.
+		failed = fmt.Errorf("version %s of %s was registered and stays pending, because checking on its copy failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
 	}
 	if _, retryable := modelErrorCode(err); retryable {
 		return nil, fmt.Errorf("%w\n\n%s", failed, registerAgain)
