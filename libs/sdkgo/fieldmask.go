@@ -9,9 +9,9 @@ import (
 
 // SetFieldMask sets *p to the field mask of paths, the comma-separated paths that the
 // classic command sends, as in "display_name,description". sdk-go's mask fails on an
-// empty path, as after a trailing or doubled comma, and on one that isn't a field of T.
-// It sorts and deduplicates the others, leaves out a path under another path that it
-// holds, and holds only "*" when one of them is "*".
+// empty path, as after a trailing or doubled comma, on one that isn't a field of T, and
+// on "*" beside another path. It sorts and deduplicates the others and leaves out a path
+// under another path that it holds.
 func SetFieldMask[T any](p **types.FieldMask[T], paths string) error {
 	var list []string
 	if paths != "" {

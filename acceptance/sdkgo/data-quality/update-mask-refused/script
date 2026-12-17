@@ -1,0 +1,27 @@
+# sdk-go refuses each mask below before sending it. The server of data-quality on
+# dogfood refuses each of them too, but skips the empty path. The test server takes any
+# mask.
+$CLI data-quality create-monitor --json "$MONITOR" > /dev/null
+
+# KD-36: a path in PascalCase.
+title "update with a path in PascalCase"
+trace_fails_on_modular $CLI data-quality update-monitor table $MONITOR_TABLE_ID AnomalyDetectionConfig --json "$MONITOR" &> out.pascal-case.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-36: a path that isn't a field of the monitor.
+title "update with a path that isn't a field"
+trace_fails_on_modular $CLI data-quality update-monitor table $MONITOR_TABLE_ID no_such_field --json "$MONITOR" &> out.unknown.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-36: a space after a comma.
+title "update with a space after a comma"
+trace_fails_on_modular $CLI data-quality update-monitor table $MONITOR_TABLE_ID "anomaly_detection_config, data_profiling_config" --json "$MONITOR" &> out.space.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-36: * beside another path.
+title "update with * beside another path"
+trace_fails_on_modular $CLI data-quality update-monitor table $MONITOR_TABLE_ID "*,anomaly_detection_config" --json "$MONITOR" &> out.wildcard.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-36: an empty path, after a trailing comma.
+title "update with an empty path"
+trace_fails_on_modular $CLI data-quality update-monitor table $MONITOR_TABLE_ID anomaly_detection_config, --json "$MONITOR" &> out.empty-path.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests"
+print_requests.py //api/data-quality/v1/monitors/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

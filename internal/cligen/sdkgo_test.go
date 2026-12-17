@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/internal/clijson"
 	"github.com/databricks/cli/libs/sdkgo"
+	"github.com/databricks/cli/libs/testdiff"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1438,6 +1440,28 @@ func TestPlanSetsAFieldMaskFromAString(t *testing.T) {
 	assert.Empty(t, plan.Required[0].GoType)
 }
 
+func TestPlanKeepsAListedCommandClassic(t *testing.T) {
+	p := fieldMaskPlanner()
+	m := updateWidget()
+	p.keptClassic = map[string]classicOnly{
+		testService().commandGroup() + " " + m.KebabName(): "its server takes Name",
+	}
+	plan, reason := p.plan(testService(), m)
+	assert.Nil(t, plan)
+	assert.Equal(t, classicOnly("its server takes Name"), reason)
+}
+
+// The coverage file names each command of keptClassicCommands with its reason, rather
+// than with another reason that keeps it classic-only, or not at all after a rename.
+func TestKeptClassicCommandsAreInTheCoverageFile(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", coverageFile))
+	require.NoError(t, err)
+	lines := strings.Split(testdiff.NormalizeNewlines(string(b)), "\n")
+	for command, reason := range keptClassicCommands {
+		assert.Contains(t, lines, command+": classic-only: "+string(reason))
+	}
+}
+
 func TestPlanRefusesAFieldMask(t *testing.T) {
 	testCases := []struct {
 		name    string
@@ -1454,7 +1478,7 @@ func TestPlanRefusesAFieldMask(t *testing.T) {
 			},
 			classic: "positional argument update_mask: request field update_mask " +
 				"is a field_mask, whose paths sdk-go sorts, deduplicates, collapses " +
-				"into a parent path or * and checks against its message, " +
+				"into a parent path and checks against its message, " +
 				"while the classic command sends them as given",
 		},
 		{
@@ -1463,7 +1487,7 @@ func TestPlanRefusesAFieldMask(t *testing.T) {
 				p.fieldMasks = false
 			},
 			classic: "request field clear_mask is a field_mask, whose paths sdk-go " +
-				"sorts, deduplicates, collapses into a parent path or * and checks " +
+				"sorts, deduplicates, collapses into a parent path and checks " +
 				"against its message, while the classic command sends them as given",
 		},
 		{
