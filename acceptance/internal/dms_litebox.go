@@ -217,7 +217,8 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 var gitInfoFields = []string{"git_info", "directory_info"}
 
 // withTestserverGitInfo returns Litebox's get-status answer with the Git folder fields of
-// testserver's answer for the same path, when testserver places the path in a Git folder.
+// testserver's answer for the same path, when testserver also holds the object, as it does for a
+// folder that mkdirs made, and places it in a Git folder.
 func withTestserverGitInfo(litebox, local testserver.Response) testserver.Response {
 	if local.StatusCode != 0 && local.StatusCode != http.StatusOK {
 		return litebox

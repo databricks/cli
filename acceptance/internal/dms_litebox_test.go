@@ -275,7 +275,8 @@ func TestRouteLiteboxGetStatusGitInfoInsideRepo(t *testing.T) {
 		assert.Equal(t, "777", fmt.Sprint(body["object_id"]), query)
 	}
 
-	// Litebox decides whether the object exists.
+	// Litebox decides whether the object exists, even where testserver holds it.
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me/repo/missing"}`))
 	status, _ = getStatus("path=/Repos/me/repo/missing&return_git_info=true")
 	assert.Equal(t, http.StatusNotFound, status)
 
