@@ -1,1 +1,1 @@
-* `databricks sync --watch` now recreates its snapshot directory under `.databricks` when it was deleted while the sync was running, instead of stopping with "cannot store snapshot".
+* `databricks sync --watch` no longer stops with "cannot store snapshot" when `.databricks` is deleted while it runs. ([#9081](https://github.com/databricks/cli/pull/9081))

@@ -637,16 +637,33 @@ func TestDiffDoesNotUploadUnreadableNotebookToProtectedPath(t *testing.T) {
 	assert.Empty(t, change.delete)
 }
 
-func TestSaveRecreatesDeletedSnapshotBasePath(t *testing.T) {
-	root := t.TempDir()
-	opts := defaultOptions(t)
-	opts.SnapshotBasePath = filepath.Join(root, ".databricks")
-	snapshot, err := newSnapshot(t.Context(), opts)
-	require.NoError(t, err)
+func TestSaveRecreatesDeletedStateDir(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		basePath string
+	}{
+		{
+			name:     "sync",
+			basePath: ".databricks",
+		},
+		{
+			name:     "bundle",
+			basePath: ".databricks/bundle/dev",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			opts := defaultOptions(t)
+			opts.SnapshotBasePath = filepath.Join(root, tc.basePath)
+			snapshot, err := newSnapshot(t.Context(), opts)
+			require.NoError(t, err)
 
-	require.NoError(t, os.RemoveAll(opts.SnapshotBasePath))
-	require.NoError(t, snapshot.Save(t.Context()))
-	assert.FileExists(t, snapshot.snapshotPath)
+			require.NoError(t, os.RemoveAll(filepath.Join(root, ".databricks")))
+			require.NoError(t, snapshot.Save(t.Context()))
+			assert.FileExists(t, snapshot.snapshotPath)
+			assert.FileExists(t, filepath.Join(root, ".databricks", ".gitignore"))
+		})
+	}
 }
 
 func TestSaveDoesNotRecreateDeletedSyncRoot(t *testing.T) {
