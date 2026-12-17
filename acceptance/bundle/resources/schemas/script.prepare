@@ -1,0 +1,3 @@
+schema_fields() {
+    jq '{full_name, comment, custom_max_retention_hours}'
+}
