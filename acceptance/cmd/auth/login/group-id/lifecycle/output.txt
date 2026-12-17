@@ -1,0 +1,88 @@
+
+=== Group login combines resources and scopes
+
+>>> [CLI] auth login --host [DATABRICKS_URL] --profile group-a --group-id 42 --resource https://resource.test/mcp --scopes ai-gateway,identity
+Profile group-a was successfully saved
+
+>>> [CLI] auth login --profile group-a
+Profile group-a was successfully saved
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+
+=== Separate profiles on one host retain their own principals
+
+>>> [CLI] auth login --host [DATABRICKS_URL] --profile user
+Profile user was successfully saved
+
+>>> [CLI] auth login --host [DATABRICKS_URL] --profile group-b --group-id 84
+Profile group-b was successfully saved
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-assumed-group:42
+
+>>> [CLI] auth token --profile group-b -o text
+oauth-assumed-group:84
+
+>>> [CLI] auth token --profile user -o text
+oauth-token
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":"84","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+
+=== Refresh preserves the assumed principal
+
+>>> [CLI] auth token --profile group-a --force-refresh -o text
+oauth-assumed-group:42
+
+>>> [CLI] auth token --profile group-b --force-refresh -o text
+oauth-assumed-group:84
+
+>>> print_requests.py --summary //v1/token
+POST /oidc/v1/token
+POST /oidc/v1/token
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-assumed-group:42
+
+=== A rejected nonempty group leaves the saved profile and token usable
+
+>>> musterr [CLI] auth login --profile group-a --group-id denied-group
+Error: authorize: access_denied: Cannot assume group denied-group
+
+>>> cmp home/before.databrickscfg home/.databrickscfg
+
+>>> cmp home/before-token-cache.json home/.databricks/token-cache.json
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-assumed-group:42
+
+>>> print_requests.py --get //v1/authorize //v1/token
+{"method":"GET","path":"/oidc/v1/authorize","assume_group":"denied-group"}
+
+=== Switch the group in one profile, then clear it
+
+>>> [CLI] auth login --profile group-a --group-id 84
+Profile group-a was successfully saved
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-assumed-group:84
+
+>>> [CLI] auth login --profile group-a --clear-group-id
+Profile group-a was successfully saved
+
+>>> [CLI] auth login --profile group-a
+Profile group-a was successfully saved
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-token
+
+>>> [CLI] auth token --profile group-b -o text
+oauth-assumed-group:84
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"84","scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}

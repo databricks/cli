@@ -112,6 +112,7 @@ const hostAttr = "host"
 // account_id) and auth-steering fields tagged auth:"-" (auth_type, discovery_url,
 // audience, cloud), which HasAuthAttribute misses. Reading these from env — even
 // as a gap-fill — would re-steer or shadow the selected profile's auth (#5096).
+// Group selection also stays profile-only because a missing ID means user access.
 // The host is deliberately absent: like the auth attrs it is skipped only in the
 // env-first pass (see envLoader), then gap-filled after the profile so a
 // host-less profile falls back to the env host.
@@ -119,6 +120,7 @@ const hostAttr = "host"
 var envAlwaysSkipAttrs = map[string]bool{
 	"workspace_id":  true,
 	"account_id":    true,
+	"group_id":      true,
 	"auth_type":     true,
 	"discovery_url": true,
 	"audience":      true,

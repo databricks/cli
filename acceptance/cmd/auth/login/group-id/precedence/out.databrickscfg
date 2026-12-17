@@ -1,0 +1,17 @@
+; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
+[DEFAULT]
+
+[saved-group]
+host         = [DATABRICKS_URL]
+auth_type    = databricks-cli
+workspace_id = [WORKSPACE_ID]
+
+[saved-user]
+host         = [DATABRICKS_URL]
+auth_type    = databricks-cli
+workspace_id = [WORKSPACE_ID]
+
+[new-user]
+host         = [DATABRICKS_URL]
+workspace_id = [WORKSPACE_ID]
+auth_type    = databricks-cli

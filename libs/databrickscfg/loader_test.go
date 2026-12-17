@@ -141,6 +141,42 @@ func TestProfileAuthLoadersConflictingEnvAuthMethodErrors(t *testing.T) {
 	require.ErrorContains(t, err, "more than one authorization method configured")
 }
 
+func TestProfileAuthLoadersPreserveGroupID(t *testing.T) {
+	t.Setenv("DATABRICKS_GROUP_ID", "ambient-group")
+	configPath := writeTestConfigFile(t, `[group]
+host = https://workspace.test
+auth_type = databricks-cli
+group_id = saved-group
+
+[user]
+host = https://workspace.test
+auth_type = databricks-cli
+`)
+	tests := []struct {
+		name        string
+		wantGroupID string
+	}{
+		{
+			name:        "group",
+			wantGroupID: "saved-group",
+		},
+		{
+			name: "user",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := config.Config{
+				Loaders:    ProfileAuthLoaders,
+				ConfigFile: configPath,
+				Profile:    tt.name,
+			}
+			require.NoError(t, cfg.EnsureResolved())
+			assert.Equal(t, tt.wantGroupID, cfg.GroupID)
+		})
+	}
+}
+
 // TestEnvAlwaysSkipAttrsCoverSDKInternalEnvAttrs fails when an SDK bump adds an
 // Internal (auth:"-") env-backed attribute that is neither skipped nor listed as
 // a reviewed env-first attribute, forcing a human to classify it (#5096).
