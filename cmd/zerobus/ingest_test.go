@@ -243,6 +243,7 @@ func TestRunIngestResult(t *testing.T) {
 }
 
 func TestResolveClientSetsConfigUsed(t *testing.T) {
+	testutil.CleanupEnvironment(t)
 	path := filepath.Join(t.TempDir(), "databrickscfg")
 	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\ntoken = x\n"), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
@@ -256,6 +257,19 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 	// The root error path and telemetry read the config from the context; without it they lose the profile and host.
 	assert.Equal(t, "P", cmdctx.ConfigUsed(cmd.Context()).Profile)
 	assert.Equal(t, "https://ws.test", cmdctx.WorkspaceClient(cmd.Context()).Config.Host)
+}
+
+func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
+	w := &databricks.WorkspaceClient{Config: &config.Config{
+		Profile:     "ACCOUNT",
+		Host:        "https://accounts.example.test",
+		AccountID:   "account",
+		WorkspaceID: "none",
+	}}
+	_, _, err := profileCredentials(w)
+	require.ErrorContains(t, err, "account console host")
+	assert.ErrorContains(t, err, "workspace-scoped profile")
+	assert.NotContains(t, err.Error(), "set workspace_id")
 }
 
 // newRunCommand writes profile P with zerobus_endpoint and returns an ingest

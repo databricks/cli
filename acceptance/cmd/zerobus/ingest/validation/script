@@ -18,6 +18,18 @@ title "a profile with only a client ID is refused"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile CLIENT_ID_ONLY
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "a partial profile cannot take its secret from the environment"
+trace musterr DATABRICKS_CLIENT_SECRET=env-secret $CLI zerobus ingest main.default.events --records "$ROW" --profile CLIENT_ID_ONLY
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a missing profile has a next step"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile DOES_NOT_EXIST
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a workspace profile can explicitly omit workspace_id"
+trace musterr $CLI zerobus ingest main.default.events --records '[]' --profile WORKSPACE_NONE
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "a service principal profile without a host is refused"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile NO_HOST
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
@@ -97,6 +109,14 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "a bundle directory without --profile is refused"
 trace withdir bundle musterr $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "a bundle directory with DATABRICKS_CONFIG_PROFILE still needs --profile"
+trace withdir bundle musterr DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "an explicit profile ignores an invalid bundle"
+trace withdir invalid_bundle musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "a bundle directory with --profile rejects the secret without loading the bundle"
