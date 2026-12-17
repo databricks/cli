@@ -40,7 +40,7 @@ Useful after deployment to see what was created and where to find it.`,
 			IncludeReferences: includeReferences,
 			InitIDs:           true,
 			// Let users inspect a bundle that pins the removed Terraform engine, or one
-			// with a "*" resource key (its ID is needed to bind it again under a new key).
+			// with a "*", "." or "[" resource key (its ID is needed to bind it again under a new key).
 			InitFunc: func(b *bundle.Bundle) {
 				b.AllowTerraformEngineConfig = true
 				b.AllowStarInResourceKey = true
