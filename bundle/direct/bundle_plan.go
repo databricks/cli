@@ -575,6 +575,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// make are planned afterwards, against the state the bind leaves.
 			action = deployplan.Update
 			entry.StateOnly = true
+			entry.ChangesID = false
 			entry.ID = dbentry.ID
 		}
 

@@ -46,7 +46,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	oldID := db.GetResourceID(d.ResourceKey)
 	// Only an adoption or a bind's state-only update addresses a resource the state does not have
 	// yet. Any other entry whose resource left the state since planning (an unbind) is refused.
-	recordsBound := actionType == deployplan.Update && planEntry.StateOnly && planEntry.ID != ""
+	recordsBound := actionType == deployplan.Update && planEntry.StateOnly && !planEntry.ChangesID && planEntry.ID != ""
 	if oldID == "" && !recordsBound && !planEntry.Import {
 		return errors.New("state entry not found")
 	}
