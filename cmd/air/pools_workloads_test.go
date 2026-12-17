@@ -186,85 +186,101 @@ func TestPoolWorkloadsFrom(t *testing.T) {
 }
 
 func TestPoolWorkloadsPaging(t *testing.T) {
-	// page answers one workloads call from its page token, n counting the calls
-	// from 1.
+	page := func(ids, next string) string {
+		var rows []string
+		for id := range strings.SplitSeq(ids, ",") {
+			if id == "" {
+				continue
+			}
+			if id == "_" {
+				// A row without a workload id.
+				rows = append(rows, `{"state":"PENDING"}`)
+				continue
+			}
+			rows = append(rows, fmt.Sprintf(`{"workload_id":%q}`, id))
+		}
+		return fmt.Sprintf(`{"accelerator_pool_workloads":[%s],"next_page_token":%q}`, strings.Join(rows, ","), next)
+	}
 	tests := []struct {
-		name      string
-		page      func(token string, n int) string
-		wantIDs   []string
-		wantCalls int
-		wantMore  bool
+		name string
+		// pages answers the calls in order; the last one answers the rest.
+		pages      []string
+		wantIDs    []string
+		wantTokens []string
+		wantMore   bool
 	}{
 		{
-			name: "an empty page with a token is followed",
-			page: pagesByToken(map[string]string{
-				"":   `{"accelerator_pool_workloads":[{"workload_id":"a"},{"workload_id":"b"}],"next_page_token":"p2"}`,
-				"p2": `{"accelerator_pool_workloads":[],"next_page_token":"p3"}`,
-				"p3": `{"accelerator_pool_workloads":[{"workload_id":"c"}]}`,
-			}),
-			wantIDs:   []string{"a", "b", "c"},
-			wantCalls: 3,
+			name:       "an empty page with a token is followed",
+			pages:      []string{page("a,b", "p2"), page("", "p3"), page("c", "")},
+			wantIDs:    []string{"a", "b", "c"},
+			wantTokens: []string{"", "p2", "p3"},
 		},
 		{
-			name: "a page repeating a collected id restarts the pass",
-			page: pagesByToken(map[string]string{
-				"":   `{"accelerator_pool_workloads":[{"workload_id":"stale"},{"workload_id":"a"}],"next_page_token":"p2"}`,
-				"p2": `{"accelerator_pool_workloads":[{"workload_id":"a"},{"workload_id":"b"}],"next_page_token":"p3"}`,
-				"p3": `{"accelerator_pool_workloads":[{"workload_id":"c"}]}`,
-			}),
-			wantIDs:   []string{"a", "b", "c"},
-			wantCalls: 3,
+			name: "a page repeating a collected id refetches from the start",
+			pages: []string{
+				page("stale,a", "p2"),
+				page("a,b", "p3"),
+				page("a,b", "p2"),
+				page("c", ""),
+			},
+			wantIDs:    []string{"a", "b", "c"},
+			wantTokens: []string{"", "p2", "", "p2"},
+		},
+		{
+			// Page size 2: C and D are queued ahead of A and B after the first page,
+			// and the server restarts without the first restarted page overlapping.
+			name: "a restart one call before the overlap loses no rows",
+			pages: []string{
+				page("A,B", "t1"),
+				page("C,D", "t2"),
+				page("A,B", ""),
+				page("C,D", "t1"),
+				page("A,B", ""),
+			},
+			wantIDs:    []string{"C", "D", "A", "B"},
+			wantTokens: []string{"", "t1", "t2", "", "t1"},
+		},
+		{
+			name: "a restarted first page that is empty is followed",
+			pages: []string{
+				page("a", "t1"),
+				page("a,b", ""),
+				page("", "t1"),
+				page("a,b", ""),
+			},
+			wantIDs:    []string{"a", "b"},
+			wantTokens: []string{"", "t1", "", "t1"},
 		},
 		{
 			name: "a row without an id is not kept from a discarded pass",
-			page: pagesByToken(map[string]string{
-				"":   `{"accelerator_pool_workloads":[{"state":"PENDING"},{"workload_id":"a"}],"next_page_token":"p2"}`,
-				"p2": `{"accelerator_pool_workloads":[{"state":"PENDING"},{"workload_id":"a"}]}`,
-			}),
-			wantIDs:   []string{"", "a"},
-			wantCalls: 2,
-		},
-		{
-			name: "a token followed before restarts the pass",
-			page: pagesByToken(map[string]string{
-				"":   `{"accelerator_pool_workloads":[{"workload_id":"stale"}],"next_page_token":"p2"}`,
-				"p2": `{"accelerator_pool_workloads":[{"workload_id":"a"}],"next_page_token":"p2"}`,
-			}),
-			// Each answer to p2 repeats the token: after two restarts paging stops
-			// with the last pass, marked incomplete.
-			wantIDs:   []string{"a"},
-			wantCalls: 4,
-			wantMore:  true,
-		},
-		{
-			name: "a repeated token without progress stops",
-			page: pagesByToken(map[string]string{
-				"":   `{"accelerator_pool_workloads":[{"workload_id":"a"}],"next_page_token":"p2"}`,
-				"p2": `{"accelerator_pool_workloads":[],"next_page_token":"p2"}`,
-			}),
-			wantIDs:   []string{"a"},
-			wantCalls: 2,
-			wantMore:  true,
-		},
-		{
-			name: "a server that keeps sending tokens is cut off at the cap",
-			page: func(_ string, n int) string {
-				return fmt.Sprintf(`{"accelerator_pool_workloads":[{"workload_id":"w%d"}],"next_page_token":"t%d"}`, n, n)
+			pages: []string{
+				page("_,a", "p2"),
+				page("a", ""),
+				page("_,a", ""),
 			},
-			wantCalls: workloadsMaxPages,
-			wantMore:  true,
+			wantIDs:    []string{"", "a"},
+			wantTokens: []string{"", "p2", ""},
+		},
+		{
+			// Every answer repeats the token: after two restarts paging stops with
+			// the last pass, marked incomplete.
+			name:       "a token followed before restarts the pass",
+			pages:      []string{page("a", "p2")},
+			wantIDs:    []string{"a"},
+			wantTokens: []string{"", "p2", "", "p2", "", "p2"},
+			wantMore:   true,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			calls := 0
+			var tokens []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if !strings.HasSuffix(r.URL.Path, "/workloads") {
 					_, _ = w.Write([]byte(`{}`))
 					return
 				}
-				calls++
-				_, _ = w.Write([]byte(tc.page(r.URL.Query().Get("page_token"), calls)))
+				tokens = append(tokens, r.URL.Query().Get("page_token"))
+				_, _ = w.Write([]byte(tc.pages[min(len(tokens), len(tc.pages))-1]))
 			}))
 			t.Cleanup(srv.Close)
 
@@ -272,23 +288,62 @@ func TestPoolWorkloadsPaging(t *testing.T) {
 			require.NoError(t, err)
 			pw, err := api.workloads(t.Context(), "pool-a")
 			require.NoError(t, err)
-			assert.Equal(t, tc.wantCalls, calls)
-			assert.Equal(t, tc.wantMore, pw.MoreNotShown)
-			if tc.wantIDs != nil {
-				var ids []string
-				for _, w := range pw.Workloads {
-					ids = append(ids, w.WorkloadID)
-				}
-				assert.Equal(t, tc.wantIDs, ids)
-			} else {
-				assert.Len(t, pw.Workloads, workloadsMaxPages)
+			var ids []string
+			for _, w := range pw.Workloads {
+				ids = append(ids, w.WorkloadID)
 			}
+			assert.Equal(t, tc.wantIDs, ids)
+			assert.Equal(t, tc.wantTokens, tokens)
+			assert.Equal(t, tc.wantMore, pw.MoreNotShown)
 		})
 	}
 }
 
-func pagesByToken(pages map[string]string) func(string, int) string {
-	return func(token string, _ int) string { return pages[token] }
+func TestPoolWorkloadsPagingCap(t *testing.T) {
+	// A server that keeps sending new tokens is cut off at the cap.
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/workloads") {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		calls++
+		fmt.Fprintf(w, `{"accelerator_pool_workloads":[{"workload_id":"w%d"}],"next_page_token":"t%d"}`, calls, calls)
+	}))
+	t.Cleanup(srv.Close)
+
+	api, err := newPoolsClient(newTestWorkspaceClient(t, srv.URL))
+	require.NoError(t, err)
+	pw, err := api.workloads(t.Context(), "pool-a")
+	require.NoError(t, err)
+	assert.Equal(t, workloadsMaxPages, calls)
+	assert.True(t, pw.MoreNotShown)
+	assert.Len(t, pw.Workloads, workloadsMaxPages)
+}
+
+func TestListPoolsPermissionDeniedUnchanged(t *testing.T) {
+	// Outside the workload view a 403 is reported as before this view.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/2.0/ai-training/") {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error_code":"PERMISSION_DENIED","message":"no access"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	ctx := cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL))
+	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, nil, &buf, &buf, "", ""))
+	cmd := withOutput(newListPoolsCommand(), flags.OutputJSON)
+	cmd.SetContext(ctx)
+
+	require.ErrorIs(t, cmd.RunE(cmd, nil), root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "UNAUTHENTICATED", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "authentication was not successful: no access")
 }
 
 func TestGetPoolWorkloadsPermissionDenied(t *testing.T) {
@@ -360,6 +415,6 @@ func TestPoolAPIErrorCanceled(t *testing.T) {
 	require.ErrorIs(t, poolAPIError(ctx, cmd, "list GPU Pools", context.Canceled), root.ErrAlreadyPrinted)
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, "INTERRUPTED", got.Error.Code)
+	assert.Equal(t, codeInterrupted, got.Error.Code)
 	assert.False(t, got.Error.Retryable)
 }

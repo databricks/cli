@@ -129,9 +129,10 @@ type poolWorkloadsListData struct {
 }
 
 // workloads pages the workloads call of one pool to the end. The server may
-// restart paging from the first page; a page that repeats a workload already
-// collected, or a next token already followed, marks a restart, and only the
-// final pass is kept.
+// restart paging from the first page, possibly a call before the CLI can tell.
+// So a page that repeats a workload of this pass, or a next token this pass
+// already followed, starts a new pass from the first page, and only the last
+// pass is kept.
 func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, error) {
 	// The server sends no signal yet whether the pool reports its queue order.
 	out := poolWorkloads{QueueOrdered: true}
@@ -142,6 +143,7 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 	seenIDs, seenTokens := map[string]bool{}, map[string]bool{}
 	restarts := 0
 	pageToken := ""
+	// The cap bounds every call of the pool, restarts included.
 	for range workloadsMaxPages {
 		query := map[string]any{"page_size": workloadsPageSize}
 		if pageToken != "" {
@@ -152,11 +154,7 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 			return poolWorkloads{}, err
 		}
 		next := resp.NextPageToken
-		repeatedToken := next != "" && seenTokens[next]
-		if repeatedToken && len(resp.Workloads) == 0 {
-			break
-		}
-		if repeatedToken || slices.ContainsFunc(resp.Workloads, func(w acceleratorPoolWorkload) bool { return seenIDs[w.WorkloadID] }) {
+		if seenTokens[next] || slices.ContainsFunc(resp.Workloads, func(w acceleratorPoolWorkload) bool { return seenIDs[w.WorkloadID] }) {
 			if restarts == workloadsMaxRestarts {
 				break
 			}
@@ -164,6 +162,8 @@ func (p *poolsClient) workloads(ctx context.Context, id string) (poolWorkloads, 
 			pass = nil
 			clear(seenIDs)
 			clear(seenTokens)
+			pageToken = ""
+			continue
 		}
 		pass = append(pass, resp.Workloads...)
 		for _, w := range resp.Workloads {
