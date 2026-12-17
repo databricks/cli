@@ -28,14 +28,19 @@ trace print_requests.py //unity-catalog/schemas
 trace $CLI schemas get "$SCHEMA" | jq '{full_name, comment, custom_max_retention_hours}'
 trace $CLI bundle plan
 
-title "Declaring custom_max_retention_hours sets it"
+title "UC rejects a retention window below the metastore's minimum"
 trace update_file.py databricks.yml '#RETENTION#' ''
+musterr trace $CLI bundle deploy
+trace print_requests.py //unity-catalog/schemas
+
+title "Declaring custom_max_retention_hours sets it"
+trace update_file.py databricks.yml 'custom_max_retention_hours: 48' 'custom_max_retention_hours: 336'
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/schemas
 trace $CLI schemas get "$SCHEMA" | jq '{full_name, comment, custom_max_retention_hours}'
 
 title "Removing custom_max_retention_hours from the config leaves the remote value alone"
-trace update_file.py databricks.yml 'custom_max_retention_hours: 48' '# custom_max_retention_hours removed'
+trace update_file.py databricks.yml 'custom_max_retention_hours: 336' '# custom_max_retention_hours removed'
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/schemas
 trace $CLI schemas get "$SCHEMA" | jq '{full_name, comment, custom_max_retention_hours}'
