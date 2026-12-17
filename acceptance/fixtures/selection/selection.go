@@ -14,8 +14,9 @@ import (
 var Fixture = internal.Fixture{
 	Run:  run,
 	Uses: regexp.MustCompile(`\bSELECTION\b`),
-	// The selection it builds reads the Sources of every registered fixture.
-	Sources: []string{"acceptance/fixtures/", "acceptance/internal/selection/"},
+	// The selection it builds reads the Sources of every registered fixture, and the test
+	// configs through the harness package.
+	Sources: []string{"acceptance/fixtures/", "acceptance/internal/"},
 }
 
 func init() {

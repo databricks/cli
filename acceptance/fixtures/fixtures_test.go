@@ -27,15 +27,11 @@ func TestSourcesExist(t *testing.T) {
 	}
 }
 
-// tools/testmask starts the PR cloud run for a change under acceptance/fixtures/, but under
-// acceptance/internal/ only for a Go file. A source file of another kind there would select
-// cloud tests that the PR cloud run is skipped for.
-func TestInternalSourcesAreGo(t *testing.T) {
+// Outside the tests, tools/testmask starts the PR cloud run only for a Go file. A source file
+// of another kind would select cloud tests that the PR cloud run is skipped for.
+func TestSourcesAreGo(t *testing.T) {
 	for name, fixture := range internal.RegisteredFixtures() {
 		for _, source := range fixture.Sources {
-			if !strings.HasPrefix(source, "acceptance/internal/") {
-				continue
-			}
 			err := filepath.WalkDir(repoPath(source), func(path string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
 					return err

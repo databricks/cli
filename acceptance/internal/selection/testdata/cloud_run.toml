@@ -53,8 +53,8 @@
 "acceptance/bundle/subscribes/opted-out/test.toml" = "Cloud = true\nFixtures.cloudfx = false"
 
 # The fixtures the tests above subscribe to, by name: their Sources. Only the selection reads
-# this. tools/testmask doesn't read subscriptions, so it starts the cloud run for any change
-# under acceptance/fixtures/, which is why no case here has a fixture without cloud tests.
+# this. tools/testmask doesn't read subscriptions, so it starts the cloud run for any Go file
+# outside the tests, which is why no case here has a fixture without cloud tests.
 [Fixtures]
 cloudfx = ["acceptance/fixtures/cloudfx/"]
 

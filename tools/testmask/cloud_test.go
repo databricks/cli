@@ -115,7 +115,7 @@ func TestNeedsCloudRun(t *testing.T) {
 		{
 			// Which tests a fixture selects is up to their test.toml files, which this doesn't read.
 			name: "fixture of the harness",
-			file: "acceptance/fixtures/ptytest/README.md",
+			file: "acceptance/fixtures/ptytest/ptytest.go",
 		},
 	}
 
