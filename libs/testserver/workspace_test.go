@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -356,6 +357,19 @@ func TestWorkspaceGitFolderAtWorkspaceWorkspace(t *testing.T) {
 	// Nor is a path under it another spelling of one under /Workspace.
 	createRepo(t, server.URL, "/Workspace/Repos/me/repo")
 	assert.Equal(t, 404, getStatus(t, server.URL, "/Workspace/Workspace/Repos/me/repo"))
+}
+
+func TestDirectoryExistsUnderEitherSpelling(t *testing.T) {
+	fake := testserver.NewFakeWorkspace("http://test", "dbapi123")
+	fake.WorkspaceMkdirs(workspace.Mkdirs{Path: "/Workspace/Repos/me/repo"})
+	fake.WorkspaceMkdirs(workspace.Mkdirs{Path: "/Repos/me/other"})
+
+	assert.True(t, fake.DirectoryExistsUnderEitherSpelling("/Repos/me/repo"))
+	assert.True(t, fake.DirectoryExistsUnderEitherSpelling("/Workspace/Repos/me/other"))
+	assert.True(t, fake.DirectoryExistsUnderEitherSpelling("/Workspace/Repos/me/repo"))
+	assert.False(t, fake.DirectoryExistsUnderEitherSpelling("/Repos/me/missing"))
+	// /Workspace/Workspace/... is not another spelling of /Workspace/..., as RepoExists also holds.
+	assert.False(t, fake.DirectoryExistsUnderEitherSpelling("/Workspace/Workspace/Repos/me/repo"))
 }
 
 // doRequest sends body to the test server and returns the status and response body.

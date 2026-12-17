@@ -777,11 +777,10 @@ func withExtraFields(info workspace.ObjectInfo, extra map[string]any) (any, erro
 	return out, nil
 }
 
-// gitFolderFor returns the Git folder containing objectPath, which is the
-// longest registered Git folder path that is a prefix of it. get-status reports
-// the containing folder's metadata for paths inside a Git folder, not just for
-// its root.
-// A Git folder contains objectPath under either /Workspace spelling, as on the real API.
+// gitFolderFor returns the innermost Git folder that holds objectPath, matching its stored path
+// or, below its root, its other /Workspace spelling, as the real API does; lengths are compared in
+// objectPath's spelling. get-status reports that folder's metadata for every path inside it, not
+// just for its root.
 func (s *FakeWorkspace) gitFolderFor(objectPath string) (workspace.RepoInfo, bool) {
 	// longestRoot is the matched folder in objectPath's spelling, so lengths compare across
 	// spellings. At a tie, the folder stored in that spelling wins.
@@ -1700,6 +1699,25 @@ func (s *FakeWorkspace) DirectoryExists(path string) bool {
 	defer s.LockUnlock()()
 
 	_, exists := s.directories[path]
+	return exists
+}
+
+// DirectoryExistsUnderEitherSpelling reports whether a directory is stored at path or at its other
+// /Workspace spelling, which the real API resolves to the same folder. It agrees with RepoExists
+// on which paths are two spellings of one folder.
+func (s *FakeWorkspace) DirectoryExistsUnderEitherSpelling(path string) bool {
+	path = filesapi.CleanFilesPath(path)
+
+	defer s.LockUnlock()()
+
+	if _, exists := s.directories[path]; exists {
+		return true
+	}
+	alias, ok := otherWorkspaceSpelling(path)
+	if !ok {
+		return false
+	}
+	_, exists := s.directories[alias]
 	return exists
 }
 
