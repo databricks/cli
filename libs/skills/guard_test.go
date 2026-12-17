@@ -13,33 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestEnabled(t *testing.T) {
-	cases := []struct {
-		name  string
-		value string
-		set   bool
-		want  bool
-	}{
-		{name: "unset", want: false},
-		{name: "true", set: true, value: "true", want: true},
-		{name: "one", set: true, value: "1", want: true},
-		{name: "false", set: true, value: "false", want: false},
-		{name: "zero", set: true, value: "0", want: false},
-		{name: "empty", set: true, value: "", want: false},
-		{name: "invalid", set: true, value: "maybe", want: false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			testutil.CleanupEnvironment(t)
-			ctx := t.Context()
-			if c.set {
-				ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", c.value)
-			}
-			assert.Equal(t, c.want, Enabled(ctx))
-		})
-	}
-}
-
 // Only a true value turns DATABRICKS_CLI_DISABLE_AGENT_FEATURES on. Unset, false
 // and an invalid value leave the feature as its own switches set it.
 func TestAgentFeaturesDisabled(t *testing.T) {
@@ -62,9 +35,7 @@ func TestAgentFeaturesDisabled(t *testing.T) {
 	}
 }
 
-// With both skills switches on, a true DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns
-// Enabled and HintsEnabled off. Any other value leaves them on.
-func TestAgentFeaturesDisabledOverridesSkillsSwitches(t *testing.T) {
+func TestAgentFeaturesDisabledOverridesSkillHints(t *testing.T) {
 	cases := []struct {
 		name     string
 		disabled string
@@ -79,7 +50,6 @@ func TestAgentFeaturesDisabledOverridesSkillsSwitches(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), AgentFeaturesDisabledEnv, c.disabled)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 			assert.Equal(t, c.want, Enabled(ctx))
 			assert.Equal(t, c.want, HintsEnabled(ctx))
@@ -100,7 +70,7 @@ const (
 // still reads the refreshed cache.
 func TestHintsEnabledOncePerRun(t *testing.T) {
 	testutil.CleanupEnvironment(t)
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "true")
+	ctx := t.Context()
 	writeCachedManifest(t, ctx, entryOn, time.Now())
 
 	run := WithHintsMemo(ctx)
@@ -114,11 +84,11 @@ func TestHintsEnabledOncePerRun(t *testing.T) {
 	assert.False(t, HintsEnabled(nextRun), "a new run reads the refreshed cache")
 }
 
-// The memo does not reach past the feature gate: with the preview off, hints
+// The memo does not reach past the global agent switch: with skills off, hints
 // stay off whatever the cache says, memo or not.
-func TestHintsEnabledOncePerRunPreviewOff(t *testing.T) {
+func TestHintsEnabledOncePerRunSkillsOff(t *testing.T) {
 	testutil.CleanupEnvironment(t)
-	ctx := t.Context()
+	ctx := env.Set(t.Context(), AgentFeaturesDisabledEnv, "1")
 	writeCachedManifest(t, ctx, entryOn, time.Now())
 
 	assert.False(t, HintsEnabled(WithHintsMemo(ctx)))
@@ -127,39 +97,35 @@ func TestHintsEnabledOncePerRunPreviewOff(t *testing.T) {
 func TestHintsEnabled(t *testing.T) {
 	cases := []struct {
 		name     string
-		preview  string
+		disabled bool
 		hints    string
 		hintsSet bool
 		manifest string // written to the local cache; empty means no cache file
 		stale    bool
 		want     bool
 	}{
-		{name: "both unset", want: false},
-		{name: "preview off, hints on", preview: "false", hints: "true", hintsSet: true, want: false},
-		{name: "preview unset, hints on", hints: "true", hintsSet: true, want: false},
-		{name: "preview off, entry on", manifest: entryOn, want: false},
-		{name: "preview off, hints on, entry on", hints: "true", hintsSet: true, manifest: entryOn, want: false},
-		{name: "preview on, hints unset", preview: "true", want: false},
-		{name: "preview on, hints false", preview: "true", hints: "false", hintsSet: true, want: false},
-		{name: "preview on, hints invalid", preview: "true", hints: "maybe", hintsSet: true, want: false},
-		{name: "preview on, hints empty, entry on", preview: "true", hints: "", hintsSet: true, manifest: entryOn, want: false},
-		{name: "preview on, hints true", preview: "true", hints: "true", hintsSet: true, want: true},
-		{name: "preview on, hints one", preview: "1", hints: "1", hintsSet: true, want: true},
-		{name: "preview on, no cache", preview: "true", want: false},
-		{name: "preview on, entry on", preview: "true", manifest: entryOn, want: true},
-		{name: "preview on, entry on, stale cache ignored", preview: "true", manifest: entryOn, stale: true, want: false},
-		{name: "preview on, entry without the field", preview: "true", manifest: entryOff, want: false},
-		{name: "preview on, env false over entry on", preview: "true", hints: "false", hintsSet: true, manifest: entryOn, want: false},
-		{name: "preview on, env invalid over entry on", preview: "true", hints: "maybe", hintsSet: true, manifest: entryOn, want: false},
-		{name: "preview on, env true over entry without the field", preview: "true", hints: "true", hintsSet: true, manifest: entryOff, want: true},
-		{name: "preview on, env true, no cache", preview: "true", hints: "true", hintsSet: true, want: true},
+		{name: "hints unset, no cache", want: false},
+		{name: "skills disabled, hints on", disabled: true, hints: "true", hintsSet: true, want: false},
+		{name: "skills disabled, entry on", disabled: true, manifest: entryOn, want: false},
+		{name: "skills disabled, hints on, entry on", disabled: true, hints: "true", hintsSet: true, manifest: entryOn, want: false},
+		{name: "hints false", hints: "false", hintsSet: true, want: false},
+		{name: "hints invalid", hints: "maybe", hintsSet: true, want: false},
+		{name: "hints empty, entry on", hints: "", hintsSet: true, manifest: entryOn, want: false},
+		{name: "hints true, no cache", hints: "true", hintsSet: true, want: true},
+		{name: "hints one", hints: "1", hintsSet: true, want: true},
+		{name: "entry on", manifest: entryOn, want: true},
+		{name: "entry on, stale cache ignored", manifest: entryOn, stale: true, want: false},
+		{name: "entry without the field", manifest: entryOff, want: false},
+		{name: "env false over entry on", hints: "false", hintsSet: true, manifest: entryOn, want: false},
+		{name: "env invalid over entry on", hints: "maybe", hintsSet: true, manifest: entryOn, want: false},
+		{name: "env true over entry without the field", hints: "true", hintsSet: true, manifest: entryOff, want: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			testutil.CleanupEnvironment(t)
 			ctx := t.Context()
-			if c.preview != "" {
-				ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", c.preview)
+			if c.disabled {
+				ctx = env.Set(ctx, AgentFeaturesDisabledEnv, "1")
 			}
 			if c.hintsSet {
 				ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", c.hints)
@@ -235,8 +201,7 @@ func TestContextualHintEnabled(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
+			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_HINTS", tc.hints)
 			if tc.set {
 				ctx = env.Set(ctx, contextualHintEnv, tc.value)
 			}
