@@ -15,4 +15,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error generating enum fields: %v", err)
 	}
+
+	err = generateInternalFields("bundle/internal/validation/generated")
+	if err != nil {
+		log.Fatalf("Error generating internal fields: %v", err)
+	}
 }
