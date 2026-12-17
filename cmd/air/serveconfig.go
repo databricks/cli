@@ -109,11 +109,14 @@ type serveModelUnitsConfig struct {
 // validate checks the whole config without the version, returning the first
 // failure. Fields are checked in declaration order to keep errors stable.
 func (c *serveConfig) validate() error {
-	if err := validateUCModelName(c.UCModel, "uc_model"); err != nil {
+	if err := validateUCModelName(c.UCModel, "uc_model", servedVersionHint); err != nil {
 		return err
 	}
-	if !endpointNameRe().MatchString(c.Endpoint) {
-		return fmt.Errorf("endpoint_name must be a serving endpoint name of letters, digits, '-' and '_', got %q", c.Endpoint)
+	if c.Endpoint == "" {
+		return errors.New("endpoint_name is required: set the serving endpoint to serve on")
+	}
+	if err := validateEndpointNamePath(c.Endpoint); err != nil {
+		return err
 	}
 	if c.ModelVersion != nil && !modelVersionRe().MatchString(*c.ModelVersion) {
 		return fmt.Errorf("model_version must be a model version number such as 3, got %q", *c.ModelVersion)
