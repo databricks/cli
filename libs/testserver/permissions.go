@@ -256,10 +256,10 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 // permissionsObjectMissing returns the API's 404 for a permissions request on an
 // instance pool, a warehouse or a pipeline that doesn't exist, for any caller, and nil
 // otherwise. That was verified against the backend only as a user who isn't an admin;
-// an admin and a service principal are assumed to get the same 404. A deleted
-// pipeline doesn't exist, even when its permissions were set. A guest's request on a
-// pipeline that exists isn't checked against the pipeline's ACL, as guestHasJobAccess
-// does for a job. Call with s.mu held.
+// an admin and a service principal are assumed to get the same 404. A request on a
+// deleted pipeline gets the same 404, even when its permissions were set. A guest's
+// request on a pipeline that exists isn't checked against the pipeline's ACL, as
+// guestHasJobAccess does for a job. Call with s.mu held.
 func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId string) *Response {
 	var message string
 	switch requestObjectType {

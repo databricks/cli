@@ -97,8 +97,8 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 	}
 }
 
-// The API drops a deleted pipeline's permissions, even ones that were set, so a
-// request on them gets the 404 of a pipeline that never existed.
+// A request on a deleted pipeline's permissions gets the 404 of a pipeline that never
+// existed, even when they were set before the delete.
 func TestPermissionsOfDeletedPipeline(t *testing.T) {
 	for _, setBeforeDelete := range []bool{false, true} {
 		t.Run(fmt.Sprintf("set before delete: %t", setBeforeDelete), func(t *testing.T) {
