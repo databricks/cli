@@ -165,7 +165,6 @@ type ServerStub struct {
 	// The HTTP method and path to match. Examples:
 	// 1. /api/2.0/clusters/list (matches all methods)
 	// 2. GET /api/2.0/clusters/list
-	// 3. GET /api/2.0/clusters/list?page_token=abc (only requests with this query value)
 	Pattern string
 
 	// The response body to return.
