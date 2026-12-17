@@ -252,6 +252,7 @@ func TestServeReportsACommandTheWorkspaceLeftOut(t *testing.T) {
 	tests := []struct {
 		name     string
 		existing *servingEndpoint
+		failure  string
 		watch    string
 	}{
 		{
@@ -269,11 +270,20 @@ func TestServeReportsACommandTheWorkspaceLeftOut(t *testing.T) {
 			existing: endpointServing(resizedEntity("4"), readyState),
 			watch:    "false",
 		},
+		{
+			// As a real endpoint reports an update: what it took is in its pending
+			// config, and its current config still has the version it served.
+			name:     "an endpoint that serves another version",
+			existing: endpointServing(resizedEntity("2"), readyState),
+			failure:  "Model server crashed before it became ready (exit code 3).",
+			watch:    "false",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			endpoints := newFakeEndpoints(t, tt.existing)
 			endpoints.dropsVars = true
+			endpoints.failure = tt.failure
 			srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 			var buf bytes.Buffer

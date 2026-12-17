@@ -399,14 +399,14 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 // checkTookCommand fails when the endpoint took the create or update air serve just
 // sent without entity's command. A workspace where Model Serving doesn't replace a
 // registered command leaves the command out of the request instead of refusing it,
-// so only the endpoint shows that, and it then starts the registered command.
+// so only the endpoint shows that.
 func checkTookCommand(ctx context.Context, e *endpointAPI, name string, entity servedEntity) error {
 	if entity.Command == "" {
 		return nil
 	}
 	endpoint, err := e.read(ctx, name)
 	if err != nil {
-		return err
+		return fmt.Errorf("endpoint %s took the request, but air serve couldn't read it back to check engine.command: %w", stripControl(name), err)
 	}
 	// What the endpoint took is its pending config while it updates, and its current
 	// config once it serves it.
@@ -414,12 +414,26 @@ func checkTookCommand(ctx context.Context, e *endpointAPI, name string, entity s
 	if len(took) == 0 {
 		took = currentEntities(endpoint)
 	}
-	registered := entity
-	registered.Command = ""
-	if !servesOnly(took, registered) {
-		return nil
+	if servesAsRegistered(took, entity) {
+		return errCommandLeftOut(name, entity)
 	}
-	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s took version %s of %s without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint starts the command the version was registered with. Remove engine to serve the version that way, or register a version with the command you want", stripControl(name), entity.EntityVersion, entity.EntityName))
+	return nil
+}
+
+// servesAsRegistered reports whether served is entity without the command entity
+// has, which is what an endpoint serves when Model Serving left the command out.
+func servesAsRegistered(served []observedEntity, entity servedEntity) bool {
+	if entity.Command == "" {
+		return false
+	}
+	entity.Command = ""
+	return servesOnly(served, entity)
+}
+
+// errCommandLeftOut says that the endpoint named name took entity without its
+// command. The same request would meet the same answer, so it isn't retryable.
+func errCommandLeftOut(name string, entity servedEntity) error {
+	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s took version %s of %s without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint is set to start the command the version was registered with. Run air serve without engine to keep that, or register a version with the command you want and serve it without engine", stripControl(name), entity.EntityVersion, entity.EntityName))
 }
 
 // checkEndpoint fails when air serve won't make endpoint serve entity: it serves
@@ -569,6 +583,11 @@ var errEndpointNotReady = errors.New("endpoint isn't ready")
 func checkServes(endpoint *servingEndpoint, entity servedEntity) (bool, error) {
 	name := stripControl(endpoint.Name)
 	if !servesOnly(currentEntities(endpoint), entity) {
+		// checkTookCommand reports this first, unless the endpoint didn't show what
+		// it took when that read it.
+		if servesAsRegistered(currentEntities(endpoint), entity) {
+			return false, errCommandLeftOut(name, entity)
+		}
 		return false, fmt.Errorf("endpoint %s was changed to serve %s while air serve waited for it", name, describeEntities(currentEntities(endpoint)))
 	}
 	if endpoint.State == nil || endpoint.State.Ready != serving.EndpointStateReadyReady {

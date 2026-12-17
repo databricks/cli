@@ -1162,6 +1162,22 @@ func TestServesOnly(t *testing.T) {
 	}
 }
 
+// The check after a create or update reports a command left out first. This one
+// covers an endpoint that didn't show what it took by then.
+func TestCheckServesReportsACommandLeftOut(t *testing.T) {
+	started := testEntity("3")
+	started.Command = "python serve.py --context 4096"
+
+	_, err := checkServes(endpointServing(testEntity("3"), readyState), started)
+	assert.ErrorContains(t, err, "endpoint qwen-chat took version 3 of main.models.qwen without engine.command: Model Serving left the command out")
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, codeInvalidArgs, code)
+	assert.False(t, retryable)
+
+	_, err = checkServes(endpointServing(testEntity("2"), readyState), started)
+	assert.ErrorContains(t, err, "endpoint qwen-chat was changed to serve version 2 of main.models.qwen while air serve waited for it")
+}
+
 func TestServesOnlyDedicated(t *testing.T) {
 	entity := testDedicatedEntity("3")
 	assert.True(t, servesOnly([]observedEntity{observe(entity)}, entity))

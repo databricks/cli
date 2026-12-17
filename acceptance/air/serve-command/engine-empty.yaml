@@ -1,4 +1,3 @@
 uc_model: main.models.qwen
 endpoint_name: qwen-chat
 engine:
-  # command: python -m vllm.entrypoints.openai.api_server --model qwen --host 0.0.0.0 --port 8080
