@@ -38,7 +38,7 @@ func TestServerSupportsResumeGivesUpOnAStalledServer(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		resumable, err := serverSupportsResume(t.Context(), client, "cluster", 7772, "")
+		resumable, _, err := serverCapabilities(t.Context(), client, "cluster", 7772, "")
 		done <- result{resumable, err}
 	}()
 

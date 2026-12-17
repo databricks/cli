@@ -111,6 +111,8 @@ type SSHServer struct {
 	Version string
 	// The server was started by an earlier session, whose stored key pair it authorized.
 	Reconnect bool
+	// The node of a multi-node session to connect to.
+	Node int
 }
 
 // libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
@@ -151,6 +153,7 @@ func attachOptions(s SSHServer) sshcmd.AttachOptions {
 		SkipSettingsCheck: s.SkipSettingsCheck,
 		ServerVersion:     s.Version,
 		Reconnect:         s.Reconnect,
+		Node:              s.Node,
 	}
 }
 
@@ -166,6 +169,7 @@ func newSSHCommand(tunnel SSHTunnel) *cobra.Command {
 		skipSettings   bool
 		releasesDir    string
 		autoApprove    bool
+		node           int
 	)
 	cmd := &cobra.Command{
 		Use:   "ssh (-f FILE | --run RUN_ID) [-- SSH_ARGS...]",
@@ -223,6 +227,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 	cmd.Flags().StringVar(&releasesDir, "releases-dir", "", "Directory with locally built server binaries to upload, as for ssh connect")
 	_ = cmd.Flags().MarkHidden("releases-dir")
 	cmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip confirmation prompts, installing IDE extensions and applying IDE settings without asking")
+	cmd.Flags().IntVar(&node, "node", 0, "Node of a multi-node session to connect to, numbered as in air logs --node")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		// Checked here rather than as a cobra flag group, whose message names neither use.
@@ -270,6 +275,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				Args:              args,
 				AutoApprove:       autoApprove,
 				SkipSettingsCheck: skipSettings,
+				Node:              node,
 			})
 		}
 		cfg, err := loadSSHRunConfig(ctx, file, overrides)
@@ -296,6 +302,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			ReleasesDir:       releasesDir,
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
+			Node:              node,
 			// Zero leaves the limit to the server and sends the idle delay, as when unset.
 			TimeLimitSet: timeLimit > 0,
 		}
