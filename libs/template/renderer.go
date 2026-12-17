@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -308,7 +309,14 @@ func (r *renderer) walk() error {
 			return cmp.Compare(a.Name(), b.Name())
 		})
 		for _, entry := range entries {
-			if entry.IsDir() {
+			isDir := entry.IsDir()
+			if entry.Type()&fs.ModeSymlink != 0 {
+				isDir, err = r.isSymlinkToDir(path.Join(currentDirectory, entry.Name()))
+				if err != nil {
+					return err
+				}
+			}
+			if isDir {
 				// Add to slice, for BFS traversal
 				directories = append(directories, path.Join(currentDirectory, entry.Name()))
 				continue
@@ -325,6 +333,41 @@ func (r *renderer) walk() error {
 
 	}
 	return nil
+}
+
+// isSymlinkToDir reports whether the symlink at linkPath points to a directory, so the
+// walk renders it like the directory it points to. A link to one of its own ancestors
+// would make the walk endless, so it is an error.
+func (r *renderer) isSymlinkToDir(linkPath string) (bool, error) {
+	target, err := fs.Stat(r.srcFS, linkPath)
+	if err != nil {
+		return false, err
+	}
+	if !target.IsDir() {
+		return false, nil
+	}
+
+	// Every endless walk passes a link to an ancestor of that link, so checking the
+	// ancestors on the current path is enough to catch all cycles.
+	for dir := path.Dir(linkPath); ; dir = path.Dir(dir) {
+		info, err := fs.Stat(r.srcFS, dir)
+		if err != nil {
+			return false, err
+		}
+		if os.SameFile(target, info) {
+			return false, fmt.Errorf("symlink %s points to %s, which contains the link; the template would be infinitely deep", linkPath, describeTemplateDir(dir))
+		}
+		if dir == "." {
+			return true, nil
+		}
+	}
+}
+
+func describeTemplateDir(dir string) string {
+	if dir == "." {
+		return "the template's root directory"
+	}
+	return "directory " + dir
 }
 
 func (r *renderer) persistToDisk(ctx context.Context, out filer.Filer) error {

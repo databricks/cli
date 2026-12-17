@@ -8,10 +8,17 @@ find.py '^out'
 cat out/linked_file.txt
 rm -r out
 
-title "A symlink to a directory fails"
+title "A symlink to a directory is rendered as a regular directory"
 ln -s ../shared/sub template/linked_dir
-musterr trace $CLI bundle init . --output-dir out
+trace $CLI bundle init . --output-dir out
 find.py '^out'
-echo "out/linked_dir size: $(wc -c < out/linked_dir | tr -d ' ')"
+cat out/linked_dir/common.txt
+rm -r out
 
-rm -r out template/linked_file.txt template/linked_dir
+title "A symlink to a directory that contains it is rejected before anything is written"
+mkdir template/nested
+ln -s .. template/nested/loop
+musterr trace $CLI bundle init . --output-dir out
+find.py --expect 0 '^out'
+
+rm -r template/linked_file.txt template/linked_dir template/nested

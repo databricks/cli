@@ -7,9 +7,16 @@ out/linked_file.txt
 out/regular.txt
 shared file
 
-=== A symlink to a directory fails
+=== A symlink to a directory is rendered as a regular directory
 
 >>> [CLI] bundle init . --output-dir out
-Error: [COPY_ERROR] linked_dir: is a directory
-out/linked_dir
-out/linked_dir size: 0
+✨ Successfully initialized template
+out/linked_dir/common.txt
+out/linked_file.txt
+out/regular.txt
+shared file
+
+=== A symlink to a directory that contains it is rejected before anything is written
+
+>>> [CLI] bundle init . --output-dir out
+Error: symlink nested/loop points to the template's root directory, which contains the link; the template would be infinitely deep
