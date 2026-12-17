@@ -19,4 +19,13 @@ shared file
 === A symlink to a directory that contains it is rejected before anything is written
 
 >>> [CLI] bundle init . --output-dir out
-Error: symlink nested/loop points to the template's root directory, which contains the link; the template would be infinitely deep
+Error: symlink linked_dir/back points to a directory that contains it, so the template would be infinitely deep
+
+=== A skipped symlink is not followed, so a cycle in it does not matter
+
+>>> [CLI] bundle init . --output-dir out
+✨ Successfully initialized template
+out/linked_dir/common.txt
+out/linked_file.txt
+out/regular.txt
+out/skip
