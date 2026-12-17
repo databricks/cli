@@ -5,9 +5,10 @@
 Bundle "test-materialization-set-pause" path: /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
 Created features.cronfeat
+Created features.cronremove
 Created materialization_sets.cron_set
 Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
 
 >>> print_requests.py //materialization-sets
 {
@@ -44,6 +45,33 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
           "schema_name": "myschema",
           "table_name_prefix": "cron_online"
         }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_offline"
+        }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_online"
+        }
       }
     ]
   }
@@ -54,7 +82,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materializati
 Created features.tablefeat
 Created materialization_sets.table_set
 Files: 0 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 3 not selected
 
 >>> print_requests.py //materialization-sets
 {
@@ -99,156 +127,427 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 5 unchanged
 
 >>> print_requests.py //materialization-sets
 
-=== Resume sends sparse identities with one narrow mask per trigger type
+=== Omitting paused resumes both sets and converges
 
->>> [CLI] bundle deploy --select materialization_sets.cron_set
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
-Updated materialization_sets.cron_set
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
-
->>> print_requests.py //materialization-sets
+>>> [CLI] bundle plan -o json
 {
-  "method": "PATCH",
-  "path": "/api/2.0/feature-engineering/materialization-sets/[CRON_SET_ID]",
-  "q": {
-    "request_id": "[UUID][2]",
-    "update_mask": "materialized_features.*.cron_schedule_trigger.paused"
-  },
-  "body": {
-    "materialization_set_id": "[CRON_SET_ID]",
-    "materialized_features": [
-      {
-        "cron_schedule_trigger": {
-          "paused": false
-        },
-        "feature_name": "[CRONFEAT_ID]"
-      },
-      {
-        "cron_schedule_trigger": {
-          "paused": false
-        },
-        "feature_name": "[CRONFEAT_ID]",
-        "online_store_config": {
-          "catalog_name": "",
-          "online_store_name": "my_online_store",
-          "schema_name": "",
-          "table_name_prefix": ""
-        }
-      }
-    ]
-  }
-}
-
->>> [CLI] bundle deploy --select materialization_sets.table_set
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
-Updated materialization_sets.table_set
-Files: 0 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
-
->>> print_requests.py //materialization-sets
-{
-  "method": "PATCH",
-  "path": "/api/2.0/feature-engineering/materialization-sets/[TABLE_SET_ID]",
-  "q": {
-    "request_id": "[UUID][3]",
-    "update_mask": "materialized_features.*.table_trigger.paused"
-  },
-  "body": {
-    "materialization_set_id": "[TABLE_SET_ID]",
-    "materialized_features": [
-      {
-        "feature_name": "[TABLEFEAT_ID]",
-        "table_trigger": {
-          "paused": false
-        }
-      },
-      {
-        "feature_name": "[TABLEFEAT_ID]",
-        "online_store_config": {
-          "catalog_name": "",
-          "online_store_name": "my_online_store",
-          "schema_name": "",
-          "table_name_prefix": ""
-        },
-        "table_trigger": {
-          "paused": false
-        }
-      }
-    ]
-  }
-}
-
->>> [CLI] bundle summary -o json
-{
-  "cron_set": [
+  "depends_on": [
     {
-      "feature_name": "[CRONFEAT_ID]",
-      "cron_paused": false,
-      "table_paused": null
+      "node": "resources.features.cronfeat",
+      "label": "${resources.features.cronfeat.full_name}"
     },
     {
-      "feature_name": "[CRONFEAT_ID]",
-      "cron_paused": false,
-      "table_paused": null
+      "node": "resources.features.cronremove",
+      "label": "${resources.features.cronremove.full_name}"
     }
   ],
-  "table_set": [
-    {
-      "feature_name": "[TABLEFEAT_ID]",
-      "cron_paused": null,
-      "table_paused": false
-    },
-    {
-      "feature_name": "[TABLEFEAT_ID]",
-      "cron_paused": null,
-      "table_paused": false
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[CRONFEAT_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_offline"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[CRONFEAT_ID]",
+          "online_store_config": {
+            "catalog_name": "main",
+            "online_store_name": "my_online_store",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_online"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[CRONREMOVE_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_offline"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[CRONREMOVE_ID]",
+          "online_store_config": {
+            "catalog_name": "main",
+            "online_store_name": "my_online_store",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_online"
+          }
+        }
+      ]
     }
-  ]
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "old": true,
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "cron_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "old": true,
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][3]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "cron_online",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "old": true,
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][4]"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "cron_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "old": true,
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][5]"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "cron_online",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
 }
-
-=== Pausing again uses the same narrow requests and converges
 
 >>> [CLI] bundle deploy --select materialization_sets.cron_set
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
 Updated materialization_sets.cron_set
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged, 2 not selected
 
 >>> print_requests.py //materialization-sets
 {
   "method": "PATCH",
   "path": "/api/2.0/feature-engineering/materialization-sets/[CRON_SET_ID]",
   "q": {
-    "request_id": "[UUID][4]",
-    "update_mask": "materialized_features.*.cron_schedule_trigger.paused"
+    "request_id": "[UUID][6]",
+    "update_mask": "*"
   },
   "body": {
     "materialization_set_id": "[CRON_SET_ID]",
     "materialized_features": [
       {
         "cron_schedule_trigger": {
-          "paused": true
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
         },
-        "feature_name": "[CRONFEAT_ID]"
+        "feature_name": "[CRONFEAT_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_offline"
+        }
       },
       {
         "cron_schedule_trigger": {
-          "paused": true
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
         },
         "feature_name": "[CRONFEAT_ID]",
         "online_store_config": {
-          "catalog_name": "",
+          "catalog_name": "main",
           "online_store_name": "my_online_store",
-          "schema_name": "",
-          "table_name_prefix": ""
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_online"
+        }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_offline"
+        }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_online"
         }
       }
     ]
+  }
+}
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.tablefeat",
+      "label": "${resources.features.tablefeat.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "feature_name": "[TABLEFEAT_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "table_offline"
+          },
+          "table_trigger": {
+            "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
+          }
+        },
+        {
+          "feature_name": "[TABLEFEAT_ID]",
+          "online_store_config": {
+            "catalog_name": "main",
+            "online_store_name": "my_online_store",
+            "schema_name": "myschema",
+            "table_name_prefix": "table_online"
+          },
+          "table_trigger": {
+            "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[TABLE_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[TABLE_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][7]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "table_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].table_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "old": true,
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[TABLE_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][8]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "table_online",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].table_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "old": true,
+      "remote": true
+    }
   }
 }
 
@@ -256,34 +555,162 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
 Updated materialization_sets.table_set
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 3 not selected
 
 >>> print_requests.py //materialization-sets
 {
   "method": "PATCH",
   "path": "/api/2.0/feature-engineering/materialization-sets/[TABLE_SET_ID]",
   "q": {
-    "request_id": "[UUID][5]",
-    "update_mask": "materialized_features.*.table_trigger.paused"
+    "request_id": "[UUID][9]",
+    "update_mask": "*"
   },
   "body": {
     "materialization_set_id": "[TABLE_SET_ID]",
     "materialized_features": [
       {
         "feature_name": "[TABLEFEAT_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "table_offline"
+        },
         "table_trigger": {
-          "paused": true
+          "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
         }
       },
       {
         "feature_name": "[TABLEFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "table_online"
+        },
+        "table_trigger": {
+          "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
+
+=== A remote pause is corrected while paused remains omitted
+{
+  "done": true,
+  "metadata": {
+    "feature_full_names": [
+      "[CRONFEAT_ID]",
+      "[CRONREMOVE_ID]"
+    ],
+    "materialization_set_id": "[CRON_SET_ID]",
+    "state": "SUCCEEDED"
+  },
+  "name": "operations/[UUID][10]",
+  "response": {
+    "materialization_set_id": "[CRON_SET_ID]",
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "materialization_set_id": "[CRON_SET_ID]",
+        "materialized_feature_id": "[UUID][2]",
+        "pipeline_schedule_state": "ACTIVE"
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "is_online": true,
+        "materialization_set_id": "[CRON_SET_ID]",
+        "materialized_feature_id": "[UUID][3]",
         "online_store_config": {
           "catalog_name": "",
           "online_store_name": "my_online_store",
           "schema_name": "",
           "table_name_prefix": ""
         },
+        "pipeline_schedule_state": "ACTIVE"
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "materialization_set_id": "[CRON_SET_ID]",
+        "materialized_feature_id": "[UUID][4]",
+        "pipeline_schedule_state": "ACTIVE"
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "is_online": true,
+        "materialization_set_id": "[CRON_SET_ID]",
+        "materialized_feature_id": "[UUID][5]",
+        "online_store_config": {
+          "catalog_name": "",
+          "online_store_name": "my_online_store",
+          "schema_name": "",
+          "table_name_prefix": ""
+        },
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    ]
+  }
+}
+{
+  "done": true,
+  "metadata": {
+    "feature_full_names": [
+      "[TABLEFEAT_ID]"
+    ],
+    "materialization_set_id": "[TABLE_SET_ID]",
+    "state": "SUCCEEDED"
+  },
+  "name": "operations/[UUID][11]",
+  "response": {
+    "materialization_set_id": "[TABLE_SET_ID]",
+    "materialized_features": [
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "materialization_set_id": "[TABLE_SET_ID]",
+        "materialized_feature_id": "[UUID][7]",
+        "pipeline_schedule_state": "ACTIVE",
         "table_trigger": {
+          "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED",
+          "paused": true
+        }
+      },
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "is_online": true,
+        "materialization_set_id": "[TABLE_SET_ID]",
+        "materialized_feature_id": "[UUID][8]",
+        "online_store_config": {
+          "catalog_name": "",
+          "online_store_name": "my_online_store",
+          "schema_name": "",
+          "table_name_prefix": ""
+        },
+        "pipeline_schedule_state": "ACTIVE",
+        "table_trigger": {
+          "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED",
           "paused": true
         }
       }
@@ -291,9 +718,701 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
   }
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.cronfeat",
+      "label": "${resources.features.cronfeat.full_name}"
+    },
+    {
+      "node": "resources.features.cronremove",
+      "label": "${resources.features.cronremove.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[CRONFEAT_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_offline"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[CRONFEAT_ID]",
+          "online_store_config": {
+            "catalog_name": "main",
+            "online_store_name": "my_online_store",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_online"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[CRONREMOVE_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_offline"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "[CRONREMOVE_ID]",
+          "online_store_config": {
+            "catalog_name": "main",
+            "online_store_name": "my_online_store",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_online"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "cron_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][3]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "cron_online",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][4]"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "cron_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][5]"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "cron_online",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
+}
+
+>>> [CLI] bundle deploy --select materialization_sets.cron_set
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
-Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+Updated materialization_sets.cron_set
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged, 2 not selected
 
 >>> print_requests.py //materialization-sets
+{
+  "method": "PATCH",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[CRON_SET_ID]",
+  "q": {
+    "request_id": "[UUID][12]",
+    "update_mask": "*"
+  },
+  "body": {
+    "materialization_set_id": "[CRON_SET_ID]",
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_offline"
+        }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_online"
+        }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_offline"
+        }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_online"
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.tablefeat",
+      "label": "${resources.features.tablefeat.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "feature_name": "[TABLEFEAT_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "table_offline"
+          },
+          "table_trigger": {
+            "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
+          }
+        },
+        {
+          "feature_name": "[TABLEFEAT_ID]",
+          "online_store_config": {
+            "catalog_name": "main",
+            "online_store_name": "my_online_store",
+            "schema_name": "myschema",
+            "table_name_prefix": "table_online"
+          },
+          "table_trigger": {
+            "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[TABLE_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[TABLE_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][7]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "table_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|is_streaming_mode=false'].table_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[TABLE_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][8]"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "table_online",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[TABLEFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].table_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "remote": true
+    }
+  }
+}
+
+>>> [CLI] bundle deploy --select materialization_sets.table_set
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Updated materialization_sets.table_set
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 3 not selected
+
+>>> print_requests.py //materialization-sets
+{
+  "method": "PATCH",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[TABLE_SET_ID]",
+  "q": {
+    "request_id": "[UUID][13]",
+    "update_mask": "*"
+  },
+  "body": {
+    "materialization_set_id": "[TABLE_SET_ID]",
+    "materialized_features": [
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "table_offline"
+        },
+        "table_trigger": {
+          "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
+        }
+      },
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "table_online"
+        },
+        "table_trigger": {
+          "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED"
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
+
+=== Pausing while removing a feature uses one full update and converges
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.features.cronfeat",
+      "label": "${resources.features.cronfeat.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL",
+            "paused": true
+          },
+          "feature_name": "[CRONFEAT_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_offline"
+          }
+        },
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL",
+            "paused": true
+          },
+          "feature_name": "[CRONFEAT_ID]",
+          "online_store_config": {
+            "catalog_name": "main",
+            "online_store_name": "my_online_store",
+            "schema_name": "myschema",
+            "table_name_prefix": "cron_online"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "new": true,
+      "remote": false
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "cron_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].cron_schedule_trigger.paused": {
+      "action": "update",
+      "reason": "pause",
+      "new": true,
+      "remote": false
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[CRON_SET_ID]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][3]"
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "cron_online",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=[CRONFEAT_ID]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|is_streaming_mode=false']": {
+      "action": "update",
+      "reason": "custom",
+      "old": {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_offline"
+        }
+      },
+      "remote": {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": false
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "materialization_set_id": "[CRON_SET_ID]",
+        "materialized_feature_id": "[UUID][4]",
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    },
+    "materialized_features[member='feature_name=[CRONREMOVE_ID]|online_store_name=my_online_store|is_streaming_mode=false']": {
+      "action": "update",
+      "reason": "custom",
+      "old": {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_online"
+        }
+      },
+      "remote": {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": false
+        },
+        "feature_name": "[CRONREMOVE_ID]",
+        "is_online": true,
+        "materialization_set_id": "[CRON_SET_ID]",
+        "materialized_feature_id": "[UUID][5]",
+        "online_store_config": {
+          "catalog_name": "",
+          "online_store_name": "my_online_store",
+          "schema_name": "",
+          "table_name_prefix": ""
+        },
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle deploy --select materialization_sets.cron_set
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Updated materialization_sets.cron_set
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 3 not selected
+
+>>> print_requests.py //materialization-sets
+{
+  "method": "PATCH",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[CRON_SET_ID]",
+  "q": {
+    "request_id": "[UUID][14]",
+    "update_mask": "*"
+  },
+  "body": {
+    "materialization_set_id": "[CRON_SET_ID]",
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_offline"
+        }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_online"
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged

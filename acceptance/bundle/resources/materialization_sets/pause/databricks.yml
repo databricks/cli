@@ -20,6 +20,23 @@ resources:
         - name: account_id
       timeseries_column:
         name: event_ts
+    cronremove:
+      full_name: main.myschema.cronremove
+      source:
+        delta_table_source:
+          full_name: main.myschema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
     tablefeat:
       full_name: main.myschema.tablefeat
       source:
@@ -49,7 +66,7 @@ resources:
           cron_schedule_trigger:
             mode: MANUAL
             cron_expression: "0 0 * * * ?"
-            paused: true
+            paused: true # TOGGLE_CRON_PAUSED
         - feature_name: ${resources.features.cronfeat.full_name}
           online_store_config:
             online_store_name: my_online_store
@@ -59,7 +76,26 @@ resources:
           cron_schedule_trigger:
             mode: MANUAL
             cron_expression: "0 0 * * * ?"
-            paused: true
+            paused: true # TOGGLE_CRON_PAUSED
+        - feature_name: ${resources.features.cronremove.full_name} # REMOVE_MEMBER
+          offline_store_config: # REMOVE_MEMBER
+            catalog_name: main # REMOVE_MEMBER
+            schema_name: myschema # REMOVE_MEMBER
+            table_name_prefix: cron_offline # REMOVE_MEMBER
+          cron_schedule_trigger: # REMOVE_MEMBER
+            mode: MANUAL # REMOVE_MEMBER
+            cron_expression: "0 0 * * * ?" # REMOVE_MEMBER
+            paused: true # REMOVE_MEMBER
+        - feature_name: ${resources.features.cronremove.full_name} # REMOVE_MEMBER
+          online_store_config: # REMOVE_MEMBER
+            online_store_name: my_online_store # REMOVE_MEMBER
+            catalog_name: main # REMOVE_MEMBER
+            schema_name: myschema # REMOVE_MEMBER
+            table_name_prefix: cron_online # REMOVE_MEMBER
+          cron_schedule_trigger: # REMOVE_MEMBER
+            mode: MANUAL # REMOVE_MEMBER
+            cron_expression: "0 0 * * * ?" # REMOVE_MEMBER
+            paused: true # REMOVE_MEMBER
     table_set:
       materialized_features:
         - feature_name: ${resources.features.tablefeat.full_name}
@@ -69,7 +105,7 @@ resources:
             table_name_prefix: table_offline
           table_trigger:
             condition: TABLE_TRIGGER_CONDITION_ANY_UPDATED
-            paused: true
+            paused: true # TOGGLE_TABLE_PAUSED
         - feature_name: ${resources.features.tablefeat.full_name}
           online_store_config:
             online_store_name: my_online_store
@@ -78,4 +114,4 @@ resources:
             table_name_prefix: table_online
           table_trigger:
             condition: TABLE_TRIGGER_CONDITION_ANY_UPDATED
-            paused: true
+            paused: true # TOGGLE_TABLE_PAUSED

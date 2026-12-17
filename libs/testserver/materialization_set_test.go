@@ -32,188 +32,6 @@ func materializationSetWorkspace(set ml.MaterializationSet) *FakeWorkspace {
 	}
 }
 
-func TestMaterializationSetPauseMaskPreservesOmittedMembersAndTriggerSettings(t *testing.T) {
-	set := ml.MaterializationSet{
-		MaterializationSetId: "set-1",
-		MaterializedFeatures: []ml.MaterializedFeature{
-			{
-				FeatureName:           "main.schema.cron",
-				MaterializedFeatureId: "cron-offline",
-				CronScheduleTrigger: &ml.CronSchedule{
-					Mode:           ml.CronScheduleModeManual,
-					CronExpression: "0 0 * * * ?",
-					Paused:         false,
-				},
-			},
-			{
-				FeatureName:           "main.schema.table",
-				MaterializedFeatureId: "table-online",
-				OnlineStoreConfig:     &ml.OnlineStoreConfig{OnlineStoreName: "store"},
-				TableTrigger: &ml.TableTrigger{
-					Condition: ml.TableTriggerTableTriggerConditionTableTriggerConditionAnyUpdated,
-					Paused:    false,
-				},
-			},
-			{
-				FeatureName:           "main.schema.already-paused",
-				MaterializedFeatureId: "omitted",
-				CronScheduleTrigger: &ml.CronSchedule{
-					CronExpression: "0 15 * * * ?",
-					Paused:         true,
-				},
-			},
-		},
-	}
-	workspace := materializationSetWorkspace(set)
-	requested := ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{
-		{
-			FeatureName: "main.schema.cron",
-			CronScheduleTrigger: &ml.CronSchedule{
-				CronExpression: "ignored",
-				Paused:         true,
-			},
-		},
-		{
-			FeatureName:       "main.schema.table",
-			OnlineStoreConfig: &ml.OnlineStoreConfig{OnlineStoreName: "store"},
-			TableTrigger: &ml.TableTrigger{
-				Condition: ml.TableTriggerTableTriggerConditionTableTriggerConditionAllUpdated,
-				Paused:    true,
-			},
-		},
-	}}
-
-	response := workspace.MaterializationSetsUpdate(materializationSetUpdateRequest(
-		t,
-		requested,
-		materializationSetCronPausedMask+","+materializationSetTablePausedMask,
-	), "set-1")
-
-	assert.Zero(t, response.StatusCode)
-	updated := workspace.MaterializationSets["set-1"]
-	require.Len(t, updated.MaterializedFeatures, 3)
-	assert.True(t, updated.MaterializedFeatures[0].CronScheduleTrigger.Paused)
-	assert.Equal(t, "0 0 * * * ?", updated.MaterializedFeatures[0].CronScheduleTrigger.CronExpression)
-	assert.True(t, updated.MaterializedFeatures[1].TableTrigger.Paused)
-	assert.Equal(t,
-		ml.TableTriggerTableTriggerConditionTableTriggerConditionAnyUpdated,
-		updated.MaterializedFeatures[1].TableTrigger.Condition)
-	assert.Equal(t, set.MaterializedFeatures[2], updated.MaterializedFeatures[2])
-}
-
-func TestMaterializationSetPauseMaskResumesWithOmittedPausedValue(t *testing.T) {
-	set := ml.MaterializationSet{
-		MaterializationSetId: "set-1",
-		MaterializedFeatures: []ml.MaterializedFeature{
-			{
-				FeatureName:           "main.schema.cron",
-				MaterializedFeatureId: "cron",
-				CronScheduleTrigger:   &ml.CronSchedule{Paused: true},
-			},
-			{
-				FeatureName:           "main.schema.table",
-				MaterializedFeatureId: "table",
-				TableTrigger:          &ml.TableTrigger{Paused: true},
-			},
-		},
-	}
-	workspace := materializationSetWorkspace(set)
-	requested := ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{
-		{FeatureName: "main.schema.cron", CronScheduleTrigger: &ml.CronSchedule{}},
-		{FeatureName: "main.schema.table", TableTrigger: &ml.TableTrigger{}},
-	}}
-
-	response := workspace.MaterializationSetsUpdate(materializationSetUpdateRequest(
-		t,
-		requested,
-		materializationSetCronPausedMask+","+materializationSetTablePausedMask,
-	), "set-1")
-
-	assert.Zero(t, response.StatusCode)
-	updated := workspace.MaterializationSets["set-1"]
-	assert.False(t, updated.MaterializedFeatures[0].CronScheduleTrigger.Paused)
-	assert.False(t, updated.MaterializedFeatures[1].TableTrigger.Paused)
-}
-
-func TestMaterializationSetPauseMaskRejectsNonUniformResultWithoutWriting(t *testing.T) {
-	set := ml.MaterializationSet{
-		MaterializationSetId: "set-1",
-		MaterializedFeatures: []ml.MaterializedFeature{
-			{
-				FeatureName:           "main.schema.first",
-				MaterializedFeatureId: "first",
-				CronScheduleTrigger:   &ml.CronSchedule{},
-			},
-			{
-				FeatureName:           "main.schema.second",
-				MaterializedFeatureId: "second",
-				CronScheduleTrigger:   &ml.CronSchedule{},
-			},
-		},
-	}
-	workspace := materializationSetWorkspace(set)
-	requested := ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{
-		{
-			FeatureName:         "main.schema.first",
-			CronScheduleTrigger: &ml.CronSchedule{Paused: true},
-		},
-	}}
-
-	response := workspace.MaterializationSetsUpdate(materializationSetUpdateRequest(
-		t, requested, materializationSetCronPausedMask), "set-1")
-
-	assert.Equal(t, 400, response.StatusCode)
-	assert.Equal(t, set, workspace.MaterializationSets["set-1"])
-}
-
-func TestMaterializationSetPauseMaskRejectsTriggerMismatchAndAddition(t *testing.T) {
-	set := ml.MaterializationSet{
-		MaterializationSetId: "set-1",
-		MaterializedFeatures: []ml.MaterializedFeature{
-			{
-				FeatureName:           "main.schema.cron",
-				MaterializedFeatureId: "cron",
-				CronScheduleTrigger:   &ml.CronSchedule{},
-			},
-		},
-	}
-
-	for _, test := range []struct {
-		name      string
-		requested ml.MaterializedFeature
-		mask      string
-	}{
-		{
-			name: "trigger mismatch",
-			requested: ml.MaterializedFeature{
-				FeatureName:  "main.schema.cron",
-				TableTrigger: &ml.TableTrigger{Paused: true},
-			},
-			mask: materializationSetTablePausedMask,
-		},
-		{
-			name: "member addition",
-			requested: ml.MaterializedFeature{
-				FeatureName:         "main.schema.new",
-				CronScheduleTrigger: &ml.CronSchedule{Paused: true},
-			},
-			mask: materializationSetCronPausedMask,
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			workspace := materializationSetWorkspace(set)
-			response := workspace.MaterializationSetsUpdate(materializationSetUpdateRequest(
-				t,
-				ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{test.requested}},
-				test.mask,
-			), "set-1")
-
-			assert.Equal(t, 400, response.StatusCode)
-			assert.Equal(t, set, workspace.MaterializationSets["set-1"])
-		})
-	}
-}
-
 func TestMaterializationSetBroadMaskCombinesPauseAndMemberRemoval(t *testing.T) {
 	set := ml.MaterializationSet{
 		MaterializationSetId: "set-1",
@@ -246,4 +64,36 @@ func TestMaterializationSetBroadMaskCombinesPauseAndMemberRemoval(t *testing.T) 
 	require.Len(t, updated.MaterializedFeatures, 1)
 	assert.Equal(t, "keep", updated.MaterializedFeatures[0].MaterializedFeatureId)
 	assert.False(t, updated.MaterializedFeatures[0].CronScheduleTrigger.Paused)
+}
+
+func TestMaterializationSetBroadMaskLeavesSawtoothPauseUnchanged(t *testing.T) {
+	const featureName = "main.schema.sawtooth"
+	set := ml.MaterializationSet{
+		MaterializationSetId: "set-1",
+		MaterializedFeatures: []ml.MaterializedFeature{{
+			FeatureName:           featureName,
+			MaterializedFeatureId: "sawtooth",
+			CronScheduleTrigger:   &ml.CronSchedule{Paused: true},
+		}},
+	}
+	workspace := materializationSetWorkspace(set)
+	workspace.Features[featureName] = ml.Feature{
+		Function: ml.Function{
+			AggregationFunction: &ml.AggregationFunction{
+				TimeWindow: &ml.TimeWindow{
+					Sawtooth: &ml.SawtoothWindow{},
+				},
+			},
+		},
+	}
+	requested := ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{{
+		FeatureName:         featureName,
+		CronScheduleTrigger: &ml.CronSchedule{Paused: false},
+	}}}
+
+	response := workspace.MaterializationSetsUpdate(
+		materializationSetUpdateRequest(t, requested, "*"), "set-1")
+
+	assert.Zero(t, response.StatusCode)
+	assert.True(t, workspace.MaterializationSets["set-1"].MaterializedFeatures[0].CronScheduleTrigger.Paused)
 }

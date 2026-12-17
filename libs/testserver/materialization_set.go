@@ -631,58 +631,6 @@ func materializationSetDeletionTargets(members []ml.MaterializedFeature) [][]ml.
 	return targets
 }
 
-const (
-	materializationSetCronPausedMask  = "materialized_features.*.cron_schedule_trigger.paused"
-	materializationSetTablePausedMask = "materialized_features.*.table_trigger.paused"
-)
-
-type materializationSetPauseMask struct {
-	cron  bool
-	table bool
-}
-
-// parseMaterializationSetUpdateMask separates the endpoint's membership-reconciling masks from
-// its sparse pause masks. Their omitted-member semantics differ, so the API rejects mixing them.
-func parseMaterializationSetUpdateMask(mask string) (materializationSetPauseMask, bool, *Response) {
-	var pause materializationSetPauseMask
-	broad := false
-	for path := range strings.SplitSeq(mask, ",") {
-		switch strings.TrimSpace(path) {
-		case "*", "materialized_features":
-			broad = true
-		case materializationSetCronPausedMask:
-			pause.cron = true
-		case materializationSetTablePausedMask:
-			pause.table = true
-		default:
-			response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-				fmt.Sprintf("Unsupported update mask path '%s'.", path))
-			return materializationSetPauseMask{}, false, &response
-		}
-	}
-	if broad && (pause.cron || pause.table) {
-		response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-			"Pause-only update mask paths cannot be combined with broad materialized feature masks.")
-		return materializationSetPauseMask{}, false, &response
-	}
-	return pause, broad, nil
-}
-
-func materializationSetTriggerKind(member ml.MaterializedFeature) string {
-	switch {
-	case member.CronScheduleTrigger != nil:
-		return "cron_schedule_trigger"
-	case member.TableTrigger != nil:
-		return "table_trigger"
-	case member.ExternalTrigger != nil:
-		return "external_trigger"
-	case member.StreamingMode != nil:
-		return "streaming_mode"
-	default:
-		return ""
-	}
-}
-
 func materializationSetTriggerMismatch(
 	requested ml.MaterializedFeature,
 	stored ml.MaterializedFeature,
@@ -723,70 +671,6 @@ func (s *FakeWorkspace) materializationSetPauseIsUniform(members []ml.Materializ
 	return true
 }
 
-// updateMaterializationSetPause applies only paused from the supplied sparse members. Every other
-// member and field comes from the stored set, including trigger settings omitted from the request.
-func (s *FakeWorkspace) updateMaterializationSetPause(
-	existing ml.MaterializationSet,
-	requested ml.MaterializationSet,
-	mask materializationSetPauseMask,
-) (ml.MaterializationSet, *Response) {
-	existing.MaterializedFeatures = slices.Clone(existing.MaterializedFeatures)
-	storedByKey := map[string]int{}
-	for i, member := range existing.MaterializedFeatures {
-		storedByKey[materializationSetMemberKey(member)] = i
-	}
-
-	for _, member := range requested.MaterializedFeatures {
-		index, found := storedByKey[materializationSetMemberKey(member)]
-		if !found {
-			response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-				fmt.Sprintf("Materialized features cannot be added to an existing materialization "+
-					"set, and feature '%s' does not match any member of this set. Recreate the "+
-					"set instead.", member.FeatureName))
-			return existing, &response
-		}
-
-		stored := existing.MaterializedFeatures[index]
-		if response := materializationSetTriggerMismatch(member, stored); response != nil {
-			return existing, response
-		}
-
-		switch materializationSetTriggerKind(stored) {
-		case "cron_schedule_trigger":
-			if !mask.cron {
-				response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-					"The cron schedule trigger pause field is not selected by update_mask.")
-				return existing, &response
-			}
-			trigger := *stored.CronScheduleTrigger
-			trigger.Paused = member.CronScheduleTrigger.Paused
-			stored.CronScheduleTrigger = &trigger
-		case "table_trigger":
-			if !mask.table {
-				response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-					"The table trigger pause field is not selected by update_mask.")
-				return existing, &response
-			}
-			trigger := *stored.TableTrigger
-			trigger.Paused = member.TableTrigger.Paused
-			stored.TableTrigger = &trigger
-		default:
-			response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-				fmt.Sprintf("Materialized feature '%s' does not have a pausable trigger.",
-					stored.MaterializedFeatureId))
-			return existing, &response
-		}
-		existing.MaterializedFeatures[index] = stored
-	}
-
-	if !s.materializationSetPauseIsUniform(existing.MaterializedFeatures) {
-		response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-			"All eligible materialized features in a set must have the same paused value.")
-		return existing, &response
-	}
-	return existing, nil
-}
-
 // MaterializationSetsUpdate fakes PATCH
 // /api/2.0/feature-engineering/materialization-sets/{materialization_set_id}. Field updates are
 // validated before any deletion, so the destructive half is never attempted on a set that could
@@ -808,21 +692,6 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			fmt.Sprintf("Updating materialization set '%s' with no materialized features is not "+
 				"supported. Delete the set instead.", setID))
-	}
-
-	pauseMask, broad, maskError := parseMaterializationSetUpdateMask(
-		req.URL.Query().Get("update_mask"))
-	if maskError != nil {
-		return *maskError
-	}
-	if !broad {
-		updated, response := s.updateMaterializationSetPause(existing, requested, pauseMask)
-		if response != nil {
-			return *response
-		}
-		s.MaterializationSets[setID] = updated
-		return s.materializationSetOperationResponse(
-			setID, updated.MaterializedFeatures, updated)
 	}
 
 	storedByKey := map[string]ml.MaterializedFeature{}
@@ -849,15 +718,18 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 		if response := materializationSetTriggerMismatch(member, stored); response != nil {
 			return *response
 		}
-		if stored.CronScheduleTrigger != nil {
-			trigger := *stored.CronScheduleTrigger
-			trigger.Paused = member.CronScheduleTrigger.Paused
-			stored.CronScheduleTrigger = &trigger
-		}
-		if stored.TableTrigger != nil {
-			trigger := *stored.TableTrigger
-			trigger.Paused = member.TableTrigger.Paused
-			stored.TableTrigger = &trigger
+		// Sawtooth schedules belong to the service; pause updates leave them unchanged.
+		if !s.isSawtoothFeature(member.FeatureName) {
+			if stored.CronScheduleTrigger != nil {
+				trigger := *stored.CronScheduleTrigger
+				trigger.Paused = member.CronScheduleTrigger.Paused
+				stored.CronScheduleTrigger = &trigger
+			}
+			if stored.TableTrigger != nil {
+				trigger := *stored.TableTrigger
+				trigger.Paused = member.TableTrigger.Paused
+				stored.TableTrigger = &trigger
+			}
 		}
 		requestedKeys[materializationSetMemberKey(member)] = true
 		matched = append(matched, stored)

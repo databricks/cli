@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -246,22 +245,6 @@ func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 			reason: reasonFeatureNameCaseOnly,
 		},
 		{
-			name:   "cron pause field",
-			path:   member + ".cron_schedule_trigger.paused",
-			new:    true,
-			remote: remote,
-			action: deployplan.Update,
-			reason: reasonMaterializationSetPause,
-		},
-		{
-			name:   "table pause field",
-			path:   member + ".table_trigger.paused",
-			new:    true,
-			remote: remote,
-			action: deployplan.Update,
-			reason: reasonMaterializationSetPause,
-		},
-		{
 			name:   "trigger field",
 			path:   member + ".cron_schedule_trigger",
 			remote: remote,
@@ -304,20 +287,84 @@ func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 	}
 }
 
-func TestMaterializationSetPauseOverridePreservesSkip(t *testing.T) {
-	path := structpath.MustParsePath(
-		"materialized_features[member='feature_name=main.ns.feat|is_streaming_mode=false'].cron_schedule_trigger.paused")
-	change := &ChangeDesc{
-		Action: deployplan.Skip,
-		Reason: deployplan.ReasonRemoteAlreadySet,
-		New:    false,
+func TestMaterializationSetPauseOverrideUsesEffectiveValue(t *testing.T) {
+	memberKey := "feature_name=main.ns.feat|is_streaming_mode=false"
+
+	for _, test := range []struct {
+		name       string
+		path       string
+		configured any
+		remote     ml.MaterializedFeature
+		action     deployplan.ActionType
+		reason     string
+	}{
+		{
+			name:       "explicit pause differs",
+			path:       "cron_schedule_trigger.paused",
+			configured: true,
+			remote: ml.MaterializedFeature{
+				FeatureName:         "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{Paused: false},
+			},
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+		{
+			name: "omitted pause resumes out-of-band pause",
+			path: "cron_schedule_trigger.paused",
+			remote: ml.MaterializedFeature{
+				FeatureName:         "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{Paused: true},
+			},
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+		{
+			name: "omitted pause already resumed",
+			path: "cron_schedule_trigger.paused",
+			remote: ml.MaterializedFeature{
+				FeatureName:         "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{Paused: false},
+			},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonRemoteAlreadySet,
+		},
+		{
+			name:       "explicit pause already set",
+			path:       "cron_schedule_trigger.paused",
+			configured: true,
+			remote: ml.MaterializedFeature{
+				FeatureName:         "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{Paused: true},
+			},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonRemoteAlreadySet,
+		},
+		{
+			name:       "table pause differs",
+			path:       "table_trigger.paused",
+			configured: true,
+			remote: ml.MaterializedFeature{
+				FeatureName:  "main.ns.feat",
+				TableTrigger: &ml.TableTrigger{Paused: false},
+			},
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := structpath.MustParsePath(
+				"materialized_features[member='" + memberKey + "']." + test.path)
+			change := &ChangeDesc{Action: deployplan.Recreate, Reason: "immutable", New: test.configured}
+			remote := &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{test.remote}}
+
+			require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(
+				t.Context(), path, change, remote))
+
+			assert.Equal(t, test.action, change.Action)
+			assert.Equal(t, test.reason, change.Reason)
+		})
 	}
-
-	require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(
-		t.Context(), path, change, &ml.MaterializationSet{}))
-
-	assert.Equal(t, deployplan.Skip, change.Action)
-	assert.Equal(t, deployplan.ReasonRemoteAlreadySet, change.Reason)
 }
 
 // TestMaterializationSetDestinationSuppressionStillReachesMemberFields keeps the two blocks of
@@ -347,169 +394,4 @@ func TestWithLowercaseFeatureNamesCopiesTheSet(t *testing.T) {
 	assert.Equal(t, "main.myschema.feat", sent.MaterializedFeatures[0].FeatureName)
 	assert.Equal(t, "main.myschema.other", sent.MaterializedFeatures[1].FeatureName)
 	assert.Equal(t, "main.MySchema.Feat", config.MaterializedFeatures[0].FeatureName)
-}
-
-func materializationSetMemberPath(member ml.MaterializedFeature, suffix string) string {
-	keyName, key := resources.MaterializedFeatureMemberKey(member)
-	return "materialized_features[" + keyName + "=" + structpath.EncodeMapKey(key) + "]." + suffix
-}
-
-func TestMaterializationSetPauseUpdateUsesSparseMembersAndNarrowMasks(t *testing.T) {
-	cronMember := ml.MaterializedFeature{
-		FeatureName: "main.MySchema.cron_feat",
-		OfflineStoreConfig: &ml.OfflineStoreConfig{
-			CatalogName:     "main",
-			SchemaName:      "myschema",
-			TableNamePrefix: "cron",
-		},
-		CronScheduleTrigger: &ml.CronSchedule{
-			Mode:           ml.CronScheduleModeManual,
-			CronExpression: "0 0 * * * ?",
-			Paused:         true,
-		},
-	}
-	tableMember := ml.MaterializedFeature{
-		FeatureName: "main.myschema.table_feat",
-		OnlineStoreConfig: &ml.OnlineStoreConfig{
-			OnlineStoreName: "store",
-			CatalogName:     "main",
-			SchemaName:      "myschema",
-			TableNamePrefix: "table",
-		},
-		TableTrigger: &ml.TableTrigger{
-			Condition: ml.TableTriggerTableTriggerConditionTableTriggerConditionAnyUpdated,
-			Paused:    false,
-		},
-	}
-	unchangedMember := ml.MaterializedFeature{
-		FeatureName:         "main.myschema.unchanged",
-		CronScheduleTrigger: &ml.CronSchedule{Paused: true},
-	}
-	config := ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{
-		cronMember,
-		tableMember,
-		unchangedMember,
-	}}
-	deployedCronMember := cronMember
-	deployedCronMember.CronScheduleTrigger = &ml.CronSchedule{
-		Mode:           ml.CronScheduleModeManual,
-		CronExpression: "0 0 * * * ?",
-		Paused:         false,
-	}
-	deployedTableMember := tableMember
-	deployedTableMember.TableTrigger = &ml.TableTrigger{
-		Condition: ml.TableTriggerTableTriggerConditionTableTriggerConditionAnyUpdated,
-		Paused:    true,
-	}
-	changes := Changes{
-		materializationSetMemberPath(cronMember, "cron_schedule_trigger.paused"): {
-			Action: deployplan.Update,
-			Reason: reasonMaterializationSetPause,
-			New:    true,
-		},
-		materializationSetMemberPath(tableMember, "table_trigger.paused"): {
-			Action: deployplan.Update,
-			Reason: reasonMaterializationSetPause,
-			Old:    true,
-			New:    nil,
-		},
-	}
-	entry := &PlanEntry{
-		Changes: changes,
-		RemoteState: &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{
-			deployedCronMember,
-			deployedTableMember,
-			unchangedMember,
-		}},
-	}
-
-	update, masks, err := materializationSetUpdate(config, entry)
-	require.NoError(t, err)
-	assert.Equal(t, []string{
-		materializationSetCronPausedMask,
-		materializationSetTablePausedMask,
-	}, masks)
-	require.Len(t, update.MaterializedFeatures, 2)
-
-	assert.Equal(t, ml.MaterializedFeature{
-		FeatureName: "main.MySchema.cron_feat",
-		CronScheduleTrigger: &ml.CronSchedule{
-			Paused:          true,
-			ForceSendFields: []string{"Paused"},
-		},
-	}, update.MaterializedFeatures[0])
-	assert.Equal(t, ml.MaterializedFeature{
-		FeatureName: "main.myschema.table_feat",
-		OnlineStoreConfig: &ml.OnlineStoreConfig{
-			OnlineStoreName: "store",
-		},
-		TableTrigger: &ml.TableTrigger{
-			Paused:          false,
-			ForceSendFields: []string{"Paused"},
-		},
-	}, update.MaterializedFeatures[1])
-}
-
-func TestMaterializationSetPauseUpdateKeepsBroadSemanticsForCombinedChanges(t *testing.T) {
-	member := ml.MaterializedFeature{
-		FeatureName:         "main.myschema.feat",
-		CronScheduleTrigger: &ml.CronSchedule{Paused: true},
-	}
-	config := ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{member}}
-	changes := Changes{
-		materializationSetMemberPath(member, "cron_schedule_trigger.paused"): {
-			Action: deployplan.Update,
-			Reason: reasonMaterializationSetPause,
-		},
-		"materialized_features": {
-			Action: deployplan.Update,
-			Reason: deployplan.ReasonCustom,
-		},
-	}
-
-	update, masks, err := materializationSetUpdate(config, &PlanEntry{Changes: changes})
-	require.NoError(t, err)
-	assert.Equal(t, []string{"*"}, masks)
-	assert.Equal(t, config, update)
-}
-
-func TestMaterializationSetUpdateWithoutActionableChangesKeepsBroadSemantics(t *testing.T) {
-	config := ml.MaterializationSet{MaterializationSetId: "my-set"}
-
-	update, masks, err := materializationSetUpdate(config, &PlanEntry{})
-	require.NoError(t, err)
-	assert.Equal(t, []string{"*"}, masks)
-	assert.Equal(t, config, update)
-}
-
-func TestMaterializationSetPauseUpdateIgnoresSuppressedChanges(t *testing.T) {
-	member := ml.MaterializedFeature{
-		FeatureName:         "main.myschema.feat",
-		CronScheduleTrigger: &ml.CronSchedule{Paused: false},
-	}
-	changes := Changes{
-		materializationSetMemberPath(member, "cron_schedule_trigger.paused"): {
-			Action: deployplan.Update,
-			Reason: reasonMaterializationSetPause,
-		},
-		"materialization_set_id": {
-			Action: deployplan.Skip,
-		},
-	}
-	deployed := member
-	deployed.CronScheduleTrigger = &ml.CronSchedule{Paused: true}
-
-	update, masks, err := materializationSetUpdate(
-		ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{member}},
-		&PlanEntry{
-			Changes: changes,
-			RemoteState: &ml.MaterializationSet{
-				MaterializedFeatures: []ml.MaterializedFeature{deployed},
-			},
-		},
-	)
-	require.NoError(t, err)
-	assert.Equal(t, []string{materializationSetCronPausedMask}, masks)
-	require.Len(t, update.MaterializedFeatures, 1)
-	assert.Contains(t, update.MaterializedFeatures[0].CronScheduleTrigger.ForceSendFields, "Paused")
 }
