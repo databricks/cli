@@ -26,7 +26,7 @@ title "Updating another field does not reset the retention window"
 trace update_file.py databricks.yml COMMENT1 COMMENT2
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/schemas
-trace $CLI schemas get "$SCHEMA" | schema_fields
+trace $CLI schemas get "$SCHEMA" | jq '{full_name, comment, custom_max_retention_hours}'
 trace $CLI bundle plan
 
 title "UC rejects a retention window below the metastore's minimum"
@@ -38,20 +38,20 @@ title "Declaring custom_max_retention_hours sets it"
 trace update_file.py databricks.yml 'custom_max_retention_hours: 48' 'custom_max_retention_hours: 336'
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/schemas
-trace $CLI schemas get "$SCHEMA" | schema_fields
+trace $CLI schemas get "$SCHEMA" | jq '{full_name, comment, custom_max_retention_hours}'
 
 title "Removing custom_max_retention_hours from the config leaves the remote value alone"
 trace update_file.py databricks.yml 'custom_max_retention_hours: 336' '# custom_max_retention_hours removed'
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/schemas
-trace $CLI schemas get "$SCHEMA" | schema_fields
+trace $CLI schemas get "$SCHEMA" | jq '{full_name, comment, custom_max_retention_hours}'
 trace $CLI bundle plan
 
 title "An explicit 0 in the config is sent"
 trace update_file.py databricks.yml '# custom_max_retention_hours removed' 'custom_max_retention_hours: 0'
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/schemas
-trace $CLI schemas get "$SCHEMA" | schema_fields
+trace $CLI schemas get "$SCHEMA" | jq '{full_name, comment, custom_max_retention_hours}'
 trace $CLI bundle plan
 
 title "A retention window of 0 that the config does not set gets a warning"
