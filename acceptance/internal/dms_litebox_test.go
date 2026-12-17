@@ -23,6 +23,92 @@ func liteboxTestRequest(t *testing.T, method, url, body string) int {
 	return resp.StatusCode
 }
 
+func TestIsLiteboxPathRoutesReposButNotSnapshots(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/api/2.0/repos":                    false,
+		"/api/2.0/repos/123":                true,
+		"/api/2.0/repos/snapshots/rootpath": false,
+		"/api/2.0/repos/snapshots":          false,
+		"/api/2.0/reposx":                   false,
+	} {
+		assert.Equal(t, want, isLiteboxPath(path), path)
+	}
+}
+
+type liteboxGitInfo struct {
+	ID     int64  `json:"id"`
+	Branch string `json:"branch"`
+}
+
+func liteboxTestGitInfo(t *testing.T, url string) *liteboxGitInfo {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer test-token")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	var status struct {
+		GitInfo *liteboxGitInfo `json:"git_info"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&status))
+	return status.GitInfo
+}
+
+// testserver holds a Git folder's files, so it keeps a copy of each Litebox Git folder under
+// Litebox's ID, with Litebox's Git metadata, until Litebox deletes it.
+func TestRouteLiteboxMirrorsGitFoldersInTestserver(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	// Litebox reports the path without /Workspace and answers an update with an empty body,
+	// as the Repos API does.
+	branch := "main"
+	deleteStatus := http.StatusInternalServerError
+	var methods []string
+	routeLitebox(server, func(req testserver.Request) any {
+		methods = append(methods, req.Method+" "+req.URL.Path)
+		switch req.Method {
+		case http.MethodPatch:
+			branch = "feature"
+			return testserver.Response{StatusCode: http.StatusOK, Body: []byte(`{}`)}
+		case http.MethodDelete:
+			return testserver.Response{StatusCode: deleteStatus, Body: []byte(`{}`)}
+		}
+		return testserver.Response{StatusCode: http.StatusOK, Body: []byte(`{"id":77,"path":"/Repos/u/r","branch":"` + branch + `"}`)}
+	})
+
+	create := `{"url":"https://github.com/databricks/r","provider":"gitHub","path":"/Workspace/Repos/u/r"}`
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/repos", create))
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Workspace/Repos/u/r/x"}`))
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/Workspace/Repos/u/r/x/f.py?overwrite=true", "content"))
+	exportURL := server.URL + "/api/2.0/workspace/export?path=/Workspace/Repos/u/r/x/f.py"
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, exportURL, ""))
+	getStatusURL := server.URL + "/api/2.0/workspace/get-status?return_git_info=true&path=/Workspace/Repos/u/r/x/f.py"
+	gitInfo := liteboxTestGitInfo(t, getStatusURL)
+	require.NotNil(t, gitInfo, "testserver reports the Git folder of a file in it, under the caller's spelling of its path")
+	assert.Equal(t, int64(77), gitInfo.ID, "under Litebox's ID, which GET /repos/{id} resolves")
+	assert.Equal(t, "main", gitInfo.Branch)
+
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPatch, server.URL+"/api/2.0/repos/77", `{"branch":"feature"}`))
+	gitInfo = liteboxTestGitInfo(t, getStatusURL)
+	require.NotNil(t, gitInfo)
+	assert.Equal(t, "feature", gitInfo.Branch, "an update refreshes the copy")
+
+	require.Equal(t, http.StatusInternalServerError, liteboxTestRequest(t, http.MethodDelete, server.URL+"/api/2.0/repos/77", ""))
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, exportURL, ""), "a failed delete keeps testserver's copy")
+	deleteStatus = http.StatusOK
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodDelete, server.URL+"/api/2.0/repos/77", ""))
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, exportURL, ""), "the delete clears testserver's copy")
+	assert.Equal(t, []string{
+		"POST /api/2.0/repos",
+		"POST /api/2.0/workspace/mkdirs",
+		"PATCH /api/2.0/repos/77",
+		"GET /api/2.0/repos/77",
+		"DELETE /api/2.0/repos/77",
+		"DELETE /api/2.0/repos/77",
+	}, methods)
+}
+
 // Litebox holds only the folders, so it would accept a non-recursive delete of a folder whose
 // files live in testserver. The route must answer it from testserver without reaching Litebox.
 func TestRouteLiteboxNonRecursiveDeleteOfNonEmptyFolder(t *testing.T) {

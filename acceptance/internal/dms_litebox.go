@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/require"
 )
 
@@ -108,6 +110,11 @@ func isLiteboxPath(path string) bool {
 	if strings.HasPrefix(path, "/api/2.0/workspace-files/") {
 		return false
 	}
+	// Git folders are nodes of Litebox's workspace hierarchy, which Dispatch creates in both
+	// places. Litebox doesn't list Git folders or serve snapshots.
+	if strings.HasPrefix(path, "/api/2.0/repos/") {
+		return path != "/api/2.0/repos/snapshots" && !strings.HasPrefix(path, "/api/2.0/repos/snapshots/")
+	}
 	if strings.HasPrefix(path, "/api/2.0/workspace/") {
 		switch path {
 		case "/api/2.0/workspace/import", "/api/2.0/workspace/export", "/api/2.0/workspace/list":
@@ -172,8 +179,14 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 				}
 				return response
 			}
+		case "/api/2.0/repos":
+			if r.Method == http.MethodPost {
+				h = mirrorLiteboxRepo(handler, h)
+			}
 		default:
-			if isLiteboxPath(r.URL.Path) {
+			if strings.HasPrefix(r.URL.Path, "/api/2.0/repos/") && isLiteboxPath(r.URL.Path) {
+				h = mirrorLiteboxRepo(handler, h)
+			} else if isLiteboxPath(r.URL.Path) {
 				h = handler
 			}
 		}
@@ -187,6 +200,64 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 		}
 		notFound(w, r)
 	}
+}
+
+// mirrorLiteboxRepo serves a Repos request from Litebox and keeps testserver's copy of the
+// Git folder in step, under Litebox's ID: testserver holds the folder's files and answers
+// get-status for them, Git metadata included.
+func mirrorLiteboxRepo(litebox, local testserver.HandlerFunc) testserver.HandlerFunc {
+	return func(req testserver.Request) any {
+		response := litebox(req).(testserver.Response)
+		ok := response.StatusCode >= 200 && response.StatusCode < 300
+		switch req.Method {
+		case http.MethodPost:
+			repo, found := liteboxRepoInfo(response)
+			if !ok || !found {
+				return response
+			}
+			// testserver keys files by the path the caller used, which may carry /Workspace.
+			var input struct {
+				Path string `json:"path"`
+			}
+			_ = json.Unmarshal(req.Body, &input)
+			if input.Path != "" {
+				repo.Path = input.Path
+			}
+			req.Workspace.RegisterRepo(repo)
+		case http.MethodPatch:
+			// An update answers with an empty body, so read the Git folder back.
+			if !ok {
+				return response
+			}
+			get := req
+			get.Method, get.Body = http.MethodGet, nil
+			repo, found := liteboxRepoInfo(litebox(get).(testserver.Response))
+			if !found {
+				return response
+			}
+			unlock := req.Workspace.LockUnlock()
+			existing, mirrored := req.Workspace.Repos[strconv.FormatInt(repo.Id, 10)]
+			unlock()
+			if mirrored {
+				repo.Path = existing.Path
+				req.Workspace.RegisterRepo(repo)
+			}
+		case http.MethodDelete:
+			// Only a delete Litebox did clears the copy: after a lost response, a newer Git
+			// folder may hold the same path, and testserver clears files by path.
+			if ok {
+				local(req)
+			}
+		}
+		return response
+	}
+}
+
+func liteboxRepoInfo(response testserver.Response) (workspace.RepoInfo, bool) {
+	var repo workspace.RepoInfo
+	body, _ := response.Body.([]byte)
+	ok := response.StatusCode == http.StatusOK && json.Unmarshal(body, &repo) == nil && repo.Id != 0
+	return repo, ok
 }
 
 func liteboxFailure(err error) testserver.Response {

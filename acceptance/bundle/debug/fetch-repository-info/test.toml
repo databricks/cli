@@ -1,6 +1,4 @@
 Cloud = true
-# Litebox has no Repos backend.
-Litebox = false
 
 # This exercises git.FetchRepositoryInfo, which is independent of the deploy engine.
 
