@@ -2,9 +2,12 @@ package testserver
 
 import (
 	"net/http"
+	"net/url"
+	"strconv"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -176,6 +179,151 @@ func TestPermissionsOfPipelineForGuest(t *testing.T) {
 				require.True(t, ok)
 				assert.Equal(t, "PERMISSION_DENIED", body["error_code"])
 				assert.Equal(t, guestName+" does not have Manage permissions on Pipeline with ID: "+pipelineId+". Please contact the owner or an administrator for access.", body["message"])
+			})
+		}
+	}
+}
+
+// guestEntry returns an ACL entry of a permissions request that gives the guest a level.
+func guestEntry(level string) string {
+	return `{"service_principal_name": "` + TestUserSP.UserName + `", "permission_level": "` + level + `"}`
+}
+
+// A guest's permissions requests on a job and its delete of the job need Manage, while its
+// get of the job passes any level in its own entry of the job's ACL.
+func TestJobAccessForGuest(t *testing.T) {
+	const admin = UserNameTokenPrefix + "123"
+	const guest = GuestServicePrincipalTokenPrefix + "123"
+	guestName := TestUserSP.UserName
+	otherOwner := `{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}`
+
+	tests := []struct {
+		name      string
+		creator   string
+		acl       string
+		canView   bool
+		canManage bool
+	}{
+		{
+			name:    "a job that another user created",
+			creator: admin,
+		},
+		{
+			name:    "an entry that lets the guest view the job",
+			creator: admin,
+			acl:     `[` + otherOwner + `, ` + guestEntry("CAN_VIEW") + `]`,
+			canView: true,
+		},
+		{
+			name:    "an entry that lets the guest run the job",
+			creator: admin,
+			acl:     `[` + otherOwner + `, ` + guestEntry("CAN_MANAGE_RUN") + `]`,
+			canView: true,
+		},
+		{
+			name:      "an entry that lets the guest manage the job",
+			creator:   admin,
+			acl:       `[` + otherOwner + `, ` + guestEntry("CAN_MANAGE") + `]`,
+			canView:   true,
+			canManage: true,
+		},
+		{
+			name:      "an entry that makes the guest the owner",
+			creator:   admin,
+			acl:       `[` + guestEntry("IS_OWNER") + `]`,
+			canView:   true,
+			canManage: true,
+		},
+		{
+			name:      "a job that the guest created",
+			creator:   guest,
+			canView:   true,
+			canManage: true,
+		},
+		{
+			name:    "a job that the guest created and whose owner is another user",
+			creator: guest,
+			acl:     `[` + otherOwner + `]`,
+		},
+	}
+	for _, tc := range tests {
+		for _, route := range []string{http.MethodGet, http.MethodPut, http.MethodPatch, "jobs/get", "jobs/delete"} {
+			t.Run(tc.name+"/"+route, func(t *testing.T) {
+				workspace := NewFakeWorkspace("http://test", admin)
+				created := workspace.JobsCreate(Request{Body: []byte(`{"name": "j"}`), Token: tc.creator})
+				require.Equal(t, 0, created.StatusCode)
+				jobId := created.Body.(jobs.CreateResponse).JobId
+				objectId := strconv.FormatInt(jobId, 10)
+				if tc.acl != "" {
+					set := workspace.SetPermissions(Request{
+						Body:  []byte(`{"access_control_list": ` + tc.acl + `}`),
+						Vars:  map[string]string{"object_type": "jobs", "object_id": objectId},
+						Token: admin,
+					})
+					require.Equal(t, 0, set.(Response).StatusCode)
+				}
+
+				var response Response
+				var allowed bool
+				var wantMessage string
+				switch route {
+				case "jobs/get":
+					response = workspace.JobsGet(Request{URL: &url.URL{RawQuery: "job_id=" + objectId}, Token: guest})
+					allowed = tc.canView
+					wantMessage = "User " + guestName + " does not have View or Admin or Manage Run or Owner permissions on job " + objectId
+				case "jobs/delete":
+					response = workspace.JobsDelete(Request{Token: guest}, jobId)
+					allowed = tc.canManage
+					wantMessage = "User " + guestName + " does not have Admin or Owner permissions on job " + objectId
+					_, exists := workspace.Jobs[jobId]
+					assert.Equal(t, !allowed, exists)
+				default:
+					response = permissionsRequest(workspace, route, "", "jobs", objectId, guest)
+					allowed = tc.canManage
+					wantMessage = guestName + " does not have Manage permissions on Job with ID: ElasticJobId(" + objectId + "). Please contact the owner or an administrator for access."
+				}
+				if allowed {
+					// Past the Manage check, a PUT of permissionsRequest's ACL, which names no
+					// owner, fails the owner rule of jobs.
+					wantStatus := 0
+					if route == http.MethodPut {
+						wantStatus = 400
+					}
+					assert.Equal(t, wantStatus, response.StatusCode)
+					return
+				}
+				assert.Equal(t, 403, response.StatusCode)
+				body, ok := response.Body.(map[string]string)
+				require.True(t, ok)
+				assert.Equal(t, "PERMISSION_DENIED", body["error_code"])
+				assert.Equal(t, wantMessage, body["message"])
+			})
+		}
+	}
+}
+
+// A job ID with a leading zero names the same job, so once an owner is set through either
+// spelling, the job's creator gets no access through the other.
+func TestJobPermissionsForGuestByPaddedId(t *testing.T) {
+	const admin = UserNameTokenPrefix + "123"
+	const guest = GuestServicePrincipalTokenPrefix + "123"
+
+	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
+		for _, padding := range [][2]string{{"", "0"}, {"0", ""}} {
+			t.Run(method+"/set as "+padding[0]+"id, requested as "+padding[1]+"id", func(t *testing.T) {
+				workspace := NewFakeWorkspace("http://test", admin)
+				created := workspace.JobsCreate(Request{Body: []byte(`{"name": "j"}`), Token: guest})
+				require.Equal(t, 0, created.StatusCode)
+				objectId := strconv.FormatInt(created.Body.(jobs.CreateResponse).JobId, 10)
+				set := workspace.SetPermissions(Request{
+					Body:  []byte(`{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}`),
+					Vars:  map[string]string{"object_type": "jobs", "object_id": padding[0] + objectId},
+					Token: admin,
+				})
+				require.Equal(t, 0, set.(Response).StatusCode)
+
+				response := permissionsRequest(workspace, method, "", "jobs", padding[1]+objectId, guest)
+				assert.Equal(t, 403, response.StatusCode)
 			})
 		}
 	}
