@@ -14,7 +14,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> musterr [CLI] bundle validate
 Error: permission principal is required
   at resources.cluster_policies.mypolicy.permissions[0]
-  in databricks.yml:7:7
+  in databricks.yml:10:11
 
 Set one of user_name, group_name or service_principal_name
 
@@ -29,7 +29,7 @@ Found 1 error
 >>> musterr [CLI] bundle plan
 Error: permission principal is required
   at resources.cluster_policies.mypolicy.permissions[0]
-  in databricks.yml:7:7
+  in databricks.yml:10:11
 
 Set one of user_name, group_name or service_principal_name
 

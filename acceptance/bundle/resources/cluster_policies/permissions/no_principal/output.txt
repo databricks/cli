@@ -4,7 +4,7 @@
 >>> musterr [CLI] bundle validate
 Error: permission principal is required
   at resources.cluster_policies.mypolicy.permissions[0]
-  in databricks.yml:7:7
+  in databricks.yml:10:11
 
 Set one of user_name, group_name or service_principal_name
 
@@ -19,9 +19,12 @@ Found 1 error
 >>> musterr [CLI] bundle deploy
 Error: permission principal is required
   at resources.cluster_policies.mypolicy.permissions[0]
-  in databricks.yml:7:7
+  in databricks.yml:10:11
 
 Set one of user_name, group_name or service_principal_name
 
 
 >>> print_requests.py //policies //permissions
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
