@@ -93,6 +93,10 @@ func TestExitStatusFromPrintedDiagnostic(t *testing.T) {
 	notFound := diag.FromErr(&apierr.APIError{StatusCode: 404, Message: "m"})[0]
 	assert.Equal(t, exitcode.Rejected, runExit(t, ok, logged(fromErr, notFound)))
 	assert.Equal(t, exitcode.Rejected, runExit(t, ok, logged(notFound, fromErr)))
+	// An error that follows from another one does not choose the status, unless it is all there is.
+	skipped := diag.FromErr(exitcode.AsConsequence(errors.New("jobs.b: dependency failed: jobs.a")))[0]
+	assert.Equal(t, exitcode.Transient, runExit(t, ok, logged(fromErr, skipped)))
+	assert.Equal(t, exitcode.Failure, runExit(t, ok, logged(skipped)))
 	// A first error with no summary counts too.
 	assert.Equal(t, exitcode.Failure, runExit(t, ok, logged(diag.FromErr(errors.New(""))[0], fromErr)))
 }

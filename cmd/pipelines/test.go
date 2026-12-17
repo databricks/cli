@@ -676,7 +676,7 @@ func resolveTestTarget(cmd *cobra.Command, args []string, f testFlags, resume bo
 	if f.pipelineID != "" {
 		id, err := uuid.Parse(f.pipelineID)
 		if err != nil {
-			return testTarget{}, fmt.Errorf("--pipeline-id %q is not a pipeline ID", f.pipelineID)
+			return testTarget{}, exitcode.AsUsage(fmt.Errorf("--pipeline-id %q is not a pipeline ID", f.pipelineID))
 		}
 		return resolveTestTargetByID(cmd, args, id.String(), !f.noWait)
 	}

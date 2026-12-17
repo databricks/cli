@@ -63,6 +63,24 @@ func AsUsage(err error) error {
 	return &usageError{err: err}
 }
 
+// AsConsequence marks err as a consequence of another failure that the command reported, such as a resource skipped
+// because a resource it depends on failed. It does not choose the exit status while that other failure does.
+func AsConsequence(err error) error {
+	return &consequenceError{err: err}
+}
+
+// IsConsequence returns whether err was marked with AsConsequence.
+func IsConsequence(err error) bool {
+	_, ok := errors.AsType[*consequenceError](err)
+	return ok
+}
+
+type consequenceError struct{ err error }
+
+func (e *consequenceError) Error() string { return e.err.Error() }
+
+func (e *consequenceError) Unwrap() error { return e.err }
+
 // WithCause returns an error whose text is message and whose chain holds cause, for code that writes its own message
 // for a failure: the cause still decides the exit status, and its text stays out of the message.
 func WithCause(message string, cause error) error {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"slices"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/exitcode"
@@ -108,6 +109,13 @@ func withExitStatus(ctx context.Context, cmd *cobra.Command, err error, p phase)
 	}
 	if errors.Is(err, ErrAlreadyPrinted) {
 		if logged := logdiag.GetErrorDiagnostics(ctx); len(logged) > 0 {
+			// An error that only follows from another one, such as a resource skipped because its dependency failed,
+			// says nothing about how the command failed.
+			if causes := slices.DeleteFunc(slices.Clone(logged), func(e logdiag.ErrorDiagnostic) bool {
+				return exitcode.IsConsequence(e.Diagnostic.Err)
+			}); len(causes) > 0 {
+				logged = causes
+			}
 			// The lowest code, so that the status does not depend on the order in which parallel work logged its
 			// errors, and a transient code means that every failure may pass on retry.
 			status := diagnosticExitStatus(logged[0].Diagnostic, logged[0].FromConfiguration)

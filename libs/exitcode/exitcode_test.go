@@ -302,3 +302,11 @@ func TestFromErrorNetworkTypes(t *testing.T) {
 	assert.Equal(t, FileSystem, FromError(statErr))
 	assert.Equal(t, Transient, FromError(&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}))
 }
+
+func TestAsConsequence(t *testing.T) {
+	err := AsConsequence(&apierr.APIError{StatusCode: 503})
+	assert.True(t, IsConsequence(fmt.Errorf("wrapped: %w", err)))
+	assert.False(t, IsConsequence(errors.New("x")))
+	// On its own it keeps the class of its chain.
+	assert.Equal(t, Transient, FromError(err))
+}
