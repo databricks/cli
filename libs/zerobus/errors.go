@@ -19,9 +19,10 @@ const (
 	// ExitConfig is a configuration error; the command help lists the cases.
 	ExitConfig = 10
 	// ExitNoCredentials is a profile that is not an OAuth M2M (service principal)
-	// profile, or credentials set in environment variables without --profile.
+	// profile, or a credential that comes from an environment variable.
 	ExitNoCredentials = 11
 	// ExitCredentialsRejected is a service principal client ID or secret that was rejected.
+	// No batch was confirmed written when this is the final exit code.
 	ExitCredentialsRejected = 12
 	// ExitNotAuthorized is a service principal that may not write to the table, or a
 	// table that does not exist. The failed batch was not written; later batches are not sent.
