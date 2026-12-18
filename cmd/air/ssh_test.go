@@ -810,6 +810,65 @@ func TestRunAliveCheckDropsTheOldMessageWhenATransitionReadFails(t *testing.T) {
 	assert.Empty(t, second)
 }
 
+func TestRunAliveCheckRetriesAFailedTransitionReadOnTheNextPoll(t *testing.T) {
+	// The run starts while AIR still waits for capacity; the read at the start fails once.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	polls := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		polls++
+		state := jobs.RunLifeCycleStatePending
+		if polls > 1 {
+			state = jobs.RunLifeCycleStateRunning
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: state}}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		if outputs == 2 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	var got []string
+	for range 3 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		got = append(got, status)
+	}
+
+	assert.Equal(t, []string{waitingForComputeStatus, "", waitingForComputeStatus}, got)
+	assert.Equal(t, 3, outputs)
+}
+
+func TestRunAliveCheckRetriesAFailedTransitionReadOnlyOnce(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: []jobs.RunTask{{RunId: 43}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	// The first read and its one retry fail; the next read waits for the normal refresh.
+	for range statusMessageRefreshEveryNPolls {
+		_, err := check(t.Context())
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 2, outputs)
+}
+
 func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 	const capacity = "STATUS: Waiting for GPU compute capacity to become available."
 	for _, tc := range []struct {

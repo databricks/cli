@@ -821,6 +821,9 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 	// A reconnect's run is running and its server normally up, so its first poll reads no status;
 	// the next one does, in case AIR still waits for capacity under a run Jobs reads as RUNNING.
 	skipFirstRead := running
+	// retryRead makes the next poll read once more after a failed read at a change, so a run that
+	// started while AIR still waits for capacity doesn't show the SSH wait for a whole refresh.
+	retryRead := false
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
 		// Rejected credentials, a lost permission or a missing run won't fix themselves.
@@ -848,15 +851,17 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 			// The old message belongs to the old state, even if the read below fails.
 			taskRunID, started, message, polls = latest, nowStarted, "", 0
 		}
-		if shouldReadStatusMessage(polls, started, message) {
+		if retryRead || shouldReadStatusMessage(polls, started, message) {
 			// Display text only, so a slow read delays the wait by one poll at most. A failed
-			// one keeps the last message and is retried at the next refresh.
+			// one keeps the last message and is retried at the next refresh; a failed read at
+			// a change is retried once on the next poll.
 			readCtx, cancel := context.WithTimeout(ctx, statusMessageReadTimeout)
 			msg, err := runStatusMessage(readCtx, w, run)
 			cancel()
 			if err == nil {
 				message = msg
 			}
+			retryRead = err != nil && polls == 0 && !retryRead
 		}
 		polls++
 		status = currentStatus(message, started)
