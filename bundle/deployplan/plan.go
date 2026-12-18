@@ -211,12 +211,17 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 }
 
 type PlanEntry struct {
-	// ID is set when the resource is at another ID than the one in state: a rename moved it there
-	// (see findMoved), or a parent renamed in this plan moves it before it is recreated (see
-	// addParentMoves). Applying the entry addresses the resource at ID.
+	// ID is set when adopting a resource without owned state (including a pending observation),
+	// or when it is at another ID: a rename moved it there (see findMoved), or a parent renamed
+	// in this plan moves it before it is recreated (see addParentMoves). Applying the entry
+	// addresses the resource at ID.
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
+	// Import marks an update adopting the resource at its IDFromState ID when state has
+	// no entry or only a pending observation from a failed adoption. A matching resource
+	// uses a state-only update so apply records its adoption without a backend call.
+	Import bool `json:"adopt,omitempty"`
 	// ChangesID is set on an Update that may give the resource a new ID: one of its changes may (see
 	// ChangeDesc.ChangesID), or the plan found it at another ID than the one in state (ID). Applying
 	// it calls DoUpdateWithID, which returns the ID to record (for a rename that only changes case,
@@ -248,6 +253,7 @@ type PlanEntry struct {
 	//   - an Update of an otherwise unchanged resource whose depends_on changed: applying it records
 	//     the edges and keeps the saved state. It is likewise left out of the textual plan and counted
 	//     as unchanged.
+	//   - an Update adopting a resource that already matches the desired config.
 	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
