@@ -26,11 +26,24 @@ const (
 	// ToTyped, which force-sends it, and the backend rejects it (e.g.
 	// "'' is not a valid cluster policy ID").
 	DropEmptyStrings
+
+	// OmitValues leaves the input values out of diagnostic messages, for input that may
+	// hold a secret.
+	OmitValues
 )
 
 type normalizeOptions struct {
 	includeMissingFields bool
 	dropEmptyStrings     bool
+	omitValues           bool
+}
+
+// quote returns the quoted value for a diagnostic message, or "the value" with OmitValues.
+func (n normalizeOptions) quote(v any) string {
+	if n.omitValues {
+		return "the value"
+	}
+	return fmt.Sprintf("%q", fmt.Sprint(v))
 }
 
 func Normalize(dst any, src dyn.Value, opts ...NormalizeOption) (dyn.Value, diag.Diagnostics) {
@@ -47,6 +60,8 @@ func NormalizeAt(dst any, src dyn.Value, path dyn.Path, opts ...NormalizeOption)
 			n.includeMissingFields = true
 		case DropEmptyStrings:
 			n.dropEmptyStrings = true
+		case OmitValues:
+			n.omitValues = true
 		}
 	}
 
@@ -407,7 +422,7 @@ func (n normalizeOptions) normalizeInt(typ reflect.Type, src dyn.Value, path dyn
 		if src.MustFloat() != float64(out) {
 			return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf(`cannot accurately represent "%g" as integer due to precision loss`, src.MustFloat()),
+				Summary:   fmt.Sprintf(`cannot accurately represent %s as integer due to precision loss`, n.quote(strconv.FormatFloat(src.MustFloat(), 'g', -1, 64))),
 				Locations: []diag.Location{src.Location()},
 				Paths:     dyn.ToStructPaths(path),
 			})
@@ -424,7 +439,7 @@ func (n normalizeOptions) normalizeInt(typ reflect.Type, src dyn.Value, path dyn
 
 			return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf("cannot parse %q as an integer", src.MustString()),
+				Summary:   fmt.Sprintf("cannot parse %s as an integer", n.quote(src.MustString())),
 				Locations: []diag.Location{src.Location()},
 				Paths:     dyn.ToStructPaths(path),
 			})
@@ -451,7 +466,7 @@ func (n normalizeOptions) normalizeFloat(typ reflect.Type, src dyn.Value, path d
 		if src.MustInt() != int64(out) {
 			return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf(`cannot accurately represent "%d" as floating point number due to precision loss`, src.MustInt()),
+				Summary:   fmt.Sprintf(`cannot accurately represent %s as floating point number due to precision loss`, n.quote(src.MustInt())),
 				Locations: []diag.Location{src.Location()},
 				Paths:     dyn.ToStructPaths(path),
 			})
@@ -468,7 +483,7 @@ func (n normalizeOptions) normalizeFloat(typ reflect.Type, src dyn.Value, path d
 
 			return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf("cannot parse %q as a floating point number", src.MustString()),
+				Summary:   fmt.Sprintf("cannot parse %s as a floating point number", n.quote(src.MustString())),
 				Locations: []diag.Location{src.Location()},
 				Paths:     dyn.ToStructPaths(path),
 			})
