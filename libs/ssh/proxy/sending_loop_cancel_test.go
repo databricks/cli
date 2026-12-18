@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
@@ -28,6 +29,19 @@ func (r *enteredReader) Read(b []byte) (int, error) {
 	return r.Reader.Read(b)
 }
 
+// waitFor bounds a wait so a regressed sending loop fails the test instead of hanging the package.
+func waitFor[T any](t *testing.T, ch <-chan T, failure string) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(10 * time.Second):
+		t.Fatal(failure)
+		var zero T
+		return zero
+	}
+}
+
 func runSendingLoopInBackground(pc *proxyConnection, ctx context.Context, src io.Reader) <-chan error {
 	result := make(chan error, 1)
 	go func() { result <- pc.runSendingLoop(ctx, src) }()
@@ -41,11 +55,11 @@ func TestSendingLoopReportsCancellationWhenSourceClosedAfterCancel(t *testing.T)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	result := runSendingLoopInBackground(newProxyConnection(nil), ctx, src)
-	<-src.entered
+	waitFor(t, src.entered, "the sending loop never reached its read")
 	cancel()
 	// What start's cleanup does to unblock the read.
 	require.NoError(t, reader.Close())
-	assert.ErrorIs(t, <-result, context.Canceled)
+	assert.ErrorIs(t, waitFor(t, result, "the sending loop never returned"), context.Canceled)
 }
 
 func TestSendingLoopReportsCancellationWhenConnectionClosedAfterCancel(t *testing.T) {
@@ -73,12 +87,12 @@ func TestSendingLoopReportsCancellationWhenConnectionClosedAfterCancel(t *testin
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	result := runSendingLoopInBackground(pc, ctx, src)
-	<-src.entered
+	waitFor(t, src.entered, "the sending loop never reached its read")
 	cancel()
 	// start's cleanup closes the connection while the read is about to return data.
 	require.NoError(t, conn.Close())
 	written := make(chan error, 1)
 	go func() { _, err := writer.Write([]byte("late output")); written <- err }()
-	assert.ErrorIs(t, <-result, context.Canceled)
-	require.NoError(t, <-written)
+	assert.ErrorIs(t, waitFor(t, result, "the sending loop never returned"), context.Canceled)
+	require.NoError(t, waitFor(t, written, "the late write never completed"))
 }

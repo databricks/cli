@@ -383,8 +383,8 @@ func (pc *proxyConnection) runSendingLoop(ctx context.Context, src io.Reader) er
 			switch {
 			case err != nil && ctx.Err() != nil:
 				// The teardown, not a drop: start closes the connection to unblock the loops
-				// once the context is done. Checked first so a resumable connection does not
-				// buffer for a reattach that will never come.
+				// once the context is done. Checked first so neither the drop error nor the
+				// reattach log fires for our own teardown.
 				log.Debugf(ctx, "Send failed after the session was canceled: %v", err)
 				return ctx.Err()
 			case errors.Is(err, errSendFailedResumable):
