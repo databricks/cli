@@ -279,6 +279,21 @@ func TestCleanFailureMessage(t *testing.T) {
 			message: "\x1b[31mOne\x1b[0m.",
 			want:    "One.",
 		},
+		{
+			name:    "a reason with no full stop gets one",
+			message: "Quota exceeded",
+			want:    "Quota exceeded.",
+		},
+		{
+			name:    "a question or exclamation mark ends the reason",
+			message: "Is the key revoked?",
+			want:    "Is the key revoked?",
+		},
+		{
+			name:    "a reason ending in a multi-byte character gets a full stop",
+			message: "Quota exceeded é",
+			want:    "Quota exceeded é.",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

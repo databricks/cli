@@ -158,10 +158,15 @@ func (r *registerModelPackageResponse) environmentFailureReason() string {
 // from the server, so control characters are removed, as from any other server string,
 // and a blank reason is no reason. Runs of whitespace, line breaks included, become one
 // space first: removing a line break would glue the words either side of it. The second
-// pass closes a gap that removing a control character left.
+// pass closes a gap that removing a control character left. A reason that doesn't end
+// its sentence gets a full stop, since the caller's next sentence follows it.
 func cleanFailureMessage(message string) string {
 	spaced := strings.Join(strings.Fields(message), " ")
-	return strings.Join(strings.Fields(stripControl(spaced)), " ")
+	reason := strings.Join(strings.Fields(stripControl(spaced)), " ")
+	if reason == "" || strings.ContainsRune(".!?", rune(reason[len(reason)-1])) {
+		return reason
+	}
+	return reason + "."
 }
 
 // errStagingFailed reports that Model Serving couldn't copy a checkpoint's weights
