@@ -240,13 +240,8 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	// UC refuses to delete a database catalog's catalog, with or without force: only the
 	// Database API's delete removes it.
 	if _, ok := s.DatabaseCatalogs[name]; ok {
-		return Response{
-			StatusCode: http.StatusForbidden,
-			Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "CATALOG/CATALOG_MANAGED_POSTGRESQL cannot be deleted.",
-			},
-		}
+		return apiError(http.StatusForbidden, "PERMISSION_DENIED",
+			"CATALOG/CATALOG_MANAGED_POSTGRESQL cannot be deleted.")
 	}
 	delete(s.Catalogs, name)
 	delete(s.Grants, grantsKey("catalog", name))
