@@ -319,6 +319,11 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		return false, err
 	}
 	if endpoint == nil {
+		// The server checks an endpoint name's create rules only when it creates the
+		// endpoint, so they are checked here, after the lookup and before the create.
+		if err := validateNewEndpointName(name); err != nil {
+			return false, withCode(codeInvalidArgs, false, err)
+		}
 		if err := e.create(ctx, name, entity); err != nil {
 			return false, err
 		}
