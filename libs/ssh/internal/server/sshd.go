@@ -175,7 +175,8 @@ func restrictKeyExchange(ctx context.Context, configPath string) error {
 // defaults, which include every post-quantum hybrid the binary has. Errors leave out sshd -T's
 // standard output: it prints every SetEnv value, and those carry the server's environment.
 // sshd -T prints keywords in lowercase before OpenSSH 10.4 and capitalized from 10.4, so the
-// keyword is matched without regard to case.
+// keyword is matched without regard to case. See
+// https://github.com/openssh/openssh-portable/commit/f2b815e42d9fd654cb457cd7e7d1cb751f1a5a33.
 func sshdKexAlgorithms(ctx context.Context, sshd, configPath string) ([]string, error) {
 	output, err := exec.CommandContext(ctx, sshd, "-T", "-f", configPath).Output()
 	if err != nil {

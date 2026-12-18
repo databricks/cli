@@ -200,19 +200,24 @@ func TestSSHDKexAlgorithmsReadsEitherKeywordCase(t *testing.T) {
 
 	// Lines as sshd -T prints them: OpenSSH 10.3p1 in lowercase, 10.6p2 capitalized (since 10.4).
 	kex := "mlkem768x25519-sha256,sntrup761x25519-sha512,ecdh-sha2-nistp384"
-	outputs := map[string]string{
-		"10.3p1": "port 22\nkexalgorithms " + kex + "\n",
-		"10.6p2": "Port 22\nKexAlgorithms " + kex + "\n",
+	tests := []struct {
+		name   string
+		output string
+	}{
+		{name: "10.3p1", output: "port 22\nkexalgorithms " + kex + "\n"},
+		{name: "10.6p2", output: "Port 22\nKexAlgorithms " + kex + "\n"},
 	}
-	for version, output := range outputs {
-		dir := t.TempDir()
-		fakeSSHD := filepath.Join(dir, "sshd")
-		script := "#!/bin/sh\nprintf '" + output + "'\n"
-		require.NoError(t, os.WriteFile(fakeSSHD, []byte(script), 0o700))
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			fakeSSHD := filepath.Join(dir, "sshd")
+			script := "#!/bin/sh\nprintf '" + tc.output + "'\n"
+			require.NoError(t, os.WriteFile(fakeSSHD, []byte(script), 0o700))
 
-		supported, err := sshdKexAlgorithms(t.Context(), fakeSSHD, filepath.Join(dir, "sshd_config"))
-		require.NoError(t, err, version)
-		assert.Equal(t, strings.Split(kex, ","), supported, version)
+			supported, err := sshdKexAlgorithms(t.Context(), fakeSSHD, filepath.Join(dir, "sshd_config"))
+			require.NoError(t, err)
+			assert.Equal(t, strings.Split(kex, ","), supported)
+		})
 	}
 }
 
