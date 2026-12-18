@@ -6,9 +6,9 @@
   
 ]
 
-=== the query flags go in the request for each page
+=== each page after the first sends only max_results and the token
 
->>> [CLI] pipelines list-pipeline-events [UUID][0] --filter level='INFO' --max-results 1
+>>> [CLI] pipelines list-pipeline-events [UUID][0] --max-results 1
 [
   {
     "event_type": "create_update",
@@ -36,6 +36,11 @@
   }
 ]
 
+=== a filter that more than a page of events matches
+
+>>> musterr [CLI] pipelines list-pipeline-events [UUID][0] --filter level='INFO' --max-results 1
+Error: page_token is mutually exclusive with all fields in this request except max_results
+
 === a pipeline that doesn't exist
 
 >>> musterr [CLI] pipelines list-pipeline-events [UUID][5]
@@ -56,6 +61,21 @@ Error: The specified pipeline [UUID][5] was not found.
   "method": "GET",
   "path": "/api/2.0/pipelines/[UUID][0]/events",
   "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "max_results": "1",
+    "page_token": "offset=1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
     "filter": "level='INFO'",
     "max_results": "1"
   }
@@ -66,7 +86,7 @@ Error: The specified pipeline [UUID][5] was not found.
   "q": {
     "filter": "level='INFO'",
     "max_results": "1",
-    "page_token": "1"
+    "page_token": "filter=level%3D%27INFO%27&offset=1"
   }
 }
 {

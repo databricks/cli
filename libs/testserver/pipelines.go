@@ -1,8 +1,10 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -141,7 +143,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if create.RunAs != nil {
 		r.RunAs = create.RunAs
 	}
-	r.RunAsUserName = r.CreatorUserName
+	r.RunAsUserName = pipelineRunAsUserName(r.RunAs, r.CreatorUserName)
 	r.State = "IDLE"
 	r.EffectivePublishingMode = pipelines.PublishingModeDefaultPublishingMode
 
@@ -164,6 +166,16 @@ func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
 	resp := apiError(400, "INVALID_PARAMETER_VALUE",
 		"run_as object must have user_name, service_principal_name or group_name fields filled.")
 	return &resp
+}
+
+// pipelineRunAsUserName returns what the Pipelines API reports as run_as_user_name: the user or
+// service principal (its application ID) that run_as names, else the creator. A group in run_as
+// is not modeled and leaves the creator.
+func pipelineRunAsUserName(runAs *pipelines.RunAs, creator string) string {
+	if runAs == nil {
+		return creator
+	}
+	return cmp.Or(runAs.UserName, runAs.ServicePrincipalName, creator)
 }
 
 func setSpecDefaults(spec *pipelines.PipelineSpec, pipelineId string) {
@@ -230,6 +242,7 @@ func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response 
 	if edit.RunAs != nil {
 		item.RunAs = edit.RunAs
 	}
+	item.RunAsUserName = pipelineRunAsUserName(item.RunAs, item.CreatorUserName)
 	setSpecDefaults(&spec, pipelineId)
 	s.Pipelines[pipelineId] = item
 
@@ -306,7 +319,8 @@ func (s *FakeWorkspace) PipelineApplyEnvironment(pipelineId string) Response {
 }
 
 // PipelineEvents lists the events of a pipeline that the request's filter selects, the most
-// recent first unless order_by asks for timestamp asc, max_results at a time.
+// recent first unless order_by asks for timestamp asc, max_results at a time. The token of
+// a next page carries the filter and order_by of the first request.
 func (s *FakeWorkspace) PipelineEvents(req Request, pipelineId string) Response {
 	defer s.LockUnlock()()
 
@@ -319,19 +333,31 @@ func (s *FakeWorkspace) PipelineEvents(req Request, pipelineId string) Response 
 	}
 
 	query := req.URL.Query()
-	matches, err := parsePipelineEventFilter(query.Get("filter"))
-	if err == nil && len(query["order_by"]) > 1 {
-		err = fmt.Errorf("unsupported order_by: %v", query["order_by"])
+	pageQuery := query
+	if token := query.Get("page_token"); token != "" {
+		// The API's reference says that page_token is mutually exclusive with every field of
+		// the request but max_results, and that a request which sets another fails.
+		if query.Has("filter") || query.Has("order_by") {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"page_token is mutually exclusive with all fields in this request except max_results")
+		}
+		parsed, err := url.ParseQuery(token)
+		if err != nil || !parsed.Has("offset") {
+			return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid page_token")
+		}
+		pageQuery = parsed
 	}
-	order := strings.ToLower(query.Get("order_by"))
+
+	matches, err := parsePipelineEventFilter(pageQuery.Get("filter"))
+	if err == nil && len(pageQuery["order_by"]) > 1 {
+		err = fmt.Errorf("unsupported order_by: %v", pageQuery["order_by"])
+	}
+	order := strings.ToLower(pageQuery.Get("order_by"))
 	if err == nil && order != "" && order != "timestamp asc" && order != "timestamp desc" {
 		err = fmt.Errorf("unsupported order_by: %s", order)
 	}
 	if err != nil {
-		return Response{
-			StatusCode: 400,
-			Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": err.Error()},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 
 	log := s.PipelineEventLog[pipelineId]
@@ -345,13 +371,23 @@ func (s *FakeWorkspace) PipelineEvents(req Request, pipelineId string) Response 
 		slices.Reverse(events)
 	}
 
-	page, nextPageToken, invalid := pageByOffset(req, events, "max_results")
+	// pageByOffset reads the page's offset from page_token.
+	offsetQuery := url.Values{"max_results": query["max_results"], "page_token": pageQuery["offset"]}
+	offsetReq := req
+	offsetReq.URL = &url.URL{RawQuery: offsetQuery.Encode()}
+	page, nextOffset, invalid := pageByOffset(offsetReq, events, "max_results")
 	if invalid != nil {
 		return *invalid
 	}
 	body := map[string]any{"events": page}
-	if nextPageToken != "" {
-		body["next_page_token"] = nextPageToken
+	if nextOffset != "" {
+		next := url.Values{"offset": {nextOffset}}
+		for _, key := range []string{"filter", "order_by"} {
+			if values, ok := pageQuery[key]; ok {
+				next[key] = values
+			}
+		}
+		body["next_page_token"] = next.Encode()
 	}
 	return Response{Body: body}
 }

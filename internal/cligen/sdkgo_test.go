@@ -64,6 +64,10 @@ func str(goName string) *sdkgo.Field {
 	return &sdkgo.Field{Go: goName, Pointer: true, Type: sdkgo.JSONTypeString}
 }
 
+func int64Field(goName string) *sdkgo.Field {
+	return &sdkgo.Field{Go: goName, Pointer: true, Type: sdkgo.JSONTypeInteger, Int64: true}
+}
+
 // testPlanner returns a planner over a widgets API, whose classic schemas are in compute.
 func testPlanner() *modularPlanner {
 	doc := &climodDoc{
@@ -422,6 +426,46 @@ func TestPlanUsesTheIterator(t *testing.T) {
 		&ListPlan{Iterator: "ListWidgetsIter", Item: "widgets/v1.Widget"},
 		plan.List,
 	)
+}
+
+// offsetList makes list page by startIndex and count, as sdk-go pages a SCIM list.
+func offsetList(p *modularPlanner, list *MethodJSON) {
+	startIndex := &FieldJSON{Name: "startIndex", Entity: &EntityJSON{IsInt64: true}}
+	count := &FieldJSON{Name: "count", Entity: &EntityJSON{IsInt64: true}}
+	list.AllFields = []*FieldJSON{startIndex, count}
+	list.Pagination = &PaginationJSON{Offset: startIndex, Limit: count}
+	p.climod.Schemas["widgets/v1.ListWidgetsRequest"].Fields = map[string]*sdkgo.Field{
+		"startIndex": int64Field("StartIndex"),
+		"count":      int64Field("Count"),
+	}
+	p.climod.Methods["widgets/v1.ListWidgets"].Pagination = &climodPagination{
+		Iterator: "ListWidgetsIter",
+		Item:     "widgets/v1.Widget",
+		Offset:   "startIndex",
+	}
+}
+
+func TestPlanStartsAnOffsetListAtTheFirstPage(t *testing.T) {
+	p := testPlanner()
+	list, get := listWidgets(), getWidget()
+	offsetList(p, list)
+	s := testService(list, get)
+	want := ListPlan{
+		Iterator:   "ListWidgetsIter",
+		Item:       "widgets/v1.Widget",
+		StartIndex: "StartIndex",
+		Count:      "Count",
+	}
+
+	plan, reason := p.plan(s, list)
+	require.Empty(t, reason)
+	assert.Equal(t, &want, plan.List)
+
+	// The classic prompt lists names through the same List, from its first page, which
+	// the modular prompt doesn't set, so the command stays on the classic SDK.
+	_, reason = p.plan(s, get)
+	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's list pages by offset, "+
+		"which the modular prompt doesn't start at the first page yet"), reason)
 }
 
 func TestPlanListsNamesForThePrompt(t *testing.T) {
@@ -1311,6 +1355,37 @@ func TestPlanReasons(t *testing.T) {
 			classic: "the classic SDK lists every page, " +
 				"and sdk-go's method has no iterator",
 		},
+		{
+			name: "an offset list without a page size",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				offsetList(p, m)
+				m.Pagination.Limit = nil
+			},
+			list: true,
+			classic: "sdk-go pages by startIndex, which the modular path pages like " +
+				"the classic SDK only for SCIM's startIndex and count",
+		},
+		{
+			name: "an offset list that isn't SCIM's",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				offsetList(p, m)
+				p.climod.Methods["widgets/v1.ListWidgets"].Pagination.Offset = "offset"
+			},
+			list: true,
+			classic: "sdk-go pages by offset, which the modular path pages like " +
+				"the classic SDK only for SCIM's startIndex and count",
+		},
+		{
+			name: "an offset that sdk-go doesn't hold in a pointer",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				offsetList(p, m)
+				fields := p.climod.Schemas["widgets/v1.ListWidgetsRequest"].Fields
+				fields["startIndex"].Pointer = false
+			},
+			list: true,
+			classic: "page field startIndex isn't an optional int64 " +
+				"in sdk-go's widgets/v1.ListWidgetsRequest",
+		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1385,6 +1460,15 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 		"the override hook in overrides.go has no modular counterpart"), reason)
 	_, reason = p.plan(s, createWidgetWithoutTimestamp())
 	assert.Empty(t, reason)
+}
+
+// The classic SDK's Jobs.Get reads every page of a job, which sdk-go's GetJob doesn't.
+func TestPlanKeepsAReadThatTheClassicSDKPagesClassic(t *testing.T) {
+	m := getWidget()
+	m.Path = "/api/2.2/jobs/get"
+	_, reason := testPlanner().plan(testService(), m)
+	assert.Equal(t, classicPagedReads["GET /api/2.2/jobs/get"], reason)
+	assert.Contains(t, string(reason), "Jobs.Get merges every page")
 }
 
 // createWidgetWithoutTimestamp is createWidget without its timestamp field.
