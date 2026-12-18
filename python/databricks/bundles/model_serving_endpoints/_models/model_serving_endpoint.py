@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._resource import Resource
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
-from databricks.bundles.core._unset import UnsetList
 from databricks.bundles.core._variable import (
     VariableOr,
     VariableOrList,
@@ -106,7 +105,7 @@ class ModelServingEndpoint(Resource):
     Enable route optimization for the serving endpoint.
     """
 
-    tags: VariableOrList[EndpointTag] = field(default_factory=UnsetList)
+    tags: VariableOrList[EndpointTag] = field(default_factory=list)
     """
     Tags to be attached to the serving endpoint and automatically propagated to billing logs.
     """

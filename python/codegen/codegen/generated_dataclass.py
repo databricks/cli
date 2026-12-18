@@ -19,12 +19,11 @@ KEEP_WHEN_EMPTY = {
     "ml.TableTrigger",
 }
 
-# Omission preserves the server value while [] clears it. Do not add CLI-native
-# lists (permissions, grants, depends_on): YAML drops [] for those fields.
+# Preserve [] only where omission leaves the workspace value unchanged.
+# Do not add CLI-native lists (permissions, grants, depends_on): YAML drops [] for them.
 KEEP_EMPTY_LIST = {
     "resources.App.user_api_scopes",
     "resources.Cluster.libraries",
-    "resources.ModelServingEndpoint.tags",
 }
 
 

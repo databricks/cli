@@ -109,7 +109,7 @@ def test_transform_to_json_value(input, expected):
         (Cluster(libraries=[]), {"libraries": []}),
         (
             ModelServingEndpoint(name="endpoint", tags=[]),
-            {"name": "endpoint", "tags": []},
+            {"name": "endpoint"},
         ),
         (Job(tasks=[]), {}),
     ],
