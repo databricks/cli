@@ -132,6 +132,9 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 		}
 	}
 
+	if request.OmitPermissionsInResponse {
+		return Response{Body: catalog.UpdatePermissionsResponse{}}
+	}
 	return Response{Body: catalog.UpdatePermissionsResponse{PrivilegeAssignments: assignments}}
 }
 

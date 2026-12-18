@@ -182,6 +182,10 @@ type ModularListJSON struct {
 	// Response and Item are the qualified types of the response and of an item.
 	Response string
 	Item     string
+
+	// StartIndex and Count are ListPlan's.
+	StartIndex string
+	Count      string
 }
 
 // ModularPromptJSON is how a name prompt lists names.
@@ -421,11 +425,13 @@ func stringsLiteral(values []string) string {
 
 func listJSON(cm *climodMethod, list ListPlan, imports *serviceImports) *ModularListJSON {
 	return &ModularListJSON{
-		Method:   cm.Method,
-		Iterator: list.Iterator,
-		Items:    list.ItemsField,
-		Response: imports.qualify(cm.Response),
-		Item:     imports.qualify(list.Item),
+		Method:     cm.Method,
+		Iterator:   list.Iterator,
+		Items:      list.ItemsField,
+		Response:   imports.qualify(cm.Response),
+		Item:       imports.qualify(list.Item),
+		StartIndex: list.StartIndex,
+		Count:      list.Count,
 	}
 }
 

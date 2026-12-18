@@ -1,0 +1,14 @@
+# No config file: CI passes the host and the client credentials in the
+# environment.
+setup_empty_home
+export DATABRICKS_CLIENT_ID=test-client-id
+export DATABRICKS_CLIENT_SECRET=test-client-secret-value
+
+title "Without the flag, the environment credentials are not used"
+trace musterr $CLI auth token
+
+title "With the flag, the environment credentials get an M2M token"
+trace $CLI auth token --experimental-all-auth-types
+
+title "--force-refresh is accepted: every M2M call gets a new token"
+trace $CLI auth token --experimental-all-auth-types --force-refresh --output text
