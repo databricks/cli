@@ -428,6 +428,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			stateMode = dstate.WritingDeploymentHistoryShadow
 		}
 
+		// A deploy that records history also records the bundle's other targets. ctx carries the
+		// lineage by now, which the lookups' requests need (see the enrollment check above).
+		if opts.Deploy && (stateMode == dstate.WritingDeploymentHistoryShadow || stateMode == dstate.WritingDeploymentHistoryOnly) {
+			b.DeploymentBundle.SiblingTargets = phases.LookUpSiblingTargets(ctx, b)
+		}
+
 		if needDirectState && stateMode == dstate.WritingDeploymentHistoryShadow {
 			if !cmdctx.HasWorkspaceClient(ctx) {
 				ctx = cmdctx.SetWorkspaceClient(ctx, b.WorkspaceClient(ctx))

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 )
 
@@ -43,6 +44,12 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	}
 
 	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])
+
+	b.LoadedTargets = &config.LoadedTargets{
+		BundleName: b.Config.Bundle.Name,
+		Workspace:  b.Config.Workspace,
+		Targets:    b.Config.Targets,
+	}
 
 	// Merge specified target into root configuration structure.
 	err := b.Config.MergeTargetOverrides(m.name)
