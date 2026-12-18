@@ -82,17 +82,16 @@ const (
 	poolColumnGPUs
 	poolColumnState
 	poolColumnStarted
-	poolColumnDuration
 	poolColumnMLflow
 	numPoolColumns
 )
 
-var poolColumnNames = [numPoolColumns]string{"POOL", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "STARTED", "DURATION", "MLFLOW"}
+var poolColumnNames = [numPoolColumns]string{"POOL", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "STARTED", "MLFLOW"}
 
 // poolHideOrder lists the columns a too-narrow terminal drops, lowest priority
 // first, so RUN, STATE, PRIORITY and OWNER stay longest.
 var poolHideOrder = []poolColumn{
-	poolColumnKind, poolColumnMLflow, poolColumnStarted, poolColumnDuration,
+	poolColumnKind, poolColumnMLflow, poolColumnStarted,
 	poolColumnGPUs, poolColumnPool, poolColumnOwner, poolColumnPriority,
 }
 
@@ -129,13 +128,13 @@ func (c poolCols) fitOwner(width int) poolCols {
 	return c
 }
 
-// cells are the row's texts. STARTED takes `air list`'s short form at every
-// width.
+// cells are the row's texts. STARTED takes `air list`'s short form of the time
+// at every width.
 func (r poolTableRow) cells() [numPoolColumns]string {
 	run, kind := workloadRun(r.poolWorkloadRow)
 	return [numPoolColumns]string{
 		shortPoolID(r.pool), run, kind, orDash(r.Owner), orDash(r.Priority),
-		strconv.FormatInt(r.Accelerators, 10), "● " + r.State, startedCompact(r.started()), r.duration(), r.mlflowLabel(),
+		strconv.FormatInt(r.Accelerators, 10), "● " + r.State, r.startedText(true), r.mlflowLabel(),
 	}
 }
 
@@ -152,13 +151,13 @@ func shortPoolID(id string) string {
 func (r poolTableRow) colors() [numPoolColumns]cmdio.Color {
 	return [numPoolColumns]cmdio.Color{
 		colN11, colRunID, colN11, colN11, priorityColor(r.Priority),
-		colN11, poolStateColor(r.State), colN9, colN9, colBlue,
+		colN11, poolStateColor(r.State), colN9, colBlue,
 	}
 }
 
 // poolRightAligned reports the numeric columns, right-aligned as in `air list`.
 func poolRightAligned(col poolColumn) bool {
-	return col == poolColumnGPUs || col == poolColumnDuration
+	return col == poolColumnGPUs
 }
 
 // priorityColor makes HIGH stand out and PREEMPTABLE recede.

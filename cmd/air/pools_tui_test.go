@@ -95,11 +95,11 @@ func TestPoolsTableShowsSummaryAndWorkloads(t *testing.T) {
 		"   pool-gamma                            GPU_1xH100  8         -     -     -",
 		"   pool-gamma: Workloads could not be read: permission denied.",
 		"",
-		"   POOL       RUN   KIND      OWNER            PRIORITY     GPUS  STATE      STARTED        DURATION  MLFLOW",
-		"▸  1d224d78…  8841  job       bob@team.test    NORMAL          8  ● RUNNING  12-17 08:10   2h 5m 30s  …a6d7e8f9a01",
-		"   1d224d78…  8850  job       alice@team.test  HIGH            8  ● PENDING  -                     -  -",
-		"   1d224d78…  4113  notebook  cara@team.test   -               8  ● PENDING  -                     -  -",
-		"   uw2-a10    8790  job       dan@team.test    PREEMPTABLE     1  ● RUNNING  12-17 07:45  2h 30m 30s  -",
+		"   POOL       RUN   KIND      OWNER            PRIORITY     GPUS  STATE      STARTED                   MLFLOW",
+		"▸  1d224d78…  8841  job       bob@team.test    NORMAL          8  ● RUNNING  12-17 08:10 (2h 5m ago)   …a6d7e8f9a01",
+		"   1d224d78…  8850  job       alice@team.test  HIGH            8  ● PENDING  -                         -",
+		"   1d224d78…  4113  notebook  cara@team.test   -               8  ● PENDING  -                         -",
+		"   uw2-a10    8790  job       dan@team.test    PREEMPTABLE     1  ● RUNNING  12-17 07:45 (2h 30m ago)  -",
 		"↑/↓ navigate · ←/→ page · tab pool · i info · L logs · r reload · q quit  ·  row 1/4",
 	}, plainViewLines(m.render()))
 }
@@ -108,7 +108,7 @@ func TestPoolsTableColors(t *testing.T) {
 	// Primary cells take the body color, HIGH stands out and PREEMPTABLE
 	// recedes; secondary text alone is muted.
 	m := newPoolsTableModel(t, testPoolsData(t), nil)
-	assert.Equal(t, [numPoolColumns]cmdio.Color{colN11, colRunID, colN11, colN11, colN11, colN11, colBlue, colN9, colN9, colBlue}, m.rows[0].colors())
+	assert.Equal(t, [numPoolColumns]cmdio.Color{colN11, colRunID, colN11, colN11, colN11, colN11, colBlue, colN9, colBlue}, m.rows[0].colors())
 	assert.Equal(t, colAmber, m.rows[1].colors()[poolColumnPriority])
 	assert.Equal(t, colN7, m.rows[3].colors()[poolColumnPriority])
 
@@ -147,7 +147,7 @@ func TestPoolsTableCyclesPools(t *testing.T) {
 	m = pressPoolsTable(t, m, "tab")
 	lines := plainViewLines(m.render())
 	assert.Equal(t, "▸  1d224d78-6f0e-4c1a-9d3b-5a7c2e9f0b11  GPU_8xH100  16        16    0     2", lines[1])
-	assert.Equal(t, "   RUN   KIND      OWNER            PRIORITY  GPUS  STATE      STARTED       DURATION  MLFLOW", lines[6])
+	assert.Equal(t, "   RUN   KIND      OWNER            PRIORITY  GPUS  STATE      STARTED                  MLFLOW", lines[6])
 	assert.Len(t, m.rows, 3)
 	assert.Contains(t, lines[len(lines)-1], "row 1/3")
 
@@ -169,7 +169,7 @@ func TestPoolsTableOnePool(t *testing.T) {
 	// With one pool there is no POOL column and nothing to choose.
 	m := newPoolsTableModel(t, testPoolsData(t)[:1], nil)
 	lines := plainViewLines(m.render())
-	assert.Equal(t, "   RUN   KIND      OWNER            PRIORITY  GPUS  STATE      STARTED       DURATION  MLFLOW", lines[3])
+	assert.Equal(t, "   RUN   KIND      OWNER            PRIORITY  GPUS  STATE      STARTED                  MLFLOW", lines[3])
 	assert.Equal(t, "↑/↓ navigate · ←/→ page · i info · L logs · r reload · q quit  ·  row 1/3", lines[len(lines)-1])
 	_, cmd := updatePoolsTable(t, m, teainput.Press("tab"))
 	assert.Nil(t, cmd)
@@ -297,14 +297,14 @@ func TestPoolsTableWidths(t *testing.T) {
 	}{
 		{
 			width:  120,
-			header: "   POOL       RUN              KIND      OWNER       PRIORITY     GPUS  STATE      STARTED        DURATION  MLFLOW",
-			row:    "▸  1d224d78…  334747067048841  job       firstname…  NORMAL          8  ● RUNNING  12-17 08:10   2h 5m 30s  …a6d7e8f9a01",
+			header: "   POOL       RUN              KIND      OWNER      PRIORITY     GPUS  STATE      STARTED                   MLFLOW",
+			row:    "▸  1d224d78…  334747067048841  job       firstnam…  NORMAL          8  ● RUNNING  12-17 08:10 (2h 5m ago)   …a6d7e8f9a01",
 		},
 		{
 			width:  100,
 			hidden: []string{"KIND", "MLFLOW"},
-			header: "   POOL       RUN              OWNER           PRIORITY     GPUS  STATE      STARTED        DURATION",
-			row:    "▸  1d224d78…  334747067048841  firstname.las…  NORMAL          8  ● RUNNING  12-17 08:10   2h 5m 30s",
+			header: "   POOL       RUN              OWNER          PRIORITY     GPUS  STATE      STARTED",
+			row:    "▸  1d224d78…  334747067048841  firstname.la…  NORMAL          8  ● RUNNING  12-17 08:10 (2h 5m ago)",
 		},
 	} {
 		m, _ = updatePoolsTable(t, m, tea.WindowSizeMsg{Width: tc.width, Height: 24})
