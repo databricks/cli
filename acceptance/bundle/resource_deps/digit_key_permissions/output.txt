@@ -1,0 +1,69 @@
+
+=== Resource keys starting with digits deploy
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.00_job
+Created jobs.ref
+Created pipelines.01_pipeline
+Created schemas.02_schema
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A reference to such a key resolves: job ref is deployed with the id of jobs.00_job
+
+>>> print_state.py
+json.state.resources.jobs.ref.state.name = "ref=[00_JOB_ID]";
+
+=== With permissions on the job, plan and deploy succeed
+
+>>> [CLI] bundle plan
+create jobs.00_job.permissions
+
+Plan: 1 to add, 0 to change, 0 to delete, 4 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.00_job.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 4 unchanged
+
+=== The deploy recorded the job permissions on the id of jobs.00_job in the state
+
+>>> print_state.py
+json.state.resources.jobs.00_job.permissions.state.object_id = "/jobs/[00_JOB_ID]";
+json.state.resources.jobs.00_job.permissions.state.__embed__[0].level = "CAN_VIEW";
+json.state.resources.jobs.00_job.permissions.state.__embed__[0].group_name = "users";
+json.state.resources.jobs.00_job.permissions.state.__embed__[1].level = "IS_OWNER";
+json.state.resources.jobs.00_job.permissions.state.__embed__[1].user_name = "[USERNAME]";
+
+=== Pipeline permissions and schema grants plan and deploy the same way
+
+>>> [CLI] bundle plan
+create pipelines.01_pipeline.permissions
+create schemas.02_schema.grants
+
+Plan: 2 to add, 0 to change, 0 to delete, 4 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created pipelines.01_pipeline.permissions
+Created schemas.02_schema.grants
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 4 unchanged
+
+=== A secret scope plans and deploys with the ACLs the CLI always plans for it
+
+>>> [CLI] bundle plan
+create secret_scopes.03_scope
+create secret_scopes.03_scope.permissions
+
+Plan: 2 to add, 0 to change, 0 to delete, 4 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created secret_scopes.03_scope
+Created secret_scopes.03_scope.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 4 unchanged

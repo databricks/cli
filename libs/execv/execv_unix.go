@@ -3,13 +3,14 @@
 package execv
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
 )
 
-func execv(opts Options) error {
+func execv(ctx context.Context, opts Options) error {
 	if opts.Dir != "" {
 		err := os.Chdir(opts.Dir)
 		if err != nil {
@@ -23,5 +24,6 @@ func execv(opts Options) error {
 	if err != nil {
 		return fmt.Errorf("looking up %q failed: %w", opts.Args[0], err)
 	}
+	runBeforeHandOff(ctx)
 	return syscall.Exec(path, opts.Args, opts.Env)
 }

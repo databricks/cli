@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/testserver"
 	databricks "github.com/databricks/databricks-sdk-go"
@@ -300,6 +301,43 @@ func TestRelativeTestID(t *testing.T) {
 	assert.Equal(t, id, relativeTestID("", id))
 }
 
+func TestBundleJUnitFolder(t *testing.T) {
+	// Immutable deployment keeps bundleFilesRoot empty (so terminal IDs stay copy-pasteable
+	// /Workspace paths) while resolving the snapshot's full_path for stable JUnit classnames.
+	b := &bundle.Bundle{}
+	b.Config.Workspace.SyncMode = config.SyncModeImmutable
+	b.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
+	b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{
+		State: map[string]dstate.ResourceEntry{
+			resources.SnapshotKey: {
+				ID:    "deployed-snapshot",
+				State: []byte(`{"full_path":"/Workspace/Users/u/.snapshots/abc/snapshot"}`),
+			},
+		},
+	})
+	assert.Empty(t, bundleFilesRoot(b))
+	folder := bundleJUnitFolder(t.Context(), b)
+	assert.Equal(t, "/Workspace/Users/u/.snapshots/abc/snapshot/files", folder)
+	target := testTarget{projectFolder: bundleFilesRoot(b), junitFolder: folder}
+	id := "/Workspace/Users/u/.snapshots/abc/snapshot/files/tests/test_orders.py::test_backfill"
+	assert.Equal(t, id, target.shortTestID(id))
+	className, caseName := junitCaseName(relativeTestID(target.junitProjectFolder(), id))
+	assert.Equal(t, "tests.test_orders", className)
+	assert.Equal(t, "test_backfill", caseName)
+
+	// Missing snapshot in state falls back to "" rather than leaking the unresolved "${...}" string.
+	empty := &bundle.Bundle{}
+	empty.Config.Workspace.SyncMode = config.SyncModeImmutable
+	empty.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
+	empty.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{})
+	assert.Empty(t, bundleJUnitFolder(t.Context(), empty))
+
+	// Non-immutable deployment returns workspace.file_path directly.
+	regular := &bundle.Bundle{}
+	regular.Config.Workspace.FilePath = "/Workspace/Users/someone/.bundle/orders/dev/files"
+	assert.Equal(t, "/Workspace/Users/someone/.bundle/orders/dev/files", bundleJUnitFolder(t.Context(), regular))
+}
+
 // The wait reads events from the last timestamp, where a later event can share that timestamp,
 // and reads all events again after the update ends, where an event can appear late.
 func TestWaitForTestUpdate(t *testing.T) {
@@ -377,11 +415,11 @@ func TestWaitForTestUpdateTimeout(t *testing.T) {
 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
-	ctx, stop := withTestWaitTimeout(t.Context(), 20*time.Millisecond)
+	ctx, stop := WithWaitTimeout(t.Context(), 20*time.Millisecond)
 	defer stop()
 	printer := &testProgressPrinter{out: &bytes.Buffer{}, shortID: func(id string) string { return id }}
 	_, err = waitForTestUpdate(ctx, w, "p1", "u1", newTestRun(), printer)
-	assert.ErrorIs(t, err, errTestWaitTimeout)
+	assert.ErrorIs(t, err, ErrWaitTimeout)
 }
 
 // A timeout that passes between reads fails the next read in the SDK rate limiter, with a bare
@@ -391,23 +429,23 @@ func TestWaitForTestUpdateTimeoutBeforeRead(t *testing.T) {
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancelCause(t.Context())
-	cancel(errTestWaitTimeout)
+	cancel(ErrWaitTimeout)
 	printer := &testProgressPrinter{out: &bytes.Buffer{}, shortID: func(id string) string { return id }}
 	_, err = waitForTestUpdate(ctx, w, "p1", "u1", newTestRun(), printer)
-	assert.ErrorIs(t, err, errTestWaitTimeout)
+	assert.ErrorIs(t, err, ErrWaitTimeout)
 }
 
 func TestWaitReadError(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(t.Context())
 	readErr := errors.New("403 forbidden")
 	// A real error is kept even if ctx is canceled by now.
-	cancel(errTestWaitTimeout)
+	cancel(ErrWaitTimeout)
 	assert.Equal(t, readErr, waitReadError(ctx, readErr))
 
 	// A context error gets the cause, and keeps the read's own message.
 	canceled := fmt.Errorf("failed to fetch pipeline events: failed in rate limiter: %w", context.Canceled)
 	err := waitReadError(ctx, canceled)
-	assert.ErrorIs(t, err, errTestWaitTimeout)
+	assert.ErrorIs(t, err, ErrWaitTimeout)
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.Contains(t, err.Error(), "failed to fetch pipeline events")
 }
@@ -425,13 +463,13 @@ func TestWaitForTestUpdateTimeoutInterruptsRead(t *testing.T) {
 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
-	ctx, stop := withTestWaitTimeout(t.Context(), 20*time.Millisecond)
+	ctx, stop := WithWaitTimeout(t.Context(), 20*time.Millisecond)
 	defer stop()
 	printer := &testProgressPrinter{out: &bytes.Buffer{}, shortID: func(id string) string { return id }}
 	state, err := waitForTestUpdate(ctx, w, "p1", "u1", newTestRun(), printer)
 	require.Error(t, err)
 	assert.Empty(t, state)
-	assert.ErrorIs(t, context.Cause(ctx), errTestWaitTimeout)
+	assert.ErrorIs(t, context.Cause(ctx), ErrWaitTimeout)
 }
 
 func TestTestTargetResumeCommand(t *testing.T) {

@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -98,6 +99,115 @@ func TestSSHDConfigSetsClientAliveInterval(t *testing.T) {
 	// proxy.proxyHandoverInitTimeout's current value; it is unexported, so it can't be referenced.
 	assert.Less(t, clientAliveIntervalSeconds, 8*60)
 	assert.Greater(t, 3*clientAliveIntervalSeconds, 30)
+}
+
+func TestAllowedKexAlgorithms(t *testing.T) {
+	tests := []struct {
+		name      string
+		supported []string
+		expected  []string
+	}{
+		{
+			name: "OpenSSH 9.6 defaults",
+			supported: []string{
+				"sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "curve25519-sha256@libssh.org",
+				"ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521",
+				"diffie-hellman-group-exchange-sha256", "diffie-hellman-group16-sha512",
+				"diffie-hellman-group18-sha512", "diffie-hellman-group14-sha256",
+			},
+			expected: []string{"sntrup761x25519-sha512@openssh.com", "ecdh-sha2-nistp384"},
+		},
+		{
+			name: "OpenSSH 9.9 defaults",
+			supported: []string{
+				"mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com",
+				"curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256",
+				"ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group-exchange-sha256",
+			},
+			expected: []string{"mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com", "ecdh-sha2-nistp384"},
+		},
+		{
+			// An algorithm the allowlist doesn't name is left out, even when it shares a prefix
+			// with an approved one.
+			name:      "unknown algorithms",
+			supported: []string{"mlkem768nistp256-sha256", "sntrup761x25519-sha256", "ecdh-sha2-nistp384", "vendor-kex@example.test"},
+			expected:  []string{"ecdh-sha2-nistp384"},
+		},
+		{
+			name:      "keeps sshd's order",
+			supported: []string{"ecdh-sha2-nistp384", "sntrup761x25519-sha512@openssh.com"},
+			expected:  []string{"ecdh-sha2-nistp384", "sntrup761x25519-sha512@openssh.com"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			kex, err := allowedKexAlgorithms(tt.supported)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, kex)
+		})
+	}
+}
+
+func TestAllowedKexAlgorithmsRequiresFallback(t *testing.T) {
+	_, err := allowedKexAlgorithms([]string{"sntrup761x25519-sha512@openssh.com", "curve25519-sha256", "ecdh-sha2-nistp256"})
+	require.ErrorContains(t, err, "/usr/sbin/sshd does not support the ecdh-sha2-nistp384 key exchange, supported: sntrup761x25519-sha512@openssh.com,curve25519-sha256,ecdh-sha2-nistp256")
+}
+
+func TestRestrictKeyExchangeWithInstalledSSHD(t *testing.T) {
+	// The tunnel server only runs on Linux compute, where it starts /usr/sbin/sshd.
+	if runtime.GOOS != "linux" {
+		t.Skip("the SSH tunnel server only runs on Linux")
+	}
+	if _, err := os.Stat(sshdPath); err != nil {
+		t.Skip("requires openssh-server")
+	}
+
+	dir := t.TempDir()
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	block, err := ssh.MarshalPrivateKey(private, "")
+	require.NoError(t, err)
+	hostKeyPath := filepath.Join(dir, "host-key")
+	require.NoError(t, os.WriteFile(hostKeyPath, pem.EncodeToMemory(block), 0o600))
+
+	configPath := filepath.Join(dir, "sshd_config")
+	config := sshdConfigContent(hostKeyPath, filepath.Join(dir, "authorized_keys"), `SetEnv FOO="bar"`)
+	require.NoError(t, os.WriteFile(configPath, []byte(config), 0o600))
+
+	supported, err := sshdKexAlgorithms(t.Context(), sshdPath, configPath)
+	require.NoError(t, err)
+	expected, err := allowedKexAlgorithms(supported)
+	require.NoError(t, err)
+
+	require.NoError(t, restrictKeyExchange(t.Context(), configPath))
+
+	content, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	assert.Equal(t, "KexAlgorithms "+strings.Join(expected, ",")+"\n"+config, string(content))
+
+	// sshd -T prints the effective configuration, so this checks what the installed sshd
+	// actually offers, not just the directive's text.
+	kex, err := sshdKexAlgorithms(t.Context(), sshdPath, configPath)
+	require.NoError(t, err)
+	assert.Equal(t, expected, kex)
+}
+
+func TestSSHDKexAlgorithmsErrorLeavesOutSetEnv(t *testing.T) {
+	// The tunnel server only runs on Linux compute; the fake sshd is a shell script.
+	if runtime.GOOS != "linux" {
+		t.Skip("the SSH tunnel server only runs on Linux")
+	}
+
+	// The fake sshd prints its effective configuration, SetEnv values included, to standard
+	// output before it fails, as sshd -T can.
+	dir := t.TempDir()
+	fakeSSHD := filepath.Join(dir, "sshd")
+	script := "#!/bin/sh\necho 'setenv SECRET_TOKEN=abc123'\necho 'kexalgorithms ecdh-sha2-nistp384'\necho 'fatal: test failure' >&2\nexit 1\n"
+	require.NoError(t, os.WriteFile(fakeSSHD, []byte(script), 0o700))
+
+	_, err := sshdKexAlgorithms(t.Context(), fakeSSHD, filepath.Join(dir, "sshd_config"))
+	require.ErrorContains(t, err, "fatal: test failure")
+	assert.NotContains(t, err.Error(), "abc123")
 }
 
 func TestSSHDSetEnvAppendsAgentLaunchersToPath(t *testing.T) {

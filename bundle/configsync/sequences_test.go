@@ -86,3 +86,16 @@ func TestIndexTrackerReplaceAfterAddIntoFreedSlot(t *testing.T) {
 	})
 	assert.Equal(t, []string{"m", "z2"}, got)
 }
+
+func TestIndexTrackerInsertsBeforeOriginalElements(t *testing.T) {
+	// A positional list's new elements are added before the original element they precede,
+	// in order, also when an earlier element was removed.
+	list := []string{"a", "b", "c"}
+	got := applyTracked(t, list, []trackedOp{
+		{operation: OperationRemove, index: 0},
+		{operation: OperationAdd, index: 1, value: "x"},
+		{operation: OperationAdd, index: 1, value: "y"},
+		{operation: OperationAdd, index: 3, value: "z"},
+	})
+	assert.Equal(t, []string{"x", "y", "b", "c", "z"}, got)
+}

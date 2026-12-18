@@ -138,8 +138,10 @@ import (
 	workspace_bindings "github.com/databricks/cli/cmd/workspace/workspace-bindings"
 	workspace_conf "github.com/databricks/cli/cmd/workspace/workspace-conf"
 	workspace_entity_tag_assignments "github.com/databricks/cli/cmd/workspace/workspace-entity-tag-assignments"
+	workspace_files_v2 "github.com/databricks/cli/cmd/workspace/workspace-files-v2"
 	workspace_iam_v2 "github.com/databricks/cli/cmd/workspace/workspace-iam-v2"
 	workspace_settings_v2 "github.com/databricks/cli/cmd/workspace/workspace-settings-v2"
+	zero_ops "github.com/databricks/cli/cmd/workspace/zero-ops"
 
 	groups "github.com/databricks/cli/cmd/workspace/groups"
 	service_principals "github.com/databricks/cli/cmd/workspace/service-principals"
@@ -284,8 +286,10 @@ func All() []root.CommandSpec {
 	out = append(out, workspace_bindings.Spec)
 	out = append(out, workspace_conf.Spec)
 	out = append(out, workspace_entity_tag_assignments.Spec)
+	out = append(out, workspace_files_v2.Spec)
 	out = append(out, workspace_iam_v2.Spec)
 	out = append(out, workspace_settings_v2.Spec)
+	out = append(out, zero_ops.Spec)
 
 	out = append(out, groups.Spec)
 	out = append(out, service_principals.Spec)

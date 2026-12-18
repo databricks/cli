@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/databricks/cli/cmd/air/recap2026"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -24,6 +26,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 )
+
+var runClock = time.Now
 
 // dryRunValidationTimeout bounds only the config:validate request.
 const dryRunValidationTimeout = 15 * time.Second
@@ -239,6 +243,9 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
+		if msg := envIngressDeliveryWarning(cfg); msg != "" {
+			cmdio.LogString(ctx, msg)
+		}
 
 		if dryRun {
 			// Local and credential-free, so it runs before workspace validation.
@@ -304,6 +311,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				printSubmitResult(ctx, out, runIDStr, dashboardURL)
 				printPostSubmitGuidance(out, w.Config.Profile, runIDStr)
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+				recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 				return nil
 			}
 			// PENDING is the submit status, distinct from the --watch JSONL
@@ -346,6 +354,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			// The MLflow links stream in via the logs below, so don't poll here.
 			printSubmitResult(ctx, out, runIDStr, dashboardURL)
 			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+			recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 			// Separate the submit summary from the streamed logs.
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, monitoringMessage)
@@ -400,15 +409,70 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 }
 
 func airLogsCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "logs", shellquote.BashArg(runID), "--follow"}
-	if profile != "" {
-		args = append(args, "-p", shellquote.BashArg(profile))
-	}
-	return strings.Join(args, " ")
+	return airRunCommand(profile, "logs", shellquote.BashArg(runID), "--follow")
 }
 
 func airGetCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "get", shellquote.BashArg(runID)}
+	return airRunCommand(profile, "get", shellquote.BashArg(runID))
+}
+
+func airCancelCommand(profile, runID string) string {
+	return airRunCommand(profile, "cancel", shellquote.BashArg(runID))
+}
+
+// airHintCLI is how an `air` hint spells this binary.
+func airHintCLI() string {
+	return airHintCLIFor(runtime.GOOS, cliArg0)
+}
+
+// airHintCLIFor keeps a relative argv[0] (./databricks, bin/databricks), which is how a dev build
+// is run, so the hint runs that same build from the same directory. Unlike convert-to-dabs's next
+// steps, which keep any path, an air hint is read later, maybe after an upgrade. Anything else is
+// "databricks", as hints always printed: a full path may come from a shell or a version-manager
+// shim the user never typed, and it goes stale on the next upgrade. So is a path the shell can't
+// run as printed.
+func airHintCLIFor(goos, arg0 string) string {
+	if !relativeCLIPath(goos, arg0) {
+		return "databricks"
+	}
+	spelled, ok := cliInvocationFor(goos, arg0)
+	if !ok {
+		return "databricks"
+	}
+	return spelled
+}
+
+// relativeCLIPath reports whether arg0 names a path relative to the working directory, such as
+// ./databricks or bin/databricks: a path by cliInvocationFor's rule that isn't absolute on goos.
+// A bare name is a PATH lookup, not a path.
+func relativeCLIPath(goos, arg0 string) bool {
+	if !strings.ContainsAny(arg0, cliPathSeparators(goos)) {
+		return false
+	}
+	if goos != "windows" {
+		return !strings.HasPrefix(arg0, "/")
+	}
+	// Rooted (\x, /x) or with a drive letter (C:x, C:\x), which a relative path never has.
+	return !strings.ContainsAny(arg0[:1], `/\`) && (len(arg0) < 2 || arg0[1] != ':')
+}
+
+// airRunCommand is a `databricks air` command line for a hint, with the profile the run was
+// submitted with, so it reaches the same workspace. It names the bare `databricks`: a released CLI
+// runs these commands, and a scripted reader of `air logs -o json` gets a hint that doesn't
+// depend on the current directory.
+func airRunCommand(profile string, args ...string) string {
+	return airCommand("databricks", profile, args...)
+}
+
+// airSSHCommand is airRunCommand for `air ssh`, with the binary spelled as it was invoked, so a
+// build run by a relative path (./databricks) prints a command that runs that same build: a
+// session needs the build that started it.
+func airSSHCommand(profile string, args ...string) string {
+	return airCommand(airHintCLI(), profile, append([]string{"ssh"}, args...)...)
+}
+
+func airCommand(cli, profile string, args ...string) string {
+	args = append([]string{cli, "air"}, args...)
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
@@ -422,20 +486,22 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 	fmt.Fprintln(out, "  "+airLogsCommand(profile, runID))
 }
 
-// notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C),
-// which lets the log stream unwind and print resume guidance via
-// handleWatchResult; the CLI root installs no signal handler of its own. The
-// caller must defer the returned stop.
+// notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C), or
+// on the first of the extra signals, which lets the log stream unwind and print
+// resume guidance via handleWatchResult; the CLI root installs no signal handler
+// of its own. `air ssh` also passes SIGHUP and SIGTERM, as client.Run catches
+// them, so a closed terminal or a kill still deletes the session's scope and
+// cancels a run nobody connected to. The caller must defer the returned stop.
 //
 // signal.Notify disables the default SIGINT disposition process-wide for as long
 // as the channel stays registered, so a second Ctrl-C would merely be buffered
 // and dropped, leaving no way to abort a hung teardown. Calling signal.Stop
 // before cancel restores SIG_DFL first, so the cancellation is only observable
 // once a second signal is guaranteed to terminate the process.
-func notifyInterrupt(parent context.Context) (context.Context, context.CancelFunc) {
+func notifyInterrupt(parent context.Context, extra ...os.Signal) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt)
+	signal.Notify(sigCh, append([]os.Signal{os.Interrupt}, extra...)...)
 	go func() {
 		// Selecting on ctx.Done() too lets the goroutine exit on the normal (no
 		// signal) path rather than parking on sigCh for the life of the process.
@@ -472,8 +538,8 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
 	p, out, colorOn := newPalette(ctx, out)
 
-	fmt.Fprintln(out, p.green.Render("Submitted workload with Job Run ID: "+runIDStr))
-	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, dashboardURL, dashboardURL))
+	fmt.Fprintln(out, p.Green.Render("Submitted workload with Job Run ID: "+runIDStr))
+	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, dashboardURL, dashboardURL))
 }
 
 // logsDividerWidth is the total display width of the --watch logs divider.
@@ -488,7 +554,7 @@ func printLogsDivider(ctx context.Context, out io.Writer) {
 	const label = " Logs "
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
 	rule := strings.Repeat("─", side) + label + strings.Repeat("─", side)
-	fmt.Fprintln(out, p.n7.Render(rule))
+	fmt.Fprintln(out, p.N7.Render(rule))
 }
 
 // watchTerminalStatus resolves a watched run's final display state for the

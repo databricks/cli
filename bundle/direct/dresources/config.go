@@ -113,7 +113,9 @@ type ResourceLifecycleConfig struct {
 	// keeps (a volume's volume_id). Config never sets it: the framework records it from the remote
 	// state on every save and skips its changes in the plan. When the resource is missing from its
 	// recorded ID, the plan looks for it at the ID IDFromState gives it and takes what it finds only
-	// if this field matches. Requires IDFromState and DoUpdateWithID.
+	// if this field matches. That lookup needs IDFromState and DoUpdateWithID; a resource whose ID
+	// never changes (a postgres project) has neither: the field is only recorded, and refreshed when
+	// the remote one differs (see staleInternalID).
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
@@ -131,7 +133,7 @@ type ResourceLifecycleConfig struct {
 
 	// UpdatableIDFields: like ProvidedIDFields these compose the resource's
 	// name-based ID, but the backend supports renaming in place. A local change
-	// triggers UpdateWithID (a rename; the ID changes) instead of delete + create. A
+	// is applied with DoUpdateWithID (a rename; the ID changes) instead of delete + create. A
 	// remote-only difference is still skipped (see classifyIDField) — DoRead found
 	// the resource by its recorded ID, so it can only be backend normalization.
 	UpdatableIDFields []FieldRule `yaml:"updatable_id_fields,omitempty"`

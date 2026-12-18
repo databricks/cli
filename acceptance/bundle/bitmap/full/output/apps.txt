@@ -258,7 +258,7 @@
 4264 resources.apps.*.config.env[*].value
 4265 resources.apps.*.config.env[*].value_from
 4266 resources.apps.*.thumbnail_path
-4267 resources.apps.*.thumbnail_content
+4267 resources.apps.*.thumbnail
 4268 resources.apps.*.permissions
 4269 resources.apps.*.permissions[*]
 4270 resources.apps.*.permissions[*].level

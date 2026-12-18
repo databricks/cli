@@ -1,0 +1,141 @@
+
+>>> [CLI] consumer-personalization-requests list
+[
+  {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "id": "[UUID][0]",
+    "intended_use": "Demand planning",
+    "listing_id": "[UUID][1]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][0]
+  },
+  {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "id": "[UUID][4]",
+    "intended_use": "Store staffing",
+    "listing_id": "[UUID][5]",
+    "listing_name": "Store Foot Traffic",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][1]
+  }
+]
+
+>>> [CLI] consumer-personalization-requests list --page-size 1
+[
+  {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "id": "[UUID][0]",
+    "intended_use": "Demand planning",
+    "listing_id": "[UUID][1]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][0]
+  },
+  {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "id": "[UUID][4]",
+    "intended_use": "Store staffing",
+    "listing_id": "[UUID][5]",
+    "listing_name": "Store Foot Traffic",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][1]
+  }
+]
+
+=== The test service principal lists only its own request
+
+>>> as-test-sp [CLI] consumer-personalization-requests list
+[
+  {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[UUID][6]",
+      "first_name": "Grace",
+      "last_name": "Hopper"
+    },
+    "created_at": [UNIX_TIME_MILLIS][2],
+    "id": "[UUID][7]",
+    "intended_use": "Inventory planning",
+    "listing_id": "[UUID][1]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][2]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/personalization-requests"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/personalization-requests",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/personalization-requests",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/personalization-requests"
+}

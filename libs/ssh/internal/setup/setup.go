@@ -10,8 +10,11 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	sshclient "github.com/databricks/cli/libs/ssh/internal/client"
+	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 )
@@ -111,7 +114,29 @@ func defaultClusterSelectionPrompt(ctx context.Context, client *databricks.Works
 	return cmdio.SelectOrdered(ctx, items, "The cluster to connect to")
 }
 
+// startLocalSSHClientProbe probes the local ssh client in the background and returns a function
+// that collects the result, waiting for the rest only briefly. It is a package-level var so
+// tests can avoid running a real ssh.
+var startLocalSSHClientProbe = func(ctx context.Context) func() openssh.Client {
+	return openssh.Start(ctx).Collect
+}
+
+// logSshSetupEvent reports the local ssh client the configured host will be reached with. It
+// describes the machine rather than the setup, so it is logged whatever the setup's outcome.
+func logSshSetupEvent(ctx context.Context, localClient openssh.Client) {
+	telemetry.Log(ctx, protos.DatabricksCliLog{
+		SshSetupEvent: &protos.SshSetupEvent{
+			LocalSshClient: localClient.Telemetry(),
+		},
+	})
+}
+
 func Setup(ctx context.Context, client *databricks.WorkspaceClient, opts SetupOptions) error {
+	// The probe runs alongside the setup and is collected when the setup returns, so a hanging
+	// ssh holds up a setup that fails at once only briefly.
+	collectLocalSSHClient := startLocalSSHClientProbe(ctx)
+	defer func() { logSshSetupEvent(ctx, collectLocalSSHClient()) }()
+
 	// Reject invalid server-lifecycle flag values before the cluster picker and
 	// cluster-access check: these values don't depend on cluster details.
 	if opts.MaxClients < 1 {

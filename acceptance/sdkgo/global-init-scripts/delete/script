@@ -1,0 +1,4 @@
+trace $CLI global-init-scripts delete ABCDEF0123456789
+
+title "Recorded requests"
+trace print_requests.py --get //global-init-scripts

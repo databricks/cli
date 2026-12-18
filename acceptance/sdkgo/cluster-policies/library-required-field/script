@@ -1,0 +1,9 @@
+# KD-14: a library of a response or of --json without its required string field.
+title "a response"
+trace $CLI cluster-policies get a-policy -o json &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+
+title "--json"
+trace $CLI cluster-policies create --json '{"name": "libraries", "libraries": [{"maven": {"repo": "r"}}, {"pypi": {}}, {"cran": {}}]}' > LOG.create
+
+title "Recorded requests"
+print_requests.py //policies/clusters/create &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

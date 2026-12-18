@@ -7,6 +7,14 @@ EnvMatrix.DST = ["local", "dbfs", "volume"]
 EnvRepl.SRC = false
 EnvRepl.DST = false
 
+# Writes to a Volume also run through the multipart upload engine, which
+# DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD (set from MULTIPART in script.prepare)
+# selects. The flag has no effect on other targets, so those run once.
+EnvMatrix.MULTIPART = ["false", "true"]
+EnvRepl.MULTIPART = false
+EnvMatrixExclude.multipart_local = ["MULTIPART=true", "DST=local"]
+EnvMatrixExclude.multipart_dbfs = ["MULTIPART=true", "DST=dbfs"]
+
 # Error messages name remote paths without the dbfs: scheme.
 [[Repls]]
 Old = 'source path /(?:tmp|Volumes)/\S+/empty is'
