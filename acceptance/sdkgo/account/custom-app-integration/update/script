@@ -1,0 +1,4 @@
+trace $CLI account custom-app-integration update integration-1 --json '{"redirect_urls": ["https://example.test/callback"], "token_access_policy": {"refresh_token_ttl_in_minutes": 1440}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/
