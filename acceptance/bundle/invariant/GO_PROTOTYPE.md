@@ -39,12 +39,12 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 
 ### Concurrency & Context Isolation (`t.Parallel()` + `-race`)
 1. **`libs/env/context.go` & `libs/env/loader.go`**:
-   - Added `env.WithEnv(ctx, map)` (isolated per-context environment without falling back to `os.LookupEnv` / `os.Environ`), `env.Unset(ctx, key)`, `env.IsIsolated(ctx)`, and `env.HasOverrides(ctx)`.
+   - Added `env.WithEnv(ctx, map)` (isolated per-context environment without falling back to `os.LookupEnv` / `os.Environ`), `env.Unset(ctx, key)`, `env.IsIsolated(ctx)`, and `env.ApplyIsolated(ctx, cfg)`, which points an isolated ctx's SDK config at ctx's environment and config file only (it does nothing outside an isolated ctx, so the CLI's own runs are unchanged).
    - Updated `env.NewConfigLoader(ctx)` to check `Lookup` and call `cfg.SetAttrSource`.
 2. **`libs/httptransport/context.go`**:
    - Added `httptransport.WithTransport(ctx, rt)` and `httptransport.FromContext(ctx)`.
 3. **`bundle/config/workspace.go` (`Workspace.Client`)**:
-   - Honors `httptransport.FromContext(ctx)` before `cfg.EnsureResolved()` and preserves `cfg.HTTPTransport`. Uses `env.NewConfigLoader(ctx)` and isolated `ConfigFile` lookup when `env.IsIsolated(ctx)` or `env.HasOverrides(ctx)`.
+   - Honors `httptransport.FromContext(ctx)` before `cfg.EnsureResolved()` and preserves `cfg.HTTPTransport`. Calls `env.ApplyIsolated` for an isolated ctx, in `Workspace.Client` and through `root.ApplyEnvLoaders` in `MustWorkspaceClient`, `MustAccountClient` and `cmd/api`.
 4. **`cmd/root/auth.go` & `cmd/api/api.go`**:
    - `MustWorkspaceClient`, `MustAccountClient`, and `cmd/api` honor `httptransport.FromContext(ctx)` and `root.ApplyEnvLoaders(ctx, cfg)`.
 5. **`libs/filer/files_client.go` (`newTransferClient`)**:
@@ -84,7 +84,7 @@ Where the time goes:
 Reaching 20x needs the CLI itself to get faster still; those changes speed up both suites, so they are follow-ups (below).
 
 Checks on this branch:
-- `go test ./acceptance -run TestInvariant -count=1`: 743 variants pass; `TestInvariantVariantsMatchOldSuite` confirms the same 743 local and 413 cloud variants as the old suite (`auto-migrate` 42, `continue_293` 51, `delete_idempotent` 138, `destroy_idempotent` 137, `migrate` 42, `no_drift` 264, `validate_bitmap` 69).
+- `go test ./acceptance -run TestInvariant -count=1`: 743 variants pass; it runs the same 743 local variants as the old suite, checked by comparing the variant names both report under `-v` (2026-12-18); `TestInvariantVariantsMatchOldSuite` checks the dirs and that local and cloud (413) variants expand (`auto-migrate` 42, `continue_293` 51, `delete_idempotent` 138, `destroy_idempotent` 137, `migrate` 42, `no_drift` 264, `validate_bitmap` 69).
 - The same with `-race`: passes, no races reported.
 - Fidelity: an injected bug that drops the job name from the remote state fails `no_drift` in both suites on this branch. Two more (404 on delete not tolerated, a bitmap bit flipped) failed both suites on the prototype before the rebase.
 
