@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -142,7 +143,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if create.RunAs != nil {
 		r.RunAs = create.RunAs
 	}
-	r.RunAsUserName = r.CreatorUserName
+	r.RunAsUserName = pipelineRunAsUserName(r.RunAs, r.CreatorUserName)
 	r.State = "IDLE"
 	r.EffectivePublishingMode = pipelines.PublishingModeDefaultPublishingMode
 
@@ -165,6 +166,16 @@ func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
 	resp := apiError(400, "INVALID_PARAMETER_VALUE",
 		"run_as object must have user_name, service_principal_name or group_name fields filled.")
 	return &resp
+}
+
+// pipelineRunAsUserName returns what the Pipelines API reports as run_as_user_name: the user or
+// service principal (its application ID) that run_as names, else the creator. A group in run_as
+// is not modeled and leaves the creator.
+func pipelineRunAsUserName(runAs *pipelines.RunAs, creator string) string {
+	if runAs == nil {
+		return creator
+	}
+	return cmp.Or(runAs.UserName, runAs.ServicePrincipalName, creator)
 }
 
 func setSpecDefaults(spec *pipelines.PipelineSpec, pipelineId string) {
@@ -231,6 +242,7 @@ func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response 
 	if edit.RunAs != nil {
 		item.RunAs = edit.RunAs
 	}
+	item.RunAsUserName = pipelineRunAsUserName(item.RunAs, item.CreatorUserName)
 	setSpecDefaults(&spec, pipelineId)
 	s.Pipelines[pipelineId] = item
 

@@ -1,0 +1,14 @@
+
+>>> [CLI] table-constraints delete main.default.trips trips_pk true
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/constraints
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/constraints/main.default.trips",
+  "q": {
+    "cascade": "true",
+    "constraint_name": "trips_pk"
+  }
+}
