@@ -30,6 +30,10 @@ type PointerEmbedOuter struct {
 	// Embedded by value but unexported, so WalkType skips it; encoding/json and structaccess
 	// still descend it and reach the pointer embeds inside.
 	pointerEmbedHolder
+	// The same holder below the root is walked again there.
+	Spec struct {
+		pointerEmbedHolder
+	} `json:"spec"`
 }
 
 type pointerEmbedHolder struct {
@@ -66,5 +70,10 @@ func TestPointerEmbedsFindsFlattenedEmbedsOnly(t *testing.T) {
 		"back.nested embeds *structwalk_test.PointerEmbedInner by pointer",
 		"deeper embeds *structwalk_test.PointerEmbedByValue by pointer",
 		"nested embeds *structwalk_test.PointerEmbedInner by pointer",
+		"spec embeds *structwalk_test.PointerEmbedNamed by pointer",
+		"spec.back embeds *structwalk_test.PointerEmbedInner by pointer",
+		"spec.back embeds *structwalk_test.pointerEmbedUnexported by pointer",
+		"spec.back.nested embeds *structwalk_test.PointerEmbedInner by pointer",
+		"spec.deeper embeds *structwalk_test.PointerEmbedByValue by pointer",
 	}, found)
 }

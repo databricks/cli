@@ -27,10 +27,13 @@ func PointerEmbeds(root reflect.Type) ([]string, error) {
 	return found, err
 }
 
-func walkPointerEmbeds(root reflect.Type, prefix string, walked map[reflect.Type]bool, found *[]string) error {
+// walkPointerEmbeds walks root as if it sat at prefix. active holds the unexported embedded
+// types being walked further up, so a pointer back to an enclosing type ends the walk while the
+// same type at another path is still walked there.
+func walkPointerEmbeds(root reflect.Type, prefix string, active map[reflect.Type]bool, found *[]string) error {
 	var errs []error
 	err := WalkType(root, func(path *structpath.PatternNode, typ reflect.Type, sf *reflect.StructField) bool {
-		where := prefix + path.String()
+		where := joinPath(prefix, path.String())
 		if sf != nil && typ.Kind() == reflect.Pointer && structaccess.IsFlattenedEmbed(*sf) {
 			*found = append(*found, describePointerEmbed(where, typ))
 		}
@@ -49,15 +52,24 @@ func walkPointerEmbeds(root reflect.Type, prefix string, walked map[reflect.Type
 				*found = append(*found, describePointerEmbed(where, field.Type))
 				continue
 			}
-			// A struct type is walked once, so a pointer back to an enclosing type ends here.
-			if !walked[field.Type] {
-				walked[field.Type] = true
-				errs = append(errs, walkPointerEmbeds(field.Type, where, walked, found))
+			if !active[field.Type] {
+				active[field.Type] = true
+				errs = append(errs, walkPointerEmbeds(field.Type, where, active, found))
+				delete(active, field.Type)
 			}
 		}
 		return true
 	})
 	return errors.Join(append(errs, err)...)
+}
+
+// joinPath appends a path that WalkType printed, which has no leading dot for a field at its
+// first level, to prefix.
+func joinPath(prefix, path string) string {
+	if prefix == "" || path == "" || strings.HasPrefix(path, ".") || strings.HasPrefix(path, "[") {
+		return prefix + path
+	}
+	return prefix + "." + path
 }
 
 func describePointerEmbed(where string, typ reflect.Type) string {
