@@ -84,6 +84,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 	if err != nil {
 		return fmt.Errorf("failed to find available port: %w", err)
 	}
+	// Each node forwards to its peers on its own port, so every node must listen on the same one.
+	if opts.Nodes.Count() > 1 && port != opts.DefaultPort {
+		return fmt.Errorf("port %d is taken; every node of a multi-node session must listen on it", opts.DefaultPort)
+	}
 
 	listenAddr := fmt.Sprintf("0.0.0.0:%d", port)
 	log.Info(ctx, "Starting server on "+listenAddr)
@@ -140,14 +144,14 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		return createSSHDProcess(ctx, sshdConfigPath)
 	}
 	connections := proxy.NewConnectionsManager(opts.MaxClients, opts.ShutdownDelay)
-	// Every node of a multi-node session serves on the same port: the launcher checks it is free.
-	http.Handle("/ssh", routeToNode(opts.Nodes, port, proxy.NewProxyServer(ctx, connections, createServerCommand)))
+	sshHandler := routeToNode(opts.Nodes, port, connections, proxy.NewProxyServer(ctx, connections, createServerCommand))
+	http.Handle("/ssh", sshHandler)
 	http.HandleFunc("/metadata", serveMetadata)
 	http.HandleFunc("/logs", logBuf.serveHTTP)
 	capabilities := capabilitiesHandler(opts.Nodes)
 	http.Handle("/capabilities", capabilities)
 
-	http.Handle("/driver-proxy-http/ssh", routeToNode(opts.Nodes, port, proxy.NewProxyServer(ctx, connections, createServerCommand)))
+	http.Handle("/driver-proxy-http/ssh", sshHandler)
 	http.HandleFunc("/driver-proxy-http/metadata", serveMetadata)
 	http.HandleFunc("/driver-proxy-http/logs", logBuf.serveHTTP)
 	http.Handle("/driver-proxy-http/capabilities", capabilities)

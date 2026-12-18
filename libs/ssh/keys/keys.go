@@ -93,17 +93,10 @@ func missingKeyPairError(secretScopeName string) error {
 // out; any other read failure is returned.
 func WaitForSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string, pollInterval time.Duration) ([]byte, []byte, error) {
 	for {
-		privateKeyBytes, err := GetSecret(ctx, client, secretScopeName, privateKeyName)
-		if err == nil {
-			// The private key is written first, so the public one may not be there yet.
-			var publicKeyBytes []byte
-			publicKeyBytes, err = GetSecret(ctx, client, secretScopeName, publicKeyName)
-			if err == nil {
-				return privateKeyBytes, publicKeyBytes, nil
-			}
-		}
-		if !errors.Is(err, databricks.ErrResourceDoesNotExist) {
-			return nil, nil, fmt.Errorf("failed to get the key pair from secrets scope: %w", err)
+		// The private key is written first, so the public one may not be there yet.
+		privateKeyBytes, publicKeyBytes, err := ExistingSSHKeyPairFromSecrets(ctx, client, secretScopeName, privateKeyName, publicKeyName)
+		if !errors.Is(err, errStoredKeyPairGone) {
+			return privateKeyBytes, publicKeyBytes, err
 		}
 		select {
 		case <-ctx.Done():
