@@ -18,9 +18,8 @@ title "Auth from the environment and no login.json, without a terminal"
 trace musterr $CLI labs foo account-cmd
 
 title "Auth from the environment and no login.json, on a terminal"
-# The stack trace (if any) is cut off because it depends on the local Go setup.
 # The error is longer than the default 120 columns; a wider terminal keeps it on one row.
-trace ptytest --size 200x40 -- $CLI labs foo account-cmd <<'TAPE' | sed '/^goroutine /,/^$/d'
+trace ptytest --size 200x40 -- $CLI labs foo account-cmd <<'TAPE'
 expect-exit 1
 snapshot exit
 TAPE

@@ -598,9 +598,11 @@ func TestIsLoginAttribute(t *testing.T) {
 		byName[config.ConfigAttributes[i].Name] = &config.ConfigAttributes[i]
 	}
 	for _, name := range []string{"host", "account_id", "workspace_id", "token", "client_secret", "auth_type", "cloud", "discovery_url"} {
+		require.NotNil(t, byName[name], name)
 		assert.True(t, IsLoginAttribute(byName[name]), name)
 	}
 	for _, name := range []string{"cluster_id", "debug_headers", "rate_limit", "config_file", "profile"} {
+		require.NotNil(t, byName[name], name)
 		assert.False(t, IsLoginAttribute(byName[name]), name)
 	}
 }
