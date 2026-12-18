@@ -172,21 +172,21 @@ func (r poolWorkloadRow) startedText(compact bool) string {
 	return at + " (" + ageText(age) + " ago)"
 }
 
-// ageText shortens `air list`'s duration to its two largest units: seconds
-// only under an hour, and days past a day.
+// ageText shortens `air list`'s duration to its two largest units, without
+// seconds: "<1m" under a minute, and days past a day.
 func ageText(seconds int64) string {
 	const day = 24 * 3600
 	switch {
+	case seconds < 60:
+		return "<1m"
 	case seconds >= day:
 		days, hours := seconds/day, seconds%day/3600
 		if hours == 0 {
 			return fmt.Sprintf("%dd", days)
 		}
 		return fmt.Sprintf("%dd %dh", days, hours)
-	case seconds >= 3600:
-		return formatDuration(seconds - seconds%60)
 	}
-	return formatDuration(seconds)
+	return formatDuration(seconds - seconds%60)
 }
 
 // poolWorkloadsListData is the `air pools get` payload with no argument when
