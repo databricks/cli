@@ -77,13 +77,6 @@ func newSandboxDirEntry() *sandboxFsEntry {
 	return &sandboxFsEntry{isDir: true, mode: 0o755, permissions: "drwxr-xr-x", owner: sandboxFilesOwner, modTime: time.Now()}
 }
 
-func sandboxFilesError(statusCode int, errorCode, message string) Response {
-	return Response{
-		StatusCode: statusCode,
-		Body:       map[string]string{"error_code": errorCode, "message": message},
-	}
-}
-
 // sandboxFsError is the generic filesystem error, which carries an ErrorInfo reason.
 func sandboxFsError(statusCode int, errorCode string) Response {
 	return Response{
@@ -103,7 +96,7 @@ func sandboxFsError(statusCode int, errorCode string) Response {
 // sandboxFilesPath validates and cleans an absolute path argument named field.
 func sandboxFilesPath(field, p string) (string, *Response) {
 	if !strings.HasPrefix(p, "/") {
-		resp := sandboxFilesError(400, "INVALID_PARAMETER_VALUE", field+" must be an absolute UTF-8 path")
+		resp := apiError(400, "INVALID_PARAMETER_VALUE", field+" must be an absolute UTF-8 path")
 		return "", &resp
 	}
 	// A ".." segment is rejected before the request reaches the service, with a bare 400.
@@ -185,13 +178,13 @@ func (s *FakeWorkspace) SandboxFilesUpload(req Request, sandboxID string) Respon
 	query := req.URL.Query()
 	for name := range query {
 		if name != "path" && name != "overwrite" {
-			return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", sandboxFilesBadUpload)
+			return apiError(400, "INVALID_PARAMETER_VALUE", sandboxFilesBadUpload)
 		}
 	}
 	overwrite := true
 	if values, ok := query["overwrite"]; ok {
 		if len(values) != 1 || (values[0] != "true" && values[0] != "false") {
-			return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", sandboxFilesBadUpload)
+			return apiError(400, "INVALID_PARAMETER_VALUE", sandboxFilesBadUpload)
 		}
 		overwrite = values[0] == "true"
 	}
@@ -207,13 +200,13 @@ func (s *FakeWorkspace) SandboxFilesUpload(req Request, sandboxID string) Respon
 	}
 	existing, underFile := sfs.lookup(p)
 	if !overwrite && existing != nil {
-		return sandboxFilesError(http.StatusPreconditionFailed, "BAD_REQUEST", "The file does not satisfy the request preconditions.")
+		return apiError(http.StatusPreconditionFailed, "BAD_REQUEST", "The file does not satisfy the request preconditions.")
 	}
 	if underFile || (existing != nil && existing.isDir) {
-		return sandboxFilesError(409, "BAD_REQUEST", sandboxFilesWrongState)
+		return apiError(409, "BAD_REQUEST", sandboxFilesWrongState)
 	}
 	if !sfs.mkdirAll(path.Dir(p)) {
-		return sandboxFilesError(409, "BAD_REQUEST", sandboxFilesWrongState)
+		return apiError(409, "BAD_REQUEST", sandboxFilesWrongState)
 	}
 	sfs.entries[p] = newSandboxFileEntry(req.Body)
 	if existing != nil {
@@ -236,10 +229,10 @@ func (s *FakeWorkspace) SandboxFilesDownload(req Request, sandboxID string) Resp
 	}
 	entry, underFile := sfs.lookup(p)
 	if underFile || (entry != nil && entry.isDir) {
-		return sandboxFilesError(409, "BAD_REQUEST", sandboxFilesWrongState)
+		return apiError(409, "BAD_REQUEST", sandboxFilesWrongState)
 	}
 	if entry == nil {
-		return sandboxFilesError(404, "NOT_FOUND", sandboxFilesNotFound)
+		return apiError(404, "NOT_FOUND", sandboxFilesNotFound)
 	}
 	return Response{
 		Headers: http.Header{"Content-Type": {"application/octet-stream"}},
@@ -324,7 +317,7 @@ func (s *FakeWorkspace) SandboxFilesMkdir(req Request, sandboxID string) Respons
 		Parents *bool  `json:"parents"`
 	}
 	if err := json.Unmarshal(req.Body, &body); err != nil {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	p, errResp := sandboxFilesPath("path", body.Path)
 	if errResp != nil {
@@ -362,7 +355,7 @@ func (s *FakeWorkspace) SandboxFilesMkdir(req Request, sandboxID string) Respons
 func (s *FakeWorkspace) SandboxFilesDelete(req Request, sandboxID string) Response {
 	var body sandbox.DeletePathRequest
 	if err := json.Unmarshal(req.Body, &body); err != nil {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	p, errResp := sandboxFilesPath("path", body.Path)
 	if errResp != nil {
@@ -396,7 +389,7 @@ func (s *FakeWorkspace) SandboxFilesDelete(req Request, sandboxID string) Respon
 func (s *FakeWorkspace) SandboxFilesRename(req Request, sandboxID string) Response {
 	var body sandbox.RenamePathRequest
 	if err := json.Unmarshal(req.Body, &body); err != nil {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	src, errResp := sandboxFilesPath("source", body.Source)
 	if errResp != nil {

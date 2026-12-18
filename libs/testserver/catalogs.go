@@ -28,13 +28,12 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	// UC rejects an empty name; the fake would otherwise store a catalog under a key
 	// nothing can look up. Message is UC's canned error, which names more than we check.
 	if createRequest.Name == "" {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    `Invalid input: RPC CreateCatalog Field managedcatalog.CatalogInfo.name: name "" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.`,
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			`Invalid input: RPC CreateCatalog Field managedcatalog.CatalogInfo.name: name "" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.`)
+	}
+
+	if errResponse := validateCustomMaxRetentionHours(createRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
 	}
 
 	if s.catalogExists(createRequest.Name, "") {
@@ -117,6 +116,10 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 			Body:       fmt.Sprintf("internal error: %s", err),
 			StatusCode: http.StatusInternalServerError,
 		}
+	}
+
+	if errResponse := validateCustomMaxRetentionHours(updateRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
 	}
 
 	applyUpdatedFields(&existing, updateRequest, fields)

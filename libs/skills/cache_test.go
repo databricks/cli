@@ -197,18 +197,16 @@ func TestNilCacheStoresNothing(t *testing.T) {
 // and clears the pinned source variables, so a developer's shell cannot turn the cache off.
 func newCacheTestCtx(t *testing.T) context.Context {
 	ctx := env.Set(t.Context(), "DATABRICKS_CACHE_DIR", t.TempDir())
-	ctx = env.Set(ctx, previewEnv, "1")
-	ctx = env.Set(ctx, pinnedCacheEnv, "")
+	ctx = env.Set(ctx, AgentFeaturesDisabledEnv, "false")
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "true")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "true")
 	ctx = env.Set(ctx, pinnedCacheEnv, "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_REF", "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "")
 	return env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
 }
 
-func TestNewCacheOffWithoutPreview(t *testing.T) {
-	ctx := env.Set(newCacheTestCtx(t), "DATABRICKS_SKILLS_PREVIEW", "")
+func TestNewCacheOffWhenSkillsDisabled(t *testing.T) {
+	ctx := env.Set(newCacheTestCtx(t), AgentFeaturesDisabledEnv, "1")
 	assert.Nil(t, NewCache(ctx), "the feature is off, so nothing is cached")
 }
 

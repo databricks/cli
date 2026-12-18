@@ -8,7 +8,9 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/sharing"
+	sharingv1 "github.com/databricks/sdk-go/sharing/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -43,8 +45,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newGetActivationUrlInfo())
-	cmd.AddCommand(newRetrieveToken())
+	cmd.AddCommand(newGetActivationUrlInfo(ctx))
+	cmd.AddCommand(newRetrieveToken(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -61,7 +63,19 @@ var getActivationUrlInfoOverrides []func(
 	*sharing.GetActivationUrlInfoRequest,
 )
 
-func newGetActivationUrlInfo() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getActivationUrlInfoModularOverrides []func(
+	*cobra.Command,
+	*sharingv1.GetActivationUrlInfoRequest,
+)
+
+func newGetActivationUrlInfo(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "recipient-activation", newGetActivationUrlInfoLegacy, newGetActivationUrlInfoModular)
+}
+
+func newGetActivationUrlInfoLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getActivationUrlInfoReq sharing.GetActivationUrlInfoRequest
@@ -110,6 +124,58 @@ func newGetActivationUrlInfo() *cobra.Command {
 	return cmd
 }
 
+func newGetActivationUrlInfoModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getActivationUrlInfoReq sharingv1.GetActivationUrlInfoRequest
+
+	cmd.Use = "get-activation-url-info ACTIVATION_URL"
+	cmd.Short = `Get a share activation URL.`
+	cmd.Long = `Get a share activation URL.
+
+  Gets an activation URL for a share.
+
+  Arguments:
+    ACTIVATION_URL: The one time activation url. It also accepts activation token.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, sharingv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getActivationUrlInfoReq.ActivationUrl = &args[0]
+
+		_, err = c.GetActivationUrlInfo(ctx, getActivationUrlInfoReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getActivationUrlInfoModularOverrides {
+		fn(cmd, &getActivationUrlInfoReq)
+	}
+
+	return cmd
+}
+
 // start retrieve-token command
 
 // Slice with functions to override default command behavior.
@@ -119,7 +185,19 @@ var retrieveTokenOverrides []func(
 	*sharing.RetrieveTokenRequest,
 )
 
-func newRetrieveToken() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var retrieveTokenModularOverrides []func(
+	*cobra.Command,
+	*sharingv1.RetrieveTokenRequest,
+)
+
+func newRetrieveToken(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "recipient-activation", newRetrieveTokenLegacy, newRetrieveTokenModular)
+}
+
+func newRetrieveTokenLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var retrieveTokenReq sharing.RetrieveTokenRequest
@@ -164,6 +242,59 @@ func newRetrieveToken() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range retrieveTokenOverrides {
+		fn(cmd, &retrieveTokenReq)
+	}
+
+	return cmd
+}
+
+func newRetrieveTokenModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var retrieveTokenReq sharingv1.RetrieveTokenRequest
+
+	cmd.Use = "retrieve-token ACTIVATION_URL"
+	cmd.Short = `Get an access token.`
+	cmd.Long = `Get an access token.
+
+  Retrieve access token with an activation url. This is a public API without any
+  authentication.
+
+  Arguments:
+    ACTIVATION_URL: The one time activation url. It also accepts activation token.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, sharingv1.NewClient)
+		if err != nil {
+			return err
+		}
+		retrieveTokenReq.ActivationUrl = &args[0]
+
+		response, err := c.RetrieveAccessToken(ctx, retrieveTokenReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range retrieveTokenModularOverrides {
 		fn(cmd, &retrieveTokenReq)
 	}
 
