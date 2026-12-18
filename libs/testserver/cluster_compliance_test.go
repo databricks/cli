@@ -32,6 +32,7 @@ func TestPolicyAttribute(t *testing.T) {
 		},
 		{path: "cluster_type"},
 		{path: "policy_family"},
+		{path: "spark_conf.*"},
 		{path: "init_scripts.*.volumes.destination"},
 		{path: "ssh_public_keys.0"},
 		{path: "cluster_log_conf.path"},

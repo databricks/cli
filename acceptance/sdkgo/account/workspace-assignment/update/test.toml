@@ -1,0 +1,8 @@
+[[Server]]
+Pattern = "PUT /api/2.0/accounts/abc-123/workspaces/1234/permissionassignments/principals/5678"
+Response.Body = '''
+{
+  "principal": {"principal_id": 5678, "display_name": "Someone", "user_name": "someone@example.com"},
+  "permissions": ["USER"]
+}
+'''

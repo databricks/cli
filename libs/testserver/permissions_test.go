@@ -3,6 +3,7 @@ package testserver
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"testing"
 
@@ -86,6 +87,15 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 			wantCode:    "RESOURCE_DOES_NOT_EXIST",
 			wantMessage: "pipelines missing does not exist",
 		},
+		{
+			name:        "a pipeline that doesn't exist, for a guest",
+			objectType:  "pipelines",
+			objectId:    "missing",
+			token:       GuestServicePrincipalTokenPrefix + "123",
+			wantStatus:  404,
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "pipelines missing does not exist",
+		},
 	}
 	for _, tc := range tests {
 		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
@@ -130,9 +140,10 @@ func TestPermissionsOfDeletedPipeline(t *testing.T) {
 }
 
 // Until its permissions are set, a job or a pipeline lists its creator, a user or a
-// service principal, as owner. A pipeline lists the admins entry after its owner, and
-// after a PUT's entries too, in the PUT's own admins entry when it names one. A
-// principal that a PATCH adds goes before a job's or a pipeline's admins entry.
+// service principal, as owner, and a PATCH starts from the ACL that GET lists. A
+// pipeline lists the admins entry after its owner, and after a PUT's entries too, in the
+// PUT's own admins entry when it names one. A principal that a PATCH adds goes before a
+// job's or a pipeline's admins entry.
 func TestPermissionsNeverSet(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	isOwner := []iam.Permission{{
@@ -172,6 +183,22 @@ func TestPermissionsNeverSet(t *testing.T) {
 			ForceSendFields: []string{"Inherited"},
 		}},
 	}
+	// The admins entry after a PUT that grants admins CAN_MANAGE.
+	pipelineAdminsGranted := iam.AccessControlResponse{
+		GroupName: "admins",
+		AllPermissions: append([]iam.Permission{{
+			PermissionLevel: "CAN_MANAGE",
+			ForceSendFields: []string{"Inherited"},
+		}}, pipelineAdmins.AllPermissions...),
+	}
+	// The entry that permissionsRequest's PATCH adds.
+	usersCanManage := iam.AccessControlResponse{
+		GroupName: "users",
+		AllPermissions: []iam.Permission{{
+			PermissionLevel: "CAN_MANAGE",
+			ForceSendFields: []string{"Inherited"},
+		}},
+	}
 
 	spToken := ServicePrincipalTokenPrefix + "-token"
 	spJob := workspace.JobsCreate(Request{Body: []byte(`{"name": "sp-job"}`), Token: spToken})
@@ -189,18 +216,22 @@ func TestPermissionsNeverSet(t *testing.T) {
 		put   string
 		patch string
 		want  []iam.AccessControlResponse
+		// patched is the ACL after the PATCH that permissionsRequest sends after the GET.
+		patched []iam.AccessControlResponse
 	}{
 		{
 			name:       "a job",
 			objectType: "jobs",
 			objectId:   strconv.FormatInt(createJob(t, workspace), 10),
 			want:       []iam.AccessControlResponse{userOwner, jobAdmins},
+			patched:    []iam.AccessControlResponse{userOwner, usersCanManage, jobAdmins},
 		},
 		{
 			name:       "a pipeline",
 			objectType: "pipelines",
 			objectId:   createTestPipeline(t, workspace, "Test Pipeline"),
 			want:       []iam.AccessControlResponse{userOwner, pipelineAdmins},
+			patched:    []iam.AccessControlResponse{userOwner, usersCanManage, pipelineAdmins},
 		},
 		{
 			name:       "a pipeline after a PUT",
@@ -208,7 +239,8 @@ func TestPermissionsNeverSet(t *testing.T) {
 			objectId:   createTestPipeline(t, workspace, "put"),
 			put: `{"access_control_list": [` + setOwner +
 				`, {"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
-			want: []iam.AccessControlResponse{userOwner, usersCanView, pipelineAdmins},
+			want:    []iam.AccessControlResponse{userOwner, usersCanView, pipelineAdmins},
+			patched: []iam.AccessControlResponse{userOwner, usersCanManage, pipelineAdmins},
 		},
 		{
 			name:       "a pipeline after a PUT that names admins",
@@ -216,13 +248,8 @@ func TestPermissionsNeverSet(t *testing.T) {
 			objectId:   createTestPipeline(t, workspace, "put-admins"),
 			put: `{"access_control_list": [` + setOwner +
 				`, {"group_name": "admins", "permission_level": "CAN_MANAGE"}]}`,
-			want: []iam.AccessControlResponse{userOwner, {
-				GroupName: "admins",
-				AllPermissions: append([]iam.Permission{{
-					PermissionLevel: "CAN_MANAGE",
-					ForceSendFields: []string{"Inherited"},
-				}}, pipelineAdmins.AllPermissions...),
-			}},
+			want:    []iam.AccessControlResponse{userOwner, pipelineAdminsGranted},
+			patched: []iam.AccessControlResponse{userOwner, pipelineAdminsGranted, usersCanManage},
 		},
 		{
 			name:       "a pipeline after a PATCH",
@@ -230,6 +257,7 @@ func TestPermissionsNeverSet(t *testing.T) {
 			objectId:   createTestPipeline(t, workspace, "patch"),
 			patch:      `{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
 			want:       []iam.AccessControlResponse{userOwner, usersCanView, pipelineAdmins},
+			patched:    []iam.AccessControlResponse{userOwner, usersCanManage, pipelineAdmins},
 		},
 		{
 			name:       "a job after a PUT and a PATCH",
@@ -238,24 +266,29 @@ func TestPermissionsNeverSet(t *testing.T) {
 			put:        `{"access_control_list": [` + setOwner + `]}`,
 			patch:      `{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
 			want:       []iam.AccessControlResponse{userOwner, usersCanView, jobAdmins},
+			patched:    []iam.AccessControlResponse{userOwner, usersCanManage, jobAdmins},
 		},
 		{
 			name:       "a service principal's job",
 			objectType: "jobs",
 			objectId:   strconv.FormatInt(spJob.Body.(jobs.CreateResponse).JobId, 10),
 			want:       []iam.AccessControlResponse{spOwner, jobAdmins},
+			patched:    []iam.AccessControlResponse{spOwner, usersCanManage, jobAdmins},
 		},
 		{
 			name:       "a service principal's pipeline",
 			objectType: "pipelines",
 			objectId:   spPipeline.Body.(pipelines.CreatePipelineResponse).PipelineId,
 			want:       []iam.AccessControlResponse{spOwner, pipelineAdmins},
+			patched:    []iam.AccessControlResponse{spOwner, usersCanManage, pipelineAdmins},
 		},
 		{
+			// A PATCH of a job that doesn't exist starts from the job type's default entries.
 			name:       "a job that doesn't exist",
 			objectType: "jobs",
 			objectId:   "404",
 			want:       []iam.AccessControlResponse{},
+			patched:    []iam.AccessControlResponse{usersCanManage, jobAdmins},
 		},
 	}
 	for _, tc := range tests {
@@ -277,6 +310,10 @@ func TestPermissionsNeverSet(t *testing.T) {
 			get := permissionsRequest(workspace, http.MethodGet, "", tc.objectType, tc.objectId, "dbapi123")
 			require.Equal(t, 0, get.StatusCode)
 			assert.Equal(t, tc.want, get.Body.(iam.ObjectPermissions).AccessControlList)
+
+			patch := permissionsRequest(workspace, http.MethodPatch, "", tc.objectType, tc.objectId, "dbapi123")
+			require.Equal(t, 0, patch.StatusCode)
+			assert.Equal(t, tc.patched, patch.Body.(iam.ObjectPermissions).AccessControlList)
 		})
 	}
 }
@@ -358,6 +395,162 @@ func TestPermissionsOfPipelineForGuest(t *testing.T) {
 				require.True(t, ok)
 				assert.Equal(t, "PERMISSION_DENIED", body["error_code"])
 				assert.Equal(t, guestName+" does not have Manage permissions on Pipeline with ID: "+pipelineId+". Please contact the owner or an administrator for access.", body["message"])
+			})
+		}
+	}
+}
+
+// guestEntry returns an ACL entry of a permissions request that gives the guest a level.
+func guestEntry(level string) string {
+	return `{"service_principal_name": "` + TestUserSP.UserName + `", "permission_level": "` + level + `"}`
+}
+
+// A guest's permissions requests on a job and its delete of the job need Manage, while its
+// get of the job passes any level in its own entry of the job's ACL.
+func TestJobAccessForGuest(t *testing.T) {
+	const admin = UserNameTokenPrefix + "123"
+	const guest = GuestServicePrincipalTokenPrefix + "123"
+	guestName := TestUserSP.UserName
+	otherOwner := `{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}`
+
+	tests := []struct {
+		name      string
+		creator   string
+		acl       string
+		canView   bool
+		canManage bool
+	}{
+		{
+			name:    "a job that another user created",
+			creator: admin,
+		},
+		{
+			name:    "an entry that lets the guest view the job",
+			creator: admin,
+			acl:     `[` + otherOwner + `, ` + guestEntry("CAN_VIEW") + `]`,
+			canView: true,
+		},
+		{
+			name:    "an entry that lets the guest run the job",
+			creator: admin,
+			acl:     `[` + otherOwner + `, ` + guestEntry("CAN_MANAGE_RUN") + `]`,
+			canView: true,
+		},
+		{
+			name:      "an entry that lets the guest manage the job",
+			creator:   admin,
+			acl:       `[` + otherOwner + `, ` + guestEntry("CAN_MANAGE") + `]`,
+			canView:   true,
+			canManage: true,
+		},
+		{
+			name:      "an entry that makes the guest the owner",
+			creator:   admin,
+			acl:       `[` + guestEntry("IS_OWNER") + `]`,
+			canView:   true,
+			canManage: true,
+		},
+		{
+			name:      "a job that the guest created",
+			creator:   guest,
+			canView:   true,
+			canManage: true,
+		},
+		{
+			name:    "a job that the guest created and whose owner is another user",
+			creator: guest,
+			acl:     `[` + otherOwner + `]`,
+		},
+	}
+	for _, tc := range tests {
+		for _, route := range []string{http.MethodGet, http.MethodPut, http.MethodPatch, "jobs/get", "jobs/delete"} {
+			t.Run(tc.name+"/"+route, func(t *testing.T) {
+				workspace := NewFakeWorkspace("http://test", admin)
+				created := workspace.JobsCreate(Request{Body: []byte(`{"name": "j"}`), Token: tc.creator})
+				require.Equal(t, 0, created.StatusCode)
+				jobId := created.Body.(jobs.CreateResponse).JobId
+				objectId := strconv.FormatInt(jobId, 10)
+				if tc.acl != "" {
+					set := workspace.SetPermissions(Request{
+						Body:  []byte(`{"access_control_list": ` + tc.acl + `}`),
+						Vars:  map[string]string{"object_type": "jobs", "object_id": objectId},
+						Token: admin,
+					})
+					require.Equal(t, 0, set.(Response).StatusCode)
+				}
+
+				var response Response
+				var allowed bool
+				var wantMessage string
+				switch route {
+				case "jobs/get":
+					response = workspace.JobsGet(Request{URL: &url.URL{RawQuery: "job_id=" + objectId}, Token: guest})
+					allowed = tc.canView
+					wantMessage = "User " + guestName + " does not have View or Admin or Manage Run or Owner permissions on job " + objectId
+				case "jobs/delete":
+					response = workspace.JobsDelete(Request{Token: guest}, jobId)
+					allowed = tc.canManage
+					wantMessage = "User " + guestName + " does not have Admin or Owner permissions on job " + objectId
+					_, exists := workspace.Jobs[jobId]
+					assert.Equal(t, !allowed, exists)
+				default:
+					response = permissionsRequest(workspace, route, "", "jobs", objectId, guest)
+					allowed = tc.canManage
+					wantMessage = guestName + " does not have Manage permissions on Job with ID: ElasticJobId(" + objectId + "). Please contact the owner or an administrator for access."
+				}
+				if allowed {
+					// Past the Manage check, a PUT of permissionsRequest's ACL, which names no
+					// owner, fails the owner rule of jobs.
+					wantStatus := 0
+					if route == http.MethodPut {
+						wantStatus = 400
+					}
+					assert.Equal(t, wantStatus, response.StatusCode)
+					return
+				}
+				assert.Equal(t, 403, response.StatusCode)
+				body, ok := response.Body.(map[string]string)
+				require.True(t, ok)
+				assert.Equal(t, "PERMISSION_DENIED", body["error_code"])
+				assert.Equal(t, wantMessage, body["message"])
+			})
+		}
+	}
+}
+
+// A job ID with a leading zero names the same job, so once an owner is set through either
+// spelling, the job's creator gets no access through the other.
+func TestJobPermissionsForGuestByPaddedId(t *testing.T) {
+	const admin = UserNameTokenPrefix + "123"
+	const guest = GuestServicePrincipalTokenPrefix + "123"
+
+	tests := []struct {
+		setPrefix     string
+		requestPrefix string
+	}{
+		{
+			requestPrefix: "0",
+		},
+		{
+			setPrefix: "0",
+		},
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
+		for _, tc := range tests {
+			t.Run(method+"/set as "+tc.setPrefix+"id, requested as "+tc.requestPrefix+"id", func(t *testing.T) {
+				workspace := NewFakeWorkspace("http://test", admin)
+				created := workspace.JobsCreate(Request{Body: []byte(`{"name": "j"}`), Token: guest})
+				require.Equal(t, 0, created.StatusCode)
+				objectId := strconv.FormatInt(created.Body.(jobs.CreateResponse).JobId, 10)
+				set := workspace.SetPermissions(Request{
+					Body:  []byte(`{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}`),
+					Vars:  map[string]string{"object_type": "jobs", "object_id": tc.setPrefix + objectId},
+					Token: admin,
+				})
+				require.Equal(t, 0, set.(Response).StatusCode)
+
+				response := permissionsRequest(workspace, method, "", "jobs", tc.requestPrefix+objectId, guest)
+				assert.Equal(t, 403, response.StatusCode)
 			})
 		}
 	}
