@@ -2,7 +2,6 @@ package filer
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 )
 
@@ -147,15 +146,15 @@ type childNodeLimitError struct {
 }
 
 func (err childNodeLimitError) Error() string {
-	return fmt.Sprintf("unable to write %s: the workspace directory has reached its limit on the number of items: %v", err.path, err.err)
+	return "unable to create " + err.path + ": the workspace directory has reached its limit on the number of items"
 }
 
 func (err childNodeLimitError) Unwrap() error {
 	return err.err
 }
 
-// IsChildNodeLimit reports whether err says a write failed because a workspace
-// directory is at its child-node limit.
+// IsChildNodeLimit reports whether err says a file or directory could not be
+// created because a workspace directory is at its child-node limit.
 func IsChildNodeLimit(err error) bool {
 	_, ok := errors.AsType[childNodeLimitError](err)
 	return ok

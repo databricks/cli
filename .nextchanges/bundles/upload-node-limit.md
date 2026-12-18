@@ -1,1 +1,1 @@
-* `bundle deploy` and `bundle destroy` report a workspace folder at its limit on the number of items as such, with the API error, instead of as a permission problem. ([#9133](https://github.com/databricks/cli/pull/9133))
+* `bundle deploy` and `bundle destroy` now report a workspace folder that has reached its item limit as that, with the API error, instead of as a permission problem. ([#9133](https://github.com/databricks/cli/pull/9133))

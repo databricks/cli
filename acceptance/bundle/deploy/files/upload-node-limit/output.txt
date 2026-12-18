@@ -4,7 +4,7 @@
 >>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: unable to write /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/hello.py: the workspace directory has reached its limit on the number of items: Fault injected by test. (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+Error: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/hello.py: the workspace directory has reached its limit on the number of items (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Ftest-bundle%2Fdefault%2Ffiles%2Fhello.py?overwrite=true
 HTTP Status: 403 Forbidden
@@ -30,7 +30,7 @@ Please refer to https://docs.databricks.com/dev-tools/bundles/permissions.html f
 >>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: unable to write /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/sub/nested.py: the workspace directory has reached its limit on the number of items: Fault injected by test. (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+Error: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/sub/nested.py: the workspace directory has reached its limit on the number of items (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/mkdirs
 HTTP Status: 403 Forbidden
@@ -43,7 +43,7 @@ API message: Fault injected by test.
 >>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: unable to write /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/newdir: the workspace directory has reached its limit on the number of items: Fault injected by test. (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+Error: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/newdir: the workspace directory has reached its limit on the number of items (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/mkdirs
 HTTP Status: 403 Forbidden

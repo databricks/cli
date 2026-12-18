@@ -127,7 +127,7 @@ func TestChildNodeLimitError(t *testing.T) {
 	assert.NotErrorIs(t, err, fs.ErrPermission)
 	assert.True(t, IsChildNodeLimit(fmt.Errorf("wrapped: %w", err)))
 	assert.False(t, IsChildNodeLimit(permissionError{path: "/test/path", err: apiErr}))
-	assert.Equal(t, "unable to write /test/path: the workspace directory has reached its limit on the number of items: too many items", err.Error())
+	assert.Equal(t, "unable to create /test/path: the workspace directory has reached its limit on the number of items", err.Error())
 
 	var got *apierr.APIError
 	require.ErrorAs(t, err, &got)

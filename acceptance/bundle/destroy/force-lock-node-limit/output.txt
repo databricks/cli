@@ -11,8 +11,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === destroy without --force-lock (lock write hits the node limit: aborts)
 
 >>> musterr [CLI] bundle destroy --auto-approve
-Error: Failed to acquire deployment lock: unable to write /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items: Fault injected by test.
-Error: unable to write /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items: Fault injected by test. (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+Error: Failed to acquire deployment lock: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items
+Error: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Ftest-bundle%2Fdefault%2Fstate%2Fdeploy.lock?overwrite=false
 HTTP Status: 403 Forbidden
@@ -23,7 +23,7 @@ API message: Fault injected by test.
 === destroy with --force-lock (tolerates the node limit: proceeds and completes)
 
 >>> [CLI] bundle destroy --force-lock --auto-approve
-Warn: Proceeding with destroy without a deployment lock: unable to write /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items: Fault injected by test.
+Warn: Proceeding with destroy without a deployment lock: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items
 The following resources will be deleted:
   delete resources.jobs.foo
 
