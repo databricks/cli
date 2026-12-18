@@ -21,15 +21,21 @@ const (
 	// profile, or credentials set in environment variables.
 	ExitNoCredentials = 11
 	// ExitNotAuthorized is a service principal that Zerobus reports may not write to the table.
+	// No records were written.
 	ExitNotAuthorized = 13
 	// ExitTableNotFound is a table that doesn't exist, as reported by Zerobus after
-	// the token was issued.
+	// the token was issued. No records were written.
 	ExitTableNotFound = 14
-	// ExitInvalidInput is invalid input, or a record the server rejected. Nothing from
-	// the request was written.
+	// ExitInvalidInput is invalid input, or a record the server rejected. No records
+	// were written.
 	ExitInvalidInput = 15
+	// ExitPartiallyWritten is a failure after earlier batches were written. The failed
+	// batch was not written or may or may not have been written, and the rest were not sent.
+	ExitPartiallyWritten = 16
 	// ExitUnavailable is a service or token endpoint that stayed unavailable,
-	// throttled or unreachable after retries.
+	// throttled or unreachable after retries, before any batch was confirmed written.
+	// If the service failed, the first batch may or may not have been written. If the
+	// token endpoint failed, nothing was sent.
 	ExitUnavailable = 17
 )
 
@@ -52,7 +58,7 @@ func WithExit(code int, err error) error {
 	return &ExitError{Code: code, Err: err}
 }
 
-// ingestExitCode maps a failed request to an exit code: from the token error, then
+// ingestExitCode maps a failed batch to an exit code: from the token error, then
 // from a deadline or an error the SDK retried, then from the gRPC status.
 func ingestExitCode(err error) int {
 	if tokenErr, ok := errors.AsType[*TokenError](err); ok {
@@ -75,7 +81,7 @@ func ingestExitCode(err error) int {
 	}
 }
 
-// serverHint returns the next step for a request the server rejected with a gRPC
+// serverHint returns the next step for a batch the server rejected with a gRPC
 // error, by exit code. The server's gRPC errors say only what failed, not what to do.
 func serverHint(code int) string {
 	switch code {
