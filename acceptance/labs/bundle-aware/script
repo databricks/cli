@@ -11,6 +11,10 @@ export PYTHON_BIN="$(python3 -c "import sys; print(sys.executable)")"
 echo "{\"refreshed_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"data\":[{\"tag_name\":\"v0.1.0\"}]}" > $LABS/cache/databrickslabs-foo-releases.json
 cp version.json $LABS/state/version.json
 
+# The bundle names a profile; with no auth in the environment, only the bundle's login can work.
+printf '[from-bundle]\nhost = %s\ntoken = %s\n' "$DATABRICKS_HOST" "$DATABRICKS_TOKEN" > home/.databrickscfg
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+
 title "Inside a bundle"
 cd bundle
 trace $CLI labs foo bundle-cmd
