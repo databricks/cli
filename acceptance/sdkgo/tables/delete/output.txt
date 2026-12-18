@@ -1,0 +1,10 @@
+
+>>> [CLI] tables delete main.default.mytable
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/tables
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/tables/main.default.mytable"
+}

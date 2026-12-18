@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
@@ -362,47 +364,65 @@ func signInInstalledOne(t *testing.T, status int, body string) (string, error) {
 }
 
 // TestSignInTimeoutNamesTheLastFailedCheck checks that a sign-in that times out after failed polls names the last failure in
-// its error, so that the user can see why the credential did not become ACTIVE, and that its state is TIMEOUT.
+// its error, so that the user can see why the credential did not become ACTIVE, and that its state is TIMEOUT. It runs on
+// synctest's fake clock, so that polls complete before the timeout however slow the machine is.
 func TestSignInTimeoutNamesTheLastFailedCheck(t *testing.T) {
 	t.Setenv("BROWSER", "none")
 	prevPoll, prevWait := signInPollInterval, signInWaitTimeout
 	t.Cleanup(func() { signInPollInterval, signInWaitTimeout = prevPoll, prevWait })
-	signInPollInterval, signInWaitTimeout = time.Millisecond, 100*time.Millisecond
+	// The timeout falls between polls: at 5s, after the polls at 2s and 4s.
+	signInPollInterval, signInWaitTimeout = 2*time.Second, 5*time.Second
 
-	const githubPath = "/api/2.1/unity-catalog/mcp-services/system.ai.github/user-credentials"
-	var mu sync.Mutex
-	gets := 0
-	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != githubPath {
-			rw.WriteHeader(http.StatusNotFound)
-			return
-		}
-		mu.Lock()
-		gets++
-		first := gets == 1
-		mu.Unlock()
-		rw.Header().Set("Content-Type", "application/json")
-		if first {
-			rw.WriteHeader(http.StatusNotFound)
-			_, _ = rw.Write([]byte(`{"error_code":"NOT_FOUND","message":"Credential is not found"}`))
-			return
-		}
-		rw.WriteHeader(http.StatusInternalServerError)
-		_, _ = rw.Write([]byte(`{"error_code":"INTERNAL_ERROR","message":"try later"}`))
-	}))
-	t.Cleanup(server.Close)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
-	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		const githubPath = "/api/2.1/unity-catalog/mcp-services/system.ai.github/user-credentials"
+		var gets atomic.Int32
+		handler := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != githubPath {
+				rw.WriteHeader(http.StatusNotFound)
+				return
+			}
+			rw.Header().Set("Content-Type", "application/json")
+			if gets.Add(1) == 1 {
+				rw.WriteHeader(http.StatusNotFound)
+				_, _ = rw.Write([]byte(`{"error_code":"NOT_FOUND","message":"Credential is not found"}`))
+				return
+			}
+			rw.WriteHeader(http.StatusInternalServerError)
+			_, _ = rw.Write([]byte(`{"error_code":"INTERNAL_ERROR","message":"try later"}`))
+		})
+		// The client calls the handler in process: a request to an httptest server waits on the network, which synctest
+		// does not count as blocked, so the fake clock would never advance.
+		w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: "https://login.test", Token: "test-token", HTTPTransport: handlerTransport{handler}})
+		require.NoError(t, err)
 
-	ctx, _ := cmdio.NewTestContextWithStderr(t.Context())
-	state, _, _, err := signIn(ctx, io.Discard, w, "", "https://example.test/login", mcp.Service{FullName: "system.ai.github", OAuthProvider: "OAUTH_PROVIDER_TEST"},
-		signInOptions{Profile: "logfood", Open: func(context.Context, string) error { return nil }})
-	require.Error(t, err)
-	assert.Equal(t, signInStateTimeout, state)
-	_, timedOut := errors.AsType[*mcp.SignInTimeoutError](err)
-	assert.True(t, timedOut)
-	assert.Contains(t, err.Error(), "(the last check failed: ")
-	assert.Contains(t, err.Error(), "try later")
+		ctx, _ := cmdio.NewTestContextWithStderr(t.Context())
+		state, _, _, err := signIn(ctx, io.Discard, w, "", "https://example.test/login", mcp.Service{FullName: "system.ai.github", OAuthProvider: "OAUTH_PROVIDER_TEST"},
+			signInOptions{Profile: "logfood", Open: func(context.Context, string) error { return nil }})
+		require.Error(t, err)
+		assert.Equal(t, signInStateTimeout, state)
+		_, timedOut := errors.AsType[*mcp.SignInTimeoutError](err)
+		assert.True(t, timedOut)
+		assert.Contains(t, err.Error(), "(the last check failed: ")
+		assert.Contains(t, err.Error(), "try later")
+	})
+}
+
+// handlerTransport answers each request with its handler, in process.
+type handlerTransport struct {
+	handler http.Handler
+}
+
+func (h handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	// A RoundTripper closes the request body, as net/http's transport does.
+	if r.Body != nil {
+		defer r.Body.Close()
+	}
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, r)
+	resp := rec.Result()
+	// The SDK reads the request back from the response, as net/http sets it.
+	resp.Request = r
+	return resp, nil
 }
 
 // TestSignInInstalledHintIsNotRepeatedWhenTheErrorNamesTheCommand checks that a sign-in that failed does not print the

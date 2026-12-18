@@ -1,6 +1,19 @@
 
->>> [CLI] policy-compliance-for-clusters cancel-pending-cluster-enforcement 0123-456789-abcdef01 --allow-missing
+>>> [CLI] policy-compliance-for-clusters cancel-pending-cluster-enforcement [PENDING_CLUSTER_ID]
 {}
+
+=== a cluster without a pending enforcement
+
+>>> musterr [CLI] policy-compliance-for-clusters cancel-pending-cluster-enforcement [PENDING_CLUSTER_ID]
+Error: Cluster [PENDING_CLUSTER_ID] has no pending enforcement.
+
+>>> [CLI] policy-compliance-for-clusters cancel-pending-cluster-enforcement [PENDING_CLUSTER_ID] --allow-missing
+{}
+
+=== a cluster that doesn't exist
+
+>>> musterr [CLI] policy-compliance-for-clusters cancel-pending-cluster-enforcement 0123-456789-missing0 --allow-missing
+Error: Cluster 0123-456789-missing0 does not exist
 
 === Recorded requests
 
@@ -9,7 +22,29 @@
   "method": "POST",
   "path": "/api/2.0/policies/clusters:cancelPendingClusterEnforcement",
   "body": {
+    "cluster_id": "[PENDING_CLUSTER_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters:cancelPendingClusterEnforcement",
+  "body": {
+    "cluster_id": "[PENDING_CLUSTER_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters:cancelPendingClusterEnforcement",
+  "body": {
     "allow_missing": true,
-    "cluster_id": "0123-456789-abcdef01"
+    "cluster_id": "[PENDING_CLUSTER_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters:cancelPendingClusterEnforcement",
+  "body": {
+    "allow_missing": true,
+    "cluster_id": "0123-456789-missing0"
   }
 }

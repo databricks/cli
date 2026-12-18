@@ -1,0 +1,18 @@
+$CLI provider-listings create --json "$(listing_json 'Daily Weather' PUBLISHED)" > LOG.kept
+$CLI provider-listings create --json "$(listing_json 'Retail Forecasts' DRAFT)" > LOG.deleted
+ID=$(jq -r .listing_id LOG.deleted)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-listings delete $ID
+
+title "only the other listing is left"
+trace $CLI provider-listings list | marketplace_ids
+
+title "a listing that's already deleted"
+trace musterr $CLI provider-listings delete $ID
+
+title "without an ID, the command loads the names for a prompt, which needs a terminal"
+trace musterr $CLI provider-listings delete
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider
