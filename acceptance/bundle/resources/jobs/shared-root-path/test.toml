@@ -1,4 +1,6 @@
 Cloud = true
+# Litebox's /Shared ACL differs from a real workspace's.
+Litebox = false
 RecordRequests = false
 RunsOnDbr = true
 

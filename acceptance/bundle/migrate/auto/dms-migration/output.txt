@@ -29,3 +29,13 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 {
   "object_type": "FILE"
 }
+
+=== Destroy
+
+>>> DATABRICKS_BUNDLE_ENGINE=direct DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.test_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

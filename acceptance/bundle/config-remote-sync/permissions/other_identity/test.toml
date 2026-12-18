@@ -1,3 +1,6 @@
+# Deploys as a second identity (as-test-sp), and Litebox has one fixed user identity.
+Litebox = false
+
 # The Azure test env does not provide TEST_SP_TOKEN.
 CloudEnvs.azure = false
 RunsOnDbr = false # Requires TEST_SP_TOKEN, which is not available on DBR

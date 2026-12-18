@@ -660,21 +660,56 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 				}
 				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL, runCtx, fixtures)
 			} else {
+				// Under selection.EnvVar, an invariant dir re-enabled by a
+				// specific config change runs only its matching variants.
+				variantSelected := func(envset []string) bool {
+					return !selectChanged || isSelectedVariant(changedTests, namedTests, dir, envset)
+				}
+				// variantSkipReason holds every per-variant gate, so that the variants the loop
+				// below runs and the ones the Litebox check counts as running are the same set.
+				variantSkipReason := func(envset []string) string {
+					if !variantSelected(envset) {
+						return "Not selected by " + selection.EnvVar
+					}
+					if reason := subset.skipReason(dir, envset); reason != "" {
+						return reason
+					}
+					return envFilterSkipReason(buildTestEnv(config.Env, envset), envFilters)
+				}
+				// A plain variant is left out on Litebox only when its DMS=true sibling really
+				// runs in its place. Go's -run and -skip drop subtests without the harness seeing
+				// them, so the variants that run are the ones Go started that no gate skips. A
+				// parallel subtest resumes only after this loop has started all of them.
+				var startedMu sync.Mutex
+				var started [][]string
+				runnable := func() [][]string {
+					startedMu.Lock()
+					defer startedMu.Unlock()
+					return slices.DeleteFunc(slices.Clone(started), func(envset []string) bool {
+						return variantSkipReason(envset) != ""
+					})
+				}
 				matched := false
 				for ind, envset := range expanded {
-					// Under selection.EnvVar, an invariant dir re-enabled by a
-					// specific config change runs only its matching variants.
-					if selectChanged && !isSelectedVariant(changedTests, namedTests, dir, envset) {
+					if !variantSelected(envset) {
 						continue
 					}
 					matched = true
 					envname := strings.Join(envset, "/")
 					t.Run(envname, func(t *testing.T) {
+						startedMu.Lock()
+						started = append(started, envset)
+						startedMu.Unlock()
 						if runParallel {
 							t.Parallel()
 						}
-						if reason := subset.skipReason(dir, envset); reason != "" {
+						if reason := variantSkipReason(envset); reason != "" {
 							t.Skip(reason)
+						}
+						// Without parallel subtests the sibling may not have started yet, so
+						// both variants run.
+						if liteboxConfigured && runParallel && !Forcerun && hasDMSSibling(runnable(), envset) {
+							t.Skip("Disabled on Litebox, which runs the DMS=true variant of this test instead")
 						}
 						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL, runCtx, fixtures)
 					})
@@ -736,6 +771,20 @@ func validateTestPhase(phase int) error {
 	return fmt.Errorf("Phase must be 0 or 1, got %d", phase)
 }
 
+// hasDMSSibling reports whether envset is a plain DMS= variant whose DMS=true counterpart is also
+// in runnable. On Litebox that counterpart covers the same script with recording on, which is
+// what Litebox is there to test. A test that has only the plain variant still runs it: some turn
+// recording on in their own script.
+func hasDMSSibling(runnable [][]string, envset []string) bool {
+	i := slices.Index(envset, "DMS=")
+	if i < 0 {
+		return false
+	}
+	sibling := slices.Clone(envset)
+	sibling[i] = "DMS=true"
+	return slices.ContainsFunc(runnable, func(other []string) bool { return slices.Equal(other, sibling) })
+}
+
 // isSelectedVariant reports whether the variant envset of dir is selected, either as a changed
 // test or as one named in the last commit message.
 func isSelectedVariant(changedTests map[string][]string, namedTests selection.Named, dir string, envset []string) bool {
@@ -780,8 +829,18 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 		return fmt.Sprintf("Disabled via GOOS.%s setting in %s", runtime.GOOS, configPath)
 	}
 
-	if liteboxConfigured && config.Litebox != nil && !*config.Litebox {
-		return "Disabled via Litebox setting in " + configPath
+	if liteboxConfigured {
+		if config.Litebox != nil && !*config.Litebox {
+			return "Disabled via Litebox setting in " + configPath
+		}
+		if config.Litebox == nil && isTruePtr(config.IsServicePrincipal) {
+			return "Disabled on Litebox, which has one fixed user identity, via IsServicePrincipal setting in " + configPath
+		}
+		// Litebox serves every test from one shared workspace, so it runs only the tests that are
+		// already written to run in a real one, unless a test opts in or out itself.
+		if config.Litebox == nil && !isTruePtr(config.Cloud) {
+			return "Disabled because Litebox follows Cloud, which is not true in " + configPath
+		}
 	}
 
 	if isRunningOnCloud {
@@ -1275,10 +1334,17 @@ func truncateLines(s string, maxLines int) string {
 // share a key are alternatives, so INPUT_CONFIG=a together with INPUT_CONFIG=b runs both
 // variants rather than neither (see selection.MatchesFilters).
 func checkEnvFilters(t *testing.T, testEnv, envFilters []string) {
-	if !selection.MatchesFilters(testEnv, envFilters) {
-		t.Skipf("Skipping because test environment (%s) does not match filters (%s)",
-			strings.Join(testEnv, " "), strings.Join(envFilters, " "))
+	if reason := envFilterSkipReason(testEnv, envFilters); reason != "" {
+		t.Skip(reason)
 	}
+}
+
+func envFilterSkipReason(testEnv, envFilters []string) string {
+	if selection.MatchesFilters(testEnv, envFilters) {
+		return ""
+	}
+	return fmt.Sprintf("Skipping because test environment (%s) does not match filters (%s)",
+		strings.Join(testEnv, " "), strings.Join(envFilters, " "))
 }
 
 // envAliases are short EnvMatrix keys, expanded here into the variable the CLI reads. Every
