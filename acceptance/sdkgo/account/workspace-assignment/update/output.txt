@@ -1,0 +1,25 @@
+
+>>> [CLI] account workspace-assignment update 1234 5678 --json {"permissions": ["USER"]}
+{
+  "permissions": [
+    "USER"
+  ],
+  "principal": {
+    "display_name": "Someone",
+    "principal_id": 5678,
+    "user_name": "someone@example.com"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/permissionassignments/principals/5678",
+  "body": {
+    "permissions": [
+      "USER"
+    ]
+  }
+}

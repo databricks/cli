@@ -57,6 +57,18 @@ func permissionsRequestObjectType(req Request) string {
 	return requestObjectType
 }
 
+// permissionsObjectId returns the ID of a permissions request's object as the object's key in
+// Permissions names it. A job's ID is a number, so a spelling with leading zeros names the
+// same job; the backend's answer for one was not read.
+func permissionsObjectId(requestObjectType, objectId string) string {
+	if requestObjectType == "jobs" {
+		if jobId, err := strconv.ParseInt(objectId, 10, 64); err == nil {
+			return strconv.FormatInt(jobId, 10)
+		}
+	}
+	return objectId
+}
+
 // permissionsObjectType returns the object type of a permissions request's object, or ""
 // for an unknown one. The ID of an authorization object, tokens or passwords, is its type;
 // without an ID, the caller's check for a missing ID answers.
@@ -123,26 +135,55 @@ func (s *FakeWorkspace) upsertPermission(objectKey string, entry iam.AccessContr
 	s.Permissions[objectKey] = perms
 }
 
-// jobPrincipalHasAccess reports whether the principal has a direct ACL entry.
-func jobPrincipalHasAccess(perms iam.ObjectPermissions, principal string) bool {
+// principalPermissions returns the permissions in a principal's own entries of an ACL. The
+// entries of groups don't count.
+func principalPermissions(perms iam.ObjectPermissions, principal string) []iam.Permission {
+	var permissions []iam.Permission
 	for _, acl := range perms.AccessControlList {
-		if len(acl.AllPermissions) > 0 && (acl.UserName == principal || acl.ServicePrincipalName == principal) {
+		if acl.UserName == principal || acl.ServicePrincipalName == principal {
+			permissions = append(permissions, acl.AllPermissions...)
+		}
+	}
+	return permissions
+}
+
+// guestCanViewJob reports whether a guest may get a job: with any level in its own entry of
+// the job's ACL, or as its owner. The API's 403 names every level of a job: View, Admin,
+// Manage Run and Owner. Call with s.mu held.
+func (s *FakeWorkspace) guestCanViewJob(jobId int64, principal string) bool {
+	objectId := strconv.FormatInt(jobId, 10)
+	return len(principalPermissions(s.Permissions["/jobs/"+objectId], principal)) > 0 || s.objectOwner("jobs", objectId) == principal
+}
+
+// guestCanManage reports whether a guest may manage a job or a pipeline: with CAN_MANAGE in
+// its own entry of the object's ACL, or as its owner. Call with s.mu held.
+func (s *FakeWorkspace) guestCanManage(requestObjectType, objectId, principal string) bool {
+	for _, permission := range principalPermissions(s.Permissions["/"+requestObjectType+"/"+objectId], principal) {
+		if permission.PermissionLevel == "CAN_MANAGE" {
 			return true
 		}
 	}
-	return false
+	return s.objectOwner(requestObjectType, objectId) == principal
 }
 
-// guestHasJobAccess reports whether a guest may access a job: via a direct ACL
-// entry, or as the creator while no explicit owner is set. Call with s.mu held.
-func (s *FakeWorkspace) guestHasJobAccess(jobId int64, principal string) bool {
-	return jobPrincipalHasAccess(s.Permissions[fmt.Sprintf("/jobs/%d", jobId)], principal) || s.jobOwner(jobId) == principal
+// objectOwner returns the principal with IS_OWNER in the ACL of a job or a pipeline or, while
+// no owner was set explicitly, its creator. Call with s.mu held.
+func (s *FakeWorkspace) objectOwner(requestObjectType, objectId string) string {
+	return cmp.Or(aclOwner(s.Permissions["/"+requestObjectType+"/"+objectId]), s.objectCreator(requestObjectType, objectId))
 }
 
-// jobOwner returns the principal with IS_OWNER in a job's ACL or, while no owner was set
-// explicitly, the job's creator. Call with s.mu held.
-func (s *FakeWorkspace) jobOwner(jobId int64) string {
-	return cmp.Or(aclOwner(s.Permissions[fmt.Sprintf("/jobs/%d", jobId)]), s.Jobs[jobId].CreatorUserName)
+// objectCreator returns the creator of a job or a pipeline, or "" for one that doesn't exist.
+// Call with s.mu held.
+func (s *FakeWorkspace) objectCreator(requestObjectType, objectId string) string {
+	switch requestObjectType {
+	case "jobs":
+		if jobId, err := strconv.ParseInt(objectId, 10, 64); err == nil {
+			return s.Jobs[jobId].CreatorUserName
+		}
+	case "pipelines":
+		return s.Pipelines[objectId].CreatorUserName
+	}
+	return ""
 }
 
 // aclOwner returns the principal with IS_OWNER in an ACL, if any.
@@ -161,16 +202,8 @@ func aclOwner(perms iam.ObjectPermissions) string {
 func (s *FakeWorkspace) GetPermissions(req Request) any {
 	defer s.LockUnlock()()
 
-	objectId := req.Vars["object_id"]
 	requestObjectType := permissionsRequestObjectType(req)
-
-	// A guest without manage access cannot read a job's permissions, mirroring
-	// the backend's pre-existence permission check.
-	if requestObjectType == "jobs" && isGuestToken(req.Token) {
-		if jobId, err := strconv.ParseInt(objectId, 10, 64); err == nil && !s.guestHasJobAccess(jobId, userForToken(req.Token).UserName) {
-			return jobManagePermissionDenied(userForToken(req.Token).UserName, jobId)
-		}
-	}
+	objectId := permissionsObjectId(requestObjectType, req.Vars["object_id"])
 
 	if requestObjectType == "" {
 		return Response{
@@ -195,6 +228,9 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	}
 
 	if errResponse := s.permissionsObjectMissing(requestObjectType, objectId); errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.permissionsDenied(requestObjectType, objectId, req.Token); errResponse != nil {
 		return *errResponse
 	}
 
@@ -251,9 +287,8 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 // instance pool, a warehouse or a pipeline that doesn't exist, for any caller, and nil
 // otherwise. That was verified against the backend only as a user who isn't an admin;
 // an admin and a service principal are assumed to get the same 404. A request on a
-// deleted pipeline gets the same 404, even when its permissions were set. A guest's
-// request on a pipeline that exists isn't checked against the pipeline's ACL, as
-// guestHasJobAccess does for a job. Call with s.mu held.
+// deleted pipeline gets the same 404, even when its permissions were set. Call with s.mu
+// held.
 func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId string) *Response {
 	var message string
 	switch requestObjectType {
@@ -280,6 +315,38 @@ func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId str
 		StatusCode: 404,
 		Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": message},
 	}
+}
+
+// permissionsDenied returns the API's 403 for a guest's permissions request on a job or a
+// pipeline that it can't manage, and nil otherwise. A level that lets the guest view or run
+// the object doesn't pass it (verified against the backend for pipelines, and taken for
+// jobs, whose permissions the same API serves). A primary identity that is a service
+// principal has the guest's name, so the guest passes as the creator of its objects. Call
+// with s.mu held, after permissionsObjectMissing.
+func (s *FakeWorkspace) permissionsDenied(requestObjectType, objectId, token string) *Response {
+	if !isGuestToken(token) {
+		return nil
+	}
+	principal := userForToken(token).UserName
+	var resp Response
+	switch requestObjectType {
+	case "jobs":
+		// A deleted job's ACL still counts, which no read of the backend covers.
+		jobId, err := strconv.ParseInt(objectId, 10, 64)
+		if err != nil || s.guestCanManage(requestObjectType, objectId, principal) {
+			return nil
+		}
+		resp = jobManagePermissionDenied(principal, jobId)
+	case "pipelines":
+		if s.guestCanManage(requestObjectType, objectId, principal) {
+			return nil
+		}
+		resp = apiError(403, permissionDeniedErrorCode,
+			fmt.Sprintf("%s does not have Manage permissions on Pipeline with ID: %s. Please contact the owner or an administrator for access.", principal, objectId))
+	default:
+		return nil
+	}
+	return &resp
 }
 
 // permissionsUpdate is a parsed PUT or PATCH request on an object's permissions.
@@ -312,10 +379,8 @@ func (s *FakeWorkspace) permissions(u permissionsUpdate) iam.ObjectPermissions {
 // parsePermissionsUpdate parses and validates a PUT or PATCH request on an object's
 // permissions.
 func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
-	update := permissionsUpdate{
-		requestObjectType: permissionsRequestObjectType(req),
-		objectId:          req.Vars["object_id"],
-	}
+	update := permissionsUpdate{requestObjectType: permissionsRequestObjectType(req)}
+	update.objectId = permissionsObjectId(update.requestObjectType, req.Vars["object_id"])
 
 	if update.requestObjectType == "" {
 		return update, &Response{
@@ -400,6 +465,9 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 		return *errResponse
 	}
 	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId); errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.permissionsDenied(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
 		return *errResponse
 	}
 	requestObjectType := update.requestObjectType
@@ -520,8 +588,8 @@ func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.Ob
 	// ownership on; whether the backend allows that is not modeled.
 	if update.requestObjectType == "jobs" && isGuestToken(token) {
 		caller := userForToken(token).UserName
-		if jobId, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
-			owner := s.jobOwner(jobId)
+		if _, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
+			owner := s.objectOwner(update.requestObjectType, update.objectId)
 			if owner != caller && aclOwner(permissions) != owner {
 				response := jobPermissionDenied(caller + " does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access.")
 				return &response
@@ -541,6 +609,9 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		return *errResponse
 	}
 	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId); errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.permissionsDenied(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
 		return *errResponse
 	}
 	permissions := s.permissions(update)
@@ -566,15 +637,7 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 // creatorOwner returns the IS_OWNER entry of a job's or pipeline's creator, who owns it
 // until its permissions are set. Call with s.mu held.
 func (s *FakeWorkspace) creatorOwner(update permissionsUpdate) []iam.AccessControlResponse {
-	var creator string
-	switch update.requestObjectType {
-	case "jobs":
-		if jobId, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
-			creator = s.Jobs[jobId].CreatorUserName
-		}
-	case "pipelines":
-		creator = s.Pipelines[update.objectId].CreatorUserName
-	}
+	creator := s.objectCreator(update.requestObjectType, update.objectId)
 	if creator == "" {
 		return nil
 	}
