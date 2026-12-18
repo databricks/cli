@@ -341,7 +341,6 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - Flip each call site of a swapped helper alone; a green site is unpinned.
    - Flip each term and arm of a compound condition; a green flip is untested.
    - A green branch may be redundant; check the code after it before asking.
-   - Grep the run for new test names; a -run filter can match nothing and pass.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
