@@ -36,6 +36,12 @@ type fakeEndpoints struct {
 	failOnGets     map[int]bool
 	cutOffOnGets   map[int]bool
 	readyAfterGets int
+	// onRead, when set, is called with the number of each GET of the endpoint, under the
+	// fake's lock, before it answers: a test can change the endpoint between reads.
+	onRead func(read int)
+	// pendingUpdates makes a config update pending, in progress and started now, as the
+	// server reports an update that is under way; otherwise it replaces the current config.
+	pendingUpdates bool
 	// failure, when set, is why every create and config update fails: what it was
 	// deploying goes to the pending config, with this reason in its state, and the
 	// current config stays as it was.
@@ -111,11 +117,21 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range req.ServedEntities {
 			entities = append(entities, observeServing(e))
 		}
-		f.deploy(entities)
+		if f.pendingUpdates {
+			for i := range entities {
+				entities[i].State = &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentCreating, DeploymentStateMessage: "Deploying served entities."}
+			}
+			f.endpoint.PendingConfig = &endpointConfig{ServedEntities: entities, StartTime: time.Now().UnixMilli()}
+		} else {
+			f.deploy(entities)
+		}
 		f.endpoint.State = &f.finalState
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, servingEndpointsPath+"/"):
 		if f.endpoint != nil {
 			f.gets++
+			if f.onRead != nil {
+				f.onRead(f.gets)
+			}
 			if f.failOnGets[f.gets] {
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"error_code": "INTERNAL_ERROR", "message": "Something went wrong."}`))
@@ -973,6 +989,18 @@ func TestUpdateFailure(t *testing.T) {
 			code: "ENDPOINT_UPDATE_FAILED",
 		},
 		{
+			// A served entity with no name has no logs commands to name.
+			name: "the version's deployment failed with no name",
+			endpoint: func() *servingEndpoint {
+				unnamed := failed("3", serving.ServedModelStateDeploymentDeploymentFailed)
+				unnamed.PendingConfig.ServedEntities[0].Name = ""
+				return unnamed
+			}(),
+			state:   serving.EndpointStateConfigUpdateUpdateFailed,
+			message: "the endpoint's update ended in UPDATE_FAILED: Model server crashed." + noReason,
+			code:    "ENDPOINT_UPDATE_FAILED",
+		},
+		{
 			name:     "the version's deployment failed, and the endpoint also serves it under the same name",
 			endpoint: servedAlready,
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
@@ -1143,4 +1171,14 @@ func TestServesOnlyDedicated(t *testing.T) {
 	assert.True(t, servesOnly([]observedEntity{observe(entity)}, entity))
 	assert.False(t, servesOnly([]observedEntity{observe(testEntity("3"))}, entity), "serving compute isn't a dedicated entity")
 	assert.False(t, servesOnly([]observedEntity{observe(entity)}, testEntity("3")), "a dedicated entity isn't serving compute")
+}
+
+// An entity is running when the current config serves an entity with its name, and an empty
+// name names nothing, so it is never running, even beside a current entity with no name.
+func TestServedNameRunning(t *testing.T) {
+	current := &servingEndpoint{Config: &endpointConfig{ServedEntities: []observedEntity{{Name: "qwen-3"}, {Name: ""}}}}
+	assert.True(t, servedNameRunning(current, observedEntity{Name: "qwen-3"}))
+	assert.False(t, servedNameRunning(current, observedEntity{Name: "qwen-4"}))
+	assert.False(t, servedNameRunning(current, observedEntity{Name: ""}))
+	assert.False(t, servedNameRunning(&servingEndpoint{}, observedEntity{Name: ""}))
 }

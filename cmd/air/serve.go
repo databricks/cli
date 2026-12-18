@@ -28,9 +28,9 @@ import (
 const defaultServeTimeout = time.Hour
 
 // slowUpdateNoticeAfter is how long an update may run, with its served version not
-// ready, before the wait says where the server's log is. A slow start and a crash loop
-// look the same this early, so the notice says only that and where to look.
-const slowUpdateNoticeAfter = 10 * time.Minute
+// ready, before the wait says where its logs are. A slow start and a crash loop look the
+// same this early. A variable so tests can shorten it.
+var slowUpdateNoticeAfter = 10 * time.Minute
 
 // Statuses of a served version: the endpoint serves it and is ready, or is still
 // updating to serve it.
@@ -383,12 +383,12 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 // is set, and showing the endpoint's state on a spinner in a terminal, or as lines
 // on a stderr that isn't one. It says when it waits behind another update, and
 // warns before an update replaces the endpoint's configuration. It reports whether
-// the endpoint serves entity and is ready. Each poll of the wait sets seen.
+// the endpoint serves entity and is ready. Each poll of this command's own update sets
+// seen.
 func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch, show bool, seen *waitView) (bool, error) {
 	if show {
 		cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
 	}
-	started := time.Now()
 	display := newWaitDisplay(ctx, show, "Waiting for endpoint "+name)
 	defer display.done()
 	// Printed to stderr in every output mode, before the update is sent.
@@ -400,7 +400,12 @@ func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name strin
 	behindUpdate := func(endpoint *servingEndpoint) {
 		display.note(waitingNotice(name, endpoint))
 	}
-	var age updateAge
+	// base is when the time shown for this command's own update counts from: its first
+	// poll, or the server's start for it when that is earlier (see ownClockFrom). Until
+	// then, and while waiting behind another update, the time shown is the time this
+	// command has waited, as it always was.
+	var base time.Time
+	aged := false
 	noticed := false
 	return serveOnEndpoint(ctx, w, name, entity, watch, behindUpdate, beforeUpdate, func(endpoint *servingEndpoint, own bool) {
 		if endpoint.State == nil {
@@ -412,19 +417,27 @@ func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name strin
 			display.update(fmt.Sprintf("Waiting for endpoint %s (%s)…", name, stateOf(endpoint)))
 			return
 		}
+		now := time.Now()
+		if base.IsZero() {
+			base = now
+		}
 		view := viewOf(endpoint, entity)
 		*seen = view
 		var detail string
 		if view.entity != nil {
-			age.take(updateStart(endpoint), time.Now(), time.Since(started))
+			if !aged {
+				if start, ok := ownClockFrom(base, updateStart(endpoint), now); ok {
+					base, aged = start, true
+				}
+			}
 			detail = truncate(view.message, waitMessageWidth)
 		}
 		display.update(fmt.Sprintf("Waiting for endpoint %s (%s)…", name, view.state))
-		display.annotate(detail, age.offset)
+		display.annotate(detail, base)
 		if noticed || !updating(endpoint) {
 			return
 		}
-		if notice := slowUpdateNotice(name, view, time.Since(started)+age.offset, w.Config.Profile); notice != "" {
+		if notice := slowUpdateNotice(name, view, time.Since(base), w.Config.Profile); notice != "" {
 			noticed = true
 			display.note(notice)
 		}
@@ -440,6 +453,9 @@ type waitView struct {
 	// entity is the pending served entity of this command's version. Nil when the endpoint
 	// has none pending, as when another update is in progress.
 	entity *observedEntity
+	// running is set when the current config serves an entity with entity's name (see
+	// servedNameRunning).
+	running bool
 	// message is the server's message on entity's deployment, on one line; "" when the
 	// server sends none.
 	message string
@@ -457,6 +473,7 @@ func viewOf(endpoint *servingEndpoint, entity servedEntity) waitView {
 	for i := range pending {
 		if strings.EqualFold(pending[i].EntityName, entity.EntityName) && pending[i].EntityVersion == entity.EntityVersion {
 			view.entity = &pending[i]
+			view.running = servedNameRunning(endpoint, pending[i])
 			break
 		}
 	}
@@ -467,13 +484,28 @@ func viewOf(endpoint *servingEndpoint, entity servedEntity) waitView {
 }
 
 // updateStart is when the endpoint's pending update started, as pending_config.start_time
-// says, or the zero time when the server sends none. Without one, the wait's line and
-// notice count the time this command has waited.
+// says, or the zero time when the server sends none.
 func updateStart(endpoint *servingEndpoint) time.Time {
 	if endpoint.PendingConfig == nil || endpoint.PendingConfig.StartTime <= 0 {
 		return time.Time{}
 	}
 	return time.UnixMilli(endpoint.PendingConfig.StartTime)
+}
+
+// ownClockFrom is the instant the own update's time counts from, given the instant its own
+// wait began (base) and the update's start from the server. A start that is set and not in
+// the future counts from the instant it was, on the monotonic clock, and the earlier of that
+// and base is kept: the own update's time is then at least the time its own wait has run,
+// even when the update's start is a little after the wait began. ok is false when the server
+// sent no start, or one in the future (clock skew).
+func ownClockFrom(base, start, now time.Time) (time.Time, bool) {
+	if start.IsZero() || start.After(now) {
+		return base, false
+	}
+	if began := now.Add(-now.Sub(start)); began.Before(base) {
+		return began, true
+	}
+	return base, true
 }
 
 // waitMessageWidth is how much of the server's message a wait line shows, in columns. It
@@ -482,31 +514,28 @@ func updateStart(endpoint *servingEndpoint) time.Time {
 // message whole.
 const waitMessageWidth = 50
 
-// updateAge is how far the time a wait shows runs ahead of the time this command has
-// waited: the update's age at the first poll that has the server's start time, less the
-// time the wait had run then. The display adds it on the monotonic clock, so later polls
-// and wall-clock steps don't move the time shown. Until it is taken, the time shown is the
-// time this command has waited.
-type updateAge struct {
-	offset time.Duration
-	taken  bool
-}
-
-// take sets the offset from start, at now, once. A missing start, or one in the future
-// (clock skew), is not taken, so a later poll can take it. A start after the wait began
-// would make the time shown step back, so the offset is not below zero: the time shown
-// then stays the time this command has waited.
-func (a *updateAge) take(start, now time.Time, waited time.Duration) {
-	if a.taken || start.IsZero() || start.After(now) {
-		return
+// waitLogsHint names the commands that read the logs of the wait's served entity on
+// endpoint: the service and build logs. An entity with no name has no logs to name, so
+// nothing is named for it. The Serving UI is named where the commands can't name a named
+// entity: the current config runs the same name (see servedNameRunning), or the name can't
+// be quoted for the shell.
+func waitLogsHint(endpoint string, view waitView, profile string) string {
+	if view.entity == nil || view.entity.Name == "" {
+		return ""
 	}
-	a.offset, a.taken = max(now.Sub(start)-waited, 0), true
+	if view.running {
+		return servingUIPointer
+	}
+	if hint := servedModelLogsHint(runtime.GOOS, profile, endpoint, view.entity.Name); hint != "" {
+		return hint
+	}
+	return servingUIPointer
 }
 
 // slowUpdateNotice is what a wait says once its update has run for slowUpdateNoticeAfter
-// with this command's version not ready, given the time the wait has run. It is empty
-// when there's nothing to say yet: the version isn't this command's, is ready, or has no
-// name for the logs command to name it by.
+// with this command's version not ready, given the time the wait has run for it. It is
+// empty when there's nothing to say yet: the version isn't this command's, is ready, or has
+// no name to read its logs by.
 func slowUpdateNotice(endpoint string, view waitView, elapsed time.Duration, profile string) string {
 	entity := view.entity
 	if entity == nil || entity.Name == "" || elapsed < slowUpdateNoticeAfter {
@@ -515,18 +544,14 @@ func slowUpdateNotice(endpoint string, view waitView, elapsed time.Duration, pro
 	if entity.State != nil && entity.State.Deployment == serving.ServedModelStateDeploymentDeploymentReady {
 		return ""
 	}
-	logs := servedModelCommand("logs", runtime.GOOS, profile, endpoint, entity.Name)
-	if logs == "" {
-		return ""
-	}
-	return fmt.Sprintf("Endpoint %s: version %s of %s hasn't become ready after %d minutes. The version's service logs show what it is doing. To read them, run:\n  %s",
-		endpoint, stripControl(entity.EntityVersion), stripControl(entity.EntityName), int(elapsed.Round(time.Minute).Minutes()), logs)
+	return fmt.Sprintf("Endpoint %s: version %s of %s hasn't become ready after %d minutes. Its logs may show what it is doing.\n%s",
+		endpoint, stripControl(entity.EntityVersion), stripControl(entity.EntityName), int(elapsed.Round(time.Minute).Minutes()), waitLogsHint(endpoint, view, profile))
 }
 
 // stoppedWaitDetail says what a wait stopped by --timeout or an interrupt last saw of this
-// command's version, and the command that reads its service logs. It is empty when the
-// wait saw none of it, as when another update is in progress or the wait stopped before
-// its first poll: the message then says only what it always did.
+// command's version, and the commands that read its logs, if it can name them. It is empty
+// when the wait saw none of it, as when another update is in progress or the wait stopped
+// before its first poll: the message then says only what it always did.
 func stoppedWaitDetail(endpoint string, seen waitView, profile string) string {
 	if seen.entity == nil {
 		return ""
@@ -535,10 +560,8 @@ func stoppedWaitDetail(endpoint string, seen waitView, profile string) string {
 	if seen.message != "" {
 		detail += fmt.Sprintf(" Version %s of %s: %s", stripControl(seen.entity.EntityVersion), stripControl(seen.entity.EntityName), seen.message)
 	}
-	if seen.entity.Name != "" {
-		if logs := servedModelCommand("logs", runtime.GOOS, profile, endpoint, seen.entity.Name); logs != "" {
-			detail += "\nTo read the service logs, run:\n  " + logs
-		}
+	if hint := waitLogsHint(endpoint, seen, profile); hint != "" {
+		detail += "\n" + hint
 	}
 	return detail
 }

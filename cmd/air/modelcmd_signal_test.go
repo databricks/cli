@@ -117,5 +117,5 @@ func TestServeInterruptedAfterAPollSaysWhatItLastSaw(t *testing.T) {
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INTERRUPTED", got.Error.Code)
-	assert.Contains(t, got.Error.Message, "air serve was interrupted while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS. Version 4 of main.models.qwen: Deploying served entities.\nTo read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\nTo continue, run:\n  databricks air serve -f ")
+	assert.Contains(t, got.Error.Message, "air serve was interrupted while serving on endpoint qwen-chat. Any update it started keeps going. Last seen: endpoint NOT_READY, IN_PROGRESS. Version 4 of main.models.qwen: Deploying served entities.\nTo read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4\nTo continue, run:\n  databricks air serve -f ")
 }

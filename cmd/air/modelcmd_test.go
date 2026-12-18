@@ -684,7 +684,7 @@ func TestWaitDisplayAnnotatedLine(t *testing.T) {
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
 	display := newWaitDisplay(ctx, false, "Waiting for endpoint qwen-chat")
 	display.update("Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS)…")
-	display.annotate("Deploying served entities.", 37*time.Minute)
+	display.annotate("Deploying served entities.", time.Now().Add(-37*time.Minute))
 	time.Sleep(20 * time.Millisecond)
 	display.done()
 	assert.Regexp(t, `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), 37m\d+s so far: Deploying served entities\.$`, stderr.String())

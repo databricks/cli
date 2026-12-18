@@ -125,10 +125,10 @@ type waitDisplay struct {
 	// update sets the state the display shows: the spinner's text on a terminal.
 	update func(state string)
 	// annotate sets what the wait shows beyond its state: detail, which follows the state
-	// on a terminal and the time waited in a line, and offset, which the line adds to the
-	// time waited. A terminal's spinner counts the time itself, so it ignores offset. A
-	// display that is never annotated shows its state and time alone.
-	annotate func(detail string, offset time.Duration)
+	// on a terminal and the time waited in a line, and base, when set, the instant the
+	// line's time waited counts from. A terminal's spinner keeps its own counter, so it
+	// ignores base. A display that is never annotated shows its state and time alone.
+	annotate func(detail string, base time.Time)
 	// note writes a line the command prints during the wait.
 	note func(line string)
 	// done ends the display, and returns once nothing more is written.
@@ -146,7 +146,7 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 	if cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone {
 		note := func(line string) { cmdio.LogString(ctx, line) }
 		if !spinner {
-			return waitDisplay{update: func(string) {}, annotate: func(string, time.Duration) {}, note: note, done: func() {}}
+			return waitDisplay{update: func(string) {}, annotate: func(string, time.Time) {}, note: note, done: func() {}}
 		}
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 		// Only the wait's own polls call update and annotate, so they need no lock.
@@ -154,7 +154,7 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 		show := func() { sp.Update(withDetail(state, detail)) }
 		return waitDisplay{
 			update:   func(s string) { state = s; show() },
-			annotate: func(d string, _ time.Duration) { detail = d; show() },
+			annotate: func(d string, _ time.Time) { detail = d; show() },
 			note:     note,
 			done:     sp.Close,
 		}
@@ -162,7 +162,7 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 	var mu sync.Mutex
 	state := strings.TrimSuffix(waiting, "…")
 	var detail string
-	var offset time.Duration
+	var base time.Time
 	started := time.Now()
 	quit := make(chan struct{})
 	exited := make(chan struct{})
@@ -176,7 +176,11 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 				return
 			case <-ticker.C:
 				mu.Lock()
-				cmdio.LogProgress(ctx, progressLine(state, time.Since(started)+offset, detail))
+				waited := time.Since(started)
+				if !base.IsZero() {
+					waited = time.Since(base)
+				}
+				cmdio.LogProgress(ctx, progressLine(state, waited, detail))
 				mu.Unlock()
 			}
 		}
@@ -187,10 +191,10 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 			defer mu.Unlock()
 			state = strings.TrimSuffix(s, "…")
 		},
-		annotate: func(d string, o time.Duration) {
+		annotate: func(d string, b time.Time) {
 			mu.Lock()
 			defer mu.Unlock()
-			detail, offset = d, o
+			detail, base = d, b
 		},
 		note: func(line string) {
 			mu.Lock()
@@ -216,9 +220,6 @@ func withDetail(state, detail string) string {
 // progressLine is the line a wait prints where stderr isn't a terminal: the state, the
 // time waited, then the detail.
 func progressLine(state string, waited time.Duration, detail string) string {
-	if waited < 0 {
-		waited = 0
-	}
 	line := fmt.Sprintf("%s, %s so far", state, waited.Round(time.Second))
 	if detail != "" {
 		line += ": " + detail

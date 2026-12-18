@@ -446,9 +446,8 @@ func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving
 		// they would show that version, not this failed one. An aborted deployment gets no
 		// logs commands: it may never have started a server, and its reason is already in
 		// the message.
-		running := slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
 		hint = ""
-		if failed && !running {
+		if failed && served.Name != "" && !servedNameRunning(endpoint, served) {
 			hint = servedModelLogsHint(goos, profile, endpoint.Name, served.Name)
 		}
 	}
@@ -467,6 +466,18 @@ func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving
 
 // servingUIPointer says where to look when the error names no logs command.
 const servingUIPointer = "Check its events and logs in the Serving UI"
+
+// servedNameRunning reports whether the endpoint's current config serves an entity with
+// served's name. The server names an entity by its model and version, so the same version
+// on other compute has the same name, and the logs commands for that name read the running
+// replicas, not the pending ones: they are not named for such an entity. An empty name
+// names nothing, so it is never running.
+func servedNameRunning(endpoint *servingEndpoint, served observedEntity) bool {
+	if served.Name == "" {
+		return false
+	}
+	return slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
+}
 
 // servedModelLogsHint names the two commands that read the logs of served on endpoint,
 // quoted for goos's shell and with profile, so they reach the same workspace. The
