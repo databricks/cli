@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/networking` v0.15.0 and `usagedashboards` v0.10.0, used by the `account network-policies`, `account usage-dashboards` and `account workspace-network-configuration` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8838](https://github.com/databricks/cli/pull/8838))
