@@ -141,6 +141,11 @@ Error: Invalid page_token
 >>> musterr [CLI] consumer-listings search
 Error: expected to have Fuzzy matches query
 
+=== a negative --limit fails before sending a request
+
+>>> musterr [CLI] consumer-listings search es --limit -1
+Error: --limit must be a non-negative integer, got -1
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
@@ -204,4 +209,20 @@ Error: expected to have Fuzzy matches query
 {
   "method": "GET",
   "path": "/api/2.1/marketplace-consumer/listings"
+}
+
+=== --is-free=false
+
+>>> [CLI] consumer-listings search es --is-free=false
+Retail Sales Forecasts
+Ocean Temperatures
+Partner Prices
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/search-listings",
+  "q": {
+    "query": "es"
+  }
 }
