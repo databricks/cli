@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+
 import tomllib
 
 EVALS_DIR = pathlib.Path(__file__).resolve().parent
@@ -175,7 +176,9 @@ def overlay_rules(root, dest, rules_ref):
         elif path.exists() or path.is_symlink():
             path.unlink()
     if rules_ref:
-        present = [p for p in RULE_PATHS if git("cat-file", "-e", f"{rules_ref}:{p}", cwd=root, check=False).returncode == 0]
+        present = [
+            p for p in RULE_PATHS if git("cat-file", "-e", f"{rules_ref}:{p}", cwd=root, check=False).returncode == 0
+        ]
         archive = subprocess.run(["git", "archive", rules_ref, *present], cwd=root, check=True, capture_output=True)
         subprocess.run(["tar", "-x", "-C", str(dest)], input=archive.stdout, check=True)
     else:
@@ -231,16 +234,16 @@ def claude(prompt, cwd, model, extra_args, timeout):
     proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
     try:
         out = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        raise RuntimeError(f"claude exited {proc.returncode}: {proc.stderr[-2000:] or proc.stdout[-2000:]}")
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"claude exited {proc.returncode}: {proc.stderr[-2000:] or proc.stdout[-2000:]}") from e
     if out.get("is_error"):
         raise RuntimeError(f"claude reported an error: {out.get('result', '')[:2000]}")
     return out
 
 
 def count_inline_comments(review):
-    section = re.search(r"^## Inline comments\s*$(.*?)(?=^## )", review, re.M | re.S)
-    return len(re.findall(r"^### ", section.group(1), re.M)) if section else None
+    section = re.search(r"^## Inline comments\s*$(.*?)(?=^## )", review, re.MULTILINE | re.DOTALL)
+    return len(re.findall(r"^### ", section.group(1), re.MULTILINE)) if section else None
 
 
 def judge(case, review, model, workdir):
@@ -249,10 +252,12 @@ def judge(case, review, model, workdir):
         for e in case["expect"]
     )
     prompt = JUDGE_PROMPT.format(expected=expected, review=review)
-    for attempt in range(2):
-        out = claude(prompt, workdir, model, ["--disallowedTools", "Bash", "Read", "Grep", "Glob", "Edit", "Write"], 600)
+    for _ in range(2):
+        out = claude(
+            prompt, workdir, model, ["--disallowedTools", "Bash", "Read", "Grep", "Glob", "Edit", "Write"], 600
+        )
         text = out.get("result", "")
-        match = re.search(r"\[.*\]", text, re.S)
+        match = re.search(r"\[.*\]", text, re.DOTALL)
         try:
             grades = json.loads(match.group(0)) if match else None
         except json.JSONDecodeError:
@@ -304,7 +309,7 @@ def run_one(root, case, run, args, out_dir):
         hits = sum(g["hit"] for g in grades)
         log(f"{case['name']} run {run}: {hits}/{len(grades)} findings")
         return result
-    except Exception as e:  # noqa: BLE001 - report the failure and keep the other runs going
+    except Exception as e:
         log(f"{case['name']} run {run}: failed: {e}")
         (run_dir / "error.txt").write_text(str(e))
         return {"case": case["name"], "run": run, "error": str(e)}
@@ -325,8 +330,15 @@ def summarize(cases, results, args):
             hits = sum(1 for r in runs if r["grades"][i]["hit"])
             ok = hits >= min_hits and not errors
             failed += not ok
-            rows.append((case["name"], e["id"], f"{hits}/{len(runs)}" + (f" ({errors} errored)" if errors else ""), "pass" if ok else "FAIL"))
-    width = [max(len(r[i]) for r in rows + [("case", "finding", "hits", "")]) for i in range(4)]
+            rows.append(
+                (
+                    case["name"],
+                    e["id"],
+                    f"{hits}/{len(runs)}" + (f" ({errors} errored)" if errors else ""),
+                    "pass" if ok else "FAIL",
+                )
+            )
+    width = [max(len(r[i]) for r in [*rows, ("case", "finding", "hits", "")]) for i in range(4)]
     print(f"{'case':<{width[0]}}  {'finding':<{width[1]}}  {'hits':<{width[2]}}")
     for r in rows:
         print(f"{r[0]:<{width[0]}}  {r[1]:<{width[1]}}  {r[2]:<{width[2]}}  {r[3]}")
@@ -334,7 +346,9 @@ def summarize(cases, results, args):
     cost = sum((r.get("review_cost_usd") or 0) + (r.get("judge_cost_usd") or 0) for r in graded)
     comments = [r["inline_comments"] for r in graded if r.get("inline_comments") is not None]
     if comments:
-        print(f"\ninline comments per review: {sum(comments) / len(comments):.1f} (min {min(comments)}, max {max(comments)})")
+        print(
+            f"\ninline comments per review: {sum(comments) / len(comments):.1f} (min {min(comments)}, max {max(comments)})"
+        )
     print(f"cost: ${cost:.2f} for {len(graded)} reviews; pass needs {min_hits} of {args.runs} runs")
     return failed
 
@@ -342,11 +356,21 @@ def summarize(cases, results, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("cases", nargs="*", help="case names or prefixes (default: all)")
-    parser.add_argument("--changed", metavar="REF", nargs="?", const="origin/main", help="only cases affected by changes since REF (default origin/main)")
+    parser.add_argument(
+        "--changed",
+        metavar="REF",
+        nargs="?",
+        const="origin/main",
+        help="only cases affected by changes since REF (default origin/main)",
+    )
     parser.add_argument("--rules-ref", help="git ref to take the rules from (default: this checkout's working tree)")
     parser.add_argument("--runs", type=int, default=3, help="reviews per case (default 3)")
-    parser.add_argument("--min-hits", type=int, help="runs that must raise a finding for it to pass (default: two thirds)")
-    parser.add_argument("--model", default=os.environ.get("PR_REVIEW_EVAL_MODEL", "opus"), help="reviewer model (default opus)")
+    parser.add_argument(
+        "--min-hits", type=int, help="runs that must raise a finding for it to pass (default: two thirds)"
+    )
+    parser.add_argument(
+        "--model", default=os.environ.get("PR_REVIEW_EVAL_MODEL", "opus"), help="reviewer model (default opus)"
+    )
     parser.add_argument("--judge-model", default="sonnet", help="grader model (default sonnet)")
     parser.add_argument("--parallel", type=int, default=4, help="reviews to run at once (default 4)")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds per review (default 1800)")
@@ -366,7 +390,9 @@ def main():
         ensure_commit(root, case["base"])
         ensure_commit(root, case["target"])
 
-    out_dir = args.out or pathlib.Path(tempfile.gettempdir()) / "pr-review-evals" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    out_dir = args.out or pathlib.Path(tempfile.gettempdir()) / "pr-review-evals" / datetime.datetime.now().strftime(
+        "%Y%m%d-%H%M%S"
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
     log(f"{len(cases)} cases x {args.runs} runs, rules from {args.rules_ref or 'working tree'}, output in {out_dir}")
 
