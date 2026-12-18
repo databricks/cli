@@ -53,7 +53,7 @@ Created schemas.02_schema.grants
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 4 unchanged
 
-=== A secret scope plans and deploys with the ACLs the CLI always plans for it
+=== A secret scope with permissions plans and deploys the same way
 
 >>> [CLI] bundle plan
 create secret_scopes.03_scope
