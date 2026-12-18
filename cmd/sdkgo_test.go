@@ -216,7 +216,6 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"jobs delete",
 		"jobs delete-run",
 		"jobs export-run",
-		"jobs get",
 		"jobs reset",
 		"jobs update",
 		"lakeview-embedded get-published-dashboard-token-info",

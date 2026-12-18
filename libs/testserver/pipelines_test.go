@@ -215,12 +215,54 @@ func TestPipelineEventsQuery(t *testing.T) {
 			name:          "max_results pages the events",
 			query:         url.Values{"max_results": {"1"}},
 			wantUpdateIds: []string{updateIds[1]},
-			wantNextToken: "1",
+			wantNextToken: "offset=1",
 		},
 		{
 			name:          "the next page",
-			query:         url.Values{"max_results": {"1"}, "page_token": {"1"}},
+			query:         url.Values{"max_results": {"1"}, "page_token": {"offset=1"}},
 			wantUpdateIds: []string{updateIds[0]},
+		},
+		{
+			name: "the next page's token carries the filter and order_by",
+			query: url.Values{
+				"filter":      {"level='INFO'"},
+				"order_by":    {"timestamp asc"},
+				"max_results": {"1"},
+			},
+			wantUpdateIds: []string{updateIds[0]},
+			wantNextToken: "filter=level%3D%27INFO%27&offset=1&order_by=timestamp+asc",
+		},
+		{
+			name: "a page reads its order_by from the token",
+			query: url.Values{
+				"page_token": {url.Values{"offset": {"1"}, "order_by": {"timestamp asc"}}.Encode()},
+			},
+			wantUpdateIds: []string{updateIds[1]},
+		},
+		{
+			name: "a page reads its filter from the token",
+			query: url.Values{
+				"page_token": {url.Values{
+					"offset": {"0"},
+					"filter": {"update_id = '" + updateIds[0] + "'"},
+				}.Encode()},
+			},
+			wantUpdateIds: []string{updateIds[0]},
+		},
+		{
+			name:       "page_token with filter",
+			query:      url.Values{"page_token": {"offset=1"}, "filter": {"level='INFO'"}},
+			wantStatus: 400,
+		},
+		{
+			name:       "page_token with order_by",
+			query:      url.Values{"page_token": {"offset=1"}, "order_by": {"timestamp asc"}},
+			wantStatus: 400,
+		},
+		{
+			name:       "a page_token that the fake didn't return",
+			query:      url.Values{"page_token": {"1"}},
+			wantStatus: 400,
 		},
 		{
 			name:       "a filter field that the fake doesn't model",

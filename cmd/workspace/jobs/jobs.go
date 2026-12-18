@@ -64,7 +64,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newDeleteRun(ctx))
 	cmd.AddCommand(newExportRun(ctx))
-	cmd.AddCommand(newGet(ctx))
+	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newGetRun())
@@ -1146,11 +1146,7 @@ var getModularOverrides []func(
 	*jobsv2.GetJobRequest,
 )
 
-func newGet(ctx context.Context) *cobra.Command {
-	return sdkgo.NewCommand(ctx, "jobs", newGetLegacy, newGetModular)
-}
-
-func newGetLegacy() *cobra.Command {
+func newGet() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq jobs.GetJobRequest
@@ -1222,98 +1218,6 @@ func newGetLegacy() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range getOverrides {
-		fn(cmd, &getReq)
-	}
-
-	return cmd
-}
-
-func newGetModular() *cobra.Command {
-	cmd := &cobra.Command{}
-
-	var getReq jobsv2.GetJobRequest
-	flags.PtrVar(cmd.Flags(), &getReq.IncludeTriggerState, "include-trigger-state", `Flag that indicates that trigger state should be included in the response.`)
-	flags.PtrVar(cmd.Flags(), &getReq.PageToken, "page-token", `Use next_page_token returned from the previous GetJob response to request the next page of the job's array properties.`)
-
-	cmd.Use = "get JOB_ID"
-	cmd.Short = `Get a single job.`
-	cmd.Long = `Get a single job.
-
-  Retrieves the details for a single job.
-
-  Large arrays in the results will be paginated when they exceed 100 elements. A
-  request for a single job will return all properties for that job, and the
-  first 100 elements of array properties (tasks, job_clusters,
-  environments and parameters). Use the next_page_token field to check for
-  more results and pass its value as the page_token in subsequent requests. If
-  any array properties have more than 100 elements, additional results will be
-  returned on subsequent requests. Arrays without additional results will be
-  empty on later pages.
-
-  Arguments:
-    JOB_ID: The canonical identifier of the job to retrieve information about. This
-      field is required.`
-
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
-
-	cmd.PreRunE = root.MustWorkspaceClient
-	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
-		ctx := cmd.Context()
-		w := cmdctx.WorkspaceClient(ctx)
-		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
-		if err != nil {
-			return err
-		}
-		if len(args) == 0 {
-			sp := cmdio.NewSpinner(ctx)
-			sp.Update("No JOB_ID argument specified. Loading names for Jobs drop-down.")
-			list := func(ctx context.Context) iter.Seq2[*jobsv2.BaseJob, error] {
-				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListJobsIter(ctx, jobsv2.ListJobsRequest{})
-			}
-			name := func(item *jobsv2.BaseJob) *string {
-				if item.Settings == nil {
-					return nil
-				}
-				return item.Settings.Name
-			}
-			id := func(item *jobsv2.BaseJob) *int64 { return item.JobId }
-			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Settings.Name")
-			sp.Close()
-			if err != nil {
-				return fmt.Errorf("failed to load names for Jobs drop-down. Please manually specify required arguments. Original error: %w", err)
-			}
-			selected, err := cmdio.Select(ctx, names, "The canonical identifier of the job to retrieve information about")
-			if err != nil {
-				return err
-			}
-			args = append(args, selected)
-		}
-		if len(args) != 1 {
-			return errors.New("expected to have the canonical identifier of the job to retrieve information about")
-		}
-		var jobIdArg int64
-		_, err = fmt.Sscan(args[0], &jobIdArg)
-		if err != nil {
-			return fmt.Errorf("invalid JOB_ID: %s", args[0])
-		}
-		getReq.JobId = &jobIdArg
-
-		response, err := c.GetJob(ctx, getReq)
-		if err != nil {
-			return err
-		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
-	}
-
-	// Disable completions since they are not applicable.
-	// Can be overridden by manual implementation in `override.go`.
-	cmd.ValidArgsFunction = cobra.NoFileCompletions
-
-	// Apply optional overrides to this command.
-	for _, fn := range getModularOverrides {
 		fn(cmd, &getReq)
 	}
 
