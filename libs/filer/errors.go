@@ -137,7 +137,7 @@ func (err permissionError) Unwrap() error {
 // directory is at its child-node limit and cannot accept a new child.
 const maxChildNodeSizeExceeded = "MAX_CHILD_NODE_SIZE_EXCEEDED"
 
-// childNodeLimitError is returned when a write fails because a workspace directory holds
+// childNodeLimitError is returned when a write or mkdir fails because a workspace directory holds
 // as many items as it can. The API reports this as a 403, but it is not a permission
 // problem, so it does not match fs.ErrPermission: callers that report permission problems
 // would otherwise tell the user to fix permissions that are fine.
@@ -152,4 +152,11 @@ func (err childNodeLimitError) Error() string {
 
 func (err childNodeLimitError) Unwrap() error {
 	return err.err
+}
+
+// IsChildNodeLimit reports whether err says a write failed because a workspace
+// directory is at its child-node limit.
+func IsChildNodeLimit(err error) bool {
+	_, ok := errors.AsType[childNodeLimitError](err)
+	return ok
 }

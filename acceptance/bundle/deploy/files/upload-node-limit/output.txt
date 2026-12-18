@@ -37,3 +37,16 @@ HTTP Status: 403 Forbidden
 API error_code: MAX_CHILD_NODE_SIZE_EXCEEDED
 API message: Fault injected by test.
 
+
+=== Creating a new directory hits the child-node limit
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: unable to write /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/newdir: the workspace directory has reached its limit on the number of items: Fault injected by test. (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/mkdirs
+HTTP Status: 403 Forbidden
+API error_code: MAX_CHILD_NODE_SIZE_EXCEEDED
+API message: Fault injected by test.
+
