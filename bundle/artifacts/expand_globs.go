@@ -3,6 +3,7 @@ package artifacts
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
@@ -99,7 +100,10 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 			}
 
 			if len(matches) == 0 {
-				diags = diags.Append(createGlobError(v, p, "no matching files"))
+				d := createGlobError(v, p, "no matching files")
+				// The artifact's files are missing, such as a build that did not produce them: a file system error.
+				d.Err = fs.ErrNotExist
+				diags = diags.Append(d)
 
 				// Drop this value from the list; this does not matter since we've raised an error anyway
 				return v, nil

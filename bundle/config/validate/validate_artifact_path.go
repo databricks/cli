@@ -100,7 +100,7 @@ func (v *validateArtifactPath) Apply(ctx context.Context, b *bundle.Bundle) diag
 	_, err = w.Volumes.ReadByName(ctx, volumeFullName)
 
 	if errors.Is(err, apierr.ErrPermissionDenied) {
-		return wrapErrorMsg(fmt.Sprintf("cannot access volume %s: %s", volumeFullName, err))
+		return withErrorExitCode(wrapErrorMsg(fmt.Sprintf("cannot access volume %s: %s", volumeFullName, err)), err)
 	}
 	if errors.Is(err, apierr.ErrNotFound) {
 		path, locations, ok := findVolumeInBundle(b.Config, catalogName, schemaName, volumeName)
@@ -123,7 +123,16 @@ the artifact_path.`,
 
 	}
 	if err != nil {
-		return wrapErrorMsg(fmt.Sprintf("cannot read volume %s: %s", volumeFullName, err))
+		return withErrorExitCode(wrapErrorMsg(fmt.Sprintf("cannot read volume %s: %s", volumeFullName, err)), err)
 	}
 	return nil
+}
+
+// withErrorExitCode records err on diags, so they exit with its status: they point at artifact_path, which would
+// otherwise make them a configuration that does not validate, while a failed request is the service's answer.
+func withErrorExitCode(diags diag.Diagnostics, err error) diag.Diagnostics {
+	for i := range diags {
+		diags[i].Err = err
+	}
+	return diags
 }

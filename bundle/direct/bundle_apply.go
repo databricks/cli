@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dagrun"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
@@ -104,7 +105,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// If a dependency failed, report and skip execution for this node by returning false
 		if failedDependency != nil {
 			if action != deployplan.Skip {
-				logdiag.LogError(ctx, fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency))
+				logdiag.LogError(ctx, exitcode.AsConsequence(fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency)))
 			}
 			return false
 		}

@@ -86,6 +86,8 @@ func (l *checkGenieAgentsModifiedRemotely) Apply(ctx context.Context, b *bundle.
 				Detail:    err.Error(),
 				Paths:     []*structpath.PathNode{path},
 				Locations: []diag.Location{loc},
+				// The request failed; the location doesn't make it a configuration error.
+				Err: err,
 			})
 			continue
 		}
@@ -114,6 +116,8 @@ func (l *checkGenieAgentsModifiedRemotely) Apply(ctx context.Context, b *bundle.
 				"The remote modifications will be lost." + agent.AgentNotice(),
 			Paths:     []*structpath.PathNode{path},
 			Locations: []diag.Location{loc},
+			// A remote change the deployment would overwrite, not a configuration that does not validate.
+			Err: errModifiedRemotely,
 		})
 	}
 

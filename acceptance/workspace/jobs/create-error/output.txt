@@ -10,4 +10,4 @@ Next steps:
   - Check your identity: databricks auth describe
   - Consider setting up a profile: databricks auth login --profile <name>
 
-Exit code: 1
+Exit code: 4

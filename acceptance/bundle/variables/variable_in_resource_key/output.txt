@@ -11,4 +11,4 @@ Error: resource key "${var.env}_job_2" must not contain variable references
   in databricks.yml:20:11
 
 
-Exit code: 1
+Exit code: 2

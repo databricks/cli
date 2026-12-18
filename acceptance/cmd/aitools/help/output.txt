@@ -63,9 +63,9 @@ Output:
   --output json          Emit a structured result instead of text. Requires --scope
                          and --agents so the command runs without interactive prompts.
 
-The command exits with code 1 when it sets up nothing: no agent is detected,
-every agent is skipped or fails to install, or no skill in the release can be
-installed (also with --path).
+The command exits with a non-zero code when it sets up nothing: no agent is
+detected, every agent is skipped or fails to install, or no skill in the
+release can be installed (also with --path).
 
 Supported agents: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro
 
@@ -101,7 +101,7 @@ By default, updates all installed skills and auto-installs new skills
 from the manifest. Use --no-new to skip new skills, or --check to
 preview what would change without downloading.
 
-The command exits with code 1 when every update or check it attempts fails.
+The command exits with a non-zero code when every update or check it attempts fails.
 
 Usage:
   databricks aitools update [flags]
@@ -130,7 +130,7 @@ A global-scope uninstall that removes anything also turns off the automatic
 installation of Databricks AI tools on CLI upgrades; 'databricks aitools auto-install enable'
 turns it back on.
 
-The command exits with code 1 when every removal it attempts fails.
+The command exits with a non-zero code when every removal it attempts fails.
 
 Usage:
   databricks aitools uninstall [flags]
@@ -311,9 +311,9 @@ Output:
   --output json          Emit a structured result instead of text. Requires --scope
                          and --agents so the command runs without interactive prompts.
 
-The command exits with code 1 when it sets up nothing: no agent is detected,
-every agent is skipped or fails to install, or no skill in the release can be
-installed (also with --path).
+The command exits with a non-zero code when it sets up nothing: no agent is
+detected, every agent is skipped or fails to install, or no skill in the
+release can be installed (also with --path).
 
 Supported agents: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro
 
@@ -350,7 +350,7 @@ By default, updates all installed skills and auto-installs new skills
 from the manifest. Use --no-new to skip new skills, or --check to
 preview what would change without downloading.
 
-The command exits with code 1 when every update or check it attempts fails.
+The command exits with a non-zero code when every update or check it attempts fails.
 
 Usage:
   databricks experimental aitools update [flags]
@@ -380,7 +380,7 @@ A global-scope uninstall that removes anything also turns off the automatic
 installation of Databricks AI tools on CLI upgrades; 'databricks aitools auto-install enable'
 turns it back on.
 
-The command exits with code 1 when every removal it attempts fails.
+The command exits with a non-zero code when every removal it attempts fails.
 
 Usage:
   databricks experimental aitools uninstall [flags]

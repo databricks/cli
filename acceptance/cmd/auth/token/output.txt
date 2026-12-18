@@ -2,4 +2,4 @@
 >>> [CLI] auth token --host [DATABRICKS_URL]
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
 
-Exit code: 1
+Exit code: 4

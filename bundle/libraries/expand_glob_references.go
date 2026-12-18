@@ -2,24 +2,28 @@ package libraries
 
 import (
 	"context"
-	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/patchwheel"
 )
 
 type expand struct{}
 
-func matchError(p dyn.Path, l []diag.Location, message string) diag.Diagnostic {
+func matchError(p dyn.Path, l []diag.Location, err error) diag.Diagnostic {
 	return diag.Diagnostic{
 		Severity:  diag.Error,
-		Summary:   message,
+		Summary:   err.Error(),
 		Locations: l,
 		Paths:     dyn.ToStructPaths(p),
+		// The error from findMatches decides the exit status: a library file that does not exist is a file system error,
+		// a malformed pattern a usage error.
+		Err: err,
 	}
 }
 
@@ -41,14 +45,15 @@ func getLibDetails(v dyn.Value) (string, string, bool) {
 func findMatches(ctx context.Context, b *bundle.Bundle, path string) ([]string, error) {
 	matches, err := filepath.Glob(filepath.Join(b.SyncRootPath, path))
 	if err != nil {
-		return nil, err
+		// A malformed pattern is a configuration error.
+		return nil, exitcode.AsUsage(err)
 	}
 
 	if len(matches) == 0 {
 		if isGlobPattern(path) {
-			return nil, fmt.Errorf("no files match pattern: %s", path)
+			return nil, exitcode.WithCause("no files match pattern: "+path, fs.ErrNotExist)
 		} else {
-			return nil, fmt.Errorf("file doesn't exist %s", path)
+			return nil, exitcode.WithCause("file doesn't exist "+path, fs.ErrNotExist)
 		}
 	}
 
@@ -89,7 +94,7 @@ func expandLibraries(ctx context.Context, b *bundle.Bundle, p dyn.Path, v dyn.Va
 
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
-			diags = diags.Append(matchError(lp, lib.Locations(), err.Error()))
+			diags = diags.Append(matchError(lp, lib.Locations(), err))
 			continue
 		}
 
@@ -121,7 +126,7 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
-			diags = diags.Append(matchError(lp, dep.Locations(), err.Error()))
+			diags = diags.Append(matchError(lp, dep.Locations(), err))
 			continue
 		}
 

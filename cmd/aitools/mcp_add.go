@@ -207,7 +207,8 @@ Supported agents: ` + strings.Join(mcpAgentNames(), ", "),
 				return errors.Join(runErr, err)
 			}
 			if runErr != nil {
-				return root.ErrAlreadyPrinted
+				// It exits with the status of the cause, as text mode does.
+				return root.AlreadyPrinted(runErr)
 			}
 			return nil
 		},

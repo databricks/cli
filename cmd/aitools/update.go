@@ -55,7 +55,7 @@ By default, updates all installed skills and auto-installs new skills
 from the manifest. Use --no-new to skip new skills, or --check to
 preview what would change without downloading.
 
-The command exits with code 1 when every update or check it attempts fails.`,
+The command exits with a non-zero code when every update or check it attempts fails.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runUpdate(cmd.Context(), f)

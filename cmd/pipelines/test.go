@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -85,7 +86,7 @@ func validatePytestArgs(args []string) error {
 func testFlagErrorFunc(cmd *cobra.Command, err error) error {
 	if notExist, ok := errors.AsType[*pflag.NotExistError](err); ok {
 		if name := notExist.GetSpecifiedName(); name == "k" || name == "m" {
-			return fmt.Errorf("-%s is a pytest argument: %s", name, pytestArgHint)
+			return exitcode.AsUsage(fmt.Errorf("-%s is a pytest argument: %s", name, pytestArgHint))
 		}
 	}
 	return cmd.Parent().FlagErrorFunc()(cmd, err)
@@ -675,7 +676,7 @@ func resolveTestTarget(cmd *cobra.Command, args []string, f testFlags, resume bo
 	if f.pipelineID != "" {
 		id, err := uuid.Parse(f.pipelineID)
 		if err != nil {
-			return testTarget{}, fmt.Errorf("--pipeline-id %q is not a pipeline ID", f.pipelineID)
+			return testTarget{}, exitcode.AsUsage(fmt.Errorf("--pipeline-id %q is not a pipeline ID", f.pipelineID))
 		}
 		return resolveTestTargetByID(cmd, args, id.String(), !f.noWait)
 	}
@@ -724,8 +725,10 @@ example:
 
 The command waits for the results. It exits with code 0 only if at least one
 test was collected and none failed or errored, so a run whose tests were all
-skipped succeeds; otherwise it exits with code 1. --no-wait returns after the
-update starts.
+skipped succeeds. It exits with code 1 when a test failed or none was collected,
+unless writing the --junit-xml report fails too; any other failure exits with a
+non-zero code that says what kind it was.
+--no-wait returns after the update starts.
 
 --timeout and Ctrl+C stop waiting but not the update; pass its ID to --resume
 to read the results later. To stop the update, run 'pipelines stop'.
@@ -776,7 +779,7 @@ cannot be parsed.`,
 			report.suiteName = args[0]
 		}
 		if err := checkTestFlags(cmd, args, f); err != nil {
-			return report.failed(cmd.Context(), err)
+			return report.failed(cmd.Context(), exitcode.AsUsage(err))
 		}
 		resume := cmd.Flags().Changed("resume")
 		target, err := resolveTestTarget(cmd, args, f, resume)

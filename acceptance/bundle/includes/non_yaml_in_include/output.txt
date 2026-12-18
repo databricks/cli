@@ -12,4 +12,4 @@ Name: non_yaml_in_includes
 
 Found 2 errors
 
-Exit code: 1
+Exit code: 2

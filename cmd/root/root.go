@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/execv"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
@@ -165,7 +166,12 @@ var raise = process.Raise
 // flags, a "Did you mean" suggestion based on Levenshtein distance.
 func flagErrorFunc(c *cobra.Command, err error) error {
 	err = suggestFlagFromError(c, err)
-	return fmt.Errorf("%w\n\n%s", err, c.UsageString())
+	wrapped := fmt.Errorf("%w\n\n%s", err, c.UsageString())
+	// A flag value can fail for a reason of its own, such as --json @file of a missing file.
+	if exitcode.FromError(err) != exitcode.Failure {
+		return wrapped
+	}
+	return exitcode.AsUsage(wrapped)
 }
 
 // execute runs cmd with args, which select the subcommand to run. Unlike
@@ -302,6 +308,7 @@ Stack Trace:
 		deferredHint(err != nil)
 	}
 
+	err = withExitStatus(cmd.Context(), cmd, args, err)
 	exitCode := ExitStatus(err)
 
 	// Log exit status and error

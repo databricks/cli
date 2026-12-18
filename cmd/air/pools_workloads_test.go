@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
@@ -423,11 +424,14 @@ func TestGetPoolWorkloadsPermissionDenied(t *testing.T) {
 			cmd := withOutput(newGetPoolCommand(), flags.OutputJSON)
 			cmd.SetContext(ctx)
 
-			require.ErrorIs(t, cmd.RunE(cmd, []string{"pool-a"}), root.ErrAlreadyPrinted)
+			err := cmd.RunE(cmd, []string{"pool-a"})
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 			var got errorEnvelope
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 			assert.Equal(t, tc.wantCode, got.Error.Code)
 			assert.Contains(t, got.Error.Message, tc.wantMsg)
+			// Either way the 403 decides the exit code.
+			assert.Equal(t, exitcode.Auth, root.ExitStatus(err))
 		})
 	}
 }

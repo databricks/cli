@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/spf13/cobra"
@@ -870,4 +872,19 @@ func TestModelsGroupsTheRegisterCommand(t *testing.T) {
 		assert.False(t, c.Hidden, c.Name())
 	}
 	assert.Equal(t, []string{"register"}, names)
+}
+
+// A flag or argument the command rejects exits 2, in JSON mode as in text mode.
+func TestRegisterArgumentErrorsAreUsageErrors(t *testing.T) {
+	srv, _ := registerServer(t, stagingInProgress)
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		var buf bytes.Buffer
+		err := runModelCmd(t, newRegisterCommandWithPollInterval(time.Millisecond), out, &buf, srv.URL)
+		require.Error(t, err)
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), out)
+
+		cmd := withOutput(newRegisterCommandWithPollInterval(time.Millisecond), out)
+		cmd.SetContext(cmdio.MockDiscard(t.Context()))
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(renderInvalidArgs(cmd, errors.New("unknown flag: --bogus"))), out)
+	}
 }

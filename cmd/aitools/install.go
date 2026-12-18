@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
@@ -202,9 +203,9 @@ Output:
   --output json          Emit a structured result instead of text. Requires --scope
                          and --agents so the command runs without interactive prompts.
 
-The command exits with code 1 when it sets up nothing: no agent is detected,
-every agent is skipped or fails to install, or no skill in the release can be
-installed (also with --path).
+The command exits with a non-zero code when it sets up nothing: no agent is
+detected, every agent is skipped or fails to install, or no skill in the
+release can be installed (also with --path).
 
 Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 		Example: `  # Install a selected skill for coding agents.
@@ -447,9 +448,9 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				// the outcome. On failure, exit non-zero without root printing a
 				// duplicate "Error: ..." line to stderr; root prints errors itself
 				// (see cmd/root/root.go), so ErrAlreadyPrinted is how a command
-				// opts out of that
+				// opts out of that. It exits with the status of the cause, as text mode does.
 				if runErr != nil {
-					return root.ErrAlreadyPrinted
+					return root.AlreadyPrinted(runErr)
 				}
 				return nil
 			}
@@ -1384,7 +1385,7 @@ func resolveAgentNames(_ context.Context, names string) ([]*agents.Agent, error)
 		seen[name] = true
 		agent, ok := available[name]
 		if !ok {
-			return nil, withCategory(fmt.Errorf("unknown agent %q. Available agents: %s", name, strings.Join(availableNames, ", ")), protos.AitoolsErrorCategoryUnknownAgent)
+			return nil, withCategory(exitcode.AsUsage(fmt.Errorf("unknown agent %q. Available agents: %s", name, strings.Join(availableNames, ", "))), protos.AitoolsErrorCategoryUnknownAgent)
 		}
 		result = append(result, agent)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/spf13/cobra"
@@ -103,6 +104,7 @@ func TestLogsFlagValidation(t *testing.T) {
 			err := runLogsCmd(t, tt.args, tt.flags)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantMsg)
+			assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 		})
 	}
 }
@@ -766,4 +768,91 @@ func TestLogsJustEndedRunWaitsForLateRecords(t *testing.T) {
 			assert.Equal(t, tc.want, buf.String())
 		})
 	}
+}
+
+// A request the service rejects is not retryable in the envelope, as its exit code says.
+func TestLogsRunRejectedJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.2/jobs/runs/get" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error_code":"INVALID_PARAMETER_VALUE","message":"bad request"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"userName":"u@example.com"}`))
+	}))
+	t.Cleanup(srv.Close)
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, &buf, "", ""))
+	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+	cmd := withOutput(&cobra.Command{}, flags.OutputJSON)
+	cmd.SetContext(ctx)
+
+	err := runLogs(ctx, cmd, logRequest{runID: 5, attempt: -1, tailLines: -1, jsonOutput: true})
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "PERMANENT", got.Error.Kind)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
+}
+
+// A run the service does not know exits 5 on the first lookup.
+func TestLogsRunNotFoundExitsRejected(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.2/jobs/runs/get" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"Run 5 does not exist."}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"userName":"u@example.com"}`))
+	}))
+	t.Cleanup(srv.Close)
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		var buf bytes.Buffer
+		ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, &buf, &buf, "", ""))
+		ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+		cmd := withOutput(&cobra.Command{}, out)
+		cmd.SetContext(ctx)
+		err := runLogs(ctx, cmd, logRequest{runID: 5, attempt: -1, tailLines: -1, jsonOutput: out == flags.OutputJSON})
+		assert.Equal(t, exitcode.Rejected, root.ExitStatus(err), out)
+
+	}
+}
+
+// A run that disappears while --follow streams its logs exits 5: the status refresh gets the 404.
+func TestLogsFollowRunNotFoundOnRefreshExitsRejected(t *testing.T) {
+	original := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = original })
+
+	var getRunHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			if getRunHits.Add(1) == 1 {
+				_, _ = w.Write([]byte(`{"run_id":5,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":456}]}`))
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"Run 5 does not exist."}`))
+		case strings.HasSuffix(r.URL.Path, "/logs"):
+			_, _ = w.Write([]byte(`{"log_records":[]}`))
+		default:
+			_, _ = w.Write([]byte(`{"userName":"u@example.com"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &buf, &buf, "", ""))
+	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+	cmd := withOutput(newLogsCommand(), flags.OutputText)
+	cmd.SetContext(ctx)
+	cmd.SetOut(&buf)
+	require.NoError(t, cmd.Flags().Set("follow", "true"))
+
+	err := cmd.RunE(cmd, []string{"5"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "run 5 not found")
+	assert.Greater(t, getRunHits.Load(), int32(1), "the refresh, not the first lookup, got the 404")
+	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
 }

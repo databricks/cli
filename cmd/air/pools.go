@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -147,7 +148,7 @@ func poolAPIError(ctx context.Context, cmd *cobra.Command, action string, err er
 	if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
 		return authError(ctx, cmd, err)
 	}
-	return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+	return renderAPIError(ctx, cmd,
 		fmt.Errorf("failed to %s: %w", action, err))
 }
 
@@ -160,7 +161,7 @@ func workloadViewError(ctx context.Context, cmd *cobra.Command, id, action strin
 			return authError(ctx, cmd, credErr)
 		}
 		return renderError(ctx, cmd, "PERMISSION_DENIED", "PERMANENT", false,
-			fmt.Errorf("you do not have access to GPU Pool %q", id))
+			exitcode.WithCause(fmt.Sprintf("you do not have access to GPU Pool %q", id), err))
 	}
 	return poolLookupError(ctx, cmd, id, action, err)
 }
@@ -351,7 +352,7 @@ accelerator usage only.`,
 			id := poolID(strings.TrimSpace(args[0]))
 			if id == "" {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-					errors.New("pool_id cannot be empty"))
+					exitcode.AsUsage(errors.New("pool_id cannot be empty")))
 			}
 			return showNamedPool(ctx, cmd, api, id)
 		}
@@ -528,14 +529,15 @@ func showViewOff(ctx context.Context, cmd *cobra.Command, api *poolsClient, id s
 func poolLookupError(ctx context.Context, cmd *cobra.Command, id, action string, err error) error {
 	// ErrNotFound covers a plain 404 as well as RESOURCE_DOES_NOT_EXIST.
 	if errors.Is(err, apierr.ErrNotFound) {
-		return poolNotFoundError(ctx, cmd, id)
+		return poolNotFoundError(ctx, cmd, id, err)
 	}
 	return poolAPIError(ctx, cmd, action, err)
 }
 
-func poolNotFoundError(ctx context.Context, cmd *cobra.Command, id string) error {
+// poolNotFoundError renders a missing pool; the 404 decides the exit status.
+func poolNotFoundError(ctx context.Context, cmd *cobra.Command, id string, err error) error {
 	return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-		fmt.Errorf("GPU Pool %q not found: check the id with `air pools list`", id))
+		exitcode.WithCause(fmt.Sprintf("GPU Pool %q not found: check the id with `air pools list`", id), err))
 }
 
 // noPoolsError is the error of `air pools get` with no argument in a workspace

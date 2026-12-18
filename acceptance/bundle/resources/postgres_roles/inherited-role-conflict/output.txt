@@ -52,4 +52,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 2 deleted
 
-Exit code: 1
+Exit code: 5

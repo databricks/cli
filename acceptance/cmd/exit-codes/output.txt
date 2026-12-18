@@ -1,0 +1,92 @@
+
+=== 2: unknown command
+
+Exit code: 2
+
+=== 2: unknown subcommand
+
+Exit code: 2
+
+=== 2: unknown flag
+
+Exit code: 2
+
+=== 2: missing required flag
+
+Exit code: 2
+
+=== 2: a target the bundle does not define, from any bundle command
+
+Exit code: 2
+
+Exit code: 2
+
+=== 2: no bundle where a bundle command needs one
+
+Exit code: 2
+
+=== 2: flags a command rejects in its body
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+=== 3: a file the command reads is missing
+
+>>> musterr [CLI] jobs create --json @no-such-file.json
+Error: invalid argument "@no-such-file.json" for "--json" flag: read no-such-file.json: open no-such-file.json: no such file or directory
+
+Usage:
+  databricks jobs create [flags]
+
+Flags:
+  -h, --help[=true|false]   help for create
+      --json JSON           either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+Exit code: 3
+
+=== 4: no cached login for a databricks-cli profile
+
+Exit code: 4
+
+Exit code: 4
+
+=== 4: the service rejects the credentials
+
+>>> musterr [CLI] current-user me
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+Exit code: 4
+
+=== 5: the service rejects the request
+
+>>> musterr [CLI] current-user me
+Error: Fault injected by test.
+
+Exit code: 5
+
+=== 6: the service fails
+
+>>> musterr [CLI] current-user me
+Error: Fault injected by test.
+
+Exit code: 6

@@ -12,6 +12,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/clicompat"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
@@ -27,8 +28,11 @@ type categorizedError struct {
 func (e *categorizedError) Error() string { return e.err.Error() }
 func (e *categorizedError) Unwrap() error { return e.err }
 
-// withCategory tags a non-nil err with category.
+// withCategory tags a non-nil err with category. A flag error is also a usage error, which sets the exit status.
 func withCategory(err error, category protos.AitoolsErrorCategory) error {
+	if category == protos.AitoolsErrorCategoryInvalidFlags {
+		err = exitcode.AsUsage(err)
+	}
 	return &categorizedError{err: err, category: category}
 }
 

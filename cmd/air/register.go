@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
@@ -152,7 +153,7 @@ path to -h as a separate argument:
 // --model-source and --uc-model flags over it, and validates the result.
 func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerConfig, error) {
 	if err := validateRegisterFlags(opts); err != nil {
-		return nil, err
+		return nil, exitcode.AsUsage(err)
 	}
 	cfg := &registerConfig{}
 	switch {
@@ -176,7 +177,7 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 		cfg.UCModel = opts.ucModel
 	}
 	if opts.file == "" && (cfg.ModelSource == "" || cfg.UCModel == "") {
-		return nil, errors.New("set --file, or both --model-source and --uc-model")
+		return nil, exitcode.AsUsage(errors.New("set --file, or both --model-source and --uc-model"))
 	}
 	return cfg, cfg.validate()
 }
@@ -209,7 +210,7 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 		}
 	}
 	if opts.timeout <= 0 {
-		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
+		return withCode(codeInvalidArgs, false, exitcode.AsUsage(fmt.Errorf("--timeout must be positive, got %s", opts.timeout)))
 	}
 	cfg, err := loadRegisterConfig(ctx, opts)
 	if err != nil {
