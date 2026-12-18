@@ -1723,6 +1723,60 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 	}
 }
 
+// ssh for a node other than 0 opens that node's host alias, and checks the host key under the
+// session, where it is pinned.
+func TestSpawnSSHClientForANodeChecksTheSessionHostKey(t *testing.T) {
+	var gotArgs []string
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(cmd *exec.Cmd) error {
+		gotArgs = cmd.Args
+		return runInPlaceOfSSH(t, cmd)
+	}
+
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	opts := ClientOptions{ConnectionName: "my-conn", Folder: "/Workspace/Users/me@example.com", Node: 1}
+	ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+	require.NoError(t, err)
+	assert.True(t, ran)
+
+	assert.Contains(t, gotArgs, "HostKeyAlias=my-conn")
+	require.GreaterOrEqual(t, len(gotArgs), 3)
+	assert.Equal(t, []string{"-t", "my-conn-node-1"}, gotArgs[len(gotArgs)-3:len(gotArgs)-1])
+	var proxyCommand string
+	for _, arg := range gotArgs {
+		if after, ok := strings.CutPrefix(arg, "ProxyCommand="); ok {
+			proxyCommand = after
+		}
+	}
+	assert.Contains(t, proxyCommand, "--node=1")
+}
+
+func TestNodeInRange(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		node      int
+		nodeCount int
+		wantErr   string
+	}{
+		{name: "unknown count", node: 5, nodeCount: 0},
+		{name: "node 0 of one", node: 0, nodeCount: 1},
+		{name: "last node", node: 3, nodeCount: 4},
+		{name: "single-node session", node: 1, nodeCount: 1, wantErr: "node 1 is not in this session, which has only node 0"},
+		{name: "past the last node", node: 4, nodeCount: 4, wantErr: "node 4 is not in this session, which has nodes 0 to 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := nodeInRange(tc.node, tc.nodeCount)
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.wantErr)
+			}
+		})
+	}
+}
+
 // A closed terminal hangs up both the CLI and ssh. When ssh then exits cleanly after the signal
 // canceled ctx, Wait reports ctx's error rather than an exit status, and the session still ran.
 // runInPlaceOfSSH runs a real process that exits 0 in place of ssh, so cmd gets a ProcessState.

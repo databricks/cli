@@ -169,7 +169,7 @@ func buildProxyWebsocketURL(host, workspaceID, clusterID string, serverPort, nod
 	// Read by the server of a multi-node AI Runtime session, which passes the connection on to
 	// that node. Node 0 needs no parameter, so a single-node server never sees one.
 	if node > 0 {
-		query.Set("node", strconv.Itoa(node))
+		query.Set(proxy.NodeQueryParameter, strconv.Itoa(node))
 	}
 	if dial.ResumeCapable {
 		query.Set(proxy.ResumeVersionParameter, strconv.Itoa(proxy.ResumeProtocolVersion))

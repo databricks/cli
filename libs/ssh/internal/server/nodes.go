@@ -12,6 +12,7 @@ import (
 
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/keys"
+	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/databricks-sdk-go"
 )
 
@@ -24,7 +25,7 @@ const (
 )
 
 // NodeQueryParameter names the node a client's /ssh request is for. Absent means node 0.
-const NodeQueryParameter = "node"
+const NodeQueryParameter = proxy.NodeQueryParameter
 
 // forwardedHeader marks a request one node passed on to another, so the receiving node serves it
 // and never passes it on again.

@@ -39,6 +39,10 @@ const ResumeProtocolVersion = 2
 
 const ResumeVersionParameter = "resume_version"
 
+// NodeQueryParameter names the node of a multi-node AI Runtime session an /ssh request is for.
+// Absent means node 0.
+const NodeQueryParameter = "node"
+
 var (
 	errProxyEOF             = errors.New("proxy EOF error")
 	errSendingLoopStopped   = errors.New("sending loop stopped")

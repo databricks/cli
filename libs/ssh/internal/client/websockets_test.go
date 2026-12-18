@@ -18,18 +18,57 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestServerSupportsResume(t *testing.T) {
+// An answer without a node count is one node; no answer is an unknown count.
+func TestServerCapabilities(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status int
 		body   string
-		want   bool
+		want   capabilities
 	}{
-		{"old server", http.StatusNotFound, "not found", false},
-		{"faulty v1 server", http.StatusOK, `{"resume":true}`, false},
-		{"corrected protocol", http.StatusOK, `{"resume_version":2}`, true},
-		{"unknown protocol", http.StatusOK, `{"resume_version":3}`, false},
-		{"invalid response", http.StatusOK, `{`, false},
+		{
+			// An older server, or a node whose server isn't up yet: unknown, left to the server.
+			name:   "old server",
+			status: http.StatusNotFound,
+			body:   "not found",
+			want:   capabilities{},
+		},
+		{
+			name:   "server not serving yet",
+			status: http.StatusBadGateway,
+			body:   "bad gateway",
+			want:   capabilities{},
+		},
+		{
+			name:   "faulty v1 server",
+			status: http.StatusOK,
+			body:   `{"resume":true}`,
+			want:   capabilities{NodeCount: 1},
+		},
+		{
+			name:   "single-node server",
+			status: http.StatusOK,
+			body:   `{"resume_version":2}`,
+			want:   capabilities{Resumable: true, NodeCount: 1},
+		},
+		{
+			name:   "unknown protocol",
+			status: http.StatusOK,
+			body:   `{"resume_version":3}`,
+			want:   capabilities{NodeCount: 1},
+		},
+		{
+			name:   "multi-node server",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":4}`,
+			want:   capabilities{Resumable: true, NodeCount: 4},
+		},
+		{
+			name:   "invalid response",
+			status: http.StatusOK,
+			body:   `{`,
+			want:   capabilities{},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mux := http.NewServeMux()
@@ -41,9 +80,9 @@ func TestServerSupportsResume(t *testing.T) {
 			defer server.Close()
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
-			resumable, _, err := serverCapabilities(t.Context(), client, "cluster", 7772, "")
+			got, err := serverCapabilities(t.Context(), client, "cluster", 7772, "")
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, resumable)
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }
@@ -233,38 +272,34 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 	}
 }
 
-// A server that answers without a count has one node; no answer is an unknown count.
-func TestServerCapabilitiesNodeCount(t *testing.T) {
+// Before ssh starts, a node out of the session's range fails with the count; no answer leaves the
+// node to the server.
+func TestCheckNode(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		status int
-		body   string
-		want   int
+		name    string
+		status  int
+		body    string
+		node    int
+		wantErr string
 	}{
 		{
-			// An older server, or a node whose server isn't up yet: unknown, left to the server.
-			name:   "old server",
+			name:   "in range",
+			status: http.StatusOK,
+			body:   `{"resume_version":2,"node_count":2}`,
+			node:   1,
+		},
+		{
+			name:    "out of range",
+			status:  http.StatusOK,
+			body:    `{"resume_version":2,"node_count":2}`,
+			node:    2,
+			wantErr: "node 2 is not in this session, which has nodes 0 to 1",
+		},
+		{
+			name:   "no answer",
 			status: http.StatusNotFound,
 			body:   "not found",
-			want:   0,
-		},
-		{
-			name:   "server not serving yet",
-			status: http.StatusBadGateway,
-			body:   "bad gateway",
-			want:   0,
-		},
-		{
-			name:   "single-node server",
-			status: http.StatusOK,
-			body:   `{"resume_version":2}`,
-			want:   1,
-		},
-		{
-			name:   "multi-node server",
-			status: http.StatusOK,
-			body:   `{"resume_version":2,"node_count":4}`,
-			want:   4,
+			node:   2,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -277,9 +312,12 @@ func TestServerCapabilitiesNodeCount(t *testing.T) {
 			defer server.Close()
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
-			_, nodes, err := serverCapabilities(t.Context(), client, "cluster", 7772, "")
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, nodes)
+			err = checkNode(t.Context(), client, "cluster", 7772, ClientOptions{Node: tc.node})
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.wantErr)
+			}
 		})
 	}
 }

@@ -264,6 +264,9 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		if ide != "" && len(args) > 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, sshcmd.ErrArgsWithIDE)
 		}
+		if node < 0 {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, fmt.Errorf("--node must not be negative, got %d", node))
+		}
 		if cmd.Flags().Changed("run") {
 			if err := checkReconnectFlags(cmd, runID, startupTimeout); err != nil {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
