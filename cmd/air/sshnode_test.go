@@ -3,6 +3,8 @@ package aircmd
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -41,4 +43,13 @@ func TestNodeChooserOnlyWithoutNodeFlag(t *testing.T) {
 	assert.NotNil(t, nodeChooser(cmd))
 	require.NoError(t, cmd.Flags().Set("node", "1"))
 	assert.Nil(t, nodeChooser(cmd))
+}
+
+// A Ctrl-C at the picker ends only the prompt: ctx stays live, and it is still an interrupt.
+func TestInterrupted(t *testing.T) {
+	assert.True(t, interrupted(t.Context(), fmt.Errorf("connect: %w", cmdio.ErrCtrlC)))
+	assert.False(t, interrupted(t.Context(), errors.New("failed")))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	assert.True(t, interrupted(ctx, errors.New("failed")))
 }
