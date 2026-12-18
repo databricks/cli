@@ -208,7 +208,7 @@ func validateRegisterFlags(opts registerOptions) error {
 		}
 	}
 	if opts.ucModel != "" {
-		return validateUCModelName(opts.ucModel, "--"+ucModelFlag)
+		return validateUCModelName(opts.ucModel, "--"+ucModelFlag, "")
 	}
 	return nil
 }

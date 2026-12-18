@@ -1,0 +1,4 @@
+trace $CLI grants list schema main.default --principal someone@example.com --page-size 10
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/privilege-assignments

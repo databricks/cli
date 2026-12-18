@@ -1,0 +1,7 @@
+uc_model: main.models.qwen
+endpoint_name: qwen-chat
+compute:
+  gpu:
+    accelerator_type: GPU_1xA10
+    min_replicas: 2
+    max_replicas: 2
