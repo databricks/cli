@@ -1,0 +1,47 @@
+
+=== get with no pool id (json): a list of one pool
+
+>>> [CLI] air pools get -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pools": [
+      {
+        "pool_id": "pool-8xh100-alpha",
+        "accelerator_type": "GPU_8xH100",
+        "reserved_accelerators": 8,
+        "used_accelerators": 8,
+        "idle_accelerators": 0,
+        "total_workloads": 2,
+        "queued_workloads": 1,
+        "more_not_shown": false,
+        "workloads": [
+          {
+            "state": "RUNNING",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "owner": "bob@team.test",
+            "job_run_id": "8841",
+            "task_run_id": "9841",
+            "submit_time": null
+          },
+          {
+            "state": "PENDING",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "owner": "alice@team.test",
+            "job_run_id": "8850",
+            "task_run_id": "9850",
+            "submit_time": null
+          }
+        ]
+      }
+    ]
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}

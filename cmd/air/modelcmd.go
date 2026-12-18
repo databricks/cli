@@ -33,7 +33,7 @@ import (
 // both files take.
 
 // Errors a model command wraps when it stops waiting, as "air models register was
-// interrupted". The server keeps working, and the error says how to continue.
+// interrupted". The server keeps working, and the error says what to do next.
 var (
 	errInterrupted = errors.New("was interrupted")
 	errTimedOut    = errors.New("timed out")
@@ -201,7 +201,7 @@ func resumeTimeoutArgs(stopped error, timeout, defaultTimeout time.Duration) []s
 
 // modelErrorCode classifies a failed model command for the JSON error envelope.
 // Failures that aren't the user's input or the server's answer, such as a lost
-// connection, are worth retrying with the printed command.
+// connection, are worth retrying.
 func modelErrorCode(err error) (code string, retryable bool) {
 	switch {
 	case errors.Is(err, errInterrupted):
@@ -326,8 +326,8 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	if err == nil {
 		return nil
 	}
-	// The error keeps what was done and how to continue, such as the registration's
-	// key, so that after signing in again the same work is continued, not repeated.
+	// The error keeps what was done and what to do next, such as the command that
+	// continues a serve, so that it isn't lost behind the login's failure.
 	if loginRefused(cmd.Context(), err) {
 		return renderError(cmd.Context(), cmd, codeUnauthenticated, "PERMANENT", false, fmt.Errorf("authentication was not successful: %w", err))
 	}
@@ -384,9 +384,16 @@ func renderInvalidArgs(cmd *cobra.Command, err error) error {
 	return renderError(ctx, cmd, codeInvalidArgs, "PERMANENT", false, err)
 }
 
-// registeredModelRe matches <catalog>.<schema>.<model> with the characters the
-// server accepts in each part.
-var registeredModelRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile("^[^\\s./`]+\\.[^\\s./`]+\\.[^\\s./`]+$") })
+// registeredModelRe matches <catalog>.<schema>.<model>: three parts, none with
+// whitespace, an ASCII control character, '.', '/' or backtick.
+var registeredModelRe = sync.OnceValue(func() *regexp.Regexp {
+	const part = "[^\\s\\x00-\\x1f\\x7f./`]+"
+	return regexp.MustCompile("^" + part + "\\." + part + "\\." + part + "$")
+})
+
+// maxUCNameLength is the most UTF-16 code units each part of a Unity Catalog name may
+// have, as serverLength counts them.
+const maxUCNameLength = 255
 
 // modelVersionRe matches a Unity Catalog model version number.
 var modelVersionRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[1-9][0-9]*$`) })
@@ -398,15 +405,117 @@ const (
 	taskAudioTranslations   = "llm/v1/audio/translations"
 )
 
-// endpointNameRe matches a serving endpoint name: letters, digits, '-' and '_'.
-// The name is part of the API's URL paths, so nothing else may reach a request.
-var endpointNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_-]+$`) })
+// endpointNameCharsRe matches the characters a serving endpoint name may hold. The name
+// is part of the URL paths of the requests that look up and update an endpoint, so a
+// name with any other character is refused before a request is sent.
+var endpointNameCharsRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_-]+$`) })
 
-// validateUCModelName checks a Unity Catalog model name from source, the YAML field
-// or a flag.
-func validateUCModelName(name, source string) error {
+// maxEndpointNameLength is the most characters a serving endpoint name may have. Its
+// characters are ASCII, so bytes and characters count the same.
+const maxEndpointNameLength = 63
+
+// externalModelQueryRouter is the server's own router endpoint. The server refuses it by
+// a feature flag, not by its name, so the name rules leave it to the server.
+const externalModelQueryRouter = "databricks-query-router"
+
+// endpointNameProblems lists each rule the server applies when it creates an endpoint
+// that name breaks, in the order the server states them. The server checks these on
+// create only, so an update of an existing endpoint isn't refused for them. name is
+// never empty, and is ASCII: the config refuses other characters first
+// (validateEndpointNamePath), so len counts the characters the server counts.
+func endpointNameProblems(name string) []string {
+	var problems []string
+	if !isLetterOrDigit(name[0]) {
+		problems = append(problems, "it doesn't start with a letter or digit")
+	}
+	if !isLetterOrDigit(name[len(name)-1]) {
+		problems = append(problems, "it doesn't end with a letter or digit")
+	}
+	if len(name) > maxEndpointNameLength {
+		problems = append(problems, fmt.Sprintf("it's longer than %d characters", maxEndpointNameLength))
+	}
+	if strings.EqualFold(name, "new") {
+		problems = append(problems, `"new" is a reserved name`)
+	}
+	if strings.HasPrefix(strings.ToLower(name), "databricks-") && name != externalModelQueryRouter {
+		problems = append(problems, "names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization")
+	}
+	return problems
+}
+
+// validateNewEndpointName refuses a name that breaks a create rule in endpointNameProblems.
+// It is called where air serve creates one, after the endpoint lookup. The config has
+// already refused an empty name and any character but ASCII letters, digits, '-' and '_',
+// which endpointNameProblems relies on: it indexes the name's first and last bytes.
+func validateNewEndpointName(name string) error {
+	problems := endpointNameProblems(name)
+	if len(problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("can't create an endpoint named %q: %s; choose another name with --endpoint-name or endpoint_name", name, strings.Join(problems, "; "))
+}
+
+// validateEndpointNamePath refuses a name with a character its URL path can't carry. The
+// config checks it for a dry run and a real run alike, before any request uses the name,
+// since a lookup or an update of an endpoint sends the name in its path.
+func validateEndpointNamePath(name string) error {
+	if endpointNameCharsRe().MatchString(name) {
+		return nil
+	}
+	return fmt.Errorf("the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name", name)
+}
+
+// endpointNameWarnings are the sentences a dry run gives for the create rules a name
+// breaks. The server refuses such a name only when it creates an endpoint, so the name
+// works only for an endpoint that already exists.
+func endpointNameWarnings(name string) []string {
+	problems := endpointNameProblems(name)
+	if len(problems) == 0 {
+		return nil
+	}
+	warnings := make([]string, 0, len(problems)+1)
+	for _, problem := range problems {
+		warnings = append(warnings, fmt.Sprintf("Serving refuses endpoint name %q when it creates an endpoint: %s.", name, problem))
+	}
+	return append(warnings, fmt.Sprintf("Endpoint name %q works only if an endpoint with that name already exists.", name))
+}
+
+// isLetterOrDigit reports whether the ASCII byte c is a letter or a digit.
+func isLetterOrDigit(c byte) bool {
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// servedVersionHint is the pinHint of air serve: a version is pinned with a flag or
+// field, not in the model's name.
+const servedVersionHint = ", and to serve a version pin it with --model-version (or model_version) instead"
+
+// validateUCModelName checks a Unity Catalog model name from source, the YAML field or
+// a flag. Unity Catalog also reserves '@' and ':' in a model's own name, and limits the
+// length of each part of the name. pinHint, when set, says how to serve a version of
+// the model: only air serve serves versions, so only it passes one.
+func validateUCModelName(name, source, pinHint string) error {
 	if !registeredModelRe().MatchString(name) {
 		return fmt.Errorf("%s must be a Unity Catalog model name as <catalog>.<schema>.<model>, got %q", source, name)
+	}
+	parts := strings.Split(name, ".")
+	var reserved []string
+	for _, c := range []string{"@", ":"} {
+		if strings.Contains(parts[2], c) {
+			reserved = append(reserved, "'"+c+"'")
+		}
+	}
+	if len(reserved) > 0 {
+		pronoun := "it"
+		if len(reserved) > 1 {
+			pronoun = "them"
+		}
+		return fmt.Errorf("%s can't have %s in its model name, which Unity Catalog reserves: remove %s%s, got %q", source, strings.Join(reserved, " or "), pronoun, pinHint, name)
+	}
+	kinds := []string{"catalog", "schema", "model"}
+	for i, part := range parts {
+		if n := serverLength(part); n > maxUCNameLength {
+			return fmt.Errorf("%s: the %s name is too long for Unity Catalog, which allows %d UTF-16 code units, got %d", source, kinds[i], maxUCNameLength, n)
+		}
 	}
 	return nil
 }
@@ -427,7 +536,8 @@ type wholeNumber int
 
 func (n *wholeNumber) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!int" {
-		return fmt.Errorf("line %d: %q is not a whole number", node.Line, node.Value)
+		// The decoder adds the line number to this error.
+		return fmt.Errorf("%q is not a whole number", node.Value)
 	}
 	var v int
 	if err := node.Decode(&v); err != nil {

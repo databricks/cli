@@ -180,7 +180,10 @@ type ClientOptions struct {
 	// run) instead of submitting one; an error means that server will never come up. The first
 	// metadata under the connection name is accepted, so a name is reused only for a name read
 	// back from a run that is still up and was started by the caller. Serverless only.
-	ExternalServerCheck func(ctx context.Context) error
+	// A non-empty status says what the wait is for: on a terminal it replaces the spinner text,
+	// otherwise each new status is printed as a line. An empty status shows the default text once
+	// a fetch finds no server.
+	ExternalServerCheck func(ctx context.Context) (status string, err error)
 	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
 	// The CLI version the external server runs, which names its metadata folder. Empty means this
@@ -433,6 +436,24 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 	return proxyCommand, nil
 }
 
+// cancelOnSignal cancels ctx on the first signal from sigCh. In proxy mode a SIGHUP, which ssh
+// sends its ProxyCommand on every exit, only goes to the debug log; any other signal prints
+// "Received termination signal". It returns once ctx is done.
+func cancelOnSignal(ctx context.Context, sigCh <-chan os.Signal, proxyMode bool, cancel context.CancelFunc) {
+	select {
+	case sig := <-sigCh:
+		if proxyMode && sig == syscall.SIGHUP {
+			// The ProxyCommand's stderr is the user's terminal. Other hangups (ssh killed,
+			// terminal closed) can't be told apart, so they are quiet too.
+			log.Debugf(ctx, "ProxyCommand received %s, cleaning up", sig)
+		} else {
+			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
+		}
+		cancel()
+	case <-ctx.Done():
+	}
+}
+
 func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) (retErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -442,14 +463,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// Stopped before cancel runs, so after an in-process Attach returns, Ctrl-C ends the CLI
 	// again during the caller's own cleanup.
 	defer signal.Stop(sigCh)
-	go func() {
-		select {
-		case <-sigCh:
-			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
+	go cancelOnSignal(ctx, sigCh, opts.ProxyMode, cancel)
 
 	// Report the outcome of every path below, so a failure is attributable to the step that
 	// caused it. Registered before the first early return -- in particular before the IDE
@@ -1928,8 +1942,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		}
 		// The wait can last as long as the run waits for compute, so show that time passes.
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		sp.Update("Waiting for the SSH server to start...")
-		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, opts.ExternalServerTimeout, serverMetadataPollInterval)
+		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, waitStatusUpdater(ctx, sp.Update), opts.ExternalServerTimeout, serverMetadataPollInterval)
 		sp.Close()
 		if err != nil {
 			return "", 0, "", err
@@ -1981,7 +1994,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
-		sp.Update("Waiting for the SSH server to start...")
+		sp.Update(externalServerWaitStatus)
 		lookup := func() (serverMetadata, error) {
 			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
 		}
@@ -2266,23 +2279,61 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 	}
 }
 
+// externalServerWaitStatus is the wait's text when its check has no status of its own, and the
+// text of `ssh connect`'s wait for a server it submitted.
+const externalServerWaitStatus = "Waiting for the SSH server to start..."
+
+// waitStatusUpdater shows each new wait status on the spinner, which shows only the elapsed time
+// until there is one. A non-interactive stderr (agents, CI, pipes) gets no spinner, so
+// there each new status is printed as one line instead, as `air run --watch` does.
+func waitStatusUpdater(ctx context.Context, spinnerUpdate func(string)) func(string) {
+	// TODO(CNXT-2892): pin the non-terminal lines in an acceptance test once libs/testserver
+	// models the ai-training config check and a pending run with a status message.
+	interactive := cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone
+	var last string
+	return func(status string) {
+		if status == last {
+			return
+		}
+		last = status
+		if interactive {
+			spinnerUpdate(status)
+		} else {
+			cmdio.LogProgress(ctx, status)
+		}
+	}
+}
+
 // waitForExternalServer polls fetch until the server's metadata appears. As after a submit, every
-// fetch error but errDriverProxyForbidden is retried.
-func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
+// fetch error but errDriverProxyForbidden is retried. Each check's status, or the default text when
+// it has none, goes to update.
+func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) (string, error), update func(string), timeout, interval time.Duration) (serverMetadata, error) {
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var lastErr error
+	// The check's last status, which says what the wait was for if it times out.
+	var lastStatus string
 	for waitCtx.Err() == nil {
-		if err := check(waitCtx); err != nil {
+		status, err := check(waitCtx)
+		if err != nil {
 			if waitCtx.Err() != nil {
 				break
 			}
 			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
 		}
+		// The check's own status says what the wait is for as soon as it is known. The default text
+		// waits for a fetch that found no server, so a server that is already up prints nothing.
+		if status != "" {
+			update(status)
+		}
+		lastStatus = status
 		meta, err := fetch(waitCtx)
 		if err == nil || errors.Is(err, errDriverProxyForbidden) {
 			return meta, err
+		}
+		if status == "" {
+			update(externalServerWaitStatus)
 		}
 		// A fetch cut off by the deadline says nothing about the server; keep an earlier cause.
 		if waitCtx.Err() == nil || lastErr == nil {
@@ -2298,6 +2349,10 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	}
 	if lastErr == nil {
 		lastErr = context.DeadlineExceeded
+	}
+	if lastStatus != "" {
+		// A status ends in "..." on screen, which would land mid-sentence here.
+		return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s (last status: %s): %w", timeout, strings.TrimSuffix(lastStatus, "..."), lastErr)
 	}
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }
