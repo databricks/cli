@@ -269,6 +269,11 @@ func DrawFaults(t *testing.T, config TestConfig, clean *FaultRun, count int) ([]
 	if pattern, set := config.SuppressLines["warn_retry"]; set && pattern == "" {
 		return nil, fmt.Errorf("%w: SuppressLines.warn_retry is off", ErrNoFaults)
 	}
+	// A retry warning lands on the terminal screen that ptytest renders, where SuppressLines can't
+	// remove it.
+	if config.Fixtures["ptytest"] {
+		return nil, fmt.Errorf("%w: the test renders a terminal with ptytest", ErrNoFaults)
+	}
 	for _, entry := range config.FaultSkip {
 		if err := checkFaultSkip(entry); err != nil {
 			return nil, err
