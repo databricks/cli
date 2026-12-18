@@ -1,0 +1,10 @@
+
+>>> [CLI] account endpoints delete-endpoint accounts/abc-123/endpoints/endpoint-1
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/networking/v1/accounts/abc-123/endpoints/endpoint-1"
+}

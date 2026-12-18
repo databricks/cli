@@ -1,0 +1,19 @@
+# The flag takes its target from a profile or the environment only, so a host
+# gets an error that names --profile.
+setup_empty_home
+
+cat > "./home/.databrickscfg" <<ENDCFG
+[m2m]
+host = $DATABRICKS_HOST_ORIG
+client_id = test-client-id
+client_secret = test-client-secret-value
+ENDCFG
+
+title "--host"
+trace musterr $CLI auth token --host "$DATABRICKS_HOST_ORIG" --experimental-all-auth-types
+
+title "A positional host"
+trace musterr $CLI auth token "$DATABRICKS_HOST_ORIG" --experimental-all-auth-types
+
+title "--profile works"
+trace $CLI auth token --profile m2m --experimental-all-auth-types --output text
