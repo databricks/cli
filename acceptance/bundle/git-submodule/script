@@ -9,6 +9,6 @@ cd sub
 # git sets the submodule's origin to the absolute path of ../sub, which differs per run.
 git remote set-url origin https://github.com/databricks/cli
 trace cat .git
-musterr trace $CLI bundle validate -o json | jq .bundle.git
+trace $CLI bundle validate -o json | jq .bundle.git
 cd ../..
 rm -fr super sub
