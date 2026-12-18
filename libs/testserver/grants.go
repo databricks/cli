@@ -115,13 +115,8 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 		}
 		for _, p := range change.Remove {
 			if addSet[p] {
-				return Response{
-					StatusCode: http.StatusBadRequest,
-					Body: map[string]string{
-						"error_code": "INVALID_PARAMETER_VALUE",
-						"message":    fmt.Sprintf("Duplicate privileges to add and delete for principal %s.", change.Principal),
-					},
-				}
+				return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+					fmt.Sprintf("Duplicate privileges to add and delete for principal %s.", change.Principal))
 			}
 		}
 	}
@@ -215,13 +210,8 @@ func (s *FakeWorkspace) GrantsList(req Request, securableType, fullName string) 
 	// UC rejects a negative page size and one from 1 to 149, which might not hold a whole
 	// assignment.
 	if pageSize, err := strconv.Atoi(query.Get("page_size")); err == nil && (pageSize < 0 || pageSize > 0 && pageSize < 150) {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "page_size must be 0 or at least 150",
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"page_size must be 0 or at least 150")
 	}
 
 	principal := query.Get("principal")
