@@ -406,10 +406,16 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		if res.Job == nil {
 			continue
 		}
-		s.upsertPermission("/jobs/"+res.Job.Id, iam.AccessControlResponse{
+		// The job keeps its owner: dogfood grants CAN_MANAGE for IS_OWNER (read
+		// 2026-12-17).
+		level := iam.PermissionLevel(res.Job.Permission)
+		if level == "IS_OWNER" {
+			level = "CAN_MANAGE"
+		}
+		s.upsertPermission("jobs", res.Job.Id, iam.AccessControlResponse{
 			ServicePrincipalName: app.ServicePrincipalName,
 			AllPermissions: []iam.Permission{{
-				PermissionLevel: iam.PermissionLevel(res.Job.Permission),
+				PermissionLevel: level,
 				ForceSendFields: []string{"Inherited"},
 			}},
 		})

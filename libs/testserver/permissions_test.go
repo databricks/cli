@@ -224,6 +224,72 @@ func TestPermissionsNeverSet(t *testing.T) {
 	}
 }
 
+// An app's grant on a job whose permissions were never set keeps the job's creator as
+// owner and the admins' entry. Dogfood lists the app's entry first (read 2026-12-17);
+// the test server appends it, as a PATCH does.
+func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
+	tests := []struct {
+		name       string
+		permission string
+		want       iam.PermissionLevel
+	}{
+		{
+			name:       "CAN_MANAGE_RUN",
+			permission: "CAN_MANAGE_RUN",
+			want:       "CAN_MANAGE_RUN",
+		},
+		{
+			name:       "IS_OWNER, which grants CAN_MANAGE",
+			permission: "IS_OWNER",
+			want:       "CAN_MANAGE",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", "dbapi123")
+			jobId := strconv.FormatInt(createJob(t, workspace), 10)
+
+			app := workspace.AppsUpsert(Request{
+				URL:  &url.URL{},
+				Body: []byte(`{"name": "my-app", "resources": [{"name": "job", "job": {"id": "` + jobId + `", "permission": "` + tc.permission + `"}}]}`),
+			}, "")
+			require.Equal(t, 0, app.StatusCode)
+
+			get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
+			require.Equal(t, 0, get.StatusCode)
+			assert.Equal(t, iam.ObjectPermissions{
+				ObjectId:   "/jobs/" + jobId,
+				ObjectType: "job",
+				AccessControlList: []iam.AccessControlResponse{
+					{
+						UserName:    TestUser.UserName,
+						DisplayName: TestUser.UserName,
+						AllPermissions: []iam.Permission{{
+							PermissionLevel: "IS_OWNER",
+							ForceSendFields: []string{"Inherited"},
+						}},
+					},
+					{
+						GroupName: "admins",
+						AllPermissions: []iam.Permission{{
+							Inherited:           true,
+							InheritedFromObject: []string{"/jobs/"},
+							PermissionLevel:     "CAN_MANAGE",
+						}},
+					},
+					{
+						ServicePrincipalName: "app-my-app",
+						AllPermissions: []iam.Permission{{
+							PermissionLevel: tc.want,
+							ForceSendFields: []string{"Inherited"},
+						}},
+					},
+				},
+			}, get.Body)
+		})
+	}
+}
+
 // The API's Manage check refuses a guest's GET, PUT and PATCH on a pipeline that it can't
 // manage, and lets a guest that may manage it through.
 func TestPermissionsOfPipelineForGuest(t *testing.T) {

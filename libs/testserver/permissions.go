@@ -127,12 +127,18 @@ func upsertACL(perms *iam.ObjectPermissions, entry iam.AccessControlResponse) {
 	perms.AccessControlList = append(perms.AccessControlList, entry)
 }
 
-// upsertPermission adds or replaces an ACL entry on the given object.
-// Must be called with s.mu held.
-func (s *FakeWorkspace) upsertPermission(objectKey string, entry iam.AccessControlResponse) {
-	perms := s.Permissions[objectKey]
+// upsertPermission adds or replaces an ACL entry on the given object. An object whose
+// permissions were never set starts from its neverSetACL, as a PATCH does. Must be called
+// with s.mu held.
+func (s *FakeWorkspace) upsertPermission(requestObjectType, objectId string, entry iam.AccessControlResponse) {
+	update := permissionsUpdate{
+		requestObjectType: requestObjectType,
+		objectId:          objectId,
+		objectType:        permissionsObjectType(requestObjectType, objectId),
+	}
+	perms := s.permissions(update)
 	upsertACL(&perms, entry)
-	s.Permissions[objectKey] = perms
+	s.Permissions[update.objectKey()] = perms
 }
 
 // principalPermissions returns the permissions in a principal's own entries of an ACL. The
@@ -369,15 +375,15 @@ func (u permissionsUpdate) objectKey() string {
 	return fmt.Sprintf("/%s/%s", u.requestObjectType, u.objectId)
 }
 
-// permissions returns the object's stored permissions, or an empty ACL for an object
-// whose permissions were never set. Call with s.mu held.
+// permissions returns the object's stored permissions or, for an object whose
+// permissions were never set, its neverSetACL. Call with s.mu held.
 func (s *FakeWorkspace) permissions(u permissionsUpdate) iam.ObjectPermissions {
 	existing, exists := s.Permissions[u.objectKey()]
 	if !exists {
 		existing = iam.ObjectPermissions{
 			ObjectId:          u.objectKey(),
 			ObjectType:        u.objectType,
-			AccessControlList: []iam.AccessControlResponse{},
+			AccessControlList: s.neverSetACL(u.requestObjectType, u.objectId),
 		}
 	}
 	return existing
@@ -623,9 +629,6 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 	}
 	permissions := s.permissions(update)
 	permissions.AccessControlList = slices.Clone(permissions.AccessControlList)
-	if _, stored := s.Permissions[update.objectKey()]; !stored {
-		permissions.AccessControlList = append(permissions.AccessControlList, s.neverSetACL(update.requestObjectType, update.objectId)...)
-	}
 	minOwners := 0
 	if aclOwner(permissions) != "" {
 		minOwners = 1
