@@ -13,10 +13,12 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -83,6 +85,7 @@ func allResourceTypes(t *testing.T) []string {
 			"vector_search_endpoints",
 			"vector_search_indexes",
 			"volumes",
+			"zero_ops_agents",
 		},
 		resourceTypes,
 	)
@@ -224,6 +227,7 @@ var allowList = []string{
 	"vector_search_endpoints",
 	"vector_search_indexes",
 	"volumes",
+	"zero_ops_agents",
 }
 
 type groupRunAsSupport int
@@ -235,9 +239,10 @@ const (
 
 // Classify every resource type that exposes a run_as field.
 var groupRunAsSupportByResource = map[string]groupRunAsSupport{
-	"alerts":    groupRunAsUnsupported,
-	"jobs":      groupRunAsSupported,
-	"pipelines": groupRunAsSupported,
+	"alerts":          groupRunAsUnsupported,
+	"jobs":            groupRunAsSupported,
+	"pipelines":       groupRunAsSupported,
+	"zero_ops_agents": groupRunAsUnsupported,
 }
 
 func TestRunAsGroupSupportClassification(t *testing.T) {
@@ -253,8 +258,12 @@ func TestRunAsGroupSupportClassification(t *testing.T) {
 		}
 
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		require.Equal(t, reflect.Pointer, runAsField.Type.Kind(), name)
-		runAsType := runAsField.Type.Elem()
+		// The SDK models an optional run_as as a pointer and a required one
+		// (zero_ops_agents) as a struct.
+		runAsType := runAsField.Type
+		if runAsType.Kind() == reflect.Pointer {
+			runAsType = runAsType.Elem()
+		}
 		require.Equal(t, reflect.Struct, runAsType.Kind(), name)
 		support := groupRunAsUnsupported
 		if _, ok := runAsType.FieldByName("GroupName"); ok {
@@ -475,6 +484,8 @@ func TestRunAsGroupResources(t *testing.T) {
 		{name: "alert", resource: `alerts: {test: {}}`, wantError: "alerts do not support run_as.group_name"},
 		{name: "model serving", resource: `model_serving_endpoints: {test: {}}`, wantError: "Run as identity: group \"group\""},
 		{name: "alert sp override", resource: `alerts: {test: {run_as: {service_principal_name: sp}}}`},
+		{name: "zero ops agent", resource: `zero_ops_agents: {test: {}}`, wantError: "zero_ops_agents do not support run_as.group_name"},
+		{name: "zero ops agent sp override", resource: `zero_ops_agents: {test: {run_as: {service_principal_name: sp}}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			yaml := "run_as: {group_name: group}\nworkspace: {current_user: {userName: group}}\nresources:\n  " + tc.resource
@@ -490,6 +501,40 @@ func TestRunAsGroupResources(t *testing.T) {
 				require.NoError(t, diags.Error())
 				assert.Equal(t, before, b.Config.Value().Get("resources"))
 			}
+		})
+	}
+}
+
+func TestRunAsZeroOpsAgents(t *testing.T) {
+	r, diags := config.LoadFromBytes("databricks.yml", []byte(`
+workspace: {current_user: {userName: deployer@example.com}}
+run_as: {user_name: bob@example.com}
+resources:
+  zero_ops_agents:
+    inherited: {display_name: inherited}
+    override:
+      display_name: override
+      run_as: {service_principal_name: agent-sp}
+`))
+	require.Empty(t, diags)
+	b := &bundle.Bundle{Config: *r}
+	require.Empty(t, bundle.Apply(t.Context(), b, SetRunAs()))
+
+	agents := b.Config.Resources.ZeroOpsAgents
+	assert.Equal(t, zeroops.ExecutionIdentity{UserName: "bob@example.com"}, agents["inherited"].RunAs)
+	assert.Equal(t, zeroops.ExecutionIdentity{ServicePrincipalName: "agent-sp"}, agents["override"].RunAs)
+}
+
+func TestRunAsZeroOpsAgentInvalidOverride(t *testing.T) {
+	for _, override := range []string{`{}`, `{service_principal_name: ""}`, `{user_name: alice, service_principal_name: sp}`, `{user_nam: alice}`} {
+		t.Run(override, func(t *testing.T) {
+			yaml := "run_as: {user_name: deployer}\nresources: {zero_ops_agents: {test: {run_as: " + override + "}}}"
+			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
+			require.NoError(t, diags.Error())
+			b := &bundle.Bundle{Config: *r}
+			diags = bundle.Apply(t.Context(), b, SetRunAs())
+			require.ErrorContains(t, diags.Error(), "exactly one non-empty identity")
+			assert.Equal(t, structpath.MustParsePaths("resources.zero_ops_agents.test.run_as"), diags[0].Paths)
 		})
 	}
 }

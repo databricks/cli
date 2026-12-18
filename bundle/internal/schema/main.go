@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/jsonschema"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 // interpolationPattern builds a JSON Schema regex for ${prefix.path...} references.
@@ -175,6 +176,18 @@ func makeVolumeTypeOptional(typ reflect.Type, s jsonschema.Schema) jsonschema.Sc
 	return s
 }
 
+// The CLI can supply run_as. Users must specify automatic_maintenance.mode.
+func zeroOpsAgentRequiredFields(typ reflect.Type, s jsonschema.Schema) jsonschema.Schema {
+	switch typ {
+	case reflect.TypeFor[resources.ZeroOpsAgent]():
+		s.Required = slices.DeleteFunc(s.Required, func(r string) bool { return r == "run_as" })
+		s.Required = append(s.Required, "automatic_maintenance")
+	case reflect.TypeFor[zeroops.ZeroOpsAgentAutomaticMaintenance]():
+		s.Required = []string{"mode"}
+	}
+	return s
+}
+
 func removeOutputOnlyFields(typ reflect.Type, s jsonschema.Schema) jsonschema.Schema {
 	// Only process object types with properties
 	if s.Type != jsonschema.ObjectType || s.Properties == nil {
@@ -286,6 +299,7 @@ func generateSchema(workdir, outputFile, cliJSONFile string, docsMode bool) {
 		removePipelineFields,
 		removeDeploymentFields,
 		makeVolumeTypeOptional,
+		zeroOpsAgentRequiredFields,
 		a.addAnnotations,
 		removeOutputOnlyFields,
 	}

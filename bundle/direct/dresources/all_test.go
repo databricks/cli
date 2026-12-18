@@ -39,6 +39,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -390,6 +391,29 @@ var testConfig map[string]any = map[string]any{
 		},
 	},
 
+	"zero_ops_agents": &resources.ZeroOpsAgent{
+		ZeroOpsAgentId: "my-zero-ops-agent",
+		DisplayName:    "my-zero-ops-agent",
+		Description:    "Test ZeroOps agent",
+		AutomaticMaintenance: &zeroops.ZeroOpsAgentAutomaticMaintenance{
+			Mode: zeroops.ZeroOpsAgentAutomaticMaintenanceModeNoAutomaticMaintenance,
+		},
+		RunAs:       zeroops.ExecutionIdentity{UserName: testserver.TestUser.UserName},
+		PauseStatus: zeroops.ZeroOpsAgentPauseStatusPaused,
+		Scope: &zeroops.ZeroOpsAgentScope{
+			Include: []zeroops.IncludeAssetSelector{
+				{JobId: "123"},
+				{Tag: &zeroops.TagSelector{Key: "team", Value: "data"}},
+				{Owner: &zeroops.OwnerSelector{UserName: "owner@example.com"}},
+				{RunAs: &zeroops.RunAsSelector{UserName: "runner@example.com"}},
+				{AllAccessible: &zeroops.AllAccessibleSelector{ResourceTypes: []zeroops.AllAccessibleSelectorResourceType{zeroops.AllAccessibleSelectorResourceTypeJob}}},
+				{Schema: "main.default"},
+			},
+			Exclude: []zeroops.ExcludeAssetSelector{{JobId: "456"}},
+		},
+		CustomInstructionsPath: "/Workspace/Users/user@example.com/instructions.md",
+	},
+
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{
 		Name:         "my-endpoint",
 		EndpointType: vectorsearch.EndpointTypeStandard,
@@ -730,6 +754,27 @@ var testDeps = map[string]prepareWorkspace{
 			ObjectID: "/genie/" + strings.TrimPrefix(resp.Name, "agents/"),
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
+				UserName: "user@example.com",
+			}},
+		}, nil
+	},
+
+	"zero_ops_agents.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		resp, err := client.ZeroOps.CreateZeroOpsAgent(ctx, zeroops.CreateZeroOpsAgentRequest{
+			ZeroOpsAgent: zeroops.ZeroOpsAgent{
+				DisplayName:          "zero-ops-agent-permissions",
+				AutomaticMaintenance: &zeroops.ZeroOpsAgentAutomaticMaintenance{Mode: zeroops.ZeroOpsAgentAutomaticMaintenanceModeNoAutomaticMaintenance},
+				RunAs:                zeroops.ExecutionIdentity{UserName: testserver.TestUser.UserName},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &PermissionsState{
+			ObjectID: "/zero-ops-agents/" + strings.TrimPrefix(resp.Name, resources.ZeroOpsAgentNamePrefix),
+			EmbeddedSlice: []StatePermission{{
+				Level:    "CAN_MANAGE_INSIGHTS",
 				UserName: "user@example.com",
 			}},
 		}, nil

@@ -236,6 +236,18 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 		}
 		qm.OutputSchemaName = resolveTwoPartName(b, qm.OutputSchemaName)
 	}
+	for _, agent := range b.Config.Resources.ZeroOpsAgents {
+		if agent == nil || agent.Scope == nil {
+			continue
+		}
+		for i := range agent.Scope.Include {
+			selector := &agent.Scope.Include[i]
+			if selector.Schema == "" || dynvar.ContainsVariableReference(selector.Schema) {
+				continue
+			}
+			selector.Schema = resolveTwoPartName(b, selector.Schema)
+		}
+	}
 	for _, idx := range b.Config.Resources.VectorSearchIndexes {
 		if idx == nil {
 			continue

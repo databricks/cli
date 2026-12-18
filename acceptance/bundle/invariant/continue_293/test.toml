@@ -21,6 +21,9 @@ EnvMatrixExclude.no_genie_space = ["INPUT_CONFIG=genie_space.yml.tmpl"]
 # genie_agents resource is not supported on v0.293.0
 EnvMatrixExclude.no_genie_agent = ["INPUT_CONFIG=genie_agent.yml.tmpl"]
 
+# zero_ops_agents resource is not supported on v0.293.0
+EnvMatrixExclude.no_zero_ops_agent = ["INPUT_CONFIG=zero_ops_agent.yml.tmpl"]
+
 # instance_pools resource is not supported on v0.293.0
 EnvMatrixExclude.no_instance_pool = ["INPUT_CONFIG=instance_pool.yml.tmpl"]
 

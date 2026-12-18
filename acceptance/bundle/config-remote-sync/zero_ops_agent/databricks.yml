@@ -1,0 +1,10 @@
+bundle:
+  name: test-bundle
+
+resources:
+  zero_ops_agents:
+    monitor:
+      zero_ops_agent_id: sync-monitor
+      display_name: monitor
+      automatic_maintenance: {mode: NO_AUTOMATIC_MAINTENANCE}
+      pause_status: PAUSED

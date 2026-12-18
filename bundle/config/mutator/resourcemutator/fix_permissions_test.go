@@ -11,7 +11,9 @@ import (
 )
 
 func TestGetLevelScore(t *testing.T) {
-	assert.Equal(t, 17, resources.GetLevelScore("CAN_MANAGE"))
+	assert.Equal(t, 18, resources.GetLevelScore("CAN_MANAGE"))
+	assert.Less(t, resources.GetLevelScore("CAN_VIEW"), resources.GetLevelScore("CAN_MANAGE_INSIGHTS"))
+	assert.Less(t, resources.GetLevelScore("CAN_MANAGE_INSIGHTS"), resources.GetLevelScore("CAN_MANAGE"))
 	assert.Equal(t, 0, resources.GetLevelScore("UNKNOWN_PERMISSION"))
 	assert.Equal(t, resources.GetLevelScore("CAN_MANAGE"), resources.GetLevelScore("CAN_MANAGE_SOMETHING_ELSE"))
 	assert.Equal(t, resources.GetLevelScore("CAN_MANAGE_RUN"), resources.GetLevelScore("CAN_MANAGE_RUN1"))
@@ -30,6 +32,18 @@ func TestGetMaxLevel(t *testing.T) {
 
 	assert.Equal(t, "UNKNOWN_B", resources.GetMaxLevel("UNKNOWN_A", "UNKNOWN_B"))
 	assert.Equal(t, "UNKNOWN_B", resources.GetMaxLevel("UNKNOWN_B", "UNKNOWN_A"))
+}
+
+func TestFixPermissionsZeroOpsAgentKeepsDeployerAccess(t *testing.T) {
+	const user = "deployer@example.com"
+	path := dyn.NewPath(dyn.Key("resources"), dyn.Key("zero_ops_agents"), dyn.Key("agent"), dyn.Key("permissions"))
+	permissions := dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE_INSIGHTS"), "user_name": dyn.V(user)}),
+	})
+
+	result, err := processPermissions(user)(path, permissions)
+	require.NoError(t, err)
+	assert.Equal(t, []any{map[string]any{"level": "CAN_MANAGE", "user_name": user}}, result.AsAny())
 }
 
 func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
