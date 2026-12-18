@@ -2,7 +2,8 @@ package engine
 
 import (
 	"context"
-	"fmt"
+
+	"github.com/databricks/cli/libs/safeerr"
 
 	"github.com/databricks/cli/libs/env"
 )
@@ -62,7 +63,7 @@ func FromEnv(ctx context.Context) (EngineType, error) {
 	value := env.Get(ctx, EnvVar)
 	engine, ok := Parse(value)
 	if !ok {
-		return EngineNotSet, fmt.Errorf("unexpected setting for %s=%#v (expected 'direct')", EnvVar, value)
+		return EngineNotSet, safeerr.Errorf("unexpected setting for %s=%#v (expected 'direct')", safeerr.Safe(EnvVar), value)
 	}
 	return engine, nil
 }

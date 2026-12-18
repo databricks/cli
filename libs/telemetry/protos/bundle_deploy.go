@@ -10,6 +10,11 @@ type BundleDeployEvent struct {
 	// Error message encountered during the bundle deploy command, if any.
 	ErrorMessage string `json:"error_message,omitempty"`
 
+	// ErrorMessage without user data, see diag.SafeError. It holds only source
+	// literals, values the CLI defines and API status codes, so unlike
+	// ErrorMessage it can leave the region and be grouped on.
+	SafeErrorMessage string `json:"safe_error_message,omitempty"`
+
 	// Deprecated: superseded by ResourcesMetadata.Resources[*].Count, which covers
 	// every resource type rather than this hand-maintained subset. Both are
 	// populated during the transition; do not add fields here for new types.
