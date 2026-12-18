@@ -15,42 +15,40 @@ split_id="$(read_id.py split_job)"
 top_merge_id="$(read_id.py top_merge_job)"
 
 title "Edit the jobs in the UI"
-# Expected (see Badness): the tag goes under targets.dev, and the alias is removed from
-# targets.dev only.
+# The tag goes under targets.dev, and the alias is removed from targets.dev only.
 edit_resource.py jobs $target_id <<EOF2
 r["tags"]["team"] = "data"
 r.pop("description", None)
 EOF2
-# Expected (see Badness): the top level and targets.dev both set the description and
-# run_as of both_job, so none of its changes is written, the new tag included.
+# The top level and targets.dev both set the description and run_as of both_job, so
+# none of its changes is written, the new tag included.
 edit_resource.py jobs $both_id <<EOF2
 r.pop("description", None)
 r["tags"]["owner"] = "all"
 r["run_as"] = {"service_principal_name": "1234-sp"}
 EOF2
-# Expected, as today: shared_job is defined at the top level too, so a new tag goes there.
+# shared_job is defined at the top level too, so a new tag goes there.
 edit_resource.py jobs $shared_id <<EOF2
 r["tags"]["owner"] = "all"
 EOF2
-# Expected (see Badness): prod shares the mapping, so the description is not removed.
+# prod shares the mapping, so the description is not removed.
 edit_resource.py jobs $anchored_id <<EOF2
 r.pop("description", None)
 EOF2
-# Expected (see Badness): the description comes through the merge key, so neither
-# change is written: the tag would be saved without the removal it was made with.
+# The description comes through the merge key, so neither change is written: the tag
+# would be saved without the removal it was made with.
 edit_resource.py jobs $merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
 EOF2
-# Expected, as today: top_merge_job is defined at the top level, so the removal through
-# its merge key is left unapplied, the payload says "partial", and the tag is written.
-# Only a removal from the target's override holds back the resource's other changes.
+# top_merge_job is defined at the top level, so the removal through its merge key is
+# left unapplied, the payload says "partial", and the tag is written. Only a removal
+# from the target's override holds back the resource's other changes.
 edit_resource.py jobs $top_merge_id <<EOF2
 r.pop("description", None)
 r["tags"]["team"] = "data"
 EOF2
-# Expected (see Badness): dev.yml and dev.json hold as much of split_job, so the tag
-# goes to the YAML file.
+# dev.yml and dev.json hold as much of split_job, so the tag goes to the YAML file.
 edit_resource.py jobs $split_id <<EOF2
 r["tags"]["team"] = "data"
 EOF2
