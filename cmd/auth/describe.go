@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -26,6 +28,9 @@ var authTemplate = `{{"Host:" | bold}} {{.Status.Details.Host}}
 {{- end}}
 {{- if .Status.Username}}
 {{"User:" | bold}} {{.Status.Username}}
+{{- end}}
+{{- if .Status.AssumedGroup}}
+Credentials authenticate as an assumed group whose name could not be read.
 {{- end}}
 {{"Authenticated with:" | bold}} {{.Status.Details.AuthType}}
 {{- if .Status.TokenStorage}}
@@ -138,17 +143,24 @@ func getAuthStatus(cmd *cobra.Command, args []string, showSensitive bool, fn try
 		// Workspaces.List can fail for reasons other than bad credentials
 		// (e.g. it requires account admin), so verify against the workspace
 		// endpoint with the same resolved config before reporting failure.
+		// Account-only hosts reject this probe.
 		me, meErr := verifyWorkspaceAuth(ctx, a.Config)
 		if meErr == nil {
 			return successAuthStatus(ctx, cmd, a.Config, showSensitive, me.UserName, ""), nil
+		}
+		if errors.Is(meErr, iamutil.ErrGroupPrincipal) {
+			return assumedGroupAuthStatus(ctx, cmd, a.Config, showSensitive), nil
 		}
 		return errorAuthStatus(ctx, cmd, cfg, showSensitive, err), nil
 	}
 
 	w := cmdctx.WorkspaceClient(ctx)
-	me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
+	me, err := iamutil.GetCurrentUserOnce(ctx, w)
 	if err == nil {
 		return successAuthStatus(ctx, cmd, w.Config, showSensitive, me.UserName, ""), nil
+	}
+	if errors.Is(err, iamutil.ErrGroupPrincipal) {
+		return assumedGroupAuthStatus(ctx, cmd, w.Config, showSensitive), nil
 	}
 
 	// Account console profiles that also carry a workspace_id resolve to a
@@ -174,7 +186,7 @@ func verifyWorkspaceAuth(ctx context.Context, cfg *config.Config) (*iam.User, er
 	if err != nil {
 		return nil, err
 	}
-	return w.CurrentUser.Me(ctx, iam.MeRequest{})
+	return iamutil.GetCurrentUserOnce(ctx, w)
 }
 
 // verifyAccountAuth checks whether cfg's credentials are accepted by the
@@ -200,6 +212,12 @@ func successAuthStatus(ctx context.Context, cmd *cobra.Command, cfg *config.Conf
 		AccountID:    accountID,
 		TokenStorage: resolveTokenStorageInfo(ctx, details.AuthType),
 	}
+}
+
+func assumedGroupAuthStatus(ctx context.Context, cmd *cobra.Command, cfg *config.Config, showSensitive bool) *authStatus {
+	status := successAuthStatus(ctx, cmd, cfg, showSensitive, "", "")
+	status.AssumedGroup = true
+	return status
 }
 
 // errorAuthStatus reports a failed credential check. The error is carried in
@@ -242,6 +260,7 @@ type authStatus struct {
 	Status       string             `json:"status"`
 	Error        error              `json:"error,omitempty"`
 	Username     string             `json:"username,omitempty"`
+	AssumedGroup bool               `json:"-"`
 	AccountID    string             `json:"account_id,omitempty"`
 	Details      config.AuthDetails `json:"details"`
 	TokenStorage *tokenStorageInfo  `json:"token_storage,omitempty"`

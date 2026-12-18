@@ -1,0 +1,12 @@
+# A missing path under /Repos/ derives the user folder, so the current user is read from identity/me.
+# The user's repo folder does not exist in the fake, so the dry run stops after that read.
+remote_dir="/Repos/$CURRENT_USER_NAME/missing-dir-$UNIQUE_NAME"
+
+cleanup() {
+  rm -rf .databricks "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+MSYS_NO_PATHCONV=1 musterr $CLI sync . "$remote_dir" --dry-run
+
+trace print_requests.py --get //identity/me | jq '{method, path}'

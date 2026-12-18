@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/server"
 	"github.com/databricks/databricks-sdk-go"
@@ -89,16 +90,18 @@ func TestFuseUserInfo(t *testing.T) {
 		wantUserID      string
 		wantNotebookDir string
 	}{
-		{name: "available", status: http.StatusOK, body: `{"id":"12345","userName":"user@example.test"}`, wantUserID: "12345", wantNotebookDir: "/Users/user@example.test"},
+		{name: "available", status: http.StatusOK, body: `{"user":{"user_id":"12345","username":"user@example.test"}}`, wantUserID: "12345", wantNotebookDir: "/Users/user@example.test"},
 		{name: "forbidden", status: http.StatusForbidden, body: `{"message":"forbidden"}`},
 		{name: "timeout"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			iamutiltest.IsolateSCIMFallbackMemo(t)
 			synctest.Test(t, func(t *testing.T) {
 				c, err := databricks.NewWorkspaceClient(&databricks.Config{
 					Host: "https://workspace.test", HostMetadataResolver: noHostMetadata, Token: "test-token",
 					HTTPTransport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-						assert.Equal(t, "/api/2.0/preview/scim/v2/Me", r.URL.Path)
+						// The user read tries identity/me and falls back to SCIM /Me on a failure.
+						assert.Contains(t, []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"}, r.URL.Path)
 						if tc.status == 0 {
 							<-r.Context().Done()
 							return nil, r.Context().Err()

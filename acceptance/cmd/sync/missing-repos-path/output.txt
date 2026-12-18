@@ -1,0 +1,8 @@
+Warn: Running in dry-run mode. No actual changes will be made.
+Error: /Repos/[USERNAME]/missing-dir-[UNIQUE_NAME] does not exist; please create it first
+
+>>> print_requests.py --get //identity/me
+{
+  "method": "GET",
+  "path": "/api/2.0/identity/me"
+}

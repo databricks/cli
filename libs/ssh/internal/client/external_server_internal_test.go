@@ -5,14 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/databricks-sdk-go/experimental/mocks"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -203,9 +203,16 @@ func TestIsNotConnected(t *testing.T) {
 
 func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	m := mocks.NewMockWorkspaceClient(t)
-	// The first workspace call after the local checks, which an external server skips.
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(nil, errors.New("unavailable"))
+	// The first workspace calls after the local checks, which an external server skips: the
+	// current-user read on identity/me and its SCIM /Me fallback, both denied.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Contains(t, []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"}, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error_code":"PERMISSION_DENIED","message":"unavailable"}`))
+	}))
+	t.Cleanup(srv.Close)
+	m := newProxyModeTestClient(t, srv)
 	opts := ClientOptions{ConnectionName: "air-run-1", ExternalServerCheck: runAlive, ExternalServerTimeout: time.Hour}
 
 	err := Run(ctx, m.WorkspaceClient, opts)
@@ -218,8 +225,14 @@ func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 // the scope: a missing scope fails before any key is generated or written.
 func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.com"}, nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/2.0/identity/me", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"user":{"user_id":"1","username":"me@example.com","account_user_status":"ACTIVE"}}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	m := newProxyModeTestClient(t, srv)
 	m.GetMockSecretsAPI().EXPECT().ListScopesAll(mock.Anything).Return(nil, nil)
 	keysDir := t.TempDir()
 	opts := ClientOptions{

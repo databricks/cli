@@ -23,19 +23,20 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/files"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
@@ -409,8 +410,11 @@ func TestEnsureSSHServerIsRunningValidatesBaseEnvironmentFirst(t *testing.T) {
 // Jobs.Submit has no mock expectation, so a submit fails the test.
 func TestSubmitSSHTunnelJobReportsSubmitFailure(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
+	mux := http.NewServeMux()
+	addTestIdentityMe(mux)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	m := newProxyModeTestClient(t, srv)
 	m.GetMockWorkspaceAPI().EXPECT().MkdirsByPath(mock.Anything, mock.Anything).Return(errors.New("permission denied"))
 
 	_, err := submitSSHTunnelJob(ctx, m.WorkspaceClient, "1.0.0", "scope", "", ClientOptions{ClusterID: "cluster-123"})
@@ -659,43 +663,50 @@ func TestWaitForSubmittedServerClassifiesGetServerMetadataErrors(t *testing.T) {
 	t.Cleanup(func() { serverMetadataTimeout, serverMetadataPollInterval = timeout, interval })
 
 	for _, tc := range []struct {
-		name   string
-		setup  func(m *mocks.MockWorkspaceClient)
-		reason protos.SshTunnelServerStartFailure
+		name           string
+		identityStatus int
+		reason         protos.SshTunnelServerStartFailure
 	}{
 		{
-			name: "auth error",
-			setup: func(m *mocks.MockWorkspaceClient) {
-				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
-					Return(nil, &apierr.APIError{StatusCode: http.StatusUnauthorized, ErrorCode: "UNAUTHENTICATED", Message: "unauthorized"})
-			},
-			reason: protos.SshTunnelServerStartFailureLookupFailed,
+			name:           "auth error",
+			identityStatus: http.StatusUnauthorized,
+			reason:         protos.SshTunnelServerStartFailureLookupFailed,
 		},
 		{
 			// A not found current user is a failed lookup, even though a missing metadata
 			// file is also a 404.
-			name: "current user not found",
-			setup: func(m *mocks.MockWorkspaceClient) {
-				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
-					Return(nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "not found"})
-			},
-			reason: protos.SshTunnelServerStartFailureLookupFailed,
+			name:           "current user not found",
+			identityStatus: http.StatusNotFound,
+			reason:         protos.SshTunnelServerStartFailureLookupFailed,
 		},
 		{
-			name: "metadata file missing",
-			setup: func(m *mocks.MockWorkspaceClient) {
-				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).
-					Return(&iam.User{UserName: "me@example.test"}, nil)
-				m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
-					Return(nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"})
-			},
-			reason: protos.SshTunnelServerStartFailureServerNotReady,
+			name:           "metadata file missing",
+			identityStatus: http.StatusOK,
+			reason:         protos.SshTunnelServerStartFailureServerNotReady,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := cmdio.MockDiscard(t.Context())
-			m := mocks.NewMockWorkspaceClient(t)
-			tc.setup(m)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Contains(t, []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"}, r.URL.Path)
+				w.Header().Set("Content-Type", "application/json")
+				if tc.identityStatus != http.StatusOK {
+					code := "NOT_FOUND"
+					if tc.identityStatus == http.StatusUnauthorized {
+						code = "UNAUTHENTICATED"
+					}
+					w.WriteHeader(tc.identityStatus)
+					_, _ = fmt.Fprintf(w, `{"error_code":%q,"message":"current user unavailable"}`, code)
+					return
+				}
+				_, _ = w.Write([]byte(`{"user":{"user_id":"1","username":"me@example.test","account_user_status":"ACTIVE"}}`))
+			}))
+			t.Cleanup(srv.Close)
+			m := newProxyModeTestClient(t, srv)
+			if tc.identityStatus == http.StatusOK {
+				m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
+					Return(nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST", Message: "not found"})
+			}
 			lookup := func() (serverMetadata, error) {
 				return getServerMetadata(ctx, m.WorkspaceClient, "cluster-123", "cluster-123", "0.1.0", "")
 			}
@@ -704,6 +715,11 @@ func TestWaitForSubmittedServerClassifiesGetServerMetadataErrors(t *testing.T) {
 			_, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", ClientOptions{ClusterID: "cluster-123"}, lookup)
 			require.Error(t, err)
 			require.ErrorIs(t, err, errServerMetadata)
+			if tc.identityStatus == http.StatusOK {
+				assert.ErrorContains(t, err, "failed to download metadata file")
+			} else {
+				assert.ErrorContains(t, err, "failed to get current user")
+			}
 			assertServerStartFailure(t, err, tc.reason)
 		})
 	}
@@ -1627,14 +1643,35 @@ func fakeIDECommand(t *testing.T) (command, argsFile string) {
 	return command, argsFile
 }
 
+// identityMeClient returns a workspace client whose server answers identity/me with
+// me@example.com and counts those lookups, so a test can check that a path which needs no
+// user never asks for one.
+func identityMeClient(t *testing.T) (*databricks.WorkspaceClient, *atomic.Int32) {
+	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
+	var lookups atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/2.0/identity/me" {
+			http.NotFound(w, r)
+			return
+		}
+		lookups.Add(1)
+		_, _ = w.Write([]byte(`{"user": {"user_id": "1", "username": "me@example.com", "account_user_status": "ACTIVE"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, Token: "token"})
+	require.NoError(t, err)
+	return w, &lookups
+}
+
 // runIDE must open opts.Folder in the IDE, and fall back to the workspace home folder only
 // without it. The fake IDE records the arguments of the real child process.
 func TestRunIDEOpensFolder(t *testing.T) {
 	tests := []struct {
-		name     string
-		folder   string
-		mockMe   bool
-		wantArgs string
+		name            string
+		folder          string
+		wantUserLookups int32
+		wantArgs        string
 	}{
 		{
 			name:     "folder from options",
@@ -1642,9 +1679,9 @@ func TestRunIDEOpensFolder(t *testing.T) {
 			wantArgs: "--remote ssh-remote+my-conn /Workspace/Users/me@example.com/proj",
 		},
 		{
-			name:     "workspace home by default",
-			mockMe:   true,
-			wantArgs: "--remote ssh-remote+my-conn /Workspace/Users/me@example.com/",
+			name:            "workspace home by default",
+			wantUserLookups: 1,
+			wantArgs:        "--remote ssh-remote+my-conn /Workspace/Users/me@example.com/",
 		},
 	}
 	for _, tt := range tests {
@@ -1654,15 +1691,12 @@ func TestRunIDEOpensFolder(t *testing.T) {
 			ctx = env.WithUserHomeDir(ctx, t.TempDir())
 			ctx = env.Set(ctx, vscode.IDECommandEnv, command)
 
-			// Without an expectation, a call to Me fails the test: --folder needs no user lookup.
-			m := mocks.NewMockWorkspaceClient(t)
-			if tt.mockMe {
-				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.com"}, nil)
-			}
+			w, userLookups := identityMeClient(t)
 
 			opts := ClientOptions{ConnectionName: "my-conn", IDE: vscode.VSCodeOption, Folder: tt.folder}
-			err := runIDE(ctx, m.WorkspaceClient, "spark-user", filepath.Join(t.TempDir(), "key"), filepath.Join(t.TempDir(), "known_hosts"), 2222, "cluster-123", opts)
+			err := runIDE(ctx, w, "spark-user", filepath.Join(t.TempDir(), "key"), filepath.Join(t.TempDir(), "known_hosts"), 2222, "cluster-123", opts)
 			require.NoError(t, err)
+			assert.Equal(t, tt.wantUserLookups, userLookups.Load(), "--folder needs no user lookup")
 
 			got, err := os.ReadFile(argsFile)
 			require.NoError(t, err)
@@ -1676,10 +1710,10 @@ func TestRunIDEOpensFolder(t *testing.T) {
 func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 	const bashCmd = `command -v bash >/dev/null 2>&1 && exec bash -i || exec "${SHELL:-/bin/sh}" -i`
 	tests := []struct {
-		name          string
-		folder        string
-		mockMe        bool
-		wantRemoteCmd string
+		name            string
+		folder          string
+		wantUserLookups int32
+		wantRemoteCmd   string
 	}{
 		{
 			name:          "folder from options",
@@ -1687,9 +1721,9 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			wantRemoteCmd: `cd '/Workspace/Users/me@example.com/it'\''s a project' 2>/dev/null; ` + bashCmd,
 		},
 		{
-			name:          "workspace home by default",
-			mockMe:        true,
-			wantRemoteCmd: `cd '/Workspace/Users/me@example.com' 2>/dev/null; ` + bashCmd,
+			name:            "workspace home by default",
+			wantUserLookups: 1,
+			wantRemoteCmd:   `cd '/Workspace/Users/me@example.com' 2>/dev/null; ` + bashCmd,
 		},
 	}
 	for _, tt := range tests {
@@ -1703,16 +1737,13 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			}
 
 			ctx := cmdio.MockDiscard(t.Context())
-			// Without an expectation, a call to Me fails the test: --folder needs no user lookup.
-			m := mocks.NewMockWorkspaceClient(t)
-			if tt.mockMe {
-				m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.com"}, nil)
-			}
+			w, userLookups := identityMeClient(t)
 
 			opts := ClientOptions{ConnectionName: "my-conn", Folder: tt.folder}
-			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+			ran, err := spawnSSHClient(ctx, w, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
 			require.NoError(t, err)
 			assert.True(t, ran)
+			assert.Equal(t, tt.wantUserLookups, userLookups.Load(), "--folder needs no user lookup")
 
 			require.GreaterOrEqual(t, len(gotArgs), 3)
 			assert.Equal(t, "ssh", gotArgs[0])

@@ -333,3 +333,10 @@
 5413 telemetry.yaml_duplicate_keys
 5444 telemetry.resource_key_has_star
 5481 variables.*.lookup.usage_policy
+5528 telemetry.current_user_from_scim_fallback
+5529 telemetry.current_user_from_scim_fallback=true
+5530 telemetry.current_user_from_scim_fallback=false
+5531 telemetry.current_user_groups_from_scim_fallback
+5532 telemetry.current_user_groups_from_scim_fallback=true
+5533 telemetry.current_user_groups_from_scim_fallback=false
+5534 telemetry.current_user_identity_me_failed

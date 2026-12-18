@@ -1,0 +1,5 @@
+# The caller is an assumed group and the workspace does not serve identity/me, so the
+# current-user read falls back to SCIM /Me, which the server rejects for a group caller:
+# validate fails with the assumed-group error, as it does where identity/me serves the group.
+IsAssumedGroup = true
+IdentityMeNotEnabled = true

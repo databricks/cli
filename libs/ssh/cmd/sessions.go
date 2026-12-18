@@ -10,13 +10,13 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"golang.org/x/mod/semver"
 )
@@ -57,7 +57,7 @@ func RecordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, scope 
 func CleanupEndedSessions(ctx context.Context, w *databricks.WorkspaceClient, prefix string, unrecordedAfter time.Duration, ended func(ctx context.Context, runID int64) bool) {
 	ctx, cancel := context.WithTimeout(ctx, sessionCleanupTimeout)
 	defer cancel()
-	me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
+	me, err := iamutil.GetUserPrincipal(ctx, w)
 	if err != nil {
 		log.Debugf(ctx, "Failed to read the current user, so no ended session is cleaned up: %v", err)
 		return
