@@ -1,0 +1,5 @@
+title "the SDK that --debug logs with DATABRICKS_CLI_GO_SDK unset"
+env -u DATABRICKS_CLI_GO_SDK $CLI cluster-policies list --debug 2>&1 | grep -o 'Using the .* Go SDK for cluster-policies commands'
+
+title "the SDK that --debug logs with DATABRICKS_CLI_GO_SDK=legacy"
+DATABRICKS_CLI_GO_SDK=legacy $CLI cluster-policies list --debug 2>&1 | grep -o 'Using the .* Go SDK for cluster-policies commands'

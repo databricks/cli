@@ -1,0 +1,1 @@
+* `cluster-policies create`, `delete`, `edit`, `get` and `list` now run on the modular Go SDK (`github.com/databricks/sdk-go`) when `DATABRICKS_CLI_GO_SDK` is unset. Set `DATABRICKS_CLI_GO_SDK=legacy` to run them on the classic SDK again.

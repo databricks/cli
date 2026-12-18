@@ -1,0 +1,6 @@
+
+=== the SDK that --debug logs with DATABRICKS_CLI_GO_SDK unset
+Using the modular Go SDK for cluster-policies commands
+
+=== the SDK that --debug logs with DATABRICKS_CLI_GO_SDK=legacy
+Using the legacy Go SDK for cluster-policies commands
