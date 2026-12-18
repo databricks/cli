@@ -591,3 +591,16 @@ func TestStrictProfileLoadersIgnoreEnvHost(t *testing.T) {
 	assert.Equal(t, "https://custom.test", cfg.Host)
 	assert.Equal(t, "env-token", cfg.Token)
 }
+
+func TestIsLoginAttribute(t *testing.T) {
+	byName := map[string]*config.ConfigAttribute{}
+	for i := range config.ConfigAttributes {
+		byName[config.ConfigAttributes[i].Name] = &config.ConfigAttributes[i]
+	}
+	for _, name := range []string{"host", "account_id", "workspace_id", "token", "client_secret", "auth_type", "cloud", "discovery_url"} {
+		assert.True(t, IsLoginAttribute(byName[name]), name)
+	}
+	for _, name := range []string{"cluster_id", "debug_headers", "rate_limit", "config_file", "profile"} {
+		assert.False(t, IsLoginAttribute(byName[name]), name)
+	}
+}

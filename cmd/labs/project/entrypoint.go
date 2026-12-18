@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -295,16 +296,11 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 }
 
 // loginEnvVars returns the environment variables that set the host, the
-// account, the workspace or credentials.
+// routing or the auth.
 func loginEnvVars(ctx context.Context) []string {
 	var names []string
 	for _, a := range config.ConfigAttributes {
-		// Auth "-" also marks settings such as debug headers and timeouts.
-		isCredential := a.Auth != "" && a.Auth != "-"
-		switch {
-		case isCredential:
-		case a.Name == "host", a.Name == "account_id", a.Name == "workspace_id", a.Name == "auth_type":
-		default:
+		if !databrickscfg.IsLoginAttribute(&a) {
 			continue
 		}
 		for _, ev := range a.EnvVars {
