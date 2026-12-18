@@ -90,6 +90,9 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 		}
 	}
 
+	// A replaced element split between the top-level config and a target override is
+	// written to each block, all on the same originalPath, so it is counted once.
+	countedReplaces := map[string]bool{}
 	for i := range fieldChanges {
 		fc := &fieldChanges[i]
 
@@ -100,7 +103,12 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 			if !ok {
 				continue
 			}
-			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
+			replaceStats := stats
+			if countedReplaces[fc.originalPath] {
+				replaceStats = nil
+			}
+			countedReplaces[fc.originalPath] = true
+			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, replaceStats)
 		case OperationAdd:
 			if fieldValue, ok := definedField(preResolved, fc.originalPath); ok {
 				newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
@@ -264,10 +272,15 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 				stats.incRetargeted()
 				return ref
 			}
+			stats.incReplacedWithLiteral()
 		}
 		return value
 
 	case map[string]any:
+		// A complex variable written as a pure ${var.X} takes the remote map whole.
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		preMap, _ := preResolved.AsMap()
 		for key, val := range v {
 			var childPre dyn.Value
@@ -281,6 +294,9 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		return v
 
 	case []any:
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		preSeq, _ := preResolved.AsSequence()
 		for i, val := range v {
 			var childPre dyn.Value
@@ -292,6 +308,10 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		return v
 
 	default:
+		// Floats are never restored, so a pure ${var.X} on one always gives way.
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		return value
 	}
 }

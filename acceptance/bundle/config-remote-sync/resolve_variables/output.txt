@@ -164,6 +164,7 @@ Resource: resources.pipelines.my_pipeline
   "skipped_changes_count": 1,
   "refs_retargeted": 1,
   "refs_from_siblings": 7,
+  "refs_replaced_with_literal": 1,
   "state_serial": [SERIAL],
   "state_lineage": "[UUID]",
   "state_source": "local",

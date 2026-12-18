@@ -147,8 +147,9 @@ rm databricks.yml.backup
 title "Telemetry"
 # The engine name is dropped because both EnvMatrix variants share this output;
 # every other counter is engine-agnostic. This run exercises refs_retargeted
-# (the env param re-targeted to a different variable) and refs_from_siblings
-# (added params/tasks restored from sibling references).
+# (the env param re-targeted to a different variable), refs_from_siblings
+# (added params/tasks restored from sibling references) and
+# refs_replaced_with_literal (the catalog param set to a value no variable has).
 # The two job ids are sorted by value, which differs per workspace, so only their
 # number is printed.
 trace print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine) | .state_resource_ids.resource_job_ids |= length'
