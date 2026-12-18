@@ -5,7 +5,7 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 | Package | Role |
 |---|---|
 | `libs/termemu` | Screen over the x/vt emulator: `Snapshot` and its text rendering, key encodings, `ExitStatus`, `Tail`, and the raw log option. |
-| `libs/termemu/ptyterm` | Runs a child on a PTY and feeds its output to a `Screen`: start, write, resize, signal, `Wait`, `Drain`, and the environment scrub. |
+| `libs/termemu/ptyterm` | Runs a child on a PTY and feeds its output to a `Screen`: start, write, resize, signal, `Wait`, `Drain`, and the child environment. |
 | `libs/termemu/pipeterm` | Runs a function as a goroutine of the test process, with an input pipe and a `Screen` that takes its writes directly. |
 | `libs/termemu/driver` | The `Terminal` interface and the `Driver`: one method per step (type, key, wait, settle, snapshot, resize, signal, exit), with the rules that decide when each step has happened. The `Recorder`, which keeps a run's timeline as a `Recording`. |
 | `libs/termemu/svg` | Draws a screen as an SVG image (`Snapshot`) and a `driver.Recording` as an animated replay (`Replay`), in the dark or light theme. |

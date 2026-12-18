@@ -1,1 +1,0 @@
-* Support the modular Go SDK (`github.com/databricks/sdk-go`) in `policy-families get` and `list` with `DATABRICKS_CLI_GO_SDK=modular` (experimental). Unset or `legacy`, they keep the classic SDK and their output. ([#8830](https://github.com/databricks/cli/pull/8830))

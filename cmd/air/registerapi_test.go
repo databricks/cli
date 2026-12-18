@@ -25,6 +25,7 @@ const (
 	notFinalizableResponse = "not finalizable"
 	notImplementedResponse = "not implemented"
 	cutOffResponse         = "cut off"
+	unavailableResponse    = "unavailable"
 	gatewayTimeoutResponse = "gateway timeout"
 	forbiddenResponse      = "forbidden"
 	notFoundResponse       = "not found"
@@ -78,6 +79,9 @@ func newFakeModelServing(t *testing.T, responses ...string) *fakeModelServing {
 func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case registerModelPackagePath:
+		// However the request is sent, it declares JSON and its length.
+		assert.Equal(f.t, "application/json", r.Header.Get("Content-Type"))
+		assert.Positive(f.t, r.ContentLength)
 		var body registerModelPackageRequest
 		if !f.decode(w, r, &body) {
 			return
@@ -175,6 +179,10 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case forbiddenResponse:
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME on the volume."}`))
+	case unavailableResponse:
+		// An answer the SDK repeats a request after, where it can.
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "The service is temporarily unavailable."}`))
 	case cutOffResponse:
 		// The server closes a connection whose handler wrote less than it declared,
 		// so the client's read of the body ends early.
@@ -306,7 +314,6 @@ func TestRegisterAndFinalizePollsStagingThenFinalizes(t *testing.T) {
 	fake := newFakeModelServing(t, stagingInProgress)
 	fake.statuses = []string{statusInProgress, statusSucceeded}
 	req := checkpointRequest()
-	req.RetryFailedStaging = true
 
 	resp, states, err := registerTestCheckpoint(t, fake, req)
 	require.NoError(t, err)
@@ -638,18 +645,16 @@ func TestRegisterModelPackageRequestJSON(t *testing.T) {
 
 func TestDedicatedRegistrationRequestJSON(t *testing.T) {
 	req := registerModelPackageRequest{
-		ModelSource:        "/Volumes/main/models/weights/qwen3_8b",
-		UCModel:            "main.models.qwen",
-		IdempotencyKey:     "k",
-		RetryFailedStaging: true,
+		ModelSource:    "/Volumes/main/models/weights/qwen3_8b",
+		UCModel:        "main.models.qwen",
+		IdempotencyKey: "k",
 	}
 	raw, err := json.Marshal(req)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{
 		"model_source": "/Volumes/main/models/weights/qwen3_8b",
 		"uc_model": "main.models.qwen",
-		"idempotency_key": "k",
-		"retry_failed_staging": true
+		"idempotency_key": "k"
 	}`, string(raw))
 }
 

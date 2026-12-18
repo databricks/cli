@@ -55,9 +55,6 @@ var volumeDirectoryRe = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile("^/Volumes/" + name + "/" + name + "/" + name + "(/|$)")
 })
 
-// registrationKeyRe matches the registration keys the server records.
-var registrationKeyRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`) })
-
 // loggedModelSourceRe matches a logged model named by its ID, as the server accepts
 // it; models:/<name>/<version> names a version instead.
 var loggedModelSourceRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^models:/m-[0-9a-f]{1,64}$`) })
@@ -101,7 +98,7 @@ func (c *registerConfig) validate() error {
 	if err := validateModelSource("model_source", c.ModelSource); err != nil {
 		return err
 	}
-	if err := validateUCModelName(c.UCModel, "uc_model"); err != nil {
+	if err := validateUCModelName(c.UCModel, "uc_model", ""); err != nil {
 		return err
 	}
 	if c.Engine == nil {
@@ -143,13 +140,32 @@ func (e *registerEngineConfig) validate() error {
 // validateModelSource checks the model source named by field: a logged model by its
 // ID, or else a Unity Catalog volume directory holding a checkpoint.
 func validateModelSource(field, v string) error {
-	if !strings.HasPrefix(v, loggedModelSourcePrefix) {
-		return validateVolumeDirectory(field, v)
+	// The source is sent as written, so a space or newline copied at either end would
+	// be part of the path. It is refused, not trimmed.
+	if strings.TrimSpace(v) != v {
+		return errWhitespaceAtEnd(field, v)
 	}
-	if !loggedModelSourceRe().MatchString(v) {
-		return fmt.Errorf("%s must name a logged model by its ID, as models:/m-<id>, got %q", field, v)
+	if strings.HasPrefix(v, loggedModelSourcePrefix) {
+		if !loggedModelSourceRe().MatchString(v) {
+			return fmt.Errorf("%s must name a logged model by its ID, as models:/m-<id>, got %q", field, v)
+		}
+		return nil
+	}
+	if err := validateVolumeDirectory(field, v); err != nil {
+		return err
+	}
+	// The folder the path names is its last part, without the one "/" that may end the
+	// path. A space at either end of that name is part of the name, so it is refused too.
+	trimmed := strings.TrimSuffix(v, "/")
+	if name := trimmed[strings.LastIndex(trimmed, "/")+1:]; strings.TrimSpace(name) != name {
+		return fmt.Errorf("the folder name %q in %s can't start or end with whitespace, such as a space or newline: remove it", name, field)
 	}
 	return nil
+}
+
+// errWhitespaceAtEnd is the error for a model source with whitespace at either end.
+func errWhitespaceAtEnd(field, v string) error {
+	return fmt.Errorf("%s can't start or end with whitespace, such as a space or newline: remove it, got %q", field, v)
 }
 
 // validateVolumeDirectory checks a Unity Catalog volume directory the server
@@ -210,15 +226,6 @@ func (e *registerEnvironmentConfig) runtimeVersion() (int, bool, error) {
 		return 0, false, fmt.Errorf("engine.environment.version must be a serverless environment version such as 6 or databricks_ai_v6, got %q", e.Version.raw)
 	}
 	return major, ai, nil
-}
-
-// validateRegistrationKey checks a registration key from the --idempotency-key flag
-// against the server's rule.
-func validateRegistrationKey(key string) error {
-	if !registrationKeyRe().MatchString(key) {
-		return fmt.Errorf("--idempotency-key must be 1 to 128 letters, digits, '.', '_' or '-', got %q", key)
-	}
-	return nil
 }
 
 // registrationRequest builds the request that registers the checkpoint under key: the
@@ -305,16 +312,42 @@ func loadModelConfig[T any](ctx context.Context, path string, overrides []string
 	if err := checkUnknownSchemaFields(name, document.Content[0], schema, command); err != nil {
 		return nil, nil, err
 	}
-	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), name)
-	if err != nil && path == "" {
-		// The line is of the YAML built from the overrides, which the user never saw.
-		err = errors.New(overrideLineRe().ReplaceAllString(err.Error(), ""))
+	// A line number is kept only for a file as written. With overrides the decoder reads
+	// YAML rebuilt from the file, whose lines differ; without a file that YAML was never written.
+	keepLines := path != "" && len(overrides) == 0
+	if err := checkConfigValueTypes(name, validationYAML, schema); err != nil {
+		return nil, nil, dropLines(keepLines, err)
 	}
-	return cfg, document, err
+	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), name)
+	return cfg, document, dropLines(keepLines, err)
 }
 
-// overrideLineRe matches the line number a YAML error carries.
-var overrideLineRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\bline \d+: `) })
+// dropLines removes the line numbers from a config error unless keep is set. A decoder
+// error is rebuilt from each problem's own message, since v4 joins the problems with "; "
+// and a value may contain that too. A check error loses only the numbers that start its
+// problems, so a value that names a line keeps it.
+func dropLines(keep bool, err error) error {
+	if keep || err == nil {
+		return err
+	}
+	loadErrs, ok := errors.AsType[*yaml.LoadErrors](err)
+	if !ok {
+		return errors.New(problemLineRe().ReplaceAllString(err.Error(), "${1}"))
+	}
+	messages := make([]string, len(loadErrs.Errors))
+	for i, problem := range loadErrs.Errors {
+		messages[i] = problem.Message
+	}
+	// The path's prefix comes before the decoder's text, which is rebuilt as v4 builds it.
+	prefix := strings.TrimSuffix(err.Error(), loadErrs.Error())
+	return errors.New(prefix + "yaml: construct errors: " + strings.Join(messages, "; "))
+}
+
+// problemLineRe matches the line number that starts each of a check error's problems: the
+// first after "invalid config <path>: " and each later one on its own indented line.
+var problemLineRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(^invalid config [^\n]*?: |\n  )line \d+: `)
+})
 
 // overridesConfig builds a config from --override KEY=VALUE entries alone, checked
 // against schema, for a command run without --file. It returns the YAML tree and

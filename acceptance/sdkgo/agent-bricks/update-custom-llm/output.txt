@@ -17,36 +17,60 @@
 >>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer in one word."}}
 Error: update_mask is required
 
+=== update_mask that names a field twice
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer in two sentences."}, "update_mask": "instructions,instructions"}
+{
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "guidelines": [
+    "Cite the docs."
+  ],
+  "id": "[UUID]",
+  "instructions": "Answer in two sentences.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== update_mask that replaces every field
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*"}
+{
+  "agent_artifact_path": "",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "guidelines": [
+    "Cite the docs."
+  ],
+  "id": "[UUID]",
+  "instructions": "Answer briefly.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== update_mask with * and a field
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*,instructions"}
+{
+  "agent_artifact_path": "",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "guidelines": [
+    "Cite the docs."
+  ],
+  "id": "[UUID]",
+  "instructions": "Answer briefly.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== update_mask with a field that doesn't exist
+
+=== update_mask with an empty path
+
 === update-custom-llm takes its input only from --json
 
 >>> musterr [CLI] agent-bricks update-custom-llm [UUID]
 Error: please provide command input in JSON format by specifying the --json flag
 
 === Recorded requests
-
->>> print_requests.py --get //custom-llms
-{
-  "method": "PATCH",
-  "path": "/api/2.0/custom-llms/[UUID]",
-  "body": {
-    "custom_llm": {
-      "guidelines": [
-        "Cite the docs."
-      ],
-      "instructions": "Answer in one sentence.",
-      "name": "ignored"
-    },
-    "update_mask": "instructions,guidelines"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/custom-llms/[UUID]",
-  "body": {
-    "custom_llm": {
-      "instructions": "Answer in one word.",
-      "name": ""
-    },
-    "update_mask": ""
-  }
-}

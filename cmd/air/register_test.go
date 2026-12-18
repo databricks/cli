@@ -17,7 +17,6 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/retry"
-	"github.com/databricks/cli/libs/shellquote"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -101,22 +100,22 @@ func TestRegisterCommandJSON(t *testing.T) {
 	srv, fake := registerServer(t, stagingInProgress)
 
 	var buf bytes.Buffer
-	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1"))
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
 	var got struct {
 		Data registerResult `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, registerResult{
-		Status:         "READY",
-		UCModel:        "main.models.qwen",
-		ModelVersion:   "3",
-		ModelID:        "m-1",
-		IdempotencyKey: "key-1",
+		Status:       "READY",
+		UCModel:      "main.models.qwen",
+		ModelVersion: "3",
+		ModelID:      "m-1",
 	}, got.Data)
+	// The key is the request's alone: the user is never shown one.
+	assert.NotContains(t, buf.String(), "idempotency")
 
 	bodies := fake.requests()
 	require.Len(t, bodies, 1)
-	assert.Equal(t, "key-1", bodies[0].IdempotencyKey)
 	assert.Equal(t, "/Volumes/main/models/weights/qwen3_8b", bodies[0].ModelSource)
 	assert.Equal(t, []finalizeModelPackageRequest{{UCModel: "main.models.qwen", ModelVersion: "3"}}, fake.finalizeRequests)
 }
@@ -127,9 +126,9 @@ func TestRegisterCommandText(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
 	out := buf.String()
-	assert.Contains(t, out, "Registering a version of main.models.qwen with idempotency key ")
 	assert.Contains(t, out, "Version 3 of main.models.qwen is ready. To serve it, run:\n  databricks air serve --uc-model main.models.qwen --endpoint-name <endpoint> --model-version 3\n")
 	assert.NotContains(t, out, "Warning")
+	assert.NotContains(t, out, "idempotency")
 }
 
 // An empty folder is refused before anything is registered: the server would accept
@@ -168,18 +167,6 @@ func TestRegisterLeavesAFolderItCannotListToTheServer(t *testing.T) {
 	assert.Equal(t, 1, fake.listings())
 }
 
-// A registration continued with its key may have copied its weights already, and a
-// new key can't be told from one that is continued, so with a key this only warns.
-func TestRegisterWarnsAboutAnEmptySourceFolderWhenGivenAKey(t *testing.T) {
-	srv, fake := registerServer(t, stagingReady)
-	fake.sourceListing = emptyListing
-
-	var buf bytes.Buffer
-	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1"))
-	assert.Contains(t, buf.String(), "Warning: model_source /Volumes/main/models/weights/qwen3_8b is empty. Unless this registration has copied its weights already, it fails when it copies them.")
-	assert.Len(t, fake.requests(), 1)
-}
-
 // A folder that doesn't exist isn't an empty one: the CLI registers anyway.
 func TestRegisterLeavesAMissingFolderToTheServer(t *testing.T) {
 	srv, fake := registerServer(t, stagingReady)
@@ -192,8 +179,7 @@ func TestRegisterLeavesAMissingFolderToTheServer(t *testing.T) {
 	assert.Equal(t, 1, fake.listings())
 }
 
-// A listing that outlasts --timeout ends the command before it registers anything,
-// so there is nothing to continue.
+// A listing that outlasts --timeout ends the command before it registers anything.
 func TestRegisterStopsBeforeRegisteringWhenTheListingOutlastsTheTimeout(t *testing.T) {
 	srv, fake := registerServer(t, stagingReady)
 	fake.sourceListing = hangingResponse
@@ -255,31 +241,25 @@ func TestRegisterWarnsWhenTheFinalizedEnvironmentFailedToStage(t *testing.T) {
 	assert.Contains(t, buf.String(), "Warning: the version's serving environment couldn't be prepared ahead of time")
 }
 
-func TestRegisterUsesTheFlagKeyElseANewOne(t *testing.T) {
+// Each run sends a key of its own, so a checkpoint registered twice gets two
+// versions, and the key follows the server's rule for one.
+func TestRegisterSendsANewKeyEachRun(t *testing.T) {
 	srv, fake := registerServer(t, stagingReady)
 
 	var buf bytes.Buffer
-	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "from-flag"))
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
 	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
 	bodies := fake.requests()
 	require.Len(t, bodies, 2)
-	assert.Equal(t, "from-flag", bodies[0].IdempotencyKey)
-	assert.Regexp(t, registrationKeyRe(), bodies[1].IdempotencyKey)
-	assert.NotEqual(t, "from-flag", bodies[1].IdempotencyKey)
+	assert.Regexp(t, `^[A-Za-z0-9._-]{1,128}$`, bodies[0].IdempotencyKey)
+	assert.NotEqual(t, bodies[0].IdempotencyKey, bodies[1].IdempotencyKey)
 }
 
-func TestRegisterPrintsTheKeyBeforeRegisteringInJSONMode(t *testing.T) {
-	srv, _ := registerServer(t, conflictResponse)
-
-	var stdout, stderr bytes.Buffer
-	cmd := withOutput(newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputJSON)
-	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "register.yaml", commandRegisterConfig)))
-	require.NoError(t, cmd.Flags().Set("idempotency-key", "key-1"))
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &stdout, &stderr, "", ""))
-	cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL)))
-	require.ErrorIs(t, cmd.RunE(cmd, nil), root.ErrAlreadyPrinted)
-	assert.Equal(t, "Registering a version of main.models.qwen with idempotency key key-1\n", stderr.String())
-	assert.Contains(t, stdout.String(), `"code": "RESOURCE_CONFLICT"`)
+// The flags that continued a registration are gone: every run registers a new version.
+func TestRegisterHasNoFlagToContinueARegistration(t *testing.T) {
+	cmd := newRegisterCommand()
+	assert.Nil(t, cmd.Flags().Lookup("idempotency-key"))
+	assert.Nil(t, cmd.Flags().Lookup("retry-failed-staging"))
 }
 
 // A registration that waits on its weights prints a line about the wait on stderr
@@ -293,14 +273,13 @@ func TestRegisterWaitLogsProgressOnNonTerminalStderrInTextMode(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL,
-		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig)))
 
 	lines := progressLines(stderr.String())
 	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
 	// A tick before the first response shows the initial state, so any line may
 	// be the first; the wait's state shows on some of them.
 	assert.Contains(t, stderr.String(), "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS), ")
-	assert.Contains(t, stderr.String(), "Registering a version of main.models.qwen with idempotency key key-1\n")
 	assert.Equal(t, "Version 3 of main.models.qwen is ready. To serve it, run:\n  databricks air serve --uc-model main.models.qwen --endpoint-name <endpoint> --model-version 3\n", stdout.String())
 }
 
@@ -315,24 +294,22 @@ func TestRegisterWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputJSON, &stdout, srv.URL,
-		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig)))
 
 	lines := progressLines(stderr.String())
 	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
 	// A tick before the first response shows the initial state, so any line may
 	// be the first; the wait's state shows on some of them.
 	assert.Contains(t, stderr.String(), "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS), ")
-	assert.Contains(t, stderr.String(), "Registering a version of main.models.qwen with idempotency key key-1\n")
 	var got struct {
 		Data registerResult `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
 	assert.Equal(t, registerResult{
-		Status:         "READY",
-		UCModel:        "main.models.qwen",
-		ModelVersion:   "3",
-		ModelID:        "m-1",
-		IdempotencyKey: "key-1",
+		Status:       "READY",
+		UCModel:      "main.models.qwen",
+		ModelVersion: "3",
+		ModelID:      "m-1",
 	}, got.Data)
 }
 
@@ -346,7 +323,7 @@ func TestRegisterWaitLogsWhileOneStatusCallStalls(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL,
-		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig)))
 
 	lines := progressLines(stderr.String())
 	assert.GreaterOrEqual(t, len(lines), 4, "stderr: %s", stderr.String())
@@ -362,49 +339,32 @@ func TestRegisterWaitShowsNoProgressLinesOnATerminal(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{StderrTTY: true}))
 	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL,
-		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig)))
 
 	assert.Empty(t, progressLines(stderr.String()))
 	assert.Contains(t, stdout.String(), "Version 3 of main.models.qwen is ready.")
 }
 
-func TestRegisterSendsRetryFailedStaging(t *testing.T) {
-	srv, fake := registerServer(t, stagingInProgress)
-
-	var buf bytes.Buffer
-	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1", "retry-failed-staging", "true"))
-	bodies := fake.requests()
-	require.Len(t, bodies, 1)
-	assert.True(t, bodies[0].RetryFailedStaging)
-}
-
-func TestRegisterFailedStagingSaysHowToRetry(t *testing.T) {
+func TestRegisterFailedStagingSaysToRegisterAgain(t *testing.T) {
 	srv, _ := registerServer(t, stagingFailed)
 
 	var buf bytes.Buffer
-	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed")
-	assert.Contains(t, err.Error(), "failed. To copy them again, run:\n  databricks air models register ")
-	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
-	assert.Contains(t, err.Error(), "\nIf that fails too, check that you can read every file in /Volumes/main/models/weights/qwen3_8b")
-
-	// A retry that fails too says to check the files before the next one.
-	err = runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1", "retry-failed-staging", "true")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "into version 3 of main.models.qwen failed. Check that you can read every file in /Volumes/main/models/weights/qwen3_8b, then run:\n  databricks air models register ")
-	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
-	assert.NotContains(t, err.Error(), "If that fails too")
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "STAGING_FAILED", got.Error.Code)
+	assert.True(t, got.Error.Retryable)
+	assert.Equal(t, "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed. Run the command again to register a new version. If that fails too, check that you can read every file in /Volumes/main/models/weights/qwen3_8b", got.Error.Message)
 }
 
-// The reasons the server gives for a staging failure, and the command and files the
-// staging failure errors name for the checkpoint registered from flags.
+// The reasons the server gives for a staging failure, and the copy and files that a
+// failed copy's error names for the checkpoint registered from the config file.
 const (
 	stagingWeightsReason     = "Databricks couldn't find capacity to copy the weights. Try again in a few minutes."
 	stagingEnvironmentReason = "Databricks couldn't find capacity to prepare the serving environment. Try again in a few minutes."
-	stagingCopyFailed        = "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed."
+	stagingCopyFailed        = "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed"
 	stagingFiles             = "every file in /Volumes/main/models/weights/qwen3_8b"
-	stagingRerunCommand      = "databricks air models register --model-source /Volumes/main/models/weights/qwen3_8b --uc-model main.models.qwen --idempotency-key key-1 --retry-failed-staging"
 )
 
 // withFailureMessage returns response with the artifact's status carrying message, the
@@ -418,103 +378,74 @@ func withEnvironmentFailed(response string) string {
 	return strings.Replace(response, `"environment_artifact": {"state": "SUCCEEDED"}`, `"environment_artifact": {"state": "FAILED"}`, 1)
 }
 
-// runFlagsRegister runs register with the checkpoint and the model as flags, so the
-// command an error names has no file path. retry adds --retry-failed-staging, as a rerun does.
-func runFlagsRegister(t *testing.T, out flags.Output, buf *bytes.Buffer, srvURL string, retry bool) error {
-	t.Helper()
-	flagValues := []string{"model-source", "/Volumes/main/models/weights/qwen3_8b", "uc-model", "main.models.qwen", "idempotency-key", "key-1"}
-	if retry {
-		flagValues = append(flagValues, "retry-failed-staging", "true")
-	}
-	return runModelCmd(t, newRegisterCommandWithPollInterval(time.Millisecond), out, buf, srvURL, flagValues...)
-}
-
-// Without a reason from the server, a failed staging's error is what it was before the
-// server sent reasons: the same words, and the same command to run again.
+// Without a reason for the copy, a blank one is no reason either: the error is the one
+// without reasons.
 func TestRegisterFailedStagingWithoutAReasonIsUnchanged(t *testing.T) {
-	srv, _ := registerServer(t, stagingFailed)
-
-	var buf bytes.Buffer
-	err := runFlagsRegister(t, flags.OutputText, &buf, srv.URL, false)
-	assert.EqualError(t, err, stagingCopyFailed+" To copy them again, run:\n  "+stagingRerunCommand+"\nIf that fails too, check that you can read "+stagingFiles)
-
-	err = runFlagsRegister(t, flags.OutputText, &buf, srv.URL, true)
-	assert.EqualError(t, err, stagingCopyFailed+" Check that you can read "+stagingFiles+", then run:\n  "+stagingRerunCommand)
-
-	buf.Reset()
-	err = runFlagsRegister(t, flags.OutputJSON, &buf, srv.URL, false)
-	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-	var got errorEnvelope
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, "STAGING_FAILED", got.Error.Code)
-	assert.True(t, got.Error.Retryable)
-	assert.Equal(t, stagingCopyFailed+" To copy them again, run:\n  "+stagingRerunCommand+" -o json\nIf that fails too, check that you can read "+stagingFiles, got.Error.Message)
-}
-
-// With the server's reason for a failed part, the error says it and the command to run
-// again. The check of the files is left out, since the reason says what to do.
-func TestRegisterFailedStagingSaysTheServersReason(t *testing.T) {
-	const envSentence = "Preparing the serving environment failed too. " + stagingEnvironmentReason
-	weightsOnly := withFailureMessage(stagingFailed, "model_artifact", stagingWeightsReason)
-	environmentOnly := withFailureMessage(withEnvironmentFailed(stagingFailed), "environment_artifact", stagingEnvironmentReason)
-	both := withFailureMessage(environmentOnly, "model_artifact", stagingWeightsReason)
-	sameReason := withFailureMessage(withFailureMessage(withEnvironmentFailed(stagingFailed), "environment_artifact", stagingWeightsReason), "model_artifact", stagingWeightsReason)
+	const want = stagingCopyFailed + ". Run the command again to register a new version. If that fails too, check that you can read " + stagingFiles
 	tests := []struct {
 		name     string
 		response string
-		retry    bool
-		want     string
 	}{
 		{
-			name:     "first failure, weights reason",
-			response: weightsOnly,
-			want:     stagingCopyFailed + " " + stagingWeightsReason + " To copy them again, run:\n  " + stagingRerunCommand,
+			name:     "no message",
+			response: stagingFailed,
 		},
 		{
-			name:     "retry, weights reason",
-			response: weightsOnly,
-			retry:    true,
-			want:     stagingCopyFailed + " " + stagingWeightsReason + " To copy them again, run:\n  " + stagingRerunCommand,
-		},
-		{
-			name:     "first failure, environment reason",
-			response: environmentOnly,
-			want:     stagingCopyFailed + " " + envSentence + " To copy them again, run:\n  " + stagingRerunCommand + "\nIf that fails too, check that you can read " + stagingFiles,
-		},
-		{
-			name:     "retry, environment reason",
-			response: environmentOnly,
-			retry:    true,
-			want:     stagingCopyFailed + " " + envSentence + " Check that you can read " + stagingFiles + ", then run:\n  " + stagingRerunCommand,
-		},
-		{
-			name:     "first failure, both reasons",
-			response: both,
-			want:     stagingCopyFailed + " " + stagingWeightsReason + " " + envSentence + " To copy them again, run:\n  " + stagingRerunCommand,
-		},
-		{
-			name:     "retry, both reasons",
-			response: both,
-			retry:    true,
-			want:     stagingCopyFailed + " " + stagingWeightsReason + " " + envSentence + " To copy them again, run:\n  " + stagingRerunCommand,
-		},
-		{
-			name:     "first failure, the same reason for both",
-			response: sameReason,
-			want:     "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed, and so did preparing the serving environment. " + stagingWeightsReason + " To copy them again, run:\n  " + stagingRerunCommand,
-		},
-		{
-			name:     "retry, the same reason for both",
-			response: sameReason,
-			retry:    true,
-			want:     "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed, and so did preparing the serving environment. " + stagingWeightsReason + " To copy them again, run:\n  " + stagingRerunCommand,
+			name:     "blank message",
+			response: withFailureMessage(stagingFailed, "model_artifact", "  "),
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, _ := registerServer(t, tt.response)
 			var buf bytes.Buffer
-			assert.EqualError(t, runFlagsRegister(t, flags.OutputText, &buf, srv.URL, tt.retry), tt.want)
+			assert.EqualError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig), want)
+		})
+	}
+}
+
+// With the server's reason for the copy, the error says it and nothing about running the
+// command again or checking the files: the reason says what to do. The serving
+// environment's reason is said after it, introduced by name.
+func TestRegisterFailedStagingSaysTheServersReason(t *testing.T) {
+	const environmentSentence = "Preparing the serving environment failed too. " + stagingEnvironmentReason
+	environmentOnly := withFailureMessage(withEnvironmentFailed(stagingFailed), "environment_artifact", stagingEnvironmentReason)
+	tests := []struct {
+		name     string
+		response string
+		want     string
+	}{
+		{
+			name:     "weights reason",
+			response: withFailureMessage(stagingFailed, "model_artifact", stagingWeightsReason),
+			want:     stagingCopyFailed + ". " + stagingWeightsReason,
+		},
+		{
+			name:     "reason with no full stop",
+			response: withFailureMessage(stagingFailed, "model_artifact", "Quota exceeded"),
+			want:     stagingCopyFailed + ". Quota exceeded.",
+		},
+		{
+			name:     "environment reason only",
+			response: environmentOnly,
+			want:     stagingCopyFailed + ". " + environmentSentence + " Run the command again to register a new version. If that fails too, check that you can read " + stagingFiles,
+		},
+		{
+			name:     "weights and environment reasons",
+			response: withFailureMessage(environmentOnly, "model_artifact", stagingWeightsReason),
+			want:     stagingCopyFailed + ". " + stagingWeightsReason + " " + environmentSentence,
+		},
+		{
+			name:     "the same reason for both",
+			response: withFailureMessage(withFailureMessage(withEnvironmentFailed(stagingFailed), "environment_artifact", stagingWeightsReason), "model_artifact", stagingWeightsReason),
+			want:     stagingCopyFailed + ", and so did preparing the serving environment. " + stagingWeightsReason,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := registerServer(t, tt.response)
+			var buf bytes.Buffer
+			assert.EqualError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig), tt.want)
 		})
 	}
 }
@@ -527,13 +458,13 @@ func TestRegisterFailedStagingReasonInJSON(t *testing.T) {
 	srv, _ := registerServer(t, withFailureMessage(stagingFailed, "model_artifact", message))
 
 	var buf bytes.Buffer
-	err := runFlagsRegister(t, flags.OutputJSON, &buf, srv.URL, false)
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig)
 	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "STAGING_FAILED", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
-	assert.Equal(t, stagingCopyFailed+" Databricks couldn't copy \"the weights\". Try again later. To copy them again, run:\n  "+stagingRerunCommand+" -o json", got.Error.Message)
+	assert.Equal(t, stagingCopyFailed+`. Databricks couldn't copy "the weights". Try again later.`, got.Error.Message)
 }
 
 // A reason the server sends with a poll of the staging status is shown too.
@@ -542,10 +473,10 @@ func TestRegisterFailedStagingReasonFromThePoll(t *testing.T) {
 	fake.statuses = []string{withFailureMessage(statusFailed, "model_artifact", stagingWeightsReason)}
 
 	var buf bytes.Buffer
-	err := runFlagsRegister(t, flags.OutputText, &buf, srv.URL, false)
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
 	require.Error(t, err)
 	assert.Len(t, fake.statusRequests, 1)
-	assert.Equal(t, stagingCopyFailed+" "+stagingWeightsReason+" To copy them again, run:\n  "+stagingRerunCommand, err.Error())
+	assert.Equal(t, stagingCopyFailed+". "+stagingWeightsReason, err.Error())
 }
 
 // The serving environment's reason goes in the warning of a registration that is ready,
@@ -586,8 +517,8 @@ func TestRegisterFailedStagingReasonWithLineBreaks(t *testing.T) {
 	srv, _ := registerServer(t, withFailureMessage(stagingFailed, "model_artifact", `Databricks couldn't copy the weights.\nThe volume\tis busy.`))
 
 	var buf bytes.Buffer
-	err := runFlagsRegister(t, flags.OutputText, &buf, srv.URL, false)
-	assert.EqualError(t, err, stagingCopyFailed+" Databricks couldn't copy the weights. The volume is busy. To copy them again, run:\n  "+stagingRerunCommand)
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+	assert.EqualError(t, err, stagingCopyFailed+". Databricks couldn't copy the weights. The volume is busy.")
 }
 
 // The server sends a failure message only for a FAILED artifact, and a message on an
@@ -619,8 +550,8 @@ func TestRegisterIgnoresAFailureMessageOnAnArtifactThatDidNotFail(t *testing.T) 
 		srv, _ := registerServer(t, response)
 
 		var buf bytes.Buffer
-		err := runFlagsRegister(t, flags.OutputText, &buf, srv.URL, false)
-		assert.EqualError(t, err, stagingCopyFailed+" To copy them again, run:\n  "+stagingRerunCommand+"\nIf that fails too, check that you can read "+stagingFiles)
+		err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+		assert.EqualError(t, err, stagingCopyFailed+". Run the command again to register a new version. If that fails too, check that you can read "+stagingFiles)
 	})
 }
 
@@ -628,8 +559,10 @@ func TestRegisterReportsRegistrationErrors(t *testing.T) {
 	srv, _ := registerServer(t, conflictResponse)
 
 	var buf bytes.Buffer
-	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1")
-	assert.ErrorContains(t, err, "registering a version of main.models.qwen with idempotency key key-1 failed: The idempotency key can't be used for this registration")
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+	assert.ErrorContains(t, err, "registering a version of main.models.qwen failed: The idempotency key can't be used for this registration")
+	// The server's answer is final, so the error doesn't say to run again.
+	assert.NotContains(t, err.Error(), "Run the command again")
 }
 
 func TestRegisterReportsErrorsAsJSON(t *testing.T) {
@@ -661,7 +594,6 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	var buf bytes.Buffer
 	cmd := withOutput(newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON)
 	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "register.yaml", commandRegisterConfig)))
-	require.NoError(t, cmd.Flags().Set("idempotency-key", "key-1"))
 	require.NoError(t, cmd.Flags().Set("timeout", "500ms"))
 	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, io.Discard, "", ""))
 	cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL)))
@@ -670,34 +602,95 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "TIMEOUT", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
-	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.qwen. Copying the weights continues")
-	// The timeout that ran out isn't repeated: it would run out again.
-	assert.Contains(t, got.Error.Message, " --idempotency-key key-1 --timeout 1h0m0s -o json")
+	// Nothing finalizes the version once the command stops waiting for its weights.
+	assert.Equal(t, "air models register timed out while registering version 3 of main.models.qwen, which stays pending and can't be served. Run the command again with a longer --timeout to register a new version.", got.Error.Message)
 	assert.Len(t, fake.requests(), 1)
 	assert.Empty(t, fake.finalizeRequests)
 }
 
-func TestRegisterFinalizeFailureSaysHowToRetry(t *testing.T) {
-	srv, fake := registerServer(t, stagingSucceeded)
-	fake.finalizations = []string{notFinalizableResponse}
+// A failed finalize says what becomes of the version. The server's refusal gets
+// no advice; a failure that may have finalized the version doesn't call it pending.
+func TestRegisterReportsAFinalizeFailure(t *testing.T) {
+	tests := []struct {
+		name     string
+		finalize string
+		want     string
+	}{
+		{
+			name:     "refused",
+			finalize: notFinalizableResponse,
+			want:     "finalizing version 3 of main.models.qwen failed: Version 3 of model main.models.qwen can't be finalized yet: the checkpoint's weights haven't been copied into it.\n\nThe version stays pending and can't be served.",
+		},
+		{
+			name:     "server error",
+			finalize: serverErrorResponse,
+			want:     "finalizing version 3 of main.models.qwen failed: Something went wrong.\n\nUnless the version is ready, it stays pending and can't be served. Run the command again to register a new version.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, fake := registerServer(t, stagingSucceeded)
+			fake.finalizations = []string{tt.finalize}
 
-	var buf bytes.Buffer
-	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "finalizing version 3 of main.models.qwen failed: Version 3 of model main.models.qwen can't be finalized yet")
-	assert.Contains(t, err.Error(), "To try again, run:\n  databricks air models register -f ")
-	assert.Contains(t, err.Error(), " --idempotency-key key-1")
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+			require.Error(t, err)
+			assert.Equal(t, tt.want, err.Error())
+		})
+	}
 }
 
-func TestRegisterRetryableRegistrationFailureSaysHowToRetry(t *testing.T) {
+func TestRegisterRetryableRegistrationFailureSaysToRegisterAgain(t *testing.T) {
 	srv, fake := registerServer(t, serverErrorResponse)
 
 	var buf bytes.Buffer
-	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1")
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed: Something went wrong.\n\nTo try again, run:\n  databricks air models register -f ")
-	assert.Contains(t, err.Error(), " --idempotency-key key-1")
-	assert.Len(t, fake.requests(), retry.MaxRetries+1)
+	assert.Contains(t, err.Error(), "registering a version of main.models.qwen failed: Something went wrong.\n\nThe request may still have registered a version, which stays pending. Run the command again to register a new version.")
+	// A request is repeated with its run's key, so a checkpoint is registered once.
+	bodies := fake.requests()
+	require.Len(t, bodies, retry.MaxRetries+1)
+	for _, body := range bodies {
+		assert.Equal(t, bodies[0].IdempotencyKey, body.IdempotencyKey)
+	}
+}
+
+// Once a version is registered, an error names it: nothing finalizes it later.
+func TestRegisterNamesTheVersionWhenCheckingOnItsCopyFails(t *testing.T) {
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{conflictResponse}
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "version 3 of main.models.qwen was registered and stays pending, because checking on its copy failed: ")
+	assert.Empty(t, fake.finalizeRequests)
+}
+
+// A stop during the register request has no version to name: the request may not
+// have registered one.
+func TestRegisterTimesOutDuringTheRegisterRequest(t *testing.T) {
+	fake := newFakeModelServing(t, stagingInProgress)
+	// The body is read first: the server notices the client going away only once the
+	// body is consumed.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == registerModelPackagePath {
+			_, _ = io.ReadAll(r.Body)
+			<-r.Context().Done()
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "timeout", "500ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Equal(t, "air models register timed out while registering a version of main.models.qwen. Run the command again with a longer --timeout to register a new version.", got.Error.Message)
 }
 
 func TestRegisterDryRunNeedsNoWorkspace(t *testing.T) {
@@ -722,6 +715,114 @@ func TestRegisterDryRunNeedsNoWorkspace(t *testing.T) {
 	assert.Equal(t, &registerPlan{Variant: "dedicated", Request: registerModelPackageRequest{ModelSource: "/Volumes/main/models/weights/qwen3_8b", UCModel: "main.models.qwen"}}, got.Data.Plan)
 }
 
+// A model name the server refuses fails the dry run, from the flag, the file or
+// --override, before any version is registered.
+func TestRegisterDryRunRefusesAModelNameTheServerRefuses(t *testing.T) {
+	tests := []struct {
+		name    string
+		flags   []string
+		wantErr string
+	}{
+		{
+			name:    "flag with a colon",
+			flags:   []string{"uc-model", "main.default.air_caj:v1"},
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, got "main.default.air_caj:v1"`,
+		},
+		{
+			name:    "override with an at sign",
+			flags:   []string{"override", "uc_model=main.default.air@caj"},
+			wantErr: `uc_model can't have '@' in its model name, which Unity Catalog reserves: remove it, got "main.default.air@caj"`,
+		},
+		{
+			name:    "flag with a control character",
+			flags:   []string{"uc-model", "main.default.air\x01caj"},
+			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "main.default.air\x01caj"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, append(tt.flags, "dry-run", "true")...)
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Contains(t, got.Error.Message, tt.wantErr)
+		})
+	}
+}
+
+// A copied source with a space or newline at its end fails the dry run, from the
+// flag or --override, before anything is sent.
+func TestRegisterDryRunRefusesAModelSourceWithWhitespaceAtAnEnd(t *testing.T) {
+	tests := []struct {
+		name    string
+		flags   []string
+		wantErr string
+	}{
+		{
+			name:    "flag with a trailing space",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b "},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "logged model with a trailing newline",
+			flags:   []string{"model-source", "models:/m-0123456789abcdef0123456789abcdef\n"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "models:/m-0123456789abcdef0123456789abcdef\n"`,
+		},
+		{
+			name:    "quoted override with a trailing space",
+			flags:   []string{"override", `model_source="/Volumes/main/models/weights/qwen3_8b "`},
+			wantErr: `model_source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "flag with a slash after a trailing space",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b /"},
+			wantErr: `the folder name "qwen3_8b " in --model-source can't start or end with whitespace, such as a space or newline: remove it`,
+		},
+		{
+			name:    "flag with a leading space in the last folder",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/ qwen3_8b"},
+			wantErr: `the folder name " qwen3_8b" in --model-source can't start or end with whitespace, such as a space or newline: remove it`,
+		},
+		{
+			name:    "flag with a leading space",
+			flags:   []string{"model-source", " /Volumes/main/models/weights/qwen3_8b"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got " /Volumes/main/models/weights/qwen3_8b"`,
+		},
+		{
+			name:    "flag with a leading tab",
+			flags:   []string{"model-source", "\t/Volumes/main/models/weights/qwen3_8b"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "\t/Volumes/main/models/weights/qwen3_8b"`,
+		},
+		{
+			name:    "flag with a trailing newline on a volume path",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b\n"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b\n"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, append(tt.flags, "dry-run", "true")...)
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Contains(t, got.Error.Message, tt.wantErr)
+		})
+	}
+
+	// A folder in the middle of the path may end in a space, so its dry run passes.
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, "model-source", "/Volumes/main/models/weights/qwen3_8b /base", "dry-run", "true"))
+	var got struct {
+		Data registerResult `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
+}
+
 func TestRegisterDryRunOfALoggedModel(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, "", loggedModelRegisterConfig, "dry-run", "true"))
@@ -744,13 +845,12 @@ func TestRegisterLoggedModelSendsNoEngine(t *testing.T) {
 	fake.finalizations = []string{loggedModelFinalized}
 
 	var buf bytes.Buffer
-	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, loggedModelRegisterConfig, "idempotency-key", "key-1"))
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, loggedModelRegisterConfig))
 	bodies := fake.requests()
 	require.Len(t, bodies, 1)
 	assert.Nil(t, bodies[0].Engine)
 	assert.Equal(t, "models:/m-0123456789abcdef0123456789abcdef", bodies[0].ModelSource)
 	assert.Equal(t, "main.models.fraud", bodies[0].UCModel)
-	assert.Equal(t, "key-1", bodies[0].IdempotencyKey)
 	// A logged model has no folder to look at.
 	assert.Equal(t, 0, fake.listings())
 }
@@ -760,48 +860,72 @@ func TestRegisterLoggedModelAcceptsItsStagingStatus(t *testing.T) {
 	fake.finalizations = []string{loggedModelFinalized}
 
 	var buf bytes.Buffer
-	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, loggedModelRegisterConfig, "idempotency-key", "key-1"))
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, loggedModelRegisterConfig))
 	var got struct {
 		Data registerResult `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, registerResult{
-		Status:         "READY",
-		UCModel:        "main.models.fraud",
-		ModelVersion:   "1",
-		ModelID:        "m-1",
-		IdempotencyKey: "key-1",
+		Status:       "READY",
+		UCModel:      "main.models.fraud",
+		ModelVersion: "1",
+		ModelID:      "m-1",
 	}, got.Data)
 	assert.Equal(t, []finalizeModelPackageRequest{{UCModel: "main.models.fraud", ModelVersion: "1"}}, fake.finalizeRequests)
 }
 
-func TestRegisterLoggedModelFailedStagingSaysHowToRetry(t *testing.T) {
+func TestRegisterLoggedModelFailedStagingSaysToRegisterAgain(t *testing.T) {
 	srv, _ := registerServer(t, loggedModelStagingFailed)
 
 	var buf bytes.Buffer
-	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig, "idempotency-key", "key-1")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "copying the files of models:/m-0123456789abcdef0123456789abcdef into version 1 of main.models.fraud failed")
-	assert.Contains(t, err.Error(), "failed. To copy them again, run:\n  databricks air models register ")
-	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
-	assert.Contains(t, err.Error(), "\nIf that fails too, check that you can read the logged model's files")
-	assert.NotContains(t, err.Error(), "requirements")
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig)
+	assert.ErrorContains(t, err, "copying the files of models:/m-0123456789abcdef0123456789abcdef into version 1 of main.models.fraud failed. Run the command again to register a new version. If that fails too, check that you can read the logged model's files")
+}
 
-	// A retry that fails too says to check the files before the next one.
-	err = runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig, "idempotency-key", "key-1", "retry-failed-staging", "true")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "into version 1 of main.models.fraud failed. Check that you can read the logged model's files, then run:\n  databricks air models register ")
-	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
-	assert.NotContains(t, err.Error(), "If that fails too")
+// A logged model's registration isn't idempotent, so a request whose answer is lost
+// or is an error isn't repeated: a repeat could register a second version. That
+// holds for an answer the SDK repeats other requests after, too.
+func TestRegisterLoggedModelSendsItsRegistrationOnce(t *testing.T) {
+	tests := []struct {
+		name     string
+		response string
+		// failure is the server's message, where the response has one.
+		failure string
+	}{
+		{
+			name:     "dropped response",
+			response: cutOffResponse,
+		},
+		{
+			name:     "server error",
+			response: serverErrorResponse,
+			failure:  "Something went wrong.",
+		},
+		{
+			name:     "unavailable",
+			response: unavailableResponse,
+			failure:  "The service is temporarily unavailable.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, fake := registerServer(t, tt.response, loggedModelStagingInProgress)
+
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "registering a version of main.models.fraud failed: ")
+			// The failure is reported as the server gave it, with nothing of the SDK's.
+			assert.Contains(t, err.Error(), tt.failure+"\n\nThe request may still have registered a version, which stays pending. Run the command again to register a new version.")
+			assert.Len(t, fake.requests(), 1)
+		})
+	}
 }
 
 // A logged model's files get the same reasons as a checkpoint's weights, and the error
 // names the files.
 func TestRegisterLoggedModelFailedStagingSaysTheServersReason(t *testing.T) {
-	const (
-		copyFailed = "copying the files of models:/m-0123456789abcdef0123456789abcdef into version 1 of main.models.fraud failed"
-		command    = "databricks air models register --model-source models:/m-0123456789abcdef0123456789abcdef --uc-model main.models.fraud --idempotency-key key-1 --retry-failed-staging"
-	)
+	const copyFailed = "copying the files of models:/m-0123456789abcdef0123456789abcdef into version 1 of main.models.fraud failed"
 	environmentFailed := withEnvironmentFailed(loggedModelStagingFailed)
 	tests := []struct {
 		name     string
@@ -811,21 +935,24 @@ func TestRegisterLoggedModelFailedStagingSaysTheServersReason(t *testing.T) {
 		{
 			name:     "reason for the files",
 			response: withFailureMessage(loggedModelStagingFailed, "model_artifact", stagingWeightsReason),
-			want:     copyFailed + ". " + stagingWeightsReason + " To copy them again, run:\n  " + command,
+			want:     copyFailed + ". " + stagingWeightsReason,
+		},
+		{
+			name:     "reason for the environment only",
+			response: withFailureMessage(environmentFailed, "environment_artifact", stagingEnvironmentReason),
+			want:     copyFailed + ". Preparing the serving environment failed too. " + stagingEnvironmentReason + " Run the command again to register a new version. If that fails too, check that you can read the logged model's files",
 		},
 		{
 			name:     "the same reason for both",
 			response: withFailureMessage(withFailureMessage(environmentFailed, "environment_artifact", stagingWeightsReason), "model_artifact", stagingWeightsReason),
-			want:     copyFailed + ", and so did preparing the serving environment. " + stagingWeightsReason + " To copy them again, run:\n  " + command,
+			want:     copyFailed + ", and so did preparing the serving environment. " + stagingWeightsReason,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, _ := registerServer(t, tt.response)
 			var buf bytes.Buffer
-			err := runModelCmd(t, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &buf, srv.URL,
-				"model-source", "models:/m-0123456789abcdef0123456789abcdef", "uc-model", "main.models.fraud", "idempotency-key", "key-1")
-			assert.EqualError(t, err, tt.want)
+			assert.EqualError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig), tt.want)
 		})
 	}
 }
@@ -836,40 +963,58 @@ func TestRegisterLoggedModelTimesOutWhileStaging(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
-		"file", writeConfigFile(t, "register.yaml", loggedModelRegisterConfig), "idempotency-key", "key-1", "timeout", "500ms")
+		"file", writeConfigFile(t, "register.yaml", loggedModelRegisterConfig), "timeout", "500ms")
 	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "TIMEOUT", got.Error.Code)
-	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.fraud. Staging the model continues meanwhile. To continue, run:")
-	assert.Contains(t, got.Error.Message, " --idempotency-key key-1")
+	assert.Equal(t, "air models register timed out while registering version 1 of main.models.fraud, which stays pending and can't be served. Run the command again with a longer --timeout to register a new version.", got.Error.Message)
 	assert.Empty(t, fake.finalizeRequests)
 }
 
+// A stop once the wait for the copy is over lands on the finalize request, which may
+// have reached the server, so the version may be ready.
 func TestRegisterLoggedModelTimesOutAfterStaging(t *testing.T) {
-	fake := newFakeModelServing(t, loggedModelStagingInProgress)
-	fake.statuses = []string{statusSucceeded}
-	// The finalize request hangs until the client gives up, so the deadline ends the
-	// wait once staging is done. The body is read first: the server notices the client
-	// going away only once the body is consumed.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == finalizeModelPackagePath {
-			_, _ = io.ReadAll(r.Body)
-			<-r.Context().Done()
-			return
-		}
-		fake.ServeHTTP(w, r)
-	}))
-	t.Cleanup(srv.Close)
+	tests := []struct {
+		name       string
+		registered string
+	}{
+		{
+			name:       "copied",
+			registered: loggedModelStagingInProgress,
+		},
+		{
+			name:       "nothing to copy",
+			registered: strings.ReplaceAll(loggedModelStagingInProgress, `"model_artifact": {"state": "IN_PROGRESS"}`, `"model_artifact": {"state": "NOT_STAGED"}`),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeModelServing(t, tt.registered)
+			fake.statuses = []string{statusSucceeded}
+			// The finalize request hangs until the client gives up, so the deadline ends the
+			// wait. The body is read first: the server notices the client going away only
+			// once the body is consumed.
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == finalizeModelPackagePath {
+					_, _ = io.ReadAll(r.Body)
+					<-r.Context().Done()
+					return
+				}
+				fake.ServeHTTP(w, r)
+			}))
+			t.Cleanup(srv.Close)
 
-	var buf bytes.Buffer
-	err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
-		"file", writeConfigFile(t, "register.yaml", loggedModelRegisterConfig), "idempotency-key", "key-1", "timeout", "500ms")
-	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-	var got errorEnvelope
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, "TIMEOUT", got.Error.Code)
-	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.fraud. The model is staged, so continuing finalizes the version. To continue, run:")
+			var buf bytes.Buffer
+			err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
+				"file", writeConfigFile(t, "register.yaml", loggedModelRegisterConfig), "timeout", "500ms")
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "TIMEOUT", got.Error.Code)
+			assert.Equal(t, "air models register timed out while finalizing version 1 of main.models.fraud. Unless the version is ready, it stays pending and can't be served. Run the command again with a longer --timeout to register a new version.", got.Error.Message)
+		})
+	}
 }
 
 func TestRegistrationProgressForLoggedModel(t *testing.T) {
@@ -907,77 +1052,16 @@ func TestRegistrationProgressForLoggedModel(t *testing.T) {
 	}
 }
 
-func TestRegisterFlagValidation(t *testing.T) {
-	tests := []struct {
-		name       string
-		flagValues []string
-		wantErr    string
-	}{
-		{
-			name:       "zero timeout",
-			flagValues: []string{"timeout", "0s"},
-			wantErr:    "--timeout must be positive",
-		},
-		{
-			name:       "bad key",
-			flagValues: []string{"idempotency-key", "a/b"},
-			wantErr:    "--idempotency-key must be 1 to 128 letters",
-		},
-		{
-			name:       "empty key",
-			flagValues: []string{"idempotency-key", ""},
-			wantErr:    `--idempotency-key must be 1 to 128 letters, digits, '.', '_' or '-', got ""`,
-		},
-		{
-			name:       "retry without a key",
-			flagValues: []string{"retry-failed-staging", "true"},
-			wantErr:    "--retry-failed-staging needs --idempotency-key",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var buf bytes.Buffer
-			err := runRegisterCmd(t, flags.OutputText, &buf, "", commandRegisterConfig, append(tt.flagValues, "dry-run", "true")...)
-			assert.ErrorContains(t, err, tt.wantErr)
-		})
-	}
+func TestRegisterRefusesAZeroTimeout(t *testing.T) {
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputText, &buf, "", commandRegisterConfig, "timeout", "0s", "dry-run", "true")
+	assert.ErrorContains(t, err, "--timeout must be positive")
 }
 
 func TestRegisterRefusesAnEmptyModelSourceFlag(t *testing.T) {
 	var buf bytes.Buffer
 	err := runRegisterCmd(t, flags.OutputText, &buf, "", commandRegisterConfig, "model-source", "", "dry-run", "true")
 	assert.ErrorContains(t, err, "--model-source cannot be empty")
-}
-
-func TestRegisterResumeCommand(t *testing.T) {
-	abs, err := filepath.Abs("my register.yaml")
-	require.NoError(t, err)
-	opts := registerOptions{file: "my register.yaml", overrides: []string{"engine.task=llm/v1/chat"}, ucModel: "main.models.other"}
-	assert.Equal(t,
-		"databricks air models register -f "+shellquote.BashArg(filepath.ToSlash(abs))+" --override 'engine.task=llm/v1/chat' --uc-model main.models.other --idempotency-key k-1 -p dev",
-		registerResumeCommand("dev", opts, "k-1", false, nil))
-
-	assert.Equal(t,
-		"databricks air models register --model-source /Volumes/a/b/c/w --uc-model a.b.c --idempotency-key k-2",
-		registerResumeCommand("", registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", timeout: defaultRegisterTimeout}, "k-2", false, nil))
-}
-
-func TestRegisterResumeCommandKeepsRetryTimeoutAndOutput(t *testing.T) {
-	opts := registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", retryFailedStaging: true, timeout: 3 * time.Hour}
-	assert.Equal(t,
-		"databricks air models register --model-source /Volumes/a/b/c/w --uc-model a.b.c --idempotency-key k-3 --retry-failed-staging --timeout 3h0m0s -o json -p dev",
-		registerResumeCommand("dev", opts, "k-3", true, nil))
-}
-
-func TestRegisterDryRunShowsTheKeyAndRetry(t *testing.T) {
-	var buf bytes.Buffer
-	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, "", dedicatedRegisterConfig, "dry-run", "true", "idempotency-key", "key-1", "retry-failed-staging", "true"))
-	var got struct {
-		Data registerResult `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, "key-1", got.Data.Plan.Request.IdempotencyKey)
-	assert.True(t, got.Data.Plan.Request.RetryFailedStaging)
 }
 
 func TestRegisterHelpDocumentsAField(t *testing.T) {
