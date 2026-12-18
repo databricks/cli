@@ -41,13 +41,8 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 	// s.Catalogs alone, so they miss a database catalog whose UC catalog was deleted.
 	if s.databaseCatalogExists(databaseCatalog.Name) ||
 		s.catalogExists(databaseCatalog.Name, "") {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "CATALOG_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Catalog '%s' already exists", databaseCatalog.Name),
-			},
-		}
+		return apiError(400, "CATALOG_ALREADY_EXISTS",
+			fmt.Sprintf("Catalog '%s' already exists", databaseCatalog.Name))
 	}
 
 	// Assign uid like the real backend does
@@ -55,19 +50,7 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 
 	s.DatabaseCatalogs[databaseCatalog.Name] = databaseCatalog
 
-	// The catalog is registered in Unity Catalog, which is the only place its create time shows.
-	now := nowMilli()
-	s.Catalogs[databaseCatalog.Name] = catalog.CatalogInfo{
-		Name:        databaseCatalog.Name,
-		FullName:    databaseCatalog.Name,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-		CreatedBy:   s.CurrentUser().UserName,
-		UpdatedBy:   s.CurrentUser().UserName,
-		Owner:       s.CurrentUser().UserName,
-		MetastoreId: nextUUID(),
-		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
-	}
+	s.registerOnlineCatalogLocked(databaseCatalog.Name)
 
 	return Response{
 		Body: databaseCatalog,
@@ -92,13 +75,8 @@ func (s *FakeWorkspace) DatabaseCatalogGet(name string) Response {
 
 	catalog, ok := s.DatabaseCatalogs[name]
 	if !ok {
-		return Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "CATALOG_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Catalog '%s' does not exist.", name),
-			},
-		}
+		return apiError(404, "CATALOG_DOES_NOT_EXIST",
+			fmt.Sprintf("Catalog '%s' does not exist.", name))
 	}
 
 	// create_database_if_not_exists is a write-only field - the real API doesn't return it
@@ -113,13 +91,8 @@ func (s *FakeWorkspace) DatabaseCatalogGet(name string) Response {
 // The direct engine recreates database_catalogs on any change and never calls
 // this; modeling the 501 guards against reintroducing an update path.
 func (s *FakeWorkspace) DatabaseCatalogUpdate(req Request, name string) Response {
-	return Response{
-		StatusCode: 501,
-		Body: map[string]string{
-			"error_code": "NOT_IMPLEMENTED",
-			"message":    "Update Database Catalog is not yet implemented",
-		},
-	}
+	return apiError(501, "NOT_IMPLEMENTED",
+		"Update Database Catalog is not yet implemented")
 }
 
 func (s *FakeWorkspace) DatabaseCatalogDelete(name string) Response {
@@ -131,4 +104,21 @@ func (s *FakeWorkspace) DatabaseCatalogDelete(name string) Response {
 	delete(s.DatabaseCatalogs, name)
 	delete(s.Catalogs, name)
 	return Response{}
+}
+
+// registerOnlineCatalogLocked registers a catalog that the Database or Postgres API created in Unity
+// Catalog, which is the only place its create time and creator show.
+func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
+	now := nowMilli()
+	s.Catalogs[name] = catalog.CatalogInfo{
+		Name:        name,
+		FullName:    name,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		CreatedBy:   s.CurrentUser().UserName,
+		UpdatedBy:   s.CurrentUser().UserName,
+		Owner:       s.CurrentUser().UserName,
+		MetastoreId: nextUUID(),
+		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
+	}
 }

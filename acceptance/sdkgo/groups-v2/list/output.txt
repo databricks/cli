@@ -1,0 +1,98 @@
+
+>>> [CLI] groups-v2 list
+[
+  {
+    "displayName": "alpha",
+    "externalId": "ext-alpha",
+    "id": "[ALPHA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  },
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  }
+]
+
+>>> [CLI] groups-v2 list --count 2
+[
+  {
+    "displayName": "alpha",
+    "externalId": "ext-alpha",
+    "id": "[ALPHA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  },
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  }
+]
+
+>>> [CLI] groups-v2 list --filter displayName eq "beta"
+[
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  }
+]
+
+>>> [CLI] groups-v2 list --attributes displayName --excluded-attributes schemas --limit 2
+[
+  {
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  }
+]
+
+>>> [CLI] groups-v2 list --sort-by displayName --sort-order descending --attributes displayName
+[
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  },
+  {
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]"
+  }
+]
+
+=== an invalid filter
+
+>>> musterr [CLI] groups-v2 list --filter displayName
+Error: invalidFilter Bad filter.
+
+=== Recorded requests
