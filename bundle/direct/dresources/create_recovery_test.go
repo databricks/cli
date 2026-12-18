@@ -233,7 +233,7 @@ func TestCreateRecoveryUsesResourceAfterSDKRetriedReset(t *testing.T) {
 		gets:      []any{testFeature(time.Now())},
 		transport: &resetFirstCreate{},
 	}
-	id, _, err := createTestFeature(t, s, httptransport.WithWriteTracking(t.Context()))
+	id, _, err := createTestFeature(t, s, t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, testFeatureName, id)
 	assert.Equal(t, 2, s.createCount, "the SDK repeats the reset create")
@@ -247,8 +247,8 @@ func TestCreateRecoveryRejectsTakenNameAfterSDKRetriedReset(t *testing.T) {
 		gets:      []any{testFeature(time.Now().Add(-time.Hour))},
 		transport: &resetFirstCreate{},
 	}
-	_, _, err := createTestFeature(t, s, httptransport.WithWriteTracking(t.Context()))
-	require.ErrorContains(t, err, "feature main.default.feat exists but was not created by this deployment")
+	_, _, err := createTestFeature(t, s, t.Context())
+	require.ErrorContains(t, err, "main.default.feat exists but was not created by this deployment")
 	requireStatus(t, err, 409)
 }
 
