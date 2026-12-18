@@ -281,7 +281,7 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 			return nil, fmt.Errorf("account: %w", err)
 		}
 		if len(names) > 0 {
-			return nil, fmt.Errorf("%s set in the environment would override account profile %s; unset or change them to use the profile", strings.Join(names, ", "), replaceCfg.Profile)
+			return nil, fmt.Errorf("account profile %s conflicts with environment variables %s; unset them or make them match the profile", replaceCfg.Profile, strings.Join(names, ", "))
 		}
 		err = replaceCfg.EnsureResolved()
 		if err != nil {
