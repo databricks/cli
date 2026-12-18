@@ -1,0 +1,31 @@
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "attributes": "displayName",
+    "count": "10000",
+    "excludedAttributes": "members",
+    "filter": "displayName eq \"beta\"",
+    "sortBy": "displayName",
+    "sortOrder": "descending",
+    "startIndex": "1"
+  }
+}
