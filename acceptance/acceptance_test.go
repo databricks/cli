@@ -915,6 +915,12 @@ func runTest(t *testing.T,
 	if !internal.FaultMode() || t.Failed() {
 		return
 	}
+	// A retry warning lands on the terminal screen that ptytest renders, where SuppressLines can't
+	// remove it. Fixtures.ptytest is inherited, so the script is what tells whether the test runs it.
+	if fixtures.UsedBy("ptytest", readMergedScriptContents(t, dir)) {
+		t.Log("no fault runs: the test renders a terminal with ptytest")
+		return
+	}
 	faults, err := internal.DrawFaults(t, config, clean, faultCount)
 	if errors.Is(err, internal.ErrNoFaults) {
 		t.Log(err)
