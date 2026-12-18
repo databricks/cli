@@ -267,9 +267,15 @@ type Bundle struct {
 	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
 	Cache *cache.Cache
 
+	// MeasureIdentityMe lets the current-user read start the identity/me shadow
+	// call. Set for deploy only, the one command whose telemetry reports the
+	// outcome; a deploy that finds the current user in the cache never reaches
+	// the read and makes no call.
+	MeasureIdentityMe bool
+
 	// IdentityMeOutcome carries the telemetry key of the identity/me shadow call
-	// started with the current-user read. Deploy telemetry waits for it until
-	// IdentityMeDeadline; other commands never read it.
+	// started with the current-user read when MeasureIdentityMe is set. Deploy
+	// telemetry waits for it until IdentityMeDeadline.
 	IdentityMeOutcome  <-chan string
 	IdentityMeDeadline time.Time
 

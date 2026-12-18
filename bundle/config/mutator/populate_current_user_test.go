@@ -39,7 +39,9 @@ func newCurrentUserTestClient(t *testing.T, host string) *databricks.WorkspaceCl
 }
 
 // setupCurrentUserTest returns a bundle wired to a fresh test server and the
-// server, with the user cache writing to a temporary directory.
+// server, with the user cache writing to a temporary directory. The bundle
+// measures the identity/me call, as a deploy does; the test that covers the
+// field left unset turns it off again.
 func setupCurrentUserTest(t *testing.T) (*bundle.Bundle, *testserver.Server) {
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
 
@@ -50,6 +52,7 @@ func setupCurrentUserTest(t *testing.T) (*bundle.Bundle, *testserver.Server) {
 	b.Config.Workspace.Host = server.URL
 	b.SetWorkpaceClient(w)
 	b.Cache = cache.NewCache(t.Context(), "user", 30*time.Minute, &b.Metrics)
+	b.MeasureIdentityMe = true
 	return b, server
 }
 
@@ -221,16 +224,19 @@ func TestPopulateCurrentUserCacheHitRecordsNothing(t *testing.T) {
 
 	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
 	require.NoError(t, diags.Error())
-	assert.Equal(t, int64(1), identityMeRequests.Load())
+	// The outcome is only sent once the call has completed, so reading it first
+	// settles the request count asserted below.
 	require.NotNil(t, b.IdentityMeOutcome)
 	assert.Equal(t, "identity_me.ok", <-b.IdentityMeOutcome)
+	assert.Equal(t, int64(1), identityMeRequests.Load())
 
 	// A second bundle with the same fingerprint hits the cache: no identity/me
-	// request is made and nothing is recorded.
+	// request is made and nothing is recorded, even with the measurement on.
 	b2 := &bundle.Bundle{}
 	b2.Config.Workspace.Host = b.Config.Workspace.Host
 	b2.SetWorkpaceClient(b.WorkspaceClient(t.Context()))
 	b2.Cache = cache.NewCache(t.Context(), "user", 30*time.Minute, &b2.Metrics)
+	b2.MeasureIdentityMe = true
 
 	diags = bundle.Apply(t.Context(), b2, PopulateCurrentUser())
 	require.NoError(t, diags.Error())
@@ -354,4 +360,27 @@ func TestPopulateCurrentUserSkipsShadowWhenTelemetryDisabled(t *testing.T) {
 	// With telemetry off the outcome would never be reported, so no call is made.
 	assert.Nil(t, b.IdentityMeOutcome)
 	assert.Equal(t, int64(0), identityMeRequests.Load())
+}
+
+func TestPopulateCurrentUserWithoutMeasureMakesNoShadowCall(t *testing.T) {
+	// Commands other than deploy never read the outcome, so their current-user
+	// read starts no shadow call and records nothing.
+	b, server := setupCurrentUserTest(t)
+	b.MeasureIdentityMe = false
+	testserver.AddDefaultHandlers(server)
+
+	var identityMeRequests atomic.Int64
+	server.RequestCallback = func(request *testserver.Request) {
+		if request.URL.Path == identityMeTestPath {
+			identityMeRequests.Add(1)
+		}
+	}
+
+	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
+	require.NoError(t, diags.Error())
+	require.NotNil(t, b.Config.Workspace.CurrentUser)
+
+	assert.Nil(t, b.IdentityMeOutcome)
+	assert.Equal(t, int64(0), identityMeRequests.Load())
+	assert.True(t, b.IdentityMeDeadline.IsZero())
 }

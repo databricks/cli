@@ -42,12 +42,16 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	w := b.WorkspaceClient(ctx)
 
 	fingerprint := b.GetUserFingerprint(ctx)
-	// Start the measurement whenever compute runs, including measurement-only cache mode.
+	// Only deploy measures the call, and only when it reads the current user
+	// itself: a cache hit never runs compute, and measurement-only cache mode
+	// always does.
 	var shadow <-chan string
 	var deadline time.Time
 	var cancelShadow context.CancelFunc
 	me, err := cache.GetOrCompute(ctx, b.Cache, fingerprint, func(ctx context.Context) (*iam.User, error) {
-		shadow, deadline, cancelShadow = startIdentityMeShadow(ctx, w)
+		if b.MeasureIdentityMe {
+			shadow, deadline, cancelShadow = startIdentityMeShadow(ctx, w)
+		}
 		return iamutil.GetCurrentUser(ctx, w)
 	})
 	if err != nil {

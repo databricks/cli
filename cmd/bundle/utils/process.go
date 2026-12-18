@@ -226,6 +226,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		references = dynref.NewSnapshot(b.Config.Value())
 	}
 
+	// Deploy telemetry waits for the identity/me outcome, so only a deploy lets
+	// the current-user read start it. Set before initialization, which runs the
+	// read.
+	b.MeasureIdentityMe = opts.Deploy
+
 	if !opts.SkipInitialize {
 		t0 := time.Now()
 		phases.Initialize(ctx, b)
