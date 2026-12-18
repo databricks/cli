@@ -25,7 +25,7 @@ func newInitCommand() *cobra.Command {
 	var outputDir string
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Create the AI Runtime quickstart",
+		Short: "Create an AI Runtime example and print out instructions",
 		Long: `Create an AI Runtime project. Write the built-in air-basic quickstart to
 python-quickstart/ with README.md, main.py, and workload.yaml, in the current
 directory or under --output-dir when specified. This needs no authentication.

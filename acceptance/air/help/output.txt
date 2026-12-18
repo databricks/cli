@@ -12,7 +12,7 @@ Usage:
   databricks air [command]
 
 Run workloads:
-  init            Create the AI Runtime quickstart
+  init            Create an AI Runtime example and print out instructions
   run             Submit a workload from a YAML config
 
 Manage runs:
