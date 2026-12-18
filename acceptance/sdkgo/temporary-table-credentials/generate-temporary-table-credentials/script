@@ -1,0 +1,4 @@
+trace $CLI temporary-table-credentials generate-temporary-table-credentials --table-id 11111111-2222-3333-4444-555555555555 --operation READ
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/temporary-table-credentials

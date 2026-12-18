@@ -7,8 +7,13 @@ rm -f "$OUT_REQUESTS"
 title "a filter that matches no event"
 trace $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='ERROR'" --max-results 5
 
-title "the query flags go in the request for each page"
-trace $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='INFO'" --max-results 1
+title "each page after the first sends only max_results and the token"
+trace $CLI pipelines list-pipeline-events $PIPELINE_ID --max-results 1
+
+# Both SDKs send the filter again with the next page's token, and the API's reference says
+# that a request with page_token fails when it sets any field but max_results.
+title "a filter that more than a page of events matches"
+trace musterr $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='INFO'" --max-results 1
 
 title "a pipeline that doesn't exist"
 trace musterr $CLI pipelines list-pipeline-events 00000000-0000-0000-0000-000000000000

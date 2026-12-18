@@ -52,6 +52,10 @@ type climodMethod struct {
 type climodPagination struct {
 	Iterator string `json:"iterator"`
 	Item     string `json:"item"`
+
+	// Offset is the JSON name of the request field that the iterator pages by, set only
+	// for a method that pages by offset, which in sdk-go is a SCIM list.
+	Offset string `json:"offset,omitempty"`
 }
 
 // climodWaiter is the waiter that a method of sdk-go returns, which polls another method
@@ -326,6 +330,12 @@ type ListPlan struct {
 
 	// Item is the climod key of an item.
 	Item string
+
+	// StartIndex and Count are the Go fields of the offset and the page size of a SCIM
+	// list, which sdkgo.SCIMFirstPage sets before the iterator runs, or "" for a list that
+	// doesn't page by offset.
+	StartIndex string
+	Count      string
 }
 
 // PromptPlan is how a command's name prompt lists names through sdk-go.
@@ -359,6 +369,15 @@ type classicOnly string
 
 func classicOnlyf(format string, args ...any) classicOnly {
 	return classicOnly(fmt.Sprintf(format, args...))
+}
+
+// classicPagedReads gives, by join key, why a command stays classic-only when the
+// classic SDK's method reads every page of the response and merges them, where sdk-go's
+// method returns one page, so the modular command would print only part of it.
+var classicPagedReads = map[string]classicOnly{
+	// The API returns 100 elements of each of a job's arrays a page.
+	"GET /api/2.2/jobs/get": "the classic SDK's Jobs.Get merges every page of the job's " +
+		"tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one",
 }
 
 // modularPlanner plans the commands of one batch.
@@ -479,6 +498,9 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 	if file, ok := hooks[m.CamelName()]; ok && hooks[m.CamelName()+"Modular"] == "" {
 		return nil, classicOnlyf(
 			"the override hook in %s has no modular counterpart", file)
+	}
+	if reason, ok := classicPagedReads[joinKey(m.Verb, m.Path)]; ok {
+		return nil, reason
 	}
 	plan, reason := p.planCall(s, m)
 	if reason != "" {
@@ -962,7 +984,25 @@ func (p *modularPlanner) planList(
 	cm *climodMethod, pg *PaginationJSON,
 ) (*ListPlan, classicOnly) {
 	if cm.Pagination != nil {
-		return &ListPlan{Iterator: cm.Pagination.Iterator, Item: cm.Pagination.Item}, ""
+		list := &ListPlan{Iterator: cm.Pagination.Iterator, Item: cm.Pagination.Item}
+		if offset := cm.Pagination.Offset; offset != "" {
+			// sdkgo.SCIMFirstPage gives the first page of the classic SDK's SCIM List,
+			// which pages by a 1-based startIndex and a count, so another offset list
+			// stays on the classic SDK.
+			if offset != scimOffset || pg.Limit == nil || pg.Limit.Name != scimPageSize {
+				return nil, classicOnlyf("sdk-go pages by %s, "+
+					"which the modular path pages like the classic SDK only for SCIM's "+
+					"%s and %s", offset, scimOffset, scimPageSize)
+			}
+			var reason classicOnly
+			if list.StartIndex, reason = p.pageField(cm.Request, offset); reason != "" {
+				return nil, reason
+			}
+			if list.Count, reason = p.pageField(cm.Request, pg.Limit.Name); reason != "" {
+				return nil, reason
+			}
+		}
+		return list, ""
 	}
 	// The classic SDK fetches every page of a method that pages by token, offset or
 	// limit.
@@ -983,6 +1023,24 @@ func (p *modularPlanner) planList(
 		"and its response isn't one list of items"
 }
 
+// scimOffset and scimPageSize are the JSON names of the request fields that a SCIM list
+// pages by.
+const (
+	scimOffset   = "startIndex"
+	scimPageSize = "count"
+)
+
+// pageField returns the Go field of request field name of the request schema, which
+// sdkgo.SCIMFirstPage sets, or why it can't set it.
+func (p *modularPlanner) pageField(schema, name string) (string, classicOnly) {
+	f := p.field(schema, name)
+	if f == nil || !f.Pointer || goType(f) != "int64" {
+		return "", classicOnlyf(
+			"page field %s isn't an optional int64 in sdk-go's %s", name, schema)
+	}
+	return f.Go, ""
+}
+
 // planPrompt returns how the name prompt of a command of s lists names through sdk-go.
 func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	mapName := s.List.NamedIdMap.PascalName
@@ -1001,6 +1059,10 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	list := call.List
 	if list == nil {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
+	}
+	if list.StartIndex != "" {
+		return nil, classicOnlyf("the %s prompt's list pages by offset, "+
+			"which the modular prompt doesn't start at the first page yet", mapName)
 	}
 	fields := s.List.NamedIDFields
 	name, stop := p.promptPath(list.Item, fields.NamePath, "string")
