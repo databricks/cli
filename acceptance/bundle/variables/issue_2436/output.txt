@@ -199,3 +199,36 @@ Error: failed to perform target override for target=dev: cannot merge a target o
 Name: sensitive-via-variable
 
 Found 1 error
+
+=== A reference that may enable Python counts as Python: python
+
+>>> musterr [CLI] bundle validate
+Error: failed to perform target override for target=dev: cannot merge the target override into resources.clusters.c: it is set to ${var.cluster}, and the bundle may run Python code, which can make that variable sensitive; set targets.<target>.variables.cluster.default to replace the whole value instead
+
+Name: python-reference-python
+
+Found 1 error
+
+=== A reference that may enable Python counts as Python: experimental_python
+
+>>> musterr [CLI] bundle validate
+Error: failed to perform target override for target=dev: cannot merge the target override into resources.clusters.c: it is set to ${var.cluster}, and the bundle may run Python code, which can make that variable sensitive; set targets.<target>.variables.cluster.default to replace the whole value instead
+
+Name: python-reference-experimental_python
+
+Found 1 error
+
+=== A reference that may enable Python counts as Python: experimental
+
+>>> musterr [CLI] bundle validate
+Error: failed to perform target override for target=dev: cannot merge the target override into resources.clusters.c: it is set to ${var.cluster}, and the bundle may run Python code, which can make that variable sensitive; set targets.<target>.variables.cluster.default to replace the whole value instead
+
+Name: python-reference-experimental
+
+Found 1 error
+
+=== Without Python the override merges
+
+>>> [CLI] bundle validate -o json
+json.resources.clusters.c.autotermination_minutes = 30;
+json.resources.clusters.c.num_workers = 1;

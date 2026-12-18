@@ -98,6 +98,7 @@ func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, r
 		v, diags := readVariablesFromFile(b, target)
 		return v, diags.Error()
 	})
+	mayRunPython := pythonConfigured(root)
 	sensitive := sync.OnceValue(func() map[string]bool {
 		out := validate.SensitiveVariables(root)
 		maps.Copy(out, validate.SensitiveVariables(root.Get("targets").Get(target)))
@@ -107,7 +108,7 @@ func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, r
 		if sensitive()[name] {
 			return dyn.InvalidValue, config.ErrSensitiveVariable
 		}
-		if pythonConfigured(root) {
+		if mayRunPython {
 			return dyn.InvalidValue, config.ErrSensitivityUnknown
 		}
 		var v variable.Variable
@@ -145,13 +146,32 @@ func checkInlinedNotSensitive(root dyn.Value, inlined []string) error {
 	return nil
 }
 
-// pythonConfigured reports whether the bundle runs Python code (python or
-// experimental.python, which targets cannot set), as the Python mutator decides it.
+// pythonConfigured reports whether the bundle may run Python code (python or
+// experimental.python, which targets cannot set). It fails closed, so it is true for every
+// bundle the Python mutator runs for and some it does not: a reference is resolved only
+// after target selection and may enable Python, so it counts, and so does experimental
+// itself being a reference.
 func pythonConfigured(root dyn.Value) bool {
-	for _, v := range []dyn.Value{root.Get("python"), root.Get("experimental").Get("python")} {
-		if m, ok := v.AsMap(); ok && m.Len() > 0 {
-			return true
-		}
+	if mayEnablePython(root.Get("python")) {
+		return true
 	}
-	return false
+	experimental := root.Get("experimental")
+	if experimental.Kind() == dyn.KindMap {
+		return mayEnablePython(experimental.Get("python"))
+	}
+	return mayEnablePython(experimental)
+}
+
+// mayEnablePython reports whether v can enable Python: anything but absent, null or an
+// empty map.
+func mayEnablePython(v dyn.Value) bool {
+	switch v.Kind() {
+	case dyn.KindInvalid, dyn.KindNil:
+		return false
+	case dyn.KindMap:
+		return v.MustMap().Len() > 0
+	default:
+		// Loading drops other kinds for these fields, so this is a ${...} reference.
+		return true
+	}
 }

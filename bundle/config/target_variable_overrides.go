@@ -22,8 +22,8 @@ type VariableValueFunc func(name string, definition dyn.Value) (dyn.Value, error
 // ErrSensitiveVariable is returned by a [VariableValueFunc] for a sensitive variable.
 var ErrSensitiveVariable = errors.New("sensitive variable")
 
-// ErrSensitivityUnknown is returned by a [VariableValueFunc] when the bundle runs Python
-// code, which can define a secret that makes the variable sensitive after target
+// ErrSensitivityUnknown is returned by a [VariableValueFunc] when the bundle may run
+// Python code, which can define a secret that makes the variable sensitive after target
 // selection, once the value would already be in the configuration.
 var ErrSensitivityUnknown = errors.New("sensitivity unknown")
 
@@ -158,7 +158,7 @@ func complexVariableValue(definition dyn.Value, name, ref string, variableValue 
 		return dyn.InvalidValue, fmt.Errorf("it is set to %s, a sensitive variable", ref)
 	}
 	if errors.Is(err, ErrSensitivityUnknown) {
-		return dyn.InvalidValue, fmt.Errorf("it is set to %s, and Python code in the bundle can make that variable sensitive; set targets.<target>.variables.%s.default to replace the whole value instead", ref, name)
+		return dyn.InvalidValue, fmt.Errorf("it is set to %s, and the bundle may run Python code, which can make that variable sensitive; set targets.<target>.variables.%s.default to replace the whole value instead", ref, name)
 	}
 	if err != nil {
 		return dyn.InvalidValue, err

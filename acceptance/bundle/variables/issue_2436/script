@@ -40,3 +40,18 @@ cd ../sensitive_via_variable
 title "An inlined value that makes another inlined variable sensitive is rejected, and neither output shows it"
 trace musterr $CLI bundle validate 2>&1 | contains.py '!yaml-only-secret-value'
 trace musterr $CLI bundle validate -o json 2>&1 | contains.py '!yaml-only-secret-value' > /dev/null
+
+cd ..
+for dir in python experimental_python experimental; do
+  cd python_reference/$dir
+  title "A reference that may enable Python counts as Python: $dir"
+  trace musterr $CLI bundle validate
+  rm -rf .databricks
+  cd ../..
+done
+
+cd python_reference/no_python
+title "Without Python the override merges"
+trace $CLI bundle validate -o json | gron.py | grep -E 'json\.resources\.clusters\.c\.(num_workers|autotermination_minutes) ='
+rm -rf .databricks
+cd ../..
