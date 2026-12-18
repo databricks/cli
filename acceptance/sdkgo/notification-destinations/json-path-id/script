@@ -1,0 +1,9 @@
+$CLI notification-destinations create --json '{"display_name": "On-call", "config": {"email": {"addresses": ["oncall@example.test"]}}}' > LOG.create
+DESTINATION_ID=$(jq -r .id LOG.create)
+rm -f "$OUT_REQUESTS"
+
+title "an id in --json, which the path holds"
+trace $CLI notification-destinations update $DESTINATION_ID --json '{"id": "other-destination", "display_name": "Escalation"}'
+
+title "Recorded requests"
+trace print_requests.py --get //notification-destinations

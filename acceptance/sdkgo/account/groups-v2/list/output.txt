@@ -21,4 +21,13 @@
   }
 ]
 
+>>> [CLI] account groups-v2 list --start-index 3 --limit 1
+[
+  {
+    "displayName": "alpha",
+    "externalId": "ext-alpha",
+    "id": "1"
+  }
+]
+
 === Recorded requests
