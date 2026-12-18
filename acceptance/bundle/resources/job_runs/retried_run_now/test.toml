@@ -1,5 +1,7 @@
 # Local only: the lost response is staged by injecting a fault into the testserver.
 Ignore = [".databricks"]
+# 503 is retried by the SDK, 500 by repeatTokenCreate.
+EnvMatrix.RUN_NOW_STATUS = ["500", "503"]
 
 # Number each distinct token so a reused token shows as [0] on both requests.
 # Leave the closing quote out of Old/New so Distinct's [0] lands inside the string.
