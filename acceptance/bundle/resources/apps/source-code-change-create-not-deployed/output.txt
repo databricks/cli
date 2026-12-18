@@ -12,6 +12,7 @@ API error_code: INJECTED
 API message: Fault injected by test.
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_app_requests
 {
@@ -19,8 +20,7 @@ Files: 2 uploaded, 0 deleted
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "myapp",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files/app"
+    "name": "myapp"
   }
 }
 {
@@ -108,8 +108,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "myapp-nowait",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files/app"
+    "name": "myapp-nowait"
   }
 }
 

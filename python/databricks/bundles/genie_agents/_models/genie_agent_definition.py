@@ -30,37 +30,27 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentDefinition:
     """
-    :meta private: [EXPERIMENTAL]
-
     The definition of a Genie Agent.
     """
 
     benchmarks: VariableOrOptional[GenieAgentBenchmarks] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Benchmarks for evaluating the quality of the Genie Agent's answers.
+    Benchmarks for evaluating the quality of the Genie Agent's answers.
     """
 
     config: VariableOrOptional[GenieAgentConfig] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] General settings of the Genie Agent.
+    General settings of the Genie Agent.
     """
 
     instructions: VariableOrOptional[GenieAgentInstructions] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Instructions and SQL that guide how the Genie Agent answers questions.
+    Instructions and SQL that guide how the Genie Agent answers questions.
     """
 
     resources: VariableOrOptional[GenieAgentResources] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents.
+    The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents.
     """
 
     @classmethod
@@ -76,30 +66,22 @@ class GenieAgentDefinitionDict(TypedDict, total=False):
 
     benchmarks: VariableOrOptional[GenieAgentBenchmarksParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Benchmarks for evaluating the quality of the Genie Agent's answers.
+    Benchmarks for evaluating the quality of the Genie Agent's answers.
     """
 
     config: VariableOrOptional[GenieAgentConfigParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] General settings of the Genie Agent.
+    General settings of the Genie Agent.
     """
 
     instructions: VariableOrOptional[GenieAgentInstructionsParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Instructions and SQL that guide how the Genie Agent answers questions.
+    Instructions and SQL that guide how the Genie Agent answers questions.
     """
 
     resources: VariableOrOptional[GenieAgentResourcesParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents.
+    The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents.
     """
 
 

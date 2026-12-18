@@ -81,13 +81,8 @@ func (s *FakeWorkspace) MetastoresDelete(id string) Response {
 		return metastoreDoesNotExist(id)
 	}
 	if id == TestMetastore.MetastoreId {
-		return Response{
-			StatusCode: http.StatusNotImplemented,
-			Body: map[string]string{
-				"error_code": "NOT_IMPLEMENTED",
-				"message":    fmt.Sprintf("The test server does not model deleting the workspace's metastore '%s'.", id),
-			},
-		}
+		return apiError(http.StatusNotImplemented, "NOT_IMPLEMENTED",
+			fmt.Sprintf("The test server does not model deleting the workspace's metastore '%s'.", id))
 	}
 	delete(s.Metastores, id)
 	delete(s.Grants, grantsKey("metastore", id))

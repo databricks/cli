@@ -1,0 +1,50 @@
+
+=== Deploy a cluster policy with a permission that names no principal
+
+>>> [CLI] bundle validate
+Name: test-bundle-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Validation OK!
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created cluster_policies.mypolicy
+Error: cannot create resources.cluster_policies.mypolicy.permissions: Principal name not defined (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/cluster-policies/[MYPOLICY_ID]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Principal name not defined
+
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //permissions
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/cluster-policies/[MYPOLICY_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_USE"
+      },
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.mypolicy
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

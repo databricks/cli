@@ -14,9 +14,20 @@ import (
 // 2. The validation is blocking for bundle deployments.
 //
 // The full suite of validation mutators is available in the [Validate] mutator.
-type fastValidate struct{ bundle.RO }
+type fastValidate struct {
+	bundle.RO
+	referenceableResourceKeys bool
+}
 
 func FastValidate() bundle.ReadOnlyMutator {
+	return &fastValidate{referenceableResourceKeys: true}
+}
+
+// FastValidateForMigration is FastValidate without ReferenceableResourceKeys, for "bundle
+// deployment migrate". Migration converts the Terraform state without planning what is linked
+// by reference, and "bundle deployment unbind" and "bind", which rename a deployed key without
+// recreating the resource, need a migrated state. Plan and deploy still run the check.
+func FastValidateForMigration() bundle.ReadOnlyMutator {
 	return &fastValidate{}
 }
 
@@ -25,7 +36,7 @@ func (f *fastValidate) Name() string {
 }
 
 func (f *fastValidate) Apply(ctx context.Context, rb *bundle.Bundle) diag.Diagnostics {
-	bundle.ApplyParallel(ctx, rb,
+	mutators := []bundle.ReadOnlyMutator{
 		// Fast mutators with only in-memory checks
 		JobClusterKeyDefined(),
 		JobTaskClusterSpec(),
@@ -33,7 +44,11 @@ func (f *fastValidate) Apply(ctx context.Context, rb *bundle.Bundle) diag.Diagno
 
 		// Blocking mutators. Deployments will fail if these checks fail.
 		ValidateArtifactPath(),
-	)
+	}
+	if f.referenceableResourceKeys {
+		mutators = append(mutators, ReferenceableResourceKeys())
+	}
+	bundle.ApplyParallel(ctx, rb, mutators...)
 
 	return nil
 }

@@ -1,0 +1,32 @@
+trace $CLI bundle deploy
+replace_ids.py
+
+title "Add permissions to both jobs; their keys cannot be referenced"
+for key in 0job_ 1job_; do
+  update_file.py databricks.yml "      name: job $key" "      name: job $key
+      permissions:
+        - level: CAN_VIEW
+          group_name: users"
+done
+
+title "Commands that do not plan the permissions keep working"
+trace $CLI bundle summary
+trace $CLI bundle run 0job_
+# Note the ID before unbind drops it from the state, as the error detail below says.
+job_id=$($CLI bundle summary -o json | jq -r '.resources.jobs."1job_".id')
+trace $CLI bundle deployment unbind 1job_
+trace $CLI bundle destroy --auto-approve
+
+title "Deploy plans the permissions, so it stops at the check"
+musterr trace $CLI bundle deploy
+
+title "Rename the keys and bind the unbound job to its new key, so deploy keeps it"
+for key in 0job 1job; do
+  update_file.py databricks.yml "\"${key}_\":" "\"$key\":"
+done
+trace $CLI bundle deployment bind 1job $job_id --auto-approve
+# With DMS, deploy also updates the deployment metadata of the bound job, so its output
+# differs between the variants. Neither deletes a job, and 1job keeps the id of 1job_.
+$CLI bundle deploy 2>&1 | contains.py "changed, 0 deleted" > LOG.deploy
+replace_ids.py
+trace $CLI bundle summary
