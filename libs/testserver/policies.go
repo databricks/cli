@@ -104,9 +104,13 @@ func (s *FakeWorkspace) PoliciesGet(onSecurableType, onSecurableFullname, name s
 	return Response{Body: policy}
 }
 
-// PoliciesUpdate fakes PATCH /api/2.1/unity-catalog/policies/{type}/{fullname}/{name}. Only the
-// fields named in update_mask are applied, and a named field missing from the body is cleared.
-// An empty mask or "*" applies every field the body sets.
+// PoliciesUpdate fakes PATCH /api/2.1/unity-catalog/policies/{type}/{fullname}/{name}.
+//   - A mask that lists fields applies only those fields; a listed field missing from the body is
+//     cleared.
+//   - "*" is a full replacement: every field the body sets is applied, and comment,
+//     except_principals and when_condition are cleared when the body leaves them out.
+//     match_columns is cleared too, but only when the body also sets the policy options.
+//   - No mask applies every field the body sets and keeps the rest.
 func (s *FakeWorkspace) PoliciesUpdate(req Request, onSecurableType, onSecurableFullname, name string) Response {
 	defer s.LockUnlock()()
 
@@ -129,7 +133,18 @@ func (s *FakeWorkspace) PoliciesUpdate(req Request, onSecurableType, onSecurable
 	if mask != "" && mask != "*" {
 		fields = strings.Split(mask, ",")
 	}
+	optionsSet := incoming.ColumnMask != nil || incoming.Deny != nil || incoming.Grant != nil ||
+		incoming.RowFilter != nil || incoming.Service != nil
+	fullReplacement := map[string]bool{
+		"comment":           true,
+		"except_principals": true,
+		"when_condition":    true,
+		"match_columns":     optionsSet,
+	}
 	apply := func(field string, set bool) bool {
+		if mask == "*" {
+			return set || fullReplacement[field]
+		}
 		if fields == nil {
 			return set
 		}

@@ -30,6 +30,13 @@ trace $CLI bundle summary -o json | jq -r ".resources.policies.p1.id"
 trace musterr $CLI policies get-policy SCHEMA main.myschema my_policy
 trace $CLI policies get-policy SCHEMA main.myschema my_policy_renamed | jq .name
 
+title "Remove the comment (the update clears it)"
+trace update_file.py databricks.yml 'comment: COMMENT2' '# comment removed'
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //unity
+trace $CLI policies get-policy SCHEMA main.myschema my_policy_renamed | jq .comment
+
 title "Move to another securable (should plan a recreate)"
 trace update_file.py databricks.yml main.myschema main.otherschema
 trace $CLI bundle plan

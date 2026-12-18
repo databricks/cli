@@ -79,18 +79,14 @@ func (r *ResourcePolicy) DoCreate(ctx context.Context, config *catalog.PolicyInf
 	return policyIDFromInfo(resp), resp, nil
 }
 
-// policyUpdateMask lists every field the bundle may change in place, the same list the Terraform
-// provider sends. A static list rather than "*": the API applies "*" only to the fields present in
-// the request, so removing comment or except_principals from the config would not clear them,
-// while a field named in the mask and absent from the request is cleared. The options of the other
-// policy types (row_filter, column_mask, grant, deny) are named too; they are unset on a policy of
-// another type, so naming them clears nothing.
-//
-// Not in the mask: on_securable_type, on_securable_fullname (recreate_on_changes, and they address
-// the policy in the URL) and the output-only fields. name is added only by DoUpdateWithID.
-const policyUpdateMask = "column_mask,comment,deny,except_principals,for_securable_type,grant,match_columns,policy_type,row_filter,service,to_principals,when_condition"
+// policyUpdateMask is the wildcard: the request carries the full policy from the bundle config,
+// so "*" replaces every client-settable field, the same mask the model service, MCP service and
+// model provider service resources send. on_securable_type, on_securable_fullname and policy_type
+// are immutable (recreate_on_changes in policies.yml), and a rename is carried by the name in the
+// request body.
+const policyUpdateMask = "*"
 
-func (r *ResourcePolicy) update(ctx context.Context, id string, config *catalog.PolicyInfo, updateMask string) (*catalog.PolicyInfo, error) {
+func (r *ResourcePolicy) update(ctx context.Context, id string, config *catalog.PolicyInfo) (*catalog.PolicyInfo, error) {
 	req, err := resources.GetPolicyRequestFromID(id)
 	if err != nil {
 		return nil, err
@@ -100,19 +96,19 @@ func (r *ResourcePolicy) update(ctx context.Context, id string, config *catalog.
 		OnSecurableFullname: req.OnSecurableFullname,
 		Name:                req.Name,
 		PolicyInfo:          *config,
-		UpdateMask:          updateMask,
+		UpdateMask:          policyUpdateMask,
 		ForceSendFields:     nil,
 	})
 }
 
 func (r *ResourcePolicy) DoUpdate(ctx context.Context, id string, config *catalog.PolicyInfo, _ *PlanEntry) (*catalog.PolicyInfo, error) {
-	return r.update(ctx, id, config, policyUpdateMask)
+	return r.update(ctx, id, config)
 }
 
-// DoUpdateWithID renames the policy: the API renames it when the request body carries a new name
-// and the mask names it. The ID ends with the name, so it changes too.
+// DoUpdateWithID renames the policy: the API renames it when the request body carries a new name.
+// The ID ends with the name, so it changes too.
 func (r *ResourcePolicy) DoUpdateWithID(ctx context.Context, id string, config *catalog.PolicyInfo, _ *PlanEntry) (string, *catalog.PolicyInfo, error) {
-	resp, err := r.update(ctx, id, config, policyUpdateMask+",name")
+	resp, err := r.update(ctx, id, config)
 	if err != nil {
 		return "", nil, err
 	}
