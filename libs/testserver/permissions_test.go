@@ -402,6 +402,39 @@ func TestPermissionsOfJobThatNameAGroup(t *testing.T) {
 	}, get.Body.(iam.ObjectPermissions).AccessControlList)
 }
 
+// A service principal whose app's masked update cleared its name keeps its application ID
+// as display name.
+func TestPermissionsOfJobThatNameAnAppsServicePrincipalWithoutName(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	app := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: []byte(`{"name": "my-app"}`)}, "")
+	require.Equal(t, 0, app.StatusCode)
+	clientId := app.Body.(apps.App).ServicePrincipalClientId
+	update := workspace.AppsCreateUpdate(Request{
+		Body: []byte(`{"app": {"name": "my-app"}, "update_mask": "service_principal_name"}`),
+	}, "my-app")
+	require.Equal(t, 0, update.StatusCode)
+	require.Empty(t, workspace.Apps["my-app"].ServicePrincipalName)
+
+	jobId := strconv.FormatInt(createJob(t, workspace), 10)
+	patch := workspace.UpdatePermissions(Request{
+		Body:  []byte(`{"access_control_list": [{"service_principal_name": "` + clientId + `", "permission_level": "CAN_VIEW"}]}`),
+		Vars:  map[string]string{"object_type": "jobs", "object_id": jobId},
+		Token: "dbapi123",
+	}).(Response)
+	require.Equal(t, 0, patch.StatusCode)
+
+	get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
+	require.Equal(t, 0, get.StatusCode)
+	assert.Contains(t, get.Body.(iam.ObjectPermissions).AccessControlList, iam.AccessControlResponse{
+		ServicePrincipalName: clientId,
+		DisplayName:          clientId,
+		AllPermissions: []iam.Permission{{
+			PermissionLevel: "CAN_VIEW",
+			ForceSendFields: []string{"Inherited"},
+		}},
+	})
+}
+
 // The Warehouses API's path and the Permissions API's path name the same object.
 func TestPermissionsOfWarehouseByEitherPath(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
