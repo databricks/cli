@@ -20,6 +20,7 @@ require (
 	github.com/databricks/sdk-go/accessmanagement v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.5.0 // Apache-2.0
+	github.com/databricks/sdk-go/authentication v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusters v0.14.0 // Apache-2.0
@@ -29,6 +30,7 @@ require (
 	github.com/databricks/sdk-go/files v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/marketplaces v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/networking v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/notificationdestinations v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/oauth v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.6.0 // Apache-2.0

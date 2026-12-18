@@ -73,6 +73,8 @@ github.com/databricks/sdk-go/aifunctions v0.14.0 h1:UbquYFBbNqnlnbkiwHShcphvFoxQ
 github.com/databricks/sdk-go/aifunctions v0.14.0/go.mod h1:K2+ELLrwLhMLA8zuICzf2P/E1POeCK21EB1vfNqJ8R0=
 github.com/databricks/sdk-go/auth v0.5.0 h1:MO6ch0LnPG1LOcI//PTSo2GAGCzqE2JUGTK4FMbWfNM=
 github.com/databricks/sdk-go/auth v0.5.0/go.mod h1:4bdT7iSdNr+JnT8qmH0UKIUoLqr34YbYx1QILeX7oao=
+github.com/databricks/sdk-go/authentication v0.10.0 h1:HaLUJxy3Qzbc5q8srTtFSPPfYtn/oL0D6mDA7sMSq3A=
+github.com/databricks/sdk-go/authentication v0.10.0/go.mod h1:yJnqaJi9NoFOoOfZQDkKozC41RMadzwxmmZumdDTvio=
 github.com/databricks/sdk-go/cleanrooms v0.10.0 h1:Ho9KNX7HKuuz4KuzcI0iT+rB7BhR7bP81vvnM0FGNpo=
 github.com/databricks/sdk-go/cleanrooms v0.10.0/go.mod h1:GAPjyodSPXAuUIGadRot95p4+YmfalECrOoZhLXZFlE=
 github.com/databricks/sdk-go/clusterpolicies v0.15.0 h1:tBliqmjXmP5GbAeXS7jKq284o5lM8AA1Lld1C4i8uSQ=
@@ -91,6 +93,8 @@ github.com/databricks/sdk-go/lakeview v0.12.0 h1:J2SThv5Zt9x8+ogNsHDvnuQPkBJ0CeZ
 github.com/databricks/sdk-go/lakeview v0.12.0/go.mod h1:NuaHYRScIv5sK5PaiXC7MlGXqFpkzev+EVfq/6r6IUs=
 github.com/databricks/sdk-go/marketplaces v0.11.0 h1:gCM+I50M8jcgMDSf02Vhl3oBCrIE7wz9gZeen1iJARM=
 github.com/databricks/sdk-go/marketplaces v0.11.0/go.mod h1:3l5v2RCivFX9oX5pZT8bNhlaPtXsfnXwHbwKKWZSRKk=
+github.com/databricks/sdk-go/networking v0.15.0 h1:VakuVFMhuaRdk5zWZKd/B9UzjjEljjeHPgQEEG3IMQc=
+github.com/databricks/sdk-go/networking v0.15.0/go.mod h1:viGINIb1TrjnwKRNaE6LYt1/ZpSTSC0RCgmEqeSsx+s=
 github.com/databricks/sdk-go/notificationdestinations v0.11.0 h1:5NDeysf6GSSF4tMMpILQeWeM0f8sCK6+bESMJZtAnuE=
 github.com/databricks/sdk-go/notificationdestinations v0.11.0/go.mod h1:mMdK5S9TyFF9yiceqTV91c29zCBXFgaKZQduULLYxmo=
 github.com/databricks/sdk-go/oauth v0.13.0 h1:whrHQKE/SN1q8TTBwBsAHV8oP/TMHGBzrN79nnClkuc=
