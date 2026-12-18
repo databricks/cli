@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
@@ -30,8 +31,13 @@ databricks aitools install --scope global --skills-only --skills databricks-ai-r
 // failure (unknown repository, branch or tag) needs a different command.
 var transientCloneFailures = []string{
 	"Could not resolve host",
+	// curl 8 reports a refused connection as "Couldn't connect to server".
+	"Failed to connect to",
 	"Connection timed out",
 	"Connection refused",
+	"Connection reset by peer",
+	// Only 5xx: a 403 or 404 does not change on a retry.
+	"The requested URL returned error: 5",
 }
 
 func isTransientCloneFailure(err error) bool {
@@ -113,7 +119,7 @@ Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 		telemetryAuth.WaitAtExit = true
-		if skills.Enabled(ctx) {
+		if skills.Enabled(ctx) && !agent.NotAnAgent(ctx) {
 			cmdio.LogString(ctx, initSkillsHint)
 		}
 		if root.OutputType(cmd) == flags.OutputJSON {

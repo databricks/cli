@@ -126,6 +126,19 @@ From the output directory, run:
 >>> [CLI] air init --recipe recipe --output-dir no-agent-features
 ✨ Successfully initialized template
 
+=== no skills hint when DATABRICKS_NOT_AN_AGENT is set
+
+>>> [CLI] air init --output-dir not-an-agent
+Welcome to the AI Runtime CLI quickstart!
+Created python-quickstart.
+
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
+
+>>> [CLI] air init --recipe recipe --output-dir not-an-agent
+✨ Successfully initialized template
+
 === the quickstart passes AIR validation from its directory
 
 >>> [CLI] air run --file workload.yaml --dry-run
@@ -163,6 +176,8 @@ databricks aitools install --scope global --skills-only --skills databricks-ai-r
 README.md
 main.py
 workload.yaml
+{"template_name":"air-basic"}
+{"template_name":"custom"}
 {"template_name":"air-basic"}
 {"template_name":"custom"}
 {"template_name":"air-basic"}

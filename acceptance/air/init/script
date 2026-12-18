@@ -81,6 +81,10 @@ title "no skills hint when agent features are disabled"
 DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 trace $CLI air init --output-dir no-agent-features
 DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 trace $CLI air init --recipe recipe --output-dir no-agent-features
 
+title "no skills hint when DATABRICKS_NOT_AN_AGENT is set"
+DATABRICKS_NOT_AN_AGENT=1 trace $CLI air init --output-dir not-an-agent
+DATABRICKS_NOT_AN_AGENT=1 trace $CLI air init --recipe recipe --output-dir not-an-agent
+
 title "the quickstart passes AIR validation from its directory"
 withdir python-quickstart trace $CLI air run --file workload.yaml --dry-run
 
