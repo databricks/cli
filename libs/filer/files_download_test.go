@@ -432,7 +432,7 @@ func TestFilesClientDownloadToLeavesRetriesToTheEngineOnceStorageAnswered(t *tes
 
 func TestDownloadRetrier(t *testing.T) {
 	serverError := func(status int) error {
-		return apierr.FromHTTP(apierr.HTTPInput{StatusCode: status, Body: []byte(`{"error_code":"X","message":"boom"}`)})
+		return headError(t, status, nil)
 	}
 	transport := &url.Error{Op: "Get", URL: "https://storage.example.com/f", Err: io.ErrUnexpectedEOF}
 	for _, tc := range []struct {
@@ -495,9 +495,19 @@ func TestDownloadRetrier(t *testing.T) {
 			err:     errors.New("disk full"),
 			retries: 0,
 		},
+		{
+			name:    "503 to a GET, which the engine retries",
+			err:     apiError(t, http.MethodGet, http.StatusServiceUnavailable, nil),
+			retries: 0,
+		},
+		{
+			name:    "503 without its request",
+			err:     apierr.FromHTTP(apierr.HTTPInput{StatusCode: http.StatusServiceUnavailable, Body: []byte(`{"error_code":"X","message":"boom"}`)}),
+			retries: 0,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return true }}
+			r := &downloadRetrier{canceled: func() bool { return false }}
 			n := 0
 			for ; n < 10; n++ {
 				if _, ok := r.IsRetriable(tc.err); !ok {
@@ -509,24 +519,34 @@ func TestDownloadRetrier(t *testing.T) {
 	}
 
 	t.Run("waits at least as long as Retry-After", func(t *testing.T) {
-		err := apierr.FromHTTP(apierr.HTTPInput{StatusCode: http.StatusServiceUnavailable, Header: http.Header{"Retry-After": {"7"}}, Body: []byte(`{"error_code":"X","message":"boom"}`)})
-		r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return true }}
+		err := headError(t, http.StatusServiceUnavailable, http.Header{"Retry-After": {"7"}})
+		r := &downloadRetrier{canceled: func() bool { return false }}
 		d, ok := r.IsRetriable(err)
 		require.True(t, ok)
 		assert.Equal(t, 7*time.Second, d)
 	})
-	t.Run("not once storage was reached or the destination changed", func(t *testing.T) {
-		r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return false }}
-		_, ok := r.IsRetriable(serverError(http.StatusServiceUnavailable))
-		assert.False(t, ok)
-	})
 	t.Run("not once the download is canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		r := &downloadRetrier{canceled: func() bool { return ctx.Err() != nil }, untouched: func() bool { return true }}
+		r := &downloadRetrier{canceled: func() bool { return ctx.Err() != nil }}
 		_, ok := r.IsRetriable(serverError(http.StatusServiceUnavailable))
 		assert.False(t, ok)
 	})
+}
+
+// apiError is the API error files/v2 returns for a request with method that
+// failed with status.
+func apiError(t *testing.T, method string, status int, header http.Header) error {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, "https://example.com/api/2.0/fs/files/Volumes/f", nil)
+	require.NoError(t, err)
+	return apierr.FromHTTP(apierr.HTTPInput{Request: req, StatusCode: status, Header: header, Body: []byte(`{"error_code":"X","message":"boom"}`)})
+}
+
+// headError is the error of the HEAD files/v2 sends before a parallel download.
+func headError(t *testing.T, status int, header http.Header) error {
+	t.Helper()
+	return apiError(t, http.MethodHead, status, header)
 }
 
 // newFilesClientBehind returns a FilesClient whose workspace is a proxy in
@@ -634,39 +654,93 @@ func TestFilesClientDownloadToDoesNotRetryHEADOn4xx(t *testing.T) {
 	}
 }
 
-// Once a request has reached storage, a throttled download isn't sent again by
-// the filer: every request after the HEAD is the engine's to retry.
-func TestRetryBeforeFirstByteNotOnceStorageWasReached(t *testing.T) {
-	storage := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	t.Cleanup(storage.Close)
-	throttled := apierr.FromHTTP(apierr.HTTPInput{StatusCode: http.StatusTooManyRequests, Body: []byte(`{"error_code":"X","message":"boom"}`)})
+// failingWalk makes every endpoint of a download fail with a 5xx before any
+// byte arrives, and counts the file HEADs, create-download-url calls and Files
+// API GETs it saw. create-download-url gets a 503, which isn't retried since it
+// isn't the last endpoint. The Files API GET, the last one, gets a 500, which
+// the engine doesn't retry either: a 503 there it would retry for 5 minutes,
+// and files/v2 doesn't let a test shorten that.
+func failingWalk(t *testing.T, server *testserver.Server) (heads, mints, gets *atomic.Int32) {
+	heads, mints, gets = &atomic.Int32{}, &atomic.Int32{}, &atomic.Int32{}
+	server.RequestCallback = func(req *testserver.Request) {
+		switch {
+		case req.Method == http.MethodHead && strings.HasPrefix(req.URL.Path, "/api/2.0/fs/files/"):
+			heads.Add(1)
+		case req.Method == http.MethodPost && req.URL.Path == "/api/2.0/fs/create-download-url":
+			mints.Add(1)
+		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/api/2.0/fs/files/"):
+			gets.Add(1)
+		}
+	}
+	setFault(t, server, "workspace", "POST /api/2.0/fs/create-download-url", http.StatusServiceUnavailable, 100)
+	setFault(t, server, "workspace", "GET /api/2.0/fs/files/**", http.StatusInternalServerError, 100)
+	return heads, mints, gets
+}
+
+// A parallel download whose HEAD succeeded and whose every endpoint then
+// failed is not sent again: each endpoint is walked once.
+func TestFilesClientDownloadToDoesNotRetryWalkAfterHEAD(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the engine sends no HEAD before a sequential download")
+	}
+	f, server := newDownloadServerFiler(t)
+	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+	heads, mints, gets := failingWalk(t, server)
+
+	err := f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "hello"), -1)
+	assert.Equal(t, http.StatusInternalServerError, httpStatus(err), "%v", err)
+	assert.Equal(t, int32(1), heads.Load())
+	assert.Equal(t, int32(1), mints.Load())
+	assert.Equal(t, int32(1), gets.Load())
+}
+
+// A file of at most downloadParallelMinSize is downloaded sequentially, with
+// no HEAD, so a failed download of it is not sent again.
+func TestFilesClientDownloadToDoesNotRetrySmallFile(t *testing.T) {
+	f, server := newDownloadServerFiler(t)
+	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+	heads, mints, gets := failingWalk(t, server)
+
+	err := f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "hello"), 3)
+	assert.Equal(t, http.StatusInternalServerError, httpStatus(err), "%v", err)
+	assert.Equal(t, int32(0), heads.Load())
+	assert.Equal(t, int32(1), mints.Load())
+	assert.Equal(t, int32(1), gets.Load())
+}
+
+// Only a parallel download whose HEAD failed is sent again: a sequential
+// download sends no HEAD, and every other request is the engine's to retry.
+func TestRetryHEAD(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		reachStorage bool
-		wantCalls    int
+		name      string
+		parallel  bool
+		method    string
+		wantCalls int
 	}{
 		{
-			name:      "before storage, retried twice",
+			name:      "parallel, the HEAD failed",
+			parallel:  true,
+			method:    http.MethodHead,
 			wantCalls: 3,
 		},
 		{
-			name:         "after a request reached storage",
-			reachStorage: true,
-			wantCalls:    1,
+			name:      "parallel, a GET failed",
+			parallel:  true,
+			method:    http.MethodGet,
+			wantCalls: 1,
+		},
+		{
+			name:      "sequential",
+			method:    http.MethodHead,
+			wantCalls: 1,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, _ := newDownloadFiler(t)
+			throttled := apiError(t, tc.method, http.StatusTooManyRequests, nil)
 			calls := 0
-			err := f.retryBeforeFirstByte(t.Context(), func() bool { return true }, func(transfer *http.Client) error {
+			err := f.retryHEAD(t.Context(), tc.parallel, func() error {
 				calls++
-				if tc.reachStorage {
-					req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, storage.URL, nil)
-					require.NoError(t, err)
-					resp, err := transfer.Do(req)
-					require.NoError(t, err)
-					_ = resp.Body.Close()
-				}
 				return throttled
 			})
 			assert.Equal(t, http.StatusTooManyRequests, httpStatus(err))

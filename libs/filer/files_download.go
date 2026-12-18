@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
@@ -63,44 +62,28 @@ type LocalDownloader interface {
 	DownloadTo(ctx context.Context, name, localPath string, size int64, mode ...WriteMode) error
 }
 
-// downloadMaxRetries caps the retries of retryBeforeFirstByte.
+// downloadMaxRetries caps the retries of retryHEAD.
 const downloadMaxRetries = 2
 
-// retryBeforeFirstByte runs fn again, with the client for its presigned
-// requests, after an API error with status 408, 429 or 5xx, while no presigned
-// request has been sent and untouched reports that nothing was written.
+// retryHEAD runs fn, a parallel download, again after the HEAD that files/v2
+// sends first fails with status 408, 429 or 5xx.
 //
-// This retry exists only because files/v2 doesn't retry the HEAD it sends
-// before a parallel download: a throttled or failed HEAD fails the download at
-// once. It goes away once the CLI moves to a files/v2 that retries that HEAD.
-// Every later request is the engine's to retry; once a request has reached
-// storage, the download is not sent again.
-func (w *FilesClient) retryBeforeFirstByte(ctx context.Context, untouched func() bool, fn func(transfer *http.Client) error) error {
-	var presigned atomic.Bool
-	transfer := *w.downloadPool()
-	transfer.Transport = sawRequest{base: transfer.Transport, seen: &presigned}
-	return ops.Execute(ctx, func(context.Context) error { return fn(&transfer) }, ops.WithRetrier(func() ops.Retrier {
+// This retry exists only because files/v2 doesn't retry that HEAD: a throttled
+// or failed HEAD fails the download at once. It goes away once the CLI moves to
+// a files/v2 that retries it. A failed HEAD is the only request the download
+// sent, and nothing was written, so sending it again is safe. Every later
+// request is the engine's to retry, and a sequential download sends no HEAD,
+// so neither is sent again.
+func (w *FilesClient) retryHEAD(ctx context.Context, parallel bool, fn func() error) error {
+	if !parallel {
+		return fn()
+	}
+	return ops.Execute(ctx, func(context.Context) error { return fn() }, ops.WithRetrier(func() ops.Retrier {
 		return &downloadRetrier{
-			canceled:  func() bool { return ctx.Err() != nil },
-			backoff:   w.retryBackoff,
-			untouched: func() bool { return !presigned.Load() && untouched() },
+			canceled: func() bool { return ctx.Err() != nil },
+			backoff:  w.retryBackoff,
 		}
 	}))
-}
-
-// sawRequest is a RoundTripper that records that a request was sent.
-type sawRequest struct {
-	base http.RoundTripper
-	seen *atomic.Bool
-}
-
-func (s sawRequest) RoundTrip(r *http.Request) (*http.Response, error) {
-	s.seen.Store(true)
-	base := s.base
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	return base.RoundTrip(r)
 }
 
 type downloadRetrier struct {
@@ -108,10 +91,7 @@ type downloadRetrier struct {
 	// download isn't retried.
 	canceled func() bool
 	backoff  ops.BackoffPolicy
-	// untouched reports that no request reached storage and nothing was
-	// written.
-	untouched func() bool
-	retries   int
+	retries  int
 }
 
 func (r *downloadRetrier) IsRetriable(err error) (time.Duration, bool) {
@@ -119,11 +99,13 @@ func (r *downloadRetrier) IsRetriable(err error) (time.Duration, bool) {
 	if r.canceled() || r.retries >= downloadMaxRetries || !ok {
 		return 0, false
 	}
-	status := aerr.HTTPStatusCode()
-	if status != http.StatusRequestTimeout && status != http.StatusTooManyRequests && (status < 500 || status > 599) {
+	// The engine's only HEAD is the one before a parallel download, and files/v2
+	// builds its API errors from the request that failed.
+	if aerr.HTTPMethod() != http.MethodHead {
 		return 0, false
 	}
-	if !r.untouched() {
+	status := aerr.HTTPStatusCode()
+	if status != http.StatusRequestTimeout && status != http.StatusTooManyRequests && (status < 500 || status > 599) {
 		return 0, false
 	}
 	r.retries++
@@ -270,31 +252,20 @@ func (w *FilesClient) downloadOver(ctx context.Context, absPath, localPath strin
 	return os.Rename(temp, target)
 }
 
-// downloadToTemp downloads absPath into the empty temp file. A failure is
-// retried only while the temp file is still empty.
+// downloadToTemp downloads absPath into the empty temp file.
 func (w *FilesClient) downloadToTemp(ctx context.Context, absPath, temp string, parallel bool) error {
-	untouched := func() bool {
-		info, err := os.Stat(temp)
-		return err == nil && info.Size() == 0
-	}
 	// The temp file exists, so the engine writes it in place.
-	return w.retryBeforeFirstByte(ctx, untouched, func(transfer *http.Client) error {
-		_, err := w.client.DownloadTo(ctx, absPath, temp, downloadOptions(transfer, parallel)...)
+	return w.retryHEAD(ctx, parallel, func() error {
+		_, err := w.client.DownloadTo(ctx, absPath, temp, w.downloadOptions(parallel)...)
 		return err
 	})
 }
 
 // downloadInPlace downloads absPath into localPath, a file that can't be
-// replaced, or a symlink that points nowhere, without a temp file. The
-// download is retried only while a symlink still points nowhere: a pipe or a
-// device can't tell whether bytes were written.
+// replaced, or a symlink that points nowhere, without a temp file.
 func (w *FilesClient) downloadInPlace(ctx context.Context, absPath, localPath string, parallel bool) error {
-	untouched := func() bool {
-		_, err := os.Stat(localPath)
-		return errors.Is(err, fs.ErrNotExist)
-	}
-	return w.retryBeforeFirstByte(ctx, untouched, func(transfer *http.Client) error {
-		_, err := w.client.DownloadTo(ctx, absPath, localPath, downloadOptions(transfer, parallel)...)
+	return w.retryHEAD(ctx, parallel, func() error {
+		_, err := w.client.DownloadTo(ctx, absPath, localPath, w.downloadOptions(parallel)...)
 		return err
 	})
 }
@@ -354,10 +325,10 @@ func parallelDownload(size int64) bool {
 }
 
 // downloadOptions downloads in parallel ranges if parallel, and sends presigned
-// GETs through transfer, which uses the client's connection pool.
-func downloadOptions(transfer *http.Client, parallel bool) []files.DownloadOption {
+// GETs through the client's connection pool.
+func (w *FilesClient) downloadOptions(parallel bool) []files.DownloadOption {
 	return []files.DownloadOption{
 		files.WithDownloadParallel(parallel),
-		files.WithDownloadTransferClient(transfer),
+		files.WithDownloadTransferClient(w.downloadPool()),
 	}
 }
