@@ -34,9 +34,7 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 		// Deploy measures the identity/me shadow call against this read, but
 		// starts it itself once its context carries the state lineage; a read
 		// served from the cache is nothing to measure.
-		if b.MeasureIdentityMe {
-			b.CurrentUserReadFromSCIM = true
-		}
+		b.CurrentUserReadFromSCIM = true
 		return iamutil.GetCurrentUser(ctx, w)
 	})
 	if err != nil {

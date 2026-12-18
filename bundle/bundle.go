@@ -267,15 +267,9 @@ type Bundle struct {
 	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
 	Cache *cache.Cache
 
-	// MeasureIdentityMe makes a deploy measure the identity/me shadow call
-	// against the current-user read. The read records below whether it went to
-	// the service, and the deploy then starts the measurement itself, on a
-	// context that already carries the state lineage. Set for deploy only, the
-	// one command whose telemetry reports the outcome.
-	MeasureIdentityMe bool
-
 	// CurrentUserReadFromSCIM records that the current-user read went to the
-	// service rather than the cache; a cache hit is nothing to measure.
+	// service rather than the cache. Deploy measures the identity/me shadow
+	// call against it: a cache hit is nothing to measure.
 	CurrentUserReadFromSCIM bool
 
 	// IdentityMeOutcome carries the telemetry key of the identity/me shadow call

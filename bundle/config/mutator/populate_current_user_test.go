@@ -31,9 +31,7 @@ func newCurrentUserTestClient(t *testing.T, host string) *databricks.WorkspaceCl
 }
 
 // setupCurrentUserTest returns a bundle wired to a fresh test server and the
-// server, with the user cache writing to a temporary directory. The bundle
-// measures the identity/me call, as a deploy does; the test that covers the
-// field left unset turns it off again.
+// server, with the user cache writing to a temporary directory.
 func setupCurrentUserTest(t *testing.T) (*bundle.Bundle, *testserver.Server) {
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
 
@@ -44,7 +42,6 @@ func setupCurrentUserTest(t *testing.T) (*bundle.Bundle, *testserver.Server) {
 	b.Config.Workspace.Host = server.URL
 	b.SetWorkpaceClient(w)
 	b.Cache = cache.NewCache(t.Context(), "user", 30*time.Minute, &b.Metrics)
-	b.MeasureIdentityMe = true
 	return b, server
 }
 
@@ -71,30 +68,15 @@ func TestPopulateCurrentUserCacheHitRecordsNothing(t *testing.T) {
 	assert.True(t, b.CurrentUserReadFromSCIM)
 
 	// A second bundle with the same fingerprint hits the cache: it records no
-	// read, even with the measurement on.
+	// read, so there is nothing for the deploy to measure.
 	b2 := &bundle.Bundle{}
 	b2.Config.Workspace.Host = b.Config.Workspace.Host
 	b2.SetWorkpaceClient(b.WorkspaceClient(t.Context()))
 	b2.Cache = cache.NewCache(t.Context(), "user", 30*time.Minute, &b2.Metrics)
-	b2.MeasureIdentityMe = true
 
 	diags = bundle.Apply(t.Context(), b2, PopulateCurrentUser())
 	require.NoError(t, diags.Error())
 	require.NotNil(t, b2.Config.Workspace.CurrentUser)
 
 	assert.False(t, b2.CurrentUserReadFromSCIM)
-}
-
-func TestPopulateCurrentUserWithoutMeasureRecordsNothing(t *testing.T) {
-	// Commands other than deploy never read the outcome, so their current-user
-	// read records nothing for a measurement to cover.
-	b, server := setupCurrentUserTest(t)
-	b.MeasureIdentityMe = false
-	testserver.AddDefaultHandlers(server)
-
-	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
-	require.NoError(t, diags.Error())
-	require.NotNil(t, b.Config.Workspace.CurrentUser)
-
-	assert.False(t, b.CurrentUserReadFromSCIM)
 }
