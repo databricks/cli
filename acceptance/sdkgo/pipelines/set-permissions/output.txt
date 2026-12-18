@@ -89,15 +89,7 @@ Warning: unknown field: not_a_field
 === a pipeline that doesn't exist, from a service principal that isn't an admin
 
 >>> musterr as-test-sp [CLI] pipelines set-permissions missing-pipeline --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}
-Error: [UUID][2] does not have Manage permissions on Pipeline with ID: missing-pipeline. Please contact the owner or an administrator for access.
-
-Host:      [DATABRICKS_URL]
-Auth type: Personal Access Token (pat)
-
-Next steps:
-  - Verify you have the required permissions for this operation
-  - Check your identity: databricks auth describe
-  - Consider setting up a profile: databricks auth login --profile <name>
+Error: pipelines missing-pipeline does not exist
 
 === Recorded requests
 
