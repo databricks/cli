@@ -33,6 +33,18 @@ func WithPaginationUserAgent(ctx context.Context) context.Context {
 	return useragent.InContext(ctx, "sdk-feature", "pagination")
 }
 
+// SCIMFirstPage sets the startIndex and count of a SCIM list request to those of the
+// first page that the classic SDK's List of a SCIM service requests: startIndex 1, which
+// ignores the one the command set, and a count of 10000 when count is unset or 0.
+// sdk-go's iterator sends the request as it is and sets startIndex only for the next
+// page.
+func SCIMFirstPage(startIndex, count **int64) {
+	*startIndex = new(int64(1))
+	if *count == nil || **count == 0 {
+		*count = new(int64(10000))
+	}
+}
+
 // NameToIDMap returns the map from the name to the id of each item that list yields,
 // which a command's prompt selects from, as the classic SDK's <Item>NameTo<Id>Map methods
 // build it: list's requests carry the same User-Agent segment, a missing name or id reads
