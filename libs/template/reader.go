@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -91,12 +93,35 @@ func (r *builtinReader) SchemaFS(ctx context.Context) (fs.FS, error) {
 
 func (r *builtinReader) Cleanup(ctx context.Context) {}
 
-// gitReader reads a template from a git repository.
+// GitDirectoryNotFoundError identifies a missing directory within a Git repository.
+type GitDirectoryNotFoundError struct {
+	Directory string
+}
+
+func (e *GitDirectoryNotFoundError) Error() string {
+	return fmt.Sprintf("directory %q does not exist in the repository", e.Directory)
+}
+
+func (e *GitDirectoryNotFoundError) Unwrap() error {
+	return fs.ErrNotExist
+}
+
+// GitCloneError identifies a failed Git clone for a directory copy.
+type GitCloneError struct {
+	err error
+}
+
+func (e *GitCloneError) Error() string { return e.err.Error() }
+
+func (e *GitCloneError) Unwrap() error { return e.err }
+
+// gitReader reads a template or copies a directory from a Git repository.
 type gitReader struct {
-	gitUrl string
+	gitUrl        string
+	copyDirectory bool
 	// tag or branch to checkout
 	ref string
-	// subdirectory within the repository that contains the template
+	// subdirectory within the repository selected for initialization
 	templateDir string
 	// temporary directory where the repository is cloned
 	tmpRepoDir string
@@ -106,7 +131,7 @@ type gitReader struct {
 	cloneFunc func(ctx context.Context, url, reference, targetPath string) error
 }
 
-// NewGitReader creates a new reader for a git repository template.
+// NewGitReader creates a reader for a Git repository.
 func NewGitReader(gitUrl, ref, templateDir string, cloneFunc func(ctx context.Context, url, reference, targetPath string) error) Reader {
 	return &gitReader{
 		gitUrl:      gitUrl,
@@ -147,16 +172,53 @@ func (r *gitReader) LoadSchemaAndTemplateFS(ctx context.Context) (*jsonschema.Sc
 
 	// start the spinner
 	sp := cmdio.NewSpinner(ctx)
-	sp.Update("Downloading the template\n")
+	if r.copyDirectory {
+		sp.Update("Downloading the repository\n")
+	} else {
+		sp.Update("Downloading the template\n")
+	}
 
 	err = r.cloneFunc(ctx, r.gitUrl, r.ref, repoDir)
 	sp.Close()
 	if err != nil {
+		if r.copyDirectory {
+			return nil, nil, &GitCloneError{err: err}
+		}
 		return nil, nil, err
 	}
 
 	templateDir := filepath.Join(repoDir, r.templateDir)
-	return loadSchemaAndResolveTemplateDir(templateDir)
+	if !r.copyDirectory {
+		return loadSchemaAndResolveTemplateDir(templateDir)
+	}
+
+	templateFS := os.DirFS(templateDir)
+	info, err := fs.Stat(templateFS, ".")
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil, &GitDirectoryNotFoundError{Directory: filepath.ToSlash(r.templateDir)}
+		}
+		return nil, nil, fmt.Errorf("failed to read Git directory: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, nil, fmt.Errorf("path %q in the repository is not a directory", filepath.ToSlash(r.templateDir))
+	}
+	root, err := filepath.EvalSymlinks(repoDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	dir, err := filepath.EvalSymlinks(templateDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || !filepath.IsLocal(rel) {
+		return nil, nil, errors.New("plain Git directory must be within the repository")
+	}
+	if slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), ".git") {
+		return nil, nil, errors.New("cannot copy Git metadata")
+	}
+	return &jsonschema.Schema{}, gitCopyFS{FS: templateFS, gitURL: r.gitUrl, templateDir: r.templateDir}, nil
 }
 
 func (r *gitReader) SchemaFS(ctx context.Context) (fs.FS, error) {
@@ -199,6 +261,30 @@ func (r *localReader) SchemaFS(ctx context.Context) (fs.FS, error) {
 }
 
 func (r *localReader) Cleanup(ctx context.Context) {}
+
+// gitCopyFS marks a Git directory for literal copying.
+type gitCopyFS struct {
+	fs.FS
+	gitURL      string
+	templateDir string
+}
+
+func gitCopyDirectoryName(gitURL, templateDir string) (string, error) {
+	dir := filepath.Clean(templateDir)
+	name := filepath.Base(dir)
+	if dir == "." {
+		_, repoPath, ok := gitHostAndPath(gitURL)
+		// Stripping a final ".git" component can leave an empty repository name.
+		if !ok || strings.HasSuffix(repoPath, "/") {
+			return "", errors.New("cannot determine the source directory name; select a named directory or repository")
+		}
+		name = path.Base(repoPath)
+	}
+	if name == "." || !filepath.IsLocal(name) || filepath.Base(name) != name {
+		return "", errors.New("cannot determine the source directory name; select a named directory or repository")
+	}
+	return name, nil
+}
 
 // loadSchemaAndResolveTemplateDir loads a schema from a local directory path
 // and resolves any template_dir reference.
