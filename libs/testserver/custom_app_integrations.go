@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"maps"
+	"net/http"
 	"slices"
 
 	"github.com/databricks/databricks-sdk-go/service/oauth2"
@@ -13,7 +14,7 @@ func (s *FakeWorkspace) CustomAppIntegrationsCreate(req Request) Response {
 
 	var request oauth2.CreateCustomAppIntegration
 	if err := json.Unmarshal(req.Body, &request); err != nil {
-		return invalidParameterValue(err.Error())
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	// nextUUID grows with each call, so the IDs sort in the order of creation.
 	integration := oauth2.GetCustomAppIntegrationOutput{

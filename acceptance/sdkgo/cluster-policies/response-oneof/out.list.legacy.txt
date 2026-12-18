@@ -6,6 +6,8 @@
     "policy_id": "5678"
   },
   {
+    "created_at_timestamp": [UNIX_TIME_MILLIS],
+    "creator_user_name": "[USERNAME]",
     "libraries": [
       {
         "jar": "a",

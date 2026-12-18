@@ -2,11 +2,13 @@ package utils
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle"
@@ -29,6 +31,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
@@ -52,6 +55,9 @@ type ProcessOptions struct {
 
 	// If true, call PopulateLocations()
 	IncludeLocations bool
+
+	// If true, call PopulateReferences()
+	IncludeReferences bool
 
 	// Function to call after phases.Initialize()
 	PostInitFunc func(context context.Context, b *bundle.Bundle) error
@@ -88,6 +94,9 @@ type ProcessOptions struct {
 	PreDeployChecks bool
 	Deploy          bool
 
+	// If true, FastValidate runs validate.FastValidateForMigration instead of validate.FastValidate.
+	FastValidateForMigration bool
+
 	// Path to pre-computed plan JSON file (direct engine only).
 	// When set, skips Build and PreDeployChecks phases (except the deployment state
 	// pull), and loads the plan from the file instead of calculating it. Artifact
@@ -112,6 +121,13 @@ func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, err
 // config or state. Deletion targets live only in state, so it must run after the
 // state is open; ResolveSelectors collapses the config/state key overlap.
 func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
+	_, err := resolveSelectedResources(ctx, b)
+	return err
+}
+
+// resolveSelectedResources resolves --select against config and state, like
+// validateSelectedResources, and returns the resource keys it selects.
+func resolveSelectedResources(ctx context.Context, b *bundle.Bundle) ([]string, error) {
 	var keys []string
 	for _, group := range b.Config.Resources.AllResources() {
 		for name := range group.Resources {
@@ -121,8 +137,7 @@ func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
 	for key := range b.DeploymentBundle.ExportState(ctx) {
 		keys = append(keys, key)
 	}
-	_, err := deployplan.ResolveSelectors(slices.Values(keys), b.Select)
-	return err
+	return deployplan.ResolveSelectors(slices.Values(keys), b.Select)
 }
 
 func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle, stateDesc *statemgmt.StateDesc, retErr error) {
@@ -205,6 +220,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	// Initialization resolves variable references, so note them before it runs.
+	var references dynref.Snapshot
+	if opts.IncludeReferences {
+		references = dynref.NewSnapshot(b.Config.Value())
+	}
+
 	if !opts.SkipInitialize {
 		t0 := time.Now()
 		phases.Initialize(ctx, b)
@@ -219,9 +240,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// Include location information in the output if the flag is set.
 		if opts.IncludeLocations {
 			bundle.ApplyContext(ctx, b, mutator.PopulateLocations())
-			if logdiag.HasError(ctx) {
-				return b, nil, root.ErrAlreadyPrinted
-			}
+		}
+
+		// Include reference information in the output if the flag is set.
+		if opts.IncludeReferences {
+			bundle.ApplyContext(ctx, b, mutator.PopulateReferences(references))
 		}
 	}
 
@@ -300,7 +323,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	if opts.FastValidate {
 		t1 := time.Now()
-		bundle.ApplyContext(ctx, b, validate.FastValidate())
+		fastValidate := validate.FastValidate()
+		if opts.FastValidateForMigration {
+			fastValidate = validate.FastValidateForMigration()
+		}
+		bundle.ApplyContext(ctx, b, fastValidate)
 		b.Metrics.ExecutionTimes = append(b.Metrics.ExecutionTimes, protos.IntMapEntry{
 			Key:   "validate.FastValidate",
 			Value: time.Since(t1).Milliseconds(),
@@ -387,10 +414,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			decision := <-recordsHistory
 			if decision.Err != nil {
 				log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", decision.Err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 			if decision.Records {
 				stateMode = dstate.WritingDeploymentHistoryShadow
 			}
+			// A failed check is only ever an auto decision (an explicit setting never asks), so
+			// the ids keepRecordedDeploymentID stamps follow the same rule as an enrolled deploy.
+			b.DeploymentBundle.HistoryAutoEnrolled = decision.Auto && (decision.Records || decision.Err != nil)
 			b.DeploymentBundle.StateDB.SetHistoryMarker(decision.Records)
 		case b.DeploymentBundle.StateDB.RecordsHistory():
 			// Other operations, including destroy, follow loaded state instead of configuration.
@@ -405,6 +436,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			dmsDeployment, err = prepareDeploymentHistoryShadow(ctx, b)
 			if err != nil {
 				log.Warnf(ctx, "Could not read deployment history: %s", err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 		}
 
@@ -505,6 +537,32 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
+
+			// --select narrows a saved plan the same way it narrows a fresh one.
+			if len(b.Select) > 0 {
+				// A selector that names nothing in the bundle gets the same error as without --plan.
+				selected, err := resolveSelectedResources(ctx, b)
+				if err != nil {
+					logdiag.LogError(ctx, err)
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+				// Everything --select names, by name or by pattern, must be in the saved plan;
+				// otherwise the deploy would silently skip part of the selection.
+				var missing []string
+				for _, key := range selected {
+					if _, ok := plan.Plan[key]; !ok {
+						missing = append(missing, strings.TrimPrefix(key, "resources."))
+					}
+				}
+				if len(missing) > 0 {
+					logdiag.LogError(ctx, fmt.Errorf("%s: the saved plan does not include %s, which --select names; make the plan with this --select", opts.ReadPlanPath, strings.Join(missing, ", ")))
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+				if err := plan.FilterToSelected(ctx, b.Select); err != nil {
+					logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script
@@ -512,8 +570,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
 		// script still runs before FilterToSelected (in RunPlan) catches the conflict;
-		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil);
-		// for a fresh plan, FilterToSelected re-validates and filters it.
+		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
+		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
 			if err := validateSelectedResources(ctx, b); err != nil {
 				logdiag.LogError(ctx, err)
@@ -723,6 +781,56 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 		bundle.ApplyContext(ctx, b, metadata.AnnotateDeployment(id))
 	}
 	return deployment, nil
+}
+
+// keepRecordedDeploymentID stamps each job and pipeline with the deployment_id the saved state
+// recorded, for a deploy that could not read deployment history or check enrollment. Without it the
+// deploy would clear the id, and an auto-enrolled deployment would not put it back until the
+// resource changes for another reason. A resource uses its own saved id; one the state has not
+// recorded yet (just bound or added) uses the id the others share, if they agree on one.
+func keepRecordedDeploymentID(ctx context.Context, b *bundle.Bundle) {
+	saved := map[string]string{}
+	shared := map[string]struct{}{}
+	for key, entry := range b.DeploymentBundle.StateDB.Data.State {
+		if !strings.HasPrefix(key, "resources.jobs.") && !strings.HasPrefix(key, "resources.pipelines.") {
+			continue
+		}
+		var state struct {
+			Deployment struct {
+				DeploymentID string `json:"deployment_id"`
+			} `json:"deployment"`
+		}
+		if json.Unmarshal(entry.State, &state) == nil && state.Deployment.DeploymentID != "" {
+			saved[key] = state.Deployment.DeploymentID
+			shared[state.Deployment.DeploymentID] = struct{}{}
+		}
+	}
+	if len(saved) == 0 {
+		return
+	}
+	idFor := func(key string) string {
+		if id := saved[key]; id != "" {
+			return id
+		}
+		if len(shared) == 1 {
+			for id := range shared {
+				return id
+			}
+		}
+		return ""
+	}
+	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+		for name, job := range b.Config.Resources.Jobs {
+			if id := idFor("resources.jobs." + name); id != "" && job.Deployment != nil {
+				job.Deployment.DeploymentId = id
+			}
+		}
+		for name, pipeline := range b.Config.Resources.Pipelines {
+			if id := idFor("resources.pipelines." + name); id != "" && pipeline.Deployment != nil {
+				pipeline.Deployment.DeploymentId = id
+			}
+		}
+	})
 }
 
 // isNewerVersion reports whether the state's recorded CLI version is strictly

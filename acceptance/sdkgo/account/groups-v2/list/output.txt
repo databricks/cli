@@ -35,6 +35,30 @@
   }
 ]
 
+=== list --limit 2
+
+>>> [CLI] account groups-v2 list --limit 2
+[
+  {
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  }
+]
+
+=== list with a filter, attributes and a sort
+
+>>> [CLI] account groups-v2 list --filter displayName eq "beta" --attributes displayName --excluded-attributes members --sort-by displayName --sort-order descending --limit 1
+[
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  }
+]
+
 === list --start-index 2
 
 === Recorded requests

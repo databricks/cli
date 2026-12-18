@@ -7,5 +7,15 @@ rm -f "$OUT_REQUESTS"
 title "list reads each page"
 trace $CLI account custom-app-integration list --page-size 2
 
+title "list without --page-size"
+trace $CLI account custom-app-integration list
+
+# The test server doesn't model include_creator_username, so only the request shows it.
+title "list --include-creator-username"
+trace $CLI account custom-app-integration list --page-size 1 --include-creator-username
+
+title "list --limit 1"
+trace $CLI account custom-app-integration list --limit 1
+
 title "Recorded requests"
 trace print_requests.py --get //accounts/

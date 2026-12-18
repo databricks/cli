@@ -18,7 +18,6 @@ trace $CLI bundle plan
 # old is the saved full_name, new is the reference that is unknown while referent is recreated.
 trace $CLI bundle plan -o json | plan_filter.py resources.schemas.consumer | jq '.changes.comment' > out.consumer_comment.json
 
-# Deploy stdout goes to LOG.deploy: parallel completion order is nondeterministic.
 title "Deploy and record the requests (see out.requests.txt): consumer is updated"
-$CLI bundle deploy --auto-approve &> LOG.deploy
+trace $CLI bundle deploy --auto-approve
 trace print_requests.py --sort '//schemas' > out.requests.txt

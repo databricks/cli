@@ -147,7 +147,7 @@ func InSkillsGroup(path string) bool {
 
 // GroupPath returns commandPath below rootPath, such as "bundle deploy" for
 // "databricks bundle deploy", the form CommandSkills takes. The help footer
-// and the first-use hint both use it, so they map a command to skills alike.
+// and contextual agent help both use it, so they map a command to skills alike.
 func GroupPath(commandPath, rootPath string) string {
 	return strings.TrimPrefix(commandPath, rootPath+" ")
 }
