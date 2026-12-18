@@ -107,7 +107,8 @@ func WithExit(code int, err error) error {
 	return &ExitError{Code: code, Err: err}
 }
 
-// BatchOutcome says what happened to the batch that failed.
+// BatchOutcome values are the failed_outcome values printed by
+// `databricks zerobus ingest --output json`.
 type BatchOutcome string
 
 const (
@@ -120,9 +121,8 @@ const (
 	BatchUnknown BatchOutcome = "unknown"
 )
 
-// WriteProgress describes how far a failed ingest got, so the command can
-// report record ranges without parsing the message. The counts refer to the
-// input's 1-based record indexes.
+// WriteProgress describes how far a failed ingest got. Records 1 to Written
+// were written; the next Failed records are the failed batch; Total is the input size.
 type WriteProgress struct {
 	// Written is the number of records in the batches written before the failed batch.
 	Written int
