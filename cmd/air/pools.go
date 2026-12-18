@@ -5,84 +5,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/gpupools"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
-	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/spf13/cobra"
 )
-
-// A "GPU Pool" is a pre-provisioned AI Runtime accelerator reservation — the
-// same reservation a run targets via compute.accelerator_pool_id. "GPU
-// Pool" (or "pool") is the product-facing name used across the Compute page and
-// this CLI. The backend still models and serves these as AiWorkflowService
-// ProvisionedCapacity resources, so the endpoint path and the wire structs
-// below keep the API's name; only the user-facing surface says "pool".
-const poolsAPIPath = "/api/2.0/ai-training/provisioned-capacities"
 
 // resourceNamePrefix is the AIP resource-name prefix on ProvisionedCapacity.name
 // ("provisioned-capacities/{id}"). The CLI shows and accepts the bare id.
 const resourceNamePrefix = "provisioned-capacities/"
-
-// poolListPageSize is the per-request page size for the list endpoint. A
-// workspace holds very few pools, so this is effectively a single page.
-const poolListPageSize = 100
-
-// poolListMaxPages caps pagination so a misbehaving next_page_token can't loop
-// forever.
-const poolListMaxPages = 50
-
-// apiInt64 decodes an int64 that the REST gateway may send either as a JSON
-// number or, per proto3 JSON, as a quoted string.
-type apiInt64 int64
-
-func (n *apiInt64) UnmarshalJSON(b []byte) error {
-	s := strings.Trim(string(b), `"`)
-	if s == "" || s == "null" {
-		return nil
-	}
-	v, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return err
-	}
-	*n = apiInt64(v)
-	return nil
-}
-
-// The wire structs below mirror the ProvisionedCapacity proto's JSON (the
-// backend name for a GPU Pool).
-type provisionedCapacity struct {
-	Name   string                     `json:"name"`
-	Spec   *provisionedCapacitySpec   `json:"spec"`
-	Status *provisionedCapacityStatus `json:"status"`
-}
-
-type provisionedCapacitySpec struct {
-	AcceleratorType  string   `json:"accelerator_type"`
-	AcceleratorCount apiInt64 `json:"accelerator_count"`
-}
-
-type provisionedCapacityStatus struct {
-	Usage *provisionedCapacityUsage `json:"usage"`
-}
-
-type provisionedCapacityUsage struct {
-	UsedAcceleratorCount apiInt64 `json:"used_accelerator_count"`
-	IdleAcceleratorCount apiInt64 `json:"idle_accelerator_count"`
-}
-
-type listProvisionedCapacitiesResponse struct {
-	ProvisionedCapacities []provisionedCapacity `json:"provisioned_capacities"`
-	NextPageToken         string                `json:"next_page_token"`
-}
 
 // poolListData is the `air pools list` payload. Usage counts are intentionally
 // absent: the list endpoint does not populate them (they come from `air pools get`).
@@ -131,56 +68,6 @@ func poolAPIError(ctx context.Context, cmd *cobra.Command, action string, err er
 		fmt.Errorf("failed to %s: %w", action, err))
 }
 
-// listPools pages the list endpoint fully.
-func listPools(ctx context.Context, w *databricks.WorkspaceClient) ([]provisionedCapacity, error) {
-	apiClient, err := client.New(w.Config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create API client: %w", err)
-	}
-
-	var out []provisionedCapacity
-	pageToken := ""
-	for range poolListMaxPages {
-		// GET query params ride the request arg (the SDK serializes them for a
-		// GET), matching the sibling workflows call.
-		query := map[string]any{"page_size": poolListPageSize}
-		if pageToken != "" {
-			query["page_token"] = pageToken
-		}
-		var resp listProvisionedCapacitiesResponse
-		// WorkspaceIDHeaders is required so unified hosts route the call to the
-		// caller's workspace rather than relying on Config.WorkspaceID alone.
-		if err := apiClient.Do(ctx, http.MethodGet, poolsAPIPath, auth.WorkspaceIDHeaders(w.Config), nil, query, &resp); err != nil {
-			return nil, err
-		}
-		out = append(out, resp.ProvisionedCapacities...)
-		if resp.NextPageToken == "" {
-			break
-		}
-		pageToken = resp.NextPageToken
-	}
-	return out, nil
-}
-
-// getPool fetches one pool, including its usage summary.
-func getPool(ctx context.Context, w *databricks.WorkspaceClient, id string) (*provisionedCapacity, error) {
-	apiClient, err := client.New(w.Config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create API client: %w", err)
-	}
-	var pc provisionedCapacity
-	// PathEscape the id: it is user-supplied, so a stray "/" or "?" would
-	// otherwise be parsed as extra path segments or a query string rather than
-	// staying part of the resource id.
-	//
-	// WorkspaceIDHeaders is required so unified hosts route the call to the
-	// caller's workspace rather than relying on Config.WorkspaceID alone.
-	if err := apiClient.Do(ctx, http.MethodGet, poolsAPIPath+"/"+url.PathEscape(id), auth.WorkspaceIDHeaders(w.Config), nil, nil, &pc); err != nil {
-		return nil, err
-	}
-	return &pc, nil
-}
-
 func newPoolsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pools",
@@ -220,7 +107,7 @@ func newListPoolsCommand() *cobra.Command {
 		ctx := cmd.Context()
 		w := cmdctx.WorkspaceClient(ctx)
 
-		pools, err := listPools(ctx, w)
+		pools, err := gpupools.List(ctx, w)
 		if err != nil {
 			return poolAPIError(ctx, cmd, "list GPU Pools", err)
 		}
@@ -279,7 +166,7 @@ POOL_ID may be omitted when the workspace has exactly one pool.`,
 			id = resolved
 		}
 
-		pool, err := getPool(ctx, w, id)
+		pool, err := gpupools.Get(ctx, w, id)
 		if err != nil {
 			// ErrNotFound covers a plain 404 as well as RESOURCE_DOES_NOT_EXIST.
 			if errors.Is(err, apierr.ErrNotFound) {
@@ -304,7 +191,7 @@ POOL_ID may be omitted when the workspace has exactly one pool.`,
 // get` with no argument. It errors (with the ids to choose from) when there is
 // not exactly one, so the convenience never silently picks among several.
 func resolveSolePoolID(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient) (string, error) {
-	pools, err := listPools(ctx, w)
+	pools, err := gpupools.List(ctx, w)
 	if err != nil {
 		return "", poolAPIError(ctx, cmd, "list GPU Pools", err)
 	}
@@ -325,7 +212,7 @@ func resolveSolePoolID(ctx context.Context, cmd *cobra.Command, w *databricks.Wo
 }
 
 // poolRowFrom projects a wire ProvisionedCapacity to a list row.
-func poolRowFrom(p provisionedCapacity) poolRow {
+func poolRowFrom(p gpupools.Pool) poolRow {
 	row := poolRow{ID: poolID(p.Name)}
 	if p.Spec != nil {
 		row.AcceleratorType = p.Spec.AcceleratorType
@@ -335,7 +222,7 @@ func poolRowFrom(p provisionedCapacity) poolRow {
 }
 
 // poolDetailFrom projects a wire ProvisionedCapacity to the detail payload.
-func poolDetailFrom(p provisionedCapacity) poolDetailData {
+func poolDetailFrom(p gpupools.Pool) poolDetailData {
 	data := poolDetailData{ID: poolID(p.Name)}
 	if p.Spec != nil {
 		data.AcceleratorType = p.Spec.AcceleratorType
