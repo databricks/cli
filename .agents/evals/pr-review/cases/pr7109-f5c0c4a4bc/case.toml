@@ -1,0 +1,14 @@
+pr = 7109
+title = "Add opt-in strict profile matching for bundle targets"
+base = "b0eae77b144e26e57a646f66af0384c84bf98f25"
+target = "f5c0c4a4bcd5ca183ff3ff6fcd88e1238f70a28d"
+
+[[expect]]
+id = "env-var-boolish"
+rule = ""
+path = "bundle/config/workspace.go"
+lines = [166, 196]
+finding = """
+The new DATABRICKS_BUNDLE_STRICT_PROFILE_MATCH check (bundle/config/workspace.go ~line 181, using env.StrictProfileMatch in new bundle/env/strict_profile_match.go) only tests whether the variable is set, so 'false' or '0' still enables strict matching; a reviewer should ask to parse it as a boolean (env.GetBool).
+"""
+source = "https://github.com/databricks/cli/pull/7109#discussion_r4336745488"

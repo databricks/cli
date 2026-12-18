@@ -1,0 +1,14 @@
+pr = 5940
+title = "acc: run bundle/artifacts/artifact_path_with_volume locally"
+base = "c8c397f5984ac0b844bd552102f1e5120f11f142"
+target = "522717bbb52e0fc9126c6c0709cba1cc9afbec02"
+
+[[expect]]
+id = "acceptance-shared-config"
+rule = ""
+path = "acceptance/bundle/artifacts/artifact_path_with_volume/test.toml"
+lines = [1, 16]
+finding = """
+In acceptance/bundle/artifacts/artifact_path_with_volume/test.toml (line 1), the PR flips the parent to Local = true; the nested configs (volume_doesnot_exist/test.toml, volume_not_deployed/test.toml) already set Local = true (and Cloud, RequiresUnityCatalog) and those redundant settings should now be dropped from the nested configs.
+"""
+source = "https://github.com/databricks/cli/pull/5940#discussion_r3594747766"

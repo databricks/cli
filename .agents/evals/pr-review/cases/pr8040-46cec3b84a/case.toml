@@ -1,0 +1,14 @@
+pr = 8040
+title = "Use the public Sandbox SDK for sandbox lifecycle commands"
+base = "73673acd1571341b4726b95f8286205539f7d562"
+target = "46cec3b84aa009e20f2fb4f841ae2c5f2d76a584"
+
+[[expect]]
+id = "stray-changelog-fragment"
+rule = "AGENTS.md"
+path = ".nextchanges/cli/aitools-hint-respects-opt-out.md"
+lines = [1, 16]
+finding = """
+.nextchanges/cli/aitools-hint-respects-opt-out.md (line 1): this sandbox-lifecycle PR edits another change's changelog fragment (adds a #8194 link to the aitools opt-out entry); a correct reviewer flags the unrelated edit and asks to revert the file to its base state.
+"""
+source = "https://github.com/databricks/cli/pull/8040#discussion_r4757477459"

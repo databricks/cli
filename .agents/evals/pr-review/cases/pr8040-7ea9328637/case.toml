@@ -1,0 +1,24 @@
+pr = 8040
+title = "Use the public Sandbox SDK for sandbox lifecycle commands"
+base = "5b9a0b6b095fdb1b785ee82775fe763765373182"
+target = "7ea93286373b38448f365ad7c6ec68715b07c9f0"
+
+[[expect]]
+id = "testserver-over-fixtures"
+rule = ".agents/rules/testing.md"
+path = "acceptance/cmd/sandbox/config/update-name/test.toml"
+lines = [1, 29]
+finding = """
+acceptance/cmd/sandbox/config/update-name/test.toml (~line 14): the PR rewrites the hand-written [[Server]] stubs (PATCH /api/2.0/sandboxes/...) in every sandbox acceptance test to the new public API shape; a correct reviewer asks to delete those per-test stubs and implement stateful sandbox endpoints in libs/testserver instead.
+"""
+source = "https://github.com/databricks/cli/pull/8040#discussion_r4720974096"
+
+[[expect]]
+id = "use-sdk-types"
+rule = ""
+path = "cmd/sandbox/api.go"
+lines = [221, 251]
+finding = """
+Flag cmd/sandbox/api.go (~line 236, sandboxFromSDK): it remaps the SDK sdk.Sandbox payload into a local sandboxEntry DTO (status vocabulary, field names); ask to drop the DTO and serialize the SDK response directly for create/status/list output.
+"""
+source = "https://github.com/databricks/cli/pull/8040#discussion_r4720946641"

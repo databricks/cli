@@ -1,0 +1,14 @@
+pr = 3951
+title = "acc: Add a test to deploy a single node cluster config in pipelines"
+base = "fc87207a62440e70f2fe12d22b4c641346a29127"
+target = "725c4e7dda25893fe4fec150cc819e78681ab1f4"
+
+[[expect]]
+id = "acceptance-badness"
+rule = ""
+path = "acceptance/bundle/resources/pipelines/num-workers-zero/test.toml"
+lines = [1, 18]
+finding = """
+In the new acceptance/bundle/resources/pipelines/num-workers-zero/test.toml (line ~3), the test records divergent behavior between engines (terraform sends num_workers: 0, direct omits it, see out.requests.{terraform,direct}.txt); if that is not expected, test.toml should carry a Badness = "..." line describing the problem.
+"""
+source = "https://github.com/databricks/cli/pull/3951#discussion_r2541654111"

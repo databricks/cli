@@ -1,0 +1,14 @@
+pr = 6440
+title = "Mask only leaf paths in postgres update_mask"
+base = "0a8aae165584d8e03074bd7e7e206fcb6683d8d4"
+target = "0308da23fba149a8a64de2e21c029c8f20963b6a"
+
+[[expect]]
+id = "changelog-no-hardwrap"
+rule = ""
+path = ".nextchanges/bundles/postgres-leaf-update-mask.md"
+lines = [1, 18]
+finding = """
+Flag .nextchanges/bundles/postgres-leaf-update-mask.md (line 3): the fragment is hard-wrapped over 3 lines and is copied verbatim to the changelog; ask to unwrap into a single line (and simplify the cryptic wording, e.g. "Fix deploying an update to `postgres_projects.default_endpoint_settings`").
+"""
+source = "https://github.com/databricks/cli/pull/6440#discussion_r3902512940"

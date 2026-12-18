@@ -1,0 +1,14 @@
+pr = 6466
+title = "structaccess: two ForceSendFields fixes in Set"
+base = "0a1f4a90ae3de7778f14d041546f6c656419f1d3"
+target = "3fb73a732239e418954cb3e1512542c84080082c"
+
+[[expect]]
+id = "comment-no-change-narration"
+rule = ""
+path = "libs/structs/structaccess/set.go"
+lines = [130, 160]
+finding = """
+In libs/structs/structaccess/set.go (setStructField, ~lines 143-145) the new comment says updating ForceSendFields before the assignment 'left the field's send-behaviour changed after a failed Set', which narrates the previous implementation; a reviewer should ask to reword so it only explains the current behavior (assign first so a failed conversion leaves the struct unchanged).
+"""
+source = "https://github.com/databricks/cli/pull/6466#discussion_r3911169033"

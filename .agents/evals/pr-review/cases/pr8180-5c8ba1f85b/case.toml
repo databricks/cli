@@ -1,0 +1,14 @@
+pr = 8180
+title = "Show migration hints for retired sandbox key commands"
+base = "0e854af087a7ad2a5881aff5a3699241c9f7bf3f"
+target = "5c8ba1f85bbc149916c96550cbbb050809e728dd"
+
+[[expect]]
+id = "stray-changelog-fragment-2"
+rule = "AGENTS.md"
+path = ".nextchanges/cli/aitools-hint-respects-opt-out.md"
+lines = [1, 16]
+finding = """
+.nextchanges/cli/aitools-hint-respects-opt-out.md (line 1): this PR (retired sandbox key command hints) edits an unrelated aitools changelog fragment by adding a #8194 link; a correct reviewer asks to revert that change.
+"""
+source = "https://github.com/databricks/cli/pull/8180#discussion_r4757555522"

@@ -1,0 +1,14 @@
+pr = 7395
+title = "Add `databricks sandbox forward`"
+base = "21db1be6a3e9b04a3b5b8921b6e2ea37a85d9811"
+target = "1e449281078938ec03452099c59f37ef4107a880"
+
+[[expect]]
+id = "reuse-duplicated-lookup"
+rule = "AGENTS.md"
+path = "cmd/sandbox/portforward.go"
+lines = [156, 186]
+finding = """
+cmd/sandbox/portforward.go (~line 171): the new default/explicit sandbox lookup duplicates the logic in cmd/sandbox/ssh.go (lines ~100-141: empty-default error, clear-on-404 message, warn-and-continue); a correct reviewer asks to extract one shared helper returning the sandbox entry and have both `sandbox ssh` and `sandbox forward` use it.
+"""
+source = "https://github.com/databricks/cli/pull/7395#discussion_r4512393489"

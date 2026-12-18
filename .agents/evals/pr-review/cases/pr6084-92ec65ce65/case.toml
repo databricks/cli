@@ -1,0 +1,24 @@
+pr = 6084
+title = "internal: Refactor immutable folder upload as an internal resource in direct engine"
+base = "190d4e3455fd7f759ccc7b9d10c78758221a6234"
+target = "92ec65ce65789cec3ed14a9b9a58faa497b4043e"
+
+[[expect]]
+id = "no-formatting-noise"
+rule = "AGENTS.md"
+path = "bundle/phases/deploy.go"
+lines = [183, 213]
+finding = """
+Flag bundle/phases/deploy.go (~line 198, Deploy): the PR reformats unrelated bundle.ApplySeqContext(ctx, b, ... calls into `ApplySeqContext(\\n ctx, b,` multi-line form (also in deployCore, uploadLibraries); these are no-op formatting diffs and should be reverted.
+"""
+source = "https://github.com/databricks/cli/pull/6084#discussion_r3842120994"
+
+[[expect]]
+id = "comment-explain-why"
+rule = ".agents/rules/comments.md"
+path = "bundle/statemgmt/state_load_test.go"
+lines = [1183, 1213]
+finding = """
+In bundle/statemgmt/state_load_test.go AssertFullResourceCoverage (~line 1198) the PR adds `if tag == "internal" { continue }` with only a comment about getting the tag; a reviewer should ask for a comment explaining why internal resources are skipped (they are created by the deploy pipeline, never declared in user config, so the fixture does not populate them).
+"""
+source = "https://github.com/databricks/cli/pull/6084#discussion_r3842114081"

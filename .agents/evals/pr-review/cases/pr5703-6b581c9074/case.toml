@@ -1,0 +1,14 @@
+pr = 5703
+title = "experimental/ssh: upload connect binaries over HTTP/1.1"
+base = "b09940b09b2951afa9d6e4319808913845b924ed"
+target = "6b581c9074968d2e37d046887f9ce2e1342b2792"
+
+[[expect]]
+id = "no-internal-refs"
+rule = ""
+path = "experimental/ssh/internal/client/releases.go"
+lines = [23, 53]
+finding = """
+In experimental/ssh/internal/client/releases.go (UploadTunnelReleases, ~line 38) the new comment cites an internal ticket '(see DECO-27497)'; a reviewer should ask to remove the internal ticket reference from the comment in this public repo.
+"""
+source = "https://github.com/databricks/cli/pull/5703#discussion_r3535307466"

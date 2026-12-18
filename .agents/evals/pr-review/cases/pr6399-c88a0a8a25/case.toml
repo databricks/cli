@@ -1,0 +1,14 @@
+pr = 6399
+title = "Use `source_code_path` and `git_source` on create/update"
+base = "4668f268e0528fa1015bb614fde128cc03cb65a7"
+target = "c88a0a8a25ffecefb70886e3d244b314e400488b"
+
+[[expect]]
+id = "changelog-concise-2"
+rule = ".agents/rules/changelog.md"
+path = ".nextchanges/bundles/app-source-code-path.md"
+lines = [1, 16]
+finding = """
+Flag .nextchanges/bundles/app-source-code-path.md (line 1): the entry is too implementation-detailed (lists Create/Update request fields); ask for a short user-facing sentence such as "Enable drift detection for `source_code_path` and `git_source` on apps".
+"""
+source = "https://github.com/databricks/cli/pull/6399#discussion_r4612162685"

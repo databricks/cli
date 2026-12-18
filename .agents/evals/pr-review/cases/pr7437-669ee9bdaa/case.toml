@@ -1,0 +1,14 @@
+pr = 7437
+title = "Translate the testing paths of pipelines and upload local test wheels"
+base = "0f6d0674f48cf49fcb989819bca0dab02d58d9e1"
+target = "669ee9bdaac4783c1d27186e35514c04a1cea1dc"
+
+[[expect]]
+id = "acceptance-self-contained"
+rule = ".agents/rules/testing.md"
+path = "acceptance/bundle/resources/pipelines/testing-dynamic-version/script"
+lines = [1, 18]
+finding = """
+In acceptance/bundle/resources/pipelines/testing-dynamic-version/script (line 3), the script copies a wheel from another test's directory ($TESTDIR/../../../artifacts/whl_prebuilt_multiple/dist/lib/...); the wheel should be committed in this test's own directory so the test is self-contained.
+"""
+source = "https://github.com/databricks/cli/pull/7437#discussion_r4611658469"

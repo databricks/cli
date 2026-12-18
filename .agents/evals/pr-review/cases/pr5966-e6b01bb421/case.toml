@@ -1,0 +1,14 @@
+pr = 5966
+title = "Print summary of test failures"
+base = "c962143ae422bfaa199825b829c4137433e26986"
+target = "e6b01bb4211639a9f2878d56b09b15601d0635ef"
+
+[[expect]]
+id = "ci-inline-scripts"
+rule = ""
+path = ".github/workflows/push.yml"
+lines = [210, 240]
+finding = """
+In .github/workflows/push.yml (new 'Summarize failed tests' step, ~line 225) about 70 lines of jq and shell are inlined in the workflow; a reviewer should ask to move this logic into a script under tools/ and call it from the step.
+"""
+source = "https://github.com/databricks/cli/pull/5966#discussion_r3603609649"

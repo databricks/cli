@@ -1,0 +1,14 @@
+pr = 6678
+title = "Add per-task-type deploy telemetry for bundle jobs"
+base = "95206fb0ec987c5516501201a9134d3eabb4f57a"
+target = "96262296eaeb5110b19d72c75e4b473edad8a143"
+
+[[expect]]
+id = "acceptance-project-fields"
+rule = ".agents/rules/testing.md"
+path = "acceptance/bundle/telemetry/deploy-ai-runtime-task/script"
+lines = [1, 18]
+finding = """
+acceptance/bundle/telemetry/deploy-ai-runtime-task/script (line 3): the jq dumps the whole bundle_deploy_event.experimental bool_values; a correct reviewer asks to filter to only the has_*_task and ai_runtime_* keys so output.txt does not churn when unrelated telemetry fields change.
+"""
+source = "https://github.com/databricks/cli/pull/6678#discussion_r4014880836"

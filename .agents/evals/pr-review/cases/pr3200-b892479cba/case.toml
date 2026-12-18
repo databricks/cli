@@ -1,0 +1,14 @@
+pr = 3200
+title = "Convert repos integration tests to local acceptance tests"
+base = "9f6cd7caa44e39ee9830889766f20415e2611f19"
+target = "b892479cbad3fc0565abba8708c011690e441f6d"
+
+[[expect]]
+id = "acceptance-placement-2"
+rule = ""
+path = "acceptance/bundle/repos/create_with_provider/out.requests.txt"
+lines = [1, 16]
+finding = """
+The new tests under acceptance/bundle/repos/* (e.g. create_with_provider, anchored on out.requests.txt line 1) exercise the `databricks repos` workspace commands, not bundles, so they should live outside acceptance/bundle (e.g. acceptance/workspace/repos).
+"""
+source = "https://github.com/databricks/cli/pull/3200#discussion_r2194531693"

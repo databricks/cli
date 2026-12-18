@@ -1,0 +1,14 @@
+pr = 5282
+title = "bundle: Add genie_space resource (direct engine only)"
+base = "46ced412aaa90a5274211c19948da434cc170e7e"
+target = "df2e06b266fd59318da9fa21b9991a3afec86921"
+
+[[expect]]
+id = "exists-uses-apierr-2"
+rule = ""
+path = "bundle/config/resources/genie_space.go"
+lines = [55, 85]
+finding = """
+In bundle/config/resources/genie_space.go (GenieSpace.Exists, ~line 70) every error from w.Genie.GetSpace is logged as 'does not exist' and returned as (false, err); a reviewer should ask to use apierr.IsMissing(err) to return (false, nil) for not-found only and propagate all other errors.
+"""
+source = "https://github.com/databricks/cli/pull/5282#discussion_r3380317671"

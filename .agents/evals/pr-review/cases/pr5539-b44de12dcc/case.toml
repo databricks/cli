@@ -1,0 +1,14 @@
+pr = 5539
+title = "Preserve `.flow.ipynb` suffix when translating notebook task paths"
+base = "ca91a59873fa153bfc2934985f4a0a04f261d61d"
+target = "b44de12dcc220085d7f3f7cce6b96482d931c1cf"
+
+[[expect]]
+id = "acceptance-consolidate"
+rule = ".agents/rules/testing.md"
+path = "acceptance/bundle/paths/flow_notebook/script"
+lines = [1, 16]
+finding = """
+acceptance/bundle/paths/flow_notebook/script (line 1): a new acceptance directory is added just to cover the .flow.ipynb extension; a correct reviewer asks to fold it into the existing designer_notebook (.designer.ipynb) test instead of adding a dedicated one.
+"""
+source = "https://github.com/databricks/cli/pull/5539#discussion_r3393861816"

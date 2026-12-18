@@ -1,0 +1,14 @@
+pr = 6754
+title = "Fix incorrect ?w= workspace parameter in resource URLs"
+base = "0c4e780811833ffb04d6481273a480ad332c2e6c"
+target = "791ce82d0aab2edba2f5e87e4305afe287d0f5c5"
+
+[[expect]]
+id = "changelog-concise"
+rule = ".agents/rules/changelog.md"
+path = ".nextchanges/bundles/fix-jobs-link-w-param-workspace-switch.md"
+lines = [1, 16]
+finding = """
+Flag .nextchanges/bundles/fix-jobs-link-w-param-workspace-switch.md (line 1): the 3-sentence entry about `?w=` workspace parameter and workspace_id mismatch is too long for a changelog; ask to shorten to one concise sentence.
+"""
+source = "https://github.com/databricks/cli/pull/6754#discussion_r4102737176"

@@ -1,0 +1,14 @@
+pr = 5495
+title = "Fix sync --dry-run mutating the remote workspace"
+base = "e737c982dbbaa4064ea2061ce898d6a103476341"
+target = "af243c0a957deafba5674193194f874f588df259"
+
+[[expect]]
+id = "acceptance-placement"
+rule = ""
+path = "acceptance/cmd/sync-dryrun-missing-remote/hello.py"
+lines = [1, 16]
+finding = """
+The new test directory acceptance/cmd/sync-dryrun-missing-remote (comment anchored on hello.py line 1; path at commit is acceptance/cmd/sync-dryrun-missing-remote/hello.py) should be nested under the existing cmd/sync group as acceptance/cmd/sync/dryrun-missing-remote rather than a hyphenated sibling.
+"""
+source = "https://github.com/databricks/cli/pull/5495#discussion_r3386268371"

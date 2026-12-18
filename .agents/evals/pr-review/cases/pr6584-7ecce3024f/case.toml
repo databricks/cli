@@ -1,0 +1,14 @@
+pr = 6584
+title = "docs: help agents unblock golangci-lint cross-worktree cache contamination"
+base = "d8334a4c5235658ea91cd31e088dacd0756786de"
+target = "7ecce3024f16f4913b9f721b09f16850bf6d6c2d"
+
+[[expect]]
+id = "agents-md-concise"
+rule = ""
+path = "AGENTS.md"
+lines = [81, 111]
+finding = """
+In AGENTS.md (~line 96) the new paragraph about the stale golangci-lint cache contains a long root-cause analysis (cache keying, //nolint post-processor, upstream issue links); a reviewer should ask to cut it down or move the analysis out of AGENTS.md, since every line is paid for in tokens on each agent run.
+"""
+source = "https://github.com/databricks/cli/pull/6584#discussion_r3967899697"

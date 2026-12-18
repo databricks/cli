@@ -1,0 +1,14 @@
+pr = 6443
+title = "Mask a Lakebase oneof member under its group name"
+base = "0a8aae165584d8e03074bd7e7e206fcb6683d8d4"
+target = "42c2ef709ef179761156d6e08094dc5a04f2d710"
+
+[[expect]]
+id = "changelog-no-hardwrap-2"
+rule = ""
+path = ".nextchanges/bundles/postgres-oneof-update-mask.md"
+lines = [1, 18]
+finding = """
+Flag .nextchanges/bundles/postgres-oneof-update-mask.md (line 3): the fragment is hard-wrapped over 3 lines; ask to unwrap it into a single line.
+"""
+source = "https://github.com/databricks/cli/pull/6443#discussion_r3902687603"

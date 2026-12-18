@@ -1,0 +1,14 @@
+pr = 5597
+title = "Reproduce stale-published-content dashboard bug as acceptance test"
+base = "983a9b092edff2c91ab0824fa7a36c5b616e79e3"
+target = "39aa4fcf45c2f56f9503cb0e277f3325b89159ce"
+
+[[expect]]
+id = "acceptance-badness-2"
+rule = ""
+path = "acceptance/bundle/resources/dashboards/publish-failure-stale-content/test.toml"
+lines = [1, 18]
+finding = """
+In acceptance/bundle/resources/dashboards/publish-failure-stale-content/test.toml (line ~3), the test reproduces a known bug (re-deploy after a failed publish errors with 'modified remotely'); the test.toml must declare a Badness describing the incorrect behavior.
+"""
+source = "https://github.com/databricks/cli/pull/5597#discussion_r3411722436"

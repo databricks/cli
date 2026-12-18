@@ -1,0 +1,24 @@
+pr = 5015
+title = "Add interactive pager for list commands with a row template"
+base = "2f4b00d8df8b95b08b8b1aad1fc1501bea2be0e2"
+target = "030e79c351e122ad616e9c8175ff68f4691761bf"
+
+[[expect]]
+id = "no-context-in-struct"
+rule = ".agents/rules/style-guide-go.md"
+path = "libs/cmdio/pager.go"
+lines = [12, 42]
+finding = """
+Flag libs/cmdio/pager.go (~line 27, pagerModel struct field `ctx context.Context`): context.Context is stored on the struct; ask to pass it as a function argument or capture it in a closure instead.
+"""
+source = "https://github.com/databricks/cli/pull/5015#discussion_r3130126394"
+
+[[expect]]
+id = "cmdio-injected-streams"
+rule = ""
+path = "libs/cmdio/paged_template.go"
+lines = [16, 46]
+finding = """
+Flag libs/cmdio/paged_template.go (~line 31, renderIteratorPagedTemplate): it reads from os.Stdin directly; ask to take the input reader from the cmdIO struct (c.in) or as a function argument, matching how out is injected.
+"""
+source = "https://github.com/databricks/cli/pull/5015#discussion_r3130090065"

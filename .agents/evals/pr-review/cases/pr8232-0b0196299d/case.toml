@@ -1,0 +1,14 @@
+pr = 8232
+title = "air logs: clearer no-logs message for queued runs and past retries"
+base = "96997352a280d195f4d23670149d1202358d40ce"
+target = "0b0196299d16562b63ad37127306932cb0e36423"
+
+[[expect]]
+id = "hint-command-works-as-printed"
+rule = ""
+path = "cmd/air/logstream_support.go"
+lines = [293, 323]
+finding = """
+In cmd/air/logstream_support.go emitNoLogs (~line 308) the new hint 'Pass --follow to wait for logs and stream them' is printed for print-once runs including --download-to, which rejects --follow; a reviewer should ask to print the complete working command instead (e.g. `databricks air logs <run-id> --follow`, built with airLogsCommand so it includes -p, keeping --node but not --retry).
+"""
+source = "https://github.com/databricks/cli/pull/8232#discussion_r4756791726"

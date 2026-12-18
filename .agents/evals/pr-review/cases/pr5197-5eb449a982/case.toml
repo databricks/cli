@@ -1,0 +1,14 @@
+pr = 5197
+title = "sync: add --concurrency flag"
+base = "2156629340ffa3e7f860c2e9719e27586c5febde"
+target = "5eb449a982488bc19db203c2d3c5e6107440e5af"
+
+[[expect]]
+id = "consistent-flag-precedent"
+rule = ""
+path = "cmd/sync/sync.go"
+lines = [185, 215]
+finding = """
+In cmd/sync/sync.go (~line 200) the new flag is named --max-concurrent-requests; a reviewer should point to the existing `fs cp --concurrency` flag (cmd/fs/cp.go, validation via errInvalidConcurrency) and ask to name and handle it the same way (--concurrency, must be >= 1).
+"""
+source = "https://github.com/databricks/cli/pull/5197#discussion_r3200008935"

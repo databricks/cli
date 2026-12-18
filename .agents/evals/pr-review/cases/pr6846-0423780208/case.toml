@@ -1,0 +1,14 @@
+pr = 6846
+title = "air: group commands under AI Runtime in root help"
+base = "78c0305379799fdd6a9e00e4892ac33f54cc5c29"
+target = "0423780208028f11d63c21da0d816721a5420bca"
+
+[[expect]]
+id = "changelog-user-visible-only"
+rule = ""
+path = ".nextchanges/cli/air-help-group.md"
+lines = [1, 16]
+finding = """
+Flag .nextchanges/cli/air-help-group.md (line 1): the entry only describes grouping `air` commands under Developer Tools and a Public Preview label in root help, a cosmetic help-text change that does not warrant a public changelog entry; ask to remove the fragment.
+"""
+source = "https://github.com/databricks/cli/pull/6846#discussion_r4166618241"

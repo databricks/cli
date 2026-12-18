@@ -1,0 +1,24 @@
+pr = 6194
+title = "Add Docker credential token command"
+base = "af185aaad20d222a955e6ddabe912d7bdf2d8518"
+target = "4fa25809b9531f41d776faaecdf62609dc75869d"
+
+[[expect]]
+id = "help-text-acceptance"
+rule = ".agents/rules/testing.md"
+path = "cmd/auth/docker_test.go"
+lines = [18, 48]
+finding = """
+cmd/auth/docker_test.go (end of file, ~line 33): a Go unit test executes `auth --help`, `auth docker --help` and `auth docker token --help` and asserts substrings of the help text; a correct reviewer asks to replace it with acceptance tests that capture the output of `auth --help` and `auth docker --help`.
+"""
+source = "https://github.com/databricks/cli/pull/6194#discussion_r4008493784"
+
+[[expect]]
+id = "test-env-var-prefix"
+rule = ""
+path = "acceptance/cmd/auth/docker/script.prepare"
+lines = [3, 33]
+finding = """
+In acceptance/cmd/auth/docker/script.prepare (line 18), the exported DAR_REGISTRY_HOST is only used by the test scripts (the Go code does not read it) and should be prefixed TEST_ (TEST_DAR_REGISTRY_HOST) to show it is not a user-facing setting.
+"""
+source = "https://github.com/databricks/cli/pull/6194#discussion_r4008432760"

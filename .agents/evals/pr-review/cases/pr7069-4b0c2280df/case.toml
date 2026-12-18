@@ -1,0 +1,14 @@
+pr = 7069
+title = "Restore latest skills for CLI 1.22+"
+base = "87021c70795fd5f160ce2aea95cd6df25dafe679"
+target = "4b0c2280dfb0f0ec913eb489f769e8b072908042"
+
+[[expect]]
+id = "changelog-user-impact"
+rule = ".agents/rules/changelog.md"
+path = ".nextchanges/cli/aitools-latest-skills.md"
+lines = [1, 16]
+finding = """
+Flag .nextchanges/cli/aitools-latest-skills.md (line 1): the entry ("Restore latest published skills ... with a fallback that won't automatically downgrade") does not say what was broken for the user; ask to state the user-visible bug (aitools install overwriting newer skills with an older pinned release) and the resulting behavior.
+"""
+source = "https://github.com/databricks/cli/pull/7069#discussion_r4312299178"

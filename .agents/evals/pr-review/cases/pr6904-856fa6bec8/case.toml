@@ -1,0 +1,24 @@
+pr = 6904
+title = "[air] Record workload submission and source staging telemetry"
+base = "80d4ffb41dcb81592e358c889ba6f45560cda289"
+target = "856fa6bec80a90c33166fd53f2e1a9672ef4d61d"
+
+[[expect]]
+id = "unrelated-diff"
+rule = "AGENTS.md"
+path = "libs/testserver/fake_workspace.go"
+lines = [650, 680]
+finding = """
+libs/testserver/fake_workspace.go (~line 665, WorkspaceGetStatus): the added `info.Size = int64(len(entry.Data))` for ObjectTypeFile is unrelated to this telemetry PR (AIR submission telemetry); a correct reviewer flags it as out of scope and asks to drop it from the diff or split it out.
+"""
+source = "https://github.com/databricks/cli/pull/6904#discussion_r4217629654"
+
+[[expect]]
+id = "no-trivial-tests"
+rule = ""
+path = "libs/telemetry/protos/air_run_test.go"
+lines = [1, 26]
+finding = """
+libs/telemetry/protos/air_run_test.go (TestAirRunEventOptionalMeasurements, line ~11) only verifies that encoding/json marshals pointer fields and zero values of the AirRunEvent struct (omit nil, keep 0); it tests stdlib behavior and should be dropped.
+"""
+source = "https://github.com/databricks/cli/pull/6904#discussion_r4217647072"

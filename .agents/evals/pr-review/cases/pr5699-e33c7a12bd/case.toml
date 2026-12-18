@@ -1,0 +1,14 @@
+pr = 5699
+title = "acceptance: bundle ruff in the DBR test archive"
+base = "8740a01135700d305d4eb9279cf34b81252b8c36"
+target = "e33c7a12bd43c5c7ac77484ae992a7f9ceb54dcc"
+
+[[expect]]
+id = "test-archive-tools"
+rule = ""
+path = "acceptance/acceptance_test.go"
+lines = [188, 218]
+finding = """
+In acceptance/acceptance_test.go (line ~203), the new comment is ruff-specific; it should instead point to internal/testarchive generally and state that any NEW tool required by acceptance prerequisites must also be bundled there or DBR runs fail.
+"""
+source = "https://github.com/databricks/cli/pull/5699#discussion_r3491601569"
