@@ -792,3 +792,69 @@ trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.
 # Only the schema is created; the secret the selection leaves out is not sent.
 tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES"
 cp .databricks/base.yml databricks.yml
+
+# The plan creates secrets c and d, where d reaches c only through a lifecycle.depends_on edge. A
+# sensitive reference to c's value is added to d after planning. Apply refreshes a target's remote
+# state only for the resources that refer to it, so the reference would read the missing or redacted
+# remote state of c: the saved plan must be refused before any upload or create.
+cat > .databricks/depd-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  c_value:
+    description: Sensitive value of secret c, supplied with BUNDLE_VAR_c_value.
+    sensitive: true
+
+resources:
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}
+      lifecycle:
+        depends_on:
+          - resource: secrets.c
+EOF2
+cat > .databricks/depd-ref.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  c_value:
+    description: Sensitive value of secret c, supplied with BUNDLE_VAR_c_value.
+    sensitive: true
+
+resources:
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.c.effective_value}
+      lifecycle:
+        depends_on:
+          - resource: secrets.c
+EOF2
+
+title "a reference added after planning to a target the plan only orders through lifecycle.depends_on"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/depd-base.yml databricks.yml
+env BUNDLE_VAR_c_value=c-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!c-value' > .databricks/plan-depd.json
+trace jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action]' .databricks/plan-depd.json
+cp .databricks/depd-ref.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd.json | contains.py "${SECRETS[@]}" '!c-value'
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort
+cp .databricks/base.yml databricks.yml
