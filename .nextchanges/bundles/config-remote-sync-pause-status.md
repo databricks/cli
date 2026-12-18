@@ -1,0 +1,1 @@
+* `bundle config-remote-sync` writes a job's `pause_status` that the configuration sets to a `${var.X}` reference into the selected target's override of the job, so a pause or resume on a development target keeps the reference and does not change other targets. ([#8934](https://github.com/databricks/cli/pull/8934))
