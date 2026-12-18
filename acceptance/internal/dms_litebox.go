@@ -61,10 +61,7 @@ func configureDMSLitebox(t *testing.T, server *testserver.Server, caseToken stri
 		if changed {
 			target.RawQuery = query.Encode()
 		}
-		body := r.Body
-		if !deletesLiteboxHome(r) {
-			body = []byte(toLiteboxCase(string(r.Body), caseHome))
-		}
+		body := []byte(toLiteboxCase(string(r.Body), caseHome))
 		req, err := http.NewRequestWithContext(r.Context, r.Method, target.String(), bytes.NewReader(body))
 		if err != nil {
 			return liteboxFailure(err)
@@ -226,20 +223,16 @@ func isPathByte(c byte) bool {
 	return c >= ' ' && strings.IndexByte(`"'&,=`, c) < 0
 }
 
-// deletesLiteboxHome reports whether r deletes the user's home itself, which
-// Litebox refuses. The case folder would allow it, so the request goes to Litebox
-// unmapped.
-func deletesLiteboxHome(r testserver.Request) bool {
-	if r.URL.Path != "/api/2.0/workspace/delete" {
-		return false
+// holdsLiteboxCases reports whether p is the user's home or one of its
+// ancestors. A delete of one of them would remove every case's folder, and the
+// adapter would map the home to the case folder, so it is refused before it
+// reaches Litebox or testserver.
+func holdsLiteboxCases(p string) bool {
+	p = path.Clean("/" + p)
+	if p == "/Workspace" || strings.HasPrefix(p, "/Workspace/") {
+		p = path.Clean("/" + strings.TrimPrefix(p, "/Workspace"))
 	}
-	var input struct {
-		Path string `json:"path"`
-	}
-	if json.Unmarshal(r.Body, &input) != nil {
-		return false
-	}
-	return strings.TrimPrefix(path.Clean(input.Path), "/Workspace") == liteboxHome
+	return p == liteboxHome || strings.HasPrefix(liteboxHome, strings.TrimSuffix(p, "/")+"/")
 }
 
 // cleanupLiteboxCase deletes the test case's Litebox folder, if the case made
@@ -338,7 +331,14 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 					Path      string `json:"path"`
 					Recursive bool   `json:"recursive"`
 				}
-				if json.Unmarshal(req.Body, &input) == nil && req.Workspace.FileExists(input.Path) {
+				parsed := json.Unmarshal(req.Body, &input) == nil
+				if parsed && holdsLiteboxCases(input.Path) {
+					return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]string{
+						"error_code": "PERMISSION_DENIED",
+						"message":    "Cannot delete " + input.Path + ": it holds the Litebox test case folders.",
+					}}
+				}
+				if parsed && req.Workspace.FileExists(input.Path) {
 					return local(req)
 				}
 				// Litebox holds only the folders, so a folder whose files live in testserver

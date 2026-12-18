@@ -103,3 +103,50 @@ func TestRouteLiteboxKeepsFolderWithFiles(t *testing.T) {
 	assert.Equal(t, http.StatusOK, post("/api/2.0/workspace/delete", `{"path":"/d","recursive":true}`))
 	assert.Equal(t, 1, deletes)
 }
+
+// A delete of the home or an ancestor would remove every case's folder, so it
+// reaches neither Litebox nor testserver.
+func TestRouteLiteboxRefusesDeleteOfHome(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	var deletes []string
+	routeLitebox(server, func(r testserver.Request) any {
+		if r.URL.Path == "/api/2.0/workspace/delete" {
+			deletes = append(deletes, string(r.Body))
+		}
+		return testserver.Response{StatusCode: http.StatusOK, Body: map[string]any{}}
+	})
+	deleteStatus := func(p string) int {
+		body := `{"path":"` + p + `","recursive":true}`
+		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/2.0/workspace/delete", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer test-token")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	for _, p := range []string{
+		"/Users/tester@databricks.com",
+		"/Users/tester@databricks.com/",
+		"/Workspace/Users/tester@databricks.com",
+		"//Workspace//Users/tester@databricks.com",
+		"/Users/tester@databricks.com/.cli-cases/..",
+		"/Users",
+		"/Workspace/Users",
+		"/Workspace",
+		"/",
+	} {
+		assert.Equal(t, http.StatusForbidden, deleteStatus(p), p)
+	}
+	assert.Empty(t, deletes)
+
+	for _, p := range []string{
+		"/Users/tester@databricks.com/x",
+		"/Users/tester@databricks.com.other",
+	} {
+		assert.Equal(t, http.StatusOK, deleteStatus(p), p)
+	}
+	assert.Len(t, deletes, 2)
+}
