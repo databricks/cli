@@ -58,21 +58,22 @@ A clean `git merge-tree` proves only that there is no text conflict. It does
 not prove the merged tree builds: main can remove or rename a symbol the
 change calls, or the change can delete one that main now calls, and neither
 shows as a conflict. So when main has commits since `$BASE`, check the merged
-tree, whatever files those commits touch. Grep each symbol the PR deletes or
-renames, and each existing symbol it newly calls, on the base:
-`git grep <symbol> origin/<baseRefName>`. A caller of a deleted symbol in a
-file the PR leaves alone, or no definition for a called one, is a break.
-Name that caller or the removed symbol in the review body, so the author
-knows what to fix on rebase. To test the
-merged result, check out `TARGET` detached in a throwaway worktree
-(`git worktree add --detach <dir> "$TARGET"`), run
-`git merge --no-commit --no-ff origin/<baseRefName>` there, then run
-`go build ./...` on the whole tree, `go vet` on the touched packages, and
-their tests. Do not use `git archive` for this: acceptance tests and tools
-such as `tools/list_embeds.py` need a real checkout with `.git`. The build
-catches a caller in a package main changed, which the grep can miss. The
-trial merge and the tests tell a text conflict in an edited function, which
-needs a resolution, from a semantic one, which the build and tests catch.
+tree, whatever files those commits touch. Check out `TARGET` detached in a
+throwaway worktree (`git worktree add --detach <dir> "$TARGET"`) and run
+`git merge --no-commit --no-ff origin/<baseRefName>` there. Grep each symbol
+the PR deletes or renames, and each existing symbol it newly calls, in that
+merged tree: `git -C <dir> grep <symbol>`. Any caller of a deleted symbol
+left there, even in a file the PR edited, or no definition for a called one,
+is a break. Name that caller or the removed symbol in the review body, so the
+author knows what to fix on rebase. Then run `go vet ./...` on the whole tree
+and the touched packages' tests. Do not use `git archive` for this:
+acceptance tests and tools such as `tools/list_embeds.py` need a real
+checkout with `.git`. Unlike `go build ./...`, vet also type-checks
+`_test.go` files, so it catches a caller in any package main changed, tests
+included, which the grep can miss. Only its type errors are breaks; leave
+analyzer warnings to lint. The trial merge and the tests tell a text conflict
+in an edited function, which needs a resolution, from a semantic one, which
+vet and the tests catch.
 Clean up with `git -C <dir> merge --abort`, then `git worktree remove <dir>`.
 Use `git worktree remove --force <dir>` if the abort fails.
 
