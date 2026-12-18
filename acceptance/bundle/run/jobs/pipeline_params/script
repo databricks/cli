@@ -11,6 +11,6 @@ trace musterr $CLI bundle run my_job --no-wait --pipeline-params full_refresh=ye
 title "keys other than full_refresh alone are rejected"
 trace musterr $CLI bundle run my_job --no-wait --pipeline-params refresh_selection=t1,full_refresh_selection=t2
 
-title "a key other than full_refresh next to it is dropped"
-trace $CLI bundle run my_job --no-wait --pipeline-params full_refresh=false,refresh_selection=t1
+title "a key other than full_refresh next to it is rejected, and no run starts"
+trace musterr $CLI bundle run my_job --no-wait --pipeline-params full_refresh=false,refresh_selection=t1
 trace print_requests.py //jobs/run-now
