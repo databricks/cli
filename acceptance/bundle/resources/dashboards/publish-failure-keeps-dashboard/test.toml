@@ -3,8 +3,8 @@ RecordRequests = true
 
 Ignore = ["tmp.plan.json"]
 
-# Applying a saved plan must reach the same publish failure and the same cleanup
-# DELETE as an in-memory plan; both variants share out.dashboardrequests.txt.
+# Applying a saved plan must reach the same publish failure and keep the dashboard the
+# same way as an in-memory plan; both variants share out.dashboardrequests.txt.
 EnvMatrix.READPLAN = ["", "1"]
 
 [[Server]]
