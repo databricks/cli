@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -66,6 +67,15 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 			wantCode:    "RESOURCE_DOES_NOT_EXIST",
 			wantMessage: "endpoints missing does not exist",
 		},
+		{
+			name:        "a pipeline that doesn't exist, for an admin",
+			objectType:  "pipelines",
+			objectId:    "missing",
+			token:       "dbapi123",
+			wantStatus:  404,
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "pipelines missing does not exist",
+		},
 	}
 	for _, tc := range tests {
 		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
@@ -84,14 +94,29 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 	}
 }
 
-// The admin passes the API's Manage check, so a pipeline that doesn't exist keeps the
-// "empty ACL on miss" fallback of GetPermissions.
-func TestPermissionsOfMissingPipelineForAdmin(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
+// A request on a deleted pipeline's permissions gets the 404 of a pipeline that never
+// existed, even when they were set before the delete.
+func TestPermissionsOfDeletedPipeline(t *testing.T) {
+	for _, setBeforeDelete := range []bool{false, true} {
+		t.Run(fmt.Sprintf("set before delete: %t", setBeforeDelete), func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", "dbapi123")
+			pipelineId := createTestPipeline(t, workspace)
+			if setBeforeDelete {
+				patch := permissionsRequest(workspace, http.MethodPatch, "", "pipelines", pipelineId, "dbapi123")
+				require.Equal(t, 0, patch.StatusCode)
+			}
+			require.Equal(t, 0, MapDelete(workspace, workspace.Pipelines, pipelineId).StatusCode)
 
-	response := permissionsRequest(workspace, http.MethodGet, "", "pipelines", "missing", "dbapi123")
-	require.Equal(t, 0, response.StatusCode)
-	assert.Equal(t, "/pipelines/missing", response.Body.(iam.ObjectPermissions).ObjectId)
+			for _, method := range []string{http.MethodGet, http.MethodPatch} {
+				response := permissionsRequest(workspace, method, "", "pipelines", pipelineId, "dbapi123")
+				assert.Equal(t, 404, response.StatusCode, method)
+				assert.Equal(t, map[string]string{
+					"error_code": "RESOURCE_DOES_NOT_EXIST",
+					"message":    fmt.Sprintf("pipelines %s does not exist", pipelineId),
+				}, response.Body, method)
+			}
+		})
+	}
 }
 
 // The Warehouses API's path and the Permissions API's path name the same object.
