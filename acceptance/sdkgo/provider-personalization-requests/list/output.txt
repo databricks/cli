@@ -1,0 +1,113 @@
+
+>>> [CLI] provider-personalization-requests list
+[
+  {
+    "comment": "Daily updates",
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "company": "Initech",
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "id": "[UUID][0]",
+    "intended_use": "Forecasting",
+    "listing_id": "[UUID][1]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][0]
+  },
+  {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]"
+    },
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "id": "[UUID][4]",
+    "intended_use": "Routing",
+    "listing_id": "[UUID][5]",
+    "listing_name": "Store Foot Traffic",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][1]
+  }
+]
+
+>>> [CLI] provider-personalization-requests list --page-size 1
+[
+  {
+    "comment": "Daily updates",
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "company": "Initech",
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "id": "[UUID][0]",
+    "intended_use": "Forecasting",
+    "listing_id": "[UUID][1]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][0]
+  },
+  {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]"
+    },
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "id": "[UUID][4]",
+    "intended_use": "Routing",
+    "listing_id": "[UUID][5]",
+    "listing_name": "Store Foot Traffic",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS][1]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/personalization-requests"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/personalization-requests",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/personalization-requests",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

@@ -25,7 +25,7 @@ func (s *FakeWorkspace) AccountFederationPoliciesCreate(req Request, accountID s
 	defer s.LockUnlock()()
 
 	if _, exists := s.AccountFederationPolicies[name]; exists {
-		return resourceAlreadyExists("Federation policy " + name + " already exists")
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", "Federation policy "+name+" already exists")
 	}
 	policy.Name = name
 	policy.PolicyId = policyID

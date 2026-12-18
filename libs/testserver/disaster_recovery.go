@@ -13,13 +13,8 @@ import (
 // negative page_size instead of using their default page size.
 func disasterRecoveryPage[T any](req Request, items []T) ([]T, string, *Response) {
 	if pageSize, err := strconv.Atoi(req.URL.Query().Get("page_size")); err == nil && pageSize < 0 {
-		return nil, "", &Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "page_size must not be negative",
-			},
-		}
+		invalid := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "page_size must not be negative")
+		return nil, "", &invalid
 	}
 	return pageByOffset(req, items, "page_size")
 }
@@ -41,7 +36,7 @@ func (s *FakeWorkspace) FailoverGroupsCreate(req Request, accountID string) Resp
 	defer s.LockUnlock()()
 
 	if _, exists := s.FailoverGroups[group.Name]; exists {
-		return resourceAlreadyExists("Failover group " + group.Name + " already exists")
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", "Failover group "+group.Name+" already exists")
 	}
 	if query.Get("validate_only") == "true" {
 		return Response{Body: group}
@@ -91,7 +86,7 @@ func (s *FakeWorkspace) StableUrlsCreate(req Request, accountID string) Response
 	defer s.LockUnlock()()
 
 	if _, exists := s.StableUrls[stableURL.Name]; exists {
-		return resourceAlreadyExists("Stable URL " + stableURL.Name + " already exists")
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", "Stable URL "+stableURL.Name+" already exists")
 	}
 	if query.Get("validate_only") == "true" {
 		return Response{Body: stableURL}

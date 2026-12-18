@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -22,6 +25,7 @@ import (
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v4"
 )
 
 // convert_to_dabs turns an AIR CLI run YAML into a Databricks Asset Bundle so a
@@ -40,6 +44,13 @@ import (
 // include_paths just add `git` / a narrowed `include` to the same artifact.
 // Dependencies are folded into the job's environments[] spec, which the runtime
 // installs from directly; no requirements.yaml is emitted.
+
+// jobsMaxConcurrentRunsLimit is the highest max_concurrent_runs the Jobs API accepts.
+const jobsMaxConcurrentRunsLimit = 1000
+
+// usagePolicyVariableName is the bundle variable that resolves usage_policy_name
+// to a policy id at deploy, through the same lookup `air run` uses.
+const usagePolicyVariableName = "usage_policy_id"
 
 // dabsTargetName is the single default target emitted; a development-mode target
 // is the conventional starting point for a generated bundle.
@@ -129,10 +140,11 @@ does not contact the workspace.`,
 func convertToDabs(ctx context.Context, cfg *runConfig, configPath, bundleDir string) (map[string]dyn.Value, []uploadItem, error) {
 	// idempotency_token is intentionally not mapped: it dedups a single runs/submit
 	// call, which has no analog for a persistent, repeatedly-runnable bundle job.
-	//
-	// usage_policy_name resolution is not ported (mirrors the submit path).
-	if cfg.UsagePolicyName != nil {
-		return nil, nil, errors.New("usage_policy_name is not yet supported by convert-to-dabs")
+
+	// A lookup name is resolved for bundle references and then looked up as is, so
+	// neither "${" nor an escaped "$${" reaches the policy lookup as `air run` sends it.
+	if cfg.UsagePolicyName != nil && strings.Contains(*cfg.UsagePolicyName, "${") {
+		return nil, nil, errors.New("usage_policy_name contains \"${\", which the bundle would resolve as a variable reference; set usage_policy_id instead")
 	}
 	if len(cfg.Containers) > 0 {
 		return nil, nil, errors.New("containers are not yet supported by convert-to-dabs; run this config with 'databricks air run'")
@@ -383,9 +395,8 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 		"accelerator_type":  nv(cfg.Compute.AcceleratorType, 1),
 		"accelerator_count": nv(cfg.Compute.NumAccelerators, 2),
 	}
-	// Bundles still use the legacy field supported by their current schema.
 	if poolID := cfg.Compute.AcceleratorPoolID; poolID != nil {
-		compute["provisioned_capacity_id"] = nv(*poolID, 3)
+		compute["accelerator_pool_id"] = nv(*poolID, 3)
 	}
 	deployment := map[string]dyn.Value{
 		"command_path": nv(localBundlePath(path.Join(generatedArtifactsDir, commandScriptName)), 1),
@@ -440,6 +451,12 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 		task["timeout_seconds"] = nv(cfg.timeoutSeconds(), taskLine)
 		taskLine++
 	}
+	// jobs_api delivery: the scheduler reads AI Runtime native ingress only from
+	// task env, so the plain set also rides the job, as on runs/submit.
+	if cfg.deliversEnvVariablesInline() {
+		task["environment_variables_key"] = nv(aiRuntimeEnvironmentKey, taskLine)
+		taskLine++
+	}
 	task["ai_runtime_task"] = nv(aiRuntimeTask, taskLine)
 
 	// environments[]: version + the dependency set. The runtime installs deps from this
@@ -470,46 +487,106 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 
 	job := map[string]dyn.Value{
 		"name":         nv(name, 1),
-		"tasks":        nv([]dyn.Value{dyn.V(task)}, 2),
-		"environments": nv([]dyn.Value{dyn.V(environment)}, 3),
+		"tasks":        nv([]dyn.Value{dyn.V(task)}, 3),
+		"environments": nv([]dyn.Value{dyn.V(environment)}, 4),
 	}
-	// usage_policy_id is an already-resolved budget policy id, so it maps directly
-	// to the job's budget_policy_id. (usage_policy_name needs server-side resolution
-	// and is rejected in convertToDabs.)
+	if cfg.deliversEnvVariablesInline() {
+		job["environment_variables"] = nv([]dyn.Value{buildEnvironmentVariablesValue(cfg.EnvVariables)}, 5)
+	}
+	// usage_policy_id is an already-resolved policy id and maps directly to the
+	// job's budget_policy_id; usage_policy_name resolves through a lookup variable.
 	if cfg.UsagePolicyID != nil {
-		job["budget_policy_id"] = nv(*cfg.UsagePolicyID, 4)
+		job["budget_policy_id"] = nv(*cfg.UsagePolicyID, 6)
+	}
+	if cfg.UsagePolicyName != nil {
+		job["budget_policy_id"] = nv("${var."+usagePolicyVariableName+"}", 6)
 	}
 	if perms := buildPermissionsValue(cfg.Permissions); perms.Kind() != dyn.KindInvalid {
-		job["permissions"] = nv(perms.MustSequence(), 5)
+		job["permissions"] = nv(perms.MustSequence(), 7)
 	}
 
 	rootValue := map[string]dyn.Value{
 		"bundle": nv(map[string]dyn.Value{
 			"name": nv(name, 1),
 		}, 1),
+		// Each `air run` is its own runs/submit run, so launches never wait on each
+		// other. Without this preset a bundle job runs 4 at a time in development
+		// mode and 1 otherwise, and further launches queue behind the running ones.
+		// A preset, unlike a job field, still lets each target set a lower limit.
+		"presets": nv(map[string]dyn.Value{
+			"jobs_max_concurrent_runs": nv(jobsMaxConcurrentRunsLimit, 1),
+		}, 3),
 		// sync.paths replaces the default of syncing the whole bundle root. The code
 		// directory is omitted deliberately: the `tgz` artifact packages it, so syncing
 		// it too would upload the tree twice.
 		"sync": nv(map[string]dyn.Value{
 			"paths": nv([]dyn.Value{nv(generatedArtifactsDir, 1)}, 1),
-		}, 2),
+		}, 4),
 		"targets": nv(map[string]dyn.Value{
 			dabsTargetName: nv(map[string]dyn.Value{
 				"mode":    nv("development", 1),
 				"default": nv(true, 2),
 			}, 1),
-		}, 4),
+		}, 6),
 		"resources": nv(map[string]dyn.Value{
 			"jobs": nv(map[string]dyn.Value{
 				bundleResourceKey(name): nv(job, 1),
 			}, 1),
-		}, 5),
+		}, 7),
+	}
+	if cfg.UsagePolicyName != nil {
+		rootValue["variables"] = nv(map[string]dyn.Value{
+			usagePolicyVariableName: nv(map[string]dyn.Value{
+				"lookup": nv(map[string]dyn.Value{
+					"usage_policy": nv(*cfg.UsagePolicyName, 1),
+				}, 1),
+			}, 1),
+		}, 2)
 	}
 	// The `tgz` artifact that packages the code_source (nil only when there is none).
 	if art != nil {
-		rootValue["artifacts"] = nv(buildArtifactsValue(art), 3)
+		rootValue["artifacts"] = nv(buildArtifactsValue(art), 5)
 	}
 	return rootValue
+}
+
+// createPrivateFile makes path an owner-only file before content is written to
+// it: a new file is created with mode 0600 (failing if it appeared since the
+// preflight, unless force), and an existing one is restricted to 0600.
+func createPrivateFile(path string, force bool) error {
+	flags := os.O_WRONLY | os.O_CREATE
+	if !force {
+		flags |= os.O_EXCL
+	}
+	f, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+// buildEnvironmentVariablesValue builds the job's environment_variables entry for
+// jobs_api delivery, keyed like the task's environment_variables_key. Keys are
+// sorted so the emitted YAML is stable.
+func buildEnvironmentVariablesValue(vars map[string]string) dyn.Value {
+	spec := map[string]dyn.Value{}
+	// runs/submit omits an empty variables map; so does the bundle.
+	if len(vars) > 0 {
+		variables := map[string]dyn.Value{}
+		for i, k := range slices.Sorted(maps.Keys(vars)) {
+			// Escape "${" so bundle variable resolution leaves the value as `air run`
+			// sends it; deploy turns "$${" back into "${".
+			variables[k] = nv(strings.ReplaceAll(vars[k], "${", "$${"), i+1)
+		}
+		spec["variables"] = nv(variables, 1)
+	}
+	return dyn.V(map[string]dyn.Value{
+		"environment_variables_key": nv(aiRuntimeEnvironmentKey, 1),
+		"spec":                      nv(spec, 2),
+	})
 }
 
 // buildArtifactsValue builds the `artifacts` block for the code_source: a
@@ -570,8 +647,10 @@ func bundleResourceKey(name string) string {
 // quoteJobKey rewrites the emitted job resource key as a quoted YAML key when the
 // name would otherwise load as a non-string scalar. yamlsaver emits map keys
 // unquoted, and the bundle loader rejects a key that types as something other than
-// a string ("12345" -> !!int, "true" -> !!bool) with "invalid key tag". Only the
-// job key needs this: every other key convert emits is a fixed schema field name.
+// a string ("12345" -> !!int, "true" -> !!bool) with "invalid key tag". The other
+// keys convert emits are fixed schema field names, except the user-chosen keys under
+// a `variables` map (bundle variables and jobs_api env var names such as TRUE), which
+// the saver's `variables` style already quotes.
 func quoteJobKey(bundlePath, key string) error {
 	if !yamlKeyNeedsQuoting(key) {
 		return nil
@@ -756,7 +835,20 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 		return nil, err
 	}
 	bundlePath := filepath.Join(dir, bundleFileName)
-	if err := yamlsaver.NewSaver().SaveAsYAML(root, bundlePath, force); err != nil {
+	// Quote everything under the variables maps (bundle variables and jobs_api env
+	// vars): an unquoted "null" or "TRUE" would no longer load as the string it was.
+	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
+		"variables": yaml.DoubleQuotedStyle,
+	})
+	// Under jobs_api delivery the bundle carries the env var values too, so it is
+	// made private before any value is written (the saver keeps an existing mode).
+	if cfg.deliversEnvVariablesInline() {
+		if err := createPrivateFile(bundlePath, force); err != nil {
+			return nil, err
+		}
+		force = true
+	}
+	if err := saver.SaveAsYAML(root, bundlePath, force); err != nil {
 		return nil, err
 	}
 	if err := quoteJobKey(bundlePath, bundleResourceKey(cfg.ExperimentName)); err != nil {
@@ -814,19 +906,8 @@ func printConvertNextSteps(ctx context.Context, dir string, written []string, jo
 	// Name this binary rather than a bare "databricks": ai_runtime_task is only
 	// understood by a CLI carrying it, and an older one on PATH drops the field with
 	// just a warning, deploying a job with no AI task at all.
-	self := cliInvocation()
-
-	// The bundle is written next to the input YAML by default, so a cd step is only
-	// worth printing when the user has to leave the current directory.
-	var steps []string
-	if dir != "." {
-		steps = append(steps, "cd "+dir)
-	}
-	steps = append(steps,
-		self+" bundle validate",
-		self+" bundle deploy",
-		self+" bundle run "+jobKey+" --no-wait",
-	)
+	self := cliInvocation(dir != ".")
+	steps := convertNextSteps(runtime.GOOS, dir, self, jobKey)
 
 	cmdio.LogString(ctx, "")
 	cmdio.LogString(ctx, "To deploy and run this workload as a bundle:")
@@ -853,16 +934,95 @@ func retryDefaultsNote(cfg *runConfig) string {
 	return fmt.Sprintf("Note: the YAML does not set max_retries, so the job uses the `air run` default\n(max_retries: %d, retry_on_timeout: %t). Edit databricks.yml to change it.", defaultMaxRetries, defaultMaxRetries > 0)
 }
 
-// cliInvocation is how the user should spell this binary in a follow-up command.
-// A path-qualified argv[0] (./dbcli, ../dbcli) is kept as typed so copy-paste works
-// from the same cwd; a bare name resolved via PATH is reported as "databricks".
-func cliInvocation() string {
-	arg0 := os.Args[0]
-	if arg0 == "" {
+// convertNextSteps are the commands that deploy and run the bundle in dir, with the CLI spelled
+// self. The bundle is written next to the input YAML by default, so a cd step is only worth
+// printing when the user has to leave the current directory; dir is quoted for goos's shell when
+// it can be.
+func convertNextSteps(goos, dir, self, jobKey string) []string {
+	var steps []string
+	if dir != "." {
+		quoted, ok := shellquote.Arg(goos, dir)
+		if !ok {
+			quoted = dir
+		}
+		steps = append(steps, "cd "+quoted)
+	}
+	return append(steps,
+		self+" bundle validate",
+		self+" bundle deploy",
+		self+" bundle run "+jobKey+" --no-wait",
+	)
+}
+
+// cliArg0 is argv[0]: the path or name the shell ran this binary by, which PowerShell expands to a
+// full path. Tests set it, since the test binary's own path would otherwise show up in every hint.
+var cliArg0 = invokedAs()
+
+// invokedAs is argv[0], or "" for an empty argv, which then spells the CLI "databricks".
+func invokedAs() string {
+	if len(os.Args) == 0 {
+		return ""
+	}
+	return os.Args[0]
+}
+
+// cliInvocation is how the user should spell this binary in a follow-up command, quoted for
+// pasting into this platform's shell. A path the shell can't run as printed is still named as
+// typed: the next steps need this build, not whichever databricks is on PATH. When the steps
+// leave the current directory, a relative path is made absolute, since it no longer resolves. It
+// is joined to the working directory as written, so a ".." after a symlink resolves as the OS
+// resolves it.
+func cliInvocation(leavesCwd bool) string {
+	arg0 := cliArg0
+	if leavesCwd && relativeCLIPath(runtime.GOOS, arg0) {
+		if abs, err := mcpconfig.AbsoluteAsWritten(arg0); err == nil {
+			arg0 = abs
+		}
+	}
+	return spellCLI(runtime.GOOS, arg0, exec.LookPath)
+}
+
+// spellCLI is cliInvocationFor, except that an argv[0] that is the databricks found on PATH is
+// spelled "databricks": a shell such as PowerShell passes a PATH command's full path as argv[0].
+func spellCLI(goos, arg0 string, lookPath func(string) (string, error)) string {
+	if found, err := lookPath("databricks"); err == nil && sameFile(found, arg0) {
 		return "databricks"
 	}
-	if arg0 == filepath.Base(arg0) {
-		return "databricks"
+	spelled, _ := cliInvocationFor(goos, arg0)
+	return spelled
+}
+
+// sameFile reports whether paths a and b name the same file, through any symlinks.
+func sameFile(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
 	}
-	return arg0
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
+// cliPathSeparators are the characters that make argv[0] a path on goos rather than a name the
+// shell looked up on PATH.
+func cliPathSeparators(goos string) string {
+	if goos == "windows" {
+		return `/\:`
+	}
+	return "/"
+}
+
+// cliInvocationFor spells arg0 for a follow-up command on goos, and reports whether the shell runs
+// it as printed. A path-qualified argv[0] (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed; a
+// bare name resolved via PATH is reported as "databricks". A path no quoting keeps literal, or on
+// Windows one that needs quotes, is returned as typed and not runnable: PowerShell runs a quoted
+// program name only after `&`, which cmd.exe reads as a separator.
+func cliInvocationFor(goos, arg0 string) (string, bool) {
+	if !strings.ContainsAny(arg0, cliPathSeparators(goos)) {
+		return "databricks", true
+	}
+	quoted, ok := shellquote.Arg(goos, arg0)
+	if !ok || (goos == "windows" && quoted != arg0) {
+		return arg0, false
+	}
+	return quoted, true
 }

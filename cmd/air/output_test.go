@@ -22,8 +22,11 @@ func TestRenderEnvelope(t *testing.T) {
 // withOutput registers the --output flag on cmd and sets it, mirroring how the
 // root command wires output mode in production. Subcommand unit tests need it
 // because they invoke RunE without going through the root command.
+// withOutput adds the flags the root command gives every command: the output format and
+// the profile, which a dry run reads.
 func withOutput(cmd *cobra.Command, output flags.Output) *cobra.Command {
 	cmd.Flags().Var(&output, "output", "")
+	cmd.Flags().String("profile", "", "")
 	return cmd
 }
 

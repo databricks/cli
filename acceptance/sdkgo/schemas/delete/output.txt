@@ -1,0 +1,13 @@
+
+>>> [CLI] schemas delete mycatalog.myschema --force
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/schemas
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/schemas/mycatalog.myschema",
+  "q": {
+    "force": "true"
+  }
+}
