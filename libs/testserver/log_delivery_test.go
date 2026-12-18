@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func logDeliveryRequest(credentialsID string, status billing.LogDeliveryConfigStatus) billing.WrappedCreateLogDeliveryConfiguration {
+func logDeliveryRequest(credentialsID, storageConfigurationID string, status billing.LogDeliveryConfigStatus) billing.WrappedCreateLogDeliveryConfiguration {
 	return billing.WrappedCreateLogDeliveryConfiguration{
 		LogDeliveryConfiguration: billing.CreateLogDeliveryConfigurationParams{
 			CredentialsId:          credentialsID,
-			StorageConfigurationId: "storage-1",
+			StorageConfigurationId: storageConfigurationID,
 			LogType:                billing.LogTypeAuditLogs,
 			OutputFormat:           billing.OutputFormatJson,
 			Status:                 status,
@@ -26,7 +26,7 @@ func TestLogDeliveryCreateAndList(t *testing.T) {
 	ctx := t.Context()
 	var configIDs []string
 	for range 3 {
-		created, err := a.LogDelivery.Create(ctx, logDeliveryRequest("creds-1", ""))
+		created, err := a.LogDelivery.Create(ctx, logDeliveryRequest("creds-1", "storage-1", ""))
 		require.NoError(t, err)
 		config := created.LogDeliveryConfiguration
 		require.NotNil(t, config)
@@ -38,10 +38,12 @@ func TestLogDeliveryCreateAndList(t *testing.T) {
 		assert.Equal(t, config.CreationTime, config.UpdateTime)
 		configIDs = append(configIDs, config.ConfigId)
 	}
-	disabled, err := a.LogDelivery.Create(ctx, logDeliveryRequest("creds-1", billing.LogDeliveryConfigStatusDisabled))
+	disabled, err := a.LogDelivery.Create(ctx, logDeliveryRequest("creds-1", "storage-1", billing.LogDeliveryConfigStatusDisabled))
 	require.NoError(t, err)
 	assert.Equal(t, billing.LogDeliveryConfigStatusDisabled, disabled.LogDeliveryConfiguration.Status)
-	_, err = a.LogDelivery.Create(ctx, logDeliveryRequest("creds-2", ""))
+	_, err = a.LogDelivery.Create(ctx, logDeliveryRequest("creds-2", "storage-1", ""))
+	require.NoError(t, err)
+	_, err = a.LogDelivery.Create(ctx, logDeliveryRequest("creds-1", "storage-2", ""))
 	require.NoError(t, err)
 
 	// The server pages at two configurations, so listing three makes the iterator follow
@@ -60,7 +62,7 @@ func TestLogDeliveryCreateAndList(t *testing.T) {
 
 	all, err = a.LogDelivery.ListAll(ctx, billing.ListLogDeliveryRequest{})
 	require.NoError(t, err)
-	assert.Len(t, all, 5)
+	assert.Len(t, all, 6)
 
 	_, err = a.LogDelivery.ListAll(ctx, billing.ListLogDeliveryRequest{PageToken: "x"})
 	assert.ErrorIs(t, err, apierr.ErrBadRequest)
