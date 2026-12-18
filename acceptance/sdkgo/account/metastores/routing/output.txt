@@ -15,7 +15,7 @@
   }
 }
 
->>> [CLI] account metastores get metastore-1
+>>> DATABRICKS_WORKSPACE_ID=1234 [CLI] account metastores get metastore-1
 {
   "metastore_info": {
     "metastore_id": "metastore-1",
