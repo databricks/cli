@@ -113,15 +113,52 @@ func TestRestoreFromSiblings_AmbiguousAcrossSiblings(t *testing.T) {
 	assert.Equal(t, "raw_data", result["task_key"])
 }
 
+// TestRestoreFromSiblings_CompoundCandidatesAgree restores an added value that
+// two sibling templates agree on, which main missed by corrupting one of them.
+func TestRestoreFromSiblings_CompoundCandidatesAgree(t *testing.T) {
+	siblings := []structvar.View{
+		treeView(map[string]any{"default": "${var.acct}-${var.tier}"}),
+		treeView(map[string]any{"default": "${var.acct}-old"}),
+	}
+	resolved := variablesConfig(t, map[string]any{"acct": "acct", "tier": "acc"})
+	value := map[string]any{"default": "acct-v2"}
+	result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
+	assert.Equal(t, "${var.acct}-v2", result["default"])
+}
+
+// TestRestoreFromSiblings_PureAndCompoundCandidatesDisagree keeps an added
+// value literal when it equals one sibling's variable and also fits another
+// sibling's template: the two candidates disagree, as with two pure references.
+func TestRestoreFromSiblings_PureAndCompoundCandidatesDisagree(t *testing.T) {
+	resolved := variablesConfig(t, map[string]any{"whole": "acct-v2", "acct": "acct", "brace": "{"})
+	for _, other := range []string{"${var.acct}-${var.brace}", "${var.acct}-old"} {
+		t.Run(other, func(t *testing.T) {
+			siblings := []structvar.View{
+				treeView(map[string]any{"default": "${var.whole}"}),
+				treeView(map[string]any{"default": other}),
+			}
+			value := map[string]any{"default": "acct-v2"}
+			result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
+			assert.Equal(t, "acct-v2", result["default"])
+		})
+	}
+}
+
 // TestRestoreCompoundInterpolation covers the template alignment algorithm.
 // End-to-end coverage (pure ref match, sibling match, non-sequence skip, etc.)
 // lives in acceptance/bundle/config-remote-sync/resolve_variables.
 func TestRestoreCompoundInterpolation(t *testing.T) {
 	resolved := variablesConfig(t, map[string]any{
-		"host": "dev-sql.example.com",
-		"port": "1433",
-		"db":   "analytics_dev",
-		"acct": "acct",
+		"host":     "dev-sql.example.com",
+		"port":     "1433",
+		"db":       "analytics_dev",
+		"acct":     "acct",
+		"tier":     "acc",
+		"env":      "dev",
+		"brace":    "{",
+		"a":        "x$",
+		"b":        "y",
+		"currency": "$",
 	})
 
 	tests := []struct {
@@ -141,6 +178,48 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 			template: "jdbc:sqlserver://${var.host}:${var.port};database=${var.db}",
 			remote:   "jdbc:sqlserver://dev-sql.example.com:5432;database=analytics_dev",
 			want:     "jdbc:sqlserver://${var.host}:5432;database=${var.db}",
+		},
+		{
+			name:     "value is not matched inside a reference restored before it",
+			template: "${var.acct}-${var.tier}",
+			remote:   "acct-acc-v2",
+			want:     "${var.acct}-${var.tier}-v2",
+		},
+		{
+			name:     "value that only shows up inside a restored reference stays literal",
+			template: "${var.acct}-${var.tier}",
+			remote:   "acct-v2",
+			want:     "${var.acct}-v2",
+		},
+		{
+			name:     "variable used twice",
+			template: "${var.env}-${var.env}",
+			remote:   "dev-dev-v2",
+			want:     "${var.env}-${var.env}-v2",
+		},
+		{
+			name:     "reference after a literal dollar sign is not written",
+			template: "${var.env}-${var.brace}",
+			remote:   "dev-${1}",
+			want:     "${var.env}-${1}",
+		},
+		{
+			name:     "dropping an escaped reference can escape the next one",
+			template: "${var.a}${var.b}",
+			remote:   "$x$y",
+			want:     "$x$y",
+		},
+		{
+			name:     "dollar sign supplied by a later reference",
+			template: "${var.acct}${var.currency}",
+			remote:   "$acct",
+			want:     "${var.currency}${var.acct}",
+		},
+		{
+			name:     "dollar sign supplied by an earlier reference",
+			template: "${var.currency}${var.acct}",
+			remote:   "$acct",
+			want:     "${var.currency}${var.acct}",
 		},
 		{
 			name:     "completely unrelated value falls back to hardcoded",
