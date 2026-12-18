@@ -1239,6 +1239,34 @@ func TestPlanReasons(t *testing.T) {
 				"such as 1e39",
 		},
 		{
+			name: "a flag that sdk-go holds as bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["name"] = &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeBytes}
+			},
+			classic: "request field name is a string in the classic SDK, which sends " +
+				"the text as given, and bytes in sdk-go, which sends them as canonical base64 " +
+				"and leaves out an empty value",
+		},
+		{
+			name: "a positional argument that sdk-go holds as bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["id"] = &sdkgo.Field{Go: "Id", Type: sdkgo.JSONTypeBytes}
+			},
+			classic: "positional argument id: request field id is a string in the " +
+				"classic SDK, which sends the text as given, and bytes in sdk-go, " +
+				"which sends them as canonical base64 and leaves out an empty value",
+		},
+		{
+			name: "an int that sdk-go holds as bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["size"] = &sdkgo.Field{Go: "Size", Type: sdkgo.JSONTypeBytes}
+			},
+			classic: "request field size has type int in the classic SDK and bytes in sdk-go",
+		},
+		{
 			name: "a flag on a member of a oneof",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
