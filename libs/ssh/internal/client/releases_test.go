@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"path"
@@ -18,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/testserver"
@@ -123,7 +125,7 @@ func TestUploadReleasesWithExistingBinary(t *testing.T) {
 			wantUploaded: nil,
 		},
 		{
-			name:         "dev version overwrites the binary",
+			name:         "dev version without a recorded hash uploads the binary",
 			version:      "1.12.1-dev+abcdef123456",
 			wantUploaded: []string{"amd64", "arm64"},
 		},
@@ -140,14 +142,23 @@ func TestUploadReleasesWithExistingBinary(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			var uploaded []string
+			// A development archive is read twice, once to hash it and once to upload it, so the
+			// uploads are counted from the archive writes rather than the provider calls.
+			recorder := &recordingFiler{Filer: workspaceFiler}
 			getRelease := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
-				uploaded = append(uploaded, architecture)
 				return io.NopCloser(strings.NewReader("new")), nil
 			}
 
-			err = uploadReleases(ctx, workspaceFiler, getRelease, tt.version, "")
+			err = uploadReleases(ctx, recorder, getRelease, tt.version, "", func() {})
 			require.NoError(t, err)
+			var uploaded []string
+			for _, arch := range []string{"amd64", "arm64"} {
+				for _, name := range recorder.archiveWrites {
+					if strings.Contains(name, "_linux_"+arch+"/") {
+						uploaded = append(uploaded, arch)
+					}
+				}
+			}
 			assert.Equal(t, tt.wantUploaded, uploaded)
 		})
 	}
@@ -181,12 +192,10 @@ func TestUploadReleasesSendsEachArchiveOnce(t *testing.T) {
 			},
 		},
 		{
-			name:    "dev version again into existing folders",
+			name:    "dev version again into existing folders skips the same archive",
 			version: "1.12.1-dev+abcdef123456",
 			uploads: 2,
 			want: []string{
-				"databricks_cli_linux_amd64 200",
-				"databricks_cli_linux_arm64 200",
 				"databricks_cli_linux_amd64 200",
 				"databricks_cli_linux_arm64 200",
 			},
@@ -200,7 +209,8 @@ func TestUploadReleasesSendsEachArchiveOnce(t *testing.T) {
 			var mu sync.Mutex
 			var imports []string
 			server.ResponseCallback = func(req *testserver.Request, resp *testserver.EncodedResponse) {
-				if !strings.HasPrefix(req.URL.Path, "/api/2.0/workspace-files/import-file/") {
+				// Only the archives: the hash file beside each binary is imported too.
+				if !strings.HasPrefix(req.URL.Path, "/api/2.0/workspace-files/import-file/") || !strings.HasSuffix(req.URL.Path, ".zip") {
 					return
 				}
 				mu.Lock()
@@ -220,7 +230,7 @@ func TestUploadReleasesSendsEachArchiveOnce(t *testing.T) {
 				return io.NopCloser(bytes.NewReader(archive)), nil
 			}
 			for range tt.uploads {
-				err = uploadReleases(t.Context(), workspaceFiler, getRelease, tt.version, "")
+				err = uploadReleases(t.Context(), workspaceFiler, getRelease, tt.version, "", func() {})
 				require.NoError(t, err)
 			}
 
@@ -298,7 +308,7 @@ func TestWithPyPIFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var calls []string
 			getRelease := withPyPIFallback(provider("github", tt.githubErr, &calls), provider("pypi", tt.pypiErr, &calls))
-			ctx, cancel := context.WithCancel(pipConfigContext(t, "", ""))
+			ctx, cancel := context.WithCancel(sshIndexContext(t, ""))
 			defer cancel()
 			if tt.canceled {
 				cancel()
@@ -339,35 +349,60 @@ func TestWithPyPIFallbackSkipsGitHubOnceItFails(t *testing.T) {
 	assert.Equal(t, []string{"github amd64", "pypi amd64", "pypi arm64"}, calls)
 }
 
+// The fallback is announced once, at the default log level, with the host of the index and
+// without the GitHub error, which can quote the signed URL of a redirect.
+func TestWithPyPIFallbackWarnsWhichIndexIsUsed(t *testing.T) {
+	github := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return nil, errors.New("failed to download https://release-assets.test/cli.zip?sig=signed-token: HTTP 403")
+	}
+	pypi := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(architecture)), nil
+	}
+
+	var logs bytes.Buffer
+	ctx := sshIndexContext(t, "https://user:secret@pypi-mirror.test/simple")
+	ctx = log.NewContext(ctx, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	getRelease := withPyPIFallback(github, pypi)
+	for _, arch := range []string{"amd64", "arm64"} {
+		release, err := getRelease(ctx, arch, testWheelVersion, "")
+		require.NoError(t, err)
+		require.NoError(t, release.Close())
+	}
+
+	assert.Equal(t, 1, strings.Count(logs.String(), "Trying the Python package index at pypi-mirror.test for the SSH server binary"), logs.String())
+	assert.NotContains(t, logs.String(), "signed-token")
+	assert.NotContains(t, logs.String(), "secret")
+}
+
 func TestWithPyPIFallbackNamesWhatToAllow(t *testing.T) {
 	failing := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
 		return nil, errors.New("blocked")
 	}
 
 	tests := []struct {
-		name        string
-		pipIndexURL string
-		wantErr     string
+		name     string
+		indexURL string
+		wantErr  string
 	}{
 		{
 			name: "no index configured",
 			wantErr: "Downloading it from the Python package index failed too: blocked\n\n" +
 				"The SSH tunnel uploads the Linux build of the Databricks CLI to your workspace. " +
 				"Allow access to GitHub (github.com, release-assets.githubusercontent.com) or PyPI " +
-				"(pypi.org, files.pythonhosted.org), or set PIP_INDEX_URL, or index-url in your per-user pip config, " +
-				"to an HTTPS PyPI mirror that serves the databricks package",
+				"(pypi.org, files.pythonhosted.org), or set DATABRICKS_SSH_PYPI_INDEX_URL " +
+				"to an HTTPS PyPI mirror that you trust to serve the databricks package",
 		},
 		{
-			name:        "mirror configured",
-			pipIndexURL: "https://pypi-mirror.test/simple",
+			name:     "mirror configured",
+			indexURL: "https://pypi-mirror.test/simple",
 			wantErr: "Allow access to GitHub (github.com, release-assets.githubusercontent.com), or check that the " +
-				"HTTPS package index set by PIP_INDEX_URL, or index-url in your per-user pip config, serves the databricks package",
+				"HTTPS package index set by DATABRICKS_SSH_PYPI_INDEX_URL serves the databricks package",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := pipConfigContext(t, tt.pipIndexURL, "")
+			ctx := sshIndexContext(t, tt.indexURL)
 			_, err := withPyPIFallback(failing, failing)(ctx, "amd64", testWheelVersion, "")
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
@@ -380,7 +415,7 @@ func TestWithPyPIFallbackNamesWhatToAllow(t *testing.T) {
 func TestUploadReleasesFromPyPI(t *testing.T) {
 	binaries := testBinaries()
 	index := newTestIndex(t, testIndexFiles(t, binaries), testIndexOptions{})
-	ctx := pipConfigContext(t, index.URL+"/simple", "")
+	ctx := sshIndexContext(t, index.URL+"/simple")
 
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
@@ -395,7 +430,7 @@ func TestUploadReleasesFromPyPI(t *testing.T) {
 	githubReleaseProvider = func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
 		return nil, errors.New("failed to download: HTTP 403")
 	}
-	require.NoError(t, UploadTunnelReleases(ctx, client, testWheelVersion, ""))
+	require.NoError(t, UploadTunnelReleases(ctx, client, testWheelVersion, "", func() {}))
 
 	versionedDir, err := workspace.GetWorkspaceVersionedDir(ctx, client, testWheelVersion)
 	require.NoError(t, err)
@@ -547,6 +582,26 @@ func TestUploadReleasesReportsFailedStep(t *testing.T) {
 			wantErr:    "failed to upload file databricks_cli_1.12.0_linux_amd64/databricks.zip to workspace: access denied: " + versionedDir + "/databricks_cli_1.12.0_linux_amd64/databricks.zip",
 		},
 		{
+			// Before any download, as the folder always was: a workspace that refuses it fails
+			// without waiting on GitHub.
+			name: "folder refused",
+			handlers: func(server *testserver.Server) {
+				server.Handle("POST", "/api/2.0/workspace/mkdirs", func(req testserver.Request) any {
+					return testserver.Response{
+						StatusCode: http.StatusInternalServerError,
+						Body:       map[string]string{"error_code": "INTERNAL_ERROR", "message": "internal error"},
+					}
+				})
+			},
+			getRelease: func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+				t.Error("the archive is fetched before its folder exists")
+				return nil, errors.New("unexpected")
+			},
+			wantStep:  protos.SshTunnelBinaryUploadStepMkdir,
+			wantClass: protos.SshTunnelBinaryUploadErrorServerError,
+			wantErr:   "failed to create directory databricks_cli_1.12.0_linux_amd64 in workspace: internal error",
+		},
+		{
 			name: "download failed",
 			getRelease: func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
 				return nil, errors.New("failed to download: HTTP 404")
@@ -589,7 +644,7 @@ func TestUploadReleasesReportsFailedStep(t *testing.T) {
 			workspaceFiler, err := filer.NewWorkspaceFilesClient(client, versionedDir)
 			require.NoError(t, err)
 
-			err = uploadReleases(t.Context(), workspaceFiler, tt.getRelease, version, "")
+			err = uploadReleases(t.Context(), workspaceFiler, tt.getRelease, version, "", func() {})
 			require.Error(t, err)
 			assert.Equal(t, tt.wantErr, err.Error())
 			step, class := binaryUploadFailure(err)

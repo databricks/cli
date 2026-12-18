@@ -1,6 +1,5 @@
-# The text template in cmd/account/storage/overrides.go reads .RootBucketInfo.BucketName,
-# which fails on a storage configuration that has no root_bucket_info. JSON output
-# uses no template.
+# The text template fails on a storage configuration that has no root_bucket_info, which
+# is a bug: Badness in test.toml says what it should print. JSON output uses no template.
 trace musterr $CLI account storage list
 trace $CLI account storage list -o json
 

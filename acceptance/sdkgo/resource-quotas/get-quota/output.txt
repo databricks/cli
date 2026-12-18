@@ -1,0 +1,45 @@
+
+>>> [CLI] resource-quotas get-quota CATALOG quotas_a schema-quota
+{
+  "quota_info": {
+    "last_refreshed_at": [UNIX_TIME_MILLIS][0],
+    "parent_full_name": "quotas_a",
+    "parent_securable_type": "CATALOG",
+    "quota_count": 2,
+    "quota_limit": 10000,
+    "quota_name": "schema-quota"
+  }
+}
+
+>>> [CLI] resource-quotas get-quota METASTORE [UUID] catalog-quota
+{
+  "quota_info": {
+    "last_refreshed_at": [UNIX_TIME_MILLIS][1],
+    "parent_full_name": "[UUID]",
+    "parent_securable_type": "METASTORE",
+    "quota_count": 2,
+    "quota_limit": 1000,
+    "quota_name": "catalog-quota"
+  }
+}
+
+=== a quota that the parent doesn't have
+
+>>> musterr [CLI] resource-quotas get-quota CATALOG quotas_a table-quota
+Error: Quota table-quota of CATALOG 'quotas_a' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //resource-quotas
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/resource-quotas/CATALOG/quotas_a/schema-quota"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/resource-quotas/METASTORE/[UUID]/catalog-quota"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/resource-quotas/CATALOG/quotas_a/table-quota"
+}
