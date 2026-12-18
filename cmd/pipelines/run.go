@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/pipelineevents"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -185,7 +186,7 @@ func fetchAndDisplayPipelineUpdate(ctx context.Context, w *databricks.WorkspaceC
 
 	// The public events API rejects event_type filters.
 	events, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]pipelines.PipelineEvent, error) {
-		return w.Pipelines.ListPipelineEventsAll(ctx, pipelines.ListPipelineEventsRequest{
+		return pipelineevents.List[pipelines.PipelineEvent](ctx, w.Config, pipelines.ListPipelineEventsRequest{
 			PipelineId: pipelineId,
 			Filter:     fmt.Sprintf("update_id='%s'", updateId),
 			OrderBy:    []string{"timestamp asc"},

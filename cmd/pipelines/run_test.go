@@ -1,6 +1,7 @@
 package pipelines
 
 import (
+	"net/url"
 	"testing"
 	"time"
 
@@ -17,9 +18,10 @@ func TestFetchAndDisplayPipelineUpdateFiltersProgressAcrossPages(t *testing.T) {
 	server.Handle("GET", "/api/2.0/pipelines/pipeline-1/updates/update-1", func(req testserver.Request) any {
 		return pipelines.GetUpdateResponse{Update: &pipelines.UpdateInfo{UpdateId: "update-1"}}
 	})
+	var queries []url.Values
 	server.Handle("GET", "/api/2.0/pipelines/pipeline-1/events", func(req testserver.Request) any {
+		queries = append(queries, req.URL.Query())
 		if req.URL.Query().Get("page_token") == "" {
-			assert.Equal(t, "update_id='update-1'", req.URL.Query().Get("filter"))
 			return pipelines.ListPipelineEventsResponse{
 				NextPageToken: "next-page",
 				Events: []pipelines.PipelineEvent{
@@ -28,7 +30,6 @@ func TestFetchAndDisplayPipelineUpdateFiltersProgressAcrossPages(t *testing.T) {
 				},
 			}
 		}
-		assert.Equal(t, "next-page", req.URL.Query().Get("page_token"))
 		return pipelines.ListPipelineEventsResponse{
 			Events: []pipelines.PipelineEvent{
 				{EventType: "update_progress", Timestamp: "2026-01-01T00:00:10Z", Message: "Update is COMPLETED."},
@@ -43,6 +44,11 @@ func TestFetchAndDisplayPipelineUpdateFiltersProgressAcrossPages(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, stdout.String(), "WAITING_FOR_RESOURCES")
 	assert.Contains(t, stdout.String(), "10.0s")
+	// The API rejects a page_token beside filter or order_by, which the token carries.
+	assert.Equal(t, []url.Values{
+		{"filter": {"update_id='update-1'"}, "order_by": {"timestamp asc"}},
+		{"page_token": {"next-page"}},
+	}, queries)
 }
 
 func TestDisplayPipelineUpdate(t *testing.T) {

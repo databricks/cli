@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"regexp"
 	"slices"
 	"time"
@@ -13,8 +14,13 @@ import (
 	pipelinesCli "github.com/databricks/cli/cmd/pipelines"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/pipelineevents"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	pipelinesv2 "github.com/databricks/sdk-go/pipelines/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -80,6 +86,128 @@ With a PIPELINE_ID: Stops the pipeline identified by the UUID using the API.`
 	})
 
 	startUpdateOverrides = append(startUpdateOverrides, startUpdateOverride)
+	listPipelineEventsOverrides = append(listPipelineEventsOverrides,
+		listPipelineEventsOverride)
+	listPipelineEventsModularOverrides = append(listPipelineEventsModularOverrides,
+		listPipelineEventsModularOverride)
+}
+
+// listPipelineEventsOverride lists the events with pipelineevents.Iterator: the classic
+// SDK's iterator sends the first request's filter again with the next page's token, which
+// the API rejects.
+func listPipelineEventsOverride(cmd *cobra.Command, _ *pipelines.ListPipelineEventsRequest) {
+	originalRunE := cmd.RunE
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		w := cmdctx.WorkspaceClient(cmd.Context())
+		apiClient, err := client.New(w.Config)
+		if err != nil {
+			return err
+		}
+		w.Pipelines = &eventsPager{PipelinesInterface: w.Pipelines, apiClient: apiClient}
+		return originalRunE(cmd, args)
+	}
+}
+
+// eventsPager pages ListPipelineEvents as the API requires and passes every other call
+// through.
+type eventsPager struct {
+	pipelines.PipelinesInterface
+	apiClient *client.DatabricksClient
+}
+
+func (p *eventsPager) ListPipelineEvents(
+	_ context.Context,
+	req pipelines.ListPipelineEventsRequest,
+) listing.Iterator[pipelines.PipelineEvent] {
+	return pipelineevents.Iterator[pipelines.PipelineEvent](p.apiClient, req)
+}
+
+// listPipelineEventsModularOverride lists the events with modularEvents: sdk-go's
+// EventsIter sends the first request's filter again with the next page's token, which the
+// API rejects. It runs the generated command's steps otherwise.
+func listPipelineEventsModularOverride(
+	cmd *cobra.Command,
+	req *pipelinesv2.ListPipelineEventsRequest,
+) {
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, pipelinesv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No PIPELINE_ID argument specified. Loading names for Pipelines drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*pipelinesv2.PipelineStateInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListIter(ctx, pipelinesv2.ListPipelinesRequest{})
+			}
+			name := func(item *pipelinesv2.PipelineStateInfo) *string { return item.Name }
+			id := func(item *pipelinesv2.PipelineStateInfo) *string { return item.PipelineId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Pipelines drop-down. "+
+					"Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The pipeline to return events for")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the pipeline to return events for")
+		}
+		req.PipelineId = &args[0]
+
+		limit, err := cmd.Flags().GetInt("limit")
+		if err != nil {
+			return err
+		}
+		if limit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", limit)
+		}
+		if limit > 0 {
+			ctx = cmdio.WithLimit(ctx, limit)
+		}
+		items := modularEvents(sdkgo.WithPaginationUserAgent(ctx), c, *req)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+}
+
+// modularEvents yields the events that req selects, reading one page at a time with
+// sdk-go's Events. Each request after the first sends only page_token and max_results,
+// since the token carries the first request's filter and order_by.
+func modularEvents(
+	ctx context.Context,
+	c *pipelinesv2.Client,
+	req pipelinesv2.ListPipelineEventsRequest,
+) iter.Seq2[*pipelinesv2.PipelineEvent, error] {
+	return func(yield func(*pipelinesv2.PipelineEvent, error) bool) {
+		pageReq := req
+		for {
+			resp, err := c.Events(ctx, pageReq)
+			if err != nil {
+				yield(nil, err)
+				return
+			}
+			for i := range resp.Events {
+				if !yield(&resp.Events[i], nil) {
+					return
+				}
+			}
+			if resp.NextPageToken == nil || *resp.NextPageToken == "" {
+				return
+			}
+			pageReq = pipelinesv2.ListPipelineEventsRequest{
+				PipelineId: req.PipelineId,
+				PageToken:  resp.NextPageToken,
+				MaxResults: req.MaxResults,
+			}
+		}
+	}
 }
 
 // startUpdateOverride adds --wait, which blocks until the started update ends and
