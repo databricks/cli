@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -133,7 +134,7 @@ func TestPermissionsOfDeletedPipeline(t *testing.T) {
 }
 
 // Until its permissions are set, a job or a pipeline lists its creator, a user or a
-// service principal, as owner.
+// service principal, as owner, and a PATCH starts from the ACL that GET lists.
 func TestPermissionsNeverSet(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	isOwner := []iam.Permission{{
@@ -150,6 +151,14 @@ func TestPermissionsNeverSet(t *testing.T) {
 		DisplayName:          TestUserSP.UserName,
 		AllPermissions:       isOwner,
 	}
+	// The entry that permissionsRequest's PATCH adds.
+	usersCanManage := iam.AccessControlResponse{
+		GroupName: "users",
+		AllPermissions: []iam.Permission{{
+			PermissionLevel: "CAN_MANAGE",
+			ForceSendFields: []string{"Inherited"},
+		}},
+	}
 
 	spToken := ServicePrincipalTokenPrefix + "-token"
 	spJob := workspace.JobsCreate(Request{Body: []byte(`{"name": "sp-job"}`), Token: spToken})
@@ -162,6 +171,8 @@ func TestPermissionsNeverSet(t *testing.T) {
 		objectType string
 		objectId   string
 		want       []iam.AccessControlResponse
+		// patchFrom is the ACL that a PATCH starts from, when it isn't the one GET lists.
+		patchFrom []iam.AccessControlResponse
 	}{
 		{
 			name:       "a job",
@@ -192,13 +203,23 @@ func TestPermissionsNeverSet(t *testing.T) {
 			objectType: "jobs",
 			objectId:   "404",
 			want:       []iam.AccessControlResponse{},
+			patchFrom:  defaultPermissions("jobs"),
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			get := permissionsRequest(workspace, http.MethodGet, "", tc.objectType, tc.objectId, "dbapi123")
 			require.Equal(t, 0, get.StatusCode)
-			assert.Equal(t, tc.want, get.Body.(iam.ObjectPermissions).AccessControlList)
+			acl := get.Body.(iam.ObjectPermissions).AccessControlList
+			assert.Equal(t, tc.want, acl)
+
+			patchFrom := tc.patchFrom
+			if patchFrom == nil {
+				patchFrom = acl
+			}
+			patch := permissionsRequest(workspace, http.MethodPatch, "", tc.objectType, tc.objectId, "dbapi123")
+			require.Equal(t, 0, patch.StatusCode)
+			assert.Equal(t, append(slices.Clone(patchFrom), usersCanManage), patch.Body.(iam.ObjectPermissions).AccessControlList)
 		})
 	}
 }
