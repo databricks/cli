@@ -1,10 +1,12 @@
 package testserver
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -66,6 +68,15 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 			wantCode:    "RESOURCE_DOES_NOT_EXIST",
 			wantMessage: "endpoints missing does not exist",
 		},
+		{
+			name:        "a pipeline that doesn't exist, for an admin",
+			objectType:  "pipelines",
+			objectId:    "missing",
+			token:       "dbapi123",
+			wantStatus:  404,
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "pipelines missing does not exist",
+		},
 	}
 	for _, tc := range tests {
 		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
@@ -84,14 +95,111 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 	}
 }
 
-// The admin passes the API's Manage check, so a pipeline that doesn't exist keeps the
-// "empty ACL on miss" fallback of GetPermissions.
-func TestPermissionsOfMissingPipelineForAdmin(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
+// A request on a deleted pipeline's permissions gets the 404 of a pipeline that never
+// existed, even when they were set before the delete.
+func TestPermissionsOfDeletedPipeline(t *testing.T) {
+	for _, setBeforeDelete := range []bool{false, true} {
+		t.Run(fmt.Sprintf("set before delete: %t", setBeforeDelete), func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", "dbapi123")
+			pipelineId := createTestPipeline(t, workspace)
+			if setBeforeDelete {
+				patch := permissionsRequest(workspace, http.MethodPatch, "", "pipelines", pipelineId, "dbapi123")
+				require.Equal(t, 0, patch.StatusCode)
+			}
+			require.Equal(t, 0, MapDelete(workspace, workspace.Pipelines, pipelineId).StatusCode)
 
-	response := permissionsRequest(workspace, http.MethodGet, "", "pipelines", "missing", "dbapi123")
-	require.Equal(t, 0, response.StatusCode)
-	assert.Equal(t, "/pipelines/missing", response.Body.(iam.ObjectPermissions).ObjectId)
+			for _, method := range []string{http.MethodGet, http.MethodPatch} {
+				response := permissionsRequest(workspace, method, "", "pipelines", pipelineId, "dbapi123")
+				assert.Equal(t, 404, response.StatusCode, method)
+				assert.Equal(t, map[string]string{
+					"error_code": "RESOURCE_DOES_NOT_EXIST",
+					"message":    fmt.Sprintf("pipelines %s does not exist", pipelineId),
+				}, response.Body, method)
+			}
+		})
+	}
+}
+
+// The API's Manage check refuses a guest's GET, PUT and PATCH on a pipeline that it can't
+// manage, and lets a guest that may manage it through.
+func TestPermissionsOfPipelineForGuest(t *testing.T) {
+	const admin = UserNameTokenPrefix + "123"
+	const guest = GuestServicePrincipalTokenPrefix + "123"
+	guestName := TestUserSP.UserName
+
+	tests := []struct {
+		name       string
+		creator    string
+		acl        string
+		wantDenied bool
+	}{
+		{
+			name:       "a pipeline that another user created",
+			creator:    admin,
+			wantDenied: true,
+		},
+		{
+			name:    "a pipeline that the guest created",
+			creator: guest,
+		},
+		{
+			name:       "a pipeline that the guest created and whose owner is another user",
+			creator:    guest,
+			acl:        `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]`,
+			wantDenied: true,
+		},
+		{
+			name:       "an entry that lets the guest view the pipeline",
+			creator:    admin,
+			acl:        `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"service_principal_name": "` + guestName + `", "permission_level": "CAN_VIEW"}]`,
+			wantDenied: true,
+		},
+		{
+			name:    "an entry that lets the guest manage the pipeline",
+			creator: admin,
+			acl:     `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"service_principal_name": "` + guestName + `", "permission_level": "CAN_MANAGE"}]`,
+		},
+		{
+			name:    "an entry that makes the guest the owner",
+			creator: admin,
+			acl:     `[{"service_principal_name": "` + guestName + `", "permission_level": "IS_OWNER"}]`,
+		},
+	}
+	for _, tc := range tests {
+		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
+			t.Run(tc.name+"/"+method, func(t *testing.T) {
+				workspace := NewFakeWorkspace("http://test", admin)
+				created := workspace.PipelineCreate(Request{Body: []byte(`{"name": "p"}`), Token: tc.creator})
+				require.Equal(t, 0, created.StatusCode)
+				pipelineId := created.Body.(pipelines.CreatePipelineResponse).PipelineId
+				if tc.acl != "" {
+					set := workspace.SetPermissions(Request{
+						Body:  []byte(`{"access_control_list": ` + tc.acl + `}`),
+						Vars:  map[string]string{"object_type": "pipelines", "object_id": pipelineId},
+						Token: admin,
+					})
+					require.Equal(t, 0, set.(Response).StatusCode)
+				}
+
+				response := permissionsRequest(workspace, method, "", "pipelines", pipelineId, guest)
+				if !tc.wantDenied {
+					// Past the Manage check, a PUT of permissionsRequest's ACL, which names no
+					// owner, fails the owner rule of pipelines.
+					wantStatus := 0
+					if method == http.MethodPut {
+						wantStatus = 400
+					}
+					assert.Equal(t, wantStatus, response.StatusCode)
+					return
+				}
+				assert.Equal(t, 403, response.StatusCode)
+				body, ok := response.Body.(map[string]string)
+				require.True(t, ok)
+				assert.Equal(t, "PERMISSION_DENIED", body["error_code"])
+				assert.Equal(t, guestName+" does not have Manage permissions on Pipeline with ID: "+pipelineId+". Please contact the owner or an administrator for access.", body["message"])
+			})
+		}
+	}
 }
 
 // The Warehouses API's path and the Permissions API's path name the same object.

@@ -89,8 +89,8 @@ Warning: unknown field: not_a_field
 
 === a warehouse that doesn't exist
 
->>> musterr [CLI] warehouses set-permissions missing-warehouse --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
-Error: endpoints missing-warehouse does not exist
+>>> musterr [CLI] warehouses set-permissions 0123456789abcdef --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
+Error: endpoints 0123456789abcdef does not exist
 
 === Recorded requests
 
@@ -146,7 +146,7 @@ Error: endpoints missing-warehouse does not exist
 }
 {
   "method": "PUT",
-  "path": "/api/2.0/permissions/warehouses/missing-warehouse",
+  "path": "/api/2.0/permissions/warehouses/0123456789abcdef",
   "body": {
     "access_control_list": [
       {
