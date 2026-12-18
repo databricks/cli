@@ -82,13 +82,14 @@ func TestIdentityMeOutcomes(t *testing.T) {
 
 			testserver.AddDefaultHandlers(server)
 
+			start := time.Now()
 			outcome, deadline := StartIdentityMeShadow(t.Context(), w)
 			require.NotNil(t, outcome)
 
 			// One request and the first answer, whatever the status.
 			assert.Equal(t, tc.want, <-outcome)
 			assert.Equal(t, int64(1), identityMeRequests.Load())
-			assert.True(t, deadline.After(time.Now().Add(-identityMeTimeout)))
+			assert.WithinDuration(t, start.Add(identityMeTimeout), deadline, time.Second)
 		})
 	}
 }
