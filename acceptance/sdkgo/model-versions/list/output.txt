@@ -1,0 +1,26 @@
+
+>>> [CLI] model-versions list main.default.mymodel --include-browse --max-results 10
+[
+  {
+    "catalog_name": "main",
+    "model_name": "mymodel",
+    "schema_name": "default",
+    "status": "READY",
+    "version": 2
+  },
+  {
+    "version": 1
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/models
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/versions",
+  "q": {
+    "include_browse": "true",
+    "max_results": "10"
+  }
+}
