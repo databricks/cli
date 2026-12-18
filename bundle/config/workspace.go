@@ -2,7 +2,6 @@ package config
 
 import (
 	"context"
-	"path/filepath"
 	"strconv"
 
 	"github.com/databricks/cli/bundle/env"
@@ -213,15 +212,10 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 	if rt := httptransport.FromContext(ctx); rt != nil {
 		cfg.HTTPTransport = rt
 	}
-	if cfg.ConfigFile == "" && envlib.IsIsolated(ctx) {
-		if cf := envlib.Get(ctx, "DATABRICKS_CONFIG_FILE"); cf != "" {
-			cfg.ConfigFile = cf
-		} else if home, err := envlib.UserHomeDir(ctx); err == nil {
-			cfg.ConfigFile = filepath.Join(home, ".databrickscfg")
-		}
-	}
 
 	switch {
+	case envlib.IsIsolated(ctx):
+		envlib.ApplyIsolated(ctx, cfg)
 	case env.StrictProfileMatch(ctx) && (w.Host != "" || w.WorkspaceID != ""):
 		// The target's host and workspace ID must match a profile, even when
 		// auth env vars are set. A target with neither has nothing to match, so
@@ -234,26 +228,13 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 	case w.Host != "":
 		// If only the host is configured, we try and unambiguously match it to
 		// a profile in the user's databrickscfg file. Override the default loaders.
-		attrLoader := config.Loader(config.ConfigAttributes)
-		if envlib.HasOverrides(ctx) {
-			attrLoader = envlib.NewConfigLoader(ctx)
-		}
 		cfg.Loaders = []config.Loader{
-			attrLoader,
+			// Load auth creds from env vars
+			config.ConfigAttributes,
+
 			// Our loader that resolves a profile from the host alone.
 			// This only kicks in if the above loaders don't configure auth.
 			databrickscfg.ResolveProfileFromHost,
-		}
-	case envlib.IsIsolated(ctx):
-		cfg.Loaders = []config.Loader{
-			envlib.NewConfigLoader(ctx),
-			config.ConfigFile,
-		}
-	case envlib.HasOverrides(ctx):
-		cfg.Loaders = []config.Loader{
-			envlib.NewConfigLoader(ctx),
-			config.ConfigAttributes,
-			config.ConfigFile,
 		}
 	}
 

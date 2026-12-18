@@ -31,6 +31,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/cli/internal/testutil"
+
 	"github.com/databricks/cli/acceptance/fixtures/oldcli"
 
 	"github.com/databricks/cli/acceptance/internal"
@@ -104,8 +106,10 @@ func expandInvariantVariants(t *testing.T, onCloud, liteboxConfigured bool) []st
 	return variants
 }
 
-// TestInvariantVariantsMatchOldSuite verifies that the in-memory Go invariant suite
-// covers the exact same set of test variants as TestAccept/bundle/invariant.
+// TestInvariantVariantsMatchOldSuite checks that the Go suite finds the same invariant dirs as
+// TestAccept/bundle/invariant, and that their matrices expand to variants for every suite, with
+// the cloud ones a subset of the local ones. Both suites expand variants with the same harness
+// functions (internal.ExpandEnvMatrix, getSkipReason), which is what keeps the sets equal.
 func TestInvariantVariantsMatchOldSuite(t *testing.T) {
 	dirs := discoverInvariantDirs(t)
 	wantDirs := []string{
@@ -303,7 +307,6 @@ func invariantVariantWeight(suiteName string, envset []string) int {
 }
 
 type invariantDataFile struct {
-	srcPath    string
 	relPath    string
 	matchToken string
 	mode       fs.FileMode
@@ -335,10 +338,6 @@ func loadInvariantDataFiles(t *testing.T) []invariantDataFile {
 		if err != nil {
 			return err
 		}
-		absSrc, err := filepath.Abs(path)
-		if err != nil {
-			return err
-		}
 		topName := rel
 		if before, _, ok := strings.Cut(rel, "/"); ok {
 			topName = before
@@ -348,7 +347,6 @@ func loadInvariantDataFiles(t *testing.T) []invariantDataFile {
 			matchToken = "./app"
 		}
 		files = append(files, invariantDataFile{
-			srcPath:    absSrc,
 			relPath:    rel,
 			matchToken: matchToken,
 			mode:       info.Mode(),
@@ -852,9 +850,8 @@ func (vr *variantRun) renderConfig() {
 		}
 		dst := filepath.Join(vr.tmpDir, f.relPath)
 		require.NoError(vr.t, os.MkdirAll(filepath.Dir(dst), 0o755))
-		if err := os.Link(f.srcPath, dst); err != nil {
-			require.NoError(vr.t, os.WriteFile(dst, f.data, f.mode))
-		}
+		// A copy, not a link: a write in the bundle dir must not reach the repo's data files.
+		require.NoError(vr.t, os.WriteFile(dst, f.data, f.mode))
 	}
 
 	vr.runConfigInitHook()
@@ -1081,7 +1078,7 @@ func (vr *variantRun) runDeleteIdempotent() {
 
 	dotDatabricks := filepath.Join(vr.tmpDir, ".databricks")
 	backupDir := filepath.Join(vr.tmpDir, ".databricks.backup")
-	require.NoError(vr.t, copyDirRecursive(dotDatabricks, backupDir))
+	testutil.CopyDirectory(vr.t, dotDatabricks, backupDir)
 
 	emptyConfig := fmt.Sprintf("bundle:\n  name: %s\n\nresources: {}\n", bundleName)
 	require.NoError(vr.t, os.WriteFile(filepath.Join(vr.tmpDir, "databricks.yml"), []byte(emptyConfig), 0o600))
@@ -1118,7 +1115,7 @@ func (vr *variantRun) runDestroyIdempotent() {
 
 	dotDatabricks := filepath.Join(vr.tmpDir, ".databricks")
 	backupDir := filepath.Join(vr.tmpDir, ".databricks.backup")
-	require.NoError(vr.t, copyDirRecursive(dotDatabricks, backupDir))
+	testutil.CopyDirectory(vr.t, dotDatabricks, backupDir)
 
 	vr.mustCLI("bundle", "destroy", "--auto-approve")
 
@@ -1270,38 +1267,6 @@ func isEnvIdentifier(s string) bool {
 		}
 	}
 	return true
-}
-
-func copyDirRecursive(src, dst string) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(src, path)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			return os.MkdirAll(target, info.Mode())
-		}
-		if err := os.Link(path, target); err == nil {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(target, data, info.Mode())
-	})
 }
 
 func mapToEnvSlice(m map[string]string) []string {
@@ -1583,7 +1548,11 @@ func startBitmapPythonWorker(wheelPath string, baseEnv map[string]string) (*bitm
 	}
 
 	// exec.Command searches the test process's PATH; the variant's PATH picks the Python the old suite runs.
+	// Windows installs usually provide only python.exe.
 	python, err := lookPathIn("python3", envMap["PATH"])
+	if err != nil {
+		python, err = lookPathIn("python", envMap["PATH"])
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1678,6 +1647,12 @@ type pydabsCacheSlot struct {
 
 func (vr *variantRun) canonicalizeForCache(s string) string {
 	s = strings.ReplaceAll(s, vr.uniqueName, "__INV_UNIQUE__")
+	// Python reports the resolved cwd (on macOS /var is /private/var). The resolved path holds
+	// the plain one, so it goes first.
+	if real, err := filepath.EvalSymlinks(vr.tmpDir); err == nil && real != vr.tmpDir {
+		s = strings.ReplaceAll(s, filepath.ToSlash(real), "__INV_TMPDIR__")
+		s = strings.ReplaceAll(s, real, "__INV_TMPDIR__")
+	}
 	s = strings.ReplaceAll(s, filepath.ToSlash(vr.tmpDir), "__INV_TMPDIR__")
 	if vr.tmpDir != filepath.ToSlash(vr.tmpDir) {
 		s = strings.ReplaceAll(s, vr.tmpDir, "__INV_TMPDIR__")

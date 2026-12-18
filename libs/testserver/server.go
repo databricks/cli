@@ -346,8 +346,27 @@ Response.Body = '<response body here>'
 	router.NotFound = notFoundFunc
 
 	// Register test-only endpoints for setting up kill, fault and hook rules from scripts.
-	s.Handle("POST", "/__testserver/kill", killEndpointHandler(s.kills))
-	s.Handle("POST", "/__testserver/fault", faultEndpointHandler(s.faults, s.knownHost))
+	if inMemory {
+		// Kills and truncated bodies act on the connection, which an in-memory server has none
+		// of: a kill would stop the test process and a cut body would arrive whole. Refuse them
+		// instead of returning an answer the loopback server wouldn't.
+		s.Handle("POST", "/__testserver/kill", func(Request) any {
+			return Response{StatusCode: 501, Body: map[string]string{"error": "kill rules need a loopback testserver (testserver.New)"}}
+		})
+		fault := faultEndpointHandler(s.faults, s.knownHost)
+		s.Handle("POST", "/__testserver/fault", func(req Request) any {
+			var rule struct {
+				Truncate bool `json:"truncate"`
+			}
+			if json.Unmarshal(req.Body, &rule) == nil && rule.Truncate {
+				return Response{StatusCode: 501, Body: map[string]string{"error": "truncate faults need a loopback testserver (testserver.New)"}}
+			}
+			return fault(req)
+		})
+	} else {
+		s.Handle("POST", "/__testserver/kill", killEndpointHandler(s.kills))
+		s.Handle("POST", "/__testserver/fault", faultEndpointHandler(s.faults, s.knownHost))
+	}
 	s.Handle("POST", "/__testserver/hook", hookEndpointHandler(s.hooks))
 	s.Handle("POST", "/__testserver/genie/agents/{genie_agent_id}/move", func(req Request) any {
 		return req.Workspace.GenieAgentMove(req)
@@ -596,6 +615,10 @@ func (s *Server) RoundTripper() http.RoundTripper {
 		r.RequestURI = u.RequestURI()
 		var rec inMemResponseWriter
 		handler.ServeHTTP(&rec, &r)
+		// Over a socket the client sees a canceled request fail, not the handler's partial answer.
+		if err := req.Context().Err(); err != nil {
+			return nil, err
+		}
 		return rec.result(req), nil
 	})
 }

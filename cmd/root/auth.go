@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -556,31 +555,7 @@ func renderError(ctx context.Context, cfg *config.Config, err error) error {
 	return err
 }
 
-// ApplyEnvLoaders makes cfg read env vars from ctx when ctx carries libs/env
-// overrides or an isolated env, instead of falling back to os.Getenv via the
-// SDK's default ConfigAttributes loader.
+// ApplyEnvLoaders makes cfg read only ctx's environment when ctx is isolated; see [envlib.ApplyIsolated].
 func ApplyEnvLoaders(ctx context.Context, cfg *config.Config) {
-	if cfg.Loaders != nil {
-		return
-	}
-	if cfg.ConfigFile == "" && envlib.IsIsolated(ctx) {
-		if cf := envlib.Get(ctx, "DATABRICKS_CONFIG_FILE"); cf != "" {
-			cfg.ConfigFile = cf
-		} else if home, err := envlib.UserHomeDir(ctx); err == nil {
-			cfg.ConfigFile = filepath.Join(home, ".databrickscfg")
-		}
-	}
-	switch {
-	case envlib.IsIsolated(ctx):
-		cfg.Loaders = []config.Loader{
-			envlib.NewConfigLoader(ctx),
-			config.ConfigFile,
-		}
-	case envlib.HasOverrides(ctx):
-		cfg.Loaders = []config.Loader{
-			envlib.NewConfigLoader(ctx),
-			config.ConfigAttributes,
-			config.ConfigFile,
-		}
-	}
+	envlib.ApplyIsolated(ctx, cfg)
 }
