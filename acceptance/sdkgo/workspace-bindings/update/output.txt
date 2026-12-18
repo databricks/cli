@@ -1,0 +1,23 @@
+
+>>> [CLI] workspace-bindings update main --json {"assign_workspaces": [1234567890123456], "unassign_workspaces": [2345678901234567]}
+{
+  "workspaces": [
+    1234567890123456
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/workspace-bindings
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/workspace-bindings/catalogs/main",
+  "body": {
+    "assign_workspaces": [
+      1234567890123456
+    ],
+    "unassign_workspaces": [
+      2345678901234567
+    ]
+  }
+}

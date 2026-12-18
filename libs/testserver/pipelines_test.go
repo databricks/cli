@@ -314,3 +314,74 @@ func TestPipelineListGraphElements(t *testing.T) {
 		})
 	}
 }
+
+func TestPipelineRunAsUserName(t *testing.T) {
+	const user = "runner@databricks.com"
+	sp := TestUserSP.UserName
+	tests := []struct {
+		name   string
+		create string
+		edit   string
+		want   string
+	}{
+		{
+			name:   "create without run_as",
+			create: `{"name": "p"}`,
+			want:   TestUser.UserName,
+		},
+		{
+			name:   "create with a user",
+			create: `{"name": "p", "run_as": {"user_name": "` + user + `"}}`,
+			want:   user,
+		},
+		{
+			name:   "create with a service principal",
+			create: `{"name": "p", "run_as": {"service_principal_name": "` + sp + `"}}`,
+			want:   sp,
+		},
+		{
+			name:   "create with a group",
+			create: `{"name": "p", "run_as": {"group_name": "admins"}}`,
+			want:   TestUser.UserName,
+		},
+		{
+			name:   "edit sets a service principal",
+			create: `{"name": "p"}`,
+			edit:   `{"name": "p", "run_as": {"service_principal_name": "` + sp + `"}}`,
+			want:   sp,
+		},
+		{
+			name:   "edit changes a service principal to a user",
+			create: `{"name": "p", "run_as": {"service_principal_name": "` + sp + `"}}`,
+			edit:   `{"name": "p", "run_as": {"user_name": "` + user + `"}}`,
+			want:   user,
+		},
+		{
+			name:   "edit without run_as keeps the earlier one",
+			create: `{"name": "p", "run_as": {"user_name": "` + user + `"}}`,
+			edit:   `{"name": "p"}`,
+			want:   user,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", "dbapi123")
+			created := workspace.PipelineCreate(Request{Body: []byte(tt.create)})
+			require.Zero(t, created.StatusCode)
+			pipelineId := created.Body.(pipelines.CreatePipelineResponse).PipelineId
+			if tt.edit != "" {
+				require.Zero(t, workspace.PipelineUpdate(Request{Body: []byte(tt.edit)}, pipelineId).StatusCode)
+			}
+
+			got := workspace.PipelineGet(pipelineId).Body.(pipelines.GetPipelineResponse)
+			assert.Equal(t, TestUser.UserName, got.CreatorUserName)
+			assert.Equal(t, tt.want, got.RunAsUserName)
+
+			u, err := url.Parse("/api/2.0/pipelines")
+			require.NoError(t, err)
+			listed := workspace.PipelineList(Request{URL: u}).Body.(pipelines.ListPipelinesResponse).Statuses
+			require.Len(t, listed, 1)
+			assert.Equal(t, tt.want, listed[0].RunAsUserName)
+		})
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -1059,7 +1060,7 @@ func TestIsReconnectAttach(t *testing.T) {
 	}{
 		{
 			name: "first air ssh session",
-			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }},
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) (string, error) { return "", nil }},
 		},
 		{
 			name: "air ssh --run reconnect",
@@ -1070,7 +1071,7 @@ func TestIsReconnectAttach(t *testing.T) {
 			// The version only names the metadata folder; a first session that sets it is still a
 			// first session.
 			name: "first session with an explicit server version",
-			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }, ServerVersion: "1.31.0"},
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) (string, error) { return "", nil }, ServerVersion: "1.31.0"},
 		},
 		{
 			name: "proxy reconnect with metadata",
@@ -1798,7 +1799,7 @@ func TestSpawnSSHClientExternalServerCountsASessionOnlyOnceTheTunnelOpened(t *te
 			}
 			ctx := cmdio.MockDiscard(t.Context())
 			m := mocks.NewMockWorkspaceClient(t)
-			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) error { return nil }}
+			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) (string, error) { return "", nil }}
 
 			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "root", "key", "known_hosts", 2222, "air-ssh-1", opts)
 
@@ -1842,4 +1843,50 @@ func TestTunnelOpenedWriterPassesNothingWhenItCantRecord(t *testing.T) {
 func TestServerVersion(t *testing.T) {
 	assert.Equal(t, "0.290.0", serverVersion(ClientOptions{ServerVersion: "0.290.0"}))
 	assert.Equal(t, build.GetInfo().Version, serverVersion(ClientOptions{}))
+}
+
+func TestCancelOnSignalHidesOnlySSHHangupOfTheProxy(t *testing.T) {
+	const message = "Received termination signal, cleaning up...\n"
+	for _, tc := range []struct {
+		name      string
+		proxyMode bool
+		sig       os.Signal
+		want      string
+	}{
+		{
+			// ssh hangs up on its ProxyCommand at every exit, a plain `exit` included.
+			name:      "proxy hangup",
+			proxyMode: true,
+			sig:       syscall.SIGHUP,
+		},
+		{
+			name:      "proxy interrupt",
+			proxyMode: true,
+			sig:       os.Interrupt,
+			want:      message,
+		},
+		{
+			name: "interactive hangup",
+			sig:  syscall.SIGHUP,
+			want: message,
+		},
+		{
+			name: "interactive interrupt",
+			sig:  os.Interrupt,
+			want: message,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			ctx, cancel := context.WithCancel(cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{})))
+			defer cancel()
+			sigCh := make(chan os.Signal, 1)
+			sigCh <- tc.sig
+
+			cancelOnSignal(ctx, sigCh, tc.proxyMode, cancel)
+
+			assert.ErrorIs(t, ctx.Err(), context.Canceled)
+			assert.Equal(t, tc.want, out.String())
+		})
+	}
 }
