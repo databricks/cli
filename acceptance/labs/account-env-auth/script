@@ -51,9 +51,24 @@ snapshot exit
 expect-exit 0
 TAPE
 
+# The errors are longer than the default 120 columns; a wider terminal keeps each on one row.
 title "An account ID in the environment that differs from the profile's"
-# The error is longer than the default 120 columns; a wider terminal keeps it on one row.
 trace ptytest --size 200x40 -- env DATABRICKS_ACCOUNT_ID=env-account $CLI labs foo account-cmd <<'TAPE'
+expect-exit 1
+snapshot exit
+TAPE
+
+title "A host in the environment that differs from the profile's"
+# The profile names the other host, so that the CLI never connects to it.
+printf '[acct]\nhost = https://other.test\naccount_id = profile-account\n' > home/.databrickscfg
+trace ptytest --size 200x40 -- $CLI labs foo account-cmd <<'TAPE'
+expect-exit 1
+snapshot exit
+TAPE
+printf '[acct]\nhost = %s\naccount_id = profile-account\n' "$DATABRICKS_HOST" > home/.databrickscfg
+
+title "A workspace ID in the environment for a profile without one"
+trace ptytest --size 200x40 -- env DATABRICKS_WORKSPACE_ID=123 $CLI labs foo account-cmd <<'TAPE'
 expect-exit 1
 snapshot exit
 TAPE

@@ -132,6 +132,12 @@ func IsLoginAttribute(attr *config.ConfigAttribute) bool {
 	if attr.Name == hostAttr || envAlwaysSkipAttrs[attr.Name] {
 		return true
 	}
+	return IsCredentialAttribute(attr)
+}
+
+// IsCredentialAttribute reports whether attr holds a credential for one of the
+// SDK's auth types. Settings tagged auth:"-" are internal, not credentials.
+func IsCredentialAttribute(attr *config.ConfigAttribute) bool {
 	return attr.HasAuthAttribute() && !attr.Internal
 }
 

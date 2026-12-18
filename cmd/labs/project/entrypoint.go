@@ -8,13 +8,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -281,7 +281,7 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 			return nil, fmt.Errorf("account: %w", err)
 		}
 		if len(names) > 0 {
-			return nil, fmt.Errorf("%s set in the environment would override account profile %s; unset %s to use the profile", strings.Join(names, ", "), replaceCfg.Profile, strings.Join(names, " and "))
+			return nil, fmt.Errorf("%s set in the environment would override account profile %s; unset or change them to use the profile", strings.Join(names, ", "), replaceCfg.Profile)
 		}
 		err = replaceCfg.EnsureResolved()
 		if err != nil {
@@ -302,9 +302,8 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 
 // envOverridesOfProfile returns the environment variables whose values the
 // SDK would use instead of the profile's, or that would re-steer its routing
-// or auth. A value equal to the profile's, a false boolean, a credential the
-// profile lacks, and a credential of an auth type other than the one the
-// profile pins don't override anything.
+// or auth. A value equal to the profile's, a false boolean, and a credential
+// the profile lacks don't override anything.
 func envOverridesOfProfile(ctx context.Context, configFile, profile string) ([]string, error) {
 	if profile == "" {
 		return nil, nil
@@ -335,21 +334,18 @@ func envOverridesOfProfile(ctx context.Context, configFile, profile string) ([]s
 }
 
 func envOverridesAttribute(a *config.ConfigAttribute, envCfg, profileCfg *config.Config) bool {
-	isCredential := a.HasAuthAttribute() && !a.Internal
-	// With a pinned auth type, the SDK reads only that type's credentials.
-	if isCredential && profileCfg.AuthType != "" && !slices.Contains(a.AuthTypes, profileCfg.AuthType) {
-		return false
-	}
 	if !a.IsZero(profileCfg) {
-		envValue, profileValue := a.GetString(envCfg), a.GetString(profileCfg)
 		if a.Name == "host" {
-			envValue, profileValue = strings.TrimSuffix(envValue, "/"), strings.TrimSuffix(profileValue, "/")
+			// Spellings of the same host (scheme, default port, case) don't conflict.
+			envHost := profile.CanonicalHost(strings.TrimSpace(envCfg.Host))
+			return !strings.EqualFold(envHost, profile.CanonicalHost(strings.TrimSpace(profileCfg.Host)))
 		}
-		return envValue != profileValue
+		return a.GetString(envCfg) != a.GetString(profileCfg)
 	}
-	// The profile leaves it empty: the environment fills in a missing credential,
-	// but a host, routing or auth type value would re-steer the profile.
-	return !isCredential
+	// The profile leaves it empty. A host, routing or auth type value from the
+	// environment would re-steer the profile, but a missing credential is filled
+	// in, and with a pinned auth type the SDK ignores other types' credentials.
+	return !databrickscfg.IsCredentialAttribute(a)
 }
 
 func (e *Entrypoint) environmentFromConfig(cfg *config.Config) map[string]string {

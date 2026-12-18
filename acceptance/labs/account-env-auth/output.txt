@@ -45,5 +45,21 @@ exit code: 0
 >>> ptytest --size 200x40 -- env DATABRICKS_ACCOUNT_ID=env-account [CLI] labs foo account-cmd
 exit code: 1
 --- snapshot: exit (200x40) ---
-Error: entrypoint: login: DATABRICKS_ACCOUNT_ID set in the environment would override account profile acct; unset DATABRICKS_ACCOUNT_ID to use the profile
+Error: entrypoint: login: DATABRICKS_ACCOUNT_ID set in the environment would override account profile acct; unset or change them to use the profile
+--- end snapshot ---
+
+=== A host in the environment that differs from the profile's
+
+>>> ptytest --size 200x40 -- [CLI] labs foo account-cmd
+exit code: 1
+--- snapshot: exit (200x40) ---
+Error: entrypoint: login: DATABRICKS_HOST set in the environment would override account profile acct; unset or change them to use the profile
+--- end snapshot ---
+
+=== A workspace ID in the environment for a profile without one
+
+>>> ptytest --size 200x40 -- env DATABRICKS_WORKSPACE_ID=123 [CLI] labs foo account-cmd
+exit code: 1
+--- snapshot: exit (200x40) ---
+Error: entrypoint: login: DATABRICKS_WORKSPACE_ID set in the environment would override account profile acct; unset or change them to use the profile
 --- end snapshot ---
