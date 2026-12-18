@@ -58,6 +58,22 @@ func remapSecretRemote(remote *catalog.Secret) *catalog.Secret {
 	return remote
 }
 
+// FilledOnRead reports whether the resource type's remote read fills the field from another field
+// the API returns, so the refreshed remote state carries it even though the API does not return it
+// under its own name. remapSecretRemote fills a secret's value and owner from its effective_value
+// and effective_owner this way; no other resource fills remote fields on read.
+func FilledOnRead(resourceType string, path *structpath.PathNode) bool {
+	if resourceType != "secrets" {
+		return false
+	}
+	switch path.String() {
+	case "value", "owner":
+		return true
+	default:
+		return false
+	}
+}
+
 // DoRead fetches the secret by full name. IncludeValue is set so remapSecretRemote can
 // recover the stored value from EffectiveValue.
 func (r *ResourceSecret) DoRead(ctx context.Context, id string) (*catalog.Secret, error) {

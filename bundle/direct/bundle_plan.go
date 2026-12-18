@@ -101,7 +101,7 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *depl
 		return b.restoreLookup(ctx, path)
 	}
 	errs = append(errs, b.resolvePlanRefs(ctx, plan, resolve, lookup)...)
-	errs = append(errs, b.checkInputOnlyRefs(plan, states)...)
+	errs = append(errs, b.checkInputOnlyRefs(plan, states, resolve)...)
 	return errs
 }
 
@@ -406,16 +406,19 @@ func checkUploadedRefs(root *config.Root, plan *deployplan.Plan, resourceKey str
 }
 
 // checkInputOnlyRefs returns one error per resolved state that kept a reference to a field of an
-// unchanged resource which the API does not return. It runs after resolvePlanRefs, so a reference
-// that resolution settled from the config or the state database is gone; only a reference whose
-// value apply reads from the target's remote state is left. A resource the plan creates or updates
-// carries the resolved value in its new state, so only an unchanged target is refused: its state is
-// rebuilt from the config at apply, where the reference survives and the remote state, which never
-// returns the field, is read instead.
-func (b *DeploymentBundle) checkInputOnlyRefs(plan *deployplan.Plan, states map[string]*structvar.StructVar) []error {
+// unchanged resource which the API does not return. It runs over the states restoreSavedPlanStates
+// left in resolve, after resolvePlanRefs: a reference that resolution settled from the config or the
+// state database is gone, and a state whose dependency failed is reported by that failure alone. A
+// resource the plan creates or updates carries the resolved value in its new state, so only an
+// unchanged target is refused: its state is rebuilt from the config at apply, where the reference
+// survives and the remote state, which never returns the field, is read instead.
+func (b *DeploymentBundle) checkInputOnlyRefs(plan *deployplan.Plan, states map[string]*structvar.StructVar, resolve map[string]bool) []error {
 	var errs []error
-	for _, resourceKey := range slices.Sorted(maps.Keys(states)) {
-		sv := states[resourceKey]
+	for _, resourceKey := range slices.Sorted(maps.Keys(resolve)) {
+		sv, ok := states[resourceKey]
+		if !ok {
+			continue
+		}
 		for _, path := range slices.Sorted(maps.Keys(sv.Refs)) {
 			refs, ok := dynvar.NewRef(dyn.V(sv.Refs[path]))
 			if !ok {
@@ -440,7 +443,7 @@ func (b *DeploymentBundle) checkInputOnlyRefs(plan *deployplan.Plan, states map[
 				if err != nil {
 					continue
 				}
-				if !isInputOnlyField(adapter, fieldPath) {
+				if !isInputOnlyField(adapter, fieldPath) || dresources.FilledOnRead(config.GetResourceTypeFromKey(targetKey), fieldPath) {
 					continue
 				}
 				errs = append(errs, fmt.Errorf("resource %s: field %s references %s, which the API does not return for the unchanged %s; deploy --plan cannot resolve it, so run 'bundle deploy' without --plan", resourceKey, path, target, targetKey))
@@ -599,7 +602,7 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 	if errs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup); len(errs) > 0 {
 		return errors.Join(errs...)
 	}
-	if errs := b.checkInputOnlyRefs(plan, states); len(errs) > 0 {
+	if errs := b.checkInputOnlyRefs(plan, states, resolve); len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 	return nil

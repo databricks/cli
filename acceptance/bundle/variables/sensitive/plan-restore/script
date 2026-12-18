@@ -895,6 +895,68 @@ musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databric
 tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
 cp .databricks/base.yml databricks.yml
 
+# A secret whose value is the value of an unchanged secret. The value is not returned under its own
+# name, but the remote read fills it from the effective value, so the saved plan sends the value a
+# plain deploy sends.
+cat > .databricks/sec-value-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  secrets:
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+EOF2
+cat > .databricks/sec-value.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  secrets:
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.u.value}
+EOF2
+
+title "a reference to the value of an unchanged secret: the saved plan sends the value a plain deploy sends"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/sec-value-base.yml databricks.yml
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS[@]}" '!u-value'
+cp .databricks/sec-value.yml databricks.yml
+env BUNDLE_VAR_u_value=u-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!u-value' > .databricks/plan-sec-value.json
+trace jq '[.plan["resources.secrets.u"].action, .plan["resources.secrets.d"].action, .plan["resources.secrets.u"].remote_state]' .databricks/plan-sec-value.json
+DVALUE='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets" and .body.name == "d") | {name: .body.name, value: .body.value}'
+before=$(wc -l < "$OUT_REQUESTS")
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy --plan .databricks/plan-sec-value.json | contains.py "${SECRETS[@]}" '!u-value'
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$DVALUE" | sort > .databricks/value-saved.json
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+before=$(wc -l < "$OUT_REQUESTS")
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS[@]}" '!u-value'
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$DVALUE" | sort > .databricks/value-plain.json
+diff .databricks/value-plain.json .databricks/value-saved.json
+cat .databricks/value-saved.json
+cp .databricks/base.yml databricks.yml
+
 # The app source is created here and removed after the last app step, so the earlier steps keep
 # uploading the files they did before.
 mkdir -p app
