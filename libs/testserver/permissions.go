@@ -527,6 +527,8 @@ func defaultPermissions(requestObjectType string) []iam.AccessControlResponse {
 // addDefaultPermissions adds the request type's default entries to the ACL that a PUT
 // sets. A principal that the PUT names keeps one entry, its direct permission followed by
 // the inherited ones, as dogfood lists a job's and a pipeline's admins (read 2026-12-17).
+// Dogfood listed that merged admins entry before the owner, while this keeps the PUT's
+// order. An alert's default entries are assumed to merge the same way, which wasn't read.
 func addDefaultPermissions(perms *iam.ObjectPermissions, requestObjectType string) {
 	acl := perms.AccessControlList
 	for _, entry := range defaultPermissions(requestObjectType) {
