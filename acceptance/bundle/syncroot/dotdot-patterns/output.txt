@@ -21,12 +21,12 @@ Warning: Pattern app/missing/** does not match any files
   "exclude": [
     "app/tests/**",
     "app/missing/**",
-    "app/**/*.pem",
-    "app/**/scratch.txt"
+    "/app/**/*.pem",
+    "/app/**/scratch.txt"
   ],
   "include": [
     "shared/*.py",
-    "app/**/*.csv"
+    "/app/**/*.csv"
   ],
   "paths": [
     "shared",
@@ -37,7 +37,7 @@ Warning: Pattern app/missing/** does not match any files
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Files: 5 uploaded, 0 deleted
+Files: 6 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --summary --sort //files/
@@ -45,4 +45,5 @@ POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/tes
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/databricks.yml overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/src/jobs/lookup.csv overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/src/jobs/main.py overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/shared/app/nested/scratch.txt overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/shared/lib.py overwrite=true

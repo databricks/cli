@@ -106,13 +106,13 @@ func TestSyncInferRootInternal_RebasePattern(t *testing.T) {
 			name:    "glob without a slash matches at any depth below the bundle root",
 			rel:     "bundle",
 			pattern: "*.csv",
-			out:     "bundle/**/*.csv",
+			out:     "/bundle/**/*.csv",
 		},
 		{
 			name:    "file name without a slash matches at any depth below the bundle root",
 			rel:     "bundle",
 			pattern: "lookup.csv",
-			out:     "bundle/**/lookup.csv",
+			out:     "/bundle/**/lookup.csv",
 		},
 		{
 			name:    "pattern with a slash stays anchored to the bundle root",
@@ -130,7 +130,7 @@ func TestSyncInferRootInternal_RebasePattern(t *testing.T) {
 			name:    "negated pattern without a slash",
 			rel:     "bundle",
 			pattern: "!*.csv",
-			out:     "!bundle/**/*.csv",
+			out:     "!/bundle/**/*.csv",
 		},
 		{
 			name:    "negated pattern with a slash",
@@ -148,7 +148,7 @@ func TestSyncInferRootInternal_RebasePattern(t *testing.T) {
 			name:    "bundle root nested below the sync root",
 			rel:     filepath.FromSlash("some/bundle"),
 			pattern: "*.csv",
-			out:     "some/bundle/**/*.csv",
+			out:     "/some/bundle/**/*.csv",
 		},
 	}
 

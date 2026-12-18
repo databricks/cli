@@ -138,8 +138,10 @@ func rebasePattern(rel, pattern string) string {
 	case rel != "." && !strings.Contains(pattern, "/"):
 		// A pattern without a slash matches at any depth. Joining it with rel
 		// would anchor it to rel, so match it at any depth below rel instead.
+		// The leading slash roots it: go-gitignore leaves "rel/**/name"
+		// unrooted, so it would also match "other/rel/x/name".
 		// When the sync root is the bundle root (rel is "."), no prefix is needed.
-		pattern = filepath.ToSlash(filepath.Join(rel, "**", pattern))
+		pattern = "/" + filepath.ToSlash(filepath.Join(rel, "**", pattern))
 	default:
 		pattern = filepath.ToSlash(filepath.Join(rel, pattern))
 	}
