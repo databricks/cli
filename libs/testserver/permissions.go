@@ -195,9 +195,11 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 
 	// A guest without manage access cannot read the permissions of a job that exists.
 	// Unlike the Jobs API, which checks permissions first, this API answers a missing
-	// job with a 404 before it checks them.
+	// job with a 404 before it checks them. permissionsObjectMissing has already
+	// answered a job ID that isn't a number, so the parse can't fail here.
 	if requestObjectType == "jobs" && isGuestToken(req.Token) {
-		if jobId, err := strconv.ParseInt(objectId, 10, 64); err == nil && !s.guestHasJobAccess(jobId, userForToken(req.Token).UserName) {
+		jobId, _ := strconv.ParseInt(objectId, 10, 64)
+		if !s.guestHasJobAccess(jobId, userForToken(req.Token).UserName) {
 			return jobManagePermissionDenied(userForToken(req.Token).UserName, jobId)
 		}
 	}
