@@ -14,7 +14,7 @@ trace $CLI pipelines update-permissions $PIPELINE_ID
 title "an unknown field in --json warns"
 trace $CLI pipelines update-permissions $PIPELINE_ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}], "not_a_field": true}'
 
-# The API's Manage check refuses a caller who isn't an admin before it looks the pipeline up.
+# Dogfood gives a user who isn't an admin a 404 here; a service principal wasn't probed.
 title "a pipeline that doesn't exist, from a service principal that isn't an admin"
 trace musterr as-test-sp $CLI pipelines update-permissions missing-pipeline --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}'
 
