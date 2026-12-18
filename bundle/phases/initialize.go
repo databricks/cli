@@ -174,6 +174,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.
 		resourcemutator.CapturePipelineDependencies(),
 
+		// Validate after Python has added or modified resources so feature references can be compared.
+		resourcemutator.ValidateMaterializationSetNotifications(),
+
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
 		validate.PipelineDevelopmentDeprecated(),

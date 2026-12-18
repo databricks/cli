@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/libs/featureengineering"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 )
 
@@ -32,9 +33,8 @@ func quotedMaterializedFeatureIDs(ids []string) string {
 	return strings.Join(quoted, ", ")
 }
 
-// materializedFeatureFieldCannotBeChanged refuses a field the set update cannot write. No
-// acceptance case reaches it: the planner classifies every member field as a recreate, so a
-// declared change never becomes an update request.
+// materializedFeatureFieldCannotBeChanged refuses a field the set update cannot write. The planner
+// recreates the set for these fields; member notifications are updated in place.
 func materializedFeatureFieldCannotBeChanged(
 	featureName, materializedFeatureID, fieldPath string,
 ) Response {
@@ -99,6 +99,14 @@ func validateSingleCronScheduleMode(members []ml.MaterializedFeature) *Response 
 			"All cron-scheduled features in a single request must use the same cron schedule "+
 				"mode; a request cannot mix DERIVED (service-derived) and MANUAL "+
 				"(caller-supplied) schedules.")
+		return &response
+	}
+	return nil
+}
+
+func validateMemberNotifications(members []ml.MaterializedFeature) *Response {
+	if _, err := featureengineering.ValidateMaterializationSetNotifications(members); err != nil {
+		response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
 		return &response
 	}
 	return nil
@@ -341,6 +349,9 @@ func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 	if bad := validateSingleCronScheduleMode(set.MaterializedFeatures); bad != nil {
 		return *bad
 	}
+	if bad := validateMemberNotifications(set.MaterializedFeatures); bad != nil {
+		return *bad
+	}
 	set.MaterializationSetId = nextUUID()
 
 	// The operation record is reserved here, so what follows is the operation's outcome rather
@@ -359,6 +370,11 @@ func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 			set.MaterializedFeatures, bad.errorCode, bad.message, nil)
 	}
 	for i, member := range set.MaterializedFeatures {
+		// A streaming member stores no notifications: they apply to the feature's batch jobs, whose
+		// existence the validation above just established.
+		if member.StreamingMode != nil {
+			member.Notifications = nil
+		}
 		set.MaterializedFeatures[i] = populateMaterializationSetMember(member, set.MaterializationSetId)
 	}
 
@@ -654,6 +670,9 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 			fmt.Sprintf("Updating materialization set '%s' with no materialized features is not "+
 				"supported. Delete the set instead.", setID))
 	}
+	if bad := validateMemberNotifications(requested.MaterializedFeatures); bad != nil {
+		return *bad
+	}
 
 	storedByKey := map[string]ml.MaterializedFeature{}
 	for _, member := range existing.MaterializedFeatures {
@@ -677,6 +696,11 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 				stored.MaterializedFeatureId, "trigger")
 		}
 		requestedKeys[materializationSetMemberKey(member)] = true
+		// A streaming member stores no notifications, as on create;
+		// the feature's notifications live on its batch members.
+		if stored.StreamingMode == nil {
+			stored.Notifications = member.Notifications
+		}
 		matched = append(matched, stored)
 	}
 

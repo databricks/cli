@@ -1,0 +1,45 @@
+
+=== A feature materialized only by streaming has no batch jobs for notifications to apply to,
+
+=== so the create is rejected
+
+>>> musterr [CLI] bundle deploy
+Error: Invalid notifications for feature '${resources.features.streamfeat.full_name}': Notifications are not supported for streaming materialization of feature 'main.myschema.stream_[UNIQUE_NAME]'.
+  at resources.materialization_sets.set1.materialized_features[0].notifications
+  in databricks.yml:39:13
+
+
+=== Adding notifications to an existing streaming-only member is rejected too
+
+>>> [CLI] bundle deploy
+Bundle "test-matset-notif-streaming-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default/files...
+Created features.streamfeat
+Created materialization_sets.set1
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> musterr [CLI] bundle plan -o json
+Error: Invalid notifications for feature '${resources.features.streamfeat.full_name}': Notifications are not supported for streaming materialization of feature 'main.myschema.stream_[UNIQUE_NAME]'.
+  at resources.materialization_sets.set1.materialized_features[0].notifications
+  in databricks.yml:39:13
+
+
+>>> musterr [CLI] bundle deploy
+Error: Invalid notifications for feature '${resources.features.streamfeat.full_name}': Notifications are not supported for streaming materialization of feature 'main.myschema.stream_[UNIQUE_NAME]'.
+  at resources.materialization_sets.set1.materialized_features[0].notifications
+  in databricks.yml:39:13
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.features.streamfeat
+  delete resources.materialization_sets.set1
+
+This action will result in the deletion of the following Feature Views.
+Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
+  delete resources.features.streamfeat
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

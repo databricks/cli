@@ -1,0 +1,80 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+{
+  "python_set": {
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "mode": "DERIVED"
+        },
+        "feature_name": "main.default.yaml_feature",
+        "notifications": {
+          "on_failure": {
+            "email_addresses": [
+              "oncall@example.com"
+            ]
+          }
+        },
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "default",
+          "table_name_prefix": "updated"
+        }
+      },
+      {
+        "feature_name": "${resources.features.yaml_feature.full_name}",
+        "notifications": {
+          "on_failure": {
+            "email_addresses": [
+              "oncall@example.com"
+            ]
+          }
+        },
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "store",
+          "schema_name": "default",
+          "table_name_prefix": "yaml_feature"
+        },
+        "streaming_mode": {
+          "mode": "STREAMING_MODE_TYPE_RTM"
+        }
+      }
+    ]
+  },
+  "yaml_set": {
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "mode": "DERIVED"
+        },
+        "feature_name": "${resources.features.python_feature.full_name}",
+        "notifications": {
+          "on_failure": {
+            "email_addresses": [
+              "oncall@example.com"
+            ]
+          }
+        },
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "default",
+          "table_name_prefix": "updated"
+        }
+      }
+    ]
+  }
+}
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: Invalid notifications for feature '${resources.features.yaml_feature.full_name}': All batch materialized features in one request must specify the same notifications.
+  at resources.materialization_sets.python_set.materialized_features[1].notifications
+  in resources.py:19:1
+
+Name: cross_references
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/cross_references/default
+
+Found 1 error

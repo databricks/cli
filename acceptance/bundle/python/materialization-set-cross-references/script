@@ -1,0 +1,6 @@
+trace uv run $UV_ARGS -q $CLI bundle validate --output json | jq '.resources.materialization_sets'
+
+update_file.py resources.py '"oncall@example.com"]}},  # STREAMING_EMAIL' '"other@example.com"]}},  # STREAMING_EMAIL'
+trace musterr uv run $UV_ARGS -q $CLI bundle validate
+
+rm -fr .databricks __pycache__
