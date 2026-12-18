@@ -18,22 +18,23 @@ import (
 )
 
 // StartIdentityMeShadow starts GET /api/2.0/identity/me in the background and
-// returns its result without waiting for it. The caller runs it on the
+// returns a channel carrying its outcome key. The caller runs it on the
 // command's context after the state lineage is attached, like every other
-// background request of a deploy.
-func StartIdentityMeShadow(ctx context.Context, w *databricks.WorkspaceClient) (<-chan string, time.Time) {
+// background request of a deploy. The call runs under its own five-second
+// context and the goroutine sends exactly one key, whatever the answer, so a
+// plain receive cannot block past that context.
+func StartIdentityMeShadow(ctx context.Context, w *databricks.WorkspaceClient) <-chan string {
 	if telemetry.Disabled(ctx) || ctx.Err() != nil {
-		return nil, time.Time{}
+		return nil
 	}
 
-	deadline := time.Now().Add(identityMeTimeout)
-	callCtx, cancel := context.WithDeadline(ctx, deadline)
+	callCtx, cancel := context.WithDeadline(ctx, time.Now().Add(identityMeTimeout))
 	outcome := make(chan string, 1)
 	go func() {
 		defer cancel()
 		outcome <- identityMeOutcome(callCtx, w)
 	}()
-	return outcome, deadline
+	return outcome
 }
 
 // identityMeTimeout bounds the shadow call from when it starts. It is a

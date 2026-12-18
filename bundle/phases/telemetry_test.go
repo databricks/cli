@@ -1,9 +1,7 @@
 package phases
 
 import (
-	"context"
 	"testing"
-	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -12,89 +10,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 )
-
-func TestRecordIdentityMeOutcome(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		key  string
-	}{
-		{
-			name: "success",
-			key:  "identity_me.ok",
-		},
-		{
-			name: "status",
-			key:  "identity_me.status_404",
-		},
-		{
-			name: "error",
-			key:  "identity_me.error",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := make(chan string, 1)
-			outcome <- tc.key
-			b := &bundle.Bundle{
-				IdentityMeOutcome:  outcome,
-				IdentityMeDeadline: time.Now().Add(time.Second),
-			}
-
-			recordIdentityMeOutcome(t.Context(), b)
-
-			assert.Equal(t, []protos.BoolMapEntry{{Key: tc.key, Value: true}}, b.Metrics.BoolValues)
-			assert.Nil(t, b.IdentityMeOutcome)
-			assert.True(t, b.IdentityMeDeadline.IsZero())
-		})
-	}
-}
-
-func TestRecordIdentityMeOutcomeTimesOutAtDeadline(t *testing.T) {
-	b := &bundle.Bundle{
-		IdentityMeOutcome:  make(chan string),
-		IdentityMeDeadline: time.Now().Add(-time.Second),
-	}
-	start := time.Now()
-
-	recordIdentityMeOutcome(t.Context(), b)
-
-	assert.Equal(t, []protos.BoolMapEntry{{Key: "identity_me.timeout", Value: true}}, b.Metrics.BoolValues)
-	assert.Less(t, time.Since(start), 100*time.Millisecond)
-	assert.Nil(t, b.IdentityMeOutcome)
-}
-
-func TestRecordIdentityMeOutcomePrefersResultAfterDeadline(t *testing.T) {
-	// The result is ready and the deadline has passed, as after most deploys.
-	// Repeat so that a random pick between the two would fail.
-	for range 100 {
-		outcome := make(chan string, 1)
-		outcome <- "identity_me.ok"
-		b := &bundle.Bundle{
-			IdentityMeOutcome:  outcome,
-			IdentityMeDeadline: time.Now().Add(-time.Second),
-		}
-
-		recordIdentityMeOutcome(t.Context(), b)
-
-		if !assert.Equal(t, []protos.BoolMapEntry{{Key: "identity_me.ok", Value: true}}, b.Metrics.BoolValues) {
-			break
-		}
-	}
-}
-
-func TestRecordIdentityMeOutcomeCanceledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	outcome := make(chan string, 1)
-	outcome <- "identity_me.ok"
-	b := &bundle.Bundle{
-		IdentityMeOutcome:  outcome,
-		IdentityMeDeadline: time.Now().Add(time.Second),
-	}
-
-	recordIdentityMeOutcome(ctx, b)
-
-	assert.Empty(t, b.Metrics.BoolValues)
-}
 
 func TestUploadFileSizeBucket(t *testing.T) {
 	tests := []struct {

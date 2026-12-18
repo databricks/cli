@@ -82,14 +82,12 @@ func TestIdentityMeOutcomes(t *testing.T) {
 
 			testserver.AddDefaultHandlers(server)
 
-			start := time.Now()
-			outcome, deadline := StartIdentityMeShadow(t.Context(), w)
+			outcome := StartIdentityMeShadow(t.Context(), w)
 			require.NotNil(t, outcome)
 
 			// One request and the first answer, whatever the status.
 			assert.Equal(t, tc.want, <-outcome)
 			assert.Equal(t, int64(1), identityMeRequests.Load())
-			assert.WithinDuration(t, start.Add(identityMeTimeout), deadline, time.Second)
 		})
 	}
 }
@@ -114,8 +112,13 @@ func TestStartIdentityMeShadowTimeout(t *testing.T) {
 
 	testserver.AddDefaultHandlers(server)
 
-	outcome, _ := StartIdentityMeShadow(t.Context(), w)
+	// A hung server must end the call at about the timeout: the goroutine sends
+	// its key within its own five-second context, so a plain receive is bounded
+	// by it.
+	start := time.Now()
+	outcome := StartIdentityMeShadow(t.Context(), w)
 	assert.Equal(t, "identity_me.timeout", <-outcome)
+	assert.Less(t, time.Since(start), identityMeTimeout+2*time.Second)
 	select {
 	case <-handlerDone:
 	case <-time.After(5 * time.Second):
@@ -159,10 +162,9 @@ func TestStartIdentityMeShadowSkipsWhenTelemetryDisabled(t *testing.T) {
 		}
 	}
 
-	outcome, deadline := StartIdentityMeShadow(t.Context(), w)
+	outcome := StartIdentityMeShadow(t.Context(), w)
 
 	// With telemetry off the outcome would never be reported, so no call is made.
 	assert.Nil(t, outcome)
-	assert.True(t, deadline.IsZero())
 	assert.Equal(t, int64(0), identityMeRequests.Load())
 }

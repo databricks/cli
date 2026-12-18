@@ -164,6 +164,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// Load bundle config and apply target
 	b = root.MustConfigureBundle(cmd)
 
+	// The pending identity/me measurement, assigned once the deploy reaches the
+	// lineage-tagged context and read by the defer below. The call sends its one
+	// key within its own five-second context, so the receive cannot block past
+	// that.
+	var identityMe <-chan string
+
 	// Log deploy telemetry on all exit paths. This is a defer to ensure
 	// telemetry is logged even when the deploy command fails, for both
 	// diagnostic errors and regular Go errors.
@@ -175,6 +181,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			errMsg := logdiag.GetFirstErrorSummary(ctx)
 			if errMsg == "" && retErr != nil && !errors.Is(retErr, root.ErrAlreadyPrinted) {
 				errMsg = retErr.Error()
+			}
+			if identityMe != nil {
+				if key := <-identityMe; key != "" {
+					b.Metrics.SetBoolValue(key, true)
+				}
 			}
 			phases.LogDeployTelemetry(ctx, b, errMsg)
 		}()
@@ -306,7 +317,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// The measurement covers the deploy's own read of the current user, so a
 		// read served from the cache starts none.
 		if opts.Deploy && b.CurrentUserReadFromSCIM {
-			b.IdentityMeOutcome, b.IdentityMeDeadline = phases.StartIdentityMeShadow(ctx, b.WorkspaceClient(ctx))
+			identityMe = phases.StartIdentityMeShadow(ctx, b.WorkspaceClient(ctx))
 		}
 
 		// Record the engine the resolved state uses now, so deploy telemetry reports

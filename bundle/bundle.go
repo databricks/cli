@@ -272,12 +272,6 @@ type Bundle struct {
 	// call against it: a cache hit is nothing to measure.
 	CurrentUserReadFromSCIM bool
 
-	// IdentityMeOutcome carries the telemetry key of the identity/me shadow call
-	// started by the deploy that measured the current-user read. Deploy
-	// telemetry waits for it until IdentityMeDeadline.
-	IdentityMeOutcome  <-chan string
-	IdentityMeDeadline time.Time
-
 	Metrics Metrics
 
 	// Telemetry holds the boolean deploy telemetry flags; they feed both the

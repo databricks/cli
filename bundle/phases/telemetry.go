@@ -393,44 +393,8 @@ func fromWorkspaceFolder(ctx context.Context, b *bundle.Bundle) bool {
 // not a mutator.
 const snapshotUploadDurationKey = "snapshot.upload"
 
-func recordIdentityMeOutcome(ctx context.Context, b *bundle.Bundle) {
-	if b.IdentityMeOutcome == nil {
-		return
-	}
-
-	outcome := b.IdentityMeOutcome
-	deadline := b.IdentityMeDeadline
-	b.IdentityMeOutcome = nil
-	b.IdentityMeDeadline = time.Time{}
-
-	if ctx.Err() != nil {
-		return
-	}
-
-	var key string
-	select {
-	case key = <-outcome:
-	default:
-		// Deploys usually outlast the deadline, so the timer below has often expired
-		// already; select would then pick between it and a ready result at random.
-		timer := time.NewTimer(time.Until(deadline))
-		defer timer.Stop()
-		select {
-		case key = <-outcome:
-		case <-ctx.Done():
-			return
-		case <-timer.C:
-			key = "identity_me.timeout"
-		}
-	}
-	if ctx.Err() == nil && key != "" {
-		b.Metrics.SetBoolValue(key, true)
-	}
-}
-
 // LogDeployTelemetry logs a telemetry event for a bundle deploy command.
 func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
-	recordIdentityMeOutcome(ctx, b)
 	errMsg = telemetry.ScrubErrorMessage(errMsg)
 	b.Telemetry.DeploymentHistoryEnabled = new(b.DeploymentBundle.StateDB.RecordsHistory())
 	b.Telemetry.ImmutableSnapshotUsed = new(len(b.Config.Resources.Snapshots) > 0)
