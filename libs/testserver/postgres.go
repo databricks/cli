@@ -27,17 +27,6 @@ const (
 	defaultAutoscalingLimitMaxCu = 1
 )
 
-// postgresErrorResponse creates an error response with error code for postgres API.
-func postgresErrorResponse(statusCode int, errorCode, message string) Response {
-	return Response{
-		StatusCode: statusCode,
-		Body: map[string]string{
-			"error_code": errorCode,
-			"message":    message,
-		},
-	}
-}
-
 // postgresManagedByParentErrorResponse creates a 400 BAD_REQUEST response that
 // mirrors the real backend's "managed by parent" payload — including the
 // details[].ErrorInfo.metadata.declarative_context=MANAGED_BY_PARENT marker
@@ -72,13 +61,7 @@ func postgresManagedByParentErrorResponse(message string) Response {
 func postgresNotFoundResponse(resourceType string) Response {
 	// Include trace ID to match real API behavior for not found errors
 	message := resourceType + " id not found [TraceId: " + nextUUID() + "]"
-	return Response{
-		StatusCode: 404,
-		Body: map[string]string{
-			"error_code": "NOT_FOUND",
-			"message":    message,
-		},
-	}
+	return apiError(404, "NOT_FOUND", message)
 }
 
 // PostgresProjectCreate creates a new postgres project.
@@ -87,7 +70,7 @@ func (s *FakeWorkspace) PostgresProjectCreate(req Request, projectID string) Res
 
 	// Validate that project_id is provided
 	if projectID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'project_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'project_id' is required, expected non-default value (not "")!`)
 	}
 
 	var project postgres.Project
@@ -104,7 +87,7 @@ func (s *FakeWorkspace) PostgresProjectCreate(req Request, projectID string) Res
 
 	// Check for duplicate
 	if _, exists := s.PostgresProjects[name]; exists {
-		return postgresErrorResponse(400, "BAD_REQUEST", "A project with this resource name already exists in the workspace.")
+		return apiError(400, "BAD_REQUEST", "A project with this resource name already exists in the workspace.")
 	}
 
 	now := nowTime()
@@ -320,7 +303,7 @@ func (s *FakeWorkspace) PostgresBranchCreate(req Request, parent, branchID strin
 
 	// Validate that branch_id is provided
 	if branchID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'branch_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'branch_id' is required, expected non-default value (not "")!`)
 	}
 
 	// Check if parent project exists
@@ -342,7 +325,7 @@ func (s *FakeWorkspace) PostgresBranchCreate(req Request, parent, branchID strin
 
 	existing, exists := s.PostgresBranches[name]
 	if exists && !replaceExisting {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "branch with such id already exists")
+		return apiError(409, "ALREADY_EXISTS", "branch with such id already exists")
 	}
 
 	now := nowTime()
@@ -512,7 +495,7 @@ func (s *FakeWorkspace) PostgresBranchDelete(name string) Response {
 	}
 
 	if branch.Status != nil && branch.Status.IsProtected {
-		return postgresErrorResponse(400, "BAD_REQUEST", "cannot delete protected branch")
+		return apiError(400, "BAD_REQUEST", "cannot delete protected branch")
 	}
 
 	// Branches the server provisioned implicitly (the project's root branch)
@@ -583,7 +566,7 @@ func (s *FakeWorkspace) PostgresSnapshotScheduleUpdate(req Request, name string)
 	// Snapshots are only allowed on the root (default) branch; the backend
 	// rejects a schedule on any branch created off another.
 	if branch.Status == nil || !branch.Status.Default {
-		return postgresErrorResponse(400, "BAD_REQUEST", "not allowed to snapshot non-root branch")
+		return apiError(400, "BAD_REQUEST", "not allowed to snapshot non-root branch")
 	}
 
 	var updateSchedule postgres.SnapshotSchedule
@@ -618,7 +601,7 @@ func (s *FakeWorkspace) PostgresEndpointCreate(req Request, parent, endpointID s
 
 	// Validate that endpoint_id is provided
 	if endpointID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'endpoint_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'endpoint_id' is required, expected non-default value (not "")!`)
 	}
 
 	// Check if parent branch exists
@@ -641,7 +624,7 @@ func (s *FakeWorkspace) PostgresEndpointCreate(req Request, parent, endpointID s
 
 	existing, exists := s.PostgresEndpoints[name]
 	if exists && !replaceExisting {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "endpoint with such id already exists")
+		return apiError(409, "ALREADY_EXISTS", "endpoint with such id already exists")
 	}
 
 	now := nowTime()
@@ -1056,7 +1039,7 @@ func bodyHasPath(body map[string]any, parts []string) bool {
 }
 
 func missingMaskedFieldResponse(path string) Response {
-	return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Field '%s' is in update_mask but not provided in request", path))
+	return apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Field '%s' is in update_mask but not provided in request", path))
 }
 
 // validateUpdateMask mirrors the API's rejection of unknown update_mask paths.
@@ -1078,7 +1061,7 @@ func validateUpdateMask(req Request, allowed []string, oneofGroups map[string][]
 		if path == "" || slices.Contains(allowed, path) {
 			continue
 		}
-		resp := postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Unknown field path in update_mask: '%s'", path))
+		resp := apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Unknown field path in update_mask: '%s'", path))
 		return &resp
 	}
 	var body map[string]any
@@ -1238,7 +1221,7 @@ func (s *FakeWorkspace) PostgresDatabaseCreate(req Request, parent, databaseID s
 	defer s.LockUnlock()()
 
 	if databaseID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'database_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'database_id' is required, expected non-default value (not "")!`)
 	}
 
 	// Check if parent branch exists
@@ -1260,7 +1243,7 @@ func (s *FakeWorkspace) PostgresDatabaseCreate(req Request, parent, databaseID s
 	// one with this exact error (verified on aws-ucws 2026-07-13). The fake does
 	// not synthesize a default, matching that behavior.
 	if database.Spec == nil || database.Spec.Role == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'database.spec.role' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'database.spec.role' is required, expected non-default value (not "")!`)
 	}
 
 	name := fmt.Sprintf("%s/databases/%s", parent, databaseID)
@@ -1270,7 +1253,7 @@ func (s *FakeWorkspace) PostgresDatabaseCreate(req Request, parent, databaseID s
 		// The real Lakebase API returns 400 BAD_REQUEST (not 409) for a duplicate
 		// create, the same as postgres_roles. Match it so the conflict a bundle hits
 		// on a pre-existing database looks the same.
-		return postgresErrorResponse(400, "BAD_REQUEST", "database with that name already exists")
+		return apiError(400, "BAD_REQUEST", "database with that name already exists")
 	}
 
 	now := nowTime()
@@ -1438,7 +1421,7 @@ func validateDatabaseUpdate(req Request) *Response {
 		return false
 	}
 	if role, _ := specMapGet(body, []string{"spec", "role"}); covers("spec.role", true) && (role == nil || role == "") {
-		resp := postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'spec.role' is required, expected non-default value (not "")!`)
+		resp := apiError(400, "INVALID_PARAMETER_VALUE", `Field 'spec.role' is required, expected non-default value (not "")!`)
 		return &resp
 	}
 	if covers("spec.postgres_database", false) && !bodyHasPath(body, []string{"spec", "postgres_database"}) {
@@ -1519,7 +1502,7 @@ const dataApiNotEnabledMessage = "Data API is not enabled for this database"
 // dataApiNotEnabledResponse is the 404 the real API returns for a Data API that
 // is not enabled.
 func dataApiNotEnabledResponse() Response {
-	return postgresErrorResponse(404, "NOT_FOUND", dataApiNotEnabledMessage)
+	return apiError(404, "NOT_FOUND", dataApiNotEnabledMessage)
 }
 
 // readWriteEndpointLocked returns the read-write endpoint of a branch (caller
@@ -1572,7 +1555,7 @@ func (s *FakeWorkspace) dataApiPreconditionLocked(databaseName string) *Response
 		return &resp
 	}
 	if _, ok := s.readWriteEndpointLocked(branchName); !ok {
-		resp := postgresErrorResponse(400, "BAD_REQUEST", "Data API requires a read-write endpoint on branch "+branchName)
+		resp := apiError(400, "BAD_REQUEST", "Data API requires a read-write endpoint on branch "+branchName)
 		return &resp
 	}
 	return nil
@@ -1652,7 +1635,7 @@ func (s *FakeWorkspace) PostgresDataApiCreate(req Request, parent string) Respon
 
 	name := parent + dataApiSuffix
 	if _, exists := s.PostgresDataApis[name]; exists {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "Data API is already enabled for this database")
+		return apiError(409, "ALREADY_EXISTS", "Data API is already enabled for this database")
 	}
 
 	var dataApi postgres.DataApi
@@ -1668,7 +1651,7 @@ func (s *FakeWorkspace) PostgresDataApiCreate(req Request, parent string) Respon
 	// The real API rejects enabling the Data API with an empty spec. A field sent
 	// explicitly with its zero value is recorded in ForceSendFields, so it counts.
 	if dataApi.Spec == nil || reflect.ValueOf(*dataApi.Spec).IsZero() {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", "Field 'data_api' is required and must contain at least one subfield with a non-default value!")
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Field 'data_api' is required and must contain at least one subfield with a non-default value!")
 	}
 
 	now := nowTime()
@@ -1763,7 +1746,7 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 	defer s.LockUnlock()()
 
 	if catalogID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'catalog_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'catalog_id' is required, expected non-default value (not "")!`)
 	}
 
 	// The SDK sends request.Catalog (the inner struct) as the body — NOT a
@@ -1780,16 +1763,19 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 
 	name := "catalogs/" + catalogID
 
-	if _, exists := s.PostgresCatalogs[name]; exists {
-		return postgresErrorResponse(400, "CATALOG_ALREADY_EXISTS", fmt.Sprintf("Catalog '%s' already exists", catalogID))
+	// The catalog id is the Unity Catalog catalog name, unique in the metastore.
+	_, pgExists := s.PostgresCatalogs[name]
+	_, ucExists := s.Catalogs[catalogID]
+	if pgExists || ucExists {
+		return apiError(400, "CATALOG_ALREADY_EXISTS", fmt.Sprintf("Catalog '%s' already exists", catalogID))
 	}
 
-	now := nowTime()
+	// The real API returns neither create_time nor update_time for a catalog.
+	catalog.CreateTime = nil
+	catalog.UpdateTime = nil
 	catalog.Name = name
 	catalog.CatalogId = catalogID
 	catalog.Uid = nextUUID()
-	catalog.CreateTime = now
-	catalog.UpdateTime = now
 
 	status := &postgres.CatalogCatalogStatus{}
 	if catalog.Spec != nil {
@@ -1808,6 +1794,8 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 	catalog.Spec = nil
 
 	s.PostgresCatalogs[name] = catalog
+
+	s.registerOnlineCatalogLocked(catalogID)
 
 	return Response{Body: s.createOperationLocked(name, catalog)}
 }
@@ -1831,6 +1819,7 @@ func (s *FakeWorkspace) PostgresCatalogDelete(name string) Response {
 		return postgresNotFoundResponse("catalog")
 	}
 	delete(s.PostgresCatalogs, name)
+	delete(s.Catalogs, strings.TrimPrefix(name, "catalogs/"))
 	return Response{Body: s.createOperationLocked(name, nil)}
 }
 
@@ -1897,7 +1886,7 @@ func (s *FakeWorkspace) PostgresRoleCreate(req Request, parent, roleID string, r
 		roleID = "role-" + nextUUID()[:8]
 	}
 	if !roleIDPattern.MatchString(roleID) {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE",
+		return apiError(400, "INVALID_PARAMETER_VALUE",
 			`Field 'role_id' must be 4-63 characters, start with a lowercase letter, and contain only lowercase letters, numbers and hyphens (RFC 1123).`)
 	}
 
@@ -1918,7 +1907,7 @@ func (s *FakeWorkspace) PostgresRoleCreate(req Request, parent, roleID string, r
 		// The real Lakebase API returns 400 BAD_REQUEST (not 409) for a duplicate
 		// role, with this message (verified on dogfood 2026-06-10). Match it so the
 		// conflict a bundle hits on an inherited/pre-existing role looks the same.
-		return postgresErrorResponse(400, "BAD_REQUEST", "role with that name already exists")
+		return apiError(400, "BAD_REQUEST", "role with that name already exists")
 	}
 
 	now := nowTime()
@@ -2190,7 +2179,7 @@ func (s *FakeWorkspace) PostgresSyncedTableCreate(req Request, syncedTableID str
 	defer s.LockUnlock()()
 
 	if syncedTableID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'synced_table_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'synced_table_id' is required, expected non-default value (not "")!`)
 	}
 
 	var table postgres.SyncedTable
@@ -2206,7 +2195,7 @@ func (s *FakeWorkspace) PostgresSyncedTableCreate(req Request, syncedTableID str
 	name := "synced_tables/" + syncedTableID
 
 	if _, exists := s.PostgresSyncedTables[name]; exists {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "synced table with such id already exists")
+		return apiError(409, "ALREADY_EXISTS", "synced table with such id already exists")
 	}
 	table.Name = name
 	table.Uid = nextUUID()

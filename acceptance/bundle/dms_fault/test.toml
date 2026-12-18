@@ -4,8 +4,14 @@ Timeout = '120s'
 EnvMatrix.DMS = ['true']
 Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = '0'
 Ignore = ['work']
-SortLines.deploy_actions = '^  (Created|Updated|Deleted|Recreated|Resized) \S+$'
+# The retry warnings of a failing history write land between the actions, so they sort with them.
+SortLines.deploy_actions = '^  ((Created|Updated|Deleted|Recreated|Resized) \S+|Warn: retrying after .*)$'
 
 [[Repls]]
 Old = 'recording operation for resources\.[^:]+:'
 New = 'recording operation for [RESOURCE_KEY]:'
+
+# Resources deploy in parallel, so which one's write gets the fault varies between runs.
+[[Repls]]
+Old = '(from PATCH \S+/operations/)[a-z_]+\.[a-z_]+'
+New = '${1}[RESOURCE_KEY]'

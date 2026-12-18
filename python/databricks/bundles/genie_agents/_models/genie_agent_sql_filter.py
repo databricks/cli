@@ -18,44 +18,32 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSqlFilter:
     """
-    :meta private: [EXPERIMENTAL]
-
     A reusable SQL filter.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the filter: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the filter: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The SQL of the filter.
+    The SQL of the filter.
     """
 
     display_name: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the filter.
+    Display name of the filter.
     """
 
     instruction: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use the filter.
+    Guidance on when to use the filter.
     """
 
     synonyms: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Synonyms for the filter.
+    Synonyms for the filter.
     """
 
     @classmethod
@@ -71,37 +59,27 @@ class GenieAgentSqlFilterDict(TypedDict, total=False):
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the filter: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the filter: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The SQL of the filter.
+    The SQL of the filter.
     """
 
     display_name: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Display name of the filter.
+    Display name of the filter.
     """
 
     instruction: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use the filter.
+    Guidance on when to use the filter.
     """
 
     synonyms: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Synonyms for the filter.
+    Synonyms for the filter.
     """
 
 
