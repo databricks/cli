@@ -1,0 +1,8 @@
+# The stub returns the same page for every startIndex, so --limit ends the listing. The
+# CLI asks for one more item before it checks --limit, so the SDK requests the next page.
+trace $CLI account service-principals-v2 list --attributes id,displayName --excluded-attributes roles --filter 'displayName sw "e"' --sort-by displayName --sort-order descending --limit 2
+
+# KD-34: the legacy SDK sends count=10000 unless --count sets it, and startIndex=1 on the
+# first page; the modular one sends only what the flags set.
+title "Recorded requests"
+trace print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

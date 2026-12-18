@@ -1,0 +1,17 @@
+
+>>> [CLI] account service-principals-v2 list --attributes id,displayName --excluded-attributes roles --filter displayName sw "e" --sort-by displayName --sort-order descending --limit 2
+[
+  {
+    "active": true,
+    "applicationId": "app-1",
+    "displayName": "etl",
+    "id": "1234"
+  },
+  {
+    "applicationId": "app-2",
+    "displayName": "reporting",
+    "id": "5678"
+  }
+]
+
+=== Recorded requests

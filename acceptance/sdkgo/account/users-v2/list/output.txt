@@ -1,0 +1,22 @@
+
+>>> [CLI] account users-v2 list --attributes id,userName --excluded-attributes roles --filter userName sw "a" --sort-by userName --sort-order ascending --limit 2
+[
+  {
+    "active": true,
+    "displayName": "Alice Example",
+    "id": "1234",
+    "userName": "alice@example.test"
+  },
+  {
+    "emails": [
+      {
+        "primary": true,
+        "value": "anna@example.test"
+      }
+    ],
+    "id": "5678",
+    "userName": "anna@example.test"
+  }
+]
+
+=== Recorded requests
