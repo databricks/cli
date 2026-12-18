@@ -1,3 +1,1 @@
 EnvMatrix.DMS = [""]
-
-Badness = "A folder at its child-node limit (403 MAX_CHILD_NODE_SIZE_EXCEEDED) is reported as a permission problem on the sync root (.../files), the same as a real permission denial, without the API error. The error should say the folder has too many items, name the file or folder that could not be created, and include the API error."
