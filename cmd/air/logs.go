@@ -165,8 +165,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 			return authError(ctx, cmd, credErr)
 		}
 		if errors.Is(err, apierr.ErrResourceDoesNotExist) {
-			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-				exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", req.runID), err))
+			return runNotFoundError(ctx, cmd, req.runID, err)
 		}
 		return renderAPIError(ctx, cmd,
 			fmt.Errorf("failed to get status for run %d: %w", req.runID, err))
@@ -232,8 +231,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	success, err := fetchLogs(ctx, w, out, req, status)
 	if err != nil {
 		if errors.Is(err, apierr.ErrResourceDoesNotExist) {
-			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-				exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", req.runID), err))
+			return runNotFoundError(ctx, cmd, req.runID, err)
 		}
 		return renderAPIError(ctx, cmd,
 			fmt.Errorf("failed to fetch logs for run %d: %w", req.runID, err))

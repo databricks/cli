@@ -157,6 +157,12 @@ func authError(ctx context.Context, cmd *cobra.Command, err error) error {
 	return renderAPIError(ctx, cmd, fmt.Errorf("failed to verify authentication: %w", err))
 }
 
+// runNotFoundError renders a job run that the service does not know; its 404 decides the exit code.
+func runNotFoundError(ctx context.Context, cmd *cobra.Command, runID int64, err error) error {
+	return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
+		exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", runID), err))
+}
+
 // renderAPIError renders a failed API call as INTERNAL_ERROR. It is retryable only if its exit code says a retry may
 // pass (transient) or has no class; a request the service rejected, such as a 403 or a 400, is permanent.
 func renderAPIError(ctx context.Context, cmd *cobra.Command, err error) error {
@@ -238,8 +244,7 @@ may yet be retried.`,
 			}
 			// The backend returns this when the run ID is unknown to the user.
 			if errors.Is(err, apierr.ErrResourceDoesNotExist) {
-				return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-					exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", runID), err))
+				return runNotFoundError(ctx, cmd, runID, err)
 			}
 			return renderAPIError(ctx, cmd, fmt.Errorf("failed to get status for run %d: %w", runID, err))
 		}

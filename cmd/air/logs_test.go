@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -793,4 +794,29 @@ func TestLogsRunRejectedJSON(t *testing.T) {
 	assert.Equal(t, "PERMANENT", got.Error.Kind)
 	assert.False(t, got.Error.Retryable)
 	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
+}
+
+// A run the service does not know exits 5, on the first lookup and on a later status refresh (runNotFoundError).
+func TestLogsRunNotFoundExitsRejected(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.2/jobs/runs/get" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"Run 5 does not exist."}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"userName":"u@example.com"}`))
+	}))
+	t.Cleanup(srv.Close)
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		var buf bytes.Buffer
+		ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, &buf, &buf, "", ""))
+		ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+		cmd := withOutput(&cobra.Command{}, out)
+		cmd.SetContext(ctx)
+		err := runLogs(ctx, cmd, logRequest{runID: 5, attempt: -1, tailLines: -1, jsonOutput: out == flags.OutputJSON})
+		assert.Equal(t, exitcode.Rejected, root.ExitStatus(err), out)
+
+		err = runNotFoundError(ctx, cmd, 5, fmt.Errorf("refresh: %w", &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST"}))
+		assert.Equal(t, exitcode.Rejected, root.ExitStatus(err), out)
+	}
 }
