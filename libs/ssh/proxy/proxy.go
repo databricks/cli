@@ -388,6 +388,9 @@ func (pc *proxyConnection) runSendingLoop(ctx context.Context, src io.Reader) er
 				// connection is back. Falls through to readErr rather than continuing the loop,
 				// so a read that returned data together with an error still reports it.
 				log.Debugf(ctx, "Send failed on a resumable connection, waiting for the reattach: %v", err)
+			case err != nil && ctx.Err() != nil:
+				// start closes the connection to unblock the loops once the session ends.
+				return ctx.Err()
 			case err != nil:
 				return errors.Join(ErrWebsocketDropped, fmt.Errorf("failed to send message: %w", err))
 			}
@@ -412,6 +415,12 @@ func (pc *proxyConnection) runSendingLoop(ctx context.Context, src io.Reader) er
 				}
 				return errors.Join(errProxyEOF, readErr)
 			} else {
+				if ctx.Err() != nil {
+					// start closes src to unblock this read once the session ends, so the read
+					// error is our own doing. Report the cancellation, the way the receiving loop
+					// does, or it can win start's first-error race and fail a clean exit.
+					return ctx.Err()
+				}
 				return fmt.Errorf("failed to read from source: %w", readErr)
 			}
 		}
