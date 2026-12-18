@@ -315,6 +315,7 @@ Flags:
   -f, --file string                        Path to the workload YAML config
   -h, --help[=true|false]                  help for ssh
       --ide string                         Open a remote IDE window instead of a terminal: vscode or cursor
+      --node int                           Node of a multi-node session to connect to, numbered as in air logs --node
       --override stringArray               Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)
       --run int                            Reconnect, instead of starting a session, to an air ssh run you started in this workspace that is still running, by its run ID
       --skip-settings-check[=true|false]   Skip checking and updating the IDE's settings, as for ssh connect

@@ -33,6 +33,8 @@ func TestMakeInteractive(t *testing.T) {
 		"FOO":                            "bar",
 		"DATABRICKS_AIR_SSH_SESSION_ID":  "air-ssh-0123456789abcdef",
 		"DATABRICKS_AIR_SSH_CLI_VERSION": "0.290.0",
+		// The launcher refuses a multi-node session without it.
+		"DATABRICKS_AIR_SSH_MULTI_NODE": "1",
 	}, cfg.EnvVariables)
 	// An interactive session is never retried.
 	assert.Equal(t, 0, *cfg.MaxRetries)
@@ -933,7 +935,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 		NotConnected: func(error) bool { return true },
 	}
 
-	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode"})
+	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode", Node: 2})
 
 	// The attach uses the session and CLI version of the run.
 	assert.EqualError(t, err, "no session")
@@ -941,6 +943,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 	assert.Equal(t, "0.290.0", got.Version)
 	assert.True(t, got.Reconnect)
 	assert.Equal(t, "vscode", got.IDE)
+	assert.Equal(t, 2, got.Node)
 	// A failed reconnect leaves the run up for the next one.
 	assert.Empty(t, canceled)
 }
