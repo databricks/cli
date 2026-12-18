@@ -381,11 +381,12 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 	return update, nil
 }
 
-// aclResponse converts an ACL entry of a request to the entry that the API returns.
-func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
+// aclResponse converts an ACL entry of a request to the entry that the API returns. Call
+// with s.mu held.
+func (s *FakeWorkspace) aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
 	display := acl.UserName
-	if display == "" {
-		display = acl.ServicePrincipalName
+	if display == "" && acl.ServicePrincipalName != "" {
+		display = s.servicePrincipalDisplayName(acl.ServicePrincipalName)
 	}
 
 	response := iam.AccessControlResponse{
@@ -405,6 +406,19 @@ func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
 	return response
 }
 
+// servicePrincipalDisplayName returns the display name of the service principal with the
+// given application ID: an app's service principal name, as dogfood shows it on a job
+// permission that a PUT or a PATCH sets (read 2026-12-18), or else the application ID.
+// Call with s.mu held.
+func (s *FakeWorkspace) servicePrincipalDisplayName(applicationId string) string {
+	for _, app := range s.Apps {
+		if app.ServicePrincipalClientId == applicationId {
+			return app.ServicePrincipalName
+		}
+	}
+	return applicationId
+}
+
 func (s *FakeWorkspace) SetPermissions(req Request) any {
 	defer s.LockUnlock()()
 
@@ -422,7 +436,7 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	// Replace the ACL with the request's.
 	existingPermissions.AccessControlList = nil
 	for _, acl := range update.request.AccessControlList {
-		upsertACL(&existingPermissions, aclResponse(acl))
+		upsertACL(&existingPermissions, s.aclResponse(acl))
 	}
 	existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, defaultPermissions(requestObjectType)...)
 
@@ -563,7 +577,7 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		minOwners = 1
 	}
 	for _, acl := range update.request.AccessControlList {
-		upsertACL(&permissions, withInheritedPermissions(permissions, aclResponse(acl)))
+		upsertACL(&permissions, withInheritedPermissions(permissions, s.aclResponse(acl)))
 	}
 	if errResponse := s.checkOwners(update, permissions, req.Token, minOwners); errResponse != nil {
 		return *errResponse
@@ -601,7 +615,7 @@ func (s *FakeWorkspace) creatorOwner(requestObjectType, objectId string) []iam.A
 	if _, err := uuid.Parse(creator); err == nil {
 		acl = iam.AccessControlRequest{ServicePrincipalName: creator, PermissionLevel: "IS_OWNER"}
 	}
-	return []iam.AccessControlResponse{aclResponse(acl)}
+	return []iam.AccessControlResponse{s.aclResponse(acl)}
 }
 
 // withInheritedPermissions adds to a PATCH's entry the permissions that its principal
