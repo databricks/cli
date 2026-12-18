@@ -1,0 +1,4 @@
+# The fields of a group that a case checks after it changes the group.
+group_fields() {
+  jq '{displayName, externalId, members, roles} | with_entries(select(.value != null))'
+}

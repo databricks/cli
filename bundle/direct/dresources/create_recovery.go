@@ -37,7 +37,8 @@ type createRecovery[T, R any] struct {
 	// it to become ready.
 	use func(ctx context.Context, found *T) (R, error)
 	// alreadyExists reports whether a repeated create request failed because the name is taken:
-	// isAlreadyExists, or isPostgresAlreadyExists for the Lakebase resources that answer with a 400.
+	// isAlreadyExists, or isAlreadyExistsOrBadRequest for the Lakebase resources and cluster
+	// policies, which answer with a 400.
 	alreadyExists func(err error) bool
 	// createdByCaller, if set, reports whether the found resource was created by the deploying
 	// user. Within the create-time window, it tells our resource apart from one another user
@@ -54,14 +55,14 @@ func useFound[T any](_ context.Context, found *T) (*T, error) {
 	return found, nil
 }
 
-// repeatCreate is createRecovery.create for a create request that returns the resource itself.
-func repeatCreate[T any](create func(ctx context.Context) (*T, error)) func(ctx context.Context) (func() (*T, error), error) {
-	return func(ctx context.Context) (func() (*T, error), error) {
+// repeatCreate is createRecovery.create for a create request that returns the result itself.
+func repeatCreate[R any](create func(ctx context.Context) (R, error)) func(ctx context.Context) (func() (R, error), error) {
+	return func(ctx context.Context) (func() (R, error), error) {
 		created, err := create(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return func() (*T, error) { return created, nil }, nil
+		return func() (R, error) { return created, nil }, nil
 	}
 }
 
@@ -253,6 +254,13 @@ func sdkTime(t *sdktime.Time) (time.Time, bool) {
 	return t.AsTime(), true
 }
 
+// rfc3339Time converts a create time the API sends as an RFC 3339 string for
+// createRecovery.createTime. An empty or unparsable value means the response omits it.
+func rfc3339Time(s string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339, s)
+	return t, err == nil
+}
+
 // unixMilliTime converts a create time in Unix milliseconds for createRecovery.createTime. Zero
 // means the response omits it.
 func unixMilliTime(ms int64) (time.Time, bool) {
@@ -277,12 +285,13 @@ func (e *recoveryError) Error() string {
 func (e *recoveryError) Unwrap() error { return e.err }
 
 // isAlreadyExists reports whether a create request failed because the resource exists. Features,
-// dashboards, vector search endpoints, AI Gateway services (checked for model provider services)
-// and Lakebase branches answer with 409 ALREADY_EXISTS; serving endpoints, Unity Catalog volumes and
-// registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs and Unity Catalog catalogs
-// with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400 SCHEMA_ALREADY_EXISTS (observed
-// on AWS, 2026-11); Unity Catalog external locations with 400 EXTERNAL_LOCATION_ALREADY_EXISTS
-// (from UC's server code, not observed).
+// dashboards, vector search endpoints, AI Gateway services (checked for model provider services),
+// Lakebase branches and database instances answer with 409 ALREADY_EXISTS (database instances per
+// the backend's CreateDatabaseInstance handler, not observed on a workspace); serving endpoints,
+// Unity Catalog volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs
+// and Unity Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
+// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11); Unity Catalog external locations with 400
+// EXTERNAL_LOCATION_ALREADY_EXISTS (from UC's server code, not observed).
 func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
@@ -294,8 +303,9 @@ func isAlreadyExists(err error) bool {
 }
 
 // createdByCurrentUser is createRecovery.createdByCaller for resources whose read response names
-// the principal that created them, as Unity Catalog's created_by does: a user name, or the
-// application id of a service principal. It compares createdBy with the user name attached by
+// the principal that created them: a user name, or the application id of a service principal, as
+// Unity Catalog's created_by, a cluster policy's creator_user_name and a database instance's
+// creator do. It compares createdBy with the user name attached by
 // [WithCurrentUser]; without one it returns an error, so recoverCreate returns the create error
 // instead of taking the resource over.
 func createdByCurrentUser(ctx context.Context, createdBy string) (bool, error) {
@@ -306,11 +316,12 @@ func createdByCurrentUser(ctx context.Context, createdBy string) (bool, error) {
 	return createdBy == me, nil
 }
 
-// isPostgresAlreadyExists is isAlreadyExists for Lakebase resources. Besides 409 ALREADY_EXISTS,
-// projects, databases and roles answer a create of an existing name with 400 BAD_REQUEST, e.g. "A
-// project with this resource name already exists in the workspace." The API has no error code for
-// it, so match the message.
-func isPostgresAlreadyExists(err error) bool {
+// isAlreadyExistsOrBadRequest is isAlreadyExists for APIs that also answer a create of an existing
+// name with a 400 whose error code they use for other invalid requests too, so the message is
+// matched. Lakebase projects, databases and roles send 400 BAD_REQUEST, e.g. "A project with this
+// resource name already exists in the workspace."; cluster policies send 400
+// INVALID_PARAMETER_VALUE, "Cluster Policy with name `NAME` already exists".
+func isAlreadyExistsOrBadRequest(err error) bool {
 	if isAlreadyExists(err) {
 		return true
 	}
