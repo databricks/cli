@@ -1,0 +1,16 @@
+
+=== All values as flags, with OAuth M2M, no profile and no terminal
+Exit code: 1
+
+>>> cat stdout.txt
+
+>>> print_requests.py --get //api
+{
+  "headers": {
+    "Authorization": [
+      "Bearer oauth-token"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/metastore_summary"
+}

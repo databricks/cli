@@ -1,0 +1,15 @@
+
+=== An SSH endpoint fails before any request, with no fallback to the registry
+
+>>> DOCKER_HOST=ssh://me@docker.test musterr [CLI] software-artifacts import --source registry.invalid/team/trainer:1.4 --catalog main --schema ml_images
+Error: the endpoint in DOCKER_HOST uses the scheme "ssh", which the import does not support. Set DOCKER_HOST to a local socket, or pass --pull to read the image from its registry
+
+>>> print_requests.py --get //api
+
+=== A missing Docker context counts as an unreachable daemon
+
+>>> print_requests.py --get //api
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/metastore_summary"
+}
