@@ -1,0 +1,17 @@
+# Azure Pipelines sets the SYSTEM_* variables; SYSTEM_ACCESSTOKEN is mapped
+# from $(System.AccessToken) by the pipeline.
+# See https://learn.microsoft.com/en-us/azure/devops/pipelines/build/variables
+setup_empty_home
+export DATABRICKS_AUTH_TYPE=azure-devops-oidc
+export DATABRICKS_CLIENT_ID=test-client-id
+export SYSTEM_ACCESSTOKEN=test-ado-access-token
+export SYSTEM_TEAMFOUNDATIONCOLLECTIONURI="$DATABRICKS_HOST"
+export SYSTEM_TEAMPROJECTID=test-project
+export SYSTEM_PLANID=test-plan
+export SYSTEM_JOBID=test-job
+export SYSTEM_HOSTTYPE=build
+
+trace $CLI auth token --experimental-all-auth-types
+
+title "The Azure DevOps ID token is exchanged for a Databricks token"
+trace print_requests.py //test-project //oidc/v1/token
