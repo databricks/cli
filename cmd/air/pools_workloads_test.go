@@ -477,9 +477,9 @@ func TestPoolWorkloadRowTimesAndLinks(t *testing.T) {
 
 func TestAgeText(t *testing.T) {
 	for seconds, want := range map[int64]string{
-		0:                  "0s",
-		45:                 "45s",
-		12*60 + 30:         "12m 30s",
+		0:                  "<1m",
+		45:                 "<1m",
+		12*60 + 30:         "12m",
 		4*3600 + 5*60 + 59: "4h 5m",
 		4 * 3600:           "4h",
 		28*3600 + 30*60:    "1d 4h",
