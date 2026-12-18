@@ -80,6 +80,15 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 			wantCode:    "RESOURCE_DOES_NOT_EXIST",
 			wantMessage: "pipelines missing does not exist",
 		},
+		{
+			name:        "a pipeline that doesn't exist, for a guest",
+			objectType:  "pipelines",
+			objectId:    "missing",
+			token:       GuestServicePrincipalTokenPrefix + "123",
+			wantStatus:  404,
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "pipelines missing does not exist",
+		},
 	}
 	for _, tc := range tests {
 		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodPatch} {
