@@ -17,13 +17,12 @@ const coverageFile = ".codegen/sdk-go-coverage.txt"
 func coverage(services []*ServiceJSON, planner *modularPlanner) []string {
 	var lines []string
 	for _, s := range services {
-		_, reasons := planner.planService(s)
 		for _, m := range s.Methods {
 			if !m.HasCommand() {
 				continue
 			}
 			status := "modular"
-			if reason := reasons[m]; reason != "" {
+			if _, reason := planner.plan(s, m); reason != "" {
 				status = "classic-only: " + string(reason)
 			}
 			lines = append(lines, s.commandGroup()+" "+m.KebabName()+": "+status)

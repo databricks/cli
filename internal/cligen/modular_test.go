@@ -352,8 +352,21 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
-// renderMapping leaves out the fields that JSONOmits lists for a schema, and a message that
-// only an omitted field refers to.
+// renderGroupMapping renders the mapping of s's modular constructors as
+// planModularGroups does.
+func renderGroupMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
+	views := serviceJSONViews(s)
+	return renderMapping(s, doc, views, jsonKeys(views))
+}
+
+// jsonPlan returns the plan of a command whose --json decodes root, a view of views.
+func jsonPlan(root jsonView, views map[jsonView]*jsonViewFields) *MethodJSON {
+	plan := &ModularPlan{JSONSchema: root.Climod, JSONRoot: root, JSONViews: views}
+	return &MethodJSON{Modular: &ModularJSON{ModularPlan: plan}}
+}
+
+// renderMapping leaves out the fields that a view omits, and a message that only an
+// omitted field refers to.
 func TestRenderMappingLeavesOutTheOmittedFields(t *testing.T) {
 	doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{
 		"widgets/v1.Gadget": {Fields: map[string]*sdkgo.Field{
@@ -362,14 +375,11 @@ func TestRenderMappingLeavesOutTheOmittedFields(t *testing.T) {
 		}},
 		"widgets/v1.Part": {Fields: map[string]*sdkgo.Field{"label": str("Label")}},
 	}}
-	plan := &ModularPlan{
-		JSONSchema: "widgets/v1.Gadget",
-		JSONOmits:  map[string][]string{"widgets/v1.Gadget": {"part"}},
-	}
+	root := jsonView{Climod: "widgets/v1.Gadget", Classic: "compute.Gadget"}
 	s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{
-		{Modular: &ModularJSON{ModularPlan: plan}},
+		jsonPlan(root, map[jsonView]*jsonViewFields{root: {Omits: []string{"part"}}}),
 	}}
-	src, err := renderMapping(s, doc)
+	src, err := renderGroupMapping(s, doc)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `"name": {Go: "Name", Pointer: true, Type: "string"},`)
 	// The message of the omitted field is left out too.
@@ -491,9 +501,11 @@ func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			gadget := &sdkgo.Schema{Fields: map[string]*sdkgo.Field{"part": tc.field}}
 			doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{gadgetKey: gadget}}
-			mod := &ModularJSON{ModularPlan: &ModularPlan{JSONSchema: gadgetKey}}
-			s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{{Modular: mod}}}
-			_, err := renderMapping(s, doc)
+			root := jsonView{Climod: gadgetKey}
+			s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{
+				jsonPlan(root, map[jsonView]*jsonViewFields{root: {}}),
+			}}
+			_, err := renderGroupMapping(s, doc)
 			assert.EqualError(t, err, tc.err)
 		})
 	}

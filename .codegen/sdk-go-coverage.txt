@@ -199,7 +199,7 @@ account storage-credentials create: modular
 account storage-credentials delete: modular
 account storage-credentials get: modular
 account storage-credentials list: modular
-account storage-credentials update: classic-only: create leaves other fields out of sdk-go's uc/credentials/v1.AzureManagedIdentity
+account storage-credentials update: modular
 account usage-dashboards create: modular
 account usage-dashboards get: modular
 account users-v2 create: modular
@@ -311,11 +311,11 @@ ai-search scan-index: modular
 ai-search sync-index: modular
 ai-search update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go, which flag --name also sets
 ai-search upsert-data: modular
-alerts create: classic-only: sdk-go's alerts/v1.AlertOperand stands for classic messages with different fields
+alerts create: modular
 alerts delete: modular
 alerts get: modular
 alerts list: modular
-alerts update: classic-only: sdk-go's alerts/v1.AlertOperand stands for classic messages with different fields
+alerts update: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 alerts-legacy create: classic-only: no sdk-go method for POST /api/2.0/preview/sql/alerts
 alerts-legacy delete: classic-only: no sdk-go method for DELETE /api/2.0/preview/sql/alerts/{}
 alerts-legacy get: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts/{}
@@ -742,7 +742,7 @@ ip-access-lists replace: modular
 ip-access-lists update: modular
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs create: classic-only: sdk-go's jobs/v2.NotificationSettings stands for classic messages with different fields
+jobs create: modular
 jobs delete-run: modular
 jobs delete: modular
 jobs export-run: modular
@@ -754,12 +754,12 @@ jobs get: modular
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs reset: classic-only: sdk-go's jobs/v2.NotificationSettings stands for classic messages with different fields
+jobs reset: modular
 jobs run-now: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
-jobs submit: classic-only: sdk-go's jobs/v2.NotificationSettings stands for classic messages with different fields
+jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
-jobs update: classic-only: sdk-go's jobs/v2.NotificationSettings stands for classic messages with different fields
+jobs update: modular
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
@@ -1251,7 +1251,7 @@ storage-credentials create: modular
 storage-credentials delete: modular
 storage-credentials get: modular
 storage-credentials list: classic-only: the override hook in overrides.go has no modular counterpart
-storage-credentials update: classic-only: create leaves other fields out of sdk-go's uc/credentials/v1.AzureManagedIdentity
+storage-credentials update: modular
 storage-credentials validate: classic-only: flag --storage-credential-name sets a member of a oneof
 supervisor-agents create-example: classic-only: positional argument guidelines: request field guidelines has type non-scalar in the classic SDK and array in sdk-go
 supervisor-agents create-supervisor-agent: modular
