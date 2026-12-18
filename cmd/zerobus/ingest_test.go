@@ -89,6 +89,7 @@ func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
 	printErr := errors.New("output closed")
+	partialWriteCause := errors.New("second batch failed")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprint(w, `{"access_token":"tok"}`)
@@ -109,6 +110,7 @@ func TestRunIngestResult(t *testing.T) {
 		hint               bool
 		json               bool
 		printErr           bool
+		renderErr          bool
 		insecureSkipVerify bool
 	}{
 		"not found passes through without a hint": {
@@ -142,6 +144,16 @@ func TestRunIngestResult(t *testing.T) {
 		"printing fails after the write": {
 			exitCode: 1,
 			printErr: true,
+		},
+		"JSON rendering fails after a partial write": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Written: 1, Failed: 1, Total: 2, Outcome: zb.BatchUnknown},
+				Err:      zb.WithExit(16, partialWriteCause),
+			},
+			exitCode:  16,
+			json:      true,
+			printErr:  true,
+			renderErr: true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -185,7 +197,10 @@ func TestRunIngestResult(t *testing.T) {
 			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
-				if tc.hint {
+				if tc.renderErr {
+					assert.ErrorIs(t, err, partialWriteCause)
+					assert.ErrorIs(t, err, printErr)
+				} else if tc.hint {
 					assert.ErrorContains(t, err, "Check zerobus_endpoint in the profile P. "+zb.EndpointFormatHint())
 				} else {
 					assert.EqualError(t, err, tc.writeErr.Error())
@@ -207,6 +222,131 @@ func TestRunIngestResult(t *testing.T) {
 					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 2 unary batch\(es\) in [0-9]+ ms\.\n$`, out.String())
 				}
 			}
+		})
+	}
+}
+
+// runIngestWithRecords runs the ingest command with the given records and -o json.
+func runIngestWithRecords(t *testing.T, records string) (string, string, error) {
+	t.Helper()
+	var out, stderr bytes.Buffer
+	cli := root.NewTree(t.Context())
+	cli.Add(Spec)
+	cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+	cli.SetOut(&out)
+	cli.SetErr(&stderr)
+	err := cli.Execute(t.Context(), []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--records", records, "-o", "json"})
+	return out.String(), stderr.String(), err
+}
+
+// TestRunIngestJSONErrors checks the JSON error object that --output json prints
+// for a failure raised inside the command: the exit code, the text-mode message,
+// and the record ranges when the write failed: the pre-check, the client setup or a batch.
+func TestRunIngestJSONErrors(t *testing.T) {
+	setIngestProfile(t)
+	original := ingestUnary
+	t.Cleanup(func() { ingestUnary = original })
+	for name, tc := range map[string]struct {
+		// storage rejects the run before the write when set.
+		storage string
+		// writeErr is the error the write returns, shaped as the write path builds it.
+		writeErr error
+		// hint says the run appends the endpoint hint, as for an unreachable endpoint.
+		hint     bool
+		exitCode int
+		// records is the parsed "records" object of the JSON error; nil means the key is absent.
+		records map[string]any
+	}{
+		"a configuration error has no records": {
+			storage:  "bogus",
+			exitCode: 10,
+		},
+		"a rejected token on batch 1 of 1 was not sent": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Failed: 1, Total: 1, Outcome: zb.BatchNotSent},
+				Err:      zb.WithExit(12, &zb.TokenError{StatusCode: 401}),
+			},
+			exitCode: 12,
+			records:  map[string]any{"failed": []any{1.0, 1.0}, "failed_outcome": "not_sent"},
+		},
+		"a rejected first batch of five": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Failed: 2, Total: 5, Outcome: zb.BatchRejected},
+				Err:      zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
+			},
+			exitCode: 14,
+			records:  map[string]any{"failed": []any{1.0, 2.0}, "failed_outcome": "rejected", "not_sent": []any{3.0, 5.0}},
+		},
+		"a partial write reports written, failed and not sent": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Written: 1, Failed: 2, Total: 5, Outcome: zb.BatchRejected},
+				Err:      zb.WithExit(16, status.Error(codes.NotFound, "missing table")),
+			},
+			exitCode: 16,
+			records:  map[string]any{"written": []any{1.0, 1.0}, "failed": []any{2.0, 3.0}, "failed_outcome": "rejected", "not_sent": []any{4.0, 5.0}},
+		},
+		"a partial write of unknown outcome": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Written: 1, Failed: 2, Total: 5, Outcome: zb.BatchUnknown},
+				Err:      zb.WithExit(16, status.Error(codes.Unavailable, "down")),
+			},
+			exitCode: 16,
+			records:  map[string]any{"written": []any{1.0, 1.0}, "failed": []any{2.0, 3.0}, "failed_outcome": "unknown", "not_sent": []any{4.0, 5.0}},
+		},
+		"a first-batch unknown outcome gets an endpoint hint": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Failed: 2, Total: 5, Outcome: zb.BatchUnknown},
+				Err:      zb.WithExit(17, status.Error(codes.Unavailable, "down")),
+			},
+			hint:     true,
+			exitCode: 17,
+			records:  map[string]any{"failed": []any{1.0, 2.0}, "failed_outcome": "unknown", "not_sent": []any{3.0, 5.0}},
+		},
+		"a write failure without an exit code exits 1": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Failed: 1, Total: 1, Outcome: zb.BatchNotSent},
+				Err:      errors.New("connection refused"),
+			},
+			exitCode: 1,
+			records:  map[string]any{"failed": []any{1.0, 1.0}, "failed_outcome": "not_sent"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.storage != "" {
+				t.Setenv("DATABRICKS_AUTH_STORAGE", tc.storage)
+			}
+			ingestUnary = func(context.Context, string, string, *zb.TokenSource, []json.RawMessage, bool) (int, error) {
+				return 0, tc.writeErr
+			}
+			out, stderr, err := runIngestWithRecords(t, `{"id":1}`)
+			require.Error(t, err)
+			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
+			// Root prints no text; the JSON error object goes to stdout.
+			assert.NotContains(t, stderr, "Error:")
+			var got struct {
+				Error struct {
+					ExitCode int             `json:"exit_code"`
+					Message  string          `json:"message"`
+					Records  json.RawMessage `json:"records"`
+				} `json:"error"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(out), &got))
+			assert.Equal(t, tc.exitCode, got.Error.ExitCode)
+			if tc.writeErr != nil {
+				want := tc.writeErr.Error()
+				if tc.hint {
+					want += ". Check zerobus_endpoint in the profile P. " + zb.EndpointFormatHint()
+				}
+				assert.Equal(t, want, got.Error.Message)
+			}
+			if tc.records == nil {
+				assert.Nil(t, got.Error.Records)
+				return
+			}
+			require.NotEmpty(t, got.Error.Records)
+			want, err := json.Marshal(tc.records)
+			require.NoError(t, err)
+			assert.JSONEq(t, string(want), string(got.Error.Records))
 		})
 	}
 }

@@ -316,6 +316,127 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 	}
 }
 
+// TestWriteBatchesReportsProgress checks the typed progress of a failed write,
+// which the ingest command's JSON error reports as record ranges.
+func TestWriteBatchesReportsProgress(t *testing.T) {
+	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4")}, {[]byte("5")}}
+	for _, tc := range []struct {
+		name     string
+		failAt   int
+		err      error
+		batches  [][][]byte
+		want     WriteProgress
+		exitCode int
+	}{
+		{
+			name:     "a rejected first batch was not written",
+			err:      status.Error(codes.NotFound, "no table"),
+			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchRejected},
+			exitCode: ExitTableNotFound,
+		},
+		{
+			name:     "a client-side validation error was not sent",
+			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationInvalidUTF8, RecordIndex: 1}),
+			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchNotSent},
+			exitCode: ExitInvalidInput,
+		},
+		{
+			name:     "a token error on the first batch was not sent",
+			err:      &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
+			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchNotSent},
+			exitCode: ExitUnavailable,
+		},
+		{
+			name:     "an unavailable first batch has an unknown outcome",
+			err:      status.Error(codes.Unavailable, "down"),
+			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchUnknown},
+			exitCode: ExitUnavailable,
+		},
+		{
+			name:     "a rejected second batch keeps the written count",
+			failAt:   1,
+			err:      status.Error(codes.NotFound, "no table"),
+			want:     WriteProgress{Written: 2, Failed: 2, Total: 5, Outcome: BatchRejected},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "an unavailable second batch has an unknown outcome",
+			failAt:   1,
+			err:      status.Error(codes.Unavailable, "down"),
+			want:     WriteProgress{Written: 2, Failed: 2, Total: 5, Outcome: BatchUnknown},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "a client-side validation error on the second batch was not sent",
+			failAt:   1,
+			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationInvalidUTF8, RecordIndex: 1}),
+			want:     WriteProgress{Written: 2, Failed: 2, Total: 5, Outcome: BatchNotSent},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "a rejected single batch holds all records",
+			batches:  [][][]byte{{[]byte("1"), []byte("2"), []byte("3"), []byte("4"), []byte("5")}},
+			err:      status.Error(codes.InvalidArgument, "bad row"),
+			want:     WriteProgress{Failed: 5, Total: 5, Outcome: BatchRejected},
+			exitCode: ExitInvalidInput,
+		},
+		{
+			name:     "a pre-check failure leaves later records not sent",
+			batches:  [][][]byte{{[]byte("{}"), []byte("{}")}, {[]byte{0xff}}},
+			want:     WriteProgress{Failed: 2, Total: 3, Outcome: BatchNotSent},
+			exitCode: ExitInvalidInput,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := batches
+			if tc.batches != nil {
+				input = tc.batches
+			}
+			w := &failingWriter{failAt: tc.failAt, err: tc.err}
+			_, err := writeBatches(t.Context(), w, input)
+			require.Error(t, err)
+			writeErr, ok := errors.AsType[*WriteError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, tc.want, writeErr.Progress)
+			// The exit code stays readable through the carrier.
+			exitErr, ok := errors.AsType[*ExitError](err)
+			require.True(t, ok)
+			assert.Equal(t, tc.exitCode, exitErr.Code)
+		})
+	}
+}
+
+// TestIngestUnarySetupErrorsReportProgress checks that a client setup failure
+// reports the first batch as failed and not sent, so the JSON error names it.
+func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
+	rows := []json.RawMessage{json.RawMessage(`{"id":1}`), json.RawMessage(`{"id":2}`)}
+	for _, tc := range []struct {
+		name     string
+		endpoint string
+		table    string
+	}{
+		{
+			name:     "an SDK constructor failure reports batch 1 as not sent",
+			endpoint: "",
+			table:    "main.default.events",
+		},
+		{
+			name:     "a unary client constructor failure reports batch 1 as not sent",
+			endpoint: "https://1.zerobus.region.cloud.databricks.test",
+			table:    "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tokens := &TokenSource{Table: tc.table}
+			_, err := IngestUnary(t.Context(), tc.endpoint, "https://workspace.test", tokens, rows, false)
+			require.Error(t, err)
+			writeErr, ok := errors.AsType[*WriteError](err)
+			require.True(t, ok)
+			assert.Equal(t, WriteProgress{Failed: len(rows), Total: len(rows), Outcome: BatchNotSent}, writeErr.Progress)
+		})
+	}
+}
+
 func TestSDKOptions(t *testing.T) {
 	assert.Empty(t, sdkOptions(false))
 	assert.Len(t, sdkOptions(true), 1)
@@ -337,6 +458,10 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, http.StatusBadRequest, tokenErr.StatusCode)
 	assert.Equal(t, 1, requests)
+	// The single record is the failed batch 1, and nothing was sent.
+	writeErr, ok := errors.AsType[*WriteError](err)
+	require.True(t, ok)
+	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchNotSent}, writeErr.Progress)
 
 	large := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes) + `"}`)
 	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false)
