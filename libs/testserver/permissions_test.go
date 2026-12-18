@@ -38,6 +38,10 @@ func permissionsRequest(workspace *FakeWorkspace, method, prefix, objectType, ob
 // pipelines and warehouses send; these are the ones that no script reaches.
 func TestPermissionsOfMissingObject(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	deletedJobId := createJob(t, workspace)
+	deletedJob := strconv.FormatInt(deletedJobId, 10)
+	require.Equal(t, 0, permissionsRequest(workspace, http.MethodPatch, "", "jobs", deletedJob, "dbapi123").StatusCode)
+	require.Equal(t, 0, workspace.JobsDelete(Request{Token: "dbapi123"}, deletedJobId).StatusCode)
 
 	tests := []struct {
 		name        string
@@ -89,6 +93,33 @@ func TestPermissionsOfMissingObject(t *testing.T) {
 			wantStatus:  404,
 			wantCode:    "RESOURCE_DOES_NOT_EXIST",
 			wantMessage: "pipelines missing does not exist",
+		},
+		{
+			name:        "a deleted job whose permissions were set, for an admin",
+			objectType:  "jobs",
+			objectId:    deletedJob,
+			token:       "dbapi123",
+			wantStatus:  404,
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "job " + deletedJob + " does not exist",
+		},
+		{
+			name:        "a job that doesn't exist, for a guest",
+			objectType:  "jobs",
+			objectId:    "404",
+			token:       GuestServicePrincipalTokenPrefix + "-token",
+			wantStatus:  404,
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "job 404 does not exist",
+		},
+		{
+			name:        "a job ID that isn't a number",
+			objectType:  "jobs",
+			objectId:    "abc",
+			token:       "dbapi123",
+			wantStatus:  400,
+			wantCode:    "INVALID_PARAMETER_VALUE",
+			wantMessage: "Job ID is invalid",
 		},
 	}
 	for _, tc := range tests {
@@ -171,8 +202,6 @@ func TestPermissionsNeverSet(t *testing.T) {
 		objectType string
 		objectId   string
 		want       []iam.AccessControlResponse
-		// patchFrom is the ACL that a PATCH starts from, when it isn't the one GET lists.
-		patchFrom []iam.AccessControlResponse
 	}{
 		{
 			name:       "a job",
@@ -198,13 +227,6 @@ func TestPermissionsNeverSet(t *testing.T) {
 			objectId:   spPipeline.Body.(pipelines.CreatePipelineResponse).PipelineId,
 			want:       []iam.AccessControlResponse{spOwner},
 		},
-		{
-			name:       "a job that doesn't exist",
-			objectType: "jobs",
-			objectId:   "404",
-			want:       []iam.AccessControlResponse{},
-			patchFrom:  defaultPermissions("jobs"),
-		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -213,13 +235,9 @@ func TestPermissionsNeverSet(t *testing.T) {
 			acl := get.Body.(iam.ObjectPermissions).AccessControlList
 			assert.Equal(t, tc.want, acl)
 
-			patchFrom := tc.patchFrom
-			if patchFrom == nil {
-				patchFrom = acl
-			}
 			patch := permissionsRequest(workspace, http.MethodPatch, "", tc.objectType, tc.objectId, "dbapi123")
 			require.Equal(t, 0, patch.StatusCode)
-			assert.Equal(t, append(slices.Clone(patchFrom), usersCanManage), patch.Body.(iam.ObjectPermissions).AccessControlList)
+			assert.Equal(t, append(slices.Clone(acl), usersCanManage), patch.Body.(iam.ObjectPermissions).AccessControlList)
 		})
 	}
 }

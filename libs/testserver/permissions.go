@@ -237,10 +237,10 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	responseObjectID := fmt.Sprintf("/%s/%s", requestObjectType, objectId)
 
 	// V2 permissions APIs cascade-delete ACLs with the parent, so the cloud
-	// returns 404 once the parent is gone. V1 APIs (jobs, etc.) retain ACL
-	// data after delete via async/soft delete; for those, we fall through to
-	// the "empty ACL on miss" branch below, which is close enough. A type whose
-	// GET, PUT and PATCH all fail on a missing object goes in
+	// returns 404 once the parent is gone. Other types fall through to the
+	// "empty ACL on miss" branch below, which is close enough for V1 APIs that
+	// retain ACL data after delete via async/soft delete. A type whose GET, PUT
+	// and PATCH all fail on a missing object, such as a job, goes in
 	// permissionsObjectMissing; permissionsParentExists covers types where only
 	// GET fails.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
@@ -256,8 +256,8 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 		// A job or a pipeline whose permissions were never set lists the ACL that a PATCH
 		// starts from. Dogfood lists the same (read 2026-12-17), and also a pipeline's
 		// admins entry inherited from /pipelines/, which PUT and PATCH don't model either.
-		// Other objects, such as a job that doesn't exist and so has no creator, list an
-		// empty ACL, while a PATCH of them starts from the type's default entries.
+		// Other objects, which have no creator, list an empty ACL, while a PATCH of them
+		// starts from the type's default entries.
 		permissions = iam.ObjectPermissions{
 			ObjectId:          responseObjectID,
 			ObjectType:        objectType,
@@ -291,14 +291,24 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 }
 
 // permissionsObjectMissing returns the API's 404 for a permissions request on an
-// instance pool, a warehouse or a pipeline that doesn't exist, for any caller, and nil
-// otherwise. That was verified against the backend only as a user who isn't an admin;
+// instance pool, a warehouse, a pipeline or a job that doesn't exist, for any caller, and
+// nil otherwise. That was verified against the backend only as a user who isn't an admin;
 // an admin and a service principal are assumed to get the same 404. A request on a
-// deleted pipeline gets the same 404, even when its permissions were set. Call with s.mu
-// held.
+// deleted pipeline or job gets the same 404, even when its permissions were set, and one
+// on a job ID that isn't a number gets the API's 400. Call with s.mu held.
 func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId string) *Response {
 	var message string
 	switch requestObjectType {
+	case "jobs":
+		jobId, err := strconv.ParseInt(objectId, 10, 64)
+		if err != nil {
+			response := apiError(400, "INVALID_PARAMETER_VALUE", "Job ID is invalid")
+			return &response
+		}
+		if _, ok := s.Jobs[jobId]; ok {
+			return nil
+		}
+		message = fmt.Sprintf("job %s does not exist", objectId)
 	case "instance-pools":
 		if s.instancePoolExists(objectId) {
 			return nil
@@ -338,9 +348,9 @@ func (s *FakeWorkspace) permissionsDenied(requestObjectType, objectId, token str
 	var resp Response
 	switch requestObjectType {
 	case "jobs":
-		// A deleted job's ACL still counts, which no read of the backend covers.
-		jobId, err := strconv.ParseInt(objectId, 10, 64)
-		if err != nil || s.guestCanManage(requestObjectType, objectId, principal) {
+		// permissionsObjectMissing has answered an ID that isn't a number.
+		jobId, _ := strconv.ParseInt(objectId, 10, 64)
+		if s.guestCanManage(requestObjectType, objectId, principal) {
 			return nil
 		}
 		resp = jobManagePermissionDenied(principal, jobId)
@@ -566,8 +576,8 @@ func (s *FakeWorkspace) permissionsResponse(update permissionsUpdate, stored iam
 
 // checkOwners applies the owner rules of jobs and pipelines to the ACL that a PUT or a
 // PATCH would store, which needs at least minOwners owners. A PATCH can't take away the
-// owner of the ACL that it starts from, and passes 0 only when that ACL has none, as for
-// a job that doesn't exist. Call with s.mu held.
+// owner of the ACL that it starts from, and passes 0 only when that ACL has none. Call
+// with s.mu held.
 func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.ObjectPermissions, token string, minOwners int) *Response {
 	// Jobs and pipelines require exactly one owner. The real Permissions API rejects
 	// a PUT with zero owners OR more than one owner (verified against the backend);
@@ -595,12 +605,10 @@ func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.Ob
 	// ownership on; whether the backend allows that is not modeled.
 	if update.requestObjectType == "jobs" && isGuestToken(token) {
 		caller := userForToken(token).UserName
-		if _, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
-			owner := s.objectOwner(update.requestObjectType, update.objectId)
-			if owner != caller && aclOwner(permissions) != owner {
-				response := jobPermissionDenied(caller + " does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access.")
-				return &response
-			}
+		owner := s.objectOwner(update.requestObjectType, update.objectId)
+		if owner != caller && aclOwner(permissions) != owner {
+			response := jobPermissionDenied(caller + " does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access.")
+			return &response
 		}
 	}
 	return nil
