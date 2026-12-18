@@ -13,3 +13,8 @@ sync:
     - missing/**
     - "*.pem"
     - scratch.txt
+    - ${var.legacy}
+
+variables:
+  legacy:
+    default: jobs/**

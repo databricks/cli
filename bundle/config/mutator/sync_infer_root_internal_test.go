@@ -115,6 +115,12 @@ func TestSyncInferRootInternal_RebasePattern(t *testing.T) {
 			out:     "/bundle/**/lookup.csv",
 		},
 		{
+			name:    "variable reference keeps the plain join",
+			rel:     "bundle",
+			pattern: "${var.pattern}",
+			out:     "bundle/${var.pattern}",
+		},
+		{
 			name:    "pattern with a slash stays anchored to the bundle root",
 			rel:     "bundle",
 			pattern: "src/*.csv",

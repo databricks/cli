@@ -22,7 +22,8 @@ Warning: Pattern app/missing/** does not match any files
     "app/tests/**",
     "app/missing/**",
     "/app/**/*.pem",
-    "/app/**/scratch.txt"
+    "/app/**/scratch.txt",
+    "app/jobs/**"
   ],
   "include": [
     "shared/*.py",
