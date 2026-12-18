@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/logger"
@@ -177,14 +178,21 @@ func (e *Entrypoint) getLoginConfig(cmd *cobra.Command) (*loginConfig, *config.C
 		if err != nil {
 			return nil, nil, err
 		}
-		return &loginConfig{}, cfg, nil
+		return &loginConfig{Entrypoint: e}, cfg, nil
 	}
 	// A bundle's login takes precedence over login.json for workspace-level commands.
 	if e.IsBundleAware && !e.IsAccountLevel {
+		// Loading a bundle reports its diagnostics through logdiag, which labs
+		// commands don't set up otherwise.
+		cmd.SetContext(logdiag.InitContext(ctx))
 		b := root.TryConfigureBundle(cmd)
+		ctx = cmd.Context()
+		if logdiag.HasError(ctx) {
+			return nil, nil, root.ErrAlreadyPrinted
+		}
 		if b != nil {
 			log.Infof(ctx, "Using login configuration from Declarative Automation Bundle")
-			return &loginConfig{}, b.WorkspaceClient(ctx).Config, nil
+			return &loginConfig{Entrypoint: e}, b.WorkspaceClient(ctx).Config, nil
 		}
 	}
 	lc, err := e.loadLoginConfig(ctx)
@@ -198,7 +206,7 @@ func (e *Entrypoint) getLoginConfig(cmd *cobra.Command) (*loginConfig, *config.C
 	}
 	if isNoLoginConfig && e.isAuthConfigured(ctx, defaultConfig) {
 		log.Debugf(ctx, "Login is configured via environment variables")
-		return &loginConfig{}, defaultConfig, nil
+		return &loginConfig{Entrypoint: e}, defaultConfig, nil
 	}
 	if isNoLoginConfig {
 		return nil, nil, ErrNoLoginConfig

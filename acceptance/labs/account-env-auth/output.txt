@@ -1,0 +1,13 @@
+
+=== Without a terminal
+
+>>> musterr [CLI] labs foo account-cmd
+Error: entrypoint: login: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method
+
+=== On a terminal
+
+>>> ptytest --size 240x40 -- [CLI] labs foo account-cmd
+exit code: 1
+--- snapshot: exit (240x40) ---
+Error: entrypoint: login: account: cannot load Databricks config file: no configuration file found at [TEST_TMP_DIR]/home/.databrickscfg; please create one by running 'databricks auth login'
+--- end snapshot ---

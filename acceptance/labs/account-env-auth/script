@@ -1,0 +1,24 @@
+# An account-level labs command with auth from the environment and no login.json,
+# run on a terminal, where it asks for an account profile.
+sethome ./home
+LABS=home/.databricks/labs/foo
+mkdir -p $LABS/lib $LABS/cache $LABS/state $LABS/config
+cp labs.yml.in $LABS/lib/labs.yml
+# A fresh release cache, so the update check doesn't go to GitHub.
+echo "{\"refreshed_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"data\":[{\"tag_name\":\"v0.1.0\"}]}" > $LABS/cache/databrickslabs-foo-releases.json
+cp version.json $LABS/state/version.json
+export DATABRICKS_ACCOUNT_ID=abc-123
+
+title "Without a terminal"
+trace musterr $CLI labs foo account-cmd
+
+title "On a terminal"
+
+# The stack trace (if any) is cut off because it depends on the local Go setup.
+# The error names the full .databrickscfg path, so the terminal is wider than the default to keep it on one row.
+trace ptytest --size 240x40 -- $CLI labs foo account-cmd <<'TAPE' | sed '/^goroutine /,/^$/d'
+expect-exit 1
+snapshot exit
+TAPE
+
+rm -rf home
