@@ -408,9 +408,9 @@ func (s *FakeWorkspace) aclResponse(acl iam.AccessControlRequest) iam.AccessCont
 
 // servicePrincipalDisplayName returns the display name of the service principal with the
 // given application ID: its app's service principal name, as dogfood shows it on a job
-// permission that a PUT or a PATCH sets (read 2026-12-18), or else the application ID.
-// Other objects' permissions were not read and are assumed to show it the same way. Call
-// with s.mu held.
+// permission that a PUT or a PATCH sets (read 2026-12-18), or the application ID of one
+// that no app has. Other objects' permissions were not read and are assumed to show it
+// the same way. Call with s.mu held.
 func (s *FakeWorkspace) servicePrincipalDisplayName(applicationId string) string {
 	for _, app := range s.Apps {
 		if app.ServicePrincipalClientId == applicationId {
