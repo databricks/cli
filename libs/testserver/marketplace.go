@@ -39,17 +39,22 @@ func parseMarketplaceRequest(req Request, out any) *Response {
 	return nil
 }
 
-// marketplacePage returns the page that the request selects of the items that keep holds,
-// in the order of their IDs, which is the order in which they were created, and the next
-// page's token.
-func marketplacePage[T any](req Request, items map[string]T, keep func(T) bool) ([]T, string, *Response) {
+// marketplaceWhere returns the items that keep holds, in the order of their IDs, which is
+// the order in which they were created.
+func marketplaceWhere[T any](items map[string]T, keep func(T) bool) []T {
 	var values []T
 	for _, id := range slices.Sorted(maps.Keys(items)) {
 		if keep(items[id]) {
 			values = append(values, items[id])
 		}
 	}
-	return pageByOffset(req, values, "page_size")
+	return values
+}
+
+// marketplacePage returns the page that the request selects of the items that keep holds,
+// in the order in which they were created, and the next page's token.
+func marketplacePage[T any](req Request, items map[string]T, keep func(T) bool) ([]T, string, *Response) {
+	return pageByOffset(req, marketplaceWhere(items, keep), "page_size")
 }
 
 func keepAll[T any](T) bool { return true }
@@ -323,21 +328,19 @@ func (s *FakeWorkspace) MarketplaceExchangeCreate(req Request) Response {
 // exchangeWithLinks returns the exchange with its filters and the listings it links,
 // which the fake stores apart from it.
 func (s *FakeWorkspace) exchangeWithLinks(exchange marketplace.Exchange) marketplace.Exchange {
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceExchangeFilters)) {
-		if filter := s.MarketplaceExchangeFilters[id]; filter.ExchangeId == exchange.Id {
-			exchange.Filters = append(exchange.Filters, filter)
-		}
-	}
+	exchange.Filters = marketplaceWhere(s.MarketplaceExchangeFilters, func(filter marketplace.ExchangeFilter) bool {
+		return filter.ExchangeId == exchange.Id
+	})
 	exchange.LinkedListings = s.exchangeListings(exchange.Id)
 	return exchange
 }
 
 func (s *FakeWorkspace) exchangeListings(exchangeID string) []marketplace.ExchangeListing {
-	var links []marketplace.ExchangeListing
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceExchangeListings)) {
-		if link := s.MarketplaceExchangeListings[id]; link.ExchangeId == exchangeID {
-			links = append(links, s.withExchangeName(link))
-		}
+	links := marketplaceWhere(s.MarketplaceExchangeListings, func(link marketplace.ExchangeListing) bool {
+		return link.ExchangeId == exchangeID
+	})
+	for i := range links {
+		links[i] = s.withExchangeName(links[i])
 	}
 	return links
 }
@@ -579,7 +582,8 @@ func (s *FakeWorkspace) MarketplaceAnalyticsDashboardCreate() Response {
 	return Response{Body: marketplace.ProviderAnalyticsDashboard{Id: s.MarketplaceAnalyticsDashboard.Id}}
 }
 
-// MarketplaceAnalyticsDashboardGet returns an empty body before the dashboard is created.
+// MarketplaceAnalyticsDashboardGet returns {} before the dashboard is created, as the API
+// returns an empty response message.
 func (s *FakeWorkspace) MarketplaceAnalyticsDashboardGet() Response {
 	defer s.LockUnlock()()
 
