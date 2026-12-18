@@ -325,8 +325,7 @@ Each pool lists its running and other active workloads first, then its queued
 promised start order: a later workload that fits can start first, and a
 workload held by a limit keeps its place.
 
-STARTED is when a workload started running on the pool, and DURATION how long
-it has run since.
+STARTED is when a workload started running on the pool, and how long ago.
 
 Where the workload view is not enabled yet, the command shows each pool's
 accelerator usage only.`,
