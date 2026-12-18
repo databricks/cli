@@ -41,13 +41,15 @@ var climodMapping = sdkgo.Mapping{
 			"updated_by":                                        {Go: "UpdatedBy", Pointer: true, Type: "string"},
 		}},
 		"uc/metastores/v1.UpdateAccountsMetastore": {Fields: map[string]*sdkgo.Field{
-			"cloud":                           {Go: "Cloud", Pointer: true, Type: "string"},
-			"created_at":                      {Go: "CreatedAt", Pointer: true, Type: "integer", Int64: true},
-			"created_by":                      {Go: "CreatedBy", Pointer: true, Type: "string"},
-			"default_data_access_config_id":   {Go: "DefaultDataAccessConfigId", Pointer: true, Type: "string"},
-			"delta_sharing_organization_name": {Go: "DeltaSharingOrganizationName", Pointer: true, Type: "string"},
+			"clean_room_secure_connect_enablement": {Go: "CleanRoomSecureConnectEnablement", Type: "string", Enum: "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum"},
+			"cloud":                                {Go: "Cloud", Pointer: true, Type: "string"},
+			"created_at":                           {Go: "CreatedAt", Pointer: true, Type: "integer", Int64: true},
+			"created_by":                           {Go: "CreatedBy", Pointer: true, Type: "string"},
+			"default_data_access_config_id":        {Go: "DefaultDataAccessConfigId", Pointer: true, Type: "string"},
+			"delta_sharing_organization_name":      {Go: "DeltaSharingOrganizationName", Pointer: true, Type: "string"},
 			"delta_sharing_recipient_token_lifetime_in_seconds": {Go: "DeltaSharingRecipientTokenLifetimeInSeconds", Pointer: true, Type: "integer", Int64: true},
 			"delta_sharing_scope":                               {Go: "DeltaSharingScope", Type: "string", Enum: "uc/metastores/v1.DeltaSharingScope_Enum"},
+			"delta_sharing_secure_connect_enablement":           {Go: "DeltaSharingSecureConnectEnablement", Type: "string", Enum: "uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum"},
 			"external_access_enabled":                           {Go: "ExternalAccessEnabled", Pointer: true, Type: "boolean"},
 			"global_metastore_id":                               {Go: "GlobalMetastoreId", Pointer: true, Type: "string"},
 			"metastore_id":                                      {Go: "MetastoreId", Pointer: true, Type: "string"},
@@ -63,9 +65,17 @@ var climodMapping = sdkgo.Mapping{
 		}},
 	},
 	Enums: map[string]*sdkgo.Enum{
+		"uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum": {Go: "CleanRoomSecureConnectEnablement_Enum", Values: []sdkgo.EnumValue{
+			{Wire: "DISABLED", Go: "CleanRoomSecureConnectEnablement_Enum_Disabled"},
+			{Wire: "ENABLED", Go: "CleanRoomSecureConnectEnablement_Enum_Enabled"},
+		}},
 		"uc/metastores/v1.DeltaSharingScope_Enum": {Go: "DeltaSharingScope_Enum", Values: []sdkgo.EnumValue{
 			{Wire: "INTERNAL", Go: "DeltaSharingScope_Enum_Internal"},
 			{Wire: "INTERNAL_AND_EXTERNAL", Go: "DeltaSharingScope_Enum_InternalAndExternal"},
+		}},
+		"uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum": {Go: "DeltaSharingSecureConnectEnablement_Enum", Values: []sdkgo.EnumValue{
+			{Wire: "PER_RECIPIENT_ENABLEMENT", Go: "DeltaSharingSecureConnectEnablement_Enum_PerRecipientEnablement"},
+			{Wire: "NEW_RECIPIENTS_ENABLED", Go: "DeltaSharingSecureConnectEnablement_Enum_NewRecipientsEnabled"},
 		}},
 	},
 }

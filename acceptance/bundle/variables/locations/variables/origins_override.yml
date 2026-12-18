@@ -1,0 +1,33 @@
+# Included after origins.yml, so these target overrides win.
+targets:
+  dev:
+    variables:
+      overridden_twice: second-file
+      complex_twice:
+        key: second-file
+      # Merging keeps the values above, so the winners stay in origins.yml.
+      complex_later_empty:
+        default: {}
+      complex_later_null:
+        default: null
+      complex_empty_leaf:
+        default: {}
+      sequence_later_null:
+        default: null
+
+variables:
+  complex_later_empty:
+    type: complex
+    default:
+      key: base
+  complex_later_null:
+    type: complex
+    default:
+      key: base
+  complex_empty_leaf:
+    type: complex
+    default:
+      key: base
+  sequence_later_null:
+    type: complex
+    default: [base]

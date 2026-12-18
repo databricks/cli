@@ -212,14 +212,14 @@ func entryFieldLines(entry *deployplan.PlanEntry, verbose bool) ([]line, error) 
 }
 
 func isRekey(entry *deployplan.PlanEntry) bool {
-	return entry.StateOnly && entry.Action == deployplan.UpdateWithID
+	return entry.StateOnly && entry.ChangesID
 }
 
 // showsFields reports whether the fields of a resource are listed. For a create
 // or a delete every field would be, which hides the changes around it.
 func showsFields(action deployplan.ActionType) bool {
 	switch action {
-	case deployplan.Update, deployplan.UpdateWithID, deployplan.Resize, deployplan.Recreate:
+	case deployplan.Update, deployplan.Recreate:
 		return true
 	default:
 		return false
@@ -227,7 +227,7 @@ func showsFields(action deployplan.ActionType) bool {
 }
 
 func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
-	verb := entry.Action.StringShort()
+	verb := string(entry.Action)
 	key := strings.TrimPrefix(resourceKey, "resources.")
 	if isRekey(entry) {
 		return line{{verb + " " + key, styleFaint}, {" ", styleNone}, {"(state only)", styleDim}}
@@ -243,7 +243,7 @@ func verbStyle(action deployplan.ActionType) style {
 		return styleBoldGreen
 	case deployplan.Delete, deployplan.Recreate:
 		return styleBoldRed
-	case deployplan.Update, deployplan.UpdateWithID, deployplan.Resize:
+	case deployplan.Update:
 		return styleBold
 	case deployplan.Skip:
 		return styleFaint
@@ -323,7 +323,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		// The backend moves the resource with its parent: this field changes
 		// without a request of its own.
 		notes = append(notes, line{{"parent renamed", styleDim}})
-	case change.Action == deployplan.UpdateWithID:
+	case change.ChangesID:
 		label = "changes ID"
 	}
 

@@ -1,0 +1,18 @@
+trace $CLI compute-migrations create JOB jobs/123 --run-validation
+trace $CLI compute-migrations create --json '{"asset_type": "INTERACTIVE", "asset_uri": "clusters/0123-456789-abcdef01", "auto_approve": true, "baking_config": {"run_count": 3, "time_window_hours": 24}}'
+
+title "A request ID that an earlier create sent returns the migration that it created"
+trace $CLI compute-migrations create FILE files/etl.py --request-id 11111111-2222-3333-4444-555555555555
+trace $CLI compute-migrations create FILE files/etl.py --request-id 11111111-2222-3333-4444-555555555555
+
+title "An asset that a migration holds"
+trace musterr $CLI compute-migrations create JOB jobs/123
+
+# KD-14: a migration without its required asset_type.
+title "--json without asset_type"
+trace musterr $CLI compute-migrations create --json '{"asset_uri": "jobs/1"}'
+
+# KD-14: the legacy command sends "asset_type": "" for a migration without asset_type,
+# which the modular command leaves out.
+title "Recorded requests"
+trace print_requests.py //compute-migrations &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
