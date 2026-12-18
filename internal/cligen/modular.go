@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -76,10 +77,11 @@ type ModularJSON struct {
 	Req     string
 	Body    string
 
-	// BodySetup allocates the body's message, and JSONTarget is the message that --json
-	// decodes into.
+	// BodySetup allocates the body's message, JSONTarget is the message that --json
+	// decodes into, and JSONKey is the key of its schema in the group's mapping.
 	BodySetup  string
 	JSONTarget string
+	JSONKey    string
 
 	Flags    []ModularFlagJSON
 	Args     []ModularFieldJSON
@@ -231,19 +233,27 @@ func planModularGroups(
 		if err != nil {
 			return nil, fmt.Errorf("read the imports of %s: %w", s.Name, err)
 		}
-		plans, _ := planner.planService(s)
 		for _, m := range s.Methods {
 			cm, reason := planner.join(m)
 			if reason != "" {
 				continue
 			}
 			m.ModularRequest = imports.qualify(cm.Request)
-			if plan := plans[m]; plan != nil {
-				m.Modular = newModularJSON(m, plan, planner, imports)
+			plan, reason := planner.plan(s, m)
+			if reason != "" {
+				continue
 			}
+			m.Modular = newModularJSON(m, plan, planner, imports)
 		}
 		s.ModularImports = imports.list()
-		mapping, err := renderMapping(s, planner.climod)
+		views := serviceJSONViews(s)
+		keys := jsonKeys(views)
+		for _, m := range s.Methods {
+			if m.Modular != nil && m.Modular.JSONSchema != "" {
+				m.Modular.JSONKey = keys[m.Modular.JSONRoot]
+			}
+		}
+		mapping, err := renderMapping(s, planner.climod, views, keys)
 		if err != nil {
 			return nil, fmt.Errorf("render the climod mapping of %s: %w", s.Name, err)
 		}
@@ -556,51 +566,59 @@ func mappingFilename(s *ServiceJSON) string {
 // carries them as Go literals because go:embed can't reach climod's cli.json from an
 // importable package, and the commands need only these schemas of it. It fails on a
 // schema or enum that climod lacks, which the planner doesn't check for every field, and
-// without which the command's --json fails. Each schema leaves out the fields that the
-// commands' JSONOmits give for it, which planService keeps the same across commands.
-func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
-	omits := map[string][]string{}
-	for _, m := range s.Methods {
-		if m.Modular != nil {
-			maps.Copy(omits, m.Modular.JSONOmits)
-		}
-	}
-
-	schemas := map[string]bool{}
+// without which the command's --json fails. Each schema is a view of an sdk-go message
+// under its key in keys, without the fields that the view omits.
+func renderMapping(
+	s *ServiceJSON,
+	doc *climodDoc,
+	views map[jsonView]*jsonViewFields,
+	keys map[jsonView]string,
+) ([]byte, error) {
+	schemas := map[string]*sdkgo.Schema{}
 	enums := map[string]bool{}
-	var visit func(key string) error
-	visit = func(key string) error {
-		if schemas[key] {
+	var visit func(v jsonView) error
+	visit = func(v jsonView) error {
+		key := keys[v]
+		if schemas[key] != nil {
 			return nil
 		}
-		schema := doc.Schemas[key]
+		schema := doc.Schemas[v.Climod]
 		if schema == nil {
-			return fmt.Errorf("climod has no schema %s", key)
+			return fmt.Errorf("climod has no schema %s", v.Climod)
 		}
-		schemas[key] = true
+		view := views[v]
+		out := &sdkgo.Schema{Fields: map[string]*sdkgo.Field{}}
+		schemas[key] = out
 		for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
-			if slices.Contains(omits[key], name) {
+			if slices.Contains(view.Omits, name) {
 				continue
 			}
-			f := schema.Fields[name]
+			f := *schema.Fields[name]
 			if f.Enum != "" {
 				if doc.Enums[f.Enum] == nil {
 					return fmt.Errorf(
-						"climod has no enum %s for field %s of %s", f.Enum, name, key)
+						"climod has no enum %s for field %s of %s", f.Enum, name, v.Climod)
 				}
 				enums[f.Enum] = true
 			}
 			if f.Ref != "" {
-				if err := visit(f.Ref); err != nil {
+				// The planner gives no view of a message that climod lacks.
+				child, ok := view.Refs[name]
+				if !ok {
+					return fmt.Errorf("climod has no schema %s", f.Ref)
+				}
+				if err := visit(child); err != nil {
 					return err
 				}
+				f.Ref = keys[child]
 			}
+			out.Fields[name] = &f
 		}
 		return nil
 	}
 	for _, m := range s.Methods {
 		if m.Modular != nil && m.Modular.JSONSchema != "" {
-			if err := visit(m.Modular.JSONSchema); err != nil {
+			if err := visit(m.Modular.JSONRoot); err != nil {
 				return nil, err
 			}
 		}
@@ -622,11 +640,8 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	sb.WriteString("Schemas: map[string]*sdkgo.Schema{\n")
 	for _, key := range slices.Sorted(maps.Keys(schemas)) {
 		fmt.Fprintf(&sb, "%q: {Fields: map[string]*sdkgo.Field{\n", key)
-		fields := doc.Schemas[key].Fields
+		fields := schemas[key].Fields
 		for _, name := range slices.Sorted(maps.Keys(fields)) {
-			if slices.Contains(omits[key], name) {
-				continue
-			}
 			fmt.Fprintf(&sb, "%q: {%s},\n", name, fieldLiteral(fields[name]))
 		}
 		sb.WriteString("}},\n")
@@ -646,6 +661,96 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	}
 	sb.WriteString("}\n")
 	return formatSource([]byte(sb.String()))
+}
+
+// serviceJSONViews returns the views that the --json flags of s's modular constructors
+// decode with.
+func serviceJSONViews(s *ServiceJSON) map[jsonView]*jsonViewFields {
+	views := map[jsonView]*jsonViewFields{}
+	for _, m := range s.Methods {
+		if m.Modular != nil {
+			maps.Copy(views, m.Modular.JSONViews)
+		}
+	}
+	return views
+}
+
+// jsonKeys returns the key in the group's mapping of each of views. Views of a message
+// that keep the same fields, whose fields' messages have views that share keys too, share
+// a key. That is the message's climod key when all its views share one, so a message
+// that the group's commands see in one way keeps its key. Otherwise it is the climod key
+// with the first classic schema of the views that share it, or with "whole" when one of
+// them keeps the whole message.
+func jsonKeys(views map[jsonView]*jsonViewFields) map[jsonView]string {
+	// Split the views by message and omitted fields, then by the classes of the views
+	// that their fields refer to, until no class splits, as in minimizing an automaton.
+	class, count := classifyJSONViews(views, func(v jsonView) string {
+		return v.Climod + "\x00" + strings.Join(views[v].Omits, ",")
+	})
+	for {
+		previous := class
+		next, n := classifyJSONViews(views, func(v jsonView) string {
+			var sig strings.Builder
+			sig.WriteString(strconv.Itoa(previous[v]))
+			refs := views[v].Refs
+			for _, name := range slices.Sorted(maps.Keys(refs)) {
+				fmt.Fprintf(&sig, "\x00%s=%d", name, previous[refs[name]])
+			}
+			return sig.String()
+		})
+		class = next
+		if n == count {
+			break
+		}
+		count = n
+	}
+
+	// names gives each class the first classic schema of its views, and classes the
+	// classes of each message.
+	names := map[int]string{}
+	classes := map[string]map[int]bool{}
+	for _, v := range slices.SortedFunc(maps.Keys(views), compareJSONViews) {
+		if _, ok := names[class[v]]; !ok {
+			names[class[v]] = v.Classic
+		}
+		if classes[v.Climod] == nil {
+			classes[v.Climod] = map[int]bool{}
+		}
+		classes[v.Climod][class[v]] = true
+	}
+	keys := map[jsonView]string{}
+	for v := range views {
+		switch {
+		case len(classes[v.Climod]) == 1:
+			keys[v] = v.Climod
+		case names[class[v]] == "":
+			keys[v] = v.Climod + " whole"
+		default:
+			keys[v] = v.Climod + " as " + names[class[v]]
+		}
+	}
+	return keys
+}
+
+// classifyJSONViews numbers views so that two share a number when signature gives them
+// the same text, and returns the numbers and how many there are.
+func classifyJSONViews(
+	views map[jsonView]*jsonViewFields, signature func(jsonView) string,
+) (map[jsonView]int, int) {
+	ids := map[string]int{}
+	class := map[jsonView]int{}
+	for v := range views {
+		sig := signature(v)
+		if _, ok := ids[sig]; !ok {
+			ids[sig] = len(ids)
+		}
+		class[v] = ids[sig]
+	}
+	return class, len(ids)
+}
+
+func compareJSONViews(a, b jsonView) int {
+	return cmp.Or(strings.Compare(a.Climod, b.Climod), strings.Compare(a.Classic, b.Classic))
 }
 
 // fieldLiteral returns the keyed elements of an sdkgo.Field literal with f's non-zero

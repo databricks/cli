@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/internal/clijson"
@@ -851,15 +852,18 @@ func TestPlanOmitsTheFieldsThatTheClassicMessagesLack(t *testing.T) {
 	p.climod.Schemas["widgets/v1.Part"].Fields["create_time"] = str("CreateTime")
 	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
 	require.Empty(t, reason)
-	assert.Equal(t, map[string][]string{
-		"widgets/v1.CreateWidgetRequest": {"account_id"},
-		"widgets/v1.Part":                {"create_time"},
-	}, plan.JSONOmits)
+	root := jsonView{Climod: "widgets/v1.CreateWidgetRequest", Classic: "compute.CreateWidget"}
+	part := jsonView{Climod: "widgets/v1.Part", Classic: "compute.Part"}
+	assert.Equal(t, root, plan.JSONRoot)
+	assert.Equal(t, map[jsonView]*jsonViewFields{
+		root: {Omits: []string{"account_id"}, Refs: map[string]jsonView{"parts": part}},
+		part: {Omits: []string{"create_time"}, Refs: map[string]jsonView{}},
+	}, plan.JSONViews)
 }
 
-// The mapping can't leave a field out of an sdk-go message for one classic message and
-// keep it for another.
-func TestPlanNeedsOneClassicMessageForEachMessage(t *testing.T) {
+// A request can hold one sdk-go message where the classic request holds two messages
+// with different fields: --json sees the message through each of them.
+func TestPlanSeesAMessageThroughEachClassicMessage(t *testing.T) {
 	p := testPlanner()
 	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["spare"] = &sdkgo.Field{
 		Go:    "Spare",
@@ -871,13 +875,18 @@ func TestPlanNeedsOneClassicMessageForEachMessage(t *testing.T) {
 		ItemsRef: "compute.SparePart",
 	}
 	p.classic["compute.SparePart"] = &clijson.SchemaJSON{}
-	_, reason := p.plan(testService(), createWidgetWithoutTimestamp())
-	assert.Equal(t, classicOnly(
-		"sdk-go's widgets/v1.Part stands for classic messages with different fields"), reason)
+	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	require.Empty(t, reason)
+	root := plan.JSONViews[plan.JSONRoot]
+	part := jsonView{Climod: "widgets/v1.Part", Classic: "compute.Part"}
+	spare := jsonView{Climod: "widgets/v1.Part", Classic: "compute.SparePart"}
+	assert.Equal(t, map[string]jsonView{"parts": part, "spare": spare}, root.Refs)
+	assert.Empty(t, plan.JSONViews[part].Omits)
+	assert.Equal(t, []string{"label"}, plan.JSONViews[spare].Omits)
 }
 
-// A message that no classic schema describes keeps all of its fields, so another path that
-// leaves one out of it conflicts.
+// A message that no classic schema describes keeps all of its fields, beside a view of
+// the same message that leaves one out.
 func TestPlanKeepsTheFieldsOfAMessageThatNoClassicSchemaDescribes(t *testing.T) {
 	plan := func(classicPartLacksLabel bool) (*ModularPlan, classicOnly) {
 		p := testPlanner()
@@ -893,20 +902,24 @@ func TestPlanKeepsTheFieldsOfAMessageThatNoClassicSchemaDescribes(t *testing.T) 
 		return p.plan(testService(), createWidgetWithoutTimestamp())
 	}
 
+	whole := jsonView{Climod: "widgets/v1.Part"}
 	got, reason := plan(false)
 	require.Empty(t, reason)
-	assert.Contains(t, got.JSONOmits, "widgets/v1.Part")
-	assert.Nil(t, got.JSONOmits["widgets/v1.Part"])
+	assert.Equal(t, whole, got.JSONViews[got.JSONRoot].Refs["blob"])
+	assert.Empty(t, got.JSONViews[whole].Omits)
 
-	_, reason = plan(true)
-	assert.Equal(t, classicOnly(
-		"sdk-go's widgets/v1.Part stands for classic messages with different fields"), reason)
+	got, reason = plan(true)
+	require.Empty(t, reason)
+	assert.Empty(t, got.JSONViews[whole].Omits)
+	part := jsonView{Climod: "widgets/v1.Part", Classic: "compute.Part"}
+	assert.Equal(t, []string{"label"}, got.JSONViews[part].Omits)
 }
 
 // Create reaches widgets/v1.Part through a classic message with label, and replace through
-// one without it, so the group's mapping can't serve both: the later command is
-// classic-only.
-func TestPlanServiceKeepsALaterConflictingCommandClassicOnly(t *testing.T) {
+// one without it, as jobs create and reset reach jobs/v2.JobSettings through classic
+// messages with other fields. Both commands stay modular, and the group's mapping holds
+// one schema of the message for each.
+func TestPlanModularGroupsKeepsEachCommandsFieldsOfAMessage(t *testing.T) {
 	p := testPlanner()
 	cm := &climodMethod{
 		JoinKey:      "PUT /api/2.0/widgets/{}",
@@ -951,16 +964,78 @@ func TestPlanServiceKeepsALaterConflictingCommandClassicOnly(t *testing.T) {
 		RequiredPositionalArguments: []*FieldJSON{id},
 	}
 	create := createWidgetWithoutTimestamp()
+	s := testService(create, replace)
+	tmpl := serviceTemplate()
+	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}}, p,
+		map[string]bool{"widgets": true}, tmpl)
+	require.NoError(t, err)
+	require.NotNil(t, create.Modular)
+	require.NotNil(t, replace.Modular)
+	assert.Equal(t, "widgets/v1.CreateWidgetRequest", create.Modular.JSONKey)
+	assert.Equal(t, "widgets/v1.ReplaceWidgetRequest", replace.Modular.JSONKey)
 
-	// Each command plans on its own.
-	_, reason := p.plan(testService(), replace)
-	require.Empty(t, reason)
+	mapping := string(files["cmd/workspace/widgets/climod.go"])
+	// Each request's parts refer to the schema of their own view of widgets/v1.Part. Only
+	// the create request has a field as long as expire_time, which gofmt aligns to.
+	assert.Contains(t, mapping, "\t\t\t\"parts\":       {Go: \"Parts\", Type: \"array\", "+
+		"Items: \"object\", Ref: \"widgets/v1.Part as compute.Part\"},\n")
+	assert.Contains(t, mapping, "\t\t\"widgets/v1.ReplaceWidgetRequest\": "+
+		"{Fields: map[string]*sdkgo.Field{\n"+
+		"\t\t\t\"parts\": {Go: \"Parts\", Type: \"array\", "+
+		"Items: \"object\", Ref: \"widgets/v1.Part as compute.ReplacePart\"},\n")
+	assert.Contains(t, mapping, "\t\t\"widgets/v1.Part as compute.Part\": "+
+		"{Fields: map[string]*sdkgo.Field{\n"+
+		"\t\t\t\"label\": {Go: \"Label\", Pointer: true, Type: \"string\"},\n\t\t}},\n")
+	assert.Contains(t, mapping, "\t\t\"widgets/v1.Part as compute.ReplacePart\": "+
+		"{Fields: map[string]*sdkgo.Field{}},\n")
+	assert.NotContains(t, mapping, `"widgets/v1.Part":`)
 
-	plans, reasons := p.planService(testService(create, replace))
-	require.Contains(t, plans, create)
-	assert.NotContains(t, plans, replace)
-	assert.Equal(t, classicOnly("create leaves other fields out of sdk-go's widgets/v1.Part"),
-		reasons[replace])
+	var sb strings.Builder
+	require.NoError(t, tmpl.ExecuteTemplate(&sb, "service.go.tmpl", s))
+	src := sb.String()
+	assert.Contains(t, src, `&climodMapping, "widgets/v1.CreateWidgetRequest")`)
+	assert.Contains(t, src, `&climodMapping, "widgets/v1.ReplaceWidgetRequest")`)
+}
+
+// viewAsA and viewAsB return the views of climod as two classic schemas.
+func viewAsA(climod string) jsonView { return jsonView{Climod: climod, Classic: "pkg.A"} }
+func viewAsB(climod string) jsonView { return jsonView{Climod: climod, Classic: "pkg.B"} }
+
+func TestJSONKeys(t *testing.T) {
+	views := map[jsonView]*jsonViewFields{
+		// Two views that omit the same fields share the message's key.
+		viewAsA("v1.Same"): {Omits: []string{"x"}},
+		viewAsB("v1.Same"): {Omits: []string{"x"}},
+		// So do two views of a message that holds itself, which keep the same fields.
+		viewAsA("v1.Loop"): {Refs: map[string]jsonView{"next": viewAsA("v1.Loop")}},
+		viewAsB("v1.Loop"): {Refs: map[string]jsonView{"next": viewAsB("v1.Loop")}},
+		// Views that keep other fields, or the whole message, take keys of their own.
+		viewAsA("v1.Part"):  {Omits: []string{"size"}},
+		viewAsB("v1.Part"):  {Omits: []string{"label"}},
+		{Climod: "v1.Part"}: {},
+		// A view that omits nothing shares the key of the whole message.
+		viewAsA("v1.Full"):  {},
+		{Climod: "v1.Full"}: {},
+		viewAsB("v1.Full"):  {Omits: []string{"label"}},
+		// Views that keep the same fields take keys of their own when the views of their
+		// fields' messages do.
+		viewAsA("v1.Holder"): {Refs: map[string]jsonView{"part": viewAsA("v1.Part")}},
+		viewAsB("v1.Holder"): {Refs: map[string]jsonView{"part": viewAsB("v1.Part")}},
+	}
+	assert.Equal(t, map[jsonView]string{
+		viewAsA("v1.Same"):   "v1.Same",
+		viewAsB("v1.Same"):   "v1.Same",
+		viewAsA("v1.Loop"):   "v1.Loop",
+		viewAsB("v1.Loop"):   "v1.Loop",
+		viewAsA("v1.Part"):   "v1.Part as pkg.A",
+		viewAsB("v1.Part"):   "v1.Part as pkg.B",
+		{Climod: "v1.Part"}:  "v1.Part whole",
+		viewAsA("v1.Full"):   "v1.Full whole",
+		{Climod: "v1.Full"}:  "v1.Full whole",
+		viewAsB("v1.Full"):   "v1.Full as pkg.B",
+		viewAsA("v1.Holder"): "v1.Holder as pkg.A",
+		viewAsB("v1.Holder"): "v1.Holder as pkg.B",
+	}, jsonKeys(views))
 }
 
 // sdk-go's request also has a field named id, which the path doesn't set and which only
@@ -1033,7 +1108,7 @@ func TestPlanOmitsAJSONFieldNamedAfterAPathParameter(t *testing.T) {
 		name    string
 		planner func() *modularPlanner
 		method  func() *MethodJSON
-		omits   map[string][]string
+		omits   []string
 		argGo   string
 		inBody  bool
 	}{
@@ -1045,7 +1120,7 @@ func TestPlanOmitsAJSONFieldNamedAfterAPathParameter(t *testing.T) {
 				return p
 			},
 			method: createWidgetWithBody,
-			omits:  map[string][]string{"widgets/v1.Widget": {"id"}},
+			omits:  []string{"id"},
 			argGo:  "Id",
 		},
 		{
@@ -1060,11 +1135,8 @@ func TestPlanOmitsAJSONFieldNamedAfterAPathParameter(t *testing.T) {
 				return p
 			},
 			method: createWidgetWithoutTimestamp,
-			omits: map[string][]string{
-				"widgets/v1.CreateWidgetRequest": {"id", "id_arg"},
-				"widgets/v1.Part":                nil,
-			},
-			argGo: "IdArg",
+			omits:  []string{"id", "id_arg"},
+			argGo:  "IdArg",
 		},
 		{
 			name: "a path parameter that sdk-go nests in the body",
@@ -1075,7 +1147,7 @@ func TestPlanOmitsAJSONFieldNamedAfterAPathParameter(t *testing.T) {
 				return p
 			},
 			method: createWidgetWithBody,
-			omits:  map[string][]string{"widgets/v1.Widget": {"id"}},
+			omits:  []string{"id"},
 			argGo:  "Id",
 			inBody: true,
 		},
@@ -1084,7 +1156,7 @@ func TestPlanOmitsAJSONFieldNamedAfterAPathParameter(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			plan, reason := tc.planner().plan(testService(), tc.method())
 			require.Empty(t, reason)
-			assert.Equal(t, tc.omits, plan.JSONOmits)
+			assert.Equal(t, tc.omits, plan.JSONViews[plan.JSONRoot].Omits)
 			require.Len(t, plan.Args, 1)
 			assert.Equal(t, tc.argGo, plan.Args[0].Climod.Go)
 			assert.Equal(t, tc.inBody, plan.Args[0].InBody)

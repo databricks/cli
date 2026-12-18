@@ -179,11 +179,13 @@ type ModularPlan struct {
 	// command without --json.
 	JSONSchema string
 
-	// JSONOmits gives, for each sdk-go message that --json decodes, the fields that its
-	// classic schema in cli.json lacks, such as the account_id of an account request or
-	// a field of the path. The group's mapping leaves them out, so --json warns about each
-	// one as an unknown field and drops it, as the classic command does.
-	JSONOmits map[string][]string
+	// JSONRoot is the view of JSONSchema as the legacy command's --json schema, and
+	// JSONViews holds it and each view of a message that its fields reach. The group's
+	// mapping leaves out the fields that a view omits, such as the account_id of an
+	// account request or a field of the path, so --json warns about each one as an
+	// unknown field and drops it, as the classic command does.
+	JSONRoot  jsonView
+	JSONViews map[jsonView]*jsonViewFields
 
 	// Flags, Args and Required are the request fields that the flags and the positional
 	// arguments set, and the required scalar fields that the request sends as their zero
@@ -457,55 +459,22 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
 	return cm, ""
 }
 
-// planService returns the plan of each method of service s that can call the modular Go
-// SDK, and why each other method can't. The group's mapping holds one schema for each
-// sdk-go message, so a method that leaves other fields out of one than an earlier method
-// does is classic-only, with a reason that names the earlier method.
-func (p *modularPlanner) planService(
-	s *ServiceJSON,
-) (map[*MethodJSON]*ModularPlan, map[*MethodJSON]classicOnly) {
-	plans := map[*MethodJSON]*ModularPlan{}
-	reasons := map[*MethodJSON]classicOnly{}
-	omits := map[string][]string{}
-	// owners gives, for each sdk-go message in omits, the method that recorded it.
-	owners := map[string]*MethodJSON{}
-	for _, m := range s.Methods {
-		plan, reason := p.plan(s, m)
-		if reason == "" {
-			if key := conflictingOmits(omits, plan.JSONOmits); key != "" {
-				reason = classicOnlyf("%s leaves other fields out of sdk-go's %s",
-					owners[key].KebabName(), key)
-			}
-		}
-		if reason != "" {
-			reasons[m] = reason
-			continue
-		}
-		for key, names := range plan.JSONOmits {
-			if _, ok := omits[key]; !ok {
-				omits[key] = names
-				owners[key] = m
-			}
-		}
-		plans[m] = plan
-	}
-	return plans, reasons
+// jsonView is how --json sees the sdk-go message Climod: as the classic schema Classic,
+// or whole when no classic schema describes it and Classic is "". One message can have
+// several views, such as a settings message that a create request holds with fewer
+// fields than an update request does.
+type jsonView struct {
+	Climod  string
+	Classic string
 }
 
-// conflictingOmits returns the first sdk-go message that omits leaves other fields out of
-// than earlier does, or "".
-func conflictingOmits(earlier, omits map[string][]string) string {
-	for _, key := range slices.Sorted(maps.Keys(omits)) {
-		if prev, ok := earlier[key]; ok && !slices.Equal(prev, omits[key]) {
-			return key
-		}
-	}
-	return ""
-}
+// jsonViewFields is what a view keeps of its message.
+type jsonViewFields struct {
+	// Omits are the fields of the message that the classic schema lacks.
+	Omits []string
 
-func differentClassicFields(climodKey string) classicOnly {
-	return classicOnlyf(
-		"sdk-go's %s stands for classic messages with different fields", climodKey)
+	// Refs give the view of each kept field that holds a message, or messages.
+	Refs map[string]jsonView
 }
 
 // plan returns how method m of service s calls the modular Go SDK, or why it can't.
@@ -573,12 +542,13 @@ func (p *modularPlanner) planCall(
 		if m.RequestBodyField != nil {
 			classicJSON = pkg + "." + m.RequestBodyField.Entity.PascalName
 		}
-		plan.JSONOmits = map[string][]string{}
-		reason := p.missing("request", classicJSON, bodySchema, plan.JSONOmits)
+		plan.JSONViews = map[jsonView]*jsonViewFields{}
+		reason := p.missing("request", classicJSON, bodySchema, plan.JSONViews)
 		if reason != "" {
 			return nil, reason
 		}
 		plan.JSONSchema = bodySchema
+		plan.JSONRoot = jsonView{Climod: bodySchema, Classic: classicJSON}
 	}
 
 	// target returns the plan of request field f, which the body's message holds when
@@ -1148,18 +1118,17 @@ func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
 // missing returns why the fields of the classic schema classicKey, and of the messages
 // they hold, aren't all in climod's schema climodKey under the same JSON names, or why
 // sdk-go holds a request field they reach, or its items, in a float32, or "".
-// Unless lacks is nil, it records in it, for each climod schema that it compares, the
-// fields that its classic schema lacks, and returns a reason when one climod schema stands
-// for classic schemas with different fields.
+// Unless views is nil, it records in it each view of a climod schema that it compares,
+// starting with climodKey as classicKey.
 func (p *modularPlanner) missing(
-	kind, classicKey, climodKey string, lacks map[string][]string,
+	kind, classicKey, climodKey string, views map[jsonView]*jsonViewFields,
 ) classicOnly {
-	return p.walk(kind, classicKey, climodKey, "", map[[2]string]bool{}, lacks)
+	return p.walk(kind, classicKey, climodKey, "", map[[2]string]bool{}, views)
 }
 
 func (p *modularPlanner) walk(
 	kind, classicKey, climodKey, prefix string,
-	seen map[[2]string]bool, lacks map[string][]string,
+	seen map[[2]string]bool, views map[jsonView]*jsonViewFields,
 ) classicOnly {
 	if seen[[2]string{classicKey, climodKey}] {
 		return ""
@@ -1173,19 +1142,15 @@ func (p *modularPlanner) walk(
 	if ms == nil {
 		return classicOnlyf("climod has no schema %s for the %s", climodKey, kind)
 	}
-	if lacks != nil {
-		var extra []string
+	var view *jsonViewFields
+	if views != nil {
+		view = &jsonViewFields{Refs: map[string]jsonView{}}
 		for _, name := range slices.Sorted(maps.Keys(ms.Fields)) {
 			if cs.Fields[name] == nil {
-				extra = append(extra, name)
+				view.Omits = append(view.Omits, name)
 			}
 		}
-		// The group's mapping holds one schema for each sdk-go message, so it can't leave
-		// out other fields where the message stands for another classic one.
-		if prev, ok := lacks[climodKey]; ok && !slices.Equal(prev, extra) {
-			return differentClassicFields(climodKey)
-		}
-		lacks[climodKey] = extra
+		views[jsonView{Climod: climodKey, Classic: classicKey}] = view
 	}
 	for _, name := range slices.Sorted(maps.Keys(cs.Fields)) {
 		cf := cs.Fields[name]
@@ -1238,12 +1203,16 @@ func (p *modularPlanner) walk(
 			if classicRef == nil {
 				// No classic schema describes the message, so the mapping keeps all of its
 				// fields, and those of the messages it holds.
-				if reason := p.keepAll(mf.Ref, lacks, map[string]bool{}); reason != "" {
-					return reason
+				if view != nil {
+					view.Refs[name] = jsonView{Climod: mf.Ref}
 				}
+				p.keepAll(mf.Ref, views)
 				continue
 			}
-			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", seen, lacks)
+			if view != nil {
+				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.Ref}
+			}
+			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", seen, views)
 			if reason != "" {
 				return reason
 			}
@@ -1256,7 +1225,10 @@ func (p *modularPlanner) walk(
 					"cli.json names no schema for the items of %s field %s%s",
 					kind, prefix, name)
 			}
-			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", seen, lacks)
+			if view != nil {
+				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.ItemsRef}
+			}
+			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", seen, views)
 			if reason != "" {
 				return reason
 			}
@@ -1265,33 +1237,26 @@ func (p *modularPlanner) walk(
 	return ""
 }
 
-// keepAll records in lacks, unless it is nil, that the mapping leaves out no field of
-// climod schema key or of the schemas it holds, and returns a reason when a classic schema
-// already lacks one of their fields.
-func (p *modularPlanner) keepAll(
-	key string, lacks map[string][]string, seen map[string]bool,
-) classicOnly {
-	if lacks == nil || seen[key] {
-		return ""
+// keepAll records in views, unless it is nil, the views of climod schema key and of the
+// schemas it holds that keep all of their fields.
+func (p *modularPlanner) keepAll(key string, views map[jsonView]*jsonViewFields) {
+	v := jsonView{Climod: key}
+	if views == nil || views[v] != nil {
+		return
 	}
-	seen[key] = true
 	s := p.climod.Schemas[key]
 	// renderMapping reports a schema that climod lacks.
 	if s == nil {
-		return ""
+		return
 	}
-	if prev := lacks[key]; prev != nil {
-		return differentClassicFields(key)
-	}
-	lacks[key] = nil
+	view := &jsonViewFields{Refs: map[string]jsonView{}}
+	views[v] = view
 	for _, name := range slices.Sorted(maps.Keys(s.Fields)) {
-		if ref := s.Fields[name].Ref; ref != "" {
-			if reason := p.keepAll(ref, lacks, seen); reason != "" {
-				return reason
-			}
+		if ref := s.Fields[name].Ref; ref != "" && p.climod.Schemas[ref] != nil {
+			view.Refs[name] = jsonView{Climod: ref}
+			p.keepAll(ref, views)
 		}
 	}
-	return ""
 }
 
 func typeMismatch(field, classic, sdkGo string) classicOnly {
