@@ -1,4 +1,4 @@
-title "create with positional arguments, which fmt.Sscan can't scan into the lists REGIONS and WORKSPACE_SETS"
+title "create with positional arguments, which fails on REGIONS before it reads WORKSPACE_SETS, since fmt.Sscan can't scan into a list"
 trace musterr $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 '["us-east-1", "us-west-2"]' '[{"name": "set-1", "workspace_ids": ["1234", "5678"]}]' us-east-1
 
 title "create with --json"
