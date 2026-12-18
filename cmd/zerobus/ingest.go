@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
@@ -87,6 +88,13 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
 
+The table-scoped token is cached with the CLI's login tokens, in the OS keyring
+or ~/.databricks/token-cache.json, according to the token storage setting. The
+default can fall back to the file if the keyring is unavailable. The token is
+reused for the same workspace, service principal and table even after a secret
+change, until it is about to expire (typically up to about 1 hour). To remove it,
+delete its zerobus|v1| entry by hand from the databricks-cli keyring or the file.
+
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 Find the workspace ID and region at:
   ` + endpointDocsURL + `
@@ -99,8 +107,9 @@ Exit codes:
       valid (not https, no numeric workspace ID first, or for another workspace
       than the profile's workspace_id); the profile can't be loaded, is an
       account profile, or is a service principal profile with no host (and
-      DATABRICKS_HOST is not set); --target or --environment is set, or the
-      command runs in a bundle directory without --profile
+      DATABRICKS_HOST is not set); --target or --environment is set; the command
+      runs in a bundle directory without --profile; or the token storage setting
+      (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected
@@ -243,8 +252,22 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return zb.WithExit(zb.ExitInvalidInput, errors.New("no records to ingest"))
 	}
 
+	// ResolveStorageMode rejects an invalid setting (exit 10). A ResolveStore
+	// failure below is a cache failure, so the command continues.
+	if _, err := storage.ResolveStorageMode(ctx, ""); err != nil {
+		return zb.WithExit(zb.ExitConfig, err)
+	}
+	store, mode, err := storage.ResolveStore(ctx, "")
+	var cacheError func(context.Context, error)
+	if err != nil {
+		// The read resolver can fail to open only the file cache, including when
+		// the default keyring falls back to the file.
+		(&cacheWarning{mode: storage.StorageModePlaintext}).report(ctx, err)
+	} else {
+		cacheError = (&cacheWarning{mode: mode}).report
+	}
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
+	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config), Store: store, CacheError: cacheError}
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify)
 	if exit, ok := errors.AsType[*zb.ExitError](err); (!ok || exit.Code != zb.ExitPartiallyWritten) && zb.IsEndpointUnreachable(err) {
 		return zb.WithHint(err, fmt.Sprintf("Check zerobus_endpoint in the profile %s. %s", profile, zb.EndpointFormatHint()))
