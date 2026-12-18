@@ -25,6 +25,7 @@ const (
 	notFinalizableResponse = "not finalizable"
 	notImplementedResponse = "not implemented"
 	cutOffResponse         = "cut off"
+	unavailableResponse    = "unavailable"
 	gatewayTimeoutResponse = "gateway timeout"
 	forbiddenResponse      = "forbidden"
 	notFoundResponse       = "not found"
@@ -78,6 +79,9 @@ func newFakeModelServing(t *testing.T, responses ...string) *fakeModelServing {
 func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case registerModelPackagePath:
+		// However the request is sent, it declares JSON and its length.
+		assert.Equal(f.t, "application/json", r.Header.Get("Content-Type"))
+		assert.Positive(f.t, r.ContentLength)
 		var body registerModelPackageRequest
 		if !f.decode(w, r, &body) {
 			return
@@ -175,6 +179,10 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case forbiddenResponse:
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME on the volume."}`))
+	case unavailableResponse:
+		// An answer the SDK repeats a request after, where it can.
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "The service is temporarily unavailable."}`))
 	case cutOffResponse:
 		// The server closes a connection whose handler wrote less than it declared,
 		// so the client's read of the body ends early.

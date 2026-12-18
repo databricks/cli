@@ -686,11 +686,14 @@ func TestRegisterLoggedModelFailedStagingSaysToRegisterAgain(t *testing.T) {
 }
 
 // A logged model's registration isn't idempotent, so a request whose answer is lost
-// or is a server error isn't repeated: a repeat could register a second version.
+// or is an error isn't repeated: a repeat could register a second version. That
+// holds for an answer the SDK repeats other requests after, too.
 func TestRegisterLoggedModelSendsItsRegistrationOnce(t *testing.T) {
 	tests := []struct {
 		name     string
 		response string
+		// failure is the server's message, where the response has one.
+		failure string
 	}{
 		{
 			name:     "dropped response",
@@ -699,6 +702,12 @@ func TestRegisterLoggedModelSendsItsRegistrationOnce(t *testing.T) {
 		{
 			name:     "server error",
 			response: serverErrorResponse,
+			failure:  "Something went wrong.",
+		},
+		{
+			name:     "unavailable",
+			response: unavailableResponse,
+			failure:  "The service is temporarily unavailable.",
 		},
 	}
 	for _, tt := range tests {
@@ -709,7 +718,8 @@ func TestRegisterLoggedModelSendsItsRegistrationOnce(t *testing.T) {
 			err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "registering a version of main.models.fraud failed: ")
-			assert.Contains(t, err.Error(), "\n\nThe request may still have registered a version, which stays pending. Run the command again to register a new version.")
+			// The failure is reported as the server gave it, with nothing of the SDK's.
+			assert.Contains(t, err.Error(), tt.failure+"\n\nThe request may still have registered a version, which stays pending. Run the command again to register a new version.")
 			assert.Len(t, fake.requests(), 1)
 		})
 	}

@@ -1,9 +1,13 @@
 package aircmd
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -280,8 +284,31 @@ func (p modelServingPoller) post(ctx context.Context, path string, body, out any
 	return describeEmptyAPIError(err)
 }
 
-// postOnce sends a request that isn't safe to repeat, without post's retries. The SDK
-// still repeats what it repeats for every request, such as a 429.
+// postOnce sends a request that isn't safe to repeat, once: without post's retries
+// and without the SDK's. The SDK repeats any request after a 429, a 503 or a
+// connection that was reset or timed out, and the last two can follow a request
+// the server acted on. It can't repeat a body it can't rewind, so the body goes
+// out as a plain stream.
 func (p modelServingPoller) postOnce(ctx context.Context, path string, body, out any) error {
-	return describeEmptyAPIError(p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out))
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return withCode(codeInternalError, false, err)
+	}
+	headers := map[string]string{"Content-Type": "application/json"}
+	maps.Copy(headers, p.headers)
+	// A stream has no length of its own, and the request would be sent chunked.
+	sized := func(r *http.Request) error {
+		r.ContentLength = int64(len(raw))
+		return nil
+	}
+	err = p.api.Do(ctx, http.MethodPost, path, headers, nil, struct{ io.Reader }{bytes.NewReader(raw)}, out, sized)
+	// The SDK joins a failure it would have repeated with its failure to rewind
+	// the body.
+	if joined, ok := errors.AsType[interface {
+		error
+		Unwrap() []error
+	}](err); ok {
+		err = joined.Unwrap()[0]
+	}
+	return describeEmptyAPIError(err)
 }
