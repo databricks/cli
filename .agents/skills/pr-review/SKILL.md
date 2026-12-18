@@ -282,7 +282,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      same selection in one go.
      Before trusting the run, find each changed test's own subtest:
      `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
-     line for each variant the selection printed. A `--- SKIP` line is not a
+     line for each variant the selection printed, or for each variant under
+     it when the tool printed only the dir: the dir's own line passes even
+     when all of its variants were skipped. A `--- SKIP` line is not a
      run. A bare `--- PASS: TestAccept` is printed even when every directory
      was filtered out, and the `Summary (dirs)` line counts skips as runs,
      so neither proves that a change ran.
