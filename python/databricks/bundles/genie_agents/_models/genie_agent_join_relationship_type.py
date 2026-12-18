@@ -6,8 +6,6 @@ from typing import Literal
 
 class GenieAgentJoinRelationshipType(Enum):
     """
-    :meta private: [EXPERIMENTAL]
-
     How the rows of the two sides of a join relate.
     """
 

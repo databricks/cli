@@ -497,7 +497,7 @@ const recommendationTemplate = `{{ "Recommendation" | blue }}: {{ .Summary }}
 
 func RenderDiagnostics(ctx context.Context, diags diag.Diagnostics) error {
 	c := fromContext(ctx)
-	return renderDiagnostics(ctx, c.err, diags)
+	return renderDiagnostics(ctx, c.lockedErr(), diags)
 }
 
 func renderDiagnostics(ctx context.Context, out io.Writer, diags diag.Diagnostics) error {
