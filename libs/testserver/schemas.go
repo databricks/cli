@@ -29,6 +29,10 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 		}
 	}
 
+	if errResponse := validateCustomMaxRetentionHours(schema.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
+	}
+
 	// UC normalizes schema names to lowercase.
 	schema.Name = strings.ToLower(schema.Name)
 	// Strip trailing slash to mimic UC API normalization behavior (see volumes.go).
@@ -110,6 +114,10 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 			Body:       fmt.Sprintf("internal error: %s", err),
 			StatusCode: http.StatusInternalServerError,
 		}
+	}
+
+	if errResponse := validateCustomMaxRetentionHours(schemaUpdate.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
 	}
 
 	applyUpdatedFields(&existing, schemaUpdate, fields)
