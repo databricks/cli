@@ -1,10 +1,8 @@
 package template
 
 import (
-	"context"
 	"io/fs"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
@@ -16,7 +14,6 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/jsonschema"
-	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -85,123 +82,6 @@ func TestWriterWithFullTelemetryTemplateEnumArgs(t *testing.T) {
 		{Key: "num_enum", Value: "1.5"},
 		{Key: "str_enum", Value: "v2"},
 	}, w.templateEnumArgs())
-}
-
-func TestGitCopyDirectoryOutputPlacement(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		gitURL      string
-		templateDir string
-		outputDir   string
-		wantPath    string
-		wantOutput  string
-		wantError   bool
-	}{
-		{
-			name:        "default nested directory",
-			gitURL:      "https://example.test/org/repo.git",
-			templateDir: "nested/recipe/",
-			wantPath:    "recipe/file.txt",
-			wantOutput:  "recipe/file.txt",
-		},
-		{
-			name:       "default repository root",
-			gitURL:     "https://example.test/org/repo.git/",
-			wantPath:   "repo/file.txt",
-			wantOutput: "repo/file.txt",
-		},
-		{
-			name:        "explicit output directory",
-			gitURL:      "https://example.test/org/repo.git",
-			templateDir: "recipe",
-			outputDir:   "output",
-			wantPath:    "output/recipe/file.txt",
-			wantOutput:  "recipe/file.txt",
-		},
-		{
-			name:        "explicit current directory",
-			gitURL:      "https://example.test/org/repo.git",
-			templateDir: "recipe",
-			outputDir:   ".",
-			wantPath:    "recipe/file.txt",
-			wantOutput:  "recipe/file.txt",
-		},
-		{
-			name:      "underivable default name",
-			gitURL:    "https://example.test/",
-			wantError: true,
-		},
-		{
-			name:      "explicit output still requires a repository name",
-			gitURL:    "https://example.test/",
-			outputDir: "output",
-			wantError: true,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Chdir(t.TempDir())
-			ctx := cmdio.MockDiscard(t.Context())
-			reader := &gitReader{
-				gitUrl:        tc.gitURL,
-				templateDir:   tc.templateDir,
-				copyDirectory: true,
-				cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
-					testutil.WriteFile(t, filepath.Join(targetPath, tc.templateDir, "file.txt"), "content")
-					return nil
-				},
-			}
-			defer reader.Cleanup(ctx)
-			writer := &defaultWriter{}
-			require.NoError(t, writer.Configure(ctx, "", tc.outputDir))
-			err := writer.Materialize(ctx, reader)
-			if tc.wantError {
-				assert.EqualError(t, err, "cannot determine the source directory name; select a named directory or repository")
-				entries, err := os.ReadDir(".")
-				require.NoError(t, err)
-				assert.Empty(t, entries)
-				return
-			}
-			require.NoError(t, err)
-			content, err := os.ReadFile(filepath.FromSlash(tc.wantPath))
-			require.NoError(t, err)
-			assert.Equal(t, "content", string(content))
-			assert.Equal(t, []string{tc.wantOutput}, writer.InitResult().Outputs)
-		})
-	}
-}
-
-func TestGitCopyDirectoryUsesCustomTelemetry(t *testing.T) {
-	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
-	ctx = cmdctx.SetWorkspaceClient(ctx, &databricks.WorkspaceClient{
-		Config: &workspaceConfig.Config{Host: "https://example.test"},
-	})
-	reader := &gitReader{
-		gitUrl:        "https://github.com/databricks/bundle-examples",
-		copyDirectory: true,
-		cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
-			testutil.WriteFile(t, filepath.Join(targetPath, "file"), "content")
-			return nil
-		},
-	}
-	defer reader.Cleanup(ctx)
-	writer := customWriter(reader.gitUrl, "", true)
-	require.IsType(t, &writerWithFullTelemetry{}, writer)
-	require.NoError(t, writer.Configure(ctx, "", t.TempDir()))
-	require.NoError(t, writer.Materialize(ctx, reader))
-	writer.LogTelemetry(ctx)
-	events := telemetry.BufferedEvents(ctx)
-	require.Len(t, events, 1)
-	require.NotNil(t, events[0].BundleInitEvent)
-	assert.Equal(t, "custom", events[0].BundleInitEvent.TemplateName)
-}
-
-func TestGitCopyDirectoryDoesNotWriteBundleMarkers(t *testing.T) {
-	ctx := dbr.MockRuntime(t.Context(), dbr.Environment{IsDbr: true, Version: "15.4"})
-	writer := &defaultWriter{
-		outputDir: "/Workspace/out",
-		renderer:  &renderer{copyGitDirectory: true, persistedPaths: []string{"databricks.yml"}},
-	}
-	assert.NotPanics(t, func() { writer.WriteLocalBundleMarkers(ctx) })
 }
 
 func TestAirBasicDoesNotWriteBundleMarkersWithoutWorkspaceClient(t *testing.T) {

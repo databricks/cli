@@ -70,9 +70,6 @@ type renderer struct {
 
 	// [fs.FS] that holds the template's file tree.
 	srcFS fs.FS
-
-	copyGitDirectory bool
-	gitCopyPrefix    string
 }
 
 func newRenderer(
@@ -83,11 +80,6 @@ func newRenderer(
 	templateDir string,
 	libraryDir string,
 ) (*renderer, error) {
-	if _, ok := templateFS.(gitCopyFS); ok {
-		ctx = log.NewContext(ctx, log.GetLogger(ctx).With("action", "initialize-template"))
-		return &renderer{ctx: ctx, baseTemplate: template.New(""), srcFS: templateFS, copyGitDirectory: true}, nil
-	}
-
 	// Initialize new template, with helper functions loaded
 	tmpl := template.New("").Funcs(helpers)
 
@@ -137,10 +129,6 @@ func parseLibrary(tmpl *template.Template, fsys fs.FS, pattern string) (*templat
 // Executes the template by applying config on it. Returns the materialized template
 // as a string
 func (r *renderer) executeTemplate(templateDefinition string) (string, error) {
-	if r.copyGitDirectory {
-		return templateDefinition, nil
-	}
-
 	// Create copy of base template so as to not overwrite it
 	tmpl, err := r.baseTemplate.Clone()
 	if err != nil {
@@ -198,12 +186,10 @@ func (r *renderer) computeFile(relPathTemplate string) (file, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.gitCopyPrefix != "" {
-		relPath = path.Join(r.gitCopyPrefix, relPath)
-	}
 
-	// Git copies and files without a .tmpl extension are copied verbatim.
-	if r.copyGitDirectory || !strings.HasSuffix(relPathTemplate, templateExtension) {
+	// If file name does not specify the `.tmpl` extension, then it is copied
+	// over as is, without treating it as a template
+	if !strings.HasSuffix(relPathTemplate, templateExtension) {
 		return &copyFile{
 			perm:    perm,
 			relPath: relPath,
@@ -270,9 +256,6 @@ func (r *renderer) walk() error {
 		if err != nil {
 			return err
 		}
-		if r.gitCopyPrefix != "" {
-			instanceDirectory = path.Join(r.gitCopyPrefix, instanceDirectory)
-		}
 		match, err := isSkipped(instanceDirectory, r.skipPatterns)
 		if err != nil {
 			return err
@@ -325,13 +308,6 @@ func (r *renderer) walk() error {
 			return cmp.Compare(a.Name(), b.Name())
 		})
 		for _, entry := range entries {
-			if r.copyGitDirectory && entry.Name() == ".git" {
-				continue
-			}
-			// Do not follow links out of the cloned repository.
-			if r.copyGitDirectory && entry.Type()&fs.ModeSymlink != 0 {
-				return fmt.Errorf("cannot copy symbolic link %s", path.Join(currentDirectory, entry.Name()))
-			}
 			if entry.IsDir() {
 				// Add to slice, for BFS traversal
 				directories = append(directories, path.Join(currentDirectory, entry.Name()))
