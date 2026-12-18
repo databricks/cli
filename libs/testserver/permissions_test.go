@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -195,8 +196,9 @@ func TestPermissionsNeverSet(t *testing.T) {
 }
 
 // An app's grant on a job whose permissions were never set keeps the job's creator as
-// owner and the admins' entry. Dogfood lists the app's entry first (read 2026-12-17);
-// the test server appends it, as a PATCH does.
+// owner and the admins' entry, and names the app's service principal by its application
+// ID. Dogfood lists the app's entry first (read 2026-12-17); the test server appends it,
+// as a PATCH does.
 func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -248,7 +250,8 @@ func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 						}},
 					},
 					{
-						ServicePrincipalName: "app-my-app",
+						ServicePrincipalName: app.Body.(apps.App).ServicePrincipalClientId,
+						DisplayName:          "app-my-app",
 						AllPermissions: []iam.Permission{{
 							PermissionLevel: tc.want,
 							ForceSendFields: []string{"Inherited"},
