@@ -1,0 +1,12 @@
+# The test server keeps no pipeline events, so the listing is empty.
+PIPELINE_ID=$($CLI pipelines create --json '{"name": "events"}' | jq -r .pipeline_id)
+rm -f "$OUT_REQUESTS"
+
+title "the query flags"
+trace $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='ERROR'" --max-results 5
+
+title "a pipeline that doesn't exist"
+trace musterr $CLI pipelines list-pipeline-events 00000000-0000-0000-0000-000000000000
+
+title "Recorded requests"
+trace print_requests.py --get //pipelines

@@ -5,7 +5,7 @@ libs/termemu models a terminal screen and drives a program so a test can read th
 | Package | Role |
 |---|---|
 | `libs/termemu` | Screen over the x/vt emulator: `Snapshot` and its text rendering, key encodings, `ExitStatus`, `Tail`, and the raw log option. |
-| `libs/termemu/ptyterm` | Runs a child on a PTY and feeds its output to a `Screen`: start, write, resize, signal, `Wait`, `Drain`, and the environment scrub. |
+| `libs/termemu/ptyterm` | Runs a child on a PTY and feeds its output to a `Screen`: start, write, resize, signal, `Wait`, `Drain`, and the child environment. |
 | `libs/termemu/pipeterm` | Runs a function as a goroutine of the test process, with an input pipe and a `Screen` that takes its writes directly. |
 | `libs/termemu/driver` | The `Terminal` interface and the `Driver`: one method per step (type, key, wait, settle, snapshot, resize, signal, exit), with the rules that decide when each step has happened. The `Recorder`, which keeps a run's timeline as a `Recording`. |
 | `libs/termemu/svg` | Draws a screen as an SVG image (`Snapshot`) and a `driver.Recording` as an animated replay (`Replay`), in the dark or light theme. |
@@ -74,7 +74,7 @@ The rules are in [driver/doc.go](driver/doc.go). In short: a wait or settle judg
 - The child starts with default dispositions for INT, QUIT, HUP, TERM and PIPE, whatever the parent inherited (`withDefaultSignals`). Only a signal the parent ignores is touched during start, so a parent's handler sees each signal once.
 - The PTY slave stays open in the parent until the child is reaped, so a child that reopens its terminal after closing its stdio keeps its output.
 - `Session.Signal` sends to the child's pid, except KILL, which goes to the process group.
-- `ScrubEnv` removes the 24 agent-detection variables (`agentEnvVars`) and `COLUMNS` and `LINES`. The `ptytest` binary also pins the color and CI variables.
+- A child inherits the process environment unless `Options.Env` is set, with `TERM` from `Options.Term`. With `Options.Env` nil, `COLUMNS` and `LINES` are set to the PTY's size.
 - `Close` sends TERM to the child's process group while the child runs, and KILL to it if the child is still running after `termGrace` (1 s). A status reaped after a harness kill is marked `Killed`. Once the child is reaped, nothing is sent by group ID, since the ID may then name another group (the one exception is the gap between the kernel collecting the child and `Wait` returning, see `signalGroup`): a process that outlives the child is not signaled, and the drain bounds decide when its output stops. `Signal(os.Kill)` follows the same rule.
 - After exit, `Drain` reads the PTY until it ends, until `drainIdle` (2 s) of silence, or until `drainLimit` (10 s) after the exit. A cut-off drain reports `ErrOutputTruncated`, which the tape prints as a note.
 - The truncation case needs a terminal that outlives its session leader. Linux keeps it open while a descendant holds the slave. darwin revokes the terminal when the leader exits (`VNOP_REVOKE` in xnu's `kern_exit.c`), so the PTY ends at the exit and `Drain` reports nil. The tests that expect truncation are Linux-only; darwin has a variant of the output-after-exit test that checks what still holds there.

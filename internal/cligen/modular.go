@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -20,7 +21,9 @@ import (
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
 var modularGroups = map[string]bool{
+	"access-control":                          true,
 	"account network-policies":                true,
+	"account o-auth-published-apps":           true,
 	"account published-app-integration":       true,
 	"account service-principals-v2":           true,
 	"account settings-v2":                     true,
@@ -28,7 +31,35 @@ var modularGroups = map[string]bool{
 	"account users-v2":                        true,
 	"account workspace-assignment":            true,
 	"account workspace-network-configuration": true,
+	"agent-bricks":                            true,
+	"ai-functions":                            true,
+	"assume-group":                            true,
+	"clean-room-asset-revisions":              true,
+	"clean-room-task-runs":                    true,
 	"cluster-policies":                        true,
+	"compute-migrations":                      true,
+	"credentials-manager":                     true,
+	"current-user":                            true,
+	"groups-v2":                               true,
+	"lakeview-embedded":                       true,
+	"notification-destinations":               true,
+	"permission-migration":                    true,
+	"permissions":                             true,
+	"policy-compliance-for-clusters":          true,
+	"policy-families":                         true,
+	"provider-exchange-filters":               true,
+	"provider-exchanges":                      true,
+	"provider-files":                          true,
+	"provider-personalization-requests":       true,
+	"provider-provider-analytics-dashboards":  true,
+	"provider-providers":                      true,
+	"recipient-activation":                    true,
+	"recipient-federation-policies":           true,
+	"resource-quotas":                         true,
+	"service-principals-v2":                   true,
+	"statement-execution-v2":                  true,
+	"users-v2":                                true,
+	"workspace-settings-v2":                   true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
@@ -58,6 +89,44 @@ type ModularJSON struct {
 	// prompt lists names.
 	List   *ModularListJSON
 	Prompt *ModularPromptJSON
+
+	// Wait is how a command that waits for a state polls its object.
+	Wait *ModularWaitJSON
+}
+
+// ModularWaitJSON is how a modular constructor polls the object of its wait.
+type ModularWaitJSON struct {
+	// Poll is the method that gets the object, Request its request type, Object the
+	// object's type, and Bindings the fields of the request.
+	Poll     string
+	Request  string
+	Object   string
+	Bindings []ModularBindingJSON
+
+	// Success and Failure are the Go literals of the states that end the wait, or "" for
+	// none.
+	Success string
+	Failure string
+
+	// State and Message read the state and the status message of the object named r;
+	// Message is nil for an object without a status message.
+	State   ModularPathJSON
+	Message *ModularPathJSON
+}
+
+// ModularBindingJSON sets the poll's request field Field to the Go expression Value.
+type ModularBindingJSON struct {
+	Field string
+	Value string
+}
+
+// ModularPathJSON reads a string field of the object named r. While Head, the message at
+// the start of a longer path, is unset, the object holds no value, as the classic waiters
+// read it; Guards are the other pointers along the path, and Value is the string.
+type ModularPathJSON struct {
+	Head   string
+	Guards []string
+	Value  string
 }
 
 // ModularFieldJSON is a request field that an input sets.
@@ -68,9 +137,21 @@ type ModularFieldJSON struct {
 	Target string
 
 	// Pointer reports that the Go field is a pointer, and GoType is its Go type, a scalar
-	// type or a qualified enum type.
+	// type, a qualified enum type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
+
+	// Parents are the messages that hold the field of a nested path parameter through a
+	// pointer, outermost first, which the command allocates when they are nil.
+	Parents []ModularParentJSON
+}
+
+// ModularParentJSON is a message that holds a request field through a pointer.
+type ModularParentJSON struct {
+	// Target is the pointer as a Go expression, such as "createReq.Budget", and Type is
+	// the qualified type of its message.
+	Target string
+	Type   string
 }
 
 // ModularFlagJSON is a request field that a flag sets.
@@ -79,8 +160,8 @@ type ModularFlagJSON struct {
 
 	Name string
 
-	// Kind is "ptr", "value" or "enum", as FlagKind, and ArgType is the FlagSet method of
-	// a value flag.
+	// Kind is "ptr", "value", "enum", "int-ptr" or "timestamp", as FlagKind, and ArgType
+	// is the FlagSet method of a value flag.
 	Kind    string
 	ArgType string
 
@@ -109,13 +190,27 @@ type ModularListJSON struct {
 type ModularPromptJSON struct {
 	ModularListJSON
 
-	// Request is the list method's request type, Name is the Go field of an item that the
-	// prompt shows, and NameValue and IDValue are the *string values of the name and the id
-	// of an item named item.
-	Request   string
-	Name      string
-	NameValue string
-	IDValue   string
+	// Request is the list method's request type, and Name is the Go path of the field of
+	// an item that the prompt shows, such as "Settings.Name".
+	Request string
+	Name    string
+
+	// NameValue and IDValue read the name and the id of an item named item, and IDType
+	// is the id's Go type, "string" or "int64".
+	NameValue ModularValueJSON
+	IDValue   ModularValueJSON
+	IDType    string
+}
+
+// ModularValueJSON reads a scalar field of a message as a pointer, such as a *string.
+type ModularValueJSON struct {
+	// Nils are the pointer messages on the way to the field, outermost first, such as
+	// "item.Settings". The value is nil when one of them is, since a response can leave
+	// a message out.
+	Nils []string
+
+	// Value is the pointer to the field, such as "item.Settings.Name".
+	Value string
 }
 
 // planModularGroups sets the modular constructors of the commands of groups, the request
@@ -185,11 +280,22 @@ func newModularJSON(
 		if fp.InBody {
 			holder = mod.Body
 		}
+		var parents []ModularParentJSON
+		for _, parent := range fp.Parents {
+			holder += "." + parent.Go
+			if parent.Pointer {
+				parents = append(parents, ModularParentJSON{
+					Target: holder,
+					Type:   imports.qualify(parent.Ref),
+				})
+			}
+		}
 		f := ModularFieldJSON{
 			Field:   fp.Field,
 			Target:  holder + "." + fp.Climod.Go,
 			Pointer: fp.Climod.Pointer,
 			GoType:  fp.GoType,
+			Parents: parents,
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
@@ -213,6 +319,11 @@ func newModularJSON(
 			flag.ArgType = flagMethods[f.GoType]
 		case FlagEnum:
 			flag.Kind = "enum"
+		case FlagIntPtr:
+			flag.Kind = "int-ptr"
+		case FlagTimestamp:
+			flag.Kind = "timestamp"
+			flag.GoType = imports.qualify(f.GoType)
 		}
 		mod.Flags = append(mod.Flags, flag)
 	}
@@ -229,12 +340,85 @@ func newModularJSON(
 		mod.Prompt = &ModularPromptJSON{
 			ModularListJSON: *listJSON(pr.Method, pr.List, imports),
 			Request:         imports.qualify(pr.Method.Request),
-			Name:            pr.Name.Go,
-			NameValue:       stringPointer("item", pr.Name),
-			IDValue:         stringPointer("item", pr.ID),
+			Name:            pr.Name.GoPath(),
+			NameValue:       readValue("item", pr.Name),
+			IDValue:         readValue("item", pr.ID),
+			IDType:          goType(pr.ID[len(pr.ID)-1]),
 		}
 	}
+	if w := plan.Wait; w != nil {
+		mod.Wait = waitJSON(w, mod.Req, imports)
+	}
 	return mod
+}
+
+// waitJSON returns how the modular constructor polls the object of wait plan w, whose
+// command's request is the variable req.
+func waitJSON(w *WaitPlan, req string, imports *serviceImports) *ModularWaitJSON {
+	state := waitPathJSON(w.Status)
+	// While the message that holds the state is unset, the object has no state.
+	if state.Head != "" {
+		state.Guards = append([]string{state.Head}, state.Guards...)
+		state.Head = ""
+	}
+	wait := &ModularWaitJSON{
+		Poll:    w.Poll.Method,
+		Request: imports.qualify(w.Poll.Request),
+		Object:  imports.qualify(w.Object),
+		Success: stringsLiteral(w.Success),
+		Failure: stringsLiteral(w.Failure),
+		State:   state,
+	}
+	for _, b := range w.Bindings {
+		wait.Bindings = append(wait.Bindings, ModularBindingJSON{
+			Field: b.Poll.Go,
+			Value: req + "." + b.Request.Go,
+		})
+	}
+	if w.Message != nil {
+		message := waitPathJSON(w.Message)
+		wait.Message = &message
+	}
+	return wait
+}
+
+// waitPathJSON returns how the code reads the string at the end of path, climod's fields
+// from the object named r.
+func waitPathJSON(path []*sdkgo.Field) ModularPathJSON {
+	var p ModularPathJSON
+	expr := "r"
+	for i, f := range path {
+		expr += "." + f.Go
+		switch {
+		case !f.Pointer:
+			// A field held by value is always set.
+		case i == 0 && len(path) > 1:
+			p.Head = expr
+		default:
+			p.Guards = append(p.Guards, expr)
+		}
+	}
+	last := path[len(path)-1]
+	if last.Pointer {
+		expr = "*" + expr
+	}
+	p.Value = expr
+	if last.Enum != "" {
+		p.Value = "string(" + expr + ")"
+	}
+	return p
+}
+
+// stringsLiteral returns the Go literal of values, or "" for none.
+func stringsLiteral(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = strconv.Quote(v)
+	}
+	return "[]string{" + strings.Join(quoted, ", ") + "}"
 }
 
 func listJSON(cm *climodMethod, list ListPlan, imports *serviceImports) *ModularListJSON {
@@ -256,8 +440,22 @@ var flagMethods = map[string]string{
 	"float64": "Float64Var",
 }
 
-// stringPointer returns the *string value of string field f of the message named v.
-func stringPointer(v string, f *sdkgo.Field) string {
+// readValue returns how to read the scalar field at the end of path from the message
+// named v.
+func readValue(v string, path FieldPath) ModularValueJSON {
+	var r ModularValueJSON
+	for _, f := range path[:len(path)-1] {
+		v += "." + f.Go
+		if f.Pointer {
+			r.Nils = append(r.Nils, v)
+		}
+	}
+	r.Value = valuePointer(v, path[len(path)-1])
+	return r
+}
+
+// valuePointer returns the pointer to scalar field f of the message named v.
+func valuePointer(v string, f *sdkgo.Field) string {
 	if f.Pointer {
 		return v + "." + f.Go
 	}

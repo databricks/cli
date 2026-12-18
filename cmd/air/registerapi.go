@@ -271,5 +271,5 @@ func (p modelServingPoller) post(ctx context.Context, path string, body, out any
 	_, err := retry.With(ctx, transientModelRequest, func(context.Context) (struct{}, error) {
 		return struct{}{}, p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out)
 	})
-	return err
+	return describeEmptyAPIError(err)
 }
