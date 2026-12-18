@@ -68,7 +68,8 @@ func normalizeStatusMessage(raw string) string {
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
 		return ""
 	}
-	payload = strings.TrimSpace(textutil.EscapeControlOneLine(payload))
+	// Trim first: escaping would turn surrounding line breaks into visible text.
+	payload = textutil.EscapeControlOneLine(strings.TrimSpace(payload))
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
 	if payload == "" {
