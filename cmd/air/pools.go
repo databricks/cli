@@ -161,7 +161,7 @@ func workloadViewError(ctx context.Context, cmd *cobra.Command, id, action strin
 			return authError(ctx, cmd, credErr)
 		}
 		return renderError(ctx, cmd, "PERMISSION_DENIED", "PERMANENT", false,
-			fmt.Errorf("you do not have access to GPU Pool %q", id))
+			exitcode.WithCause(fmt.Sprintf("you do not have access to GPU Pool %q", id), err))
 	}
 	return poolLookupError(ctx, cmd, id, action, err)
 }
