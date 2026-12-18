@@ -1,0 +1,11 @@
+bundle:
+  name: run-pipeline-params
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+      tasks:
+        - task_key: refresh
+          pipeline_task:
+            pipeline_id: "1234"

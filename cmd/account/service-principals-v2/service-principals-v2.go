@@ -594,6 +594,7 @@ func newListModular() *cobra.Command {
 		if listLimit > 0 {
 			ctx = cmdio.WithLimit(ctx, listLimit)
 		}
+		sdkgo.SCIMFirstPage(&listReq.StartIndex, &listReq.Count)
 		items := c.ListAccountServicePrincipalsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 	}
