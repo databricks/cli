@@ -1,0 +1,10 @@
+$CLI online-tables create --name main.default.trips_online --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --no-wait > LOG.table
+rm -f "$OUT_REQUESTS"
+
+trace $CLI online-tables delete main.default.trips_online
+
+title "Recorded requests"
+trace print_requests.py --get //online-tables
+
+title "The table is gone"
+trace musterr $CLI online-tables get main.default.trips_online

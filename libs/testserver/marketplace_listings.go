@@ -1,7 +1,6 @@
 package testserver
 
 import (
-	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -57,18 +56,6 @@ func assetsWithin(assets []marketplace.AssetType, allowed ...marketplace.AssetTy
 	return !slices.ContainsFunc(assets, func(asset marketplace.AssetType) bool { return !slices.Contains(allowed, asset) })
 }
 
-// marketplaceListingsWhere returns the listings that keep holds, in the order of their IDs,
-// which is the order in which they were created.
-func (s *FakeWorkspace) marketplaceListingsWhere(keep func(marketplace.Listing) bool) []marketplace.Listing {
-	var listings []marketplace.Listing
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceListings)) {
-		if keep(s.MarketplaceListings[id]) {
-			listings = append(listings, s.MarketplaceListings[id])
-		}
-	}
-	return listings
-}
-
 func (s *FakeWorkspace) MarketplaceProviderListingCreate(req Request) Response {
 	var request marketplace.CreateListingRequest
 	if errResponse := parseMarketplaceRequest(req, &request); errResponse != nil {
@@ -105,8 +92,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingGet(id string) Response {
 
 func (s *FakeWorkspace) MarketplaceProviderListingList(req Request) Response {
 	defer s.LockUnlock()()
-	all := s.marketplaceListingsWhere(func(marketplace.Listing) bool { return true })
-	page, nextPageToken, errResponse := pageByOffset(req, all, "page_size")
+	page, nextPageToken, errResponse := marketplacePage(req, s.MarketplaceListings, keepAll)
 	if errResponse != nil {
 		return *errResponse
 	}
@@ -214,7 +200,7 @@ func (s *FakeWorkspace) consumerListings() []marketplace.Listing {
 	for _, listing := range marketplaceListings {
 		listings = append(listings, listing.apiListing())
 	}
-	return append(listings, s.marketplaceListingsWhere(listingPublished)...)
+	return append(listings, marketplaceWhere(s.MarketplaceListings, listingPublished)...)
 }
 
 func (s *FakeWorkspace) findConsumerListing(id string) (marketplace.Listing, bool) {

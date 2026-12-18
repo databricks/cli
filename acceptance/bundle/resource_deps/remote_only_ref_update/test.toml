@@ -1,0 +1,6 @@
+Badness = "A reference to a field that only the backend sets is unknown at plan time while its resource is updated, so the deploy acts on a change the placeholder made up: it updates jobs.unchanged_ref to the description it already has, recreates pipelines.recreate_to_update although only its name changes, and recreates job_runs.params_ref, running the job again. Only jobs.changed_ref, whose referenced updated_at really changes, needs its update."
+Cloud = false
+EnvMatrix.READPLAN = ["", "1"]
+
+# A job run prints its run ID and URL, in any order among the deploy lines; they go to the log.
+SuppressLines.run_output = '^Output from '

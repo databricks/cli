@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -36,10 +37,8 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 	if filter := req.URL.Query().Get("filter"); filter != "" {
 		m := pipelineNameFilter().FindStringSubmatch(filter)
 		if m == nil {
-			return Response{
-				StatusCode: 400,
-				Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "unsupported filter in the test server: " + filter},
-			}
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"unsupported filter in the test server: "+filter)
 		}
 		var pattern strings.Builder
 		for _, r := range strings.ReplaceAll(m[1], "''", "'") {
@@ -99,13 +98,8 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	// catalog field. Only the dot trips this check, but the backend's canned error
 	// also lists dashes and other characters as invalid.
 	if strings.Contains(spec.Target, ".") {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    fmt.Sprintf("CreatePipeline target_schema_name %q is not a valid name. Valid names must contain only alphanumeric characters and underscores, and cannot contain spaces, periods, forward slashes, or control characters.", spec.Target),
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("CreatePipeline target_schema_name %q is not a valid name. Valid names must contain only alphanumeric characters and underscores, and cannot contain spaces, periods, forward slashes, or control characters.", spec.Target))
 	}
 
 	var r pipelines.GetPipelineResponse
@@ -131,20 +125,15 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if !create.AllowDuplicateNames && spec.ParentPath == "" && spec.Name != "" {
 		for _, p := range s.Pipelines {
 			if p.Name == spec.Name {
-				return Response{
-					StatusCode: 409,
-					Body: map[string]string{
-						"error_code": "RESOURCE_CONFLICT",
-						"message":    fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name),
-					},
-				}
+				return apiError(409, "RESOURCE_CONFLICT",
+					fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name))
 			}
 		}
 	}
 
 	pipelineId := nextUUID()
 	r.PipelineId = pipelineId
-	r.CreatorUserName = "tester@databricks.com"
+	r.CreatorUserName = userForToken(req.Token).UserName
 	r.LastModified = nowMilli()
 	r.Name = r.Spec.Name
 	// run_as is on CreatePipeline, not PipelineSpec, so the spec decode drops it. The backend
@@ -152,7 +141,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if create.RunAs != nil {
 		r.RunAs = create.RunAs
 	}
-	r.RunAsUserName = "tester@databricks.com"
+	r.RunAsUserName = pipelineRunAsUserName(r.RunAs, r.CreatorUserName)
 	r.State = "IDLE"
 	r.EffectivePublishingMode = pipelines.PublishingModeDefaultPublishingMode
 
@@ -172,13 +161,19 @@ func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
 	if runAs == nil || runAs.UserName != "" || runAs.ServicePrincipalName != "" || runAs.GroupName != "" {
 		return nil
 	}
-	return &Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    "run_as object must have user_name, service_principal_name or group_name fields filled.",
-		},
+	resp := apiError(400, "INVALID_PARAMETER_VALUE",
+		"run_as object must have user_name, service_principal_name or group_name fields filled.")
+	return &resp
+}
+
+// pipelineRunAsUserName returns what the Pipelines API reports as run_as_user_name: the user or
+// service principal (its application ID) that run_as names, else the creator. A group in run_as
+// is not modeled and leaves the creator.
+func pipelineRunAsUserName(runAs *pipelines.RunAs, creator string) string {
+	if runAs == nil {
+		return creator
 	}
+	return cmp.Or(runAs.UserName, runAs.ServicePrincipalName, creator)
 }
 
 func setSpecDefaults(spec *pipelines.PipelineSpec, pipelineId string) {
@@ -245,6 +240,7 @@ func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response 
 	if edit.RunAs != nil {
 		item.RunAs = edit.RunAs
 	}
+	item.RunAsUserName = pipelineRunAsUserName(item.RunAs, item.CreatorUserName)
 	setSpecDefaults(&spec, pipelineId)
 	s.Pipelines[pipelineId] = item
 
@@ -429,14 +425,8 @@ func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
 		// The status and the reason token that starts the message are those the API
 		// documents for ListGraphElements; the rest of the message is assumed, since no
 		// workspace was checked.
-		return Response{
-			StatusCode: 404,
-			Body: map[string]string{
-				"error_code": "NOT_FOUND",
-				"message": fmt.Sprintf(
-					"GRAPH_NOT_READY: The graph of update %s is not available.", updateId),
-			},
-		}
+		return apiError(404, "NOT_FOUND",
+			fmt.Sprintf("GRAPH_NOT_READY: The graph of update %s is not available.", updateId))
 	}
 
 	page, nextPageToken, invalid := pageByOffset(req, elements, "page_size")

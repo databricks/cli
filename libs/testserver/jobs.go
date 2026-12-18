@@ -69,13 +69,7 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 		return nil
 	}
 
-	response := Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    missingJobGitProviderMessage,
-		},
-	}
+	response := apiError(400, "INVALID_PARAMETER_VALUE", missingJobGitProviderMessage)
 	return &response
 }
 
@@ -92,13 +86,8 @@ func validateJobRunAsAndTrigger(settings jobs.JobSettings) *Response {
 	if message == "" {
 		return nil
 	}
-	return &Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    message,
-		},
-	}
+	resp := apiError(400, "INVALID_PARAMETER_VALUE", message)
+	return &resp
 }
 
 // hasTriggerType reports whether a trigger sets anything besides pause_status and sql_condition,
@@ -133,13 +122,9 @@ func validateSparkPythonTask(task *jobs.SparkPythonTask) *Response {
 	if task == nil || task.Source == jobs.SourceGit || !isRelativePythonFile(task.PythonFile) {
 		return nil
 	}
-	return &Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    fmt.Sprintf("Invalid python file reference: %s. Please visit the Databricks user guide for supported python references", task.PythonFile),
-		},
-	}
+	resp := apiError(400, "INVALID_PARAMETER_VALUE",
+		fmt.Sprintf("Invalid python file reference: %s. Please visit the Databricks user guide for supported python references", task.PythonFile))
+	return &resp
 }
 
 // isRelativePythonFile reports whether path is a bare relative path, i.e. neither
@@ -187,13 +172,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 	}
 
 	if msg := s.applyJobClusterPolicies(&jobSettings); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	jobFixUps(&jobSettings)
 
@@ -231,13 +210,7 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 	defer s.LockUnlock()()
 
 	if msg := s.applyJobClusterPolicies(&request.NewSettings); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	jobFixUps(&request.NewSettings)
 
@@ -286,13 +259,8 @@ func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 	for _, field := range request.FieldsToRemove {
 		name, key, nested := strings.Cut(field, "/")
 		if nested && ((name != "tasks" && name != "job_clusters") || strings.Contains(key, "/")) {
-			return Response{
-				StatusCode: 400,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    fmt.Sprintf("Removing nested field %s is not supported.", field),
-				},
-			}
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				fmt.Sprintf("Removing nested field %s is not supported.", field))
 		}
 	}
 
@@ -323,13 +291,7 @@ func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 		return *response
 	}
 	if msg := s.applyJobClusterPolicies(&settings); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	jobFixUps(&settings)
 
@@ -586,10 +548,7 @@ func (s *FakeWorkspace) JobsDelete(req Request, jobId int64) Response {
 const permissionDeniedErrorCode = "PERMISSION_DENIED"
 
 func jobPermissionDenied(message string) Response {
-	return Response{
-		StatusCode: 403,
-		Body:       map[string]string{"error_code": permissionDeniedErrorCode, "message": message},
-	}
+	return apiError(403, permissionDeniedErrorCode, message)
 }
 
 // jobManagePermissionDenied is returned when reading a job's permissions without
@@ -1457,13 +1416,8 @@ func (s *FakeWorkspace) JobsExportRun(req Request) Response {
 	}
 	notebookPath, ok := s.JobTaskRunNotebooks[runIdInt]
 	if !ok {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "Only notebook task runs can be exported.",
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Only notebook task runs can be exported.")
 	}
 	var output jobs.ExportRunOutput
 	if jobs.ViewsToExport(query.Get("views_to_export")) != jobs.ViewsToExportDashboards {
