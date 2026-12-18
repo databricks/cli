@@ -17,6 +17,14 @@ trace $CLI bundle plan
 trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"
 
+title "The response to the publish after the create is cut off: deploy repeats the publish"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" truncate 0 1
+trace $CLI bundle deploy
+trace show_requests
+trace $CLI bundle plan
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
 title "The publish after the create times out and the dashboard was not published: deploy repeats the publish"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 1 DEADLINE_EXCEEDED
 trace $CLI bundle deploy
