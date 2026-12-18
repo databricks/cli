@@ -407,12 +407,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 			continue
 		}
 		// The job keeps its owner: dogfood grants CAN_MANAGE for IS_OWNER (read
-		// 2026-12-17). A grant to the owner itself is assumed to leave it the owner,
-		// since replacing the owner's entry would leave the job with no owner.
-		jobId, err := strconv.ParseInt(res.Job.Id, 10, 64)
-		if err == nil && s.jobOwner(jobId) == app.ServicePrincipalName {
-			continue
-		}
+		// 2026-12-17).
 		level := iam.PermissionLevel(res.Job.Permission)
 		if level == "IS_OWNER" {
 			level = "CAN_MANAGE"
