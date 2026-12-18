@@ -431,6 +431,8 @@ def mark_known_failures(results, known_failures_config):
     >>> cfg = parse_known_failures("pkg TestA/sub")
     >>> mark_known_failures({("pkg", "TestA"): PASS}, cfg) == {("pkg", "TestA"): PASS}
     True
+    >>> mark_known_failures({("pkg", "TestA"): SKIP}, cfg) == {("pkg", "TestA"): SKIP}
+    True
     >>> mark_known_failures({("pkg", "TestA"): FAIL}, cfg) == {("pkg", "TestA"): FAIL}
     True
     >>> mark_known_failures({("pkg", "TestA"): FAIL, ("pkg", "TestA/sub"): FAIL}, cfg) == {
@@ -441,6 +443,14 @@ def mark_known_failures(results, known_failures_config):
     >>> mark_known_failures({("pkg", "TestA"): FAIL, ("pkg", "TestA/sub"): PASS}, cfg) == {
     ...     ("pkg", "TestA"): FAIL,
     ...     ("pkg", "TestA/sub"): RECOVERED,
+    ... }
+    True
+
+    A subtest that passed on rerun did not fail, so the parent's FAIL stays:
+
+    >>> mark_known_failures({("pkg", "TestA"): FAIL, ("pkg", "TestA/sub"): FLAKY}, cfg) == {
+    ...     ("pkg", "TestA"): FAIL,
+    ...     ("pkg", "TestA/sub"): FLAKY,
     ... }
     True
     >>> mark_known_failures({("pkg", "TestA"): FAIL, ("other", "TestA/sub"): FAIL}, cfg) == {
