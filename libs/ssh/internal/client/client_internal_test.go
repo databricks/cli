@@ -1059,7 +1059,7 @@ func TestIsReconnectAttach(t *testing.T) {
 	}{
 		{
 			name: "first air ssh session",
-			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }},
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) (string, error) { return "", nil }},
 		},
 		{
 			name: "air ssh --run reconnect",
@@ -1070,7 +1070,7 @@ func TestIsReconnectAttach(t *testing.T) {
 			// The version only names the metadata folder; a first session that sets it is still a
 			// first session.
 			name: "first session with an explicit server version",
-			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }, ServerVersion: "1.31.0"},
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) (string, error) { return "", nil }, ServerVersion: "1.31.0"},
 		},
 		{
 			name: "proxy reconnect with metadata",
@@ -1798,7 +1798,7 @@ func TestSpawnSSHClientExternalServerCountsASessionOnlyOnceTheTunnelOpened(t *te
 			}
 			ctx := cmdio.MockDiscard(t.Context())
 			m := mocks.NewMockWorkspaceClient(t)
-			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) error { return nil }}
+			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) (string, error) { return "", nil }}
 
 			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "root", "key", "known_hosts", 2222, "air-ssh-1", opts)
 
