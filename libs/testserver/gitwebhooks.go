@@ -31,14 +31,7 @@ type fakeWebhookTrigger struct {
 const gitWebhooksPageSize = 1
 
 func gitWebhooksBadRequest(message string) Response {
-	return gitWebhooksError(400, "BAD_REQUEST", message)
-}
-
-func gitWebhooksError(statusCode int, errorCode, message string) Response {
-	return Response{
-		StatusCode: statusCode,
-		Body:       map[string]string{"error_code": errorCode, "message": message},
-	}
+	return apiError(400, "BAD_REQUEST", message)
 }
 
 // GitWebhooksUpsert updates the trigger with the same repository, bundle path and target,
@@ -57,10 +50,8 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	me := s.MeUser(req.Token).UserName
 	if deployAs := config.DabsDeploy.DeployAs; deployAs != nil {
 		if deployAs.UserEmail != "" && deployAs.UserEmail != me {
-			return Response{StatusCode: 403, Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "deploy_as.user_email must be your own email. To deploy as another identity, use a service principal you have the Service Principal User role on.",
-			}}
+			return apiError(403, "PERMISSION_DENIED",
+				"deploy_as.user_email must be your own email. To deploy as another identity, use a service principal you have the Service Principal User role on.")
 		}
 		// The service stores the caller, which reads show as an unset deploy_as.
 		if deployAs.UserEmail == me || deployAs.ServicePrincipalClientID == me {
@@ -95,7 +86,7 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	creator := s.MeUser(req.Token).UserName
 	existing, ok := s.GitWebhookTriggers[triggerID]
 	if ok && existing.creator != creator {
-		return gitWebhooksError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
+		return apiError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
 	}
 	var attempts []gitwebhooks.AutoDeployAttempt
 	if ok {
@@ -151,7 +142,7 @@ func (s *FakeWorkspace) GitWebhooksDelete(req Request) Response {
 		}
 		// The same check as the upsert's: the fake's callers are not admins.
 		if t.creator != caller {
-			return gitWebhooksError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
+			return apiError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
 		}
 		delete(s.GitWebhookTriggers, id)
 	}
@@ -183,13 +174,13 @@ func (s *FakeWorkspace) GitWebhooksList(req Request) Response {
 	query := req.URL.Query()
 	terms, err := parseGitWebhooksFilter(query.Get("filter"))
 	if err != nil {
-		return gitWebhooksError(400, "INVALID_PARAMETER_VALUE", err.Error())
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	offset := 0
 	if token := query.Get("page_token"); token != "" {
 		offset, err = strconv.Atoi(token)
 		if err != nil || offset < 0 {
-			return gitWebhooksError(400, "INVALID_PARAMETER_VALUE", "invalid page_token")
+			return apiError(400, "INVALID_PARAMETER_VALUE", "invalid page_token")
 		}
 	}
 	caller := s.MeUser(req.Token).UserName
@@ -221,7 +212,7 @@ func (s *FakeWorkspace) GitWebhooksListAttempts(req Request) Response {
 		var err error
 		offset, err = strconv.Atoi(token)
 		if err != nil || offset < 0 {
-			return gitWebhooksError(400, "INVALID_PARAMETER_VALUE", "invalid page_token")
+			return apiError(400, "INVALID_PARAMETER_VALUE", "invalid page_token")
 		}
 	}
 
@@ -288,11 +279,11 @@ func (s *FakeWorkspace) GitWebhooksGetAttempt(triggerID, attemptID string) Respo
 			return Response{Body: attempt}
 		}
 	}
-	return gitWebhooksError(404, "NOT_FOUND", fmt.Sprintf("Auto-deploy attempt 'webhook-triggers/%s/attempts/%s' does not exist", triggerID, attemptID))
+	return apiError(404, "NOT_FOUND", fmt.Sprintf("Auto-deploy attempt 'webhook-triggers/%s/attempts/%s' does not exist", triggerID, attemptID))
 }
 
 func gitWebhookTriggerNotFound(triggerID string) Response {
-	return gitWebhooksError(404, "NOT_FOUND", fmt.Sprintf("Webhook trigger 'webhook-triggers/%s' does not exist", triggerID))
+	return apiError(404, "NOT_FOUND", fmt.Sprintf("Webhook trigger 'webhook-triggers/%s' does not exist", triggerID))
 }
 
 // parseGitWebhooksFilter parses the subset of AIP-160 that the service supports: `field = value`

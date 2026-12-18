@@ -383,6 +383,20 @@ func TestServiceTemplateSetsAFieldMask(t *testing.T) {
 		"\t\t\terr = sdkgo.SetFieldMask(&updateReq.UpdateMask, \"\")\n")
 }
 
+// TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
+// command of a list that pages by offset sets the classic SDK's first page before the
+// iterator runs.
+func TestServiceTemplateStartsAnOffsetListAtTheFirstPage(t *testing.T) {
+	p := testPlanner()
+	list := listWidgets()
+	offsetList(p, list)
+	src := renderService(t, testService(list), p, map[string]bool{"widgets": true})
+
+	assert.Contains(t, funcSource(t, src, "func newListModular() *cobra.Command"),
+		"\t\tsdkgo.SCIMFirstPage(&listReq.StartIndex, &listReq.Count)\n"+
+			"\t\titems := c.ListWidgetsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)\n")
+}
+
 // TestServiceTemplateSetsANestedPathParameter checks that the modular constructor sets a
 // path parameter that sdk-go nests in a message, which it allocates first unless it is
 // the body's.

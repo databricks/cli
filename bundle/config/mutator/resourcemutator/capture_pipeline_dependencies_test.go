@@ -82,6 +82,16 @@ func TestCapturePipelineDependencies(t *testing.T) {
 			},
 		},
 		{
+			name: "pipeline whose key does not parse as a path is skipped and other pipelines are still processed",
+			resources: config.Resources{
+				Schemas:   map[string]*resources.Schema{"src": schema(grants("sp"))},
+				Pipelines: map[string]*resources.Pipeline{"p[x]": pipeline(), "load": pipeline()},
+			},
+			expected: map[string][]resources.DependsOn{
+				"pipelines.load": {{Resource: "schemas.src.grants"}},
+			},
+		},
+		{
 			name: "pipeline waits for the grants of the schema and of its catalog",
 			resources: config.Resources{
 				Catalogs: map[string]*resources.Catalog{"main": {CreateCatalog: catalog.CreateCatalog{Name: "main"}, Grants: grants("sp")}},
@@ -204,6 +214,18 @@ func TestCapturePipelineDependencies(t *testing.T) {
 			},
 			expected: map[string][]resources.DependsOn{
 				"pipelines.load": {{Resource: "schemas.src.grants"}},
+			},
+		},
+		{
+			name: "lifecycle.depends_on on a resource whose key does not parse as a path adds nothing",
+			resources: config.Resources{
+				Schemas: map[string]*resources.Schema{"s[x]": schema(grants("sp"))},
+				Pipelines: map[string]*resources.Pipeline{"load": {
+					BaseResource: resources.BaseResource{Lifecycle: resources.Lifecycle{DependsOn: []resources.DependsOn{{Resource: "schemas.s[x]"}}}},
+				}},
+			},
+			expected: map[string][]resources.DependsOn{
+				"pipelines.load": {{Resource: "schemas.s[x]"}},
 			},
 		},
 		{

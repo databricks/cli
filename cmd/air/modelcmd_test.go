@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -346,8 +348,495 @@ func TestWholeNumber(t *testing.T) {
 }
 
 func TestValidateUCModelName(t *testing.T) {
-	assert.NoError(t, validateUCModelName("main.serving.defect-detector", "uc_model"))
-	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`"} {
-		assert.ErrorContains(t, validateUCModelName(name, "--uc-model"), "--uc-model must be a Unity Catalog model name", name)
+	assert.NoError(t, validateUCModelName("main.serving.defect-detector", "uc_model", servedVersionHint))
+	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`", "main.models.qwen\n", "main.models.qwen\x01"} {
+		assert.ErrorContains(t, validateUCModelName(name, "--uc-model", servedVersionHint), "--uc-model must be a Unity Catalog model name", name)
 	}
+}
+
+// The server refuses '@' and ':' in a model's name, and a part longer than 255 UTF-16
+// code units, for a name that is otherwise valid.
+func TestValidateUCModelNameRefusesWhatTheServerRefuses(t *testing.T) {
+	tests := []struct {
+		name    string
+		model   string
+		pinHint string
+		wantErr string
+	}{
+		{
+			name:    "colon in the model, for serve",
+			model:   "main.default.air_caj:3",
+			pinHint: servedVersionHint,
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air_caj:3"`,
+		},
+		{
+			name:    "colon in the model, for register",
+			model:   "main.default.air_caj:v1",
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, got "main.default.air_caj:v1"`,
+		},
+		{
+			name:    "at sign in the model",
+			model:   "main.default.air@caj",
+			pinHint: servedVersionHint,
+			wantErr: `--uc-model can't have '@' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air@caj"`,
+		},
+		{
+			name:    "at sign and colon in the model, for serve",
+			model:   "main.default.air@caj:3",
+			pinHint: servedVersionHint,
+			wantErr: `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air@caj:3"`,
+		},
+		{
+			name:    "model too long",
+			model:   "main.default." + strings.Repeat("m", 256),
+			pinHint: servedVersionHint,
+			wantErr: "--uc-model: the model name is too long for Unity Catalog, which allows 255 UTF-16 code units, got 256",
+		},
+		{
+			name:    "catalog too long",
+			model:   strings.Repeat("c", 256) + ".default.m",
+			pinHint: servedVersionHint,
+			wantErr: "--uc-model: the catalog name is too long for Unity Catalog, which allows 255 UTF-16 code units, got 256",
+		},
+		{
+			name:    "schema too long",
+			model:   "main." + strings.Repeat("s", 256) + ".m",
+			pinHint: servedVersionHint,
+			wantErr: "--uc-model: the schema name is too long for Unity Catalog, which allows 255 UTF-16 code units, got 256",
+		},
+		// Each U+1F642 is two UTF-16 code units, which the server counts, not one character.
+		{
+			name:    "model of 128 emoji is 256 units",
+			model:   "main.default." + strings.Repeat("\U0001F642", 128),
+			pinHint: servedVersionHint,
+			wantErr: "--uc-model: the model name is too long for Unity Catalog, which allows 255 UTF-16 code units, got 256",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.EqualError(t, validateUCModelName(tt.model, "--uc-model", tt.pinHint), tt.wantErr)
+		})
+	}
+	// The longest names the server takes, counted in UTF-16 code units.
+	assert.NoError(t, validateUCModelName("main.default."+strings.Repeat("m", 255), "--uc-model", ""))
+	assert.NoError(t, validateUCModelName("main.default."+strings.Repeat("é", 255), "--uc-model", ""))
+	// 127 emoji and an "a" are 255 units, though 128 characters and 509 bytes.
+	assert.NoError(t, validateUCModelName("main.default."+strings.Repeat("\U0001F642", 127)+"a", "--uc-model", ""))
+}
+
+// endpointNameProblems lists the create rules a name breaks, as the server states them.
+func TestEndpointNameProblems(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  []string
+	}{
+		{
+			name:  "valid",
+			value: "air-caj",
+		},
+		{
+			name:  "starts with a dash",
+			value: "-air-caj",
+			want:  []string{"it doesn't start with a letter or digit"},
+		},
+		{
+			name:  "ends with a dash",
+			value: "air-caj-",
+			want:  []string{"it doesn't end with a letter or digit"},
+		},
+		{
+			name:  "68 characters",
+			value: "air-caj-" + strings.Repeat("x", 60),
+			want:  []string{"it's longer than 63 characters"},
+		},
+		{
+			name:  "reserved name in capitals",
+			value: "NEW",
+			want:  []string{`"new" is a reserved name`},
+		},
+		{
+			name:  "databricks prefix and a trailing underscore",
+			value: "databricks-x_",
+			want:  []string{"it doesn't end with a letter or digit", "names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization"},
+		},
+		{
+			name:  "the router name",
+			value: "databricks-query-router",
+		},
+		{
+			name:  "the router name in capitals",
+			value: "Databricks-Query-Router",
+			want:  []string{"names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization"},
+		},
+		{
+			name:  "a name that only looks reserved",
+			value: "news",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, endpointNameProblems(tt.value))
+		})
+	}
+}
+
+// The text and JSON dry runs note each create rule a name breaks, then say that the name
+// works only for an endpoint that already exists.
+func TestEndpointNameWarnings(t *testing.T) {
+	assert.Nil(t, endpointNameWarnings("air-caj"))
+	assert.Equal(t, []string{
+		`Serving refuses endpoint name "-air-caj" when it creates an endpoint: it doesn't start with a letter or digit.`,
+		`Endpoint name "-air-caj" works only if an endpoint with that name already exists.`,
+	}, endpointNameWarnings("-air-caj"))
+}
+
+// The check before a request refuses only what a URL path can't carry: a name's path
+// must not reach another API path.
+func TestValidateEndpointNamePath(t *testing.T) {
+	for _, name := range []string{"air-caj", "-air-caj", "new", "a_b-2"} {
+		assert.NoError(t, validateEndpointNamePath(name), name)
+	}
+	for _, name := range []string{"a/b", "x/../../jobs", "air caj", "café", "a?b", "a#b"} {
+		assert.EqualError(t, validateEndpointNamePath(name), fmt.Sprintf(`the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`, name), name)
+	}
+}
+
+// The server reserves "new" and the "databricks-" prefix when it creates an endpoint,
+// in any capitalization. The router endpoint is left to the server, which refuses it
+// by a feature flag.
+func TestValidateNewEndpointName(t *testing.T) {
+	for _, name := range []string{"air-caj", "news", "databricks", "my-databricks-endpoint", "endpoint-on-databricks", "databricks-query-router"} {
+		assert.NoError(t, validateNewEndpointName(name), name)
+	}
+	tests := []struct {
+		name    string
+		value   string
+		wantErr string
+	}{
+		{
+			name:    "reserved name",
+			value:   "new",
+			wantErr: `can't create an endpoint named "new": "new" is a reserved name; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "reserved name in capitals",
+			value:   "NEW",
+			wantErr: `can't create an endpoint named "NEW": "new" is a reserved name; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "databricks prefix",
+			value:   "databricks-llama2",
+			wantErr: `can't create an endpoint named "databricks-llama2": names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "starts with a dash",
+			value:   "-air-caj",
+			wantErr: `can't create an endpoint named "-air-caj": it doesn't start with a letter or digit; choose another name with --endpoint-name or endpoint_name`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.EqualError(t, validateNewEndpointName(tt.value), tt.wantErr)
+		})
+	}
+}
+
+// dryRunDevProfile is a config file with a profile that works.
+const dryRunDevProfile = "[dev]\nhost = https://dev.example.test\ntoken = dapi-test\n"
+
+// dryRunModelCommands are the model commands, with a config that is valid for each.
+var dryRunModelCommands = []struct {
+	name   string
+	newCmd func() *cobra.Command
+	config string
+}{
+	{
+		name:   "serve",
+		newCmd: newServeCommand,
+		config: minimalServeConfig,
+	},
+	{
+		name:   "register",
+		newCmd: func() *cobra.Command { return newRegisterCommandWithPollInterval(time.Millisecond) },
+		config: commandRegisterConfig,
+	},
+}
+
+// requireDryRunOK checks a dry run that passed: in JSON mode, its status is DRY_RUN_OK.
+func requireDryRunOK(t *testing.T, out flags.Output, buf *bytes.Buffer) {
+	t.Helper()
+	if out != flags.OutputJSON {
+		return
+	}
+	var got struct {
+		Data struct {
+			Status string `json:"status"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
+}
+
+// requireDryRunRefused checks a dry run that failed with an error containing wantErr. In
+// JSON mode the failure is an INVALID_ARGS error envelope, which is not retryable.
+func requireDryRunRefused(t *testing.T, out flags.Output, buf *bytes.Buffer, err error, wantErr string) {
+	t.Helper()
+	require.Error(t, err)
+	if out == flags.OutputText {
+		assert.ErrorContains(t, err, wantErr)
+		return
+	}
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Contains(t, got.Error.Message, wantErr)
+}
+
+// enterBundleDirectory makes the working directory a bundle that pins its own host.
+func enterBundleDirectory(t *testing.T) {
+	t.Helper()
+	bundle := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bundle, "databricks.yml"), []byte("bundle:\n  name: air-dry-run\nworkspace:\n  host: https://dev.example.test\n"), 0o600))
+	t.Chdir(bundle)
+}
+
+// TestDryRunAcceptsTheProfileTheRealRunLoads covers the dry runs that pass: their
+// profile is one the real run loads, or the real run gets past the profile without one.
+func TestDryRunAcceptsTheProfileTheRealRunLoads(t *testing.T) {
+	cases := []struct {
+		name       string
+		file       string
+		noFile     bool
+		profile    string
+		envProfile string
+		envHost    string
+	}{
+		{
+			name:    "named profile exists",
+			file:    dryRunDevProfile,
+			profile: "dev",
+		},
+		{
+			name:       "--profile wins over the environment",
+			file:       dryRunDevProfile,
+			profile:    "dev",
+			envProfile: "nope",
+		},
+		{
+			name: "no profile named",
+			file: dryRunDevProfile,
+		},
+		{
+			name: "missing default profile is not checked",
+			file: dryRunDevProfile + "\n[__settings__]\ndefault_profile = gone\n",
+		},
+		{
+			name:    "reserved section name passes with no config file",
+			noFile:  true,
+			profile: "__settings__",
+		},
+		{
+			name: "malformed config file passes when no profile is named",
+			file: "[dev\nhost = https://dev.example.test\n",
+		},
+		{
+			name:    "no config file passes, since the environment can supply the host",
+			noFile:  true,
+			profile: "nope",
+			envHost: "https://env.example.test",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					if !tt.noFile {
+						require.NoError(t, os.WriteFile(path, []byte(tt.file), 0o600))
+					}
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+					t.Setenv("DATABRICKS_HOST", tt.envHost)
+
+					var buf bytes.Buffer
+					err := execModelCmd(t, command.newCmd(), out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true", "profile", tt.profile)
+					require.NoError(t, err)
+					requireDryRunOK(t, out, &buf)
+				})
+			}
+		}
+	}
+}
+
+// TestDryRunRefusesTheProfileTheRealRunCannotLoad covers the dry runs that fail: their
+// profile is one the real run refuses, with the error the real run gives.
+func TestDryRunRefusesTheProfileTheRealRunCannotLoad(t *testing.T) {
+	cases := []struct {
+		name       string
+		file       string
+		profile    string
+		envProfile string
+		envHost    string
+		wantErr    string
+	}{
+		{
+			name:    "named profile is missing",
+			file:    dryRunDevProfile,
+			profile: "nope",
+			wantErr: "has no nope profile configured",
+		},
+		{
+			name:    "section with no keys is no profile",
+			file:    dryRunDevProfile + "\n[empty]\n",
+			profile: "empty",
+			wantErr: "has no empty profile configured",
+		},
+		{
+			name:       "environment names a missing profile",
+			file:       dryRunDevProfile,
+			envProfile: "nope",
+			wantErr:    "has no nope profile configured",
+		},
+		{
+			name:    "missing profile fails even with the host from the environment",
+			file:    dryRunDevProfile,
+			profile: "nope",
+			envHost: "https://env.example.test",
+			wantErr: "has no nope profile configured",
+		},
+		{
+			name:    "reserved section name is refused",
+			file:    dryRunDevProfile,
+			profile: "__settings__",
+			wantErr: "__settings__ is a reserved section name and cannot be used as a profile",
+		},
+		{
+			name:       "reserved section name from the environment is refused",
+			file:       dryRunDevProfile,
+			envProfile: "__settings__",
+			wantErr:    "__settings__ is a reserved section name and cannot be used as a profile",
+		},
+		{
+			name:    "malformed config file fails",
+			file:    "[dev\nhost = https://dev.example.test\n",
+			profile: "dev",
+			wantErr: "cannot parse config file",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					require.NoError(t, os.WriteFile(path, []byte(tt.file), 0o600))
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+					t.Setenv("DATABRICKS_HOST", tt.envHost)
+
+					var buf bytes.Buffer
+					err := execModelCmd(t, command.newCmd(), out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true", "profile", tt.profile)
+					requireDryRunRefused(t, out, &buf, err, tt.wantErr)
+				})
+			}
+		}
+	}
+}
+
+// TestDryRunInABundleDirectoryIgnoresTheDefaultProfile covers a bundle that pins its own
+// host. The real run applies DATABRICKS_CONFIG_PROFILE to the bundle, so a present one
+// passes; a file's default_profile is never used, so a stale one passes too.
+func TestDryRunInABundleDirectoryIgnoresTheDefaultProfile(t *testing.T) {
+	cases := []struct {
+		name       string
+		file       string
+		envProfile string
+	}{
+		{
+			name: "stale default profile passes",
+			file: dryRunDevProfile + "\n[__settings__]\ndefault_profile = gone\n",
+		},
+		{
+			name:       "present environment profile passes",
+			file:       dryRunDevProfile,
+			envProfile: "dev",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					enterBundleDirectory(t)
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					require.NoError(t, os.WriteFile(path, []byte(tt.file), 0o600))
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+
+					var buf bytes.Buffer
+					err := execModelCmd(t, command.newCmd(), out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true")
+					require.NoError(t, err)
+					requireDryRunOK(t, out, &buf)
+				})
+			}
+		}
+	}
+}
+
+// TestDryRunInABundleDirectoryRefusesAMissingProfile covers a bundle that pins its own
+// host with a profile the file doesn't have: the real run refuses it too, from the
+// environment or from --profile.
+func TestDryRunInABundleDirectoryRefusesAMissingProfile(t *testing.T) {
+	cases := []struct {
+		name       string
+		profile    string
+		envProfile string
+	}{
+		{
+			name:       "missing environment profile is refused, as the real run refuses it",
+			envProfile: "nope",
+		},
+		{
+			name:    "missing --profile is refused, as the real run refuses it",
+			profile: "nope",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					enterBundleDirectory(t)
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					require.NoError(t, os.WriteFile(path, []byte(dryRunDevProfile), 0o600))
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+
+					var buf bytes.Buffer
+					err := execModelCmd(t, command.newCmd(), out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true", "profile", tt.profile)
+					requireDryRunRefused(t, out, &buf, err, "has no nope profile configured")
+				})
+			}
+		}
+	}
+}
+
+// TestFlagErrorWithoutOutputFlag checks that a model command without the output flag, which
+// only a root command defines, reports a flag error in root's text instead of failing.
+func TestFlagErrorWithoutOutputFlag(t *testing.T) {
+	parent := &cobra.Command{Use: "databricks", SilenceErrors: true, SilenceUsage: true}
+	parent.AddCommand(newServeCommand())
+	parent.SetArgs([]string{"serve", "--replicas", "2"})
+	err := parent.Execute()
+	require.ErrorContains(t, err, "unknown flag: --replicas")
+}
+
+// TestFlagErrorWithoutParent checks that a model command run alone reports a flag error as
+// cobra does, with no usage.
+func TestFlagErrorWithoutParent(t *testing.T) {
+	cmd := newServeCommand()
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--replicas", "2"})
+	require.EqualError(t, cmd.Execute(), "unknown flag: --replicas")
 }

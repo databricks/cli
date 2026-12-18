@@ -21,8 +21,37 @@ import (
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
 var modularGroups = map[string]bool{
-	"cluster-policies": true,
-	"policy-families":  true,
+	"access-control":                         true,
+	"account o-auth-published-apps":          true,
+	"agent-bricks":                           true,
+	"ai-functions":                           true,
+	"assume-group":                           true,
+	"clean-room-asset-revisions":             true,
+	"clean-room-task-runs":                   true,
+	"cluster-policies":                       true,
+	"compute-migrations":                     true,
+	"credentials-manager":                    true,
+	"current-user":                           true,
+	"groups-v2":                              true,
+	"lakeview-embedded":                      true,
+	"notification-destinations":              true,
+	"permission-migration":                   true,
+	"permissions":                            true,
+	"policy-compliance-for-clusters":         true,
+	"policy-families":                        true,
+	"provider-exchange-filters":              true,
+	"provider-exchanges":                     true,
+	"provider-files":                         true,
+	"provider-personalization-requests":      true,
+	"provider-provider-analytics-dashboards": true,
+	"provider-providers":                     true,
+	"recipient-activation":                   true,
+	"recipient-federation-policies":          true,
+	"resource-quotas":                        true,
+	"service-principals-v2":                  true,
+	"statement-execution-v2":                 true,
+	"users-v2":                               true,
+	"workspace-settings-v2":                  true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
@@ -150,6 +179,10 @@ type ModularListJSON struct {
 	// Response and Item are the qualified types of the response and of an item.
 	Response string
 	Item     string
+
+	// StartIndex and Count are ListPlan's.
+	StartIndex string
+	Count      string
 }
 
 // ModularPromptJSON is how a name prompt lists names.
@@ -392,11 +425,13 @@ func stringsLiteral(values []string) string {
 
 func listJSON(cm *climodMethod, list ListPlan, imports *serviceImports) *ModularListJSON {
 	return &ModularListJSON{
-		Method:   cm.Method,
-		Iterator: list.Iterator,
-		Items:    list.ItemsField,
-		Response: imports.qualify(cm.Response),
-		Item:     imports.qualify(list.Item),
+		Method:     cm.Method,
+		Iterator:   list.Iterator,
+		Items:      list.ItemsField,
+		Response:   imports.qualify(cm.Response),
+		Item:       imports.qualify(list.Item),
+		StartIndex: list.StartIndex,
+		Count:      list.Count,
 	}
 }
 
