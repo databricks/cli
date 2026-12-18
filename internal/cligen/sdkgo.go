@@ -129,7 +129,8 @@ func isAccountID(path string) bool {
 // that --json decodes, so the path and the body have one value. The command sets the
 // positional argument after --json, so the argument replaces the value that --json gives
 // the field, and sdk-go sends the argument in both. The classic command sends the
-// argument in the path and the --json value in the body.
+// argument in the path and the --json value in the body, or no value when the classic
+// body lacks the field, which --json then drops on both SDKs.
 func (p *modularPlanner) planPathParam(
 	cm *climodMethod, body *FieldPlan, f *FieldJSON, path string,
 ) (FieldPlan, classicOnly) {
@@ -160,27 +161,6 @@ func (p *modularPlanner) planPathParam(
 			"which isn't in sdk-go's %s", f.Name, path, schema)
 	}
 	return fp, ""
-}
-
-// pathParamInJSON returns why the command stays classic-only when sdk-go renames path
-// parameter name to path, such as name to name_arg, and the message that --json decodes,
-// jsonSchema, still has a field with the old name that the classic schema classicKey
-// lacks, or "". sdk-go would send that second field, as a rename for example, which the
-// classic command never sends. The field of a path parameter that sdk-go nests in the
-// body, such as policy.policy_id, passes, since the classic body holds it too, with the
-// difference that planPathParam names.
-func (p *modularPlanner) pathParamInJSON(
-	name, path, jsonSchema, classicKey string,
-) classicOnly {
-	if path == name {
-		return ""
-	}
-	mf := p.field(jsonSchema, name)
-	if mf == nil || p.classic[classicKey].Fields[name] != nil {
-		return ""
-	}
-	return classicOnlyf("path parameter %s is %s in sdk-go, whose --json also takes "+
-		"a field %s, which the classic --json drops", name, path, name)
 }
 
 // ModularPlan is how a command calls the modular Go SDK.
@@ -587,10 +567,9 @@ func (p *modularPlanner) planCall(
 		bodySchema = mf.Ref
 	}
 
-	// classicJSON is the classic schema that the legacy command's --json decodes into.
-	var classicJSON string
 	if m.HasJSONFlag() {
-		classicJSON = pkg + "." + m.Request.PascalName
+		// classicJSON is the classic schema that the legacy command's --json decodes into.
+		classicJSON := pkg + "." + m.Request.PascalName
 		if m.RequestBodyField != nil {
 			classicJSON = pkg + "." + m.RequestBodyField.Entity.PascalName
 		}
@@ -606,12 +585,7 @@ func (p *modularPlanner) planCall(
 	// cli_v1 sends it in the body, and sdk-go's path names when it is a path parameter.
 	target := func(f *FieldJSON) (FieldPlan, classicOnly) {
 		if f.IsPath {
-			path := pathFields[f.Name]
-			fp, reason := p.planPathParam(cm, plan.Body, f, path)
-			if reason == "" && plan.JSONSchema != "" {
-				reason = p.pathParamInJSON(f.Name, path, plan.JSONSchema, classicJSON)
-			}
-			return fp, reason
+			return p.planPathParam(cm, plan.Body, f, pathFields[f.Name])
 		}
 		inBody := m.RequestBodyField != nil && !f.IsQuery
 		schema := cm.Request

@@ -999,14 +999,6 @@ func TestPlanReasonsOfAPathParameterInTheBody(t *testing.T) {
 		classic classicOnly
 	}{
 		{
-			name: "a classic body without the field",
-			change: func(p *modularPlanner, _ *MethodJSON) {
-				delete(p.classic["compute.Widget"].Fields, "id")
-			},
-			classic: "path parameter id is widget.id in sdk-go, " +
-				"whose --json also takes a field id, which the classic --json drops",
-		},
-		{
 			// As --clean-room-name of clean-room-assets create does.
 			name: "a flag that sets the field",
 			change: func(_ *modularPlanner, m *MethodJSON) {
@@ -1033,17 +1025,71 @@ func TestPlanReasonsOfAPathParameterInTheBody(t *testing.T) {
 	}
 }
 
-// Only a path parameter that sdk-go renames or nests can lose its name to another field:
-// a body field of the name that the classic schema lacks is any other sdk-go field that
-// the classic --json drops.
-func TestPlanAllowsABodyFieldNamedAfterAPathParameterThatKeepsItsName(t *testing.T) {
-	p := bodyPlanner()
-	delete(p.classic["compute.Widget"].Fields, "id")
-	plan, reason := p.plan(testService(), createWidgetWithBody())
-	require.Empty(t, reason)
-	require.Len(t, plan.Args, 1)
-	assert.False(t, plan.Args[0].InBody)
-	assert.Equal(t, "Id", plan.Args[0].Climod.Go)
+// A field of the --json message named after a path parameter, which the classic schema
+// lacks, is left out of --json however sdk-go binds the path parameter, and the argument
+// sets the path parameter.
+func TestPlanOmitsAJSONFieldNamedAfterAPathParameter(t *testing.T) {
+	testCases := []struct {
+		name    string
+		planner func() *modularPlanner
+		method  func() *MethodJSON
+		omits   map[string][]string
+		argGo   string
+		inBody  bool
+	}{
+		{
+			name: "a path parameter that keeps its name",
+			planner: func() *modularPlanner {
+				p := bodyPlanner()
+				delete(p.classic["compute.Widget"].Fields, "id")
+				return p
+			},
+			method: createWidgetWithBody,
+			omits:  map[string][]string{"widgets/v1.Widget": {"id"}},
+			argGo:  "Id",
+		},
+		{
+			name: "a path parameter that sdk-go renames",
+			planner: func() *modularPlanner {
+				p := testPlanner()
+				p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"id_arg"}
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["id_arg"] = str("IdArg")
+				// As cli.json does, the classic schema leaves the path parameter out.
+				delete(p.classic["compute.CreateWidget"].Fields, "id")
+				return p
+			},
+			method: createWidgetWithoutTimestamp,
+			omits: map[string][]string{
+				"widgets/v1.CreateWidgetRequest": {"id", "id_arg"},
+				"widgets/v1.Part":                nil,
+			},
+			argGo: "IdArg",
+		},
+		{
+			name: "a path parameter that sdk-go nests in the body",
+			planner: func() *modularPlanner {
+				p := bodyPlanner()
+				p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"widget.id"}
+				delete(p.classic["compute.Widget"].Fields, "id")
+				return p
+			},
+			method: createWidgetWithBody,
+			omits:  map[string][]string{"widgets/v1.Widget": {"id"}},
+			argGo:  "Id",
+			inBody: true,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, reason := tc.planner().plan(testService(), tc.method())
+			require.Empty(t, reason)
+			assert.Equal(t, tc.omits, plan.JSONOmits)
+			require.Len(t, plan.Args, 1)
+			assert.Equal(t, tc.argGo, plan.Args[0].Climod.Go)
+			assert.Equal(t, tc.inBody, plan.Args[0].InBody)
+		})
+	}
 }
 
 // nestWidgetID makes sdk-go's CreateWidgetRequest hold the id of the path in a widget,
@@ -1350,18 +1396,6 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "path parameter id is id_arg in sdk-go, " +
 				"which isn't in sdk-go's widgets/v1.CreateWidgetRequest",
-		},
-		{
-			name: "a path parameter whose name sdk-go's --json also takes",
-			change: func(p *modularPlanner, _ *MethodJSON) {
-				p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"id_arg"}
-				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
-				fields["id_arg"] = str("IdArg")
-				// As cli.json does, the classic schema leaves the path parameter out.
-				delete(p.classic["compute.CreateWidget"].Fields, "id")
-			},
-			classic: "path parameter id is id_arg in sdk-go, whose --json also takes " +
-				"a field id, which the classic --json drops",
 		},
 		{
 			name: "a path parameter nested in a field that isn't a message",
