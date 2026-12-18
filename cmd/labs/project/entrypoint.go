@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
@@ -265,11 +266,6 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 		if !cmdio.IsPromptSupported(ctx) {
 			return nil, config.ErrCannotConfigureDefault
 		}
-		// Environment variables take precedence over profile values, so they
-		// would silently override the account profile picked below.
-		if names := loginEnvVars(ctx); len(names) > 0 {
-			return nil, fmt.Errorf("%s set in the environment would override the account profile; unset them to pick one", strings.Join(names, ", "))
-		}
 		replaceCfg, err := e.envAwareConfig(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("replace config: %w", err)
@@ -277,6 +273,15 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 		err = lc.askAccountProfile(ctx, replaceCfg)
 		if err != nil {
 			return nil, fmt.Errorf("account: %w", err)
+		}
+		// Environment variables take precedence over profile values, so they
+		// would silently override the account profile picked above.
+		names, err := envOverridesOfProfile(ctx, replaceCfg.ConfigFile, replaceCfg.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("account: %w", err)
+		}
+		if len(names) > 0 {
+			return nil, fmt.Errorf("%s set in the environment would override account profile %s; unset %s to use the profile", strings.Join(names, ", "), replaceCfg.Profile, strings.Join(names, " and "))
 		}
 		err = replaceCfg.EnsureResolved()
 		if err != nil {
@@ -295,21 +300,56 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 	return cfg, nil
 }
 
-// loginEnvVars returns the environment variables that set the host, the
-// routing or the auth.
-func loginEnvVars(ctx context.Context) []string {
+// envOverridesOfProfile returns the environment variables whose values the
+// SDK would use instead of the profile's, or that would re-steer its routing
+// or auth. A value equal to the profile's, a false boolean, a credential the
+// profile lacks, and a credential of an auth type other than the one the
+// profile pins don't override anything.
+func envOverridesOfProfile(ctx context.Context, configFile, profile string) ([]string, error) {
+	if profile == "" {
+		return nil, nil
+	}
+	envCfg := &config.Config{}
+	err := env.NewConfigLoader(ctx).Configure(envCfg)
+	if err != nil {
+		return nil, err
+	}
+	profileCfg := &config.Config{ConfigFile: configFile, Profile: profile}
+	err = config.ConfigFile.Configure(profileCfg)
+	if err != nil {
+		return nil, err
+	}
 	var names []string
 	for _, a := range config.ConfigAttributes {
-		if !databrickscfg.IsLoginAttribute(&a) {
+		if !databrickscfg.IsLoginAttribute(&a) || a.IsZero(envCfg) || !envOverridesAttribute(&a, envCfg, profileCfg) {
 			continue
 		}
 		for _, ev := range a.EnvVars {
 			if env.Get(ctx, ev) != "" {
 				names = append(names, ev)
+				break
 			}
 		}
 	}
-	return names
+	return names, nil
+}
+
+func envOverridesAttribute(a *config.ConfigAttribute, envCfg, profileCfg *config.Config) bool {
+	isCredential := a.HasAuthAttribute() && !a.Internal
+	// With a pinned auth type, the SDK reads only that type's credentials.
+	if isCredential && profileCfg.AuthType != "" && !slices.Contains(a.AuthTypes, profileCfg.AuthType) {
+		return false
+	}
+	if !a.IsZero(profileCfg) {
+		envValue, profileValue := a.GetString(envCfg), a.GetString(profileCfg)
+		if a.Name == "host" {
+			envValue, profileValue = strings.TrimSuffix(envValue, "/"), strings.TrimSuffix(profileValue, "/")
+		}
+		return envValue != profileValue
+	}
+	// The profile leaves it empty: the environment fills in a missing credential,
+	// but a host, routing or auth type value would re-steer the profile.
+	return !isCredential
 }
 
 func (e *Entrypoint) environmentFromConfig(cfg *config.Config) map[string]string {
