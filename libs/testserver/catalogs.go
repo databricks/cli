@@ -157,18 +157,12 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// catalogExists reports whether a UC or database catalog holds name in any case, since UC
-// stores catalog names lowercased while the fake keeps them as given. A postgres catalog
-// delete removes the UC catalog of its name, which after a UC rename of the postgres
-// catalog's catalog can be a database catalog's, so a database catalog can outlive its UC
-// catalog and still holds its name. The caller must hold the lock.
+// catalogExists reports whether a catalog holds name in any case, since UC stores catalog
+// names lowercased while the fake keeps them as given. Every database catalog has a UC
+// catalog of its name, so the UC catalogs hold the database catalogs' names too. The caller
+// must hold the lock.
 func (s *FakeWorkspace) catalogExists(name string) bool {
 	for key := range s.Catalogs {
-		if strings.EqualFold(key, name) {
-			return true
-		}
-	}
-	for key := range s.DatabaseCatalogs {
 		if strings.EqualFold(key, name) {
 			return true
 		}

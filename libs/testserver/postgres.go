@@ -1819,7 +1819,12 @@ func (s *FakeWorkspace) PostgresCatalogDelete(name string) Response {
 		return postgresNotFoundResponse("catalog")
 	}
 	delete(s.PostgresCatalogs, name)
-	delete(s.Catalogs, strings.TrimPrefix(name, "catalogs/"))
+	// After a UC rename of the postgres catalog's UC catalog, a database catalog can hold
+	// the UC catalog of its id, which only the Database API's delete removes.
+	id := strings.TrimPrefix(name, "catalogs/")
+	if _, ok := s.DatabaseCatalogs[id]; !ok {
+		delete(s.Catalogs, id)
+	}
 	return Response{Body: s.createOperationLocked(name, nil)}
 }
 
