@@ -121,9 +121,10 @@ func (r *downloadRetrier) IsRetriable(err error) (time.Duration, bool) {
 // old file. A process killed meanwhile leaves the temp file behind. The files
 // written in place, listed below, can be left with partial contents.
 //
-// A new file gets the mode LocalClient.Write gives it, and a file created at
-// localPath during the download is not replaced: the download then fails with
-// an error matching fs.ErrExist. An existing file, with OverwriteIfExists,
+// A new file gets the mode LocalClient.Write gives it. A file created at
+// localPath during the download is replaced with OverwriteIfExists; without
+// it, the file is kept and the download fails with an error matching
+// fs.ErrExist. An existing file, with OverwriteIfExists,
 // keeps its mode, and a symlink keeps pointing at its target, which is
 // replaced; other links to the old file keep the old contents, and its owner
 // and extended attributes are not carried over. A file the process can't
@@ -160,10 +161,11 @@ func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, si
 
 // downloadToNew downloads absPath to a temp file and links it at localPath,
 // which fails if a file appeared there meanwhile, as an O_EXCL open would.
-// Where hard links aren't supported, the temp file is renamed instead: with
-// overwrite, over whatever is at localPath; without it, over a file claimed at
-// localPath with O_EXCL first, so that a file that appeared meanwhile isn't
-// replaced.
+// With overwrite, the temp file is renamed over that file, or over whatever is
+// at localPath where hard links aren't supported, as LocalClient.Write
+// replaces a file with OverwriteIfExists. Without it, where hard links aren't
+// supported, the temp file is renamed over a file claimed at localPath with
+// O_EXCL first, so that a file that appeared meanwhile isn't replaced.
 func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath string, overwrite, parallel bool) error {
 	temp, err := createDownloadTemp(localPath, 0)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -177,14 +179,14 @@ func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath stri
 		return err
 	}
 	err = linkFile(temp, localPath)
-	if errors.Is(err, fs.ErrExist) {
-		return fileAlreadyExistsError{path: localPath}
-	}
 	if err == nil {
 		return nil
 	}
 	if overwrite {
 		return os.Rename(temp, localPath)
+	}
+	if errors.Is(err, fs.ErrExist) {
+		return fileAlreadyExistsError{path: localPath}
 	}
 	if err := claimNewFile(localPath); err != nil {
 		return err

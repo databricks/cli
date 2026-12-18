@@ -231,24 +231,46 @@ func TestFilesClientDownloadToMissingDirectory(t *testing.T) {
 }
 
 func TestFilesClientDownloadToKeepsFileCreatedMeanwhile(t *testing.T) {
-	dir := t.TempDir()
-	local := filepath.Join(dir, "hello")
-	f, _ := newDownloadFiler(t)
-	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
-	// Another process creates the file while it downloads.
-	interceptPresignedGETs(f, func(*http.Request) *http.Response {
-		_ = os.WriteFile(local, []byte("theirs"), 0o644)
-		return nil
-	})
+	for _, tc := range []struct {
+		name string
+		mode []WriteMode
+		want string
+	}{
+		{
+			name: "without OverwriteIfExists",
+			want: "theirs",
+		},
+		{
+			name: "with OverwriteIfExists, which replaces it",
+			mode: []WriteMode{OverwriteIfExists},
+			want: "abc",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			local := filepath.Join(dir, "hello")
+			f, _ := newDownloadFiler(t)
+			require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+			// Another process creates the file while it downloads.
+			interceptPresignedGETs(f, func(*http.Request) *http.Response {
+				_ = os.WriteFile(local, []byte("theirs"), 0o644)
+				return nil
+			})
 
-	err := f.DownloadTo(t.Context(), "hello", local, -1)
-	assert.ErrorIs(t, err, fs.ErrExist)
-	data, err := os.ReadFile(local)
-	require.NoError(t, err)
-	assert.Equal(t, "theirs", string(data))
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	assert.Len(t, entries, 1, "no temp file is left behind")
+			err := f.DownloadTo(t.Context(), "hello", local, -1, tc.mode...)
+			if tc.mode == nil {
+				assert.ErrorIs(t, err, fs.ErrExist)
+			} else {
+				require.NoError(t, err)
+			}
+			data, err := os.ReadFile(local)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(data))
+			entries, err := os.ReadDir(dir)
+			require.NoError(t, err)
+			assert.Len(t, entries, 1, "no temp file is left behind")
+		})
+	}
 }
 
 // withoutHardLinks makes linkFile fail as on a filesystem without hard links,
