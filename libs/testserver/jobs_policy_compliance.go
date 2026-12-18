@@ -157,10 +157,9 @@ func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.E
 		}
 		changes = append(changes, change)
 	}
-	// Unmarshal only the changed attributes onto spec, as applyClusterPolicy does, so the
-	// fields that spec leaves out stay out of its ForceSendFields.
-	raw, _ := json.Marshal(patch)
-	_ = json.Unmarshal(raw, spec)
+	// Decode spec's whole JSON shape with the changes in, as applyClusterPatch does, so a zero
+	// value that spec sends, such as num_workers 0, stays sent.
+	_ = json.Unmarshal(patchedClusterJSON(spec, patch), spec)
 	return changes
 }
 

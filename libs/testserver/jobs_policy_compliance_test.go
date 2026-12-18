@@ -169,6 +169,37 @@ func TestJobsEnforcePolicyComplianceOfAJobThatLeavesAFixedAttributeOut(t *testin
 	assert.Nil(t, workspace.Jobs[1].Settings.JobClusters[0].NewCluster.CustomTags)
 }
 
+// A zero value that the job's cluster sends, such as num_workers 0 for a single-node
+// cluster, stays sent once enforcement changes another attribute.
+func TestJobsEnforcePolicyComplianceKeepsAZeroTheClusterSends(t *testing.T) {
+	workspace := policyWorkspace()
+	workspace.Jobs = map[int64]jobs.Job{1: {JobId: 1, Settings: &jobs.JobSettings{
+		JobClusters: []jobs.JobCluster{{
+			JobClusterKey: "main",
+			NewCluster: &compute.ClusterSpec{
+				PolicyId:        "p1",
+				SparkVersion:    "other",
+				NumWorkers:      0,
+				ForceSendFields: []string{"NumWorkers"},
+			},
+		}},
+	}}}
+
+	response := enforceCompliance(t, workspace, jobs.EnforcePolicyComplianceRequest{JobId: 1})
+	require.Equal(t, 0, response.StatusCode)
+	body, ok := response.Body.(jobs.EnforcePolicyComplianceResponse)
+	require.True(t, ok)
+	require.NotNil(t, body.Settings)
+
+	want := `{"num_workers":0,"policy_id":"p1","spark_version":"policy-version"}`
+	got, err := json.Marshal(body.Settings.JobClusters[0].NewCluster)
+	require.NoError(t, err)
+	assert.JSONEq(t, want, string(got))
+	stored, err := json.Marshal(workspace.Jobs[1].Settings.JobClusters[0].NewCluster)
+	require.NoError(t, err)
+	assert.JSONEq(t, want, string(stored))
+}
+
 func TestJobsEnforcePolicyComplianceOfAMissingJob(t *testing.T) {
 	response := enforceCompliance(t, enforcementWorkspace(), jobs.EnforcePolicyComplianceRequest{JobId: 2})
 	assert.Equal(t, 404, response.StatusCode)
