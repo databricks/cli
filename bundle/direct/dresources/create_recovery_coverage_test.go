@@ -101,7 +101,8 @@ var createRecoveryStamped = map[string]string{
 // TestCreateRecoveryRejectsResourceOfAnotherPrincipal fails for a listed resource that the other
 // principal can create.
 var createRecoveryGuestCannotCreate = map[string]string{
-	"jobs.permissions": "the state names the job's owner, and only a workspace admin can change it",
+	"jobs.permissions":      "the state names the job's owner, and only a workspace admin can change it",
+	"pipelines.permissions": "the pipeline is the test identity's, and the other principal cannot manage it",
 }
 
 // mutatingRequest is the method and path of a request that is not a read.
