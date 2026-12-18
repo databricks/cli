@@ -1,0 +1,1 @@
+* Fix `databricks apps run-local --entry-point` with an absolute path: the file is now read as is instead of being joined onto the current directory. ([#9100](https://github.com/databricks/cli/pull/9100))
