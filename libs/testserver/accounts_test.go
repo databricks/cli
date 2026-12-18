@@ -114,6 +114,7 @@ func TestFailoverGroupsCreateAndList(t *testing.T) {
 		assert.Empty(t, group.InitialPrimaryRegion)
 		assert.NotNil(t, group.CreateTime)
 		assert.Equal(t, disasterrecovery.FailoverGroupStateCreating, group.State)
+		assert.NotEmpty(t, group.Etag)
 		assert.Len(t, group.UnityCatalogAssets.LocationMappings, 1)
 	}
 	_, err = a.DisasterRecovery.CreateFailoverGroup(ctx, failoverGroupRequest("fg-1", true))
@@ -125,6 +126,7 @@ func TestFailoverGroupsCreateAndList(t *testing.T) {
 	for _, group := range all {
 		listed = append(listed, group.Name)
 		assert.Empty(t, group.State)
+		assert.NotEmpty(t, group.Etag)
 		assert.Equal(t, "set-1", group.UnityCatalogAssets.DataReplicationWorkspaceSet)
 		assert.Empty(t, group.UnityCatalogAssets.LocationMappings)
 	}
