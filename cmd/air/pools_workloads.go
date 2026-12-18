@@ -153,16 +153,39 @@ const poolMLflowWidth = 12
 // shows a run's start.
 func (r poolWorkloadRow) started() listRow { return listRow{StartedAt: r.StartTime} }
 
-// poolsNow is the clock DURATION is measured against.
+// poolsNow is the clock a start's age is measured against.
 var poolsNow = time.Now
 
-// duration is how long the row has run since it started on the pool, as
-// `air list` shows a duration; "-" while it waits or without a start time.
-func (r poolWorkloadRow) duration() string {
+// startedText is the STARTED cell: the start time, in `air list`'s short form
+// when compact, and how long ago; "-" while the row waits or without a start
+// time.
+func (r poolWorkloadRow) startedText(compact bool) string {
 	if r.State == displayWorkflowState(pendingState) || r.startTimeMs == 0 {
 		return "-"
 	}
-	return formatDuration(max(roundMillisToSeconds(poolsNow().UnixMilli()-r.startTimeMs), 0))
+	at := startedDisplay(r.started())
+	if compact {
+		at = startedCompact(r.started())
+	}
+	age := max(roundMillisToSeconds(poolsNow().UnixMilli()-r.startTimeMs), 0)
+	return at + " (" + ageText(age) + " ago)"
+}
+
+// ageText shortens `air list`'s duration to its two largest units: seconds
+// only under an hour, and days past a day.
+func ageText(seconds int64) string {
+	const day = 24 * 3600
+	switch {
+	case seconds >= day:
+		days, hours := seconds/day, seconds%day/3600
+		if hours == 0 {
+			return fmt.Sprintf("%dd", days)
+		}
+		return fmt.Sprintf("%dd %dh", days, hours)
+	case seconds >= 3600:
+		return formatDuration(seconds - seconds%60)
+	}
+	return formatDuration(seconds)
 }
 
 // poolWorkloadsListData is the `air pools get` payload with no argument when
@@ -344,12 +367,12 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 			fmt.Fprintln(out, "No running or queued workloads.")
 			continue
 		}
-		rows := [][]string{{"RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "STARTED", "DURATION", "MLFLOW"}}
+		rows := [][]string{{"RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATE", "STARTED", "MLFLOW"}}
 		for _, w := range p.Workloads {
 			run, kind := workloadRun(w)
 			rows = append(rows, []string{
 				run, kind, orDash(w.Owner), orDash(w.Priority),
-				strconv.FormatInt(w.Accelerators, 10), w.State, startedDisplay(w.started()), w.duration(), w.mlflowLabel(),
+				strconv.FormatInt(w.Accelerators, 10), w.State, w.startedText(false), w.mlflowLabel(),
 			})
 		}
 		writeColumns(out, rows)

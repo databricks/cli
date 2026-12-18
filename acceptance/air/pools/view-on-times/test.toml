@@ -1,5 +1,5 @@
 # Rows with their submit and start times, run page and MLflow run. Only JSON
-# is printed: the text view's DURATION counts to now.
+# is printed: the text view's STARTED counts to now.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"
 Response.Body = '''

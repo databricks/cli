@@ -446,8 +446,8 @@ func TestPoolAPIErrorCanceled(t *testing.T) {
 }
 
 func TestPoolWorkloadRowTimesAndLinks(t *testing.T) {
-	// STARTED is when the workload started running on the pool and DURATION
-	// how long it has run since.
+	// STARTED is when the workload started running on the pool and how long
+	// ago.
 	now := time.Date(2026, 12, 17, 9, 42, 30, 0, time.UTC)
 	poolsNow = func() time.Time { return now }
 	t.Cleanup(func() { poolsNow = time.Now })
@@ -461,23 +461,30 @@ func TestPoolWorkloadRowTimesAndLinks(t *testing.T) {
 	]`), &ws))
 	waiting, running, noStart, notebook := poolWorkloadRowFrom(ws[0]), poolWorkloadRowFrom(ws[1]), poolWorkloadRowFrom(ws[2]), poolWorkloadRowFrom(ws[3])
 
-	// Waiting: no STARTED and no DURATION.
-	assert.Equal(t, "-", startedDisplay(waiting.started()))
-	assert.Equal(t, "-", waiting.duration())
+	// Waiting, or running without a start time (an older backend): no STARTED.
+	assert.Equal(t, "-", waiting.startedText(true))
 	assert.Nil(t, waiting.StartTime)
+	assert.Equal(t, "-", noStart.startedText(false))
+	assert.Equal(t, "-", notebook.startedText(true))
 
-	// Running: started at 08:10, running for 1h 32m 30s.
-	assert.Equal(t, "2026-12-17T08:10:00", startedDisplay(running.started()))
-	assert.Equal(t, "12-17 08:10", startedCompact(running.started()))
-	assert.Equal(t, "1h 32m 30s", running.duration())
+	// Running: started at 08:10, 1h 32m 30s before the clock.
+	assert.Equal(t, "2026-12-17T08:10:00 (1h 32m ago)", running.startedText(false))
+	assert.Equal(t, "12-17 08:10 (1h 32m ago)", running.startedText(true))
 	assert.Equal(t, "https://x.test/jobs/runs/8841", running.RunPageURL)
 	assert.Equal(t, "…a6d7e8f9a01", running.mlflowLabel())
-
-	// Running without a start time (an older backend): no number that means
-	// something else.
-	assert.Equal(t, "-", startedDisplay(noStart.started()))
-	assert.Equal(t, "-", noStart.duration())
-
-	assert.Equal(t, "-", notebook.duration())
 	assert.Equal(t, "-", notebook.mlflowLabel())
+}
+
+func TestAgeText(t *testing.T) {
+	for seconds, want := range map[int64]string{
+		0:                  "0s",
+		45:                 "45s",
+		12*60 + 30:         "12m 30s",
+		4*3600 + 5*60 + 59: "4h 5m",
+		4 * 3600:           "4h",
+		28*3600 + 30*60:    "1d 4h",
+		48*3600 + 59*60:    "2d",
+	} {
+		assert.Equal(t, want, ageText(seconds), seconds)
+	}
 }
