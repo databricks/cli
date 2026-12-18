@@ -688,7 +688,16 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		if err != nil {
 			return err
 		}
+		// The IDE settings were checked for the host of opts.Node. A node picked now opens its own
+		// host, whose settings are checked before the IDE opens it.
+		picked := node != opts.Node
 		opts.Node = node
+		if picked {
+			if category, err := checkIDESettings(ctx, opts); err != nil {
+				outcome.errorCategory = category
+				return err
+			}
+		}
 	}
 
 	if !opts.ProxyMode {
@@ -745,6 +754,14 @@ func checkLocalPreconditions(ctx context.Context, client *databricks.WorkspaceCl
 		}
 	}
 
+	// Checked before the run is submitted for the host of opts.Node (the session's, when the node
+	// is still to pick), so a failure costs no compute; Run re-checks a node picked later.
+	return checkIDESettings(ctx, opts)
+}
+
+// checkIDESettings checks and updates the IDE settings of the host the IDE window opens, and
+// returns the telemetry category of a failure.
+func checkIDESettings(ctx context.Context, opts ClientOptions) (protos.SshTunnelErrorCategory, error) {
 	// Check and update IDE settings for serverless mode, where we must set up
 	// desired server ports (or socket connection mode) for the connection to go through
 	// (as the majority of the localhost ports on the remote side are blocked by iptable rules).
@@ -1363,7 +1380,6 @@ func resolveNode(ctx context.Context, client *databricks.WorkspaceClient, cluste
 	}
 	node := opts.Node
 	if opts.ChooseNode != nil && caps.NodeCount > 1 {
-		var err error
 		if node, err = opts.ChooseNode(ctx, caps.NodeCount); err != nil {
 			return 0, err
 		}
@@ -2271,7 +2287,8 @@ func (o connectOutcome) category() protos.SshTunnelErrorCategory {
 		}
 		return protos.SshTunnelErrorCategoryUnspecified
 	}
-	if errors.Is(o.ctxErr, context.Canceled) || errors.Is(o.err, context.Canceled) {
+	// A Ctrl-C at a prompt, such as the node picker, ends only the prompt: ctx stays live.
+	if errors.Is(o.ctxErr, context.Canceled) || errors.Is(o.err, context.Canceled) || errors.Is(o.err, cmdio.ErrCtrlC) {
 		return protos.SshTunnelErrorCategoryUserAborted
 	}
 	if o.errorCategory == "" {

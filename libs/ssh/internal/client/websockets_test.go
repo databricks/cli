@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/gorilla/websocket"
@@ -276,19 +277,20 @@ func TestBuildProxyWebsocketURL(t *testing.T) {
 // node stays as it was: a single-node answer checks it, and no answer leaves it to the server.
 func TestResolveNode(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		status  int
-		body    string
-		node    int
-		asked   int
-		want    int
-		wantErr string
+		name      string
+		status    int
+		body      string
+		node      int
+		noChoose  bool
+		chooseErr error
+		asked     int
+		want      int
+		wantErr   string
 	}{
 		{
 			name:   "single-node session",
 			status: http.StatusOK,
 			body:   `{"resume_version":2}`,
-			want:   0,
 		},
 		{
 			name:   "multi-node session",
@@ -303,6 +305,32 @@ func TestResolveNode(t *testing.T) {
 			body:   "not found",
 			node:   2,
 			want:   2,
+		},
+		{
+			// --node, with no picker.
+			name:     "--node in range",
+			status:   http.StatusOK,
+			body:     `{"resume_version":2,"node_count":3}`,
+			node:     2,
+			noChoose: true,
+			want:     2,
+		},
+		{
+			name:     "--node out of range",
+			status:   http.StatusOK,
+			body:     `{"resume_version":2,"node_count":2}`,
+			node:     2,
+			noChoose: true,
+			wantErr:  "node 2 is not in this session, which has nodes 0 to 1",
+		},
+		{
+			// A Ctrl-C at the picker ends the connect with the picker's error.
+			name:      "picker interrupted",
+			status:    http.StatusOK,
+			body:      `{"resume_version":2,"node_count":3}`,
+			asked:     3,
+			chooseErr: cmdio.ErrCtrlC,
+			wantErr:   cmdio.ErrCtrlC.Error(),
 		},
 		{
 			// The picked node is checked like --node.
@@ -332,10 +360,13 @@ func TestResolveNode(t *testing.T) {
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
 			asked := 0
-			opts := ClientOptions{Node: tc.node, ChooseNode: func(_ context.Context, nodeCount int) (int, error) {
-				asked = nodeCount
-				return 2, nil
-			}}
+			opts := ClientOptions{Node: tc.node}
+			if !tc.noChoose {
+				opts.ChooseNode = func(_ context.Context, nodeCount int) (int, error) {
+					asked = nodeCount
+					return 2, tc.chooseErr
+				}
+			}
 			node, err := resolveNode(t.Context(), client, "cluster", 7772, opts)
 			assert.Equal(t, tc.asked, asked)
 			if tc.wantErr != "" {

@@ -115,8 +115,8 @@ type SSHServer struct {
 	Version string
 	// The server was started by an earlier session, whose stored key pair it authorized.
 	Reconnect bool
-	// The node of a multi-node session to connect to, or, when ChooseNode is set, the node to use
-	// if the session has one node.
+	// The node of a multi-node session to connect to. ChooseNode, when set, picks it instead once
+	// the server reports more than one node; otherwise this node is used as it is.
 	Node       int
 	ChooseNode func(ctx context.Context, nodeCount int) (int, error)
 }
@@ -456,7 +456,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 			tunnel.DeleteScope(ctx, w, scope)
 			tunnel.DeleteLocal(ctx, server.Session)
 		}
-		if ctx.Err() != nil {
+		if interrupted(ctx, err) {
 			cmdio.LogString(ctx, interruptedBeforeConnect)
 			return root.ErrAlreadyPrinted
 		}
@@ -553,7 +553,7 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	// another session, an IDE window or a terminal elsewhere, may still be using it.
 	err = tunnel.Connect(ctx, w, server)
 	// As in runSSHSession, an interrupt before anything connected is reported as such.
-	if err != nil && tunnel.NotConnected(err) && ctx.Err() != nil {
+	if err != nil && tunnel.NotConnected(err) && interrupted(ctx, err) {
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
