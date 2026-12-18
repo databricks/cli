@@ -1,0 +1,24 @@
+summary() {
+    jq -c '{name: .bundle.name, include, jobs: (.resources.jobs | keys)}'
+}
+
+title "A directory loads its databricks.yml"
+trace DATABRICKS_BUNDLE_ROOT=project $CLI bundle validate -o json | summary
+
+title "Selecting that databricks.yml is the same as selecting its directory"
+trace DATABRICKS_BUNDLE_ROOT=project/databricks.yml $CLI bundle validate -o json | summary
+
+title "A selected JSON file is the root, and its include glob loads neither it nor databricks.yml"
+trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI bundle validate -o json | summary
+
+title "Each root keeps its own local state, so neither deploy touches the other's job"
+trace DATABRICKS_BUNDLE_ROOT=project $CLI bundle deploy
+trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI bundle deploy
+trace DATABRICKS_BUNDLE_ROOT=project $CLI bundle plan
+trace find project/.databricks -name resources.json | sort
+
+title "Each root reads the variable overrides in its own local state"
+echo '{"suffix": "conventional"}' > project/.databricks/bundle/default/variable-overrides.json
+echo '{"suffix": "custom"}' > project/.databricks/bundle-custom.json/default/variable-overrides.json
+trace DATABRICKS_BUNDLE_ROOT=project $CLI bundle validate -o json | jq -c .variables.suffix.value
+trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI bundle validate -o json | jq -c .variables.suffix.value

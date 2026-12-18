@@ -1,0 +1,4 @@
+Ignore = [".databricks", "custom.json", "custom.json.backup"]
+
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"
+Cloud = false

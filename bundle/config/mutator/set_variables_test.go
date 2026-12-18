@@ -26,7 +26,7 @@ func TestSetVariableFromProcessEnvVar(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	require.NoError(t, err)
 
 	err = convert.ToTyped(&variable, v)
@@ -44,7 +44,7 @@ func TestSetVariableUsingDefaultValue(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	require.NoError(t, err)
 
 	err = convert.ToTyped(&variable, v)
@@ -66,7 +66,7 @@ func TestSetVariableWhenAlreadyAValueIsAssigned(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	require.NoError(t, err)
 
 	err = convert.ToTyped(&variable, v)
@@ -91,7 +91,7 @@ func TestSetVariableEnvVarValueDoesNotOverridePresetValue(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	v, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	require.NoError(t, err)
 
 	err = convert.ToTyped(&variable, v)
@@ -108,7 +108,7 @@ func TestSetVariablesErrorsIfAValueCouldNotBeResolved(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	assert.ErrorContains(t, err, "no value assigned to required variable foo. Variables are usually assigned in databricks.yml, and they can be overridden using \"--var\", the BUNDLE_VAR_foo environment variable, or .databricks/bundle/<target>/variable-overrides.json")
 }
 
@@ -164,7 +164,7 @@ func TestSetComplexVariablesViaEnvVariablesIsNotAllowed(t *testing.T) {
 	v, err := convert.FromTyped(variable, dyn.NilValue)
 	require.NoError(t, err)
 
-	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
+	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 	assert.ErrorContains(t, err, "setting via environment variables (BUNDLE_VAR_foo) is not supported for complex variable foo")
 }
 
@@ -232,7 +232,7 @@ func TestAssignVariableOrigin(t *testing.T) {
 			}
 			v := dyn.V(map[string]dyn.Value{"default": dyn.NewValue("default", atDefault)})
 
-			_, got, err := assignVariable(ctx, v, &tc.variable, "foo", tc.fileDefault, tc.targetDefault)
+			_, got, err := assignVariable(ctx, v, &tc.variable, "foo", tc.fileDefault, tc.targetDefault, "databricks.yml", ".databricks/bundle/<target>/variable-overrides.json")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})

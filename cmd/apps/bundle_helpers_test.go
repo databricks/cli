@@ -236,6 +236,30 @@ func TestMakeArgsOptionalWithBundle(t *testing.T) {
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required argument: NAME")
 	})
+
+	t.Run("accepts no name for a file DATABRICKS_BUNDLE_ROOT selects in the current directory", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		assert.NoError(t, os.WriteFile(filepath.Join(dir, "app.json"), []byte(`{"bundle": {"name": "app"}}`), 0o644))
+		t.Setenv("DATABRICKS_BUNDLE_ROOT", filepath.Join(dir, "app.json"))
+
+		cmd := &cobra.Command{}
+		makeArgsOptionalWithBundle(cmd, "test [NAME]")
+
+		assert.NoError(t, cmd.Args(cmd, nil))
+	})
+
+	t.Run("requires a name for a selected file in another directory", func(t *testing.T) {
+		other := t.TempDir()
+		assert.NoError(t, os.WriteFile(filepath.Join(other, "app.json"), []byte(`{"bundle": {"name": "app"}}`), 0o644))
+		t.Setenv("DATABRICKS_BUNDLE_ROOT", filepath.Join(other, "app.json"))
+		t.Chdir(t.TempDir())
+
+		cmd := &cobra.Command{}
+		makeArgsOptionalWithBundle(cmd, "test [NAME]")
+
+		assert.Error(t, cmd.Args(cmd, nil))
+	})
 }
 
 func TestGetAppNameFromArgs(t *testing.T) {

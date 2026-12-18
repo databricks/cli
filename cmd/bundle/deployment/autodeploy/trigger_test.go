@@ -42,6 +42,14 @@ func TestResolveTriggerUnreadableRepository(t *testing.T) {
 	assert.ErrorContains(t, err, "could not read the bundle's Git repository")
 }
 
+func TestResolveTriggerSelectedConfigFile(t *testing.T) {
+	inGitRepo := true
+	b := &bundle.Bundle{InGitRepo: &inGitRepo, SelectedConfigFile: "project/custom.json"}
+	b.Config.Bundle.Git.OriginURL = "https://github.com/org/repo"
+	_, err := resolveTrigger(b)
+	assert.EqualError(t, err, "auto-deploy does not support the configuration file custom.json that DATABRICKS_BUNDLE_ROOT selects. To use auto-deploy, move it to a directory of its own as databricks.yml")
+}
+
 func TestQuote(t *testing.T) {
 	assert.Equal(t, `"a\"b\\c"`, quote(`a"b\c`))
 }
