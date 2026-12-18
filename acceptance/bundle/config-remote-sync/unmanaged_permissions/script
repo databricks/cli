@@ -59,8 +59,7 @@ rm databricks.yml.backup
 
 title "Deploy keeps the remote owner and grant"
 $CLI bundle deploy
-# Entries whose permissions are all inherited, such as admins', aren't managed by deploy.
-trace $CLI permissions get pipelines $pipeline_id | jq -c '[.access_control_list[] | select(any(.all_permissions[]; .inherited | not)) | {user_name, group_name, level: .all_permissions[0].permission_level}]'
+trace $CLI permissions get pipelines $pipeline_id | pipeline_acl_fields
 
 title "Change a level, add and remove principals remotely"
 $CLI permissions set jobs $job_id --json '{"access_control_list":[

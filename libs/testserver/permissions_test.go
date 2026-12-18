@@ -149,6 +149,14 @@ func TestPermissionsNeverSet(t *testing.T) {
 		DisplayName:          TestUserSP.UserName,
 		AllPermissions:       isOwner,
 	}
+	jobAdmins := iam.AccessControlResponse{
+		GroupName: "admins",
+		AllPermissions: []iam.Permission{{
+			Inherited:           true,
+			InheritedFromObject: []string{"/jobs/"},
+			PermissionLevel:     "CAN_MANAGE",
+		}},
+	}
 	pipelineAdmins := iam.AccessControlResponse{
 		GroupName: "admins",
 		AllPermissions: []iam.Permission{{
@@ -186,7 +194,7 @@ func TestPermissionsNeverSet(t *testing.T) {
 			name:       "a job",
 			objectType: "jobs",
 			objectId:   strconv.FormatInt(createJob(t, workspace), 10),
-			want:       append([]iam.AccessControlResponse{userOwner}, defaultPermissions("jobs")...),
+			want:       []iam.AccessControlResponse{userOwner, jobAdmins},
 		},
 		{
 			name:       "a pipeline",
@@ -229,14 +237,13 @@ func TestPermissionsNeverSet(t *testing.T) {
 			objectId:   strconv.FormatInt(createJob(t, workspace), 10),
 			put:        `{"access_control_list": [` + setOwner + `]}`,
 			patch:      `{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
-			want: append([]iam.AccessControlResponse{userOwner, usersCanView},
-				defaultPermissions("jobs")...),
+			want:       []iam.AccessControlResponse{userOwner, usersCanView, jobAdmins},
 		},
 		{
 			name:       "a service principal's job",
 			objectType: "jobs",
 			objectId:   strconv.FormatInt(spJob.Body.(jobs.CreateResponse).JobId, 10),
-			want:       append([]iam.AccessControlResponse{spOwner}, defaultPermissions("jobs")...),
+			want:       []iam.AccessControlResponse{spOwner, jobAdmins},
 		},
 		{
 			name:       "a service principal's pipeline",
