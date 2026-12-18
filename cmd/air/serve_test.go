@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -556,8 +557,8 @@ func TestServeReportsTheEventsOfAFailedDedicatedCheckpointInJSON(t *testing.T) {
 	endpoints.deployFails = true
 	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
 	endpoints.events = []fakeEvent{
-		{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000},
-		{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000},
+		{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000, configVersion: 3},
+		{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000, configVersion: 2},
 	}
 	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
 
@@ -570,12 +571,12 @@ func TestServeReportsTheEventsOfAFailedDedicatedCheckpointInJSON(t *testing.T) {
 	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
 	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED\n\n"+
 		"Latest events on the endpoint, newest first:\n"+
-		"  2026-12-17T01:05:35Z  Configuration deployment failed.\n"+
-		"  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
+		"  2026-12-17T01:05:35Z  config version 3  Configuration deployment failed.\n"+
+		"  2026-12-17T01:05:34Z  config version 2  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
 		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events", got.Error.Message)
 	assert.Equal(t, []errorEvent{
-		{Time: "2026-12-17T01:05:35Z", Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."},
-		{Time: "2026-12-17T01:05:34Z", Type: "ENDPOINT_MODEL_SCAN_EVENT", Message: "Model preparation attempt failed during scan (EXAMPLE_CODE)."},
+		{Time: "2026-12-17T01:05:35Z", ConfigVersion: 3, Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."},
+		{Time: "2026-12-17T01:05:34Z", ConfigVersion: 2, Type: "ENDPOINT_MODEL_SCAN_EVENT", Message: "Model preparation attempt failed during scan (EXAMPLE_CODE)."},
 	}, got.Error.Events)
 	assert.Empty(t, got.Error.Logs)
 	assert.NotContains(t, buf.String(), `"logs"`)
@@ -603,7 +604,90 @@ func TestServeReportsAnEventWithNoTimeInJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &raw))
 	require.Len(t, raw.Error.Events, 1)
 	assert.NotContains(t, raw.Error.Events[0], "time")
+	assert.NotContains(t, raw.Error.Events[0], "config_version")
 	assert.Contains(t, got.Error.Message, "\n  unknown time  Configuration deployment failed.\n")
+}
+
+// A quoted config version is shown as the number in the JSON error too.
+func TestServeReportsAQuotedConfigVersionInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.eventsRaw = `{"events": [{"event_type": "ENDPOINT_UPDATE_EVENT", "message": "Configuration deployment failed.", "timestamp": 1797469535000, "config_version": "3"}]}`
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []errorEvent{{Time: "2026-12-17T01:05:35Z", ConfigVersion: 3, Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."}}, got.Error.Events)
+}
+
+// A stop during the reads that describe a failed update doesn't replace the failure. A cancel
+// stops the command as an interrupt does, and a timeout as --timeout does; either way the
+// command reports the failure, in text and JSON, as it would have without the stop.
+func TestServeReportsAnUpdateFailureWhenAReadIsStopped(t *testing.T) {
+	const eventsFailed = "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED\n\n" +
+		"To list its events, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events"
+	const logsFailed = "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n" +
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\n" +
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4"
+	for _, read := range []string{"events", "logs"} {
+		for _, stop := range []string{"cancel", "timeout"} {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(read+" "+stop+" "+string(out), func(t *testing.T) {
+					t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "databrickscfg"))
+					ctx, cancel := context.WithCancel(fastRetries(t.Context()))
+					t.Cleanup(cancel)
+
+					endpoints := newFakeEndpoints(t, nil)
+					endpoints.deployFails = true
+					endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+					config, mlmodel, want := dedicatedServeConfig, dedicatedMLmodel, eventsFailed
+					if read == "logs" {
+						endpoints.failure = "Model server crashed before it became ready (exit code 3)."
+						config, mlmodel, want = minimalServeConfig, commandMLmodel, logsFailed
+					}
+					flagValues := []string{"watch", "true"}
+					switch {
+					case stop == "cancel" && read == "events":
+						endpoints.onEvents = cancel
+					case stop == "cancel":
+						endpoints.onLogs = cancel
+					case read == "events":
+						endpoints.eventsDelay = time.Minute
+						flagValues = append(flagValues, "timeout", "300ms")
+					default:
+						endpoints.logsDelay = time.Minute
+						flagValues = append(flagValues, "timeout", "300ms")
+					}
+					srv, _ := serveServer(t, endpoints, mlmodel)
+
+					var buf bytes.Buffer
+					var stderr io.Writer = &buf
+					if out == flags.OutputJSON {
+						stderr = io.Discard
+					}
+					ctx = cmdio.InContext(ctx, cmdio.NewIO(t.Context(), out, nil, &buf, stderr, "", ""))
+					flagValues = append([]string{"file", writeConfigFile(t, "serve.yaml", config)}, flagValues...)
+					err := runModelCmdIn(t, ctx, newServeCommand(), out, &buf, srv.URL, flagValues...)
+
+					if out == flags.OutputJSON {
+						require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+						var got errorEnvelope
+						require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+						assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
+						assert.Equal(t, "PERMANENT", got.Error.Kind)
+						assert.False(t, got.Error.Retryable)
+						assert.Equal(t, want, got.Error.Message)
+						return
+					}
+					assert.EqualError(t, err, want)
+				})
+			}
+		}
+	}
 }
 
 func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {

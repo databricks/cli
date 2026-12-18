@@ -60,12 +60,14 @@ type Details struct {
 	Events []Event `json:"events,omitempty"`
 }
 
-// Event is an event of an endpoint: when it was written (RFC 3339, UTC), its type and its message.
-// Time is left out when the server gave none.
+// Event is an event of an endpoint: when it was written (RFC 3339, UTC), the config version it
+// was written for, its type and its message. Time and ConfigVersion are left out when the server
+// gave none.
 type Event struct {
-	Time    string `json:"time,omitempty"`
-	Type    string `json:"type"`
-	Message string `json:"message"`
+	Time          string `json:"time,omitempty"`
+	ConfigVersion int    `json:"config_version,omitempty"`
+	Type          string `json:"type"`
+	Message       string `json:"message"`
 }
 
 // ErrorEnvelope is what a failed command prints in JSON mode:

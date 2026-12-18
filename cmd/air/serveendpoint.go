@@ -3,11 +3,13 @@ package aircmd
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -416,6 +418,13 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 	})
 }
 
+// isUpdateFailure reports whether err is the endpoint's own report that the update failed,
+// as updateFailure makes it. Other errors, a stop among them, are not.
+func isUpdateFailure(err error) bool {
+	coded, ok := errors.AsType[*modelError](err)
+	return ok && coded.code == codeEndpointUpdateFailed
+}
+
 // updateFailure is the error for air serve's update of endpoint named name to entity,
 // ending in state. A canceled update is worth sending again. A failed one isn't marked
 // retryable: whether another try helps depends on why it failed, which the error
@@ -430,7 +439,9 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 // servedModelLogsHint. It also shows the last lines of its service log. A dedicated endpoint
 // has no logs: its error lists the newest events of the endpoint, and the command that lists
 // them. The events are read when the update has failed, within failureReadTimeout, so an event
-// the server writes a moment later may not be in the list; the command lists them again.
+// the server writes a moment later may not be in the list; the command lists them again. Each
+// event carries the config version it was written for. The endpoint read gives no version for
+// the failing update, so the list shows each version rather than filtering by one.
 func updateFailure(ctx context.Context, e *endpointAPI, name string, endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate, goos string) error {
 	dedicated := entity.Dedicated != nil
 	if state != serving.EndpointStateConfigUpdateUpdateFailed {
@@ -506,10 +517,33 @@ type endpointEvents struct {
 }
 
 type endpointEvent struct {
-	EventType string `json:"event_type"`
-	Message   string `json:"message"`
+	ConfigVersion eventConfigVersion `json:"config_version"`
+	EventType     string             `json:"event_type"`
+	Message       string             `json:"message"`
 	// Timestamp is in milliseconds since the Unix epoch.
 	Timestamp int64 `json:"timestamp"`
+}
+
+// eventConfigVersion is the config version an event was written for. It is display-only, so it
+// is read leniently: a number or a quoted integer is the version, and any other value is none.
+// It never fails the decode of the events.
+type eventConfigVersion int
+
+func (v *eventConfigVersion) UnmarshalJSON(b []byte) error {
+	var n int
+	if json.Unmarshal(b, &n) == nil {
+		*v = eventConfigVersion(n)
+		return nil
+	}
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		if n, err := strconv.Atoi(s); err == nil {
+			*v = eventConfigVersion(n)
+			return nil
+		}
+	}
+	*v = 0
+	return nil
 }
 
 // recentEvents returns the newest maxEvents events of the endpoint named name, newest first,
@@ -528,9 +562,10 @@ func (e *endpointAPI) recentEvents(ctx context.Context, name string) []errorEven
 	shown := make([]errorEvent, 0, len(events))
 	for _, event := range events {
 		shown = append(shown, errorEvent{
-			Time:    eventTime(event.Timestamp),
-			Type:    cutLine(oneLine(event.EventType)),
-			Message: cutLine(oneLine(event.Message)),
+			Time:          eventTime(event.Timestamp),
+			ConfigVersion: int(event.ConfigVersion),
+			Type:          cutLine(oneLine(event.EventType)),
+			Message:       cutLine(oneLine(event.Message)),
 		})
 	}
 	return shown
@@ -546,7 +581,8 @@ func eventTime(millis int64) string {
 }
 
 // eventsSection says what the endpoint's latest events are, and how to list them again.
-// It names no reason, since the events don't say which update they belong to. Without
+// It names no reason: the events carry a config version, which the endpoint read doesn't give
+// for the failing update, so the list shows each version rather than filtering by one. Without
 // events, it only gives the command that lists them.
 func eventsSection(goos, profile, name string, events []errorEvent) string {
 	command := eventsCommand(goos, profile, name)
@@ -563,15 +599,20 @@ func eventsSection(goos, profile, name string, events []errorEvent) string {
 		if when == "" {
 			when = "unknown time"
 		}
-		// An event with neither a message nor a type shows its time alone.
+		// Each part is shown when there is one, so an event with neither a message nor a type
+		// shows its time alone.
+		parts := []string{when}
+		if event.ConfigVersion > 0 {
+			parts = append(parts, fmt.Sprintf("config version %d", event.ConfigVersion))
+		}
 		text := event.Message
 		if text == "" {
 			text = event.Type
 		}
-		b.WriteString("\n  " + when)
 		if text != "" {
-			b.WriteString("  " + text)
+			parts = append(parts, text)
 		}
+		b.WriteString("\n  " + strings.Join(parts, "  "))
 	}
 	if command != "" {
 		b.WriteString("\nTo list its events again, run:\n  " + command)

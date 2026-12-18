@@ -50,7 +50,10 @@ type fakeEndpoints struct {
 	eventsRaw   string
 	eventsFail  bool
 	eventsDelay time.Duration
-	eventReads  int
+	// onEvents, when set, runs as the events read arrives, and the read then waits until the
+	// client has given up on it.
+	onEvents   func()
+	eventReads int
 	// failAfterGets, when set, makes the endpoint's update fail from that GET on: a
 	// pending update the endpoint is making fails while air serve waits for it.
 	failAfterGets int
@@ -59,15 +62,19 @@ type fakeEndpoints struct {
 	serviceLog *string
 	logsFail   bool
 	logsDelay  time.Duration
-	logNames   []string
+	// onLogs, when set, runs as the service log read arrives, and the read then waits until the
+	// client has given up on it.
+	onLogs   func()
+	logNames []string
 }
 
 // fakeEvent is an event the events read answers with, written at timestamp (milliseconds
-// since the Unix epoch).
+// since the Unix epoch) for configVersion.
 type fakeEvent struct {
-	eventType string
-	message   string
-	timestamp int64
+	eventType     string
+	message       string
+	timestamp     int64
+	configVersion int
 }
 
 // withDeadline returns the test's context with a deadline, which the model
@@ -83,6 +90,16 @@ func newFakeEndpoints(t *testing.T, existing *servingEndpoint) *fakeEndpoints {
 		t:          t,
 		endpoint:   existing,
 		finalState: serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateNotUpdating},
+	}
+}
+
+// waitUntilAbandoned holds a request its client has given up on, so the client's read fails
+// rather than being answered. The wait is bounded, so a client that never gives up can't hang
+// the test.
+func waitUntilAbandoned(r *http.Request) {
+	select {
+	case <-r.Context().Done():
+	case <-time.After(10 * time.Second):
 	}
 }
 
@@ -143,6 +160,10 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.endpoint.State = &f.finalState
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/events"):
 		f.eventReads++
+		if f.onEvents != nil {
+			f.onEvents()
+			waitUntilAbandoned(r)
+		}
 		if f.eventsDelay > 0 {
 			select {
 			case <-r.Context().Done():
@@ -161,13 +182,17 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var events endpointEvents
 		for _, event := range f.events {
-			events.Events = append(events.Events, endpointEvent{EventType: event.eventType, Message: event.message, Timestamp: event.timestamp})
+			events.Events = append(events.Events, endpointEvent{ConfigVersion: eventConfigVersion(event.configVersion), EventType: event.eventType, Message: event.message, Timestamp: event.timestamp})
 		}
 		assert.NoError(f.t, json.NewEncoder(w).Encode(events))
 		return
 	case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/served-models/") && strings.HasSuffix(r.URL.Path, "/logs"):
 		parts := strings.Split(r.URL.Path, "/")
 		f.logNames = append(f.logNames, parts[len(parts)-2])
+		if f.onLogs != nil {
+			f.onLogs()
+			waitUntilAbandoned(r)
+		}
 		if f.logsDelay > 0 {
 			select {
 			case <-r.Context().Done():
@@ -1165,6 +1190,17 @@ func TestUpdateFailure(t *testing.T) {
 			code:     "ENDPOINT_UPDATE_FAILED",
 		},
 		{
+			// A canceled update is not the endpoint's failure report: a stop during the wait is
+			// still the stop, and nothing is read for it.
+			name:      "a dedicated update that was canceled",
+			endpoint:  pendingOf(testDedicatedEntity("3"), serving.ServedModelStateDeploymentDeploymentAborted, ""),
+			entity:    testDedicatedEntity("3"),
+			state:     serving.EndpointStateConfigUpdateUpdateCanceled,
+			message:   "the endpoint's update ended in UPDATE_CANCELED\n\nCheck its events in the Serving UI",
+			code:      "INTERNAL_ERROR",
+			retryable: true,
+		},
+		{
 			// Someone canceled the update, so sending it again can work.
 			name:      "canceled",
 			endpoint:  pendingOf(testEntity("3"), serving.ServedModelStateDeploymentDeploymentAborted, "Model server crashed."),
@@ -1181,6 +1217,10 @@ func TestUpdateFailure(t *testing.T) {
 		code, retryable := modelErrorCode(err)
 		assert.Equal(t, tt.code, code, tt.name)
 		assert.Equal(t, tt.retryable, retryable, tt.name)
+		assert.Equal(t, tt.code == codeEndpointUpdateFailed, isUpdateFailure(err), tt.name)
+		if tt.state == serving.EndpointStateConfigUpdateUpdateCanceled {
+			assert.Zero(t, fake.eventReads, tt.name)
+		}
 	}
 }
 
@@ -1324,6 +1364,45 @@ func TestServeOnEndpointReportsADedicatedEndpointThatIsNotReady(t *testing.T) {
 	assert.Equal(t, 0, fake.eventReads)
 }
 
+// The config version is display-only. A number or a quoted integer shows; any other value drops
+// only that version, and the events still list.
+func TestServeOnEndpointReadsAConfigVersionLeniently(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		version string
+		line    string
+	}{
+		{
+			name:    "a quoted integer",
+			version: `"3"`,
+			line:    "  2026-12-17T01:05:35Z  config version 3  Configuration deployment failed.",
+		},
+		{
+			name:    "a value that isn't an integer",
+			version: `"soon"`,
+			line:    "  2026-12-17T01:05:35Z  Configuration deployment failed.",
+		},
+		{
+			name:    "an object",
+			version: `{"n": 3}`,
+			line:    "  2026-12-17T01:05:35Z  Configuration deployment failed.",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeEndpoints(t, nil)
+			fake.deployFails = true
+			fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+			fake.eventsRaw = fmt.Sprintf(`{"events": [{"event_type": "ENDPOINT_UPDATE_EVENT", "message": "Configuration deployment failed.", "timestamp": 1797469535000, "config_version": %s}]}`, tt.version)
+			srv := fake.start()
+
+			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+				"Latest events on the endpoint, newest first:\n"+tt.line+"\n"+
+				"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+		})
+	}
+}
+
 // The events of a dedicated update that fails are listed newest first, whatever order the
 // server gives them in, each with its time, and with the command that lists them again.
 func TestServeOnEndpointListsTheEventsOfAFailedDedicatedUpdate(t *testing.T) {
@@ -1334,15 +1413,15 @@ func TestServeOnEndpointListsTheEventsOfAFailedDedicatedUpdate(t *testing.T) {
 		{
 			name: "newest first",
 			events: []fakeEvent{
-				{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000},
-				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000},
+				{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000, configVersion: 3},
+				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000, configVersion: 2},
 			},
 		},
 		{
 			name: "oldest first",
 			events: []fakeEvent{
-				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000},
-				{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000},
+				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000, configVersion: 2},
+				{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000, configVersion: 3},
 			},
 		},
 	} {
@@ -1358,8 +1437,8 @@ func TestServeOnEndpointListsTheEventsOfAFailedDedicatedUpdate(t *testing.T) {
 			_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
 			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
 				"Latest events on the endpoint, newest first:\n"+
-				"  2026-12-17T01:05:35Z  Configuration deployment failed.\n"+
-				"  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
+				"  2026-12-17T01:05:35Z  config version 3  Configuration deployment failed.\n"+
+				"  2026-12-17T01:05:34Z  config version 2  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
 				"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events -p dev")
 			code, retryable := modelErrorCode(err)
 			assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
@@ -1452,10 +1531,21 @@ func TestServeOnEndpointPrintsOnlyTheCommandWhenTheEventsCannotBeRead(t *testing
 		raw    string
 		fails  bool
 	}{
-		{name: "the read fails", fails: true},
-		{name: "there are no events", events: nil},
-		{name: "a field has an unexpected type", raw: `{"events": [{"event_type": "ENDPOINT_UPDATE_EVENT", "message": "x", "timestamp": "soon"}]}`},
-		{name: "the body isn't JSON", raw: `not json`},
+		{
+			name:  "the read fails",
+			fails: true,
+		},
+		{
+			name: "there are no events",
+		},
+		{
+			name: "a field has an unexpected type",
+			raw:  `{"events": [{"event_type": "ENDPOINT_UPDATE_EVENT", "message": "x", "timestamp": "soon"}]}`,
+		},
+		{
+			name: "the body isn't JSON",
+			raw:  `not json`,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := newFakeEndpoints(t, nil)
@@ -1674,9 +1764,17 @@ func TestServeOnEndpointNamesNoLogLinesWithoutAny(t *testing.T) {
 		log      string
 		logsFail bool
 	}{
-		{name: "an empty log", log: ""},
-		{name: "a log of blank lines", log: "\n  \n"},
-		{name: "the log can't be read", logsFail: true},
+		{
+			name: "an empty log",
+		},
+		{
+			name: "a log of blank lines",
+			log:  "\n  \n",
+		},
+		{
+			name:     "the log can't be read",
+			logsFail: true,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
