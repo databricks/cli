@@ -27,7 +27,9 @@ TAPE
 
 cp login.json $LABS/config/login.json
 
-title "A false boolean in the environment"
+title "A false boolean in the environment for a profile that sets it to true"
+# The SDK treats a false boolean as unset, so the profile's true value stands.
+printf '[acct]\nhost = %s\naccount_id = profile-account\ntoken = %s\nauth_type = pat\nazure_use_msi = true\n' "$DATABRICKS_HOST" "$DATABRICKS_TOKEN" > home/.databrickscfg
 trace ptytest -- env ARM_USE_MSI=false $CLI labs foo account-cmd <<'TAPE'
 wait "DATABRICKS_AUTH_TYPE="
 snapshot exit
@@ -50,6 +52,15 @@ wait "DATABRICKS_AUTH_TYPE="
 snapshot exit
 expect-exit 0
 TAPE
+
+title "The profile in the file that DATABRICKS_CONFIG_FILE names, with no ~/.databrickscfg"
+mv home/.databrickscfg other.databrickscfg
+trace ptytest -- env DATABRICKS_CONFIG_FILE=other.databrickscfg $CLI labs foo account-cmd <<'TAPE'
+wait "DATABRICKS_AUTH_TYPE="
+snapshot exit
+expect-exit 0
+TAPE
+mv other.databrickscfg home/.databrickscfg
 
 # The errors are longer than the default 120 columns; a wider terminal keeps each on one row.
 title "An account ID in the environment that differs from the profile's"

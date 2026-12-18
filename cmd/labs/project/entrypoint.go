@@ -270,6 +270,11 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("replace config: %w", err)
 		}
+		// The prompt lists the profiles of the file DATABRICKS_CONFIG_FILE names
+		// (see profile.FileProfilerImpl), so load the picked profile from there.
+		if configFile := env.Get(ctx, "DATABRICKS_CONFIG_FILE"); configFile != "" {
+			replaceCfg.ConfigFile = configFile
+		}
 		err = lc.askAccountProfile(ctx, replaceCfg)
 		if err != nil {
 			return nil, fmt.Errorf("account: %w", err)
@@ -343,8 +348,7 @@ func envOverridesAttribute(a *config.ConfigAttribute, envCfg, profileCfg *config
 		return a.GetString(envCfg) != a.GetString(profileCfg)
 	}
 	// The profile leaves it empty. A host, routing or auth type value from the
-	// environment would re-steer the profile, but a missing credential is filled
-	// in, and with a pinned auth type the SDK ignores other types' credentials.
+	// environment would re-steer the profile, but a missing credential is filled in.
 	return !databrickscfg.IsCredentialAttribute(a)
 }
 

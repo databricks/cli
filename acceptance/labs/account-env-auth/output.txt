@@ -13,12 +13,12 @@ DATABRICKS_AUTH_TYPE=
 --- end snapshot ---
 exit code: 0
 
-=== A false boolean in the environment
+=== A false boolean in the environment for a profile that sets it to true
 
 >>> ptytest -- env ARM_USE_MSI=false [CLI] labs foo account-cmd
 --- snapshot: exit (120x40) ---
 DATABRICKS_ACCOUNT_ID=profile-account
-DATABRICKS_AUTH_TYPE=
+DATABRICKS_AUTH_TYPE=pat
 --- end snapshot ---
 exit code: 0
 
@@ -34,6 +34,15 @@ exit code: 0
 === A token from the environment for a profile without one
 
 >>> ptytest -- [CLI] labs foo account-cmd
+--- snapshot: exit (120x40) ---
+DATABRICKS_ACCOUNT_ID=profile-account
+DATABRICKS_AUTH_TYPE=
+--- end snapshot ---
+exit code: 0
+
+=== The profile in the file that DATABRICKS_CONFIG_FILE names, with no ~/.databrickscfg
+
+>>> ptytest -- env DATABRICKS_CONFIG_FILE=other.databrickscfg [CLI] labs foo account-cmd
 --- snapshot: exit (120x40) ---
 DATABRICKS_ACCOUNT_ID=profile-account
 DATABRICKS_AUTH_TYPE=
