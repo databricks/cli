@@ -53,12 +53,12 @@ func policyPatchValue(attribute []string, value any) any {
 	return value
 }
 
-// policyAttribute returns policyPath(path), or nil for an element that names no field
-// of a cluster spec, which clusterPolicyChanges doesn't check and applyClusterPolicy
-// doesn't fill in: a virtual attribute, such as cluster_type or dbus_per_hour, the
-// elements of an array attribute, such as init_scripts.*.volumes.destination, a wildcard
-// over the keys of a map attribute, such as spark_conf.*, and the log delivery aliases of
-// cluster_log_conf.
+// policyAttribute returns policyPath(path), or nil for an element that has no single map
+// path in a cluster's JSON shape, which clusterPolicyChanges doesn't check and
+// applyClusterPolicy doesn't fill in: a virtual attribute, such as cluster_type or
+// dbus_per_hour, the elements of an array attribute, such as
+// init_scripts.*.volumes.destination, a wildcard over the keys of a map attribute,
+// such as spark_conf.*, and the log delivery aliases of cluster_log_conf.
 func policyAttribute(path string) []string {
 	segments := policyPath(path)
 	if !clusterAttributeNames()[segments[0]] {

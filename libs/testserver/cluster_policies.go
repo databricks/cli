@@ -219,8 +219,9 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
 			continue
 		}
-		// A path that names no field would leave a stray key or an empty object in the
-		// spec, or, as an array index does, fail the decode of the whole patch.
+		// A path with no single map path in the spec's JSON shape would leave a stray key
+		// or an empty object, or, as an array index does, fail the decode of the whole
+		// patch.
 		segments := policyAttribute(path)
 		if segments == nil {
 			continue
