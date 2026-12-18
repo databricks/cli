@@ -27,6 +27,19 @@ type PointerEmbedOuter struct {
 	// WalkType skips unexported fields, but encoding/json promotes this one's fields on Marshal
 	// and structaccess descends it.
 	*pointerEmbedUnexported
+	// Embedded by value but unexported, so WalkType skips it; encoding/json and structaccess
+	// still descend it and reach the pointer embeds inside.
+	pointerEmbedHolder
+}
+
+type pointerEmbedHolder struct {
+	*PointerEmbedNamed
+	Deeper struct {
+		*PointerEmbedByValue
+	} `json:"deeper"`
+	// Points back at the outer type: the walk must still end, reporting the outer embeds again
+	// under this path.
+	Back *PointerEmbedOuter `json:"back"`
 }
 
 type pointerEmbedUnexported struct {
@@ -46,7 +59,12 @@ func TestPointerEmbedsFindsFlattenedEmbedsOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"(root) embeds *structwalk_test.PointerEmbedInner by pointer",
+		"(root) embeds *structwalk_test.PointerEmbedNamed by pointer",
 		"(root) embeds *structwalk_test.pointerEmbedUnexported by pointer",
+		"back embeds *structwalk_test.PointerEmbedInner by pointer",
+		"back embeds *structwalk_test.pointerEmbedUnexported by pointer",
+		"back.nested embeds *structwalk_test.PointerEmbedInner by pointer",
+		"deeper embeds *structwalk_test.PointerEmbedByValue by pointer",
 		"nested embeds *structwalk_test.PointerEmbedInner by pointer",
 	}, found)
 }
