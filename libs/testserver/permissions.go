@@ -194,22 +194,22 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 		}
 	}
 
-	if errResponse := s.pipelinePermissionsDenied(requestObjectType, objectId, req.Token); errResponse != nil {
+	if errResponse := s.permissionsObjectMissing(requestObjectType, objectId); errResponse != nil {
 		return *errResponse
 	}
-	if errResponse := s.permissionsObjectMissing(requestObjectType, objectId); errResponse != nil {
+	if errResponse := s.pipelinePermissionsDenied(requestObjectType, objectId, req.Token); errResponse != nil {
 		return *errResponse
 	}
 
 	responseObjectID := fmt.Sprintf("/%s/%s", requestObjectType, objectId)
 
 	// V2 permissions APIs cascade-delete ACLs with the parent, so the cloud
-	// returns 404 once the parent is gone. V1 APIs (jobs, pipelines, etc.)
-	// retain ACL data after delete via async/soft delete; for those, we
-	// fall through to the "empty ACL on miss" branch below, which is close
-	// enough. A type whose GET, PUT and PATCH all fail on a missing object goes
-	// in permissionsObjectMissing; permissionsParentExists covers types where
-	// only GET fails.
+	// returns 404 once the parent is gone. V1 APIs (jobs, etc.) retain ACL
+	// data after delete via async/soft delete; for those, we fall through to
+	// the "empty ACL on miss" branch below, which is close enough. A type whose
+	// GET, PUT and PATCH all fail on a missing object goes in
+	// permissionsObjectMissing; permissionsParentExists covers types where only
+	// GET fails.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
 		return Response{
 			StatusCode: 404,
@@ -250,9 +250,12 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 	return true
 }
 
-// permissionsObjectMissing returns the API's 404 for a permissions request on an instance
-// pool or a warehouse that doesn't exist (verified against the backend), and nil
-// otherwise. Call with s.mu held.
+// permissionsObjectMissing returns the API's 404 for a permissions request on an
+// instance pool, a warehouse or a pipeline that doesn't exist, for any caller, and nil
+// otherwise. That was verified against the backend only as a user who isn't an admin;
+// an admin and a service principal are assumed to get the same 404. A request on a
+// deleted pipeline gets the same 404, even when its permissions were set. Call with s.mu
+// held.
 func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId string) *Response {
 	var message string
 	switch requestObjectType {
@@ -267,6 +270,11 @@ func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId str
 		}
 		// The API names a warehouse by its former name, a SQL endpoint.
 		message = fmt.Sprintf("endpoints %s does not exist", objectId)
+	case "pipelines":
+		if _, ok := s.Pipelines[objectId]; ok {
+			return nil
+		}
+		message = fmt.Sprintf("pipelines %s does not exist", objectId)
 	default:
 		return nil
 	}
@@ -276,10 +284,10 @@ func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId str
 	}
 }
 
-// pipelinePermissionsDenied returns the API's 403 for a guest's permissions request on a
-// pipeline that it can't manage, and nil otherwise. The API's Manage check comes before it
-// looks the pipeline up, so a pipeline that doesn't exist gets the same 403, and access to
-// view the pipeline doesn't pass it (verified against the backend). Call with s.mu held.
+// pipelinePermissionsDenied returns the API's 403 for a guest's permissions request on an
+// existing pipeline that it can't manage, and nil otherwise. Access to view the pipeline
+// doesn't pass it (verified against the backend). Call with s.mu held, after
+// permissionsObjectMissing.
 func (s *FakeWorkspace) pipelinePermissionsDenied(requestObjectType, objectId, token string) *Response {
 	if requestObjectType != "pipelines" || !isGuestToken(token) {
 		return nil
@@ -294,22 +302,18 @@ func (s *FakeWorkspace) pipelinePermissionsDenied(requestObjectType, objectId, t
 }
 
 // guestCanManagePipeline reports whether a guest may manage a pipeline that exists: with
-// CAN_MANAGE or IS_OWNER in its own entry of the pipeline's ACL, or as the creator while no
-// owner is set. The ACL of a pipeline that doesn't exist, such as one deleted, passes no
-// guest. Like guestHasJobAccess, it ignores the entries of groups. A primary identity that
-// is a service principal has the guest's name, so the guest passes as the creator of its
+// CAN_MANAGE in its own entry of the pipeline's ACL, or as its owner. Like
+// guestHasJobAccess, it ignores the entries of groups. A primary identity that is a
+// service principal has the guest's name, so the guest passes as the creator of its
 // pipelines. Call with s.mu held.
 func (s *FakeWorkspace) guestCanManagePipeline(pipelineId, principal string) bool {
-	if _, ok := s.Pipelines[pipelineId]; !ok {
-		return false
-	}
 	permissions := s.Permissions["/pipelines/"+pipelineId]
 	for _, acl := range permissions.AccessControlList {
 		if acl.UserName != principal && acl.ServicePrincipalName != principal {
 			continue
 		}
 		for _, permission := range acl.AllPermissions {
-			if permission.PermissionLevel == "CAN_MANAGE" || permission.PermissionLevel == "IS_OWNER" {
+			if permission.PermissionLevel == "CAN_MANAGE" {
 				return true
 			}
 		}
@@ -440,10 +444,10 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	if errResponse != nil {
 		return *errResponse
 	}
-	if errResponse := s.pipelinePermissionsDenied(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
+	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId); errResponse != nil {
 		return *errResponse
 	}
-	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId); errResponse != nil {
+	if errResponse := s.pipelinePermissionsDenied(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
 		return *errResponse
 	}
 	requestObjectType := update.requestObjectType
@@ -584,10 +588,10 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 	if errResponse != nil {
 		return *errResponse
 	}
-	if errResponse := s.pipelinePermissionsDenied(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
+	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId); errResponse != nil {
 		return *errResponse
 	}
-	if errResponse := s.permissionsObjectMissing(update.requestObjectType, update.objectId); errResponse != nil {
+	if errResponse := s.pipelinePermissionsDenied(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
 		return *errResponse
 	}
 	permissions := s.permissions(update)
