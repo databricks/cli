@@ -848,13 +848,49 @@ resources:
           - resource: secrets.c
 EOF2
 
-title "a reference added after planning to a target the plan only orders through lifecycle.depends_on"
+cat > .databricks/depd-c-only.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  c_value:
+    description: Sensitive value of secret c, supplied with BUNDLE_VAR_c_value.
+    sensitive: true
+
+resources:
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}
+EOF2
+
+title "a reference added after planning to a target the plan only orders through lifecycle.depends_on: refused before any upload or create"
 trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
 cp .databricks/depd-base.yml databricks.yml
 env BUNDLE_VAR_c_value=c-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!c-value' > .databricks/plan-depd.json
 trace jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action]' .databricks/plan-depd.json
 cp .databricks/depd-ref.yml databricks.yml
 before=$(wc -l < "$OUT_REQUESTS")
-trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd.json | contains.py "${SECRETS[@]}" '!c-value'
-tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort
+musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd.json | contains.py "${SECRETS[@]}" '!c-value'
+# The refusal happens before approval: any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# The same reference, to a target the saved plan leaves unchanged: apply does not refresh the remote
+# state of a target that nothing refers to, and deploy --plan does not read it again, so the reference
+# would send the redacted value the plan carries. The saved plan is refused before any upload or create.
+title "a reference added after planning to an unchanged target the plan only orders through lifecycle.depends_on: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/depd-c-only.yml databricks.yml
+trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/depd-base.yml databricks.yml
+env BUNDLE_VAR_c_value=c-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!c-value' > .databricks/plan-depd2.json
+trace jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action, .plan["resources.secrets.c"].action]' .databricks/plan-depd2.json
+cp .databricks/depd-ref.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd2.json | contains.py "${SECRETS[@]}" '!c-value'
+# The refusal happens before approval: any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
 cp .databricks/base.yml databricks.yml

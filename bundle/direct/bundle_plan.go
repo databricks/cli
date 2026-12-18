@@ -2359,6 +2359,12 @@ func (b *DeploymentBundle) getAdapterForKey(resourceKey string) (*dresources.Ada
 
 const lifecycleDependsOnLabel = "depends_on"
 
+// isReferenceEdge reports whether a dependency edge represents a reference to the target, rather
+// than only the ordering of lifecycle.depends_on: only a reference needs the target's remote state.
+func isReferenceEdge(label string) bool {
+	return label != lifecycleDependsOnLabel
+}
+
 // LifecycleDependsOn returns the edges declared in lifecycle.depends_on of a resource,
 // given its config as returned by [config.Root.GetResourceConfig].
 func LifecycleDependsOn(configRoot *config.Root, inputConfig any) ([]deployplan.DependsOnEntry, error) {

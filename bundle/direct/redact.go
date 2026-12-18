@@ -267,7 +267,9 @@ func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, dep
 	return nil
 }
 
-// unplannedReference returns a resource that ref refers to and dependsOn does not list, if there is one.
+// unplannedReference returns a resource that ref refers to and that dependsOn does not list through a
+// reference edge, if there is one. A lifecycle.depends_on edge only orders the resources: apply does not
+// refresh such a target's remote state, so a reference to it would read the saved plan's redacted one.
 func unplannedReference(dependsOn []deployplan.DependsOnEntry, ref string) (string, bool) {
 	r, ok := dynvar.NewRef(dyn.V(ref))
 	if !ok {
@@ -288,7 +290,9 @@ func unplannedReference(dependsOn []deployplan.DependsOnEntry, ref string) (stri
 			return target, true
 		}
 		nodeKey := node.String()
-		if !slices.ContainsFunc(dependsOn, func(d deployplan.DependsOnEntry) bool { return d.Node == nodeKey }) {
+		if !slices.ContainsFunc(dependsOn, func(d deployplan.DependsOnEntry) bool {
+			return d.Node == nodeKey && isReferenceEdge(d.Label)
+		}) {
 			return nodeKey, true
 		}
 	}
