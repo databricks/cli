@@ -1,0 +1,9 @@
+$CLI catalogs create mycatalog > LOG.catalog
+$CLI schemas create myschema mycatalog > LOG.schema
+rm -f "$OUT_REQUESTS"
+
+trace $CLI volumes create mycatalog myschema myvolume MANAGED --comment "managed"
+trace $CLI volumes create --json '{"catalog_name": "mycatalog", "schema_name": "myschema", "name": "external", "volume_type": "EXTERNAL", "storage_location": "s3://bucket/path"}'
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/volumes

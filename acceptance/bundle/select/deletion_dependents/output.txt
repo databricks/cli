@@ -20,6 +20,10 @@ Error: cannot delete jobs.producer: jobs.consumer still references it; remove th
 
 Files: 1 uploaded, 0 deleted
 
+>>> [CLI] bundle deploy --plan plan.json --select jobs.producer
+Error: plan.json: cannot delete jobs.producer: jobs.consumer still references it; remove the reference or also remove jobs.consumer from the config
+
+
 >>> print_requests.py --sort //jobs/delete --keep
 
 >>> [CLI] bundle plan -q

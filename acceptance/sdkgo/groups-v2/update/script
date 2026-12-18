@@ -1,0 +1,16 @@
+$CLI groups-v2 create --json '{"displayName": "setup", "members": [{"value": "100"}]}' > LOG.group
+ID=$(jq -r .id LOG.group)
+add_repl "$ID" GROUP_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI groups-v2 update $ID --display-name renamed --external-id ext-1
+trace $CLI groups-v2 update $ID --json '{"displayName": "json", "members": [{"value": "200"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a"}]}'
+
+title "the group after the updates"
+$CLI groups-v2 get $ID | group_fields
+
+title "a group that doesn't exist"
+trace musterr $CLI groups-v2 update 1234 --display-name missing
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/Groups
