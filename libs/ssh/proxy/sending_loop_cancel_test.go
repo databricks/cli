@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// enteredReader signals once a Read is blocked, so a test can end the session while the sending
-// loop waits on src, which is where start's cleanup finds it.
+// enteredReader signals when the sending loop has passed its context check and called Read, so a
+// test can cancel while the loop is reading src, which is where start's cleanup finds it.
 type enteredReader struct {
 	io.Reader
 	entered chan struct{}
@@ -62,9 +62,8 @@ func TestSendingLoopReportsCancellationWhenConnectionClosedAfterCancel(t *testin
 		}
 	}))
 	defer server.Close()
-	conn, response, err := websocket.DefaultDialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	conn, err := createTestWebsocketConnection("ws" + strings.TrimPrefix(server.URL, "http"))
 	require.NoError(t, err)
-	response.Body.Close()
 	pc := newProxyConnection(nil)
 	pc.conn.Store(conn)
 
@@ -78,6 +77,8 @@ func TestSendingLoopReportsCancellationWhenConnectionClosedAfterCancel(t *testin
 	cancel()
 	// start's cleanup closes the connection while the read is about to return data.
 	require.NoError(t, conn.Close())
-	go func() { _, _ = writer.Write([]byte("late output")) }()
+	written := make(chan error, 1)
+	go func() { _, err := writer.Write([]byte("late output")); written <- err }()
 	assert.ErrorIs(t, <-result, context.Canceled)
+	require.NoError(t, <-written)
 }

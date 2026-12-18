@@ -381,6 +381,12 @@ func (pc *proxyConnection) runSendingLoop(ctx context.Context, src io.Reader) er
 			// Meanwhile the "src" (sshd server stdout or ssh client stdin) will be buffered/blocked on the OS side until we start reading from it again.
 			err := pc.sendMessage(websocket.BinaryMessage, b[:n])
 			switch {
+			case err != nil && ctx.Err() != nil:
+				// The teardown, not a drop: start closes the connection to unblock the loops
+				// once the context is done. Checked first so a resumable connection does not
+				// buffer for a reattach that will never come.
+				log.Debugf(ctx, "Send failed after the session was canceled: %v", err)
+				return ctx.Err()
 			case errors.Is(err, errSendFailedResumable):
 				// Buffered for replay, and sendMessage has closed the connection so the
 				// receiving loop starts the reattach. Carry on reading src: its bytes accumulate
@@ -388,9 +394,6 @@ func (pc *proxyConnection) runSendingLoop(ctx context.Context, src io.Reader) er
 				// connection is back. Falls through to readErr rather than continuing the loop,
 				// so a read that returned data together with an error still reports it.
 				log.Debugf(ctx, "Send failed on a resumable connection, waiting for the reattach: %v", err)
-			case err != nil && ctx.Err() != nil:
-				// start closes the connection to unblock the loops once the session ends.
-				return ctx.Err()
 			case err != nil:
 				return errors.Join(ErrWebsocketDropped, fmt.Errorf("failed to send message: %w", err))
 			}
@@ -419,6 +422,7 @@ func (pc *proxyConnection) runSendingLoop(ctx context.Context, src io.Reader) er
 					// start closes src to unblock this read once the session ends, so the read
 					// error is our own doing. Report the cancellation, the way the receiving loop
 					// does, or it can win start's first-error race and fail a clean exit.
+					log.Debugf(ctx, "Source read failed after the session was canceled: %v", readErr)
 					return ctx.Err()
 				}
 				return fmt.Errorf("failed to read from source: %w", readErr)
