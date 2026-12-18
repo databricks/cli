@@ -420,8 +420,16 @@ Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy --plan .databricks/plan-id-schema.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Error: resource resources.secrets.sec_e: cannot resolve "${resources.schemas.s.id}": resources.schemas.s is not in the config; run 'bundle plan' again
 
+Files: 1 uploaded, 0 deleted
+{"method":"POST","path":"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/state/deploy.lock"}
+{"method":"POST","path":"/api/2.0/workspace/delete"}
+{"method":"POST","path":"/api/2.0/workspace/mkdirs"}
+{"method":"POST","path":"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files/databricks.yml"}
+{"method":"POST","path":"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/state/deployment.json"}
+{"method":"POST","path":"/api/2.0/workspace/delete"}
 
 === a sensitive secret value referenced from the comment of another secret: refused before anything is planned
 
@@ -785,3 +793,60 @@ Created secrets.sec_literal
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 {"name":"sec_literal","value":"hello"}
+
+=== a reference to the env value of an unchanged app that holds the id of an unchanged job: the saved plan sends the id a plain deploy sends
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.literal_app
+  delete resources.secrets.sec_literal
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created apps.id_app
+Created jobs.id_job
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.id_app
+  delete resources.jobs.id_job
+  delete resources.secrets.sec_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created apps.id_app_two
+Created jobs.id_job_two
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq [.plan["resources.jobs.id_job_two"].action, .plan["resources.apps.id_app_two"].action, .plan["resources.secrets.sec_job"].action] .databricks/plan-app-job.json
+[
+  "skip",
+  "skip",
+  "create"
+]
+
+>>> [CLI] bundle deploy --plan .databricks/plan-app-job.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+{"name":"sec_job","value":"JOB_ID"}

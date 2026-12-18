@@ -260,7 +260,7 @@ func TestCheckSensitivePlanValues(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := CheckSensitivePlanValues(t.Context(), tc.root, tc.plan)
+			errs := CheckSensitivePlanValues(t.Context(), tc.root, nil, tc.plan)
 			if tc.wantErr == "" {
 				assert.Empty(t, errs)
 				return
@@ -286,7 +286,7 @@ func TestCheckSensitivePlanValuesOneErrorPerResource(t *testing.T) {
 		"resources.secrets.gone": {NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"gone","value":"[redacted]"}`)}},
 	}}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 3)
 	assert.EqualError(t, errs[0], "resource resources.secrets.a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
 	assert.EqualError(t, errs[1], "resource resources.secrets.b: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
@@ -356,7 +356,7 @@ func TestCheckSensitivePlanValuesKeepsPlanRefs(t *testing.T) {
 		Refs:  maps.Clone(wantRefs),
 	}, DependsOn: []deployplan.DependsOnEntry{{Node: "resources.catalogs.c", Label: "${resources.catalogs.c.name}"}}}
 
-	require.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
+	require.Empty(t, CheckSensitivePlanValues(t.Context(), root, nil, plan))
 	assert.Equal(t, wantRefs, plan.Plan["resources.secrets.s"].NewState.Refs)
 }
 
@@ -444,7 +444,7 @@ func TestCheckSensitivePlanValuesSkipsFailedReference(t *testing.T) {
 		},
 	}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.EqualError(t, errs[0], "resource resources.secrets.sec_a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
 }
@@ -462,7 +462,7 @@ func TestCheckSensitivePlanValuesRefusesBuildOutput(t *testing.T) {
 		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
 	}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.EqualError(t, errs[0], "resource resources.secrets.s: sensitive field value references build output ${artifacts.test_artifact.build}; deploy --plan cannot use a build output in a sensitive field, so run 'bundle deploy' without --plan")
 }
@@ -484,14 +484,14 @@ func TestCheckSensitivePlanValuesRefusesUnplannedUnchangedReference(t *testing.T
 	}
 	plan.Plan["resources.secrets.u"] = &deployplan.PlanEntry{Action: deployplan.Skip}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.EqualError(t, errs[0], "resource resources.secrets.u: sensitive field value now references resources.secrets.c, which the saved plan does not depend on; run 'bundle plan' again")
 
 	plan.Plan["resources.secrets.u"].DependsOn = []deployplan.DependsOnEntry{
 		{Node: "resources.secrets.c", Label: "${resources.secrets.c.value}"},
 	}
-	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
+	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, nil, plan))
 }
 
 // TestCheckSensitivePlanValuesAllowsUnplannedReferenceOutsideSensitiveFields checks that a reference a secret gains
@@ -508,7 +508,7 @@ func TestCheckSensitivePlanValuesAllowsUnplannedReferenceOutsideSensitiveFields(
 	plan.Plan["resources.secrets.c"] = &deployplan.PlanEntry{Action: deployplan.Skip}
 	plan.Plan["resources.secrets.u"] = &deployplan.PlanEntry{Action: deployplan.Skip}
 
-	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
+	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, nil, plan))
 }
 
 // TestCheckSensitivePlanValuesRefusesUploadedLibraryPath checks that a secret that takes the path of a library of an
@@ -535,7 +535,7 @@ func TestCheckSensitivePlanValuesRefusesUploadedLibraryPath(t *testing.T) {
 		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: "${resources.jobs.j.tasks[0].libraries[0].whl}"}},
 	}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.EqualError(t, errs[0], "resource resources.secrets.s: field value references resources.jobs.j.tasks[0].libraries[0].whl, which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan")
 
@@ -545,7 +545,7 @@ func TestCheckSensitivePlanValuesRefusesUploadedLibraryPath(t *testing.T) {
 			"s": {Secret: catalog.Secret{Name: "s", Value: "${resources.jobs.j.name}"}},
 		},
 	}})
-	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
+	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, nil, plan))
 }
 
 // TestCheckSensitivePlanValuesRefusesUploadedLibraryPathWithTerraformNames checks that a reference spelled with the
@@ -571,7 +571,7 @@ func TestCheckSensitivePlanValuesRefusesUploadedLibraryPathWithTerraformNames(t 
 		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: "${resources.jobs.j.task[0].library[0].whl}"}},
 	}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.EqualError(t, errs[0], "resource resources.secrets.s: field value references resources.jobs.j.task[0].library[0].whl, which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan")
 }
@@ -625,7 +625,7 @@ func TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps(t *testing.T) {
 			DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: tc.ref}},
 		}
 
-		assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan), "%s = %q", tc.ref, tc.dep)
+		assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, nil, plan), "%s = %q", tc.ref, tc.dep)
 	}
 }
 
@@ -655,7 +655,7 @@ func TestCheckSensitivePlanValuesRefusesUploadedEnvironmentDependency(t *testing
 		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: ref}},
 	}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.EqualError(t, errs[0], "resource resources.secrets.s: field value references resources.jobs.j.environments[0].spec.dependencies[1], which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan")
 }
@@ -706,7 +706,7 @@ func TestCheckSensitivePlanValuesSkipsFailedRestoreDependents(t *testing.T) {
 		},
 	}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.EqualError(t, errs[0], "resource resources.secrets.sec_a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
 }
@@ -742,7 +742,7 @@ func TestCheckSensitivePlanValuesSkipsFailedResolutionDependents(t *testing.T) {
 		},
 	}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.Contains(t, errs[0].Error(), "resource resources.secrets.sec_b: cannot resolve")
 	assert.Contains(t, errs[0].Error(), "nonexistent")
@@ -774,10 +774,38 @@ func TestCheckSensitivePlanValuesSkipsOwnFailedResolution(t *testing.T) {
 		},
 	}
 
-	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
 	require.Len(t, errs, 1)
 	assert.Contains(t, errs[0].Error(), "resource resources.secrets.sec_b: cannot resolve")
 	assert.Contains(t, errs[0].Error(), "nonexistent")
+}
+
+// TestCheckSensitivePlanValuesStillDelaysCreatedID checks that the id of a resource the plan creates
+// stays delayed even with a state to read: the reference that reads it from the unchanged app's
+// input-only field is refused, since apply would read it from the app's remote state, which never
+// carries the field.
+func TestCheckSensitivePlanValuesStillDelaysCreatedID(t *testing.T) {
+	appConfig, appEntry := unchangedApp()
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Apps: map[string]*resources.App{"app": appConfig},
+		Jobs: map[string]*resources.Job{"j": {Name: "j"}},
+		Secrets: map[string]*resources.Secret{
+			"s": {Secret: catalog.Secret{Name: "s", Value: "${resources.apps.app.config.env[0].value}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.apps.app"] = appEntry
+	plan.Plan["resources.jobs.j"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"j"}`)},
+	}
+	plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{
+		NewState:  &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.apps.app", Label: "${resources.apps.app.config.env[0].value}"}},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, nil, plan)
+	require.Len(t, errs, 1)
+	assert.Contains(t, errs[0].Error(), "resource resources.secrets.s: field value references resources.apps.app.config.env[0].value, which the API does not return")
 }
 
 // TestRestoredTarget checks what a reference can reach once the state is restored: a build output is left for

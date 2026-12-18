@@ -75,8 +75,10 @@ func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.
 // a sensitive field the plan sets whose config value is empty, a resource the config no longer has,
 // or a reference in a sensitive field that cannot be resolved. It runs the same restore and reference
 // resolution as InitForApply, before anything is uploaded or created. The config holds the values from
-// --var, BUNDLE_VAR_, defaults, targets and the variable-overrides file alike.
-func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *deployplan.Plan) []error {
+// --var, BUNDLE_VAR_, defaults, targets and the variable-overrides file alike, and an id the plan
+// keeps comes from the open state, the way InitForApply resolves it. The state may be nil, which
+// leaves every id reference to apply.
+func CheckSensitivePlanValues(ctx context.Context, root *config.Root, stateDB *dstate.DeploymentState, plan *deployplan.Plan) []error {
 	adapters, err := dresources.InitAll(nil)
 	if err != nil {
 		return []error{err}
@@ -88,11 +90,16 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *depl
 	}
 	_, remoteErrs := b.planRemoteStates(plan)
 	errs = append(errs, remoteErrs...)
-	// Without a state database, a reference to a resource id is left for apply, which has one. The target
-	// must still have restored state, or InitForApply would refuse the reference after the uploads.
+	// An id the plan keeps resolves from the state; an id apply discovers — the plan creates or
+	// recreates the resource — is left for apply. The target must still have restored state, or
+	// InitForApply would refuse the reference after the uploads.
 	lookup := func(ctx context.Context, path *structpath.PathNode) (any, error) {
 		targetResourceKey, field := splitResourcePath(path)
 		if field.String() == "id" {
+			id, err := lookupID(plan.Plan[targetResourceKey], stateDB, targetResourceKey)
+			if !errors.Is(err, errDelayed) {
+				return id, err
+			}
 			if err := b.restoredTarget(targetResourceKey); err != nil {
 				return nil, err
 			}
@@ -1958,15 +1965,7 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	}
 
 	if fieldPathS == "id" {
-		if targetEntry.KeepsID() {
-			id := b.StateDB.GetResourceID(targetResourceKey)
-			if id == "" {
-				return nil, errors.New("internal error: no db entry")
-			}
-			return id, nil
-		}
-		// id may change after deployment, this needs to be done later
-		return nil, errDelayed
+		return lookupID(targetEntry, &b.StateDB, targetResourceKey)
 	}
 
 	// An unchanged resource has no new_state in a saved plan; its state comes from the cache instead.
@@ -2059,6 +2058,20 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	}
 
 	return nil, errDelayed
+}
+
+// lookupID returns the value of a reference to a resource's id. An id the plan keeps is read from
+// the state database; an id only apply knows — the plan creates or recreates the resource, or there
+// is no open state to read — is delayed.
+func lookupID(entry *deployplan.PlanEntry, stateDB *dstate.DeploymentState, targetResourceKey string) (any, error) {
+	if entry == nil || !entry.KeepsID() || stateDB == nil {
+		return nil, errDelayed
+	}
+	id := stateDB.GetResourceID(targetResourceKey)
+	if id == "" {
+		return nil, errors.New("internal error: no db entry")
+	}
+	return id, nil
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.

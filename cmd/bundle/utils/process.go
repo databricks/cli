@@ -559,7 +559,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 			// Check after --select narrows the plan: a value that can't be restored
 			// for a resource the selection drops must not block the deploy.
-			if errs := direct.CheckSensitivePlanValues(ctx, &b.Config, plan); len(errs) > 0 {
+			if errs := direct.CheckSensitivePlanValues(ctx, &b.Config, &b.DeploymentBundle.StateDB, plan); len(errs) > 0 {
 				for _, err := range errs {
 					logdiag.LogError(ctx, err)
 				}
