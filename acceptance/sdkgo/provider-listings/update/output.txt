@@ -159,3 +159,10 @@ Error: please provide command input in JSON format by specifying the --json flag
     }
   }
 }
+
+=== An update whose --json leaves out the required listing
+
+>>> musterr [CLI] provider-listings update [UUID][0] --json {}
+Error: Listing summary.name is required
+
+=== Its request
