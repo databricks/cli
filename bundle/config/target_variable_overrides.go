@@ -13,14 +13,19 @@ import (
 )
 
 // VariableValueFunc returns the value a variable gets, given its name and its
-// definition in the configuration, the way SetVariables assigns it; path is where the
-// value is inlined. It returns
+// definition in the configuration, the way SetVariables assigns it. It returns
 // [ErrSensitiveVariable] for a sensitive variable: inlining its value would hide the
-// reference from the check that it is only used in sensitive fields.
-type VariableValueFunc func(path dyn.Path, name string, definition dyn.Value) (dyn.Value, error)
+// reference from the check that it is only used in sensitive fields. It returns
+// [ErrSensitivityUnknown] when that cannot be known yet.
+type VariableValueFunc func(name string, definition dyn.Value) (dyn.Value, error)
 
 // ErrSensitiveVariable is returned by a [VariableValueFunc] for a sensitive variable.
 var ErrSensitiveVariable = errors.New("sensitive variable")
+
+// ErrSensitivityUnknown is returned by a [VariableValueFunc] when the bundle runs Python
+// code, which can define a secret that makes the variable sensitive after target
+// selection, once the value would already be in the configuration.
+var ErrSensitivityUnknown = errors.New("sensitivity unknown")
 
 // inlineOverriddenComplexVariables replaces, in root, each pure reference to a complex
 // variable that target overrides with a map or a sequence by the variable's value.
@@ -33,14 +38,14 @@ func inlineOverriddenComplexVariables(root, target dyn.Value, fields []string, v
 		path := dyn.NewPath(dyn.Key(f))
 		base, changed, err := inlineAt(root.Get("variables"), root.Get(f), target.Get(f), path, variableValue, &diags)
 		if err != nil {
-			return dyn.InvalidValue, nil, err
+			return dyn.InvalidValue, diags, err
 		}
 		if !changed {
 			continue
 		}
 		root, err = dyn.SetByPath(root, path, base)
 		if err != nil {
-			return dyn.InvalidValue, nil, err
+			return dyn.InvalidValue, diags, err
 		}
 	}
 	return root, diags, nil
@@ -58,7 +63,7 @@ func inlineAt(variables, base, target dyn.Value, path dyn.Path, variableValue Va
 		if !ok {
 			return base, false, nil
 		}
-		value, err := complexVariableValue(path, variables.Get(name), name, ref, variableValue)
+		value, err := complexVariableValue(variables.Get(name), name, ref, variableValue)
 		if err == nil && value.Kind() != target.Kind() {
 			err = fmt.Errorf("it is set to %s, whose value is a %s, and the target sets a %s", ref, value.Kind(), target.Kind())
 		}
@@ -114,13 +119,13 @@ func inlineAt(variables, base, target dyn.Value, path dyn.Path, variableValue Va
 }
 
 // normalizeAt normalizes v to the type of the field at path in [Root], and appends the
-// warnings to diags.
+// warnings to diags. They leave values out: the variable may be sensitive.
 func normalizeAt(v dyn.Value, path dyn.Path, diags *diag.Diagnostics) (dyn.Value, error) {
 	wrapped := v
 	for _, c := range slices.Backward(path) {
 		wrapped = dyn.V(map[string]dyn.Value{c.Key(): wrapped})
 	}
-	normalized, normalizeDiags := convert.Normalize(Root{}, wrapped)
+	normalized, normalizeDiags := convert.Normalize(Root{}, wrapped, convert.OmitValues)
 	*diags = diags.Extend(normalizeDiags)
 	return dyn.GetByPath(normalized, path)
 }
@@ -147,10 +152,13 @@ func complexVariableReference(variables dyn.Value, ref string) (string, bool) {
 
 // complexVariableValue returns the map or sequence value of the complex variable
 // that ref refers to.
-func complexVariableValue(path dyn.Path, definition dyn.Value, name, ref string, variableValue VariableValueFunc) (dyn.Value, error) {
-	value, err := variableValue(path, name, definition)
+func complexVariableValue(definition dyn.Value, name, ref string, variableValue VariableValueFunc) (dyn.Value, error) {
+	value, err := variableValue(name, definition)
 	if errors.Is(err, ErrSensitiveVariable) {
 		return dyn.InvalidValue, fmt.Errorf("it is set to %s, a sensitive variable", ref)
+	}
+	if errors.Is(err, ErrSensitivityUnknown) {
+		return dyn.InvalidValue, fmt.Errorf("it is set to %s, and Python code in the bundle can make that variable sensitive; set targets.<target>.variables.%s.default to replace the whole value instead", ref, name)
 	}
 	if err != nil {
 		return dyn.InvalidValue, err
@@ -161,6 +169,10 @@ func complexVariableValue(path dyn.Path, definition dyn.Value, name, ref string,
 	case dyn.KindInvalid, dyn.KindNil:
 		return dyn.InvalidValue, fmt.Errorf("it is set to %s, which is defined with a lookup", ref)
 	default:
-		return dyn.InvalidValue, fmt.Errorf("it is set to %s, whose value is %#v; set targets.<target>.variables.%s.default to replace the whole value instead", ref, value.AsAny(), name)
+		// A reference is configuration, not a value, so it is shown.
+		if s, ok := value.AsString(); ok && dynvar.ContainsVariableReference(s) {
+			return dyn.InvalidValue, fmt.Errorf("it is set to %s, which is defined as %s; set targets.<target>.variables.%s.default to replace the whole value instead", ref, s, name)
+		}
+		return dyn.InvalidValue, fmt.Errorf("it is set to %s, whose value is not a map or a sequence; set targets.<target>.variables.%s.default to replace the whole value instead", ref, name)
 	}
 }

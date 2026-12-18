@@ -1,17 +1,7 @@
 
 >>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
-Error: Sensitive variable "creds" is used in a non-sensitive field
-  at resources.clusters.with_creds.custom_tags
-  in databricks.yml:19:20
-     databricks.yml:27:13
-
-The variable "creds" is sensitive, so its value must not appear in plain text.
-A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.
+Error: failed to perform target override for target=dev: cannot merge the target override into resources.clusters.with_creds: it is set to ${var.creds}, and Python code in the bundle can make that variable sensitive; set targets.<target>.variables.creds.default to replace the whole value instead
 
 Name: my_project
-Target: dev
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/dev
 
 Found 1 error

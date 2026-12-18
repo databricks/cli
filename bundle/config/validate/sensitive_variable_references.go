@@ -41,7 +41,6 @@ type variableReference struct {
 
 func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	refs := variableReferences(b.Config.Value())
-	refs = append(refs, inlinedReferences(b)...)
 
 	err := inferSensitiveVariables(b, refs)
 	if err != nil {
@@ -96,21 +95,6 @@ func variableReferences(root dyn.Value) []variableReference {
 		}
 		return nil
 	})
-	return refs
-}
-
-// inlinedReferences returns the references that target selection replaced with the
-// variable's value (see SelectTarget), so a variable found sensitive only later, for
-// example from a secret defined in Python, is still reported where it was used.
-func inlinedReferences(b *bundle.Bundle) []variableReference {
-	var refs []variableReference
-	for _, r := range b.InlinedVariableReferences {
-		v, err := dyn.GetByPath(b.Config.Value(), r.Path)
-		if err != nil {
-			continue
-		}
-		refs = append(refs, variableReference{path: r.Path, name: r.Variable, value: v})
-	}
 	return refs
 }
 

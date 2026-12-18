@@ -51,8 +51,18 @@ func (m *selectTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])
 
 	// Merge specified target into root configuration structure.
-	mergeDiags, err := b.Config.MergeTargetOverrides(m.name, targetVariableValue(ctx, b, m.name, b.Config.Value()))
+	before := b.Config.Value()
+	variableValue, inlined := targetVariableValue(ctx, b, m.name, before)
+	mergeDiags, err := b.Config.MergeTargetOverrides(m.name, variableValue)
 	diags = diags.Extend(mergeDiags)
+	if err == nil {
+		err = checkInlinedNotSensitive(b.Config.Value(), *inlined)
+		if err != nil {
+			// The configuration is rendered on error too (validate -o json); keep the
+			// sensitive value out of it.
+			_ = b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return before, nil })
+		}
+	}
 	if err != nil {
 		return diags.Extend(diag.FromErr(fmt.Errorf("failed to perform target override for target=%s: %w", m.name, err)))
 	}
@@ -80,8 +90,10 @@ func (m *selectTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 
 // targetVariableValue returns the value SetVariables assigns to a variable of the
 // target, for target overrides of values set to a complex variable.
-// root is the configuration before the target is merged.
-func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, root dyn.Value) config.VariableValueFunc {
+// root is the configuration before the target is merged. It also returns the names of
+// the variables whose values it returned.
+func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, root dyn.Value) (config.VariableValueFunc, *[]string) {
+	var inlined []string
 	readFile := sync.OnceValues(func() (dyn.Value, error) {
 		v, diags := readVariablesFromFile(b, target)
 		return v, diags.Error()
@@ -91,9 +103,12 @@ func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, r
 		maps.Copy(out, validate.SensitiveVariables(root.Get("targets").Get(target)))
 		return out
 	})
-	return func(path dyn.Path, name string, definition dyn.Value) (dyn.Value, error) {
+	return func(name string, definition dyn.Value) (dyn.Value, error) {
 		if sensitive()[name] {
 			return dyn.InvalidValue, config.ErrSensitiveVariable
+		}
+		if pythonConfigured(root) {
+			return dyn.InvalidValue, config.ErrSensitivityUnknown
 		}
 		var v variable.Variable
 		if err := convert.ToTyped(&v, definition); err != nil {
@@ -108,7 +123,35 @@ func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, r
 		if err != nil {
 			return dyn.InvalidValue, err
 		}
-		b.InlinedVariableReferences = append(b.InlinedVariableReferences, bundle.InlinedVariableReference{Path: path, Variable: name})
+		inlined = append(inlined, name)
 		return definition.Get("value"), nil
+	}, &inlined
+}
+
+// checkInlinedNotSensitive rejects a variable whose value was inlined but that the merged
+// configuration makes sensitive: an inlined value can hold the reference from a sensitive
+// field (a complex variable's value with a secret's value: ${var.creds.token}), which
+// was not in a resource before the merge.
+func checkInlinedNotSensitive(root dyn.Value, inlined []string) error {
+	if len(inlined) == 0 {
+		return nil
 	}
+	sensitive := validate.SensitiveVariables(root)
+	for _, name := range inlined {
+		if sensitive[name] {
+			return fmt.Errorf("cannot merge a target override into the value of ${var.%s}: the merged configuration makes it a sensitive variable", name)
+		}
+	}
+	return nil
+}
+
+// pythonConfigured reports whether the bundle runs Python code (python or
+// experimental.python, which targets cannot set), as the Python mutator decides it.
+func pythonConfigured(root dyn.Value) bool {
+	for _, v := range []dyn.Value{root.Get("python"), root.Get("experimental").Get("python")} {
+		if m, ok := v.AsMap(); ok && m.Len() > 0 {
+			return true
+		}
+	}
+	return false
 }

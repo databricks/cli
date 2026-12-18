@@ -10,7 +10,7 @@ def load_resources() -> Resources:
             "catalog_name": "main",
             "schema_name": "default",
             "name": "token",
-            "value": "${var.creds.TOKEN}",
+            "value": "${var.creds.spark_env_vars.TOKEN}",
             "expire_time": "2030-01-01T00:00:00Z",
         },
     )

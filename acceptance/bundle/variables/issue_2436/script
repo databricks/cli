@@ -22,8 +22,21 @@ for target in reference sensitive required lookup scalar_in_file; do
   trace musterr $CLI bundle validate -t $target
 done
 
+title "The error for a scalar complex variable does not show its value"
+trace musterr $CLI bundle validate -t scalar_default 2>&1 | contains.py '!would-be-secret-value'
+
 for dir in inferred_sensitive inferred_sensitive_in_target; do
   cd ../$dir
   title "Target override of a value set to a variable that a secret's value makes sensitive: $dir"
   trace musterr $CLI bundle validate
 done
+
+cd ../value_in_warning
+title "Warnings about the merged value of a complex variable do not show the value"
+trace $CLI bundle validate 2>&1 | contains.py '!would-be-secret-number'
+rm -rf .databricks
+
+cd ../sensitive_via_variable
+title "An inlined value that makes another inlined variable sensitive is rejected, and neither output shows it"
+trace musterr $CLI bundle validate 2>&1 | contains.py '!yaml-only-secret-value'
+trace musterr $CLI bundle validate -o json 2>&1 | contains.py '!yaml-only-secret-value' > /dev/null

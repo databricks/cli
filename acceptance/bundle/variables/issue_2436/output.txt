@@ -107,7 +107,7 @@ Found 1 error and 1 warning
 === Target override of a value set to a complex variable: reference
 
 >>> musterr [CLI] bundle validate -t reference
-Error: failed to perform target override for target=reference: cannot merge the target override into resources.clusters.ref: it is set to ${var.ref_cluster}, whose value is "${var.base_cluster}"; set targets.<target>.variables.ref_cluster.default to replace the whole value instead
+Error: failed to perform target override for target=reference: cannot merge the target override into resources.clusters.ref: it is set to ${var.ref_cluster}, which is defined as ${var.base_cluster}; set targets.<target>.variables.ref_cluster.default to replace the whole value instead
 
 Name: errors
 
@@ -149,6 +149,15 @@ Name: errors
 
 Found 1 error
 
+=== The error for a scalar complex variable does not show its value
+
+>>> musterr [CLI] bundle validate -t scalar_default
+Error: failed to perform target override for target=scalar_default: cannot merge the target override into resources.clusters.scalar: it is set to ${var.scalar_cluster}, whose value is not a map or a sequence; set targets.<target>.variables.scalar_cluster.default to replace the whole value instead
+
+Name: errors
+
+Found 1 error
+
 === Target override of a value set to a variable that a secret's value makes sensitive: inferred_sensitive
 
 >>> musterr [CLI] bundle validate
@@ -164,5 +173,29 @@ Found 1 error
 Error: failed to perform target override for target=dev: cannot merge the target override into resources.clusters.with_creds.custom_tags: it is set to ${var.creds}, a sensitive variable
 
 Name: inferred-sensitive-in-target
+
+Found 1 error
+
+=== Warnings about the merged value of a complex variable do not show the value
+
+>>> [CLI] bundle validate
+Warning: cannot parse the value as an integer
+  at resources.clusters.c.num_workers
+  in databricks.yml:9:20
+
+Name: value-in-warning
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/value-in-warning/dev
+
+Found 1 warning
+
+=== An inlined value that makes another inlined variable sensitive is rejected, and neither output shows it
+
+>>> musterr [CLI] bundle validate
+Error: failed to perform target override for target=dev: cannot merge a target override into the value of ${var.creds}: the merged configuration makes it a sensitive variable
+
+Name: sensitive-via-variable
 
 Found 1 error

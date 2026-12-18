@@ -14,9 +14,7 @@ python:
 
 resources:
   clusters:
-    with_creds:
-      spark_version: 15.4.x-scala2.12
-      custom_tags: ${var.creds}
+    with_creds: ${var.creds}
 
 targets:
   dev:

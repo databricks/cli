@@ -9,6 +9,9 @@ variables:
   ref_cluster:
     type: complex
     default: ${var.base_cluster}
+  scalar_cluster:
+    type: complex
+    default: would-be-secret-value
   secret_cluster:
     type: complex
     sensitive: true
@@ -24,6 +27,7 @@ variables:
 resources:
   clusters:
     ref: ${var.ref_cluster}
+    scalar: ${var.scalar_cluster}
     secret: ${var.secret_cluster}
     required: ${var.required_cluster}
     from_lookup: ${var.lookup_cluster}
@@ -53,4 +57,9 @@ targets:
     resources:
       clusters:
         from_lookup:
+          num_workers: 1
+  scalar_default:
+    resources:
+      clusters:
+        scalar:
           num_workers: 1
