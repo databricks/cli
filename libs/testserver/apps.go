@@ -1,7 +1,6 @@
 package testserver
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -425,7 +424,7 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		// owner, so it wasn't read.
 		s.upsertPermission("jobs", res.Job.Id, iam.AccessControlResponse{
 			ServicePrincipalName: app.ServicePrincipalClientId,
-			DisplayName:          appServicePrincipalDisplayName(app),
+			DisplayName:          app.ServicePrincipalName,
 			AllPermissions: []iam.Permission{{
 				PermissionLevel: level,
 				ForceSendFields: []string{"Inherited"},
@@ -439,11 +438,4 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 	return Response{
 		Body: app,
 	}
-}
-
-// appServicePrincipalDisplayName returns the display name of an app's service principal on
-// a job permission: its name, as dogfood shows it (read 2026-12-18), or its application ID
-// once an app's masked update cleared the name.
-func appServicePrincipalDisplayName(app apps.App) string {
-	return cmp.Or(app.ServicePrincipalName, app.ServicePrincipalClientId)
 }

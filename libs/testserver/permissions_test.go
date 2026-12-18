@@ -402,65 +402,6 @@ func TestPermissionsOfJobThatNameAGroup(t *testing.T) {
 	}, get.Body.(iam.ObjectPermissions).AccessControlList)
 }
 
-// A service principal whose app's masked update cleared its name keeps its application ID
-// as display name, both on the app's grant and on a PATCH that names it.
-func TestPermissionsOfJobThatNameAnAppsServicePrincipalWithoutName(t *testing.T) {
-	tests := []struct {
-		name  string
-		grant func(workspace *FakeWorkspace, jobId, clientId string) Response
-		want  iam.PermissionLevel
-	}{
-		{
-			name: "an app update's grant",
-			grant: func(workspace *FakeWorkspace, jobId, _ string) Response {
-				return workspace.AppsUpsert(Request{
-					URL:  &url.URL{},
-					Body: []byte(`{"name": "my-app", "resources": [{"name": "job", "job": {"id": "` + jobId + `", "permission": "CAN_MANAGE_RUN"}}]}`),
-				}, "my-app")
-			},
-			want: "CAN_MANAGE_RUN",
-		},
-		{
-			name: "a PATCH",
-			grant: func(workspace *FakeWorkspace, jobId, clientId string) Response {
-				return workspace.UpdatePermissions(Request{
-					Body:  []byte(`{"access_control_list": [{"service_principal_name": "` + clientId + `", "permission_level": "CAN_VIEW"}]}`),
-					Vars:  map[string]string{"object_type": "jobs", "object_id": jobId},
-					Token: "dbapi123",
-				}).(Response)
-			},
-			want: "CAN_VIEW",
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			workspace := NewFakeWorkspace("http://test", "dbapi123")
-			jobId := strconv.FormatInt(createJob(t, workspace), 10)
-			app := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: []byte(`{"name": "my-app"}`)}, "")
-			require.Equal(t, 0, app.StatusCode)
-			clientId := app.Body.(apps.App).ServicePrincipalClientId
-			update := workspace.AppsCreateUpdate(Request{
-				Body: []byte(`{"app": {"name": "my-app"}, "update_mask": "service_principal_name"}`),
-			}, "my-app")
-			require.Equal(t, 0, update.StatusCode)
-			require.Empty(t, workspace.Apps["my-app"].ServicePrincipalName)
-
-			require.Equal(t, 0, tc.grant(workspace, jobId, clientId).StatusCode)
-
-			get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
-			require.Equal(t, 0, get.StatusCode)
-			assert.Contains(t, get.Body.(iam.ObjectPermissions).AccessControlList, iam.AccessControlResponse{
-				ServicePrincipalName: clientId,
-				DisplayName:          clientId,
-				AllPermissions: []iam.Permission{{
-					PermissionLevel: tc.want,
-					ForceSendFields: []string{"Inherited"},
-				}},
-			})
-		})
-	}
-}
-
 // The Warehouses API's path and the Permissions API's path name the same object.
 func TestPermissionsOfWarehouseByEitherPath(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
