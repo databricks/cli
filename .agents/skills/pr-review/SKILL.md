@@ -275,9 +275,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      That selects nothing, prints `ok ... [no tests to run]` and exits 0, so
      it looks green.
      Take the patterns from `go run ./acceptance/internal/selection/cmd`,
-     which anchors every element and prints one per changed test. The output
-     omits the `TestAccept/` prefix, so add it to each line and run it with
-     `-v`. `./task local-select` runs the same selection in one go.
+     which anchors every element and prints one per changed test. Under its
+     `Selected N changed tests` header each line is a score and a pattern
+     without the `TestAccept/` prefix, so drop the score, put `TestAccept/`
+     before the pattern and run it with `-v`. `./task local-select` runs the
+     same selection in one go.
      Before trusting the run, find each changed test's own subtest:
      `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
      line for each variant the selection printed. A `--- SKIP` line is not a
