@@ -32,12 +32,6 @@ Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][4]
 >>> musterr [CLI] pipelines start-update [UUID][0] --timeout 5m
 Error: --timeout requires --wait
 
-=== --wait fails when the response names no update
-
->>> musterr [CLI] pipelines start-update [UUID][5] --wait
-{}
-Error: cannot wait for the update: the response to start-update has no update_id
-
 === Recorded requests
 
 >>> print_requests.py --get --unique //pipelines
@@ -81,9 +75,4 @@ Error: cannot wait for the update: the response to start-update has no update_id
 {
   "method": "GET",
   "path": "/api/2.0/pipelines/[UUID][0]/updates/[UUID][4]"
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/pipelines/[UUID][5]/updates",
-  "body": {}
 }

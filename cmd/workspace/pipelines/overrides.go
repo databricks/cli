@@ -13,10 +13,8 @@ import (
 	pipelinesCli "github.com/databricks/cli/cmd/pipelines"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
-	pipelinesv2 "github.com/databricks/sdk-go/pipelines/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -82,27 +80,17 @@ With a PIPELINE_ID: Stops the pipeline identified by the UUID using the API.`
 	})
 
 	startUpdateOverrides = append(startUpdateOverrides, startUpdateOverride)
-	startUpdateModularOverrides = append(startUpdateModularOverrides, startUpdateModularOverride)
 }
 
-// errNoStartedUpdateID is the error of --wait when the response names no update: the wait
-// would poll the update list's path, whose response holds no update.
-var errNoStartedUpdateID = errors.New("cannot wait for the update: the response to start-update has no update_id")
-
-// startUpdateWaitFlags holds the flags that addStartUpdateWaitFlags adds.
-type startUpdateWaitFlags struct {
-	wait    bool
-	noWait  bool
-	timeout time.Duration
-}
-
-// addStartUpdateWaitFlags adds --wait, which blocks until the started update ends and
-// returns an error if the update fails or is canceled, to both SDKs' start-update.
-func addStartUpdateWaitFlags(cmd *cobra.Command) *startUpdateWaitFlags {
-	f := &startUpdateWaitFlags{}
-	cmd.Flags().BoolVar(&f.wait, "wait", false, "Wait for the update to complete. Fails if the update fails or is canceled.")
-	cmd.Flags().BoolVar(&f.noWait, "no-wait", false, "Return as soon as the update starts. This is the default.")
-	cmd.Flags().DurationVar(&f.timeout, "timeout", 0, "With --wait, stop waiting after this duration, for example 100s. The update keeps running. Defaults to no limit.")
+// startUpdateOverride adds --wait, which blocks until the started update ends and
+// returns an error if the update fails or is canceled.
+func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
+	var wait bool
+	var noWait bool
+	var timeout time.Duration
+	cmd.Flags().BoolVar(&wait, "wait", false, "Wait for the update to complete. Fails if the update fails or is canceled.")
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Return as soon as the update starts. This is the default.")
+	cmd.Flags().DurationVar(&timeout, "timeout", 0, "With --wait, stop waiting after this duration, for example 100s. The update keeps running. Defaults to no limit.")
 	cmd.MarkFlagsMutuallyExclusive("wait", "no-wait")
 
 	cmd.Long += `
@@ -111,30 +99,16 @@ func addStartUpdateWaitFlags(cmd *cobra.Command) *startUpdateWaitFlags {
   if the update fails or is canceled. Set --timeout to bound the wait below the
   time limit of the caller, for example --wait --timeout 100s for a 2 minute
   limit.`
-	return f
-}
 
-// waits reports whether the command waits for the update it starts, and returns an
-// error for a --timeout that is negative or given without --wait.
-func (f *startUpdateWaitFlags) waits(cmd *cobra.Command) (bool, error) {
-	if f.timeout < 0 {
-		return false, errors.New("--timeout must not be negative")
-	}
-	if !f.wait && cmd.Flags().Changed("timeout") {
-		return false, errors.New("--timeout requires --wait")
-	}
-	return f.wait, nil
-}
-
-func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
-	flags := addStartUpdateWaitFlags(cmd)
 	originalRunE := cmd.RunE
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		wait, err := flags.waits(cmd)
-		if err != nil {
-			return err
+		if timeout < 0 {
+			return errors.New("--timeout must not be negative")
 		}
 		if !wait {
+			if cmd.Flags().Changed("timeout") {
+				return errors.New("--timeout requires --wait")
+			}
 			return originalRunE(cmd, args)
 		}
 
@@ -142,46 +116,12 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 		w := cmdctx.WorkspaceClient(ctx)
 		recorder := &startUpdateRecorder{PipelinesInterface: w.Pipelines}
 		w.Pipelines = recorder
-		err = originalRunE(cmd, args)
+		err := originalRunE(cmd, args)
 		if err != nil {
 			return err
-		}
-		if recorder.updateID == "" {
-			return errNoStartedUpdateID
 		}
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, recorder.updateID, req.PipelineId))
-		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, flags.timeout)
-	}
-}
-
-func startUpdateModularOverride(cmd *cobra.Command, req *pipelinesv2.StartUpdateRequest) {
-	flags := addStartUpdateWaitFlags(cmd)
-	originalRunE := cmd.RunE
-	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		wait, err := flags.waits(cmd)
-		if err != nil {
-			return err
-		}
-		if !wait {
-			return originalRunE(cmd, args)
-		}
-
-		var response *pipelinesv2.StartUpdateResponse
-		cmd.SetContext(sdkgo.WithResponse(cmd.Context(), &response))
-		err = originalRunE(cmd, args)
-		if err != nil {
-			return err
-		}
-		// response stays nil if the generated command records a response of another type.
-		if response == nil || response.UpdateId == nil || *response.UpdateId == "" {
-			return errNoStartedUpdateID
-		}
-		ctx := cmd.Context()
-		w := cmdctx.WorkspaceClient(ctx)
-		// The generated command sets the pipeline ID from its argument.
-		pipelineID, updateID := *req.PipelineId, *response.UpdateId
-		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, updateID, pipelineID))
-		return waitForStartedUpdate(ctx, w, pipelineID, updateID, flags.timeout)
+		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout)
 	}
 }
 
