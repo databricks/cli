@@ -151,7 +151,7 @@ func shortPoolID(id string) string {
 // for secondary text, as in `air list`.
 func (r poolTableRow) colors() [numPoolColumns]cmdio.Color {
 	return [numPoolColumns]cmdio.Color{
-		colBlue, colRunID, colN11, colN11, priorityColor(r.Priority),
+		colN11, colRunID, colN11, colN11, priorityColor(r.Priority),
 		colN11, poolStateColor(r.State), colN9, colN9, colBlue,
 	}
 }
@@ -172,12 +172,19 @@ func priorityColor(priority string) cmdio.Color {
 	return colN11
 }
 
-// poolStateColor colors a workload state as `air list` colors run states. A
-// starting workload has left the queue and holds accelerators, so it shares
-// the running color.
+// poolStateColor tells the states of a pool apart, unlike `air list` where
+// running and pending share amber: waiting amber, starting green on its way to
+// running blue, and terminating muted as it leaves.
 func poolStateColor(state string) cmdio.Color {
-	if state == "STARTING" {
+	switch state {
+	case "PENDING":
 		return colAmber
+	case "STARTING":
+		return colGreen
+	case "RUNNING":
+		return colBlue
+	case "TERMINATING":
+		return colN9
 	}
 	return statusColor(state)
 }
@@ -426,7 +433,7 @@ func summaryCells(p poolWorkloadsData) ([]string, []cmdio.Color) {
 		orNA(p.ID), orNA(p.AcceleratorType), strconv.FormatInt(p.ReservedAccelerators, 10),
 		countCell(p.UsedAccelerators), countCell(p.IdleAccelerators), countCell(p.QueuedWorkloads),
 	}, []cmdio.Color{
-		colBlue, colN11, colN11, colN11, colN11, queued,
+		colN11, colN11, colN11, colN11, colN11, queued,
 	}
 }
 
