@@ -40,11 +40,7 @@ func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *Tok
 // setupError marks a failure before any batch was sent: the first batch failed
 // and the rest were not sent. Nothing reached the endpoint.
 func setupError(err error, batches [][][]byte, total int) error {
-	failed := 0
-	if len(batches) > 0 {
-		failed = len(batches[0])
-	}
-	return &WriteError{Progress: WriteProgress{Failed: failed, Total: total, Outcome: BatchNotSent}, Err: err}
+	return &WriteError{Progress: WriteProgress{Failed: len(batches[0]), Total: total, Outcome: BatchNotSent}, Err: err}
 }
 
 func sdkOptions(insecureSkipVerify bool) []sdk.Option {
@@ -65,13 +61,19 @@ type recordsWriter interface {
 func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte) (int, error) {
 	total := 0
 	for _, batch := range batches {
+		total += len(batch)
+	}
+	record := 0
+	for _, batch := range batches {
 		for _, row := range batch {
-			total++
+			record++
 			if len(row)+2 > maxBatchBytes {
-				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", total, len(row)+2, maxBatchBytes))
+				err := fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", record, len(row)+2, maxBatchBytes)
+				return 0, &WriteError{Progress: WriteProgress{Failed: len(batches[0]), Total: total, Outcome: BatchNotSent}, Err: WithExit(ExitInvalidInput, err)}
 			}
 			if !utf8.Valid(row) {
-				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", total))
+				err := fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", record)
+				return 0, &WriteError{Progress: WriteProgress{Failed: len(batches[0]), Total: total, Outcome: BatchNotSent}, Err: WithExit(ExitInvalidInput, err)}
 			}
 		}
 	}
@@ -103,8 +105,8 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte) 
 				if isTokenErr {
 					// A token error means no request reached the endpoint.
 					outcome = BatchNotSent
-				} else if code == ExitCredentialsRejected || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput {
-					// Codes 12 to 15 are definite server rejections, so the batch was not written.
+				} else if code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput {
+					// Codes 13 to 15 are definite server rejections, so the batch was not written.
 					outcome = BatchRejected
 				}
 				if hint := serverHint(code); written == 0 && hint != "" && !isTokenErr {
