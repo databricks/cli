@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -383,6 +384,15 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 
 	app.Url = name + "-123.cloud.databricksapps.com"
 	app.Id = strconv.Itoa(len(s.Apps) + 1000)
+	// The bundle reads these back after a lost create request, to tell the app that request made
+	// from one that predates the deploy or that someone else created.
+	if existing, ok := s.Apps[name]; ok {
+		app.CreateTime = existing.CreateTime
+		app.Creator = existing.Creator
+	} else {
+		app.CreateTime = time.Unix(0, nowNano()).UTC().Format(time.RFC3339)
+		app.Creator = s.MeUser(req.Token).UserName
+	}
 
 	if app.ComputeSize == "" {
 		app.ComputeSize = "MEDIUM"

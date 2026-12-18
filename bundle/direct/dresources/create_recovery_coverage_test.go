@@ -58,7 +58,6 @@ var createRecoveryOptOut = map[string]string{
 	"job_runs":             "candidate: DoCreate mints the run-now idempotency token per request; repeating the request with the same token would return the run it started",
 	"genie_agents":         "candidate: the backend assigns the agent id when omitted; recovery with an explicitly supplied id is not implemented",
 	"materialization_sets": "candidate: DoCreate mints the request_id per request; repeating the request with the same request_id would return the set it created",
-	"apps":                 "candidate: app names are unique and the read response has create_time, but DoCreate already handles an app that is being deleted, and recovery has to fit with that",
 	"experiments":          "candidate: experiment names are unique and the read response has creation_time, but libs/testserver has neither get-by-name nor creation_time",
 	"models":               "candidate: model names are unique and the read response has creation_timestamp, but libs/testserver does not set it",
 	"postgres_data_apis":   "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",

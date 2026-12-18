@@ -18,6 +18,8 @@
     "message": "App compute is active.",
     "state": "ACTIVE"
   },
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
   "default_source_code_path": "/Workspace/Users/[USERNAME]/test-app-already-exists",
   "forward_user_access_token": true,
   "id": "1000",
