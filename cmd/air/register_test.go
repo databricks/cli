@@ -411,16 +411,36 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	assert.Empty(t, fake.finalizeRequests)
 }
 
-// The server's refusal to finalize is reported as it is, with no advice added.
+// A failed finalize says what becomes of the version. The server's refusal gets
+// no advice; a failure that may have finalized the version doesn't call it pending.
 func TestRegisterReportsAFinalizeFailure(t *testing.T) {
-	srv, fake := registerServer(t, stagingSucceeded)
-	fake.finalizations = []string{notFinalizableResponse}
+	tests := []struct {
+		name     string
+		finalize string
+		want     string
+	}{
+		{
+			name:     "refused",
+			finalize: notFinalizableResponse,
+			want:     "finalizing version 3 of main.models.qwen failed: Version 3 of model main.models.qwen can't be finalized yet: the checkpoint's weights haven't been copied into it.\n\nThe version stays pending and can't be served.",
+		},
+		{
+			name:     "server error",
+			finalize: serverErrorResponse,
+			want:     "finalizing version 3 of main.models.qwen failed: Something went wrong.\n\nUnless the version is ready, it stays pending and can't be served. Run the command again to register a new version.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, fake := registerServer(t, stagingSucceeded)
+			fake.finalizations = []string{tt.finalize}
 
-	var buf bytes.Buffer
-	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "finalizing version 3 of main.models.qwen failed: Version 3 of model main.models.qwen can't be finalized yet")
-	assert.NotContains(t, err.Error(), "Run the command again")
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+			require.Error(t, err)
+			assert.Equal(t, tt.want, err.Error())
+		})
+	}
 }
 
 func TestRegisterRetryableRegistrationFailureSaysToRegisterAgain(t *testing.T) {
@@ -710,31 +730,49 @@ func TestRegisterLoggedModelTimesOutWhileStaging(t *testing.T) {
 	assert.Empty(t, fake.finalizeRequests)
 }
 
+// A stop once the wait for the copy is over lands on the finalize request, which may
+// have reached the server, so the version may be ready.
 func TestRegisterLoggedModelTimesOutAfterStaging(t *testing.T) {
-	fake := newFakeModelServing(t, loggedModelStagingInProgress)
-	fake.statuses = []string{statusSucceeded}
-	// The finalize request hangs until the client gives up, so the deadline ends the
-	// wait once staging is done. The body is read first: the server notices the client
-	// going away only once the body is consumed.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == finalizeModelPackagePath {
-			_, _ = io.ReadAll(r.Body)
-			<-r.Context().Done()
-			return
-		}
-		fake.ServeHTTP(w, r)
-	}))
-	t.Cleanup(srv.Close)
+	tests := []struct {
+		name       string
+		registered string
+	}{
+		{
+			name:       "copied",
+			registered: loggedModelStagingInProgress,
+		},
+		{
+			name:       "nothing to copy",
+			registered: strings.ReplaceAll(loggedModelStagingInProgress, `"model_artifact": {"state": "IN_PROGRESS"}`, `"model_artifact": {"state": "NOT_STAGED"}`),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeModelServing(t, tt.registered)
+			fake.statuses = []string{statusSucceeded}
+			// The finalize request hangs until the client gives up, so the deadline ends the
+			// wait. The body is read first: the server notices the client going away only
+			// once the body is consumed.
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == finalizeModelPackagePath {
+					_, _ = io.ReadAll(r.Body)
+					<-r.Context().Done()
+					return
+				}
+				fake.ServeHTTP(w, r)
+			}))
+			t.Cleanup(srv.Close)
 
-	var buf bytes.Buffer
-	err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
-		"file", writeConfigFile(t, "register.yaml", loggedModelRegisterConfig), "timeout", "500ms")
-	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-	var got errorEnvelope
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, "TIMEOUT", got.Error.Code)
-	// The finalize request may have reached the server, so the version may be ready.
-	assert.Equal(t, "air models register timed out while finalizing version 1 of main.models.fraud. Unless the version is ready, it stays pending and can't be served. Run the command again with a longer --timeout to register a new version.", got.Error.Message)
+			var buf bytes.Buffer
+			err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
+				"file", writeConfigFile(t, "register.yaml", loggedModelRegisterConfig), "timeout", "500ms")
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "TIMEOUT", got.Error.Code)
+			assert.Equal(t, "air models register timed out while finalizing version 1 of main.models.fraud. Unless the version is ready, it stays pending and can't be served. Run the command again with a longer --timeout to register a new version.", got.Error.Message)
+		})
+	}
 }
 
 func TestRegistrationProgressForLoggedModel(t *testing.T) {

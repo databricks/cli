@@ -345,27 +345,40 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		// Without a response, the request may not have registered a version.
 		case resp == nil:
 			return nil, fmt.Errorf("air models register %w while registering a version of %s. %s", stopped, cfg.UCModel, again)
-		// The request that finalizes the version may have reached the server.
-		case resp.weightsState() == stagingStateSucceeded:
+		// Once the wait for the copy is over, the request that finalizes the version
+		// may have reached the server.
+		case resp.weightsState() != stagingStateInProgress:
 			return nil, fmt.Errorf("air models register %w while finalizing version %s of %s. Unless the version is ready, it stays pending and can't be served. %s", stopped, stripControl(resp.ModelVersion), cfg.UCModel, again)
 		}
 		return nil, fmt.Errorf("air models register %w while registering version %s of %s, which stays pending and can't be served. %s", stopped, stripControl(resp.ModelVersion), cfg.UCModel, again)
 	}
 	failed := fmt.Errorf("registering a version of %s failed: %w", cfg.UCModel, err)
-	if _, ok := errors.AsType[*finalizeError](err); ok {
+	_, retryable := modelErrorCode(err)
+	// What the failure leaves behind, said after the server's message.
+	var left string
+	_, finalizing := errors.AsType[*finalizeError](err)
+	switch {
+	case finalizing:
 		failed = fmt.Errorf("finalizing version %s of %s failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
-	} else if resp != nil {
+		left = "The version stays pending and can't be served."
+		if retryable {
+			// The request may have finalized the version before it failed.
+			left = "Unless the version is ready, it stays pending and can't be served."
+		}
+	case resp != nil:
 		// The version exists, and nothing finalizes it once this run gives up on it.
 		failed = fmt.Errorf("version %s of %s was registered and stays pending, because checking on its copy failed: %w", stripControl(resp.ModelVersion), cfg.UCModel, err)
-	}
-	if _, retryable := modelErrorCode(err); retryable {
+	case retryable:
 		// A register request that failed this way may still have reached the server.
-		if resp == nil {
-			return nil, fmt.Errorf("%w\n\nThe request may still have registered a version, which stays pending. %s", failed, registerAgain)
-		}
-		return nil, fmt.Errorf("%w\n\n%s", failed, registerAgain)
+		left = "The request may still have registered a version, which stays pending."
 	}
-	return nil, failed
+	if retryable {
+		left = strings.TrimSpace(left + " " + registerAgain)
+	}
+	if left == "" {
+		return nil, failed
+	}
+	return nil, fmt.Errorf("%w\n\n%s", failed, left)
 }
 
 // registrationProgress describes a registration response on the spinner.
