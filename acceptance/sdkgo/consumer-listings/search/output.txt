@@ -214,9 +214,77 @@ Error: --limit must be a non-negative integer, got -1
 === --is-free=false
 
 >>> [CLI] consumer-listings search es --is-free=false
-Retail Sales Forecasts
-Ocean Temperatures
-Partner Prices
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][5]",
+    "summary": {
+      "listingType": "PERSONALIZED",
+      "name": "Retail Sales Forecasts",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "status": "PUBLISHED"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][2]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Ocean Temperatures",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  },
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "PAID"
+    },
+    "id": "[UUID][4]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][1],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Partner Prices",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PRIVATE"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][1],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
 
 >>> print_requests.py --get //marketplace-consumer
 {
