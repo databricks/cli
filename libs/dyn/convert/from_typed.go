@@ -96,7 +96,7 @@ func fromTypedStruct(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Va
 		}
 	case dyn.KindMap, dyn.KindNil:
 	default:
-		return dyn.InvalidValue, fmt.Errorf("cannot convert struct field to dynamic type %#v: src=%#v ref=%#v", ref.Kind().String(), src, ref.AsAny())
+		return dyn.InvalidValue, TypeError{value: ref, msg: fmt.Sprintf("cannot convert struct field to dynamic type %#v", ref.Kind().String())}
 	}
 
 	refm, _ := ref.AsMap()
@@ -213,7 +213,7 @@ func fromTypedMap(src reflect.Value, ref dyn.Value) (dyn.Value, error) {
 		}
 	case dyn.KindMap, dyn.KindNil:
 	default:
-		return dyn.InvalidValue, fmt.Errorf("cannot convert map field to dynamic type %#v: src=%#v ref=%#v", ref.Kind().String(), src, ref.AsAny())
+		return dyn.InvalidValue, TypeError{value: ref, msg: fmt.Sprintf("cannot convert map field to dynamic type %#v", ref.Kind().String())}
 	}
 
 	// Return nil if the map is nil.
@@ -261,7 +261,7 @@ func fromTypedSlice(src reflect.Value, ref dyn.Value) (dyn.Value, error) {
 		}
 	case dyn.KindSequence, dyn.KindNil:
 	default:
-		return dyn.InvalidValue, fmt.Errorf("cannot convert slice field to dynamic type %#v: src=%#v ref=%#v", ref.Kind().String(), src, ref.AsAny())
+		return dyn.InvalidValue, TypeError{value: ref, msg: fmt.Sprintf("cannot convert slice field to dynamic type %#v", ref.Kind().String())}
 	}
 
 	// Return nil if the slice is nil.
@@ -311,7 +311,7 @@ func fromTypedString(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Va
 		// Fall through to the error case.
 	}
 
-	return dyn.InvalidValue, fmt.Errorf("cannot convert string field to dynamic type %#v: src=%#v ref=%#v", ref.Kind().String(), src, ref.AsAny())
+	return dyn.InvalidValue, TypeError{value: ref, msg: fmt.Sprintf("cannot convert string field to dynamic type %#v", ref.Kind().String())}
 }
 
 func fromTypedBool(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Value, error) {
@@ -338,7 +338,7 @@ func fromTypedBool(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Valu
 		// Fall through to the error case.
 	}
 
-	return dyn.InvalidValue, fmt.Errorf("cannot convert bool field to dynamic type %#v: src=%#v ref=%#v", ref.Kind().String(), src, ref.AsAny())
+	return dyn.InvalidValue, TypeError{value: ref, msg: fmt.Sprintf("cannot convert bool field to dynamic type %#v", ref.Kind().String())}
 }
 
 func fromTypedInt(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Value, error) {
@@ -365,7 +365,7 @@ func fromTypedInt(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Value
 		// Fall through to the error case.
 	}
 
-	return dyn.InvalidValue, fmt.Errorf("cannot convert int field to dynamic type %#v: src=%#v ref=%#v", ref.Kind().String(), src, ref.AsAny())
+	return dyn.InvalidValue, TypeError{value: ref, msg: fmt.Sprintf("cannot convert int field to dynamic type %#v", ref.Kind().String())}
 }
 
 func fromTypedFloat(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Value, error) {
@@ -392,5 +392,5 @@ func fromTypedFloat(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Val
 		// Fall through to the error case.
 	}
 
-	return dyn.InvalidValue, fmt.Errorf("cannot convert float field to dynamic type %#v: src=%#v ref=%#v", ref.Kind().String(), src, ref.AsAny())
+	return dyn.InvalidValue, TypeError{value: ref, msg: fmt.Sprintf("cannot convert float field to dynamic type %#v", ref.Kind().String())}
 }
