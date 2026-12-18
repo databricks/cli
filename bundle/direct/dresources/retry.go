@@ -24,7 +24,7 @@ func retrySafe(err error) error {
 
 // IsRetrySafe reports whether a failed DoCreate may be repeated: the resource marked the error
 // retrySafe, and the error leaves it unknown whether the request was applied (the errors
-// recoverCreate handles).
+// Adapter.recoverCreate handles).
 func IsRetrySafe(ctx context.Context, err error) bool {
 	_, ok := errors.AsType[*RetrySafeError](err)
 	return ok && isUncertainCreateError(ctx, err)
@@ -37,4 +37,24 @@ func UnwrapRetrySafe(err error) error {
 		return safe.err
 	}
 	return err
+}
+
+// knownOutcomeError wraps an error from DoCreate that leaves no doubt about the create request's
+// outcome; see knownOutcome.
+type knownOutcomeError struct {
+	err error
+}
+
+func (e *knownOutcomeError) Error() string { return e.err.Error() }
+func (e *knownOutcomeError) Unwrap() error { return e.err }
+
+// knownOutcome wraps err, from a step of DoCreate other than an uncertain create request, so that the
+// framework returns it as is instead of starting recovery (see Adapter.recoverCreate), even for a
+// timeout: a step after the create request succeeded (waiting for its operation, publishing a new
+// dashboard), or one before it was sent (creating a dashboard's folder).
+func knownOutcome(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &knownOutcomeError{err: err}
 }
