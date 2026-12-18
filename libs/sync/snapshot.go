@@ -128,6 +128,17 @@ func newSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
 	}, nil
 }
 
+// resolveSnapshotHost sets opts.Host, which names the snapshot file, from the workspace client.
+func resolveSnapshotHost(opts *SyncOptions) error {
+	// TODO: The host may be late-initialized in certain Azure setups where we
+	// specify the workspace by its resource ID. tracked in: https://databricks.atlassian.net/browse/DECO-194
+	opts.Host = opts.WorkspaceClient.Config.Host
+	if opts.Host == "" {
+		return errors.New("failed to resolve host for snapshot")
+	}
+	return nil
+}
+
 func (s *Snapshot) Save(ctx context.Context) error {
 	// persist snapshot to disk
 	bytes, err := json.MarshalIndent(s, "", "  ")

@@ -2,7 +2,11 @@ bundle:
   name: snapshot_resource_not_allowed
 
 resources:
-  internal_immutable_snapshots:
-    immutable:
-      bundle_id: 123
-      zip_path: /tmp/snapshot.zip
+  #ADD_FILES#internal_files:
+  #ADD_FILES#  bundle:
+  #ADD_FILES#    remote_path: /Workspace/Users/someone/.bundle/files
+  #ADD_FILES#    content_hash: abc
+  internal_immutable_snapshots: # REMOVE_SNAPSHOT
+    immutable: # REMOVE_SNAPSHOT
+      bundle_id: 123 # REMOVE_SNAPSHOT
+      zip_path: /tmp/snapshot.zip # REMOVE_SNAPSHOT

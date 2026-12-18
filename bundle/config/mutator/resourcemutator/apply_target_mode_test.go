@@ -387,6 +387,11 @@ func mockBundle(mode config.Mode) *bundle.Bundle {
 						ACL:      nil,
 					},
 				},
+				Files: map[string]*resources.Files{
+					resources.FilesResourceKey: {
+						RemotePath: "/Workspace/Users/lennart.kats@databricks.com/.bundle/files",
+					},
+				},
 			},
 		},
 		SyncRoot: vfs.MustNew("/Users/lennart.kats@databricks.com"),

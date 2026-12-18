@@ -47,6 +47,7 @@ var unsupportedResources = []string{
 	"vector_search_indexes",
 	"job_runs",
 	"internal_immutable_snapshots",
+	"internal_files",
 	"secrets",
 	"cluster_policies",
 }

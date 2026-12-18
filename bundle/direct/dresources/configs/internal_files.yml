@@ -1,0 +1,4 @@
+recreate_on_changes:
+  # The ID is the remote path, and a sync to a new path starts from no remote files.
+  - field: remote_path
+    reason: immutable

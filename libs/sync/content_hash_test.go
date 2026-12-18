@@ -33,7 +33,7 @@ func contentHash(t *testing.T, dir string, include, exclude []string) string {
 		Paths:        []string{"."},
 		Include:      include,
 		Exclude:      exclude,
-	})
+	}, nil)
 	require.NoError(t, err)
 	require.Len(t, hash, 64)
 	return hash
@@ -108,9 +108,9 @@ func TestContentHashNotebookKind(t *testing.T) {
 	require.Len(t, entries, 1)
 
 	// Same path and bytes, so only the notebook kind differs.
-	asFile, err := hashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "x.py")})
+	asFile, err := HashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "x.py")}, nil)
 	require.NoError(t, err)
-	asNotebook, err := hashFiles(t.Context(), root, []fileset.File{fileset.NewNotebookFile(root, entries[0], "x.py")})
+	asNotebook, err := HashFiles(t.Context(), root, []fileset.File{fileset.NewNotebookFile(root, entries[0], "x.py")}, nil)
 	require.NoError(t, err)
 	assert.NotEqual(t, asFile, asNotebook)
 }
@@ -125,7 +125,7 @@ func TestContentHashFailsOnFileRemovedBeforeRead(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 
-	_, err = hashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")})
+	_, err = HashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")}, nil)
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
@@ -142,11 +142,11 @@ func TestContentHashHonorsCanceledContext(t *testing.T) {
 
 	// The check before each file stops the loop before the missing file's
 	// read error.
-	_, err = hashFiles(ctx, root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")})
+	_, err = HashFiles(ctx, root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")}, nil)
 	assert.ErrorIs(t, err, context.Canceled)
 
 	// With no file to hash, only the check before the digest sees it.
-	_, err = hashFiles(ctx, root, nil)
+	_, err = HashFiles(ctx, root, nil, nil)
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
@@ -180,11 +180,11 @@ func TestContentHashSkipsProtectedPaths(t *testing.T) {
 		Paths:          []string{"."},
 		ProtectedPaths: []string{"state"},
 	}
-	before, err := ContentHash(t.Context(), opts)
+	before, err := ContentHash(t.Context(), opts, nil)
 	require.NoError(t, err)
 
 	testutil.WriteFile(t, filepath.Join(dir, "state", "resources.json"), "{}")
-	after, err := ContentHash(t.Context(), opts)
+	after, err := ContentHash(t.Context(), opts, nil)
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
 }
@@ -203,9 +203,9 @@ func TestContentHashIgnoresListingOrder(t *testing.T) {
 	reversed := slices.Clone(sorted)
 	slices.Reverse(reversed)
 
-	forward, err := hashFiles(t.Context(), root, sorted)
+	forward, err := HashFiles(t.Context(), root, sorted, nil)
 	require.NoError(t, err)
-	backward, err := hashFiles(t.Context(), root, reversed)
+	backward, err := HashFiles(t.Context(), root, reversed, nil)
 	require.NoError(t, err)
 	assert.Equal(t, forward, backward)
 }
@@ -230,8 +230,81 @@ func TestContentHashRejectsSameRemoteName(t *testing.T) {
 		WorktreeRoot: root,
 		LocalRoot:    root,
 		Paths:        []string{"."},
-	})
+	}, nil)
 	assert.ErrorContains(t, err, "point to the same remote file location job")
+}
+
+func artifactsHash(t *testing.T, dir string, artifacts []string) string {
+	root := vfs.MustNew(dir)
+	hash, err := ContentHash(t.Context(), SyncOptions{
+		WorktreeRoot: root,
+		LocalRoot:    root,
+		Paths:        []string{"."},
+	}, artifacts)
+	require.NoError(t, err)
+	require.Len(t, hash, 64)
+	return hash
+}
+
+func TestContentHashCoversArtifacts(t *testing.T) {
+	dir := setupContentHashTree(t)
+	build := t.TempDir()
+	wheel := filepath.Join(build, "pkg-0.1-py3-none-any.whl")
+	testutil.WriteFile(t, wheel, "wheel v1")
+	jar := filepath.Join(build, "lib.jar")
+	testutil.WriteFile(t, jar, "jar")
+
+	withoutArtifacts := artifactsHash(t, dir, nil)
+	withArtifacts := artifactsHash(t, dir, []string{wheel, jar})
+	assert.NotEqual(t, withoutArtifacts, withArtifacts)
+
+	// Modification times, the order and the local directory of the artifacts don't count.
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(wheel, later, later))
+	assert.Equal(t, withArtifacts, artifactsHash(t, dir, []string{jar, wheel}))
+	otherBuild := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(otherBuild, "pkg-0.1-py3-none-any.whl"), "wheel v1")
+	testutil.WriteFile(t, filepath.Join(otherBuild, "lib.jar"), "jar")
+	assert.Equal(t, withArtifacts, artifactsHash(t, dir, []string{
+		filepath.Join(otherBuild, "pkg-0.1-py3-none-any.whl"),
+		filepath.Join(otherBuild, "lib.jar"),
+	}))
+
+	// New bytes, as for a rebuilt wheel, change the hash.
+	testutil.WriteFile(t, wheel, "wheel v2")
+	assert.NotEqual(t, withArtifacts, artifactsHash(t, dir, []string{wheel, jar}))
+}
+
+// The name an artifact is uploaded under counts, as a renamed wheel uploads a new file.
+func TestContentHashArtifactName(t *testing.T) {
+	dir := setupContentHashTree(t)
+	build := t.TempDir()
+	first := filepath.Join(build, "a.whl")
+	second := filepath.Join(build, "b.whl")
+	testutil.WriteFile(t, first, "wheel")
+	testutil.WriteFile(t, second, "wheel")
+	assert.NotEqual(t, artifactsHash(t, dir, []string{first}), artifactsHash(t, dir, []string{second}))
+}
+
+// Two artifacts with the same name sort by their bytes, so their order doesn't count.
+func TestContentHashArtifactsWithSameName(t *testing.T) {
+	dir := setupContentHashTree(t)
+	first := filepath.Join(t.TempDir(), "lib.whl")
+	second := filepath.Join(t.TempDir(), "lib.whl")
+	testutil.WriteFile(t, first, "one")
+	testutil.WriteFile(t, second, "two")
+	assert.Equal(t, artifactsHash(t, dir, []string{first, second}), artifactsHash(t, dir, []string{second, first}))
+}
+
+func TestContentHashFailsOnMissingArtifact(t *testing.T) {
+	dir := setupContentHashTree(t)
+	root := vfs.MustNew(dir)
+	_, err := ContentHash(t.Context(), SyncOptions{
+		WorktreeRoot: root,
+		LocalRoot:    root,
+		Paths:        []string{"."},
+	}, []string{filepath.Join(t.TempDir(), "gone.whl")})
+	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
 func TestContentHashKeepsCallerPatterns(t *testing.T) {
@@ -246,7 +319,7 @@ func TestContentHashKeepsCallerPatterns(t *testing.T) {
 		Paths:        []string{"."},
 		Include:      include,
 		Exclude:      exclude,
-	})
+	}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"./src/*.py"}, include)
 	assert.Equal(t, []string{"./a.txt"}, exclude)
