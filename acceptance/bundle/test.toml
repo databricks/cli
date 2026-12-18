@@ -14,8 +14,8 @@ Ignore = ["databricks.yml"]
 Env.UV_PYTHON = "3.10"
 
 # Recording history is best effort: with recording on, the CLI only warns when a call to the
-# service fails. The plain run makes only the enrollment check, and the goldens are shared, so such
-# a warning would fail the other run. Suppressed (moved to the test log) only when the cause is a
+# service fails. The plain run makes no DMS call, and the goldens are shared, so such a warning
+# would fail the other run. Suppressed (moved to the test log) only when the cause is a
 # dropped connection (HTTP/2 stream reset, unexpected EOF) or the history drain budget running
 # out ("context deadline exceeded" from OperationBuffer.Drain, which a slow service also hits).
 # An error the service returns is still compared, so a request it rejects still fails the test.

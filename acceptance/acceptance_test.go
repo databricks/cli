@@ -1283,10 +1283,10 @@ func checkEnvFilters(t *testing.T, testEnv, envFilters []string) {
 
 // envAliases are short EnvMatrix keys, expanded here into the variable the CLI reads. Every
 // matrix key ends up in the variant's test name, so a long one makes every name that carries
-// it hard to read. Tests may still name the variable itself; the alias is only shorter.
+// it hard to read. A test that sets the variable itself wins over the alias.
 //
-// emptyValue stands in when the matrix value is empty, so the plain variant pins an explicit
-// choice instead of leaving it to the workspace's enrollment (DMS="": recording off).
+// emptyValue stands in when the matrix value is empty, so DMS= means recording off. Setting the
+// variable itself to "" still leaves the choice to the workspace (bundle/dms_enrollment uses that).
 type envAlias struct {
 	variable   string
 	emptyValue string
