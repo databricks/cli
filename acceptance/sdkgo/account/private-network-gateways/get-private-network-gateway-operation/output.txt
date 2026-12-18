@@ -1,0 +1,17 @@
+
+>>> [CLI] account private-network-gateways get-private-network-gateway-operation accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1/operations/op-1
+{
+  "done": true,
+  "name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1/operations/op-1",
+  "response": {
+    "name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1/operations/op-1"
+}

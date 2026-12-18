@@ -193,6 +193,14 @@ linters:
         - name: errorf
         - name: unconditional-recursion
         - name: use-waitgroup-go
+        - name: deep-exit
+          # Standalone binaries (a generator and test helpers) where exiting
+          # from a helper is intended; tests exit from re-exec'd child processes.
+          exclude:
+            - TEST
+            - "**/bundle/internal/schema/**"
+            - "**/acceptance/internal/fakeagent/**"
+            - "**/acceptance/internal/selection/cmd/**"
     gocritic:
       disable-all: true
       enabled-checks:
