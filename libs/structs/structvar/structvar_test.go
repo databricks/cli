@@ -193,6 +193,17 @@ func TestResolveRefErrorLeavesOutValue(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "*structvar_test.TestObj")
 	assert.NotContains(t, err.Error(), "s3cr3t")
+
+	// A string that does not parse into the field's type fails the set; the quoted
+	// input of the parse error is the value and must stay out of the message too.
+	sv = structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"age": "${var.name}"},
+	)
+	err = sv.ResolveRef("${var.name}", "job bar")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot parse value as int")
+	assert.NotContains(t, err.Error(), "job bar")
 }
 
 func TestResolveRefEscaped(t *testing.T) {
