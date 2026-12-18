@@ -48,7 +48,7 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 
 	s.DatabaseCatalogs[databaseCatalog.Name] = databaseCatalog
 
-	s.registerOnlineCatalogLocked(databaseCatalog.Name)
+	s.registerOnlineCatalogLocked(databaseCatalog.Name, creatorOf(req))
 
 	return Response{
 		Body: databaseCatalog,
@@ -93,14 +93,14 @@ func (s *FakeWorkspace) DatabaseCatalogDelete(name string) Response {
 
 // registerOnlineCatalogLocked registers a catalog that the Database or Postgres API created in Unity
 // Catalog, which is the only place its create time and creator show.
-func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
+func (s *FakeWorkspace) registerOnlineCatalogLocked(name, createdBy string) {
 	now := nowMilli()
 	s.Catalogs[name] = catalog.CatalogInfo{
 		Name:        name,
 		FullName:    name,
 		CreatedAt:   now,
 		UpdatedAt:   now,
-		CreatedBy:   s.CurrentUser().UserName,
+		CreatedBy:   createdBy,
 		UpdatedBy:   s.CurrentUser().UserName,
 		Owner:       s.CurrentUser().UserName,
 		MetastoreId: nextUUID(),
