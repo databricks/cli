@@ -122,10 +122,12 @@ type poolWorkloadRow struct {
 	TaskRunID    string  `json:"task_run_id,omitempty"`
 	NotebookID   string  `json:"notebook_id,omitempty"`
 	SubmitTime   *string `json:"submit_time"`
+	StartTime    *string `json:"start_time,omitempty"`
 	RunPageURL   string  `json:"run_page_url,omitempty"`
 	MLflowExpID  string  `json:"mlflow_experiment_id,omitempty"`
 	MLflowRunID  string  `json:"mlflow_run_id,omitempty"`
 	submitTimeMs int64
+	startTimeMs  int64
 }
 
 // mlflowIDs are the row's MLflow experiment and run, or nil without both.
@@ -148,20 +150,20 @@ func (r poolWorkloadRow) mlflowLabel() string {
 // poolMLflowWidth is how much of an MLflow run id the MLFLOW column shows.
 const poolMLflowWidth = 12
 
-// started is the row's submit time as `air list` shows a run's start: a Jobs
-// run starts when it is submitted.
-func (r poolWorkloadRow) started() listRow { return listRow{StartedAt: r.SubmitTime} }
+// started is when the row started running on the pool, in the form `air list`
+// shows a run's start.
+func (r poolWorkloadRow) started() listRow { return listRow{StartedAt: r.StartTime} }
 
 // poolsNow is the clock DURATION is measured against.
 var poolsNow = time.Now
 
-// duration is the time since the row was submitted, as `air list` shows it for
-// a run that is still active.
+// duration is how long the row has run since it started on the pool, as
+// `air list` shows a duration; "-" while it waits or without a start time.
 func (r poolWorkloadRow) duration() string {
-	if r.submitTimeMs == 0 {
+	if r.State == displayWorkflowState(pendingState) || r.startTimeMs == 0 {
 		return "-"
 	}
-	return formatDuration(max(roundMillisToSeconds(poolsNow().UnixMilli()-r.submitTimeMs), 0))
+	return formatDuration(max(roundMillisToSeconds(poolsNow().UnixMilli()-r.startTimeMs), 0))
 }
 
 // poolWorkloadsListData is the `air pools get` payload with no argument when
@@ -281,6 +283,12 @@ func poolWorkloadRowFrom(w aiTrainingWorkflow) poolWorkloadRow {
 	if ms := parseSubmitTimeMs(w.SubmitTime); ms != 0 {
 		iso := isoFormat(time.UnixMilli(ms))
 		row.SubmitTime, row.submitTimeMs = &iso, ms
+	}
+	if w.Status != nil {
+		if ms := parseSubmitTimeMs(w.Status.StartTime); ms != 0 {
+			iso := isoFormat(time.UnixMilli(ms))
+			row.StartTime, row.startTimeMs = &iso, ms
+		}
 	}
 	return row
 }

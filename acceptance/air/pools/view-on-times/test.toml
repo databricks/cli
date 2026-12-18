@@ -1,5 +1,5 @@
-# Rows with their submit time, run page and MLflow run. Only JSON is printed:
-# the text view's DURATION counts from the submit time to now.
+# Rows with their submit and start times, run page and MLflow run. Only JSON
+# is printed: the text view's DURATION counts to now.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"
 Response.Body = '''
@@ -16,7 +16,7 @@ Response.Body = '''
 {
   "accelerator_pool_workloads": [
     {"job_run_id":"8850","task_run_id":"9850","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"accelerator_count":8},"priority_class":"HIGH"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING","job":{"run_page_url":"https://test.cloud.databricks.com/jobs/runs/8850"}},"submit_time":"2026-12-17T09:05:00Z"},
-    {"job_run_id":"8841","task_run_id":"9841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","job":{"run_page_url":"https://test.cloud.databricks.com/jobs/runs/8841"},"mlflow":{"experiment_id":"4410","run_id":"0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"}},"submit_time":"2026-12-17T08:00:00Z"}
+    {"job_run_id":"8841","task_run_id":"9841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","start_time":"2026-12-17T08:10:00Z","job":{"run_page_url":"https://test.cloud.databricks.com/jobs/runs/8841"},"mlflow":{"experiment_id":"4410","run_id":"0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"}},"submit_time":"2026-12-17T08:00:00Z"}
   ]
 }
 '''
