@@ -456,7 +456,8 @@ func (m tableModel[R, C]) render() string {
 		text := m.source.emptyText()
 		switch {
 		case m.loadErr != nil:
-			text = fmt.Sprintf("Could not load: %v", m.loadErr)
+			// The error carries the server's message.
+			text = "Could not load: " + textutil.EscapeControlOneLine(m.loadErr.Error())
 		case m.loading:
 			text = "Loading…"
 		}
