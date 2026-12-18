@@ -54,3 +54,18 @@ add_repl "$ETAG_3" ETAG_3
 trace $CLI lakeview get $DASHBOARD_ID | jq '{display_name, etag}'
 trace $CLI lakeview get-published $DASHBOARD_ID | jq '{display_name}'
 trace $CLI bundle plan
+
+rm "$OUT_REQUESTS"
+add_repl "$((ETAG_3 + 1))" ETAG_4
+add_repl "$((ETAG_3 + 2))" ETAG_5
+
+title "The publish request times out after the update: deploy repeats both, and the second update sends the etag the first one returned"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 1 DEADLINE_EXCEEDED
+trace update_file.py databricks.yml "my dashboard renamed" "my dashboard retried"
+trace $CLI bundle deploy
+trace print_requests.py //lakeview/dashboards
+
+title "The deployment recorded the etag of the second update, so the next plan sees no drift"
+retry --until "$((ETAG_3 + 2))" $CLI lakeview get $DASHBOARD_ID | jq '{display_name, etag}'
+trace $CLI lakeview get-published $DASHBOARD_ID | jq '{display_name}'
+trace $CLI bundle plan
