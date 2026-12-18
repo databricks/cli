@@ -132,7 +132,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 
 	pipelineId := nextUUID()
 	r.PipelineId = pipelineId
-	r.CreatorUserName = "tester@databricks.com"
+	r.CreatorUserName = userForToken(req.Token).UserName
 	r.LastModified = nowMilli()
 	r.Name = r.Spec.Name
 	// run_as is on CreatePipeline, not PipelineSpec, so the spec decode drops it. The backend
@@ -140,7 +140,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if create.RunAs != nil {
 		r.RunAs = create.RunAs
 	}
-	r.RunAsUserName = "tester@databricks.com"
+	r.RunAsUserName = r.CreatorUserName
 	r.State = "IDLE"
 	r.EffectivePublishingMode = pipelines.PublishingModeDefaultPublishingMode
 
