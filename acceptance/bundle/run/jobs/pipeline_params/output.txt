@@ -29,14 +29,14 @@ Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 >>> musterr [CLI] bundle run my_job --no-wait --pipeline-params full_refresh=yes
 Error: job run argument --pipeline-params only supports `full_refresh=<bool>`
 
-=== a key other than full_refresh alone is rejected
+=== keys other than full_refresh alone are rejected
 
->>> musterr [CLI] bundle run my_job --no-wait --pipeline-params refresh_selection=t1
+>>> musterr [CLI] bundle run my_job --no-wait --pipeline-params refresh_selection=t1,full_refresh_selection=t2
 Error: job run argument --pipeline-params only supports `full_refresh=<bool>`
 
 === a key other than full_refresh next to it is dropped
 
->>> [CLI] bundle run my_job --no-wait --pipeline-params full_refresh=true,refresh_selection=t1
+>>> [CLI] bundle run my_job --no-wait --pipeline-params full_refresh=false,refresh_selection=t1
 Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 
@@ -46,8 +46,6 @@ Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
   "path": "/api/2.2/jobs/run-now",
   "body": {
     "job_id": [MY_JOB_ID],
-    "pipeline_params": {
-      "full_refresh": true
-    }
+    "pipeline_params": {}
   }
 }

@@ -1,6 +1,5 @@
-Badness = "--pipeline-params accepts keys other than full_refresh and drops them: 'full_refresh=true,refresh_selection=t1' sends only full_refresh=true, so the run refreshes every table. Keys the CLI does not send should be rejected, as the error for a missing full_refresh says ('only supports full_refresh=<bool>')."
+Badness = "--pipeline-params drops keys other than full_refresh when full_refresh is also given: 'full_refresh=false,refresh_selection=t1' sends 'pipeline_params: {}', so the run refreshes every table instead of t1. Keys the CLI does not send should be rejected, as the error for a missing full_refresh says ('only supports full_refresh=<bool>')."
 
-Cloud = false
 RecordRequests = true
 
 [[Repls]]
