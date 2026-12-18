@@ -26,6 +26,7 @@ from databricks.bundles.apps._models.telemetry_export_destination import (
 from databricks.bundles.core._resource import Resource
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
+from databricks.bundles.core._unset import UnsetList
 from databricks.bundles.core._variable import (
     VariableOr,
     VariableOrList,
@@ -151,7 +152,7 @@ class App(Resource):
     `budget_policy_id`.
     """
 
-    user_api_scopes: VariableOrList[str] = field(default_factory=list)
+    user_api_scopes: VariableOrList[str] = field(default_factory=UnsetList)
     """
     [Public Preview] API scopes the app requests for user authorization. The user access token that Databricks
     forwards to the app is limited to these scopes plus the default identity scopes, so the app
