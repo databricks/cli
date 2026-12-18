@@ -229,7 +229,7 @@ Exit codes:
 Exit code 12 means no batch was confirmed written.
 
 With --output json, errors are printed to stdout as a JSON object with the exit
-code; flag and argument errors are printed as text.
+code; bundle diagnostics and flag and argument errors are printed as text.
 
 Examples:
 
@@ -331,25 +331,19 @@ func reportError(cmd *cobra.Command, err error) error {
 		exit = e.Code
 	}
 	if root.OutputType(cmd) != flags.OutputJSON {
-		return withExitStatus(err)
+		if e, ok := errors.AsType[*zb.ExitError](err); ok {
+			return &root.ExitStatusError{Status: e.Code, Err: err}
+		}
+		return err
 	}
 	object := ingestJSONError{ExitCode: exit, Message: err.Error()}
 	if w, ok := errors.AsType[*zb.WriteError](err); ok {
 		object.Records = recordsFromProgress(w.Progress)
 	}
 	if rerr := cmdio.Render(cmd.Context(), ingestJSONErrorEnvelope{Error: object}); rerr != nil {
-		return rerr
+		return &root.ExitStatusError{Status: exit, Err: errors.Join(err, rerr)}
 	}
 	return errors.Join(root.ErrAlreadyPrinted, &root.ExitStatusError{Status: exit, Err: err})
-}
-
-// withExitStatus gives err the exit code that the zerobus package chose, so the
-// process exits with it.
-func withExitStatus(err error) error {
-	if exit, ok := errors.AsType[*zb.ExitError](err); ok {
-		return &root.ExitStatusError{Status: exit.Code, Err: err}
-	}
-	return err
 }
 
 func run(cmd *cobra.Command, args []string, path, records, format string) error {

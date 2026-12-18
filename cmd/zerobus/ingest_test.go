@@ -92,6 +92,7 @@ func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
 	printErr := errors.New("output closed")
+	partialWriteCause := errors.New("second batch failed")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprint(w, `{"access_token":"tok"}`)
@@ -112,6 +113,7 @@ func TestRunIngestResult(t *testing.T) {
 		hint               bool
 		json               bool
 		printErr           bool
+		renderErr          bool
 		insecureSkipVerify bool
 		batchLines         []string
 		stderrContains     []string
@@ -175,6 +177,16 @@ func TestRunIngestResult(t *testing.T) {
 			},
 			stderrContains: []string{"batch 2 of 5 (records 101-200)", "invalid record", "Fix the input", "3 of 5 batches written; failed: batch 2 (15)"},
 		},
+		"JSON rendering fails after a partial write": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Written: 1, Failed: 1, Total: 2, Outcome: zb.BatchUnknown},
+				Err:      zb.WithExit(16, partialWriteCause),
+			},
+			exitCode:  16,
+			json:      true,
+			printErr:  true,
+			renderErr: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := profile
@@ -224,7 +236,10 @@ func TestRunIngestResult(t *testing.T) {
 			}
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
-				if tc.hint {
+				if tc.renderErr {
+					assert.ErrorIs(t, err, partialWriteCause)
+					assert.ErrorIs(t, err, printErr)
+				} else if tc.hint {
 					assert.ErrorContains(t, err, "Check zerobus_endpoint in the profile P. "+zb.EndpointFormatHint())
 				} else {
 					assert.EqualError(t, err, tc.writeErr.Error())
@@ -266,7 +281,7 @@ func runIngestWithRecords(t *testing.T, records string) (string, string, error) 
 
 // TestRunIngestJSONErrors checks the JSON error object that --output json prints
 // for a failure raised inside the command: the exit code, the text-mode message,
-// and the record ranges when records were read.
+// and the record ranges when the write failed: the pre-check, the client setup or a batch.
 func TestRunIngestJSONErrors(t *testing.T) {
 	setIngestProfile(t)
 	original := ingestUnary
@@ -313,11 +328,19 @@ func TestRunIngestJSONErrors(t *testing.T) {
 		"a partial write of unknown outcome": {
 			writeErr: &zb.WriteError{
 				Progress: zb.WriteProgress{Written: 1, Failed: 2, Total: 5, Outcome: zb.BatchUnknown},
+				Err:      zb.WithExit(16, status.Error(codes.Unavailable, "down")),
+			},
+			exitCode: 16,
+			records:  map[string]any{"written": []any{1.0, 1.0}, "failed": []any{2.0, 3.0}, "failed_outcome": "unknown", "not_sent": []any{4.0, 5.0}},
+		},
+		"a first-batch unknown outcome gets an endpoint hint": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Failed: 2, Total: 5, Outcome: zb.BatchUnknown},
 				Err:      zb.WithExit(17, status.Error(codes.Unavailable, "down")),
 			},
 			hint:     true,
 			exitCode: 17,
-			records:  map[string]any{"written": []any{1.0, 1.0}, "failed": []any{2.0, 3.0}, "failed_outcome": "unknown", "not_sent": []any{4.0, 5.0}},
+			records:  map[string]any{"failed": []any{1.0, 2.0}, "failed_outcome": "unknown", "not_sent": []any{3.0, 5.0}},
 		},
 		"a write failure without an exit code exits 1": {
 			writeErr: &zb.WriteError{
@@ -342,14 +365,9 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			assert.NotContains(t, stderr, "Error:")
 			var got struct {
 				Error struct {
-					ExitCode int    `json:"exit_code"`
-					Message  string `json:"message"`
-					Records  *struct {
-						Written       []int  `json:"written,omitempty"`
-						Failed        []int  `json:"failed,omitempty"`
-						FailedOutcome string `json:"failed_outcome,omitempty"`
-						NotSent       []int  `json:"not_sent,omitempty"`
-					} `json:"records"`
+					ExitCode int             `json:"exit_code"`
+					Message  string          `json:"message"`
+					Records  json.RawMessage `json:"records"`
 				} `json:"error"`
 			}
 			require.NoError(t, json.Unmarshal([]byte(out), &got))
@@ -365,13 +383,10 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				assert.Nil(t, got.Error.Records)
 				return
 			}
-			require.NotNil(t, got.Error.Records)
-			// Ranges render as [first, last] pairs, so the parsed arrays compare directly.
+			require.NotEmpty(t, got.Error.Records)
 			want, err := json.Marshal(tc.records)
 			require.NoError(t, err)
-			have, err := json.Marshal(got.Error.Records)
-			require.NoError(t, err)
-			assert.JSONEq(t, string(want), string(have))
+			assert.JSONEq(t, string(want), string(got.Error.Records))
 		})
 	}
 }

@@ -81,7 +81,7 @@ Exit codes:
 Exit code 12 means no batch was confirmed written.
 
 With --output json, errors are printed to stdout as a JSON object with the exit
-code; flag and argument errors are printed as text.
+code; bundle diagnostics and flag and argument errors are printed as text.
 
 Examples:
 
@@ -395,6 +395,18 @@ Exit code: 15
   "error": {
     "exit_code": 10,
     "message": "the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"
+  }
+}
+
+Exit code: 10
+
+=== with --output json, a profile loading error is a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile DOES_NOT_EXIST -o json
+{
+  "error": {
+    "exit_code": 10,
+    "message": "resolve: [TEST_TMP_DIR]/home/.databrickscfg has no DOES_NOT_EXIST profile configured. Config: profile=DOES_NOT_EXIST, databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH. Check the profile with `databricks auth profiles`, fix it in ~/.databrickscfg, or unset conflicting DATABRICKS_* variables"
   }
 }
 

@@ -166,6 +166,10 @@ title "with --output json, a configuration error is a JSON object"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile MISSING_ENDPOINT -o json
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "with --output json, a profile loading error is a JSON object"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile DOES_NOT_EXIST -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "with --output json, a profile that is not OAuth M2M is a JSON object"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile my-workspace -o json
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
