@@ -454,10 +454,10 @@ func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID 
 func printRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) {
 	id := strconv.FormatInt(runID, 10)
 	cmdio.LogString(ctx, runStaysUpHint(timeLimitSet)+" To stop it now: "+airCancelCommand(w.Config.Profile, id))
-	reconnect := "To reconnect: " + airRunCommand(w.Config.Profile, "ssh", "--run", id)
+	reconnect := "To reconnect: " + airSSHCommand(w.Config.Profile, "--run", id)
 	if ide != "" {
 		// The IDE reconnects through its own ProxyCommand; --run with no --ide opens a terminal.
-		reconnect = "To reconnect, open the IDE again. For a terminal: " + airRunCommand(w.Config.Profile, "ssh", "--run", id)
+		reconnect = "To reconnect, open the IDE again. For a terminal: " + airSSHCommand(w.Config.Profile, "--run", id)
 	}
 	cmdio.LogString(ctx, reconnect)
 }
@@ -525,7 +525,7 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	}
 	if sshcmd.IsCannotReconnect(err) {
 		err = fmt.Errorf("%w\nStop the session: %s\nThen start a new one, which gets a new key pair: %s", err,
-			airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)), airRunCommand(w.Config.Profile, "ssh", "-f", "FILE"))
+			airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)), airSSHCommand(w.Config.Profile, "-f", "FILE"))
 	}
 	up, over := runUpOrOver(ctx, w, runID)
 	// The hints are for a run a session reached and that is still up; a reconnect that never
