@@ -264,7 +264,8 @@ func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 }
 
 // An app's grant and a job permission that names the app's client ID, as a bundle's does,
-// are one entry, also after the app is updated.
+// are one entry, so an app update replaces the PATCH's entry. The PATCH grants another
+// level than the app, so that the result shows the update wrote the entry.
 func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	jobId := strconv.FormatInt(createJob(t, workspace), 10)
@@ -275,7 +276,7 @@ func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
 	clientId := app.Body.(apps.App).ServicePrincipalClientId
 
 	patch := workspace.UpdatePermissions(Request{
-		Body:  []byte(`{"access_control_list": [{"service_principal_name": "` + clientId + `", "permission_level": "CAN_MANAGE_RUN"}]}`),
+		Body:  []byte(`{"access_control_list": [{"service_principal_name": "` + clientId + `", "permission_level": "CAN_VIEW"}]}`),
 		Vars:  map[string]string{"object_type": "jobs", "object_id": jobId},
 		Token: "dbapi123",
 	}).(Response)
@@ -286,13 +287,20 @@ func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
 
 	get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
 	require.Equal(t, 0, get.StatusCode)
-	var servicePrincipals []string
+	var servicePrincipals []iam.AccessControlResponse
 	for _, acl := range get.Body.(iam.ObjectPermissions).AccessControlList {
 		if acl.ServicePrincipalName != "" {
-			servicePrincipals = append(servicePrincipals, acl.ServicePrincipalName)
+			servicePrincipals = append(servicePrincipals, acl)
 		}
 	}
-	assert.Equal(t, []string{clientId}, servicePrincipals)
+	assert.Equal(t, []iam.AccessControlResponse{{
+		ServicePrincipalName: clientId,
+		DisplayName:          "app-my-app",
+		AllPermissions: []iam.Permission{{
+			PermissionLevel: "CAN_MANAGE_RUN",
+			ForceSendFields: []string{"Inherited"},
+		}},
+	}}, servicePrincipals)
 }
 
 // The Warehouses API's path and the Permissions API's path name the same object.
