@@ -7,6 +7,9 @@ sync:
     - .
   include:
     - ../shared/*.py
+    - "*.csv"
   exclude:
     - tests/**
     - missing/**
+    - "*.pem"
+    - scratch.txt

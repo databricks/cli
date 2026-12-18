@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
@@ -111,14 +112,36 @@ func (m *syncInferRoot) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	// Convert include and exclude in the sync block to use Unix-style slashes.
 	// This is required for the ignore.GitIgnore we use in libs/fileset to work correctly.
 	for i, p := range b.Config.Sync.Include {
-		b.Config.Sync.Include[i] = filepath.ToSlash(filepath.Join(rel, p))
+		b.Config.Sync.Include[i] = rebasePattern(rel, p)
 	}
 	for i, p := range b.Config.Sync.Exclude {
-		b.Config.Sync.Exclude[i] = filepath.ToSlash(filepath.Join(rel, p))
+		b.Config.Sync.Exclude[i] = rebasePattern(rel, p)
 	}
 
 	// Configure the sync root path.
 	b.SyncRoot = vfs.MustNew(syncRootPath)
 	b.SyncRootPath = syncRootPath
 	return nil
+}
+
+// rebasePattern rewrites a gitignore-style include or exclude pattern that is
+// relative to the bundle root into one relative to the sync root, where rel is
+// the bundle root relative to the sync root.
+func rebasePattern(rel, pattern string) string {
+	// A leading "!" negates the pattern, so it must stay in front.
+	pattern, negated := strings.CutPrefix(pattern, "!")
+
+	// A pattern without a slash matches at any depth. Joining it with rel
+	// would anchor it to rel, so match it at any depth below rel instead.
+	// When the sync root is the bundle root (rel is "."), no prefix is needed.
+	prefix := rel
+	if rel != "." && !strings.Contains(pattern, "/") {
+		prefix = filepath.Join(rel, "**")
+	}
+
+	pattern = filepath.ToSlash(filepath.Join(prefix, pattern))
+	if negated {
+		return "!" + pattern
+	}
+	return pattern
 }

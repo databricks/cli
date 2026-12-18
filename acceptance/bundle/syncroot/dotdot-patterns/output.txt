@@ -2,7 +2,7 @@
 >>> [CLI] bundle validate
 Warning: Pattern app/missing/** does not match any files
   at sync.exclude[1]
-  in databricks.yml:12:7
+  in databricks.yml:13:7
 
 Name: test-bundle
 Target: default
@@ -15,18 +15,34 @@ Found 1 warning
 >>> [CLI] bundle validate -o json
 Warning: Pattern app/missing/** does not match any files
   at sync.exclude[1]
-  in databricks.yml:12:7
+  in databricks.yml:13:7
 
 {
   "exclude": [
     "app/tests/**",
-    "app/missing/**"
+    "app/missing/**",
+    "app/**/*.pem",
+    "app/**/scratch.txt"
   ],
   "include": [
-    "shared/*.py"
+    "shared/*.py",
+    "app/**/*.csv"
   ],
   "paths": [
     "shared",
     "app"
   ]
 }
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 5 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --summary --sort //files/
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/.gitignore overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/databricks.yml overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/src/jobs/lookup.csv overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app/src/jobs/main.py overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/shared/lib.py overwrite=true
