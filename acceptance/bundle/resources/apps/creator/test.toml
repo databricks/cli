@@ -2,6 +2,9 @@
 # a real workspace that an app's creator is the userName of the identity that created it. Cloud
 # tests deploy as a service principal, so this covers the service principal form only.
 Cloud = true
+# The check doesn't involve deployment history, so only the variant with it off runs: a test
+# workspace at its bundle-deployment limit would add warnings to the output.
+EnvMatrix.DMS = [""]
 
 Ignore = [".databricks", "databricks.yml"]
 
