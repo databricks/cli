@@ -47,7 +47,6 @@ export PATH="$PWD:$PATH"
 
     title "open is rejected before normal workload setup"
     musterr trace $CLI air run --open
-
 ) > LOG.browser-cases 2>&1 &
 browser_pid=$!
 
@@ -64,6 +63,9 @@ unnamed_pid=$!
 
 recap_status=0
 wait "$browser_pid" || recap_status=$?
-wait "$unnamed_pid" || recap_status=$?
+wait "$unnamed_pid" || {
+    unnamed_status=$?
+    [ "$recap_status" -ne 0 ] || recap_status=$unnamed_status
+}
 cat LOG.browser-cases LOG.unnamed-cases
-[ "$recap_status" -eq 0 ]
+exit "$recap_status"
