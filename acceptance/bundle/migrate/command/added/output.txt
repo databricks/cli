@@ -17,6 +17,7 @@ create jobs.job_b
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle deploy
+Bundle "migrate-added-test" path: /Workspace/Users/[USERNAME]/.bundle/migrate-added-test/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-added-test/default/files...
 Created jobs.job_b
 Files: 1 uploaded, 0 deleted

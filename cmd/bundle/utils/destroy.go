@@ -35,6 +35,8 @@ func CommandBundleDestroy(cmd *cobra.Command, args []string, autoApprove, forceD
 			// If `--auto-approve`` is specified, we skip confirmation checks
 			b.AutoApprove = autoApprove
 
+			b.AllowStarInResourceKey = true
+
 			// Read --quiet off the command rather than taking it as a parameter, since
 			// other commands reuse this function ("apps delete") without defining it.
 			if cmd.Flags().Lookup("quiet") != nil {

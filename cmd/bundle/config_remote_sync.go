@@ -123,6 +123,7 @@ Examples:
 				// they are what classifies the miss.
 				stats.CollectStateIDs(slices.Collect(maps.Keys(configsync.IndexDeployedResources(&deployBundle.StateDB))))
 
+				var notInConfig []configsync.SkippedChange
 				if len(selectIDs) > 0 {
 					stats.CollectSelectedIDs(selectIDs)
 					// Filter after planning, never before: the plan must cover every
@@ -137,16 +138,19 @@ Examples:
 						return err
 					}
 					// A selected resource planned as a delete was renamed or removed in the
-					// config, so its remote changes have nowhere to be written back.
-					var missing []string
+					// config, so its remote changes have nowhere to be written back. It is
+					// skipped until the next deploy; the other selected resources still sync.
+					var inConfig []string
 					for _, key := range selected {
 						if plan.Plan[key].Action == deployplan.Delete {
-							missing = append(missing, key)
+							notInConfig = append(notInConfig, configsync.SkippedChange{ResourceKey: key, Reason: configsync.SkipReasonResourceNotInConfig})
+						} else {
+							inConfig = append(inConfig, key)
 						}
 					}
-					if len(missing) > 0 {
+					selected = inConfig
+					if len(notInConfig) > 0 {
 						stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResourceNotInConfig
-						return fmt.Errorf("deployed resources missing from the bundle configuration (renamed or removed since the last deploy): %s", strings.Join(missing, ", "))
 					}
 					detected = configsync.FilterChanges(detected, selected)
 					extractSkipped = slices.DeleteFunc(extractSkipped, func(skip configsync.SkippedChange) bool {
@@ -197,7 +201,7 @@ Examples:
 
 				files = applied
 				changes = detected
-				skippedChanges = slices.Concat(policySkipped, extractSkipped, resolveSkipped)
+				skippedChanges = slices.Concat(notInConfig, policySkipped, extractSkipped, resolveSkipped)
 				return nil
 			},
 		})
@@ -209,7 +213,17 @@ Examples:
 
 		// The diagnostics are already on stderr; record the first one instead of the sentinel.
 		if errors.Is(err, root.ErrAlreadyPrinted) {
-			stats.ErrorMessage = telemetry.ScrubErrorMessage(logdiag.GetFirstErrorSummary(cmd.Context()))
+			summary := logdiag.GetFirstErrorSummary(cmd.Context())
+			stats.ErrorMessage = telemetry.ScrubErrorMessage(summary)
+			// The caller selected resources deployed to a target the config no longer has:
+			// it was renamed or removed since the last deploy, so like a removed resource
+			// there is nothing to sync into until the next deploy. The state is read only
+			// once the target loads, so a mistyped or never-deployed target is reported as
+			// skipped too; a malformed selector still fails.
+			if len(selectIDs) > 0 && configsync.ValidateResourceSelectors(selectIDs) == nil && logdiag.GetFirstErrorID(cmd.Context()) == diag.NoSuchTarget {
+				stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryTargetNotInConfig
+				err = &printedError{summary: summary}
+			}
 		}
 
 		return configsync.WriteResult(cmd.OutOrStdout(), root.OutputType(cmd) == flags.OutputJSON, &stats, files, changes, skippedChanges, err)
@@ -217,6 +231,14 @@ Examples:
 
 	return cmd
 }
+
+// printedError reports a diagnostic already printed to stderr: JSON output carries its
+// summary instead of the sentinel, and the root command still does not print it again.
+type printedError struct{ summary string }
+
+func (e *printedError) Error() string { return e.summary }
+
+func (e *printedError) Unwrap() error { return root.ErrAlreadyPrinted }
 
 // buildForSync runs the build, which points local libraries such as ./dist/*.whl at their
 // deployed paths, the ones the plan compares with the remote. A sync often runs where an

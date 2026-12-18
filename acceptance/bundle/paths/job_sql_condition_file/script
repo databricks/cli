@@ -1,0 +1,4 @@
+trace $CLI bundle validate -o json | jq '.resources.jobs | map_values({schedule, trigger, triggers} | with_entries(select(.value != null)))'
+
+# A trigger that references another job's whole trigger gets that trigger's translated path.
+trace $CLI bundle plan -o json | jq '.plan."resources.jobs.trigger_ref_job".new_state.value.trigger.sql_condition.file'

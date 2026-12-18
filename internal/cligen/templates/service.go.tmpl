@@ -63,7 +63,6 @@ import ({{block "imports" .}}
       ]{{end}}{{end}}
 
 {{define "service"}}
-{{- $excludeMethods := list "put-secret" "upload-file" -}}
 {{- $hideService := .IsHiddenCLI }}
 
 // Slice with functions to override default command behavior.
@@ -109,7 +108,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	{{ if gt (len .Methods) 0 -}}
 	// Add methods
 	{{- range .Methods}}
-		{{- if in $excludeMethods .KebabName }}
+		{{- if not .HasCommand }}
 			{{- continue}}
 		{{- end}}
 		cmd.AddCommand(new{{.PascalName}}({{if .Modular}}ctx{{end}}))
@@ -129,10 +128,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 }
 
-{{- $serviceName := .KebabName -}}
-{{range .Methods}}
+{{- range .Methods}}
 
-{{if in $excludeMethods .KebabName }}
+{{if not .HasCommand }}
 	{{continue}}
 {{end}}
 // start {{.KebabName}} command
@@ -155,8 +153,6 @@ var {{.CamelName}}ModularOverrides []func(
 	*{{.ModularRequest}},
 )
 {{- end }}
-
-{{- $excludeFromJson := list "http-request"}}
 {{- if .Modular }}
 
 func new{{.PascalName}}(ctx context.Context) *cobra.Command {
@@ -167,7 +163,7 @@ func new{{.PascalName}}(ctx context.Context) *cobra.Command {
 func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	cmd := &cobra.Command{}
 
-	{{- $canUseJson := and .CanUseJson (not (in $excludeFromJson .KebabName )) -}}
+	{{- $canUseJson := .HasJSONFlag -}}
 	{{- if not .IsLegacyEmptyRequest}}
 
 	var {{.CamelName}}Req {{$.Package.Name}}.{{.Request.PascalName}}
@@ -196,8 +192,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", 0, `maximum amount of time to reach DONE state`)
 	{{- else if .Wait }}
 
-	cmd.Flags().BoolVar(&{{.CamelName}}SkipWait, "no-wait", {{.CamelName}}SkipWait, `do not wait to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
-	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", {{.Wait.Timeout}}*time.Minute, `maximum amount of time to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
+	{{template "wait-flags" .}}
 	{{- end }}
 	{{- $request := .Request -}}
 	{{- if .RequestBodyField -}}
@@ -209,51 +204,18 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	{{template "json-flag" .}}
 	{{- end}}
     {{$method := .}}
-	{{ if not .IsJsonOnly }}
-	{{- $hasFieldMask := $request.HasFieldMask -}}
-	{{- /* Whether a page_size field exists; a deprecated `limit` alias is dropped
-	       below when it does, to avoid two flags claiming --page-size. */ -}}
-	{{- $hasPageSize := false -}}
-	{{- range .AllFields }}{{- if and (not .Required) (eq .KebabName "page-size") }}{{- $hasPageSize = true -}}{{- end -}}{{- end -}}
-	{{range .AllFields -}}
-		{{- if not .Required -}}
-			{{- /* clusters/events special case: cli.json models its pagination as
-			       token-only (page_token), while genkit's cli_v0 modeled it as
-			       offset/limit. To keep the rendered flags byte-identical, page_token
-			       is left to regular (visible) flag generation here and the legacy
-			       offset/limit fields are skipped instead; the "Hidden pagination
-			       flags" block below has the matching special case. Keyed on the
-			       method path, so it stops applying if that path ever changes. */ -}}
-			{{- if and $method.Pagination (or
-				(and (and $method.Pagination.Token $method.Pagination.Token.PollField) (eq .Name $method.Pagination.Token.PollField.Name) (not (eq $method.Path "/api/2.1/clusters/events")))
-				(and $method.Pagination.Offset (eq .Name $method.Pagination.Offset.Name))
-				(and $method.Pagination.Limit (eq .Name $method.Pagination.Limit.Name))
-				(and $method.Pagination.MaxResults (eq .Name $method.Pagination.MaxResults.Name))
-				(and (eq $method.Path "/api/2.1/clusters/events") (or (eq .Name "offset") (eq .Name "limit")))
-			) -}}
-			{{- /* Skip pagination fields; they are generated separately below. */ -}}
-			{{else if and $method.Pagination (eq .KebabName "limit") $hasPageSize -}}
-			{{- /* Deprecated `limit` alias for `page_size`: skip when the method also has
-			       a page_size field, which owns --page-size; rendering both collides. */ -}}
-			{{else if and $method.Pagination (eq .KebabName "limit") -}}
-			{{- /* The API field is named "limit" but isn't a declared pagination field
-			       (e.g. jobs.List.Limit). Rename to --page-size to avoid colliding with
-			       the --limit result capping flag. */ -}}
-	cmd.Flags().{{template "arg-type" .Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "page-size", {{- template "request-body-obj" (dict "Method" $method "Field" .)}}, `{{template "pagination-flag-usage" (dict "Method" $method "Field" .)}}`)
-	cmd.Flags().Lookup("page-size").Hidden = true
-			{{else if .Entity.IsObject}}{{if not (eq . $method.RequestBodyField) }}// TODO: complex arg: {{.Name}}{{end}}
-			{{else if .Entity.IsAny }}// TODO: any: {{.Name}}
-			{{else if .Entity.ArrayValue }}// TODO: array: {{.Name}}
-			{{else if .Entity.MapValue }}// TODO: map via StringToStringVar: {{.Name}}
-			{{else if .IsComputed -}}
-			{{else if .IsOutputOnly -}}
-			{{else if .Entity.Enum }}cmd.Flags().Var(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "{{.KebabName}}", `{{template "enum-flag-usage" (dict "Field" . "HasFieldMask" $hasFieldMask)}}`)
-			{{else if or .Entity.IsDuration .Entity.IsTimestamp .Entity.IsFieldMask}} var {{.CamelName}}Param string
-			cmd.Flags().StringVar(&{{.CamelName}}Param, "{{.KebabName}}", {{.CamelName}}Param, `{{template "flag-usage" (dict "Field" . "HasFieldMask" $hasFieldMask)}}`)
-			{{else}}cmd.Flags().{{template "arg-type" .Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "{{.KebabName}}", {{- template "request-body-obj" (dict "Method" $method "Field" .)}}, `{{template "flag-usage" (dict "Field" . "HasFieldMask" $hasFieldMask)}}`)
-			{{end}}
-		{{- end -}}
-	{{- end}}
+	{{ $hasFieldMask := $request.HasFieldMask -}}
+	{{range .FieldFlags -}}
+		{{- $field := .Field -}}
+		{{- if .Todo }}// TODO: {{.Todo}}: {{$field.Name}}
+		{{else if .Hidden -}}
+	cmd.Flags().{{template "arg-type" $field.Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, "{{.Name}}", {{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, `{{template "pagination-flag-usage" .}}`)
+	cmd.Flags().Lookup("{{.Name}}").Hidden = true
+		{{else if $field.Entity.Enum }}cmd.Flags().Var(&{{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, "{{.Name}}", `{{template "enum-flag-usage" (dict "Field" $field "HasFieldMask" $hasFieldMask)}}`)
+		{{else if .Param}} var {{$field.CamelName}}Param string
+		cmd.Flags().StringVar(&{{$field.CamelName}}Param, "{{.Name}}", {{$field.CamelName}}Param, `{{template "flag-usage" (dict "Field" $field "HasFieldMask" $hasFieldMask)}}`)
+		{{else}}cmd.Flags().{{template "arg-type" $field.Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, "{{.Name}}", {{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, `{{template "flag-usage" (dict "Field" $field "HasFieldMask" $hasFieldMask)}}`)
+		{{end}}
 	{{- end}}
 	{{end}}
 	{{- if .Pagination }}
@@ -261,51 +223,15 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	{{template "limit-flag" .}}
 
 	// Hidden pagination flags (internal API parameters).
-	{{- /* clusters/events: render the legacy offset field as the hidden flag,
-	       matching cli_v0's offset/limit pagination model; see the note in the
-	       flag-skip block above. */ -}}
-	{{- if eq .Path "/api/2.1/clusters/events" }}
 	{{- $method := . }}
-	{{- range .AllFields }}{{ if eq .Name "offset" }}
-	cmd.Flags().{{template "arg-type" .Entity}}(&{{$method.CamelName}}Req.{{.PascalName}}, "{{.KebabName}}", {{$method.CamelName}}Req.{{.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" $method "Field" .)}}`)
-	cmd.Flags().Lookup("{{.KebabName}}").Hidden = true
-	{{- end }}{{ end }}
-	{{- else if and .Pagination.Token .Pagination.Token.PollField }}
-	cmd.Flags().{{template "arg-type" .Pagination.Token.PollField.Entity}}(&{{.CamelName}}Req.{{.Pagination.Token.PollField.PascalName}}, "{{.Pagination.Token.PollField.KebabName}}", {{.CamelName}}Req.{{.Pagination.Token.PollField.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" . "Field" .Pagination.Token.PollField)}}`)
-	cmd.Flags().Lookup("{{.Pagination.Token.PollField.KebabName}}").Hidden = true
-	{{- end }}
-	{{- if .Pagination.Offset }}
-	cmd.Flags().{{template "arg-type" .Pagination.Offset.Entity}}(&{{.CamelName}}Req.{{.Pagination.Offset.PascalName}}, "{{.Pagination.Offset.KebabName}}", {{.CamelName}}Req.{{.Pagination.Offset.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" . "Field" .Pagination.Offset)}}`)
-	cmd.Flags().Lookup("{{.Pagination.Offset.KebabName}}").Hidden = true
-	{{- end }}
-	{{- if .Pagination.Limit }}
-	{{- if ne .Pagination.Limit.KebabName "limit" }}
-	cmd.Flags().{{template "arg-type" .Pagination.Limit.Entity}}(&{{.CamelName}}Req.{{.Pagination.Limit.PascalName}}, "{{.Pagination.Limit.KebabName}}", {{.CamelName}}Req.{{.Pagination.Limit.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" . "Field" .Pagination.Limit)}}`)
-	cmd.Flags().Lookup("{{.Pagination.Limit.KebabName}}").Hidden = true
+	{{- range .PaginationFlags }}
+	cmd.Flags().{{template "arg-type" .Field.Entity}}(&{{$method.CamelName}}Req.{{.Field.PascalName}}, "{{.Name}}", {{$method.CamelName}}Req.{{.Field.PascalName}}, `{{template "pagination-flag-usage" .}}`)
+	cmd.Flags().Lookup("{{.Name}}").Hidden = true
 	{{- end }}
 	{{- end }}
-	{{- if .Pagination.MaxResults }}
-	cmd.Flags().{{template "arg-type" .Pagination.MaxResults.Entity}}(&{{.CamelName}}Req.{{.Pagination.MaxResults.PascalName}}, "{{.Pagination.MaxResults.KebabName}}", {{.CamelName}}Req.{{.Pagination.MaxResults.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" . "Field" .Pagination.MaxResults)}}`)
-	cmd.Flags().Lookup("{{.Pagination.MaxResults.KebabName}}").Hidden = true
-	{{- end }}
-	{{- end }}
-
-	{{- $excludeFromPrompts := list
-		"workspace get-status"
-		"provider-exchanges get"
-		"provider-exchanges delete"
-		"provider-exchanges delete-listing-from-exchange"
-		"provider-exchanges list-exchanges-for-listing"
-		"provider-exchanges list-listings-for-exchange"
-		"storage-credentials get"
-		-}}
-	{{- $fullCommandName := (print $serviceName " " .KebabName) -}}
-	{{- $noPrompt := or .IsCrudCreate (in $excludeFromPrompts $fullCommandName) }}
 
 	{{- $hasPosArgs := .HasRequiredPositionalArguments -}}
-	{{- $hasSinglePosArg := and $hasPosArgs (and (eq 1 (len .RequiredPositionalArguments)) (eq 1 (len $request.RequiredFields))) -}}
-	{{- $serviceHasNamedIdMap := and (and $.List $.List.NamedIdMap) (not (eq .PascalName "List")) -}}
-	{{- $hasIdPrompt := and (not $noPrompt) (and $hasSinglePosArg $serviceHasNamedIdMap) -}}
+	{{- $hasIdPrompt := $.HasNamePrompt . -}}
 	{{- $wait := and .Wait (and (not .IsCrudRead) (not (eq .SnakeName "get_run"))) -}}
 	{{- $hasRequiredArgs :=  and (not $hasIdPrompt) $hasPosArgs -}}
 	{{- $hasSingleRequiredRequestBodyFieldWithPrompt := and (and $hasIdPrompt $request) (eq 1 (len $request.RequiredRequestBodyFields))  -}}
@@ -370,16 +296,14 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 
 			{{$method := .}}
 			{{- range $arg, $field := .RequiredPositionalArguments}}
-				{{- template "args-scan" (dict "Arg" $arg "Field" $field "Method" $method "HasIdPrompt" $hasIdPrompt "ExcludeFromJson" $excludeFromJson)}}
+				{{- template "args-scan" (dict "Arg" $arg "Field" $field "Method" $method "HasIdPrompt" $hasIdPrompt)}}
 			{{- end -}}
-			{{- range .AllFields -}}
-			{{- if and (not .Required) (not .IsComputed) (not .IsOutputOnly)}}
-				{{if or .Entity.IsDuration .Entity.IsTimestamp .Entity.IsFieldMask}}
-			        if {{.CamelName}}Param != "" {
-						{{template "parse-well-known-type" (dict "Method" $method "Field" . "SourceValue" (printf "%sParam" .CamelName))}}
+			{{- range .FieldFlags}}
+				{{if .Param}}
+			        if {{.Field.CamelName}}Param != "" {
+						{{template "parse-well-known-type" (dict "Method" $method "Field" .Field "SourceValue" (printf "%sParam" .Field.CamelName))}}
 				    }
 				{{- end -}}
-			{{- end -}}
 			{{- end -}}
 			{{- if and $canUseJson $hasSingleRequiredRequestBodyFieldWithPrompt }}
 			}
@@ -594,6 +518,13 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	cmd.Flags().IntVar(&{{.CamelName}}Limit, "limit", 0, `Maximum number of results to return.`)
 {{- end -}}
 
+{{- /* wait-flags declares the --no-wait and --timeout flags of method ., which waits for a
+       state. */ -}}
+{{- define "wait-flags" -}}
+	cmd.Flags().BoolVar(&{{.CamelName}}SkipWait, "no-wait", {{.CamelName}}SkipWait, `do not wait to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
+	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", {{.Wait.Timeout}}*time.Minute, `maximum amount of time to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
+{{- end -}}
+
 {{- /* flag-usage is the help of the flag of request field .Field, which names the field's
        wire name when .HasFieldMask, and enum-flag-usage is the help of an enum flag. */ -}}
 {{- define "flag-usage" -}}
@@ -604,17 +535,10 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	{{- .Field.Summary | without "`" | trimSuffix "."}}{{if .Field.Summary}}. {{end}}Supported values: {{template "printArray" .Field.Entity.Enum}}{{if .HasFieldMask}}. Wire name: '{{.Field.Name}}'.{{end -}}
 {{- end -}}
 
-{{- /* pagination-flag-usage is the help of the hidden pagination flag of request field
-       .Field of .Method. */ -}}
+{{- /* pagination-flag-usage is the help of hidden flag ., a FieldFlag or a
+       ModularFlagJSON: its usage, or its field's summary. */ -}}
 {{- define "pagination-flag-usage" -}}
-	{{- $pg := .Method.Pagination -}}
-	{{- if and $pg.Token $pg.Token.PollField (eq .Field.Name $pg.Token.PollField.Name) -}}
-		Pagination token.
-	{{- else if and $pg.Limit (eq .Field.Name $pg.Limit.Name) (ne .Field.KebabName "limit") -}}
-		Number of results per API page.
-	{{- else -}}
-		{{- template "flag-usage" (dict "Field" .Field "HasFieldMask" false) -}}
-	{{- end -}}
+	{{- with .Usage}}{{.}}{{else}}{{template "flag-usage" (dict "Field" .Field "HasFieldMask" false)}}{{end -}}
 {{- end -}}
 
 {{- /* json-diagnostics returns the error of diags, the diagnostics of the --json flag, or
@@ -674,7 +598,6 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	{{- $hasIdPrompt := .HasIdPrompt -}}
 	{{- $withPrompt := .HasSingleRequiredRequestBodyFieldWithPrompt -}}
 	{{- $hasFieldMask := and $request $request.HasFieldMask -}}
-	{{- $method := .Method -}}
 	{{- with .Method }}
 
 func new{{.PascalName}}Modular() *cobra.Command {
@@ -690,13 +613,20 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- if .Pagination }}
 	var {{.CamelName}}Limit int
 	{{- end }}
+	{{- if $mod.Wait }}
+
+	var {{.CamelName}}SkipWait bool
+	var {{.CamelName}}Timeout time.Duration
+
+	{{template "wait-flags" .}}
+	{{- end }}
 	{{- if $mod.JSONSchema }}
 
 	{{template "json-flag" .}}
 	{{- end }}
 	{{- range $mod.Flags }}
 	{{- if not .Hidden }}
-	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask "Method" $method)}}
+	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask)}}
 	{{- end }}
 	{{- end }}
 	{{- if .Pagination }}
@@ -705,7 +635,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- end }}
 	{{- range $mod.Flags }}
 	{{- if .Hidden }}
-	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask "Method" $method)}}
+	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask)}}
 	cmd.Flags().Lookup("{{.Name}}").Hidden = true
 	{{- end }}
 	{{- end }}
@@ -746,8 +676,8 @@ func new{{.PascalName}}Modular() *cobra.Command {
 					return sdkgo.Page(response, err, func(r *{{$p.Response}}) []{{$p.Item}} { return r.{{$p.Items}} })
 					{{- end }}
 				}
-				name := func(item *{{$p.Item}}) *string { return {{$p.NameValue}} }
-				id := func(item *{{$p.Item}}) *string { return {{$p.IDValue}} }
+				name := func(item *{{$p.Item}}) *string {{template "modular-value" $p.NameValue}}
+				id := func(item *{{$p.Item}}) *{{$p.IDType}} {{template "modular-value" $p.IDValue}}
 				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "{{$p.Name}}")
 				sp.Close()
 				if err != nil {
@@ -768,6 +698,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $optionalIfJsonIsUsed }}
 			if !cmd.Flags().Changed("json") {
 		{{- end }}
+		{{- range $a.Parents }}
+			if {{.Target}} == nil {
+				{{.Target}} = &{{.Type}}{}
+			}
+		{{- end }}
 		{{- if eq $a.GoType "string" }}
 			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
 		{{- else if $a.Pointer }}
@@ -787,6 +722,16 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			}
 		{{- end }}
 		{{- end }}
+		{{- /* The timestamp flags are parsed where the legacy constructor parses them:
+		       after the positional arguments, and only in a command that has some. */ -}}
+		{{- range $mod.Flags }}
+		{{- if eq .Kind "timestamp" }}
+			if {{.Field.CamelName}}Param != "" {
+				{{template "parse-timestamp" (dict "Field" .Field "SourceValue" (printf "%sParam" .Field.CamelName) "Type" .GoType)}}
+				{{.Target}} = {{if .Pointer}}&{{end}}{{.Field.CamelName}}Field
+			}
+		{{- end }}
+		{{- end }}
 		{{- if and $mod.JSONSchema $withPrompt }}
 		}
 		{{- end }}
@@ -801,7 +746,57 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- end }}
 		{{- end }}
 
-		{{- if $mod.List }}
+		{{- if $mod.Wait }}
+		{{- $w := $mod.Wait }}
+
+		_, err = c.{{$mod.Method.Method}}(ctx, {{$mod.Req}})
+		if err != nil {
+			return err
+		}
+		if {{.CamelName}}SkipWait {
+			return nil
+		}
+		info, err := sdkgo.Wait(ctx, {{.CamelName}}Timeout, sdkgo.WaitFor[{{$w.Object}}]{
+			Poll: func(ctx context.Context) (*{{$w.Object}}, error) {
+				return c.{{$w.Poll}}(ctx, {{$w.Request}}{
+					{{- range $w.Bindings }}
+					{{.Field}}: {{.Value}},
+					{{- end }}
+				})
+			},
+			Success: {{$w.Success}},
+			{{- with $w.Failure }}
+			Failure: {{.}},
+			{{- end }}
+			State: func(r *{{$w.Object}}) string {
+				{{- range $w.State.Guards }}
+				if {{.}} == nil {
+					return ""
+				}
+				{{- end }}
+				return {{$w.State.Value}}
+			},
+			{{- with $w.Message }}
+			Message: func(r *{{$w.Object}}) (string, bool) {
+				{{- with .Head }}
+				if {{.}} == nil {
+					return "", false
+				}
+				{{- end }}
+				{{- range .Guards }}
+				if {{.}} == nil {
+					return "", true
+				}
+				{{- end }}
+				return {{.Value}}, true
+			},
+			{{- end }}
+		})
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), info)
+		{{- else if $mod.List }}
 
 		{{template "limit-check" .}}
 		{{- if $mod.List.Iterator }}
@@ -848,8 +843,30 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	flags.PtrVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`)
 	{{- else if eq $f.Kind "enum" -}}
 	flags.EnumVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", "{{$f.EnumType}}", `{{template "modular-flag-usage" .}}`{{range $f.EnumValues}}, "{{.}}"{{end}})
+	{{- else if eq $f.Kind "int-ptr" -}}
+	flags.IntPtrVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`)
+	{{- else if eq $f.Kind "timestamp" -}}
+	var {{$f.Field.CamelName}}Param string
+	cmd.Flags().StringVar(&{{$f.Field.CamelName}}Param, "{{$f.Name}}", {{$f.Field.CamelName}}Param, `{{template "modular-flag-usage" .}}`)
 	{{- else -}}
 	cmd.Flags().{{$f.ArgType}}(&{{$f.Target}}, "{{$f.Name}}", {{$f.Target}}, `{{template "modular-flag-usage" .}}`)
+	{{- end -}}
+{{- end -}}
+
+{{- /* modular-value is the body of a function that returns the value of a
+       ModularValueJSON, or nil when a message on the way to it is nil. */ -}}
+{{- define "modular-value" -}}
+	{{- if .Nils -}}
+	{
+		{{- range .Nils }}
+		if {{.}} == nil {
+			return nil
+		}
+		{{- end }}
+		return {{.Value}}
+	}
+	{{- else -}}
+	{ return {{.Value}} }
 	{{- end -}}
 {{- end -}}
 
@@ -858,7 +875,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 {{- define "modular-flag-usage" -}}
 	{{- $f := .Flag -}}
 	{{- if $f.Hidden -}}
-		{{- template "pagination-flag-usage" (dict "Method" .Method "Field" $f.Field) -}}
+		{{- template "pagination-flag-usage" $f -}}
 	{{- else if eq $f.Kind "enum" -}}
 		{{- template "enum-flag-usage" (dict "Field" $f.Field "HasFieldMask" .HasFieldMask) -}}
 	{{- else -}}
@@ -923,12 +940,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- $method := .Method -}}
 	{{- $sourceValue := .SourceValue -}}
 	{{- if $field.Entity.IsTimestamp -}}
-		{{$field.CamelName}}Bytes := []byte(fmt.Sprintf("\"%s\"", {{$sourceValue}}))
-		var {{$field.CamelName}}Field sdktime.Time
-		err = json.Unmarshal({{$field.CamelName}}Bytes, &{{$field.CamelName}}Field)
-		if err != nil {
-			return fmt.Errorf("invalid {{$field.ConstantName}}: %s", {{$sourceValue}})
-		}
+		{{template "parse-timestamp" (dict "Field" $field "SourceValue" $sourceValue "Type" "sdktime.Time")}}
 		{{template "request-body-obj" (dict "Method" $method "Field" $field)}} = {{if not $field.Required}}&{{end}}{{$field.CamelName}}Field
 	{{- else if $field.Entity.IsDuration -}}
 		{{$field.CamelName}}Bytes := []byte(fmt.Sprintf("\"%s\"", {{$sourceValue}}))
@@ -944,12 +956,25 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- end -}}
 {{- end -}}
 
+{{- /* parse-timestamp parses .SourceValue, the text of timestamp field .Field, into the
+       variable <field>Field of Go type .Type: the timestamp type of the Go SDK that the
+       legacy or the modular constructor calls. Both decode the text as a JSON string,
+       and fail with the same error. */ -}}
+{{- define "parse-timestamp" -}}
+	{{.Field.CamelName}}Bytes := []byte(fmt.Sprintf("\"%s\"", {{.SourceValue}}))
+	var {{.Field.CamelName}}Field {{.Type}}
+	err = json.Unmarshal({{.Field.CamelName}}Bytes, &{{.Field.CamelName}}Field)
+	if err != nil {
+		return fmt.Errorf("invalid {{.Field.ConstantName}}: %s", {{.SourceValue}})
+	}
+{{- end -}}
+
 {{- define "args-scan" -}}
 	{{- $field := .Field -}}
 	{{- $method := .Method -}}
 	{{- $arg := .Arg -}}
 	{{- $hasIdPrompt := .HasIdPrompt -}}
-	{{ $canUseJson := and $method.CanUseJson (not (in .ExcludeFromJson $method.KebabName)) }}
+	{{ $canUseJson := $method.HasJSONFlag }}
 	{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) (and $field.IsRequestBodyField $canUseJson) }}
 	{{- if $optionalIfJsonIsUsed  }}
 	if !cmd.Flags().Changed("json") {

@@ -3,7 +3,6 @@ package deploy
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -29,6 +28,19 @@ type statePull struct {
 }
 
 func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	diags := s.pull(ctx, b)
+	if diags.HasError() {
+		return diags
+	}
+	// Report the id of the state that won, the one StateUpdate keeps, even if the deploy fails
+	// before StateUpdate. A first deploy has none yet: StateUpdate assigns it.
+	if state, err := load(ctx, b); err == nil {
+		b.Metrics.DeploymentId = state.ID
+	}
+	return diags
+}
+
+func (s *statePull) pull(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	f, err := s.filerFactory(ctx, b)
 	if err != nil {
 		return diag.FromErr(err)
@@ -41,6 +53,7 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 		log.Infof(ctx, "Unable to open remote deployment state file: %s", err)
 		return diag.FromErr(err)
 	}
+	b.HasRemoteDeploymentState = remote != nil
 	if remote == nil {
 		log.Infof(ctx, "Remote deployment state file does not exist")
 		return nil
@@ -52,7 +65,7 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 	}
 
 	data := remote.Bytes()
-	err = validateRemoteStateCompatibility(bytes.NewReader(data))
+	state, err := validateRemoteStateCompatibility(bytes.NewReader(data))
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -67,12 +80,6 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 	// Write file to disk.
 	log.Infof(ctx, "Writing remote deployment state file to local cache directory")
 	if err := atomicfile.Write(statePath, data, 0o600); err != nil {
-		return diag.FromErr(err)
-	}
-
-	var state DeploymentState
-	err = json.Unmarshal(data, &state)
-	if err != nil {
 		return diag.FromErr(err)
 	}
 

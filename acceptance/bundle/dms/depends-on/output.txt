@@ -19,6 +19,7 @@ Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 === Deploy a job that references another: depends_on is recorded alongside the config, since the reference is resolved to a literal in the config itself
 
 >>> [CLI] bundle deploy
+Bundle "dms-depends-on-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-depends-on-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-depends-on-[UNIQUE_NAME]/default/files...
 Created jobs.child
 Created jobs.parent

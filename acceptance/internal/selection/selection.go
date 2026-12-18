@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,6 +89,19 @@ func (r Result) Tests() map[string][]string {
 		}
 	}
 	return tests
+}
+
+// Keep returns the selection with only the tests whose dir keep accepts, cut to limit, so
+// that the limit goes to tests a run doesn't skip. Call it on a selection made without a limit.
+func (r Result) Keep(keep func(dir string) bool, limit int) Result {
+	var kept []Test
+	for _, test := range r.Selected {
+		if keep(test.Dir) {
+			kept = append(kept, test)
+		}
+	}
+	dropped := r.Dropped + max(len(kept)-limit, 0)
+	return Result{Selected: kept[:min(len(kept), limit)], Dropped: dropped, Limit: limit}
 }
 
 // Counts says how many tests were selected and how many the limit cut.
@@ -211,7 +225,11 @@ func FindTestDirs(root string) ([]string, error) {
 // committed. The three-dot form origin/main...HEAD only covers committed
 // changes and misses unstaged edits, which breaks the "touch a config, run
 // the test" local dev workflow (same reason lintdiff.py uses --merge-base).
-func FromGit(root string, testDirs map[string]bool, limit int) (Result, error) {
+//
+// tools/testmask makes the same comparison to skip the PR cloud run when it has no test to
+// run (GetFilesChangedFromMain; the tools module cannot import this package). Keep the two
+// in sync.
+func FromGit(root string, testDirs map[string]bool, fixtures map[string]internal.Fixture, limit int) (Result, error) {
 	out, err := exec.Command("git", "diff", "--name-status", "--merge-base", "-M", "origin/main").Output()
 	if err != nil {
 		// A failed diff (most commonly a missing origin/main in a shallow CI checkout)
@@ -230,7 +248,7 @@ func FromGit(root string, testDirs map[string]bool, limit int) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return FromDiff(root, diff, testDirs, limit), nil
+	return FromDiff(root, diff, testDirs, fixtures, limit), nil
 }
 
 // withoutAddedExclusions ignores invariant configs that only disable more variants:
@@ -384,33 +402,62 @@ type changedDir struct {
 	// output was regenerated.
 	fixture   bool
 	generated bool
+
+	// subscribed is set when a source of a harness fixture the test subscribes to changed
+	// (internal.Fixture.Sources): the test runs on what the fixture builds.
+	subscribed bool
 }
 
 // The cap takes the highest scoring dirs, and the scores add up, so a dir that changed in
 // several ways outranks one that changed in a single way. A new test is the most likely to
 // be broken, while a dir where nothing but the golden output changed scores lowest: that
 // usually follows a change elsewhere in the tree and lands on hundreds of dirs at once,
-// which would otherwise fill the quota with tests this branch never edited.
+// which would otherwise fill the quota with tests this branch never edited. A change to a
+// fixture also lands on every test that subscribes to it, so those tests rank below the ones
+// the branch edited.
 const (
-	scoreNewTest   = 5
-	scoreChange    = 5
-	scoreGenerated = 1
-	scoreMoved     = 1
+	scoreNewTest    = 5
+	scoreChange     = 5
+	scoreSubscribed = 2
+	scoreGenerated  = 1
+	scoreMoved      = 1
 )
 
-func (d *changedDir) score(newVariant bool) int {
+// scoreVariant scores one variant the dir is restricted to, by what selected that variant: a
+// change to the dir itself would have dropped the restriction.
+func scoreVariant(f variantFilter) int {
+	score := 0
+	if f.newVariant {
+		score += scoreNewTest
+	}
+	if f.configChanged {
+		score += scoreChange
+	}
+	if f.subscribed {
+		score += scoreSubscribed
+	}
+	return score
+}
+
+func (d *changedDir) score() int {
 	if d.moved && !d.nonRenameChange {
 		// The files of a moved dir all arrive as renames. Moving a test does not change what
 		// it does, so those renames do not also count as changes.
+		if d.subscribed {
+			return scoreMoved + scoreSubscribed
+		}
 		return scoreMoved
 	}
 
 	score := 0
-	if d.newTest || newVariant {
+	if d.newTest {
 		score += scoreNewTest
 	}
 	if d.fixture {
 		score += scoreChange
+	}
+	if d.subscribed {
+		score += scoreSubscribed
 	}
 	if d.generated {
 		score += scoreGenerated
@@ -423,7 +470,7 @@ func (d *changedDir) score(newVariant bool) int {
 }
 
 // variantFilter is one variant of a dir, selected because the invariant config it is
-// generated from changed.
+// generated from changed or uses a changed fixture the dir subscribes to.
 type variantFilter struct {
 	// env is the KEY=value the variant is selected by.
 	env string
@@ -431,25 +478,31 @@ type variantFilter struct {
 	// newVariant is set when the config is new, so this variant of the dir is new while its
 	// other variants are not.
 	newVariant bool
+
+	// configChanged is set when the config changed; subscribed when it uses a changed fixture.
+	configChanged bool
+	subscribed    bool
 }
 
 // changedDirs maps a test dir, relative to acceptance/, to how it changed.
 type changedDirs map[string]*changedDir
 
 // addFilter restricts the dir to one more variant, unless a change to the dir itself
-// already runs every variant. Repeating a variant (a config and its setup script) keeps the
-// stronger record.
-func (d *changedDir) addFilter(env string, newVariant bool) {
+// already runs every variant. Repeating a variant (a config and its setup script, or a
+// config that also uses a changed fixture) merges the records.
+func (d *changedDir) addFilter(add variantFilter) {
 	if d.allVariants {
 		return
 	}
 	for i, filter := range d.filters {
-		if filter.env == env {
-			d.filters[i].newVariant = filter.newVariant || newVariant
+		if filter.env == add.env {
+			d.filters[i].newVariant = filter.newVariant || add.newVariant
+			d.filters[i].configChanged = filter.configChanged || add.configChanged
+			d.filters[i].subscribed = filter.subscribed || add.subscribed
 			return
 		}
 	}
-	d.filters = append(d.filters, variantFilter{env: env, newVariant: newVariant})
+	d.filters = append(d.filters, add)
 }
 
 func (c changedDirs) get(dir string) *changedDir {
@@ -505,9 +558,15 @@ func markChanged(dirs changedDirs, dir, path string) *changedDir {
 
 // FromDiff selects among testDirs the tests touched by `git diff --name-status` output,
 // keeping at most limit of them in the order documented on the score constants. root is the
-// acceptance directory, read for the variants each test dir runs.
-func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
+// acceptance directory, read for the variants each test dir runs and the fixtures it
+// subscribes to. fixtures are the harness fixtures by the names test.toml uses.
+//
+// tools/testmask/cloud.go repeats which files select a test, to skip the PR cloud run when it
+// has no test to run. A file that selects a test here must select one there too. Both are
+// tested on the cases in testdata/cloud_run.toml; add one for a new rule.
+func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]internal.Fixture, limit int) Result {
 	dirs := changedDirs{}
+	changedFixtures := map[string]bool{}
 
 	for line := range strings.SplitSeq(diff, "\n") {
 		// A rename line carries both paths ("R100\told\tnew"); the last field is the
@@ -518,6 +577,15 @@ func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 		}
 		status := fields[0]
 		path := fields[len(fields)-1]
+
+		// Both paths of a rename: a file that left a fixture changed it as well.
+		for name, fixture := range fixtures {
+			for _, changed := range fields[1:] {
+				if isFixtureSource(fixture, changed) {
+					changedFixtures[name] = true
+				}
+			}
+		}
 
 		// A rename also changes the dir the file left: it lost an input and may no longer
 		// pass. It only counts while that test dir still exists, so moving a whole dir does
@@ -547,9 +615,8 @@ func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 				// adds one variant of each dir, so only that variant is new; the
 				// -init.sh / -cleanup.sh companions of a config change how an existing
 				// variant runs.
-				d.fixture = true
 				isNewConfig := status == "A" && strings.HasSuffix(path, configName)
-				d.addFilter(filter, isNewConfig)
+				d.addFilter(variantFilter{env: filter, newVariant: isNewConfig, configChanged: true})
 			}
 			continue
 		}
@@ -586,15 +653,51 @@ func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 		}
 	}
 
+	if len(changedFixtures) > 0 {
+		configs := subscriptions{}
+		configsUsing := map[string][]string{}
+		for dir := range testDirs {
+			for name, enabled := range configs.fixturesOf(root, dir) {
+				if !enabled || !changedFixtures[name] {
+					continue
+				}
+				uses := fixtures[name].Uses
+				if strings.HasPrefix(dir, invariantDirPrefix) && uses != nil && !scriptsUse(root, dir, uses) {
+					// An invariant test that subscribes for its configs runs on what the
+					// fixture builds only in the variants generated from those.
+					if _, ok := configsUsing[name]; !ok {
+						configsUsing[name] = invariantConfigsUsing(root, uses)
+					}
+					for _, config := range configsUsing[name] {
+						filter := "INPUT_CONFIG=" + config
+						if hasVariant(root, dir, filter) {
+							dirs.get(dir).addFilter(variantFilter{env: filter, subscribed: true})
+						}
+					}
+					continue
+				}
+				d := dirs.get(dir)
+				// The test runs on what the fixture builds, whichever variant it is. The
+				// changed configs it was restricted to still count as changes to it.
+				for _, filter := range d.filters {
+					d.fixture = d.fixture || filter.configChanged
+				}
+				d.allVariants = true
+				d.filters = nil
+				d.subscribed = true
+			}
+		}
+	}
+
 	tests := make([]Test, 0, len(dirs))
 	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
 		d := dirs[dir]
 		if len(d.filters) == 0 {
-			tests = append(tests, Test{Dir: dir, Score: d.score(false)})
+			tests = append(tests, Test{Dir: dir, Score: d.score()})
 			continue
 		}
 		for _, filter := range d.filters {
-			tests = append(tests, Test{Dir: dir, Filter: filter.env, Score: d.score(filter.newVariant)})
+			tests = append(tests, Test{Dir: dir, Filter: filter.env, Score: scoreVariant(filter)})
 		}
 	}
 
@@ -610,4 +713,83 @@ func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 	dropped := max(len(tests)-limit, 0)
 	tests = tests[:len(tests)-dropped]
 	return Result{Selected: tests, Dropped: dropped, Limit: limit}
+}
+
+// scriptsUse reports whether the script of the test dir, or a script.prepare or
+// script.cleanup the harness runs with it, matches uses.
+func scriptsUse(root, dir string, uses *regexp.Regexp) bool {
+	if fileMatches(filepath.Join(root, dir, "script"), uses) {
+		return true
+	}
+	for d := dir; ; d = filepath.Dir(d) {
+		if fileMatches(filepath.Join(root, d, "script.prepare"), uses) || fileMatches(filepath.Join(root, d, "script.cleanup"), uses) {
+			return true
+		}
+		if d == "." || d == "" {
+			return false
+		}
+	}
+}
+
+// invariantConfigsUsing returns the invariant configs whose template or setup and teardown
+// scripts match uses.
+func invariantConfigsUsing(root string, uses *regexp.Regexp) []string {
+	dir := filepath.Join(root, invariantDirPrefix, "configs")
+	entries, _ := os.ReadDir(dir)
+	var names []string
+	for _, entry := range entries {
+		name := invariantConfigName(invariantConfigsPrefix + entry.Name())
+		if name != "" && !slices.Contains(names, name) && fileMatches(filepath.Join(dir, entry.Name()), uses) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func fileMatches(path string, re *regexp.Regexp) bool {
+	contents, err := os.ReadFile(path)
+	return err == nil && re.Match(contents)
+}
+
+// isFixtureSource reports whether the repo-relative path is built from one of the fixture's
+// Sources.
+func isFixtureSource(fixture internal.Fixture, path string) bool {
+	path = filepath.ToSlash(path)
+	for _, source := range fixture.Sources {
+		if strings.HasPrefix(path, source) && !IsUnbuiltSourceFile(path[len(source):]) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsUnbuiltSourceFile reports whether a file at path, relative to a fixture's source
+// directory, is one the fixture doesn't build: a test, a doc or testdata.
+func IsUnbuiltSourceFile(path string) bool {
+	return strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".md") ||
+		strings.HasPrefix(path, "testdata/") || strings.Contains(path, "/testdata/")
+}
+
+// subscriptions caches the Fixtures map of each directory, merged from the test.toml files
+// from root down to it, as the harness merges them: a key set closer to the test wins.
+type subscriptions map[string]map[string]bool
+
+// fixturesOf returns the fixtures the test dir subscribes to. A test.toml that does not parse
+// adds nothing; the harness reports it when it runs the test.
+func (s subscriptions) fixturesOf(root, dir string) map[string]bool {
+	if merged, ok := s[dir]; ok {
+		return merged
+	}
+	var merged map[string]bool
+	if dir == "." || dir == "" {
+		merged = map[string]bool{}
+	} else {
+		merged = maps.Clone(s.fixturesOf(root, filepath.ToSlash(filepath.Dir(dir))))
+	}
+	var config struct{ Fixtures map[string]bool }
+	if _, err := toml.DecodeFile(filepath.Join(root, dir, internal.ConfigFilename), &config); err == nil {
+		maps.Copy(merged, config.Fixtures)
+	}
+	s[dir] = merged
+	return merged
 }

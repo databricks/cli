@@ -1,0 +1,10 @@
+# Local only: a real workspace would need the referenced secret to exist.
+RecordRequests = false
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup", "tmp.json"]
+
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"
+
+# App deployment progress messages are non-deterministic, so filter them out entirely.
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""

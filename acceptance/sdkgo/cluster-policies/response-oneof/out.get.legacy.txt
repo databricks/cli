@@ -1,0 +1,14 @@
+
+>>> [CLI] cluster-policies get [UUID] -o json
+{
+  "created_at_timestamp": [UNIX_TIME_MILLIS],
+  "creator_user_name": "[USERNAME]",
+  "libraries": [
+    {
+      "jar": "a",
+      "whl": "b"
+    }
+  ],
+  "name": "two-members",
+  "policy_id": "[UUID]"
+}

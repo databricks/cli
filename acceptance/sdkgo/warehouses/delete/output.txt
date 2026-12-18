@@ -1,0 +1,10 @@
+
+>>> [CLI] warehouses delete [UUID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/warehouses
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sql/warehouses/[UUID]"
+}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/yamlutil"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -278,25 +279,8 @@ func dashboardURL(host string, runID, workspaceID int64) string {
 	return fmt.Sprintf("%s?o=%d", url, workspaceID)
 }
 
-// formatDuration turns a number of seconds into a compact human string such as
-// "1h 2m 3s". Trailing zero units are dropped, but a lone "0s" is kept so the
-// result is never empty.
 func formatDuration(totalSeconds int64) string {
-	hours := totalSeconds / 3600
-	minutes := (totalSeconds % 3600) / 60
-	seconds := totalSeconds % 60
-
-	var parts []string
-	if hours > 0 {
-		parts = append(parts, fmt.Sprintf("%dh", hours))
-	}
-	if minutes > 0 {
-		parts = append(parts, fmt.Sprintf("%dm", minutes))
-	}
-	if seconds > 0 || len(parts) == 0 {
-		parts = append(parts, fmt.Sprintf("%ds", seconds))
-	}
-	return strings.Join(parts, " ")
+	return airio.FormatDuration(totalSeconds)
 }
 
 // latestAttemptNumber is the Jobs attempt index, including preemptions.

@@ -1,0 +1,14 @@
+bundle:
+  name: dms-unclean-paths-$UNIQUE_NAME
+experimental:
+  deployment_history: true
+
+workspace:
+  root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle//dms-unclean-paths-$UNIQUE_NAME/
+  state_path: /Workspace/Users/${workspace.current_user.userName}//.bundle/dms-unclean-paths-$UNIQUE_NAME/state/
+
+resources:
+  schemas:
+    foo:
+      name: dms_unclean_schema_$UNIQUE_NAME
+      catalog_name: main

@@ -1,0 +1,56 @@
+
+>>> [CLI] account ip-access-lists create office ALLOW
+{
+  "ip_access_list": {
+    "address_count": 256,
+    "created_at": 1600000000000,
+    "created_by": 1234,
+    "enabled": true,
+    "ip_addresses": [
+      "192.0.2.0/24"
+    ],
+    "label": "office",
+    "list_id": "list-1",
+    "list_type": "ALLOW"
+  }
+}
+
+>>> [CLI] account ip-access-lists create --json {"label": "office", "list_type": "BLOCK", "ip_addresses": ["192.0.2.0/24", "198.51.100.7"]}
+{
+  "ip_access_list": {
+    "address_count": 256,
+    "created_at": 1600000000000,
+    "created_by": 1234,
+    "enabled": true,
+    "ip_addresses": [
+      "192.0.2.0/24"
+    ],
+    "label": "office",
+    "list_id": "list-1",
+    "list_type": "ALLOW"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/ip-access-lists",
+  "body": {
+    "label": "office",
+    "list_type": "ALLOW"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/ip-access-lists",
+  "body": {
+    "ip_addresses": [
+      "192.0.2.0/24",
+      "198.51.100.7"
+    ],
+    "label": "office",
+    "list_type": "BLOCK"
+  }
+}

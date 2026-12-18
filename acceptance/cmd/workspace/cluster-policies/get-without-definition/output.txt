@@ -1,0 +1,8 @@
+
+=== the get response has no definition
+
+>>> [CLI] cluster-policies get [UUID] -o json
+
+=== get prints nothing for a policy without a definition
+
+>>> [CLI] cluster-policies get [UUID]

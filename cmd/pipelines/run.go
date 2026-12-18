@@ -167,7 +167,7 @@ func fetchAndDisplayPipelineUpdate(ctx context.Context, w *databricks.WorkspaceC
 		return errors.New("no update ID provided")
 	}
 
-	getUpdateResponse, err := retry.With(ctx, retry.IsTransientRead, func() (*pipelines.GetUpdateResponse, error) {
+	getUpdateResponse, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*pipelines.GetUpdateResponse, error) {
 		return w.Pipelines.GetUpdate(ctx, pipelines.GetUpdateRequest{
 			PipelineId: pipelineId,
 			UpdateId:   updateId,
@@ -184,7 +184,7 @@ func fetchAndDisplayPipelineUpdate(ctx context.Context, w *databricks.WorkspaceC
 	latestUpdate := *getUpdateResponse.Update
 
 	// The public events API rejects event_type filters.
-	events, err := retry.With(ctx, retry.IsTransientRead, func() ([]pipelines.PipelineEvent, error) {
+	events, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]pipelines.PipelineEvent, error) {
 		return w.Pipelines.ListPipelineEventsAll(ctx, pipelines.ListPipelineEventsRequest{
 			PipelineId: pipelineId,
 			Filter:     fmt.Sprintf("update_id='%s'", updateId),

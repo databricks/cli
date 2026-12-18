@@ -20,6 +20,7 @@
 === first deploy triggers a run
 
 >>> [CLI] bundle deploy
+Bundle "job-runs-on-value-change-ref-fields" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref-fields/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref-fields/default/files...
 Created jobs.my_job
 Created jobs.other
@@ -74,7 +75,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
 Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
 {
@@ -114,7 +115,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_3]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_3]: SUCCESS
 Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
 {

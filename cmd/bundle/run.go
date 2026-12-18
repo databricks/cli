@@ -306,7 +306,7 @@ func executeScript(script config.Script, cmd *cobra.Command, b *bundle.Bundle) e
 	for _, name := range slices.Sorted(maps.Keys(script.Env)) {
 		env = append(env, name+"="+script.Env[name])
 	}
-	return execv.Shell(script.Content, b.BundleRootPath, env)
+	return execv.Shell(cmd.Context(), script.Content, b.BundleRootPath, env)
 }
 
 func executeInline(cmd *cobra.Command, args []string, b *bundle.Bundle) error {
@@ -315,7 +315,7 @@ func executeInline(cmd *cobra.Command, args []string, b *bundle.Bundle) error {
 		return err
 	}
 
-	return execv.Execv(execv.Options{
+	return execv.Execv(cmd.Context(), execv.Options{
 		Args: args,
 		Env:  scriptEnv(cmd, b),
 		Dir:  dir,

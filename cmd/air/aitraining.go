@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -86,6 +87,7 @@ func newBoundedAirClient(w *databricks.WorkspaceClient) (*client.DatabricksClien
 	}
 	clientCfg.HTTPTimeout = airMetadataRequestTimeout
 	clientCfg.RetryTimeout = airMetadataRetryTimeout
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 	return client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
 

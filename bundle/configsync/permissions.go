@@ -214,7 +214,7 @@ func permissionsReadSkip(resourceKey string, err error) SkippedChange {
 func unreadPermissionsAdapters(b *bundle.Bundle, plan *deployplan.Plan) map[string]*dresources.Adapter {
 	result := make(map[string]*dresources.Adapter)
 	for resourceKey, entry := range plan.Plan {
-		if isPermissionsOrGrantsSubResource(resourceKey) || !entry.Action.KeepsID() {
+		if isPermissionsOrGrantsSubResource(resourceKey) || !entry.KeepsID() {
 			continue
 		}
 		permissionsKey := resourceKey + ".permissions"
@@ -248,7 +248,7 @@ func readPermissions(ctx context.Context, b *bundle.Bundle, adapter *dresources.
 	}
 
 	id := objectType + fmt.Sprint(value)
-	remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return adapter.DoRead(ctx, id)
 	})
 	if err != nil {

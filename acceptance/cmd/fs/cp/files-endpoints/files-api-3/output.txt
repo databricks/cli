@@ -1,0 +1,46 @@
+
+=== The workspace lists Files API 3.0 only
+
+>>> [CLI] api post /__testserver/files/endpoints --json {"endpoints": ["FILES_API_3.0"]}
+
+=== A large file
+
+>>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin
+big.bin -> dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin
+
+>>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+{"method": "POST", "path": "/api/3.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin", "q": {"action": "complete-upload", "upload_id": "session-1"}, "body": {"parts": [{"part_number": 1, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 2, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 3, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 4, "etag": "\"5de75ce0a3899ed76c144d7d7c84003b\""}]}}
+{"method": "POST", "path": "/api/3.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin", "q": {"action": "initiate-upload", "overwrite": "false"}}
+{"method": "PUT", "path": "/api/3.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin", "q": {"part_number": "1", "upload_id": "session-1"}, "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/api/3.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin", "q": {"part_number": "2", "upload_id": "session-1"}, "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/api/3.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin", "q": {"part_number": "3", "upload_id": "session-1"}, "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/api/3.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin", "q": {"part_number": "4", "upload_id": "session-1"}, "raw_body": "[Binary 12582912 bytes]"}
+
+=== A small file
+
+>>> [CLI] fs cp small.txt dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
+small.txt -> dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
+
+>>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
+{"method": "PUT", "path": "/api/3.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt", "q": {"overwrite": "false"}, "raw_body": "small file\n"}
+
+=== Downloads read the file in one request to the workspace
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
+small file
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin local/big.bin
+dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin -> local/big.bin
+
+>>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
+
+=== Both files are in the Volume
+
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]
+big.bin
+small.txt

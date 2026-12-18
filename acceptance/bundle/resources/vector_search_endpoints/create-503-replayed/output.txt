@@ -2,6 +2,7 @@
 === The create request is applied but answered with a 503: the SDK repeats it, and the repeat fails because the endpoint exists
 
 >>> musterr [CLI] bundle deploy
+Bundle "vs-endpoint-503-replayed-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-503-replayed-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-endpoint-503-replayed-[UNIQUE_NAME]/default/files...
 Error: cannot create resources.vector_search_endpoints.my_endpoint: AI Search endpoint vs-endpoint-[UNIQUE_NAME] already exists. Please try again with a different endpoint name. (409 ALREADY_EXISTS)
 
@@ -11,6 +12,7 @@ API error_code: ALREADY_EXISTS
 API message: AI Search endpoint vs-endpoint-[UNIQUE_NAME] already exists. Please try again with a different endpoint name.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py --get --summary //vector-search/endpoints
 POST /api/2.0/vector-search/endpoints
@@ -40,3 +42,4 @@ API error_code: ALREADY_EXISTS
 API message: AI Search endpoint vs-endpoint-[UNIQUE_NAME] already exists. Please try again with a different endpoint name.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

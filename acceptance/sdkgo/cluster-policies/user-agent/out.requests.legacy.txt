@@ -1,0 +1,22 @@
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/cluster-policies_create cmd-exec-id/[UUID][0] interactive/none auth/pat"
+    ]
+  },
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "definition": "{}",
+    "name": "agent"
+  }
+}
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/cluster-policies_list cmd-exec-id/[UUID][1] interactive/none sdk-feature/pagination auth/pat"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}

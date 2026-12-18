@@ -12,6 +12,7 @@
 }
 
 >>> [CLI] bundle deploy
+Bundle "dashboards" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created dashboards.file_reference
 Files: 3 uploaded, 0 deleted
@@ -54,7 +55,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Try to redeploy the bundle and confirm that the out of band modification is detected:
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Warning: dashboard "file_reference" has been modified remotely
   at resources.dashboards.file_reference
   in databricks.yml:10:7
