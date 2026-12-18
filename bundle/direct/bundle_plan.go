@@ -100,7 +100,9 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *depl
 		}
 		return b.restoreLookup(ctx, path)
 	}
-	return append(errs, b.resolvePlanRefs(ctx, plan, resolve, lookup)...)
+	errs = append(errs, b.resolvePlanRefs(ctx, plan, resolve, lookup)...)
+	errs = append(errs, b.checkInputOnlyRefs(plan, states)...)
+	return errs
 }
 
 // restoredTarget returns nil when the restore has the state of the target. An internal resource, such as the
@@ -403,6 +405,68 @@ func checkUploadedRefs(root *config.Root, plan *deployplan.Plan, resourceKey str
 	return nil
 }
 
+// checkInputOnlyRefs returns one error per resolved state that kept a reference to a field of an
+// unchanged resource which the API does not return. It runs after resolvePlanRefs, so a reference
+// that resolution settled from the config or the state database is gone; only a reference whose
+// value apply reads from the target's remote state is left. A resource the plan creates or updates
+// carries the resolved value in its new state, so only an unchanged target is refused: its state is
+// rebuilt from the config at apply, where the reference survives and the remote state, which never
+// returns the field, is read instead.
+func (b *DeploymentBundle) checkInputOnlyRefs(plan *deployplan.Plan, states map[string]*structvar.StructVar) []error {
+	var errs []error
+	for _, resourceKey := range slices.Sorted(maps.Keys(states)) {
+		sv := states[resourceKey]
+		for _, path := range slices.Sorted(maps.Keys(sv.Refs)) {
+			refs, ok := dynvar.NewRef(dyn.V(sv.Refs[path]))
+			if !ok {
+				continue
+			}
+			for _, target := range refs.References() {
+				structPath, err := structpath.ParsePath(target)
+				if err != nil {
+					// resolveStateRefs reports the reference.
+					continue
+				}
+				targetKey, fieldPath, err := dabsReference(structPath)
+				if err != nil || fieldPath == nil {
+					// The lookup reports a field that has no DABs equivalent.
+					continue
+				}
+				entry, ok := plan.Plan[targetKey]
+				if !ok || entry.Action != deployplan.Skip || hasNewState(entry) {
+					continue
+				}
+				adapter, err := b.getAdapterForKey(targetKey)
+				if err != nil {
+					continue
+				}
+				if !isInputOnlyField(adapter, fieldPath) {
+					continue
+				}
+				errs = append(errs, fmt.Errorf("resource %s: field %s references %s, which the API does not return for the unchanged %s; deploy --plan cannot resolve it, so run 'bundle deploy' without --plan", resourceKey, path, target, targetKey))
+				break
+			}
+		}
+	}
+	return errs
+}
+
+// isInputOnlyField reports whether the API accepts the field but never returns it, per the resource's
+// ignore_remote_changes rules: the remote state is always empty there, whatever the config sends.
+func isInputOnlyField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg == nil {
+			continue
+		}
+		if reason, ok := findMatchingRule(path, cfg.IgnoreRemoteChanges); ok {
+			if strings.Contains(reason, "input_only") || reason == "not_returned_by_api" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // isUploadedPath reports whether the config path p of v is a local library that the build replaces with its
 // uploaded location. The build rewrites a value only when the check paired with the matched pattern classifies
 // it as a local library, so any other value at such a path, such as a workspace path, a package spec or a Maven
@@ -533,6 +597,9 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 	}
 
 	if errs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup); len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	if errs := b.checkInputOnlyRefs(plan, states); len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 	return nil

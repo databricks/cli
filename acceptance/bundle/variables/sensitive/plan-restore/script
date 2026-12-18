@@ -894,3 +894,172 @@ musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databric
 # The refusal happens before approval: any request that changes state would be listed here.
 tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
 cp .databricks/base.yml databricks.yml
+
+# The app source is created here and removed after the last app step, so the earlier steps keep
+# uploading the files they did before.
+mkdir -p app
+cat > app/app.py <<'EOF2'
+import http.server, os
+
+http.server.HTTPServer(
+    ("", int(os.environ["DATABRICKS_APP_PORT"])), http.server.SimpleHTTPRequestHandler
+).serve_forever()
+EOF2
+
+# The plan leaves an app unchanged whose env value holds a build output, and a secret references that
+# env value. The env value is input-only: the Apps API never returns it, so the reference cannot be
+# resolved from the app's remote state. The saved plan must be refused before any upload or create.
+cat > .databricks/app-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  apps:
+    env_app:
+      name: env-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: ${artifacts.test_artifact.build}
+EOF2
+cat > .databricks/app-secret.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  apps:
+    env_app:
+      name: env-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: ${artifacts.test_artifact.build}
+  secrets:
+    sec_env:
+      name: sec_env
+      catalog_name: main
+      schema_name: default
+      value: ${resources.apps.env_app.config.env[0].value}
+EOF2
+
+title "a reference to an input-only field of an unchanged app that holds a build output: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/app-base.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/app-secret.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app.json
+trace jq '[.plan["resources.apps.env_app"].action, .plan["resources.secrets.sec_env"].action]' .databricks/plan-app.json
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle deploy --plan .databricks/plan-app.json | contains.py "${SECRETS[@]}"
+# The refusal happens before approval: any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# The same reference, to an app the plan creates: the plan carries the env value the build resolved,
+# so the saved plan sends the value a plain deploy sends. The app name differs from the one above,
+# which this deploy's destroy leaves deleting.
+cat > .databricks/app-create.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  apps:
+    created_app:
+      name: created-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: ${artifacts.test_artifact.build}
+  secrets:
+    sec_created:
+      name: sec_created
+      catalog_name: main
+      schema_name: default
+      value: ${resources.apps.created_app.config.env[0].value}
+EOF2
+title "a reference to an input-only field of an app the plan creates: the saved plan sends the planned value"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/app-create.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-create.json
+trace jq '[.plan["resources.apps.created_app"].action, .plan["resources.secrets.sec_created"].action]' .databricks/plan-app-create.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-app-create.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort
+cp .databricks/base.yml databricks.yml
+
+# The same reference, to an unchanged app whose env value the config holds: the value is read from the
+# config, so the saved plan sends it.
+cat > .databricks/app-literal-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  apps:
+    literal_app:
+      name: literal-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: hello
+EOF2
+cat > .databricks/app-literal.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  apps:
+    literal_app:
+      name: literal-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: hello
+  secrets:
+    sec_literal:
+      name: sec_literal
+      catalog_name: main
+      schema_name: default
+      value: ${resources.apps.literal_app.config.env[0].value}
+EOF2
+
+title "a reference to an input-only field of an unchanged app whose value the config holds: the saved plan sends it"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/app-literal-base.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/app-literal.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-literal.json
+trace jq '[.plan["resources.apps.literal_app"].action, .plan["resources.secrets.sec_literal"].action]' .databricks/plan-app-literal.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-app-literal.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort
+cp .databricks/base.yml databricks.yml
+rm -r app
