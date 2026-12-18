@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,6 +67,7 @@ func newPoolsTableModel(t *testing.T, pools []poolWorkloadsData, reload func(con
 	r, _ := cmdio.NewRenderer(ctx, io.Discard)
 	runs := runsSource{fetcher: &runFetcher{ctx: ctx, w: newTestWorkspaceClient(t, "https://x.test")}}
 	source := newPoolsSource(newListStyles(r), pools, runs, reload)
+	source.links = runLinks{host: "https://x.test"}
 	m := newTableModel[poolTableRow, poolCols](r, source, source.rows())
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
 	return next.(poolsTableModel)
@@ -114,7 +119,7 @@ func TestPoolsTableColors(t *testing.T) {
 
 	// The pool ids take the body color, leaving blue to RUNNING, and a queue
 	// above zero is highlighted.
-	_, colors := summaryCells(testPoolsData(t)[0])
+	colors := summaryColors(testPoolsData(t)[0])
 	assert.Equal(t, []cmdio.Color{colN11, colN11, colN11, colN11, colN11, colAmber}, colors)
 
 	// Waiting, starting and running each have their own color, unlike in
@@ -124,7 +129,7 @@ func TestPoolsTableColors(t *testing.T) {
 	assert.Equal(t, colBlue, poolStateColor("RUNNING"))
 	assert.Equal(t, colN9, poolStateColor("TERMINATING"))
 	assert.Equal(t, colAmber, m.rows[1].colors()[poolColumnState])
-	_, colors = summaryCells(testPoolsData(t)[1])
+	colors = summaryColors(testPoolsData(t)[1])
 	assert.Equal(t, colN11, colors[5])
 
 	// The rendered cell carries the style: rendering it alone with that color
@@ -234,12 +239,31 @@ func TestPoolsTableReload(t *testing.T) {
 	assert.Equal(t, testPoolA, m.source.(poolsSource).selected)
 	assert.Len(t, m.rows, 2)
 
-	// A failed reload keeps the rows and says so.
+	// A failed reload keeps the rows and says why.
 	m, cmd = updatePoolsTable(t, m, teainput.Type("r"))
 	m, _ = updatePoolsTable(t, m, cmd())
 	assert.Len(t, m.rows, 2)
-	lines = plainViewLines(m.render())
-	assert.Contains(t, lines[len(lines)-1], "(load failed)")
+	assert.Contains(t, plainViewLines(m.render()), "Could not reload: boom")
+
+	// The next reload clears it.
+	m, cmd = updatePoolsTable(t, m, teainput.Type("r"))
+	m, _ = updatePoolsTable(t, m, cmd())
+	assert.NotContains(t, plainViewLines(m.render()), "Could not reload: boom")
+}
+
+func TestPoolsTableTabWaitsForReload(t *testing.T) {
+	// tab while a reload is in flight does nothing, so the reload cannot land
+	// on a pool picked after it started.
+	m := newPoolsTableModel(t, testPoolsData(t), func(context.Context) ([]poolWorkloadsData, error) {
+		return testPoolsData(t), nil
+	})
+	m, reload := updatePoolsTable(t, m, teainput.Type("r"))
+	require.NotNil(t, reload)
+	_, cmd := updatePoolsTable(t, m, teainput.Press("tab"))
+	assert.Nil(t, cmd)
+	m, _ = updatePoolsTable(t, m, reload())
+	m = pressPoolsTable(t, m, "tab")
+	assert.Equal(t, testPoolA, m.source.(poolsSource).selected)
 }
 
 func TestPoolsTableHyperlinks(t *testing.T) {
@@ -325,7 +349,41 @@ func TestPoolsTableNarrowTerminalHidesColumns(t *testing.T) {
 	assert.Empty(t, m.cols.hiddenNames())
 	m, _ = updatePoolsTable(t, m, tea.WindowSizeMsg{Width: 70, Height: 24})
 	assert.Equal(t, []string{"KIND", "MLFLOW", "STARTED"}, m.cols.hiddenNames())
-	for _, line := range plainViewLines(m.render())[6:11] {
+	// Every line fits, the summary above the table included.
+	for _, line := range plainViewLines(m.render()) {
 		assert.LessOrEqual(t, ansi.StringWidth(line), 70, line)
 	}
+}
+
+func TestTaskKeyOfTaskRun(t *testing.T) {
+	run := &jobs.Run{Tasks: []jobs.RunTask{{TaskKey: "prep", RunId: 11}, {TaskKey: "train", RunId: 12}}}
+	assert.Equal(t, "train", taskKeyOfTaskRun(run, "12"))
+	assert.Equal(t, "prep", taskKeyOfTaskRun(run, "11"))
+	assert.Empty(t, taskKeyOfTaskRun(run, "99"))
+	assert.Empty(t, taskKeyOfTaskRun(run, ""))
+}
+
+func TestPoolsTableDetailsShowTheTaskOnThePool(t *testing.T) {
+	// A job of two AI runtime tasks where the second holds the pool: i and L
+	// show that task, not the first.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.2/jobs/runs/get" {
+			_, _ = w.Write([]byte(`{"run_id":8841,"tasks":[{"task_key":"prep","run_id":11},{"task_key":"train","run_id":12}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	ctx := cmdio.MockDiscard(t.Context())
+	s := poolsSource{runs: runsSource{fetcher: &runFetcher{ctx: ctx, w: newTestWorkspaceClient(t, srv.URL)}}}
+	var gotKey string
+	render := func(_ context.Context, _ *databricks.WorkspaceClient, run *jobs.Run, runID int64, taskKey string) (string, error) {
+		gotKey = taskKey
+		return "details", nil
+	}
+	msg := s.taskDetail("Run Details", 8841, "12", render)().(detailMsg)
+	require.NoError(t, msg.err)
+	assert.Equal(t, "train", gotKey)
+	assert.Equal(t, "details", msg.body)
 }

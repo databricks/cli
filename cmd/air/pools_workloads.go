@@ -318,8 +318,7 @@ func poolWorkloadRowFrom(w aiTrainingWorkflow) poolWorkloadRow {
 
 // showPoolWorkloads prints the workload view. A named pool keeps the payload of
 // a single pool, as before the view. In a terminal with color the view is the
-// interactive table, which r reloads with reload; without a reload (the view
-// is off) it is printed.
+// interactive table, which r reloads with reload.
 func showPoolWorkloads(ctx context.Context, cmd *cobra.Command, named bool, pools []poolWorkloadsData, reload func(context.Context) ([]poolWorkloadsData, error)) error {
 	if root.OutputType(cmd) != flags.OutputText {
 		if named {
@@ -328,28 +327,53 @@ func showPoolWorkloads(ctx context.Context, cmd *cobra.Command, named bool, pool
 		return renderEnvelope(ctx, poolWorkloadsListData{Pools: pools})
 	}
 	out := cmd.OutOrStdout()
-	if r, color := cmdio.NewRenderer(ctx, out); reload != nil && color && cmdio.IsPagerSupported(ctx) {
+	if r, color := cmdio.NewRenderer(ctx, out); showsPoolsTable(ctx, color, reload) {
 		return runPoolsTable(ctx, cmd, r, pools, reload)
 	}
 	renderPoolWorkloads(out, pools)
 	return nil
 }
 
+// showsPoolsTable reports whether the view is the interactive table rather
+// than printed: as for `air list`, on a color terminal that can page, and only
+// for a caller that has a reload to give it.
+func showsPoolsTable(ctx context.Context, color bool, reload func(context.Context) ([]poolWorkloadsData, error)) bool {
+	return reload != nil && color && cmdio.IsPagerSupported(ctx)
+}
+
+// poolSummaryHeader and poolSummaryCells are the summary line of a pool, in the
+// printed view and in the interactive table's heading.
+var poolSummaryHeader = []string{"POOL", "TYPE", "RESERVED", "USED", "IDLE", "QUEUED"}
+
+func poolSummaryCells(p poolWorkloadsData) []string {
+	return []string{
+		orNA(p.ID), orNA(p.AcceleratorType), strconv.FormatInt(p.ReservedAccelerators, 10),
+		countCell(p.UsedAccelerators), countCell(p.IdleAccelerators), countCell(p.QueuedWorkloads),
+	}
+}
+
+// poolNoteText is what both views say in place of a pool's rows, or above them
+// when not all are shown; "" for none.
+func poolNoteText(p poolWorkloadsData) string {
+	switch {
+	case p.viewOff:
+		return "Workloads are not available for this GPU Pool yet."
+	case p.WorkloadsError != "":
+		return p.WorkloadsError
+	case p.MoreNotShown:
+		return "Not all workloads are shown."
+	}
+	return ""
+}
+
 // renderPoolWorkloads prints each pool as a summary line followed by its
 // workload rows.
 func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
-	summaryHeader := []string{"POOL", "TYPE", "RESERVED", "USED", "IDLE", "QUEUED"}
-	summary := func(p poolWorkloadsData) []string {
-		return []string{
-			orNA(p.ID), orNA(p.AcceleratorType), strconv.FormatInt(p.ReservedAccelerators, 10),
-			countCell(p.UsedAccelerators), countCell(p.IdleAccelerators), countCell(p.QueuedWorkloads),
-		}
-	}
 	// With the view off everywhere there are no workloads: one summary table.
 	if !slices.ContainsFunc(pools, func(p poolWorkloadsData) bool { return !p.viewOff }) {
-		rows := [][]string{summaryHeader}
+		rows := [][]string{poolSummaryHeader}
 		for _, p := range pools {
-			rows = append(rows, summary(p))
+			rows = append(rows, poolSummaryCells(p))
 		}
 		writeColumns(out, rows)
 		return
@@ -358,19 +382,15 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 		if i > 0 {
 			fmt.Fprintln(out)
 		}
-		writeColumns(out, [][]string{summaryHeader, summary(p)})
+		writeColumns(out, [][]string{poolSummaryHeader, poolSummaryCells(p)})
 		fmt.Fprintln(out)
 
-		switch {
-		case p.viewOff:
-			fmt.Fprintln(out, "Workloads are not available for this GPU Pool yet.")
-			continue
-		case p.WorkloadsError != "":
-			fmt.Fprintln(out, p.WorkloadsError)
-			continue
-		case p.MoreNotShown:
-			fmt.Fprintln(out, "Not all workloads are shown.")
-		case len(p.Workloads) == 0:
+		if note := poolNoteText(p); note != "" {
+			fmt.Fprintln(out, note)
+			if !p.MoreNotShown {
+				continue
+			}
+		} else if len(p.Workloads) == 0 {
 			fmt.Fprintln(out, "No running or queued workloads.")
 			continue
 		}

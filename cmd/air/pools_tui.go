@@ -2,6 +2,8 @@ package aircmd
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -9,6 +11,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
 )
 
@@ -34,8 +39,7 @@ func runPoolsTable(ctx context.Context, cmd *cobra.Command, r *cmdio.Renderer, p
 	return err
 }
 
-// runLinks builds the table's hyperlinks as `air list` does; with no host the
-// cells are plain text.
+// runLinks builds the table's hyperlinks as `air list` does.
 type runLinks struct {
 	host        string
 	workspaceID int64
@@ -45,7 +49,7 @@ type runLinks struct {
 // `air list` links a job run to. Without the workspace id that page could open
 // another workspace on a unified host, so the run is then not linked.
 func (l runLinks) runURL(r poolWorkloadRow) string {
-	if r.RunPageURL != "" || l.host == "" || l.workspaceID == 0 {
+	if r.RunPageURL != "" || l.workspaceID == 0 {
 		return r.RunPageURL
 	}
 	runID, err := parseRunID(r.JobRunID)
@@ -58,7 +62,7 @@ func (l runLinks) runURL(r poolWorkloadRow) string {
 // mlflowURL is the row's MLflow run, linked to its Logs tab as in `air list`.
 func (l runLinks) mlflowURL(r poolWorkloadRow) string {
 	ids := r.mlflowIDs()
-	if ids == nil || l.host == "" {
+	if ids == nil {
 		return "-"
 	}
 	return mlflowLogsURL(l.host, ids)
@@ -329,17 +333,8 @@ func (s poolsSource) renderRow(cols poolCols, row poolTableRow, selected bool) s
 			link := s.links.runURL(row.poolWorkloadRow)
 			cells = append(cells, s.styles.cell(base, text, width, fg(colors[col]), false, link != "", link))
 		case poolColumnMLflow:
-			if url := s.links.mlflowURL(row.poolWorkloadRow); url != "-" {
-				lr := listRow{MLflowURL: url, MLflowLabel: text}
-				cells = append(cells, s.styles.mlflowCell(base, width, lr, selected, true))
-				continue
-			}
-			// No host to link to: the label alone, in the link color.
-			mlflowFg := colBlue
-			if text == "-" {
-				mlflowFg = colN9
-			}
-			cells = append(cells, s.styles.cell(base, text, width, fg(mlflowFg), false, false, ""))
+			lr := listRow{MLflowURL: s.links.mlflowURL(row.poolWorkloadRow), MLflowLabel: text}
+			cells = append(cells, s.styles.mlflowCell(base, width, lr, selected, true))
 		default:
 			cells = append(cells, s.styles.cell(base, text, width, fg(colors[col]), poolRightAligned(poolColumn(col)), false, ""))
 		}
@@ -385,7 +380,9 @@ func (s poolsSource) action(key string, row *poolTableRow) (rowAction, bool) {
 			step = -1
 		}
 		next := s.cycled(step)
-		return rowAction{cmd: func() tea.Msg {
+		// A reload action, so it waits for a reload in flight, which would
+		// otherwise land on the pool selected before it.
+		return rowAction{reload: true, cmd: func() tea.Msg {
 			return reloadMsg[poolTableRow, poolCols]{source: next, rows: next.rows()}
 		}}, true
 	}
@@ -398,11 +395,46 @@ func (s poolsSource) action(key string, row *poolTableRow) (rowAction, bool) {
 	}
 	switch key {
 	case "i":
-		return rowAction{detailTitle: "Run Details", cmd: s.runs.fetchRunDetail(runID, "")}, true
+		return rowAction{detailTitle: "Run Details", cmd: s.taskDetail("Run Details", runID, row.TaskRunID, runDetailTextOf)}, true
 	case "L", "l":
-		return rowAction{detailTitle: "Logs Snapshot", cmd: s.runs.fetchRunLogs(runID, "")}, true
+		return rowAction{detailTitle: "Logs Snapshot", cmd: s.taskDetail("Logs Snapshot", runID, row.TaskRunID, runLogsSnapshotOf)}, true
 	}
 	return rowAction{}, false
+}
+
+// taskDetail fetches the run and fills the pane with render for the task that
+// holds the pool, the one taskRunID names, as `air list` does for its row's
+// task.
+func (s poolsSource) taskDetail(title string, runID int64, taskRunID string, render func(context.Context, *databricks.WorkspaceClient, *jobs.Run, int64, string) (string, error)) tea.Cmd {
+	ctx, w := s.runs.fetcher.ctx, s.runs.fetcher.w
+	return func() tea.Msg {
+		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+		if err != nil {
+			if errors.Is(err, apierr.ErrResourceDoesNotExist) {
+				err = fmt.Errorf("run %d not found", runID)
+			} else {
+				err = fmt.Errorf("failed to fetch run: %w", err)
+			}
+			return detailMsg{title: title, err: err}
+		}
+		body, err := render(ctx, w, run, runID, taskKeyOfTaskRun(run, taskRunID))
+		return detailMsg{title: title, body: body, err: err}
+	}
+}
+
+// taskKeyOfTaskRun is the key of the run's task with the given task run id, or
+// "" (the first AI runtime task) when none has it.
+func taskKeyOfTaskRun(run *jobs.Run, taskRunID string) string {
+	id, err := strconv.ParseInt(taskRunID, 10, 64)
+	if err != nil {
+		return ""
+	}
+	for _, t := range run.Tasks {
+		if t.RunId == id {
+			return t.TaskKey
+		}
+	}
+	return ""
 }
 
 // reload reads the pools again, keeping the selected pool.
@@ -420,67 +452,46 @@ func (s poolsSource) reload() rowAction {
 	}}
 }
 
-var poolSummaryNames = []string{"POOL", "TYPE", "RESERVED", "USED", "IDLE", "QUEUED"}
-
-// summaryCells is a pool's line of the summary, with the color of each cell.
-func summaryCells(p poolWorkloadsData) ([]string, []cmdio.Color) {
+// summaryColors are the colors of a pool's summary cells: a queue above zero
+// is highlighted.
+func summaryColors(p poolWorkloadsData) []cmdio.Color {
 	queued := colN11
 	if p.QueuedWorkloads != nil && *p.QueuedWorkloads > 0 {
 		queued = colAmber
 	}
-	return []string{
-		orNA(p.ID), orNA(p.AcceleratorType), strconv.FormatInt(p.ReservedAccelerators, 10),
-		countCell(p.UsedAccelerators), countCell(p.IdleAccelerators), countCell(p.QueuedWorkloads),
-	}, []cmdio.Color{
-		colN11, colN11, colN11, colN11, colN11, queued,
-	}
+	return []cmdio.Color{colN11, colN11, colN11, colN11, colN11, queued}
 }
 
 // heading is the pools' summary, as the printed view shows it, with the
 // selected pool marked like the selected row and the notes of pools whose
 // workloads are not all shown.
 func (s poolsSource) heading() string {
-	widths := make([]int, len(poolSummaryNames))
-	right := make([]bool, len(poolSummaryNames))
-	for i, name := range poolSummaryNames {
+	widths := make([]int, len(poolSummaryHeader))
+	right := make([]bool, len(poolSummaryHeader))
+	for i, name := range poolSummaryHeader {
 		widths[i] = lipgloss.Width(name)
 	}
 	for _, p := range s.pools {
-		texts, _ := summaryCells(p)
-		for i, text := range texts {
+		for i, text := range poolSummaryCells(p) {
 			widths[i] = max(widths[i], lipgloss.Width(stripControl(text)))
 		}
 	}
-	muted := make([]cmdio.Color, len(poolSummaryNames))
+	muted := make([]cmdio.Color, len(poolSummaryHeader))
 	for i := range muted {
 		muted[i] = colN9
 	}
-	lines := []string{s.renderLine(poolSummaryNames, widths, muted, right, false)}
+	lines := []string{s.renderLine(poolSummaryHeader, widths, muted, right, false)}
 	for _, p := range s.pools {
-		texts, colors := summaryCells(p)
-		lines = append(lines, s.renderLine(texts, widths, colors, right, p.ID == s.selected))
+		lines = append(lines, s.renderLine(poolSummaryCells(p), widths, summaryColors(p), right, p.ID == s.selected))
 	}
 	faint := s.styles.r.NewStyle().Foreground(colN9)
 	for _, p := range s.pools {
-		if note := poolNote(p); note != "" {
-			lines = append(lines, faint.Render("   "+p.ID+": "+note))
+		if note := poolNoteText(p); note != "" {
+			lines = append(lines, faint.Render("   "+stripControl(p.ID)+": "+note))
 		}
 	}
 	// A blank line between the summary and the table.
 	return strings.Join(lines, "\n") + "\n \n"
-}
-
-// poolNote is what the printed view says in place of, or above, a pool's rows.
-func poolNote(p poolWorkloadsData) string {
-	switch {
-	case p.viewOff:
-		return "Workloads are not available for this GPU Pool yet."
-	case p.WorkloadsError != "":
-		return p.WorkloadsError
-	case p.MoreNotShown:
-		return "Not all workloads are shown."
-	}
-	return ""
 }
 
 func (s poolsSource) legend() (full, short string) {
