@@ -446,27 +446,38 @@ func TestPoolAPIErrorCanceled(t *testing.T) {
 }
 
 func TestPoolWorkloadRowTimesAndLinks(t *testing.T) {
-	// STARTED and DURATION follow `air list`: the start of a Jobs run is its
-	// submit time, and an active run's duration counts to now.
+	// STARTED is when the workload started running on the pool and DURATION
+	// how long it has run since.
 	now := time.Date(2026, 12, 17, 9, 42, 30, 0, time.UTC)
 	poolsNow = func() time.Time { return now }
 	t.Cleanup(func() { poolsNow = time.Now })
 
 	var ws []aiTrainingWorkflow
 	require.NoError(t, json.Unmarshal([]byte(`[
-		{"job_run_id":"8841","status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","job":{"run_page_url":"https://x.test/jobs/runs/8841"},"mlflow":{"experiment_id":"4410","run_id":"0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"}},"submit_time":"2026-12-17T08:00:00Z"},
-		{"notebook_id":"4113","status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}}
+		{"job_run_id":"8850","status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"},"submit_time":"2026-12-17T09:30:00Z"},
+		{"job_run_id":"8841","status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING","start_time":"2026-12-17T08:10:00Z","job":{"run_page_url":"https://x.test/jobs/runs/8841"},"mlflow":{"experiment_id":"4410","run_id":"0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"}},"submit_time":"2026-12-17T08:00:00Z"},
+		{"job_run_id":"8839","status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING"},"submit_time":"2026-12-17T08:00:00Z"},
+		{"notebook_id":"4113","status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING"}}
 	]`), &ws))
-	job, notebook := poolWorkloadRowFrom(ws[0]), poolWorkloadRowFrom(ws[1])
+	waiting, running, noStart, notebook := poolWorkloadRowFrom(ws[0]), poolWorkloadRowFrom(ws[1]), poolWorkloadRowFrom(ws[2]), poolWorkloadRowFrom(ws[3])
 
-	assert.Equal(t, "2026-12-17T08:00:00", startedDisplay(job.started()))
-	assert.Equal(t, "1h 42m 30s", job.duration())
-	assert.Equal(t, "https://x.test/jobs/runs/8841", job.RunPageURL)
-	assert.Equal(t, "…a6d7e8f9a01", job.mlflowLabel())
+	// Waiting: no STARTED and no DURATION.
+	assert.Equal(t, "-", startedDisplay(waiting.started()))
+	assert.Equal(t, "-", waiting.duration())
+	assert.Nil(t, waiting.StartTime)
 
-	// Without the fields the cells are "-", as `air list` shows them.
-	assert.Equal(t, "-", startedDisplay(notebook.started()))
+	// Running: started at 08:10, running for 1h 32m 30s.
+	assert.Equal(t, "2026-12-17T08:10:00", startedDisplay(running.started()))
+	assert.Equal(t, "12-17 08:10", startedCompact(running.started()))
+	assert.Equal(t, "1h 32m 30s", running.duration())
+	assert.Equal(t, "https://x.test/jobs/runs/8841", running.RunPageURL)
+	assert.Equal(t, "…a6d7e8f9a01", running.mlflowLabel())
+
+	// Running without a start time (an older backend): no number that means
+	// something else.
+	assert.Equal(t, "-", startedDisplay(noStart.started()))
+	assert.Equal(t, "-", noStart.duration())
+
 	assert.Equal(t, "-", notebook.duration())
-	assert.Empty(t, notebook.RunPageURL)
 	assert.Equal(t, "-", notebook.mlflowLabel())
 }

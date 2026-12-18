@@ -23,6 +23,7 @@
         "job_run_id": "8841",
         "task_run_id": "9841",
         "submit_time": "[TIMESTAMP]",
+        "start_time": "[TIMESTAMP]",
         "run_page_url": "https://test.cloud.databricks.com/jobs/runs/8841",
         "mlflow_experiment_id": "4410",
         "mlflow_run_id": "0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"

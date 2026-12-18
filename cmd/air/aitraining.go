@@ -90,7 +90,9 @@ type aiTrainingWorkflowSpec struct {
 
 type aiTrainingWorkflowStatus struct {
 	State string `json:"state"`
-	Job   *struct {
+	// StartTime is when the workload started running on its GPU Pool.
+	StartTime json.RawMessage `json:"start_time"`
+	Job       *struct {
 		RunPageURL string `json:"run_page_url"`
 	} `json:"job"`
 	Mlflow *struct {
