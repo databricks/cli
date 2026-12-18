@@ -63,11 +63,13 @@ const (
 var apiErrorCodeRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z_]*$`) })
 
 // modelError carries the JSON error code and retryability of a failure whose
-// message is err's.
+// message is err's. details are what the message names, which the JSON error also
+// carries in its own fields.
 type modelError struct {
 	code      string
 	retryable bool
 	err       error
+	details   errorDetails
 }
 
 func (e *modelError) Error() string { return e.err.Error() }
@@ -336,7 +338,11 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	if retryable {
 		kind = "TRANSIENT"
 	}
-	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
+	var details errorDetails
+	if coded, ok := errors.AsType[*modelError](err); ok {
+		details = coded.details
+	}
+	return renderErrorWithDetails(cmd.Context(), cmd, code, kind, retryable, err, details)
 }
 
 // jsonOutput reports whether the command prints JSON. A command built outside root has no
