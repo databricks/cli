@@ -46,7 +46,7 @@ func Groups() []cobra.Group {
 		},
 		{
 			ID:    "vectorsearch",
-			Title: "Vector Search",
+			Title: "AI Search (Vector Search API)",
 		},
 		{
 			ID:    "aisearch",

@@ -8629,10 +8629,9 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "image_uri": {
-                      "description": "[Private Preview] Customer-provided container image to use as the whole environment for this workload, stored in\nDatabricks Artifact Registry and named by its Unity Catalog name and tag, as\n`catalog.schema.artifact:tag`. Cannot be combined with `environment_version` or\n`base_environment`.",
+                      "description": "[Beta] Customer-provided container image to use as the whole environment for this workload, stored in\nDatabricks Artifact Registry and named by its Unity Catalog name and tag, as\n`catalog.schema.artifact:tag`. Cannot be combined with `environment_version` or\n`base_environment`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "java_dependencies": {
                       "description": "List of Java dependencies. Each dependency is a string representing a Java library path. For example: `/Volumes/path/to/test.jar`.",
@@ -14725,6 +14724,11 @@
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
+                    "overrides": {
+                      "description": "Overrides applied to runs started by this trigger.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.TriggerConfigurationOverrides",
+                      "x-databricks-launch-stage": "GA"
+                    },
                     "pause_status": {
                       "description": "Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PauseStatus",
@@ -14748,6 +14752,26 @@
                     "table_update": {
                       "description": "Table update trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.TableUpdateTriggerConfiguration",
+                      "x-databricks-launch-stage": "GA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "jobs.TriggerConfigurationOverrides": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Settings that override job defaults for runs started by this trigger.",
+                  "properties": {
+                    "job_parameters": {
+                      "description": "Job parameter values keyed by name. Keys must be defined on the job.\nOmitted parameters inherit their job defaults. Values support the dynamic value\nreferences available for this trigger type.",
+                      "$ref": "#/$defs/map/string",
                       "x-databricks-launch-stage": "GA"
                     }
                   },
