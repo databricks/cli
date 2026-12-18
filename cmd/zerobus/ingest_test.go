@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -88,16 +89,10 @@ func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
 	printErr := errors.New("output closed")
 	mux := http.NewServeMux()
-	var srv *httptest.Server
-	mux.HandleFunc("GET /oidc/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"token_endpoint":%q}`, srv.URL+"/oidc/v1/token")
-	})
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprint(w, `{"access_token":"tok","token_type":"Bearer","expires_in":3600}`)
+		_, _ = fmt.Fprint(w, `{"access_token":"tok"}`)
 	})
-	srv = httptest.NewServer(mux)
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
 	testutil.CleanupEnvironment(t)
@@ -209,6 +204,39 @@ func TestRunIngestResult(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestResolveClientSetsConfigUsed(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	cmd := &cobra.Command{Use: "ingest"}
+	cmd.Flags().String("profile", "", "")
+	require.NoError(t, cmd.Flags().Set("profile", "P"))
+	cmd.SetContext(t.Context())
+
+	require.NoError(t, resolveClient(cmd))
+	// The root error path and telemetry read the config from the context; without it they lose the profile and host.
+	assert.Equal(t, "P", cmdctx.ConfigUsed(cmd.Context()).Profile)
+	assert.Equal(t, "https://ws.test", cmdctx.WorkspaceClient(cmd.Context()).Config.Host)
+	transport := cmdctx.WorkspaceClient(cmd.Context()).Config.HTTPTransport
+	require.NotNil(t, transport)
+	assert.Nil(t, httptransport.ConfiguredTransport(transport))
+}
+
+func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
+	w := &databricks.WorkspaceClient{Config: &config.Config{
+		Profile:     "ACCOUNT",
+		Host:        "https://accounts.example.test",
+		AccountID:   "account",
+		WorkspaceID: "none",
+	}}
+	_, _, err := profileCredentials(w)
+	require.ErrorContains(t, err, "account console host")
+	assert.ErrorContains(t, err, "workspace-scoped profile")
+	assert.NotContains(t, err.Error(), "set workspace_id")
 }
 
 // newRunCommand writes profile P with zerobus_endpoint and returns an ingest

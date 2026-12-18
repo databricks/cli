@@ -15,13 +15,16 @@ import (
 // script or an agent can branch without parsing the message. The command help
 // lists them.
 const (
-	// ExitConfig is a configuration error: the endpoint is missing or invalid.
+	// ExitConfig is a configuration error; the command help lists the cases.
 	ExitConfig = 10
 	// ExitNoCredentials is a profile that is not an OAuth M2M (service principal)
-	// profile, or credentials set in environment variables.
+	// profile, or a credential that comes from an environment variable.
 	ExitNoCredentials = 11
-	// ExitNotAuthorized is a service principal that Zerobus reports may not write to the table.
-	// No records were written.
+	// ExitCredentialsRejected is a service principal client ID or secret that was rejected.
+	// No records were written: after a written batch, the code is ExitPartiallyWritten.
+	ExitCredentialsRejected = 12
+	// ExitNotAuthorized is a service principal that may not write to the table, or a
+	// table that doesn't exist. No records were written.
 	ExitNotAuthorized = 13
 	// ExitTableNotFound is a table that doesn't exist, as reported by Zerobus after
 	// the token was issued. No records were written.
