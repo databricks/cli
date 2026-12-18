@@ -1,0 +1,4 @@
+trace $CLI account log-delivery list --status ENABLED --credentials-id creds-1 --storage-configuration-id storage-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

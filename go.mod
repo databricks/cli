@@ -28,6 +28,7 @@ require (
 	github.com/databricks/sdk-go/customllms v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/marketplaces v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/notificationdestinations v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/oauth v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.6.0 // Apache-2.0
