@@ -44,7 +44,7 @@ type serveResult struct {
 }
 
 // servePlan is what a dry run reports. A dry run makes no request, so the version
-// isn't read: the plan has the compute the file asks for, which serving checks
+// isn't read: the plan has the compute the config asks for, which serving checks
 // against the version.
 type servePlan struct {
 	UCModel  string `json:"uc_model"`
@@ -52,9 +52,17 @@ type servePlan struct {
 	// ModelVersion is empty when the newest READY version is served, picked when
 	// serving.
 	ModelVersion string `json:"model_version,omitempty"`
-	// Compute is the file's compute block as written, before serving fills in its
-	// defaults; nil when the file has none.
+	// Compute is the config's compute block as written, before serving fills in its
+	// defaults; nil when the config has none.
 	Compute *serveComputeConfig `json:"compute,omitempty"`
+	// DefaultCompute is the compute a new endpoint, or one serving nothing, gets when
+	// the config names none: the default of each kind of version. What an endpoint that
+	// serves the model keeps depends on the endpoint, which a dry run doesn't read, so
+	// the text states that instead. Nil when the config names some compute.
+	DefaultCompute *defaultCompute `json:"default_compute,omitempty"`
+	// Warnings are plain sentences about the endpoint name: the rules serving applies
+	// when it creates an endpoint, which the name breaks.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // serveOptions are the `air serve` flags.
@@ -88,14 +96,14 @@ endpoint with --uc-model and --endpoint-name. It serves the newest READY
 version unless model_version names one, and creates the endpoint if it doesn't
 exist. The kind of compute follows from how the version was registered:
 dedicated inference for a checkpoint registered without engine, and replicas
-for any other version. Without compute in the file, an endpoint that serves the
-model keeps the compute it has, and a new endpoint gets the default for the
-version; if the endpoint's compute can't be kept, air serve asks for compute
-instead of changing it. With compute in the file, anything it leaves out takes
-a default.
+for any other version. Without compute in the config, an endpoint that serves
+one version of the model keeps the compute it has, and a new endpoint, or one
+serving nothing, gets the default for the version; if the endpoint's compute
+can't be kept, air serve asks for compute instead of changing it. With compute
+in the config, anything it leaves out takes a default.
 
 Updating an existing endpoint replaces its configuration instead of merging
-into it: the endpoint then serves only this version, on the file's compute if
+into it: the endpoint then serves only this version, on the config's compute if
 it names any, and environment variables set on it, for example in the UI, are
 removed.
 
@@ -158,12 +166,9 @@ func validateServeFlags(opts serveOptions) error {
 		}
 	}
 	if opts.ucModel != "" {
-		if err := validateUCModelName(opts.ucModel, "--"+ucModelFlag); err != nil {
+		if err := validateUCModelName(opts.ucModel, "--"+ucModelFlag, servedVersionHint); err != nil {
 			return err
 		}
-	}
-	if opts.endpoint != "" && !endpointNameRe().MatchString(opts.endpoint) {
-		return fmt.Errorf("--%s must be a serving endpoint name of letters, digits, '-' and '_', got %q", endpointNameFlag, opts.endpoint)
 	}
 	if opts.modelVersion != "" && !modelVersionRe().MatchString(opts.modelVersion) {
 		return fmt.Errorf("--%s must be a model version number such as 3, got %q", modelVersionFlag, opts.modelVersion)
@@ -300,9 +305,13 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 
 // renderServeDryRun reports what a valid config serves, without changing anything.
 func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) error {
-	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Compute: cfg.Compute}
+	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Compute: cfg.Compute, Warnings: endpointNameWarnings(cfg.Endpoint)}
 	if cfg.ModelVersion != nil {
 		plan.ModelVersion = *cfg.ModelVersion
+	}
+	if !cfg.namesCompute() {
+		defaults := defaultComputeForKinds()
+		plan.DefaultCompute = &defaults
 	}
 	if jsonOut {
 		return renderEnvelope(ctx, serveResult{Status: "DRY_RUN_OK", DryRun: true, Plan: &plan})
@@ -311,15 +320,38 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 	if plan.ModelVersion != "" {
 		version = "version " + plan.ModelVersion
 	}
-	if cfg.namesCompute() {
+	if plan.DefaultCompute == nil {
 		// A dry run doesn't read the version, so the compute's kind is checked
 		// against it only when serving.
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
+		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the config. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
+		cmdio.LogString(ctx, describeServeWithoutCompute(version, cfg))
+	}
+	for _, warning := range plan.Warnings {
+		cmdio.LogString(ctx, warning)
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil
+}
+
+// describeServeWithoutCompute says what serving does when the config names no compute,
+// one case to a line. The defaults are indented under the line that introduces them.
+func describeServeWithoutCompute(version string, cfg *serveConfig) string {
+	lines := []string{
+		fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s. Without compute in the config:", version, cfg.UCModel, cfg.Endpoint),
+		fmt.Sprintf("  An endpoint that serves one version of %s on the same kind of compute keeps its compute.", cfg.UCModel),
+		"  A new endpoint, or one serving nothing, gets the default for the version's kind:",
+	}
+	for _, kind := range describeDefaultCompute() {
+		lines = append(lines, "    "+kind)
+	}
+	lines = append(lines,
+		fmt.Sprintf("  Serving refuses an endpoint that serves another model, or more than one version of %s.", cfg.UCModel),
+		"  Serving also refuses one that serves "+cfg.UCModel+" on the other kind of compute: dedicated inference or replicas.",
+		"  When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing the endpoint.",
+		"  Serving checks that the version can run on the endpoint's compute.",
+	)
+	return strings.Join(lines, "\n")
 }
 
 // resolveModelVersion returns the version to serve: the one the config names, which
