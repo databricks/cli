@@ -1,76 +1,22 @@
 
-=== arguments are rejected without writing files
+=== non-Git template arguments are rejected without writing files
 
 >>> [CLI] air init air-basic --output-dir rejected-basic
-Error: unknown command "air-basic" for "databricks air init"
-
-Usage:
-  databricks air init [flags]
-
-Examples:
-  databricks air init
-  databricks air init --output-dir projects  # creates projects/python-quickstart
-
-Flags:
-  -h, --help[=true|false]   help for init
-      --output-dir string   Parent directory for the quickstart
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
+Error: argument must be a Git repository URL; omit it to use the built-in quickstart
 
 >>> ls -A .
 
->>> [CLI] air init https://github.com/databricks-solutions/ai-runtime-cookbook --output-dir rejected-url
-Error: unknown command "https://github.com/databricks-solutions/ai-runtime-cookbook" for "databricks air init"
-
-Usage:
-  databricks air init [flags]
-
-Examples:
-  databricks air init
-  databricks air init --output-dir projects  # creates projects/python-quickstart
-
-Flags:
-  -h, --help[=true|false]   help for init
-      --output-dir string   Parent directory for the quickstart
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
+>>> [CLI] air init ../custom --output-dir rejected-local
+Error: argument must be a Git repository URL; omit it to use the built-in quickstart
 
 >>> ls -A .
 
 >>> [CLI] air init  --output-dir rejected-empty
-Error: unknown command "" for "databricks air init"
-
-Usage:
-  databricks air init [flags]
-
-Examples:
-  databricks air init
-  databricks air init --output-dir projects  # creates projects/python-quickstart
-
-Flags:
-  -h, --help[=true|false]   help for init
-      --output-dir string   Parent directory for the quickstart
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
+Error: argument must be a Git repository URL; omit it to use the built-in quickstart
 
 >>> ls -A .
 
-=== quickstart without workspace credentials
+=== built-in quickstart without workspace credentials
 
 >>> [CLI] air init --output-dir no-auth -o json
 Welcome to the AI Runtime CLI quickstart!
@@ -94,7 +40,37 @@ README.md
 main.py
 workload.yaml
 
-=== quickstart in the current directory
+=== Git recipes without workspace credentials
+
+>>> [CLI] air init --recipe recipe --output-dir no-auth-recipe -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+
+>>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir no-auth-git -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+
+>>> jq -e .v == 1 and (.data.outputs | length > 0) no-auth-recipe-json
+true
+
+>>> cmp ../plain/README.md no-auth-recipe/recipe/README.md
+
+>>> jq -e .v == 1 and (.data.outputs | length > 0) no-auth-git-json
+true
+
+>>> cmp ../plain/README.md no-auth-git/recipe/README.md
+
+=== built-in quickstart in the current directory
 
 >>> [CLI] air init
 Welcome to the AI Runtime CLI quickstart!
@@ -147,6 +123,9 @@ From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
 
+>>> [CLI] air init --recipe recipe --output-dir no-agent-features
+✨ Successfully initialized template
+
 === no skills hint when DATABRICKS_NOT_AN_AGENT is set
 
 >>> [CLI] air init --output-dir not-an-agent
@@ -156,6 +135,9 @@ Created python-quickstart.
 From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
+
+>>> [CLI] air init --recipe recipe --output-dir not-an-agent
+✨ Successfully initialized template
 
 === the quickstart passes AIR validation from its directory
 
@@ -195,7 +177,9 @@ README.md
 main.py
 workload.yaml
 {"template_name":"air-basic"}
+{"template_name":"custom"}
 {"template_name":"air-basic"}
+{"template_name":"custom"}
 {"template_name":"air-basic"}
 
 === an empty output directory keeps the quickstart in the current directory
@@ -226,6 +210,39 @@ databricks aitools install --scope global --skills-only --skills databricks-ai-r
 }
 
 >>> ls empty-output-quickstart/python-quickstart
+README.md
+main.py
+workload.yaml
+{"template_name":"air-basic"}
+
+=== an empty recipe uses the built-in quickstart
+
+>>> [CLI] air init --recipe  -o json
+Welcome to the AI Runtime CLI quickstart!
+Created python-quickstart.
+
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "python-quickstart/README.md",
+      "python-quickstart/main.py",
+      "python-quickstart/workload.yaml"
+    ]
+  }
+}
+
+>>> ls empty-recipe-quickstart/python-quickstart
 README.md
 main.py
 workload.yaml
@@ -267,6 +284,371 @@ workload.yaml
 >>> cat collision/workload.yaml/python-quickstart/workload.yaml
 existing content
 
+=== Git directory containing a schema is copied literally
+
+>>> [CLI] air init https://example.test/air-template --recipe nested --output-dir schema-copy -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "nested/databricks_template_schema.json",
+      "nested/template/example.txt.tmpl"
+    ]
+  }
+}
+
+>>> cmp ../custom/databricks_template_schema.json schema-copy/nested/databricks_template_schema.json
+
+>>> cmp ../custom/template/example.txt.tmpl schema-copy/nested/template/example.txt.tmpl
+
+>>> test ! -e schema-copy/nested/example.txt
+{"template_name":"custom"}
+
+=== cookbook recipe and branch
+
+>>> [CLI] air init --recipe recipe --branch test-branch --output-dir git-output
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+
+>>> cat git-output/recipe/ref.txt
+existing content
+
+>>> cmp ../existing.yaml git-output/recipe/ref.txt
+{"template_name":"custom"}
+
+=== cookbook recipe and tag
+
+>>> [CLI] air init --recipe recipe --tag v1 --output-dir git-tag-output
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+
+>>> cat git-tag-output/recipe/ref.txt
+This is plain text, not Go template syntax: {{ unclosed
+
+>>> cmp ../plain/nested/message.tmpl git-tag-output/recipe/ref.txt
+{"template_name":"custom"}
+
+=== bundle init still renders a Git template
+
+>>> [CLI] bundle init https://example.test/air-template --template-dir nested --output-dir bundle-template
+Schema welcome
+Schema success
+
+>>> cat bundle-template/example.txt
+custom_value
+{"template_name":"custom"}
+
+=== cookbook recipe is copied literally to the output directory
+
+>>> [CLI] air init --recipe recipe --output-dir plain-output -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "recipe/README.md",
+      "recipe/library/macros.tmpl",
+      "recipe/nested/message.tmpl",
+      "recipe/ref.txt",
+      "recipe/{{literal}}/value.txt"
+    ]
+  }
+}
+
+>>> cmp ../plain/README.md plain-output/recipe/README.md
+
+>>> cmp ../plain/nested/message.tmpl plain-output/recipe/nested/message.tmpl
+
+>>> cmp ../plain/library/macros.tmpl plain-output/recipe/library/macros.tmpl
+
+>>> cmp ../plain/{{literal}}/value.txt plain-output/recipe/{{literal}}/value.txt
+
+>>> cat plain-output/recipe/README.md
+# Plain recipe
+
+Jinja: {{ message['content'] }}
+
+>>> cat plain-output/recipe/ref.txt
+Repository root file
+{"template_name":"custom"}
+
+=== JSON output is a parseable AIR envelope
+
+>>> [CLI] air init --recipe recipe --output-dir json-check -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+
+>>> jq -e .data.outputs json-success
+[
+  "recipe/README.md",
+  "recipe/library/macros.tmpl",
+  "recipe/nested/message.tmpl",
+  "recipe/ref.txt",
+  "recipe/{{literal}}/value.txt"
+]
+
+>>> jq -e .v == 1 and (.ts | type == "string") json-success
+true
+{"template_name":"custom"}
+
+=== two recipes share an output parent
+
+>>> [CLI] air init --recipe recipe --output-dir shared
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+
+>>> [CLI] air init --recipe recipe-two --output-dir shared
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+
+>>> ls -A shared
+recipe
+recipe-two
+
+>>> cmp ../plain/README.md shared/recipe/README.md
+
+>>> cmp ../plain/README.md shared/recipe-two/README.md
+{"template_name":"custom"}
+{"template_name":"custom"}
+
+=== cookbook recipe defaults to a source-named folder
+
+>>> [CLI] air init --recipe recipe -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "recipe/README.md",
+      "recipe/library/macros.tmpl",
+      "recipe/nested/message.tmpl",
+      "recipe/ref.txt",
+      "recipe/{{literal}}/value.txt"
+    ]
+  }
+}
+
+>>> ls -A plain-current
+recipe
+
+>>> cmp ../plain/README.md plain-current/recipe/README.md
+{"template_name":"custom"}
+
+=== an explicit empty output directory uses the current directory as parent
+
+>>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir  -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "recipe/README.md",
+      "recipe/library/macros.tmpl",
+      "recipe/nested/message.tmpl",
+      "recipe/ref.txt",
+      "recipe/{{literal}}/value.txt"
+    ]
+  }
+}
+
+>>> cmp ../plain/README.md plain-empty-output/recipe/README.md
+{"template_name":"custom"}
+
+=== plain Git root defaults to a repository-named folder
+
+>>> [CLI] air init https://example.test/plain-template -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "plain-template/recipe-two/README.md",
+      "plain-template/recipe-two/library/macros.tmpl",
+      "plain-template/recipe-two/nested/message.tmpl",
+      "plain-template/recipe-two/{{literal}}/value.txt",
+      "plain-template/recipe/README.md",
+      "plain-template/recipe/library/macros.tmpl",
+      "plain-template/recipe/nested/message.tmpl",
+      "plain-template/recipe/ref.txt",
+      "plain-template/recipe/{{literal}}/value.txt",
+      "plain-template/root.txt"
+    ]
+  }
+}
+
+>>> ls -A plain-default-root
+plain-template
+
+>>> test ! -e plain-default-root/plain-template/.git
+
+>>> cmp ../root.txt plain-default-root/plain-template/root.txt
+{"template_name":"custom"}
+
+=== an empty recipe with a Git URL copies the repository root
+
+>>> [CLI] air init https://example.test/plain-template --recipe  --output-dir empty-recipe-root -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "plain-template/recipe-two/README.md",
+      "plain-template/recipe-two/library/macros.tmpl",
+      "plain-template/recipe-two/nested/message.tmpl",
+      "plain-template/recipe-two/{{literal}}/value.txt",
+      "plain-template/recipe/README.md",
+      "plain-template/recipe/library/macros.tmpl",
+      "plain-template/recipe/nested/message.tmpl",
+      "plain-template/recipe/ref.txt",
+      "plain-template/recipe/{{literal}}/value.txt",
+      "plain-template/root.txt"
+    ]
+  }
+}
+
+>>> cmp ../root.txt empty-recipe-root/plain-template/root.txt
+
+>>> test ! -e empty-recipe-root/plain-template/.git
+{"template_name":"custom"}
+
+=== plain Git repository root excludes Git metadata
+
+>>> [CLI] air init https://example.test/plain-template --output-dir plain-root -o json
+✨ Successfully initialized template
+
+To read air skills:
+databricks skills read databricks-ai-runtime
+
+Install air skill globally:
+databricks aitools install --scope global --skills-only --skills databricks-ai-runtime
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "plain-template/recipe-two/README.md",
+      "plain-template/recipe-two/library/macros.tmpl",
+      "plain-template/recipe-two/nested/message.tmpl",
+      "plain-template/recipe-two/{{literal}}/value.txt",
+      "plain-template/recipe/README.md",
+      "plain-template/recipe/library/macros.tmpl",
+      "plain-template/recipe/nested/message.tmpl",
+      "plain-template/recipe/ref.txt",
+      "plain-template/recipe/{{literal}}/value.txt",
+      "plain-template/root.txt"
+    ]
+  }
+}
+
+>>> ls -A plain-root
+plain-template
+
+>>> test ! -e plain-root/plain-template/.git
+
+>>> cmp ../root.txt plain-root/plain-template/root.txt
+{"template_name":"custom"}
+
+=== plain Git directory does not overwrite existing files
+
+>>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir collision/plain
+Error: failed to initialize template, one or more files already exist: recipe/nested/message.tmpl
+
+>>> ls -A collision/plain/recipe
+nested
+
+>>> ls -A collision/plain/recipe/nested
+message.tmpl
+
+>>> cat collision/plain/recipe/nested/message.tmpl
+existing content
+
+>>> test ! -e collision/plain/recipe/README.md
+
+>>> test ! -e collision/plain/recipe/library
+
+=== source-named folder does not overwrite existing files
+
+>>> [CLI] air init https://example.test/plain-template --recipe recipe
+Error: failed to initialize template, one or more files already exist: recipe/nested/message.tmpl
+
+>>> ls -A collision-default/recipe
+nested
+
+>>> cat collision-default/recipe/nested/message.tmpl
+existing content
+
+>>> test ! -e collision-default/recipe/README.md
+
+>>> test ! -e collision-default/recipe/library
+
 === JSON argument error
 
 >>> [CLI] air init air-basic -o json
@@ -275,22 +657,143 @@ existing content
 true
 
 >>> jq -c {v, error} json-argument
-{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"unknown command \"air-basic\" for \"databricks air init\"","retryable":false}}
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"argument must be a Git repository URL; omit it to use the built-in quickstart","retryable":false}}
+
+=== JSON missing repository error
+
+>>> jq -e .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-clone
+true
+
+>>> jq -c .error | {code, kind, retryable} json-clone
+{"code":"INVALID_ARGS","kind":"PERMANENT","retryable":false}
+
+>>> test ! -e clone-failed
+
+=== JSON missing branch error
+
+>>> jq -e .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-branch
+true
+
+>>> jq -c .error | {code, kind, retryable} json-branch
+{"code":"INVALID_ARGS","kind":"PERMANENT","retryable":false}
+
+>>> test ! -e branch-failed
+
+=== JSON missing recipe error
+
+>>> [CLI] air init --recipe recipe-typo --output-dir missing-json -o json
+
+>>> jq -e .v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-missing
+true
+
+>>> jq -c {v, error} json-missing
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"--recipe \"recipe-typo\" does not exist in the repository","retryable":false}}
+
+>>> test ! -e missing-json
 
 === JSON collision error
 
->>> [CLI] air init --output-dir collision/README.md -o json
-Welcome to the AI Runtime CLI quickstart!
+>>> [CLI] air init --recipe recipe --output-dir collision/plain -o json
 
 >>> jq -e .v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-collision
 true
 
 >>> jq -c {v, error} json-collision
-{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"failed to initialize template, one or more files already exist: python-quickstart/README.md","retryable":false}}
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"failed to initialize template, one or more files already exist: recipe/nested/message.tmpl","retryable":false}}
 
-=== JSON flag error
+=== JSON flag and argument-count errors
 
 >>> [CLI] air init -o json --template-dir recipe
 
 >>> jq -c {v, error} json-flag
 {"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"unknown flag: --template-dir; run \"databricks air init -h\" for the list of flags","retryable":false}}
+
+>>> [CLI] air init one two -o json
+
+>>> jq -c {v, error} json-args
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"accepts at most 1 arg(s), received 2","retryable":false}}
+
+=== bundle init still requires a template schema
+
+>>> [CLI] bundle init https://example.test/plain-template --template-dir recipe --output-dir bundle-plain
+Error: not a bundle template: expected to find a template schema file at databricks_template_schema.json
+
+>>> test ! -e bundle-plain
+
+=== missing cookbook recipe
+
+>>> [CLI] air init --recipe recipe-typo --output-dir missing-recipe
+Error: --recipe "recipe-typo" does not exist in the repository
+
+>>> test ! -e missing-recipe
+
+=== removed config-file flag
+
+>>> [CLI] air init --config-file input.json --output-dir rejected-config
+Error: unknown flag: --config-file
+
+Usage:
+  databricks air init [GIT_URL] [flags]
+
+Examples:
+  databricks air init
+  databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
+  databricks air init https://git.example.com/ml/ai-runtime-cookbook --recipe getting-started/ray/train  # cookbook mirror or fork
+
+Flags:
+      --branch string       Git branch to copy from
+  -h, --help[=true|false]   help for init
+      --output-dir string   Parent directory for the quickstart or copied recipe
+      --recipe string       Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given
+      --tag string          Git tag to copy from
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> test ! -e rejected-config
+
+=== removed template-dir flag
+
+>>> [CLI] air init --template-dir recipe --output-dir rejected-template-dir
+Error: unknown flag: --template-dir
+
+Usage:
+  databricks air init [GIT_URL] [flags]
+
+Examples:
+  databricks air init
+  databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
+  databricks air init https://git.example.com/ml/ai-runtime-cookbook --recipe getting-started/ray/train  # cookbook mirror or fork
+
+Flags:
+      --branch string       Git branch to copy from
+  -h, --help[=true|false]   help for init
+      --output-dir string   Parent directory for the quickstart or copied recipe
+      --recipe string       Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given
+      --tag string          Git tag to copy from
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> test ! -e rejected-template-dir
+
+=== incompatible options
+
+>>> [CLI] air init --branch main
+Error: --branch and --tag require --recipe or a Git repository URL
+
+>>> [CLI] air init --tag v1
+Error: --branch and --tag require --recipe or a Git repository URL
+
+>>> [CLI] air init https://example.test/air-template --tag v1 --branch main
+Error: only one of --tag or --branch can be specified

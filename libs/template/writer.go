@@ -56,8 +56,8 @@ type Writer interface {
 
 	// WriteLocalBundleMarkers writes an empty .databricks/.local_bundle next to
 	// each databricks.yml that Materialize wrote to the workspace on DBR outside
-	// a Git folder. It does nothing off DBR. It must be called after a
-	// successful Materialize.
+	// a Git folder. It does nothing for Git directory copies or off DBR. It must be
+	// called after a successful Materialize.
 	WriteLocalBundleMarkers(ctx context.Context)
 
 	// Log telemetry for the template initialization event.
@@ -121,6 +121,20 @@ func (tmpl *defaultWriter) promptForInput(ctx context.Context, reader Reader) er
 	tmpl.config, err = newConfigFromSchema(ctx, schema)
 	if err != nil {
 		return err
+	}
+
+	if source, ok := readerFs.(gitCopyFS); ok {
+		tmpl.name = Custom
+		prefix, err := gitCopyDirectoryName(source.gitURL, source.templateDir)
+		if err != nil {
+			return err
+		}
+		tmpl.renderer, err = newRenderer(ctx, tmpl.config.values, nil, readerFs, templateDirName, libraryDirName)
+		if err != nil {
+			return err
+		}
+		tmpl.renderer.gitCopyPrefix = prefix
+		return nil
 	}
 
 	// Read and assign config values from file
@@ -210,7 +224,7 @@ const localBundleMarker = ".databricks/.local_bundle"
 // outputs. It is only a hint for the workspace, so failing to write it does not
 // fail the init.
 func (tmpl *defaultWriter) WriteLocalBundleMarkers(ctx context.Context) {
-	if !dbr.RunsOnRuntime(ctx) {
+	if !dbr.RunsOnRuntime(ctx) || tmpl.renderer.copyGitDirectory {
 		return
 	}
 
