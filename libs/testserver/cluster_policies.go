@@ -187,29 +187,14 @@ func (s *FakeWorkspace) ClusterPoliciesDelete(req Request) any {
 // compute.ClusterSpec); the policy's attribute paths are applied against its JSON shape so
 // one implementation covers both.
 func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefaults bool) string {
-	if policyID == "" {
-		return ""
-	}
-	policy, ok := s.ClusterPolicies[policyID]
-	if !ok {
-		return ""
-	}
-	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
-	if err != nil || len(definition) == 0 {
+	definition, ok := s.currentPolicyDefinition(policyID)
+	if !ok || len(definition) == 0 {
 		return ""
 	}
 
-	// spec came from a successful decode of the request, so re-encoding it cannot fail.
-	raw, err := json.Marshal(spec)
-	if err != nil {
-		return ""
-	}
 	// doc is only read, to test whether an attribute is already present; the spec itself is
 	// updated from patch below, so decoded numbers are never written back.
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return ""
-	}
+	doc := clusterDocument(spec)
 
 	// A "fixed" element enforces its value as well as supplying it; anything else only
 	// supplies a default, which the request is free to override.
@@ -245,14 +230,22 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		}
 		setPatch(patch, segments, policyPatchValue(segments, value))
 	}
-	if len(patch) == 0 {
-		return ""
-	}
-
-	if raw, err = json.Marshal(patch); err == nil {
+	if len(patch) > 0 {
+		raw, _ := json.Marshal(patch)
 		_ = json.Unmarshal(raw, spec)
 	}
 	return ""
+}
+
+// currentPolicyDefinition returns the current definition of the policy policyID, and false
+// when no such policy exists or its definition doesn't parse.
+func (s *FakeWorkspace) currentPolicyDefinition(policyID string) (clusterpolicy.Definition, bool) {
+	policy, ok := s.ClusterPolicies[policyID]
+	if !ok {
+		return nil, false
+	}
+	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
+	return definition, err == nil
 }
 
 // fixedValueMismatches returns the backend's validation message for each attribute of doc, the
@@ -358,23 +351,32 @@ func applyPolicyDefaultValues(body []byte) bool {
 // acceptance/bundle/resources/pipelines/cluster_policy. So there is
 // deliberately no pipeline equivalent.
 func (s *FakeWorkspace) applyJobClusterPolicies(settings *jobs.JobSettings) string {
-	for i := range settings.JobClusters {
-		if msg := s.applyClusterSpecPolicy(settings.JobClusters[i].NewCluster); msg != "" {
-			return msg
+	msg := ""
+	forEachJobClusterSpec(settings, func(_ string, spec *compute.ClusterSpec) {
+		if msg == "" {
+			msg = s.applyClusterSpecPolicy(spec)
+		}
+	})
+	return msg
+}
+
+// forEachJobClusterSpec calls fn with each new cluster that settings hold, in order, and with
+// its path in the settings, such as job_clusters[main].new_cluster., which the compliance
+// routes put before the path of each of its attributes.
+func forEachJobClusterSpec(settings *jobs.JobSettings, fn func(prefix string, spec *compute.ClusterSpec)) {
+	for _, cluster := range settings.JobClusters {
+		if cluster.NewCluster != nil {
+			fn("job_clusters["+cluster.JobClusterKey+"].new_cluster.", cluster.NewCluster)
 		}
 	}
-	for i := range settings.Tasks {
-		task := &settings.Tasks[i]
-		if msg := s.applyClusterSpecPolicy(task.NewCluster); msg != "" {
-			return msg
+	for _, task := range settings.Tasks {
+		if task.NewCluster != nil {
+			fn("tasks["+task.TaskKey+"].new_cluster.", task.NewCluster)
 		}
-		if task.ForEachTask != nil {
-			if msg := s.applyClusterSpecPolicy(task.ForEachTask.Task.NewCluster); msg != "" {
-				return msg
-			}
+		if task.ForEachTask != nil && task.ForEachTask.Task.NewCluster != nil {
+			fn("tasks["+task.TaskKey+"].for_each_task.task.new_cluster.", task.ForEachTask.Task.NewCluster)
 		}
 	}
-	return ""
 }
 
 func (s *FakeWorkspace) applyClusterSpecPolicy(spec *compute.ClusterSpec) string {
