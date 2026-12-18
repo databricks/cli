@@ -14,24 +14,18 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSampleQuestion:
     """
-    :meta private: [EXPERIMENTAL]
-
     A sample question shown to users of the Genie Agent.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the sample question: 32 lowercase hexadecimal characters, unique within the
+    Identifier of the sample question: 32 lowercase hexadecimal characters, unique within the
     Genie Agent.
     """
 
     question: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The text of the question.
+    The text of the question.
     """
 
     @classmethod
@@ -47,17 +41,13 @@ class GenieAgentSampleQuestionDict(TypedDict, total=False):
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the sample question: 32 lowercase hexadecimal characters, unique within the
+    Identifier of the sample question: 32 lowercase hexadecimal characters, unique within the
     Genie Agent.
     """
 
     question: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The text of the question.
+    The text of the question.
     """
 
 
