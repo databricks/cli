@@ -7,42 +7,62 @@ host=$DATABRICKS_HOST
 unset DATABRICKS_HOST
 
 title "Inside the bundle, no flags"
-trace errcode $CLI current-user me | jq .userName
+trace $CLI current-user me | jq .userName
 
 title "Inside the bundle, target flags"
-trace errcode $CLI current-user me -t dev | jq .userName
+trace $CLI current-user me -t dev | jq .userName
 
 title "Inside the bundle, target and matching profile"
-trace errcode $CLI current-user me -t dev -p DEFAULT | jq .userName
+trace $CLI current-user me -t dev -p DEFAULT | jq .userName
 
 title "Inside the bundle, profile flag not matching bundle host. Should use profile from the flag and not the bundle."
-trace errcode $CLI current-user me -p profile_name | jq .userName
+trace musterr $CLI current-user me -p profile_name | jq .userName
 
 title "Inside the bundle, target and not matching profile"
-trace errcode $CLI current-user me -t dev -p profile_name
+trace musterr $CLI current-user me -t dev -p profile_name
+
+# Not traced: the Repls in test.toml would rewrite the variable name in the output.
+export DATABRICKS_HOST=https://non.existing.subdomain.databricks.test
+
+# Badness: a non-bundle command ignores DATABRICKS_HOST and authenticates against the bundle's default target.
+# Expected: like -p without -t, the host from the environment wins, so the request goes to
+# non.existing.subdomain.databricks.test and fails (https://github.com/databricks/cli/issues/4502, OSS-129).
+title "Inside the bundle, host env var set to non.existing.subdomain.databricks.test, no flags"
+trace $CLI current-user me | gron.py | grep userName
+
+title "Outside the bundle, the same host env var is used"
+# No "Warn: [hostmetadata]" line: the -p profile_name step above cached this host's failed lookup for 1m.
+withdir .. trace musterr $CLI current-user me
+
+# Undefined: whether DATABRICKS_HOST should override workspace.host of the selected target for bundle commands
+# (https://github.com/databricks/cli/issues/4502, OSS-129).
+title "Bundle commands with host env var set to non.existing.subdomain.databricks.test, no flags"
+trace $CLI bundle validate
+
+unset DATABRICKS_HOST
 
 title "Bundle commands load bundle configuration when no flags, validation OK"
-trace errcode $CLI bundle validate
+trace $CLI bundle validate
 
 title "Bundle commands load bundle configuration with -t flag, validation OK"
-trace errcode $CLI bundle validate -t dev
+trace $CLI bundle validate -t dev
 
 title "Bundle commands load bundle configuration with -p flag, validation not OK (profile host don't match bundle host)"
-trace errcode $CLI bundle validate -p profile_name
+trace musterr $CLI bundle validate -p profile_name
 
 title "Bundle commands load bundle configuration with -t and -p flag, validation OK (profile host match bundle host)"
-trace errcode $CLI bundle validate -t dev -p DEFAULT
+trace $CLI bundle validate -t dev -p DEFAULT
 
 title "Bundle commands load bundle configuration with -t and -p flag, validation not OK (profile host don't match bundle host)"
-trace errcode $CLI bundle validate -t prod -p DEFAULT
+trace musterr $CLI bundle validate -t prod -p DEFAULT
 
 title "Bundle commands load bundle configuration with -t and -p flag, profile host matches bundle host up to the default port :443 (the host itself does not exist)"
-trace errcode $CLI bundle validate -t staging -p baz
+trace musterr $CLI bundle validate -t staging -p baz
 
 cd ..
 export DATABRICKS_HOST=$host
 title "Outside the bundle, no flags"
-trace errcode $CLI current-user me | jq .userName
+trace $CLI current-user me | jq .userName
 
 title "Outside the bundle, profile flag"
-trace errcode $CLI current-user me -p profile_name | jq .userName
+trace $CLI current-user me -p profile_name | jq .userName

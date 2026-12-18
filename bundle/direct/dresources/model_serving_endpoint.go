@@ -65,8 +65,10 @@ func servedEntitiesOutputToInput(output []serving.ServedEntityOutput) []serving.
 			InstanceProfileArn:        entity.InstanceProfileArn,
 			MaxProvisionedConcurrency: entity.MaxProvisionedConcurrency,
 			MaxProvisionedThroughput:  entity.MaxProvisionedThroughput,
+			MaxReplicas:               entity.MaxReplicas,
 			MinProvisionedConcurrency: entity.MinProvisionedConcurrency,
 			MinProvisionedThroughput:  entity.MinProvisionedThroughput,
+			MinReplicas:               entity.MinReplicas,
 			Name:                      entity.Name,
 			ProvisionedModelUnits:     entity.ProvisionedModelUnits,
 			ScaleToZeroEnabled:        entity.ScaleToZeroEnabled,
@@ -216,7 +218,7 @@ func (r *ResourceModelServingEndpoint) WaitAfterCreate(ctx context.Context, id s
 	return r.waitForEndpointReady(ctx, config.Name)
 }
 
-func (r *ResourceModelServingEndpoint) WaitAfterUpdate(ctx context.Context, id string, config *serving.CreateServingEndpoint) (*ModelServingEndpointRemote, error) {
+func (r *ResourceModelServingEndpoint) WaitAfterUpdate(ctx context.Context, id string, config *serving.CreateServingEndpoint, _ *PlanEntry) (*ModelServingEndpointRemote, error) {
 	return r.waitForEndpointReady(ctx, config.Name)
 }
 

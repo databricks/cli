@@ -810,7 +810,7 @@ func TestSet_StringZeroIntoOmitemptyNumberIsForced(t *testing.T) {
 	assert.Contains(t, string(blob), `"max_concurrent_runs":0`)
 }
 
-// encoding/json resolves a name declared at two embedding depths in favour of the shallower
+// encoding/json resolves a name declared at two embedding depths in favor of the shallower
 // one. Get and Set have to agree with it, so the embedded search goes level by level: a
 // depth-first search would find Deep.Value first, since its embed is declared first.
 type deepValue struct {

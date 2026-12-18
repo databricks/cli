@@ -1,6 +1,5 @@
 ---
 description: Rules for authoring PyDABs resource acceptance tests
-globs: acceptance/bundle/python/**
 paths:
   - "acceptance/bundle/python/**"
 ---

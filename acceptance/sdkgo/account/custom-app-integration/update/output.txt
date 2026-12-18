@@ -1,0 +1,18 @@
+
+>>> [CLI] account custom-app-integration update integration-1 --json {"redirect_urls": ["https://example.test/callback"], "token_access_policy": {"refresh_token_ttl_in_minutes": 1440}}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations/integration-1",
+  "body": {
+    "redirect_urls": [
+      "https://example.test/callback"
+    ],
+    "token_access_policy": {
+      "refresh_token_ttl_in_minutes": 1440
+    }
+  }
+}

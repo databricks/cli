@@ -3,6 +3,8 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/databricks/databricks-sdk-go/service/compute"
 )
@@ -19,9 +21,48 @@ func (s *FakeWorkspace) InstancePoolsCreate(req Request) any {
 
 	id := nextUUID()
 	pool.InstancePoolId = id
+	pool.State = compute.InstancePoolStateActive
 	s.InstancePools[id] = pool
 
 	return Response{Body: compute.CreateInstancePoolResponse{InstancePoolId: id}}
+}
+
+// builtinInstancePools are the pools that every workspace lists, which InstancePools
+// doesn't hold.
+var builtinInstancePools = []compute.InstancePoolAndStats{
+	{
+		InstancePoolName: "DEFAULT Test Instance Pool",
+		InstancePoolId:   TestDefaultInstancePoolId,
+	},
+	{
+		InstancePoolName: "some-test-instance-pool",
+		InstancePoolId:   "1234",
+	},
+}
+
+// instancePoolExists reports whether a pool is one that a test created or one that every
+// workspace lists. Call with s.mu held.
+func (s *FakeWorkspace) instancePoolExists(instancePoolId string) bool {
+	_, ok := s.InstancePools[instancePoolId]
+	return ok || slices.ContainsFunc(builtinInstancePools, func(pool compute.InstancePoolAndStats) bool {
+		return pool.InstancePoolId == instancePoolId
+	})
+}
+
+func (s *FakeWorkspace) InstancePoolsList(req Request) any {
+	defer s.LockUnlock()()
+
+	// The pools that every workspace lists, then the pools a test created, in the order
+	// of their ID, each with the fields that get returns.
+	pools := slices.Clone(builtinInstancePools)
+	for _, id := range slices.Sorted(maps.Keys(s.InstancePools)) {
+		var pool compute.InstancePoolAndStats
+		if err := jsonConvert(s.InstancePools[id], &pool); err != nil {
+			return Response{StatusCode: 500, Body: fmt.Sprintf("internal error: %s", err)}
+		}
+		pools = append(pools, pool)
+	}
+	return compute.ListInstancePools{InstancePools: pools}
 }
 
 func (s *FakeWorkspace) InstancePoolsGet(req Request, instancePoolId string) any {

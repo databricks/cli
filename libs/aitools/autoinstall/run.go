@@ -62,12 +62,19 @@ func GateOn(ctx context.Context, version string) (bool, error) {
 }
 
 // NextAttempt returns the number of the attempt a run for version makes after
-// prior: 1 for a version the state has not failed for.
-func NextAttempt(prior State, version string) int {
-	if prior.LastVersion == version {
-		return prior.Attempts + 1
+// prior: 1 for a version the state has not failed for, after retries were
+// exhausted or a gate lookup failed, or once CheckInterval has passed since
+// the last attempt.
+func NextAttempt(prior State, version string, now time.Time) int {
+	if prior.LastVersion != version || prior.Attempts >= MaxAttempts {
+		return 1
 	}
-	return 1
+	// Check forward elapsed time directly rather than waited so a clock
+	// stepped back still advances the attempt count instead of looping at 1.
+	if at := prior.lastActivity(); !at.IsZero() && now.Sub(at) >= CheckInterval {
+		return 1
+	}
+	return prior.Attempts + 1
 }
 
 // NewID returns a random machine identifier for State.ID.
@@ -84,10 +91,10 @@ func Bucket(id string) int {
 }
 
 // Record stores the outcome of a run for version: attempts is 0 when the
-// version is settled, or the number of failed attempts so far. now is when the
-// last of them started, or zero when no install started. It re-reads the state
-// and changes only the fields a run owns, so an opt-out stored while the run
-// was installing is kept.
+// cycle is settled (storing now in LastRun), or the number of failed attempts
+// so far (storing now in LastAttempt). It re-reads the state and changes only
+// the fields a run owns, so an opt-out stored while the run was installing is
+// kept.
 func Record(ctx context.Context, version string, attempts int, id string, now time.Time) error {
 	return updateState(ctx, func(s *State) { record(s, version, attempts, id, now) })
 }
@@ -95,7 +102,7 @@ func Record(ctx context.Context, version string, attempts int, id string, now ti
 // StartAttempt records attempt as Record does, unless the state is opted out
 // by then, and reports whether it did. A run counts the attempt right before
 // it installs, so an opt-out stored after the run read the state (during the
-// gate lookup or the install prompt, say) still stops it.
+// gate lookup, say) still stops it.
 func StartAttempt(ctx context.Context, version string, attempt int, id string, now time.Time) (started bool, err error) {
 	err = updateState(ctx, func(s *State) {
 		if s.OptedOut {
@@ -113,8 +120,10 @@ func record(s *State, version string, attempts int, id string, now time.Time) {
 	s.Attempts = attempts
 	if attempts == 0 {
 		s.Installing = false
+		s.PluginAgents = nil
 		s.InstallStateDigest = ""
 		s.LastAttempt = time.Time{}
+		s.LastRun = now.UTC()
 	} else {
 		s.LastAttempt = now.UTC()
 	}
@@ -123,25 +132,40 @@ func record(s *State, version string, attempts int, id string, now time.Time) {
 	}
 }
 
-// RecordUnfinished settles version as Record does with attempts 0, but keeps
-// State.Installing and State.InstallStateDigest: the first install was
-// refused the skills, so an agent did not get its tools, and a later version
-// finishes the install.
-func RecordUnfinished(ctx context.Context, version, id string) error {
+// RecordGateFailure records a failed gate lookup for version at now. It uses
+// up the day's retry budget without setting LastAttempt, so an explicit "yes"
+// at login still retries immediately while other runs wait CheckInterval.
+func RecordGateFailure(ctx context.Context, version, id string, now time.Time) error {
 	return updateState(ctx, func(s *State) {
-		installing, digest := s.Installing, s.InstallStateDigest
-		record(s, version, 0, id, time.Time{})
-		s.Installing, s.InstallStateDigest = installing, digest
+		record(s, version, MaxAttempts, id, time.Time{})
+		s.LastRun = now.UTC()
 	})
 }
 
-// MarkInstalling sets State.Installing before a first install starts.
-func MarkInstalling(ctx context.Context) error {
-	return updateState(ctx, func(s *State) { s.Installing = true })
+// RecordUnfinished settles version at now as Record does with attempts 0, but
+// keeps State.Installing, State.PluginAgents and State.InstallStateDigest: the
+// first install was refused the skills, so an agent did not get its tools, and
+// a later run finishes the install.
+func RecordUnfinished(ctx context.Context, version, id string, now time.Time) error {
+	return updateState(ctx, func(s *State) {
+		installing, pluginAgents, digest := s.Installing, s.PluginAgents, s.InstallStateDigest
+		record(s, version, 0, id, now)
+		s.Installing, s.PluginAgents, s.InstallStateDigest = installing, pluginAgents, digest
+	})
 }
 
-// SaveInstallStateDigest sets State.InstallStateDigest after a first install
-// that did not finish.
+// MarkInstalling sets State.Installing before a first install starts, and
+// State.PluginAgents to pluginAgents: the agents that the install after a yes
+// at login gives their plugin, or that a run finishing it leaves for it.
+func MarkInstalling(ctx context.Context, pluginAgents []string) error {
+	return updateState(ctx, func(s *State) {
+		s.Installing = true
+		s.PluginAgents = pluginAgents
+	})
+}
+
+// SaveInstallStateDigest sets State.InstallStateDigest before a first install
+// runs an agent CLI, and after a first install that did not finish.
 func SaveInstallStateDigest(ctx context.Context, digest string) error {
 	return updateState(ctx, func(s *State) { s.InstallStateDigest = digest })
 }
@@ -158,12 +182,6 @@ func SaveID(ctx context.Context, id string) (string, error) {
 		id = s.ID
 	})
 	return id, err
-}
-
-// Accept records that the user answered "yes" at the install prompt of
-// version (State.AcceptedVersion).
-func Accept(ctx context.Context, version string) error {
-	return updateState(ctx, func(s *State) { s.AcceptedVersion = version })
 }
 
 // TryLock claims the machine-wide auto-install lock so that concurrent CLI

@@ -1,7 +1,6 @@
 # Telemetry payloads of the aitools commands and of the install hint.
 # The mock server replaces raw.githubusercontent.com (skills manifest and files).
 Env.DATABRICKS_SKILLS_BASE_URL = "$DATABRICKS_HOST"
-Env.DATABRICKS_CLI_GITHUB_API_URL = "$DATABRICKS_HOST"
 Env.DATABRICKS_SKILLS_REF = "test-ref"
 Env.CLAUDE_CONFIG_DIR = ""
 Env.CODEX_HOME = ""

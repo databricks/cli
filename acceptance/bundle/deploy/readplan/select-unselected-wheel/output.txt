@@ -1,0 +1,48 @@
+
+=== Build 0.0.2, change job a, and plan only job a
+
+>>> [CLI] bundle deploy --plan tmp.plan.json
+Uploading dist/my_test_code-0.0.2-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/files...
+Updated jobs.a
+Files: 5 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
+
+=== The upload directory is not emptied
+
+>>> print_requests.py //workspace/delete //.internal/my_test_code
+["POST","/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl",null]
+["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/state/deploy.lock"]
+
+=== Job b still runs the wheel from its last deploy, which is still uploaded
+
+>>> [CLI] jobs get [B_ID]
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/artifacts/.internal -o json
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl
+
+=== A partial plan does not accept an uploaded copy for a planned wheel that is gone locally
+
+>>> [CLI] bundle deploy --plan tmp.plan.json
+Error: the plan references my_test_code-0.0.2-py3-none-any.whl, which no local file provides; the local files changed since the plan was created or the plan comes from another checkout, run 'bundle plan' again
+
+
+>>> print_requests.py //workspace/delete //.internal/ //api/2.2/jobs
+["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/state/deploy.lock"]
+
+=== A full plan cleans up again: job b moves to 0.0.2 and 0.0.1 is removed
+
+>>> [CLI] bundle deploy --plan tmp.plan.json
+Uploading dist/my_test_code-0.0.2-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/files...
+Updated jobs.b
+Files: 2 uploaded, 1 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] jobs get [B_ID]
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/artifacts/.internal -o json
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl

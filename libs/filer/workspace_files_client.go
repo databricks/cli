@@ -90,14 +90,14 @@ func (info wsfsFileInfo) WorkspaceObjectInfo() workspace.ObjectInfo {
 	return info.ObjectInfo
 }
 
-// UnmarshalJSON is a custom unmarshaller for the wsfsFileInfo struct.
+// UnmarshalJSON is a custom unmarshaler for the wsfsFileInfo struct.
 // It must be defined for this type because otherwise the implementation
 // of the embedded ObjectInfo type will be used.
 func (info *wsfsFileInfo) UnmarshalJSON(b []byte) error {
 	return marshal.Unmarshal(b, info)
 }
 
-// MarshalJSON is a custom marshaller for the wsfsFileInfo struct.
+// MarshalJSON is a custom marshaler for the wsfsFileInfo struct.
 // It must be defined for this type because otherwise the implementation
 // of the embedded ObjectInfo type will be used.
 func (info *wsfsFileInfo) MarshalJSON() ([]byte, error) {
@@ -205,6 +205,9 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		err = w.workspaceClient.Workspace.MkdirsByPath(ctx, path.Dir(absPath))
 		if err != nil {
 			if mkdirErr, ok := errors.AsType[*apierr.APIError](err); ok && mkdirErr.StatusCode == http.StatusForbidden {
+				if mkdirErr.ErrorCode == maxChildNodeSizeExceeded {
+					return childNodeLimitError{absPath, mkdirErr}
+				}
 				return permissionError{absPath, mkdirErr}
 			}
 			return fmt.Errorf("unable to mkdir to write file %s: %w", absPath, err)
@@ -227,6 +230,11 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 	// marker and return absPath rather than parsing the message.
 	if aerr.StatusCode == http.StatusBadRequest && strings.Contains(aerr.Message, "already exists.") {
 		return fileAlreadyExistsError{absPath}
+	}
+
+	// This API also returns StatusForbidden when the parent directory is at its child-node limit.
+	if aerr.StatusCode == http.StatusForbidden && aerr.ErrorCode == maxChildNodeSizeExceeded {
+		return childNodeLimitError{absPath, aerr}
 	}
 
 	// This API returns StatusForbidden when you have read access but don't have write access to a file
@@ -402,9 +410,13 @@ func (w *WorkspaceFilesClient) Mkdir(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	return w.workspaceClient.Workspace.Mkdirs(ctx, workspace.Mkdirs{
+	err = w.workspaceClient.Workspace.Mkdirs(ctx, workspace.Mkdirs{
 		Path: dirPath,
 	})
+	if aerr, ok := errors.AsType[*apierr.APIError](err); ok && aerr.StatusCode == http.StatusForbidden && aerr.ErrorCode == maxChildNodeSizeExceeded {
+		return childNodeLimitError{dirPath, aerr}
+	}
+	return err
 }
 
 func (w *WorkspaceFilesClient) Stat(ctx context.Context, name string) (fs.FileInfo, error) {

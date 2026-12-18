@@ -1,9 +1,8 @@
+# Listens on an IPv4 loopback port; serverless DBR refuses most of them (its test servers use [::1]).
+RunsOnDbr = false
+
 RecordRequests = true
 IncludeRequestHeaders = ["X-Databricks-Org-Id"]
-
-[[Server]]
-Pattern = "GET /api/2.0/lakebox/sandboxes/happy-panda-1234"
-Response.Body = '{"sandboxId": "happy-panda-1234", "status": "Running"}'
 
 [[Server]]
 Pattern = "POST /sandbox-proxy/sandboxes/happy-panda-1234/ports/10080/{path...}"

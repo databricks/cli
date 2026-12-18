@@ -73,6 +73,7 @@ func newCreate() *cobra.Command {
 	cmd.Flags().StringVar(&createReq.Comment, "comment", createReq.Comment, `User-provided free-form text description.`)
 	cmd.Flags().Int64Var(&createReq.CustomMaxRetentionHours, "custom-max-retention-hours", createReq.CustomMaxRetentionHours, `Dropped objects in the schema remain recoverable for this number of hours before they are permanently purged.`)
 	// TODO: map via StringToStringVar: properties
+	// TODO: complex arg: secret_storage
 	cmd.Flags().StringVar(&createReq.StorageRoot, "storage-root", createReq.StorageRoot, `Managed tables and volumes in the schema are stored under this storage root URL.`)
 
 	cmd.Use = "create NAME CATALOG_NAME"
@@ -383,6 +384,7 @@ func newUpdate() *cobra.Command {
 	cmd.Flags().StringVar(&updateReq.NewName, "new-name", updateReq.NewName, `New name for the schema.`)
 	cmd.Flags().StringVar(&updateReq.Owner, "owner", updateReq.Owner, `The user or group that owns the schema.`)
 	// TODO: map via StringToStringVar: properties
+	// TODO: complex arg: secret_storage
 
 	cmd.Use = "update FULL_NAME"
 	cmd.Short = `Update a schema.`

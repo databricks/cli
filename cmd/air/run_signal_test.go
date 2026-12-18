@@ -23,13 +23,17 @@ import (
 // own handlers don't mask it. Go resets dispositions to SIG_DFL across exec.
 const signalChildEnv = "TEST_AIR_SIGNAL_CHILD"
 
-// TestMain runs notifyInterrupt under test when re-executed as the child.
-func TestMain(m *testing.M) {
+func init() {
+	runTestHelper = runSignalChild
+}
+
+// runSignalChild runs notifyInterrupt under test when re-executed as the child.
+func runSignalChild() {
 	if os.Getenv(signalChildEnv) == "" {
-		os.Exit(m.Run())
+		return
 	}
 
-	// TestMain has no *testing.T, so t.Context() is unavailable here.
+	// It runs from TestMain, which has no *testing.T, so t.Context() is unavailable here.
 	//nolint:gocritic
 	ctx, stop := notifyInterrupt(context.Background())
 	defer stop()

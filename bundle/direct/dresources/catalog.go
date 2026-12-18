@@ -83,7 +83,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 			createTime:    func(found *catalog.CatalogInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
 			alreadyExists: isAlreadyExists,
 			createdByCaller: func(ctx context.Context, found *catalog.CatalogInfo) (bool, error) {
-				return createdByCurrentUser(ctx, r.client, found.CreatedBy)
+				return createdByCurrentUser(ctx, found.CreatedBy)
 			},
 			use:    useFound[catalog.CatalogInfo],
 			create: repeatCreate(create),
@@ -119,12 +119,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 }
 
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.
-//
-// CustomMaxRetentionHours is force-sent here even though schemaForceSend deliberately omits it:
-// that omission was for parity with the removed Terraform engine, which does not apply to catalogs
-// anyway. Verified against a real workspace: {"custom_max_retention_hours": 0} clears it (an empty PATCH is otherwise
-// rejected with "Nothing to update").
-var catalogForceSend = []string{"Comment", "CustomMaxRetentionHours"}
+var catalogForceSend = []string{"Comment"}
 
 // DoUpdate updates the catalog in place and returns remote state.
 func (r *ResourceCatalog) DoUpdate(ctx context.Context, id string, config *CatalogState, _ *PlanEntry) (*catalog.CatalogInfo, error) {

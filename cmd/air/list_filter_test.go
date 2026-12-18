@@ -25,6 +25,27 @@ func TestParseListFilters(t *testing.T) {
 		assert.Equal(t, 8, *f.NumAccelerators)
 	})
 
+	for _, value := range []string{"QWEN*", " qwen* "} {
+		t.Run("experiment name alias "+value, func(t *testing.T) {
+			want, err := parseListFilters([]string{"experiment=" + value})
+			require.NoError(t, err)
+			got, err := parseListFilters([]string{"experiment_name=" + value})
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+		})
+	}
+
+	for _, filters := range [][]string{
+		{"experiment=first", "experiment_name=last"},
+		{"experiment_name=first", "experiment=last"},
+	} {
+		t.Run("experiment alias last value wins "+strings.Join(filters, " "), func(t *testing.T) {
+			f, err := parseListFilters(filters)
+			require.NoError(t, err)
+			assert.Equal(t, "last", f.Experiment)
+		})
+	}
+
 	t.Run("unknown key", func(t *testing.T) {
 		_, err := parseListFilters([]string{"region=us"})
 		require.Error(t, err)
@@ -55,7 +76,7 @@ func TestParseListFilters(t *testing.T) {
 		assert.Contains(t, err.Error(), "positive integer")
 	})
 
-	for _, filter := range []string{"user=", "experiment=", "accelerator_type=", "num_accelerators="} {
+	for _, filter := range []string{"user=", "experiment=", "experiment_name=", "experiment_name= ", "accelerator_type=", "num_accelerators="} {
 		t.Run("empty "+filter, func(t *testing.T) {
 			_, err := parseListFilters([]string{filter})
 			key, _, _ := strings.Cut(filter, "=")
@@ -72,11 +93,13 @@ func TestParseListFilters(t *testing.T) {
 		assert.Equal(t, 8, *f.NumAccelerators)
 	})
 
-	t.Run("malformed experiment glob", func(t *testing.T) {
-		_, err := parseListFilters([]string{"experiment=["})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid glob pattern")
-	})
+	for _, key := range []string{"experiment", "experiment_name"} {
+		t.Run("malformed "+key+" glob", func(t *testing.T) {
+			_, err := parseListFilters([]string{key + "=["})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), fmt.Sprintf("invalid --filter %s=%q: invalid glob pattern", key, "["))
+		})
+	}
 
 	for _, acceleratorType := range []string{"1xA10", "8xH100", "GPU_1xA10", "GPU_1xH100", "GPU_8xH100"} {
 		t.Run("accelerator type "+acceleratorType, func(t *testing.T) {

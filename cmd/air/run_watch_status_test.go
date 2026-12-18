@@ -53,7 +53,7 @@ func parseWatchJSONEvents(t *testing.T, out string) watchJSONEvents {
 	return got
 }
 
-// A run cancelled while PENDING ends the Bricklens stream empty and hands off
+// A run canceled while PENDING ends the Bricklens stream empty and hands off
 // to MLflow, which follows from the pre-stream PENDING status. The consumer must
 // still see each transition once and never PENDING after CANCELED, while the
 // MLflow grace re-read keeps printing artifacts that appear only after the
@@ -71,7 +71,7 @@ func TestRunWatchJSONStatusAfterEmptyBricklensHandoff(t *testing.T) {
 	server.Handle("POST", "/api/2.2/jobs/runs/submit", func(testserver.Request) any { return `{"run_id":777}` })
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 		if canceled.Load() {
-			return `{"run_id":777,"state":{"life_cycle_state":"TERMINATED","result_state":"CANCELED","state_message":"Run cancelled by user"},"tasks":[{"run_id":778}]}`
+			return `{"run_id":777,"state":{"life_cycle_state":"TERMINATED","result_state":"CANCELED","state_message":"Run canceled by user"},"tasks":[{"run_id":778}]}`
 		}
 		return `{"run_id":777,"state":{"life_cycle_state":"PENDING"},"tasks":[{"run_id":778}]}`
 	})

@@ -1,0 +1,38 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+
+    # Consume the destroy's requests so none are left recorded.
+    print_requests.py //unity-catalog &> LOG.destroy_requests
+}
+trap cleanup EXIT
+
+title "Deploy two read-only locations with fallback enabled"
+trace $CLI bundle deploy
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Remove read_only and fallback from both, and rename one of them"
+update_file.py databricks.yml '      read_only: true' ''
+update_file.py databricks.yml '      fallback: true' ''
+update_file.py databricks.yml 'name: old_loc' 'name: new_loc'
+trace $CLI bundle plan
+
+title "The UpdateExternalLocation payloads the deploy sends"
+trace $CLI bundle deploy
+trace print_requests.py --sort --method PATCH //external-locations
+
+title "The renamed location is tracked under its new name"
+trace $CLI bundle summary --output json | gron.py | grep 'external_locations.*\.id ='
+
+title "Both locations are writable with fallback off, and the next plan is empty"
+for name in kept_loc new_loc; do
+    MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.1/unity-catalog/external-locations/$name" | external_location_fields
+done
+trace $CLI bundle plan
+
+title "read_only set outside the bundle, which no longer declares it, is reset by the next deploy"
+MSYS_NO_PATHCONV=1 $CLI api patch /api/2.1/unity-catalog/external-locations/kept_loc --json '{"read_only": true}' &> LOG.out_of_band_patch
+print_requests.py //unity-catalog &> LOG.out_of_band_requests
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py --method PATCH //external-locations
+trace $CLI bundle plan

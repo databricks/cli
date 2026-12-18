@@ -1,0 +1,17 @@
+$CLI cluster-policies create --name beta --definition '{}' > LOG.create-beta
+$CLI cluster-policies create --name alpha --definition '{}' --description 'the first' --max-clusters-per-user 1 > LOG.create-alpha
+
+title "list renders the ID and the name"
+trace $CLI cluster-policies list
+
+title "list -o json"
+trace $CLI cluster-policies list -o json
+
+title "--limit caps the results"
+trace $CLI cluster-policies list --limit 1 -o json
+
+title "the sort flags go in the query"
+trace $CLI cluster-policies list --sort-column POLICY_NAME --sort-order ASC
+
+title "Recorded requests"
+trace print_requests.py --get //policies/clusters/list

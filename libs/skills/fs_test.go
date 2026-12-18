@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -52,6 +53,47 @@ func TestCatalogFromFixture(t *testing.T) {
 	}, catalog.Skills[1])
 }
 
+func TestCatalogCarriesProjectFiles(t *testing.T) {
+	catalog, err := mapSource(`{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "files": ["SKILL.md"], "project_files": ["databricks.yml", "resources/*.yml"]},
+		"beta": {"version": "1.0.0", "files": ["SKILL.md"]}}}`).Catalog(t.Context())
+	require.NoError(t, err)
+	require.Len(t, catalog.Skills, 2)
+	assert.Equal(t, []string{"databricks.yml", "resources/*.yml"}, catalog.Skills[0].ProjectFiles)
+	assert.Empty(t, catalog.Skills[1].ProjectFiles, "a release without project_files declares none")
+}
+
+func TestCatalogLeavesOutSkillNamesTheInstallerRejects(t *testing.T) {
+	src := mapSource(`{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"-foo": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"a b": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"con": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"com1": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"lpt1": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)
+	catalog, err := src.Catalog(t.Context())
+	require.NoError(t, err)
+
+	require.Len(t, catalog.Skills, 1)
+	assert.Equal(t, "alpha", catalog.Skills[0].Name)
+}
+
+func TestReadFileRejectsSkillNameTheCatalogLeavesOut(t *testing.T) {
+	src := mapSource(`{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"-foo": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"con": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)
+
+	for _, name := range []string{"-foo", "con"} {
+		_, err := src.ReadFile(t.Context(), name, "SKILL.md")
+		assert.ErrorIs(t, err, ErrUnknownSkill, name)
+	}
+
+	_, err := src.ReadFile(t.Context(), "alpha", "SKILL.md")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
 func TestReadFiles(t *testing.T) {
 	src := fixtureSource()
 
@@ -67,6 +109,35 @@ func TestReadFiles(t *testing.T) {
 	data, err = src.ReadFile(t.Context(), "beta", "SKILL.md")
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "# Beta")
+}
+
+func TestFileSizes(t *testing.T) {
+	src := fixtureSource().(FileSizer)
+
+	size, err := src.FileSize(t.Context(), "alpha", "references/guide.md")
+	require.NoError(t, err)
+	data, err := fixtureSource().ReadFile(t.Context(), "alpha", "references/guide.md")
+	require.NoError(t, err)
+	assert.Equal(t, int64(len(data)), size)
+
+	_, err = src.FileSize(t.Context(), "alpha", "missing.md")
+	assert.ErrorIs(t, err, ErrUnknownFile)
+}
+
+func TestFolderHasNoSize(t *testing.T) {
+	// The manifest may name a folder. A folder has no size, and read-file refuses it.
+	src := NewFSSource(fstest.MapFS{
+		"manifest.json":                    {Data: []byte(`{"skills": {"alpha": {"files": ["SKILL.md", "references"]}}}`)},
+		"skills/alpha/SKILL.md":            {Data: []byte("# Alpha")},
+		"skills/alpha/references/guide.md": {Data: []byte("# Guide")},
+	}, "map")
+
+	_, err := src.(FileSizer).FileSize(t.Context(), "alpha", "references")
+	assert.ErrorIs(t, err, ErrNoSize)
+
+	size, err := src.(FileSizer).FileSize(t.Context(), "alpha", "SKILL.md")
+	require.NoError(t, err)
+	assert.Equal(t, int64(len("# Alpha")), size)
 }
 
 func TestUnknownSkillAndFile(t *testing.T) {
@@ -152,4 +223,33 @@ func TestCatalogRulesPathIsCleaned(t *testing.T) {
 func TestMissingCatalogRulesIsReported(t *testing.T) {
 	_, err := mapSource(`{"catalog_rules": "RULES.md", "skills": {}}`).Catalog(t.Context())
 	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+// The label is kept as given. A backslash is a legal folder name character on
+// Linux and macOS, so NewFSSource must not rewrite it; Resolve converts host
+// paths with filepath.ToSlash before they get here.
+func TestLabelIsKeptAsGiven(t *testing.T) {
+	src := NewFSSource(fstest.MapFS{"manifest.json": {Data: []byte(`{"skills": {}}`)}}, `my\skills`)
+
+	catalog, err := src.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, `my\skills`, catalog.Label)
+}
+
+func TestUnknownSkillError(t *testing.T) {
+	err := UnknownSkillError("alpha")
+	assert.ErrorIs(t, err, ErrUnknownSkill)
+	assert.Equal(t, `unknown skill "alpha": run "databricks skills list" to see the available skills`, err.Error())
+
+	// Each rule gives its own reason, and a mistyped name still gets the hint.
+	err = UnknownSkillError("-foo")
+	assert.ErrorIs(t, err, ErrUnknownSkill)
+	assert.Contains(t, err.Error(), "single hyphens only between them, so the catalog leaves it out")
+	assert.NotContains(t, err.Error(), "Windows")
+	assert.Contains(t, err.Error(), `run "databricks skills list"`)
+
+	err = UnknownSkillError("com1")
+	assert.ErrorIs(t, err, ErrUnknownSkill)
+	assert.Contains(t, err.Error(), "reserved Windows device name, so the catalog leaves it out")
+	assert.NotContains(t, err.Error(), "lowercase")
 }

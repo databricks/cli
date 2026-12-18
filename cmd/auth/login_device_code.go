@@ -37,9 +37,10 @@ const deviceCodeAgentNote = "give the URL and the code above to the user.\n" +
 
 // deviceCodeIncompatibleFlags lists flags that device code login cannot honor.
 var deviceCodeIncompatibleFlags = []string{
-	// Resource indicators are sent on the browser authorization request,
+	// Resources and group selection are sent on the browser authorization request,
 	// which the device code flow does not make.
 	"resource",
+	"group-id",
 }
 
 var (
@@ -49,9 +50,12 @@ var (
 )
 
 // matchDeviceCodeProfiles matches the profiles that device code login can
-// use: those whose login is not scoped to resources.
-func matchDeviceCodeProfiles(p profile.Profile) bool {
-	return len(u2mResourcesFromProfile(&p)) == 0
+// use: those whose login is not scoped to resources or an assumed group.
+// Clearing the group makes a saved group profile usable for device code login.
+func matchDeviceCodeProfiles(clearGroupID bool) profile.ProfileMatchFunction {
+	return func(p profile.Profile) bool {
+		return len(u2mResourcesFromProfile(&p)) == 0 && (clearGroupID || u2mGroupIDFromProfile(&p) == "")
+	}
 }
 
 // validateDeviceCodeLogin returns an error if device code login is combined
@@ -326,9 +330,9 @@ func promptForConfirmationCode(ctx context.Context, da u2m.DeviceAuthorization, 
 	}
 
 	// A blank line is sent like any other code, so the server rejects it and
-	// it counts as one of the attempts. A cancelled read fails the login, so
+	// it counts as one of the attempts. A canceled read fails the login, so
 	// stdin is not read again after it.
-	code, err := cmdio.AskCancellable(ctx, "Confirmation code", "")
+	code, err := cmdio.AskCancelable(ctx, "Confirmation code", "")
 	if err != nil {
 		return "", fmt.Errorf("reading confirmation code: %w", err)
 	}

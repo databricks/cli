@@ -17,11 +17,12 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/databricks/cli/experimental/ssh/internal/proxy"
 	"github.com/databricks/cli/experimental/ssh/sandbox/internal/sandboxexec"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/sandboxlifecycle"
+	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/retries"
 	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
@@ -43,43 +44,8 @@ type remoteSetup struct {
 
 // WaitForRunning polls until the sandbox is running, starting it if stopped.
 func WaitForRunning(ctx context.Context, w *databricks.WorkspaceClient, name string) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	started := false
-	progressed := false
-	for {
-		sandbox, err := w.Sandbox.GetSandbox(ctx, sdk.GetSandboxRequest{Name: name})
-		if err != nil {
-			return err
-		}
-		if sandbox.Status == nil {
-			return fmt.Errorf("sandbox %s has no runtime status", name)
-		}
-		switch sandbox.Status.State {
-		case sdk.SandboxStateSandboxStateRunning:
-			return nil
-		case sdk.SandboxStateSandboxStateStopped:
-			if started && progressed {
-				return fmt.Errorf("sandbox %s stopped before becoming ready", name)
-			}
-			// Start acknowledgement can precede the observable state transition.
-			if !started {
-				if _, err := w.Sandbox.StartSandbox(ctx, sdk.StartSandboxRequest{Name: name}); err != nil {
-					return err
-				}
-				started = true
-			}
-		case sdk.SandboxStateSandboxStateStopping, sdk.SandboxStateSandboxStatePending:
-			progressed = started
-		default:
-			return fmt.Errorf("sandbox %s has unsupported state %q", name, sandbox.Status.State)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
-		}
-	}
+	_, err := sandboxlifecycle.WaitForRunning(ctx, w.Sandbox, name, sandboxlifecycle.WaitOptions{StartIfStopped: true})
+	return err
 }
 
 func prepareRemote(ctx context.Context, w *databricks.WorkspaceClient, name string, identity *Identity) (*remoteSetup, error) {

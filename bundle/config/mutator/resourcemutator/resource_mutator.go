@@ -53,6 +53,7 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 		{"resources.dashboards.*.parent_path", b.Config.Workspace.ResourcePath},
 		{"resources.dashboards.*.embed_credentials", false},
 		{"resources.genie_spaces.*.parent_path", b.Config.Workspace.ResourcePath},
+		{"resources.genie_agents.*.parent_path", b.Config.Workspace.ResourcePath},
 		{"resources.volumes.*.volume_type", "MANAGED"},
 
 		{"resources.alerts.*.parent_path", b.Config.Workspace.ResourcePath},
@@ -139,10 +140,14 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 
 		validate.SingleNodeCluster(),
 
+		// Record on_value_change expressions before variable resolution replaces them.
+		mutator.SnapshotJobRunValueTriggers(),
+
 		// Reads (dynamic): * (strings) (searches for variable references in string values)
 		// Updates (dynamic): resources.* (strings) (resolves variable references to their actual values)
 		// Resolves variable references in 'resources' using bundle, workspace, and variables prefixes
 		mutator.ResolveVariableReferencesOnlyResources(),
+		mutator.RecordJobRunValueTriggers(),
 
 		// Reads (dynamic): resources.pipelines.*.libraries (checks for notebook.path and file.path fields)
 		// Updates (dynamic): resources.pipelines.*.libraries (expands glob patterns in path fields to multiple library entries)
@@ -188,10 +193,6 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Drops (dynamic): resources.dashboards.*.file_path
 		ConfigureDashboardSerializedDashboard(),
 
-		// Reads (dynamic): resources.apps.*.thumbnail_path
-		// Updates (dynamic): resources.apps.*.thumbnail_content
-		ConfigureAppThumbnail(),
-
 		// Reads (dynamic): resources.genie_spaces.*.file_path
 		// Updates (dynamic): resources.genie_spaces.*.serialized_space
 		ConfigureGenieSpaceSerializedSpace(),
@@ -224,39 +225,14 @@ func NormalizeAndInitializeResources(
 	b *bundle.Bundle,
 	addedResources ResourceKeySet,
 ) {
-	if addedResources.IsEmpty() {
-		return
-	}
+	applyToSelectedResources(ctx, b, addedResources, func() {
+		applyNormalizeMutators(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
 
-	var snapshot dyn.Value
-
-	err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		snapshot = root
-
-		return selectResources(root, addedResources)
+		applyInitializeMutators(ctx, b)
 	})
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("failed to select resources: %w", err))
-		return
-	}
-
-	applyNormalizeMutators(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	applyInitializeMutators(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	// after mutators, we merge updated resources back to snapshot to preserve non-selected resources
-	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		return mergeResources(root, snapshot)
-	})
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("failed to merge resources: %w", err))
-	}
 }
 
 // NormalizeResources normalizes resources specified resources,
@@ -266,7 +242,31 @@ func NormalizeResources(
 	b *bundle.Bundle,
 	updatedResources ResourceKeySet,
 ) {
-	if updatedResources.IsEmpty() {
+	applyToSelectedResources(ctx, b, updatedResources, func() {
+		applyNormalizeMutators(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
+
+		// Permissions added to an existing resource by a Python mutator must still get the
+		// deploying user as IS_OWNER, otherwise the Permissions API rejects the PUT with
+		// "must have exactly one owner" (#5682). FixPermissions is idempotent, so re-running
+		// it on resources that already have an owner is a no-op. ApplyBundlePermissions is
+		// intentionally not re-run here: it is not idempotent (it appends bundle-level
+		// permissions) and already ran for these resources in ProcessStaticResources.
+		bundle.ApplyContext(ctx, b, FixPermissions())
+	})
+}
+
+// applyToSelectedResources runs apply on a configuration that has only the given
+// resources, then merges them back into the full configuration.
+func applyToSelectedResources(
+	ctx context.Context,
+	b *bundle.Bundle,
+	resourceKeys ResourceKeySet,
+	apply func(),
+) {
+	if resourceKeys.IsEmpty() {
 		return
 	}
 
@@ -275,36 +275,27 @@ func NormalizeResources(
 	err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
 		snapshot = root
 
-		return selectResources(root, updatedResources)
+		return selectResources(root, resourceKeys)
 	})
 	if err != nil {
 		logdiag.LogError(ctx, fmt.Errorf("failed to select resources: %w", err))
 		return
 	}
 
-	applyNormalizeMutators(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
+	apply()
 
-	// Permissions added to an existing resource by a Python mutator must still get the
-	// deploying user as IS_OWNER, otherwise the Permissions API rejects the PUT with
-	// "must have exactly one owner" (#5682). FixPermissions is idempotent, so re-running
-	// it on resources that already have an owner is a no-op. ApplyBundlePermissions is
-	// intentionally not re-run here: it is not idempotent (it appends bundle-level
-	// permissions) and already ran for these resources in ProcessStaticResources.
-	bundle.ApplyContext(ctx, b, FixPermissions())
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	// after mutators, we merge updated resources back to snapshot to preserve non-selected resources
-	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		return mergeResources(root, snapshot)
+	// Merge back even if apply failed: commands such as "bundle validate --output json"
+	// still print the configuration, which must include the resources not selected here.
+	// Callers run inside a mutator, so the merge runs as a nested one: entering it syncs
+	// typed changes made by the last mutator of apply; after an error, no later mutator does.
+	bundle.ApplyFuncContext(ctx, b, func(ctx context.Context, b *bundle.Bundle) {
+		err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
+			return mergeResources(root, snapshot)
+		})
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("failed to merge resources: %w", err))
+		}
 	})
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("failed to merge resources: %w", err))
-	}
 }
 
 // selectResources returns bundle configuration with resources only present in resourcePaths.

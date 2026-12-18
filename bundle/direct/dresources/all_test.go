@@ -26,9 +26,11 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -42,6 +44,26 @@ import (
 )
 
 var testConfig map[string]any = map[string]any{
+	// Deployment history stamps every job and pipeline with its deployment and version, which
+	// create recovery looks for.
+	"jobs": &resources.Job{
+		Name: "myjob",
+		Deployment: &jobs.JobDeployment{
+			Kind:         jobs.JobDeploymentKindBundle,
+			DeploymentId: "1001",
+			VersionId:    "7",
+		},
+	},
+
+	"pipelines": &resources.Pipeline{
+		Name: "mypipeline",
+		Deployment: &pipelines.PipelineDeployment{
+			Kind:         pipelines.DeploymentKindBundle,
+			DeploymentId: "1001",
+			VersionId:    "7",
+		},
+	},
+
 	"apps": &resources.App{
 		Name: "myapp",
 	},
@@ -74,6 +96,10 @@ var testConfig map[string]any = map[string]any{
 		SchemaName:  "myschema",
 		Name:        "myvolume",
 		Comment:     "Test volume",
+	},
+
+	"cluster_policies": &resources.ClusterPolicy{
+		Name: "my-cluster-policy",
 	},
 
 	"database_instances": &resources.DatabaseInstance{
@@ -336,6 +362,34 @@ var testConfig map[string]any = map[string]any{
 		SerializedSpace: "{}",
 	},
 
+	"genie_agents": &resources.GenieAgent{
+		GenieAgentId: "01f0a1b2c3d4e5f60718293a4b5c6d7e",
+		DisplayName:  "my-genie-agent",
+		Description:  "Test genie agent",
+		WarehouseId:  "test-warehouse-id",
+		ParentPath:   "/Workspace/Users/user@example.com",
+		Definition: genieagents.GenieAgentDefinition{
+			Config: &genieagents.GenieAgentConfig{
+				SampleQuestions: []genieagents.GenieAgentSampleQuestion{
+					{Id: "01f0a1b2c3d4e5f60718293a4b5c6d7e", Question: "What was the average trip distance last month?"},
+				},
+			},
+			Resources: &genieagents.GenieAgentResources{
+				Tables: []genieagents.GenieAgentTable{
+					{Identifier: "samples.nyctaxi.trips", Description: "NYC taxi trip records"},
+				},
+				SqlFunctions: []genieagents.GenieAgentSqlFunction{
+					{Id: "01f0a1b2c3d4e5f60718293a4b5c6d70", Identifier: "main.default.trip_distance"},
+				},
+			},
+			Instructions: &genieagents.GenieAgentInstructions{
+				TextInstruction: &genieagents.GenieAgentTextInstruction{
+					Id: "01f0a1b2c3d4e5f60718293a4b5c6d7f", Content: "Report average trip distance.",
+				},
+			},
+		},
+	},
+
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{
 		Name:         "my-endpoint",
 		EndpointType: vectorsearch.EndpointTypeStandard,
@@ -513,8 +567,16 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"instance_pools.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		pool, err := client.InstancePools.Create(ctx, compute.CreateInstancePool{
+			InstancePoolName: "pool-permissions",
+			NodeTypeId:       "i3.xlarge",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/instance-pools/pool-permissions",
+			ObjectID: "/instance-pools/" + pool.InstancePoolId,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -542,8 +604,15 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"sql_warehouses.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		waiter, err := client.Warehouses.Create(ctx, sql.CreateWarehouseRequest{
+			Name: "warehouse-permissions",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/sql/warehouses/warehouse-permissions",
+			ObjectID: "/sql/warehouses/" + waiter.Id,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -632,6 +701,33 @@ var testDeps = map[string]prepareWorkspace{
 
 		return &PermissionsState{
 			ObjectID: "/genie/" + resp.SpaceId,
+			EmbeddedSlice: []StatePermission{{
+				Level:    "CAN_MANAGE",
+				UserName: "user@example.com",
+			}},
+		}, nil
+	},
+
+	"genie_agents.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		resp, err := client.GenieAgents.CreateGenieAgent(ctx, genieagents.CreateGenieAgentRequest{
+			GenieAgent: genieagents.GenieAgent{
+				DisplayName: "genie-agent-permissions",
+				WarehouseId: "test-warehouse-id",
+				Definition: genieagents.GenieAgentDefinition{
+					Config: &genieagents.GenieAgentConfig{
+						SampleQuestions: []genieagents.GenieAgentSampleQuestion{
+							{Id: "01f0a1b2c3d4e5f60718293a4b5c6d7e", Question: "What were total sales?"},
+						},
+					},
+				},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &PermissionsState{
+			ObjectID: "/genie/" + strings.TrimPrefix(resp.Name, "agents/"),
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -1267,7 +1363,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState)
+		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
 		require.NoError(t, err)
 		if remoteStateFromWaitUpdate != nil {
 			remappedStateFromWaitUpdate, err := adapter.RemapState(remoteStateFromWaitUpdate)
@@ -1320,13 +1416,12 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 		require.NoError(t, err)
 	}
 
-	// A resource that implements no DoDelete (permissions, grants, job_runs)
+	// A resource that implements no DoDelete (permissions, grants, job_runs, snapshots)
 	// leaves the resource in place, so DoRead still succeeds afterwards.
 	// postgres_snapshot_schedules does implement DoDelete but has no delete
 	// endpoint: it disables the schedule by setting an empty cadence set, and the
 	// schedule remains readable (it is intrinsic to the branch).
 	deleteIsNoop := !adapter.HasDoDelete() || group == "postgres_snapshot_schedules"
-	isImmutable := strings.HasSuffix(group, "internal_immutable_snapshots")
 	// Apps DoDelete is fire-and-forget: the API returns success while the app
 	// sits in DELETING state for up to ~20 minutes before the record is removed.
 	// A GET on the DELETING app returns the app, not 404 -- the testserver
@@ -1337,9 +1432,6 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 
 	remoteAfterDelete, err := adapter.DoRead(ctx, createdID)
 	switch {
-	case isImmutable:
-		require.NoError(t, err)
-		assert.True(t, adapter.IsGone(remoteAfterDelete))
 	case deleteIsNoop:
 		require.NoError(t, err)
 		// The resource genuinely still exists, so it must not report as gone.
@@ -1418,6 +1510,36 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	// require presence in RemoteType.
 	for _, p := range cfg.StableOutputFields {
 		assert.NoError(t, structaccess.ValidatePattern(remoteType, p.Field), "StableOutputFields %s: must be a valid RemoteType path", p.Field)
+	}
+}
+
+// TestOverrideChangeDescNilRemote: the planner passes a nil remote state when a resource in
+// state was deleted out of band, so no OverrideChangeDesc may dereference it (#8258). Every
+// field reachable without a wildcard is classified as an update with no remote.
+func TestOverrideChangeDescNilRemote(t *testing.T) {
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		if !adapter.HasOverrideChangeDesc() {
+			continue
+		}
+
+		t.Run(resourceType, func(t *testing.T) {
+			err := structwalk.WalkType(adapter.StateType(), func(pattern *structpath.PatternNode, _ reflect.Type, _ *reflect.StructField) bool {
+				if pattern.IsRoot() {
+					return true
+				}
+				path, err := structpath.ParsePath(pattern.String())
+				if err != nil {
+					// A wildcard segment (slice element, map key) has no single path to classify.
+					return false
+				}
+				change := &deployplan.ChangeDesc{Action: deployplan.Update}
+				assert.NoError(t, adapter.OverrideChangeDesc(t.Context(), path, change, nil), "path=%s", path)
+				return true
+			})
+			require.NoError(t, err)
+		})
 	}
 }
 
@@ -1585,4 +1707,27 @@ func jsonDump(obj any) string {
 		return err.Error()
 	}
 	return string(bytes)
+}
+
+// A permissions object_id that references a backend-assigned parent field must
+// resolve during the parent's in-place update; otherwise the unchanged
+// permissions plan an update (a PUT of the same ACL) on every parent update.
+func TestPermissionIDFieldsStable(t *testing.T) {
+	for parentType, idField := range permissionIDFields {
+		resource, ok := SupportedResources[parentType]
+		require.True(t, ok, parentType)
+		adapter, err := NewAdapter(resource, parentType, nil)
+		require.NoError(t, err)
+
+		idPath := structpath.MustParsePath(idField)
+		if structaccess.ValidatePath(adapter.StateType(), idPath) == nil {
+			// In the config: resolves locally.
+			continue
+		}
+
+		t.Run(parentType, func(t *testing.T) {
+			assert.True(t, adapter.FieldIsStableOutput(idPath),
+				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
+		})
+	}
 }

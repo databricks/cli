@@ -1,0 +1,31 @@
+bundle:
+  name: skip-artifact-cleanup
+
+experimental:
+  skip_artifact_cleanup: true
+
+resources:
+  jobs:
+    my_job:
+      name: skip-artifact-cleanup-job
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+          spark_jar_task:
+            main_class_name: com.example.Main
+          libraries:
+            - jar: ./target/*.jar
+        - task_key: other
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+          spark_jar_task:
+            main_class_name: com.example.Other
+          libraries:
+            # Named directly, so the bundle does not upload it; with
+            # skip_artifact_cleanup an earlier upload can provide it.
+            - jar: ${workspace.artifact_path}/.internal/shared.jar

@@ -5,7 +5,11 @@ from typing import TYPE_CHECKING, TypedDict
 
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
-from databricks.bundles.core._variable import VariableOr
+from databricks.bundles.core._variable import VariableOr, VariableOrOptional
+from databricks.bundles.materialization_sets._models.online_store_config_serving_optimizations import (
+    OnlineStoreConfigServingOptimizations,
+    OnlineStoreConfigServingOptimizationsParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -42,6 +46,15 @@ class OnlineStoreConfig:
     The materialized feature will be stored in a Lakebase table with this prefix and a generated postfix.
     """
 
+    serving_optimizations: VariableOrOptional[OnlineStoreConfigServingOptimizations] = (
+        None
+    )
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Read optimizations for the online table.
+    """
+
     @classmethod
     def from_dict(cls, value: "OnlineStoreConfigDict") -> "Self":
         return _transform(cls, value)
@@ -74,6 +87,15 @@ class OnlineStoreConfigDict(TypedDict, total=False):
     """
     Prefix for Unity Catalog table name.
     The materialized feature will be stored in a Lakebase table with this prefix and a generated postfix.
+    """
+
+    serving_optimizations: VariableOrOptional[
+        OnlineStoreConfigServingOptimizationsParam
+    ]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Read optimizations for the online table.
     """
 
 

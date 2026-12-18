@@ -1,0 +1,109 @@
+bundle:
+  name: test-bundle
+
+variables:
+  tables:
+    type: complex
+    default:
+      - main.default.table_a
+      - main.default.table_b
+
+resources:
+  jobs:
+    no_trigger:
+      name: no_trigger
+
+    trigger_without_table_update:
+      name: trigger_without_table_update
+      trigger:
+        periodic:
+          interval: 1
+          unit: HOURS
+
+    # condition is optional for a single table.
+    one_table:
+      name: one_table
+      trigger:
+        table_update:
+          table_names:
+            - main.default.table_a
+
+    two_tables_with_condition:
+      name: two_tables_with_condition
+      trigger:
+        table_update:
+          condition: ALL_UPDATED
+          table_names:
+            - main.default.table_a
+            - main.default.table_b
+
+    two_tables_with_any_updated:
+      name: two_tables_with_any_updated
+      trigger:
+        table_update:
+          condition: ANY_UPDATED
+          table_names:
+            - main.default.table_a
+            - main.default.table_b
+
+    # Resource references are resolved at deploy time, so the condition and
+    # the number of tables are not known during validation.
+    condition_from_reference:
+      name: condition_from_reference
+      trigger:
+        table_update:
+          condition: ${resources.jobs.two_tables_with_condition.trigger.table_update.condition}
+          table_names:
+            - main.default.table_a
+            - main.default.table_b
+
+    table_names_from_reference:
+      name: table_names_from_reference
+      trigger:
+        table_update:
+          table_names: ${resources.jobs.one_table.trigger.table_update.table_names}
+
+    # triggers entries use the same table_update configuration as trigger.
+    triggers_two_tables_with_condition:
+      name: triggers_two_tables_with_condition
+      triggers:
+        - table_update:
+            condition: ALL_UPDATED
+            table_names:
+              - main.default.table_a
+              - main.default.table_b
+
+targets:
+  valid:
+    default: true
+
+  invalid:
+    resources:
+      jobs:
+        # The Jobs API requires condition when more than one table is listed.
+        two_tables:
+          name: two_tables
+          trigger:
+            table_update:
+              table_names:
+                - main.default.table_a
+                - main.default.table_b
+
+        # The variable resolves to two tables.
+        two_tables_from_variable:
+          name: two_tables_from_variable
+          trigger:
+            table_update:
+              table_names: ${var.tables}
+
+        # The error points at the triggers entry that lacks the condition.
+        triggers_two_tables:
+          name: triggers_two_tables
+          triggers:
+            - periodic:
+                interval: 1
+                unit: HOURS
+            - table_update:
+                table_names:
+                  - main.default.table_a
+                  - main.default.table_b

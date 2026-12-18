@@ -1,0 +1,29 @@
+
+>>> [CLI] warehouses get-workspace-warehouse-config
+{
+  "data_access_config": [
+    {
+      "key": "spark.sql.a",
+      "value": "1"
+    }
+  ],
+  "enable_serverless_compute": true,
+  "instance_profile_arn": "arn:aws:iam::123456789012:instance-profile/warehouses",
+  "security_policy": "DATA_ACCESS_CONTROL",
+  "sql_configuration_parameters": {
+    "configuration_pairs": [
+      {
+        "key": "ANSI_MODE",
+        "value": "true"
+      }
+    ]
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/config
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/config/warehouses"
+}

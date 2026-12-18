@@ -1,0 +1,353 @@
+
+=== get without --json
+
+>>> [CLI] api get /api/2.0/test/echo
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_get cmd-exec-id/[UUID][0] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.0/test/echo"
+}
+
+=== get with --json
+
+>>> [CLI] api get /api/2.0/test/echo --json {"id": 7, "name": "a b"}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_get cmd-exec-id/[UUID][1] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "id": "7",
+    "name": "a b"
+  }
+}
+
+=== head without --json
+
+>>> [CLI] api head /api/2.0/test/echo
+null
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_head cmd-exec-id/[UUID][2] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "HEAD",
+  "path": "/api/2.0/test/echo"
+}
+
+=== head with --json
+
+>>> [CLI] api head /api/2.0/test/echo --json {"id": 7, "name": "a b"}
+null
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_head cmd-exec-id/[UUID][3] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "HEAD",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "id": "7",
+    "name": "a b"
+  }
+}
+
+=== post without --json
+
+>>> [CLI] api post /api/2.0/test/echo
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_post cmd-exec-id/[UUID][4] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "POST",
+  "path": "/api/2.0/test/echo"
+}
+
+=== post with --json
+
+>>> [CLI] api post /api/2.0/test/echo --json {"id": 7, "name": "a b"}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_post cmd-exec-id/[UUID][5] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "POST",
+  "path": "/api/2.0/test/echo",
+  "body": {
+    "id": 7,
+    "name": "a b"
+  }
+}
+
+=== put without --json
+
+>>> [CLI] api put /api/2.0/test/echo
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_put cmd-exec-id/[UUID][6] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "PUT",
+  "path": "/api/2.0/test/echo"
+}
+
+=== put with --json
+
+>>> [CLI] api put /api/2.0/test/echo --json {"id": 7, "name": "a b"}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_put cmd-exec-id/[UUID][7] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "PUT",
+  "path": "/api/2.0/test/echo",
+  "body": {
+    "id": 7,
+    "name": "a b"
+  }
+}
+
+=== patch without --json
+
+>>> [CLI] api patch /api/2.0/test/echo
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_patch cmd-exec-id/[UUID][8] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "PATCH",
+  "path": "/api/2.0/test/echo"
+}
+
+=== patch with --json
+
+>>> [CLI] api patch /api/2.0/test/echo --json {"id": 7, "name": "a b"}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_patch cmd-exec-id/[UUID][9] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "PATCH",
+  "path": "/api/2.0/test/echo",
+  "body": {
+    "id": 7,
+    "name": "a b"
+  }
+}
+
+=== delete without --json
+
+>>> [CLI] api delete /api/2.0/test/echo
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_delete cmd-exec-id/[UUID][10] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "DELETE",
+  "path": "/api/2.0/test/echo"
+}
+
+=== delete with --json
+
+>>> [CLI] api delete /api/2.0/test/echo --json {"id": 7, "name": "a b"}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_delete cmd-exec-id/[UUID][11] interactive/none auth/pat"
+    ],
+    "X-Databricks-Workspace-Id": [
+      "[WORKSPACE_ID]"
+    ]
+  },
+  "method": "DELETE",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "id": "7",
+    "name": "a b"
+  }
+}

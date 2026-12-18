@@ -44,13 +44,55 @@ func TestCatalogsCreate_AllowsNonEmptyName(t *testing.T) {
 	assert.Equal(t, "my_catalog", body.FullName)
 }
 
+func TestValidateCustomMaxRetentionHours(t *testing.T) {
+	tests := []struct {
+		hours    int64
+		rejected bool
+	}{
+		{hours: 0},
+		{
+			hours:    1,
+			rejected: true,
+		},
+		{
+			hours:    7*24 - 1,
+			rejected: true,
+		},
+		{hours: 7 * 24},
+		{hours: 30 * 24},
+		{
+			hours:    30*24 + 1,
+			rejected: true,
+		},
+	}
+	for _, tc := range tests {
+		response := validateCustomMaxRetentionHours(tc.hours)
+		if !tc.rejected {
+			assert.Nil(t, response, "hours=%d", tc.hours)
+			continue
+		}
+		require.NotNil(t, response, "hours=%d", tc.hours)
+		assert.Equal(t, 400, response.StatusCode, "hours=%d", tc.hours)
+	}
+}
+
+// UC validates the retention before storing anything, so a rejected update leaves the catalog as it was.
+func TestCatalogsUpdate_RejectsRetentionOutOfRange(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	require.Equal(t, 0, workspace.CatalogsCreate(Request{Body: []byte(`{"name": "my_catalog", "comment": "c"}`)}).StatusCode)
+
+	response := workspace.CatalogsUpdate(Request{Body: []byte(`{"comment": "updated", "custom_max_retention_hours": 48}`)}, "my_catalog")
+	assert.Equal(t, 400, response.StatusCode)
+	assert.Equal(t, "c", workspace.Catalogs["my_catalog"].Comment)
+}
+
 // createCatalogRequest sets every field CreateCatalog accepts. Tests below assert
 // the fake echoes all of them back and that the request stays exhaustive.
 const createCatalogRequest = `{
 	"name": "my_catalog",
 	"comment": "c",
 	"connection_name": "my_connection",
-	"custom_max_retention_hours": 48,
+	"custom_max_retention_hours": 240,
 	"managed_encryption_settings": {"customer_managed_key_id": "key-1"},
 	"options": {"opt": "1"},
 	"properties": {"prop": "2"},
@@ -84,7 +126,7 @@ func TestCatalogsCreate_EchoesEveryAcceptedField(t *testing.T) {
 	assert.Equal(t, "my_catalog", info.Name)
 	assert.Equal(t, "c", info.Comment)
 	assert.Equal(t, "my_connection", info.ConnectionName)
-	assert.Equal(t, int64(48), info.CustomMaxRetentionHours)
+	assert.Equal(t, int64(240), info.CustomMaxRetentionHours)
 	require.NotNil(t, info.ManagedEncryptionSettings)
 	assert.Equal(t, "key-1", info.ManagedEncryptionSettings.CustomerManagedKeyId)
 	assert.Equal(t, map[string]string{"opt": "1"}, info.Options)
@@ -128,7 +170,7 @@ func TestCatalogsUpdate_AppliesUpdatableFields(t *testing.T) {
 	// fake does not model it.
 	response := workspace.CatalogsUpdate(Request{Body: []byte(`{
 		"comment": "updated",
-		"custom_max_retention_hours": 72,
+		"custom_max_retention_hours": 336,
 		"isolation_mode": "ISOLATED",
 		"managed_encryption_settings": {"customer_managed_key_id": "key-2"},
 		"options": {"opt": "3"},
@@ -140,7 +182,7 @@ func TestCatalogsUpdate_AppliesUpdatableFields(t *testing.T) {
 	require.True(t, ok)
 
 	assert.Equal(t, "updated", info.Comment)
-	assert.Equal(t, int64(72), info.CustomMaxRetentionHours)
+	assert.Equal(t, int64(336), info.CustomMaxRetentionHours)
 	assert.Equal(t, catalog.CatalogIsolationModeIsolated, info.IsolationMode)
 	require.NotNil(t, info.ManagedEncryptionSettings)
 	assert.Equal(t, "key-2", info.ManagedEncryptionSettings.CustomerManagedKeyId)

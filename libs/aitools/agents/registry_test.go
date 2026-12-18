@@ -37,7 +37,7 @@ func TestRegistryContract(t *testing.T) {
 	cwd := t.TempDir()
 	ctx := env.WithUserHomeDir(t.Context(), home)
 	// Clear the per-agent overrides so these directories derive from home.
-	for _, v := range []string{"CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "GEMINI_CLI_HOME", "GOOSE_PATH_ROOT"} {
+	for _, v := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "PI_CODING_AGENT_DIR", "GEMINI_CLI_HOME", "GOOSE_PATH_ROOT"} {
 		t.Setenv(v, "")
 	}
 	// Point the config roots away from their defaults so the OpenCode and Goose

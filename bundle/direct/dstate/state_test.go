@@ -262,6 +262,15 @@ func TestExportStateFromDataJobRunJobID(t *testing.T) {
 	assert.Equal(t, int64(0), result["resources.job_runs.my_run.permissions"].JobID)
 }
 
+func TestExportStateFromDataPostgresProjectUid(t *testing.T) {
+	data := NewDatabase("lineage", 1)
+	data.State["resources.postgres_projects.my_project"] = ResourceEntry{ID: "projects/my-project", State: json.RawMessage(`{"project_id": "my-project", "uid": "uid-1"}`)}
+	data.State["resources.postgres_projects.my_project.permissions"] = ResourceEntry{ID: "projects/my-project", State: json.RawMessage(`{"uid": "uid-2"}`)}
+	result := ExportStateFromData(data)
+	assert.Equal(t, "uid-1", result["resources.postgres_projects.my_project"].Uid)
+	assert.Empty(t, result["resources.postgres_projects.my_project.permissions"].Uid)
+}
+
 func TestExportStateFromDataDashboardEtag(t *testing.T) {
 	data := Database{
 		State: map[string]ResourceEntry{
@@ -282,6 +291,15 @@ func TestExportStateFromDataDashboardEtag(t *testing.T) {
 
 	assert.Equal(t, "v1", result["resources.dashboards.my_dash"].ETag)
 	assert.Empty(t, result["resources.dashboards.my_dash.permissions"].ETag)
+}
+
+func TestExportStateFromDataGenieAgentEtag(t *testing.T) {
+	data := NewDatabase("lineage", 1)
+	data.State["resources.genie_agents.agent"] = ResourceEntry{ID: "agent-id", State: json.RawMessage(`{"etag": "v1"}`)}
+	data.State["resources.genie_agents.agent.permissions"] = ResourceEntry{ID: "agent-id", State: json.RawMessage(`{"etag": "v2"}`)}
+	result := ExportStateFromData(data)
+	assert.Equal(t, "v1", result["resources.genie_agents.agent"].ETag)
+	assert.Empty(t, result["resources.genie_agents.agent.permissions"].ETag)
 }
 
 func TestPanicOnDoubleOpen(t *testing.T) {

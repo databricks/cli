@@ -30,6 +30,7 @@ Building python_artifact...
 
 >>> [CLI] bundle deploy -t dev
 Building python_artifact...
+Bundle "project_name_[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/dev
 Uploading .databricks/bundle/dev/patched_wheels/python_artifact_project_name_[UNIQUE_NAME]/project_name_[UNIQUE_NAME]-0.0.1+[WHEEL_BUILD]-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/dev/files...
 Created jobs.sample_job
@@ -65,6 +66,13 @@ Resources:
 +        "id": "[SAMPLE_JOB_ID]",
          "job_clusters": [
            {
+@@ -127,5 +128,5 @@
+             ],
+             "pipeline_task": {
+-              "pipeline_id": "${resources.pipelines.project_name_[UNIQUE_NAME]_etl.id}"
++              "pipeline_id": "[PROJECT_NAME_UNIQUE_NAME_ETL_ID]"
+             },
+             "task_key": "refresh_pipeline"
 @@ -138,5 +139,6 @@
              "unit": "DAYS"
            }
@@ -288,6 +296,7 @@ Building python_artifact...
 
 >>> [CLI] bundle deploy -t prod
 Building python_artifact...
+Bundle "project_name_[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/prod
 Uploading dist/project_name_[UNIQUE_NAME]-0.0.1-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/prod/files...
 Created jobs.sample_job
@@ -422,6 +431,13 @@ Resources:
 +                "prod"
                ]
              },
+@@ -128,5 +121,5 @@
+             ],
+             "pipeline_task": {
+-              "pipeline_id": "[PROJECT_NAME_UNIQUE_NAME_ETL_ID]"
++              "pipeline_id": "[PROJECT_NAME_UNIQUE_NAME_ETL_ID_2]"
+             },
+             "task_key": "refresh_pipeline"
 @@ -134,5 +127,5 @@
          ],
          "trigger": {

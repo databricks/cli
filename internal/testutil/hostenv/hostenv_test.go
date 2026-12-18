@@ -176,7 +176,7 @@ func TestAitoolsPackagesIsolate(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	isolated := map[string]bool{}
 	fset := token.NewFileSet()
-	for _, tree := range []string{"cmd/aitools", "libs/aitools", "experimental/aitools"} {
+	for _, tree := range []string{"cmd/aitools", "libs/aitools", "experimental/aitools", "cmd/skills", "libs/skills"} {
 		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, "_test.go") {
 				return err

@@ -1,0 +1,29 @@
+bundle:
+  name: job-runs-on-value-change-ref-fields
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+    other:
+      name: other-job
+      description: first
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+  job_runs:
+    my_run:
+      job_id: ${resources.jobs.my_job.id}
+      lifecycle:
+        triggers:
+          # A field set in config.
+          - on_value_change: ${resources.jobs.other.name}
+          # A field only the backend sets; it does not change when the job is updated.
+          - on_value_change: ${resources.jobs.other.creator_user_name}

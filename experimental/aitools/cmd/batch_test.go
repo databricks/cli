@@ -236,9 +236,9 @@ func TestExecuteBatchPreservesInputOrder(t *testing.T) {
 }
 
 func TestExecuteBatchContextCancellationCancelsInFlight(t *testing.T) {
-	// All statements are PENDING when the context is cancelled. cancelInFlight
+	// All statements are PENDING when the context is canceled. cancelInFlight
 	// sweeps the in-flight set with CancelExecution. Each cancel RPC must
-	// carry a NON-cancelled context, otherwise the SDK short-circuits on
+	// carry a NON-canceled context, otherwise the SDK short-circuits on
 	// ctx.Err() and never reaches the warehouse.
 	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 	mockAPI := mocksql.NewMockStatementExecutionInterface(t)

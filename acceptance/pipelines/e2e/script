@@ -33,7 +33,7 @@ trace $CLI pipelines stop lakeflow_project_etl_2
 title "Destroy project"
 trace $CLI pipelines destroy --auto-approve
 
-# Do not affect this repository's git behaviour
+# Do not affect this repository's git behavior
 mv .gitignore out.gitignore
 
 rm -fr .databricks

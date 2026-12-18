@@ -1,0 +1,2 @@
+bundle: {name: shapes}
+targets: [{variables: oops}]

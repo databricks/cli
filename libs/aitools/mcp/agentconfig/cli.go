@@ -55,7 +55,7 @@ func runWithTimeout(ctx context.Context, timeout time.Duration, c cliCommand) er
 	defer cancel()
 	opts := append([]process.ExecOption{process.WithWaitDelay(cliWaitDelay), process.WithDir(dir)}, c.opts...)
 	_, err = process.Background(cctx, c.argv, opts...)
-	// Only the timeout of this run is labelled: a deadline of the caller's ctx is returned as the process error.
+	// Only the timeout of this run is labeled: a deadline of the caller's ctx is returned as the process error.
 	if err != nil && ctx.Err() == nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("%w after %s", context.DeadlineExceeded, timeout)
 	}

@@ -1,7 +1,6 @@
-# The mock server replaces raw.githubusercontent.com (skills manifest) and
-# api.github.com (latest skills release lookup).
+# The mock server replaces raw.githubusercontent.com: the skills manifest and
+# the version file of the latest skills release.
 Env.DATABRICKS_SKILLS_BASE_URL = "$DATABRICKS_HOST"
-Env.DATABRICKS_CLI_GITHUB_API_URL = "$DATABRICKS_HOST"
 # Use the skills ref and the compat manifest that each test sets, even if the
 # shell sets other values.
 Env.DATABRICKS_SKILLS_REF = ""
@@ -29,3 +28,7 @@ Response.Body = '''
   }
 }
 '''
+
+# The lookup checks that the release it names is published before using it.
+[[Server]]
+Pattern = "HEAD /{ref}/manifest.json"

@@ -1,11 +1,13 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
+from typing import ClassVar, Optional
 
 import pytest
 
 from databricks.bundles.core import Variable
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
+from databricks.bundles.jobs import Job, JobRunAs
+from databricks.bundles.materialization_sets import MaterializedFeature, StreamingMode
 
 
 class Color(Enum):
@@ -19,6 +21,19 @@ class Fake:
     int_field: Optional[int] = None
     list_field: list[int] = field(default_factory=list)
     dict_field: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class FakeKeptWhenEmpty:
+    _keep_when_empty: ClassVar[bool] = True
+
+    int_field: Optional[int] = None
+
+
+@dataclass
+class FakeParent:
+    kept_field: Optional[FakeKeptWhenEmpty] = None
+    nested_field: Optional[Fake] = None
 
 
 @pytest.mark.parametrize(
@@ -38,6 +53,16 @@ class Fake:
             {},
         ),
         (
+            # an empty object of a class marked _keep_when_empty is kept
+            FakeParent(kept_field=FakeKeptWhenEmpty()),
+            {"kept_field": {}},
+        ),
+        (
+            # an unmarked object whose fields are all None is omitted
+            FakeParent(nested_field=Fake()),
+            {},
+        ),
+        (
             [{"a": Fake(enum_field=Color.RED)}],
             [{"a": {"enum_field": "red"}}],
         ),
@@ -53,3 +78,20 @@ class Fake:
 )
 def test_transform_to_json_value(input, expected):
     assert _transform_to_json_value(input) == expected
+
+
+@pytest.mark.parametrize(
+    ("resource", "expected"),
+    [
+        (
+            MaterializedFeature(feature_name="f", streaming_mode=StreamingMode()),
+            {"feature_name": "f", "streaming_mode": {}},
+        ),
+        (
+            Job(name="j", run_as=JobRunAs(service_principal_name=None)),
+            {"name": "j"},
+        ),
+    ],
+)
+def test_transform_to_json_value_generated_classes(resource, expected):
+    assert resource.as_dict() == expected

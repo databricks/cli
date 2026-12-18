@@ -1,3 +1,3 @@
 [[Server]]
-Pattern = "GET /repos/databricks/databricks-agent-skills/releases/latest"
-Response.Body = '{"tag_name": "v0.2.33"}'
+Pattern = "GET /main/metaplugin/version.meta.json"
+Response.Body = '{"current_version": "0.2.33", "next_version": "0.2.34"}'

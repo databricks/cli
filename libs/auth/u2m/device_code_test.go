@@ -316,7 +316,7 @@ func TestRequestDeviceAccessToken_MissingAccessToken(t *testing.T) {
 	assert.EqualError(t, err, "server response missing access_token")
 }
 
-func TestRequestDeviceAuthorization_Cancelled(t *testing.T) {
+func TestRequestDeviceAuthorization_Canceled(t *testing.T) {
 	l := newDeviceCodeLogin(t, &fakeDeviceServer{deviceAuthStalls: true})
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()

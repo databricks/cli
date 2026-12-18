@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "tokens": {
+    "ws1": {
+      "access_token": "ws1-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "ws2": {
+      "access_token": "ws2-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "classic": {
+      "access_token": "classic-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}

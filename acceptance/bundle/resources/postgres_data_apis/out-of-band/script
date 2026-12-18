@@ -15,15 +15,15 @@ title "Change the spec out of band"
 trace $CLI postgres update-data-api "${data_api_name}" spec --json '{"spec": {"db_schemas": ["public"], "db_max_rows": 7}}' | data_api_fields
 
 title "Plan detects the change from status, and deploy restores the config"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 trace retry $CLI postgres get-data-api "${data_api_name}" | data_api_fields
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Disable the Data API out of band"
 trace $CLI postgres delete-data-api "${data_api_name}"
 
 title "Plan detects the Data API is gone and re-creates it"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 trace retry $CLI postgres get-data-api "${data_api_name}" | data_api_fields

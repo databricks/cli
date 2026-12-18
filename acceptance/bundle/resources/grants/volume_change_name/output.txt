@@ -2,6 +2,7 @@
 === Deploy a volume with grants
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created schemas.schema1
 Created volumes.volume1
@@ -56,7 +57,8 @@ volumes volume1.grants id='volume/main.test-schema-[UNIQUE_NAME].myvolume'
 >>> [CLI] bundle plan --output json
 {
   "full_name": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "reason": "id_changes",
     "old": "main.test-schema-[UNIQUE_NAME].myvolume",
     "new": "",

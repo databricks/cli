@@ -1,0 +1,38 @@
+mkdir srv
+cp -r $TESTDIR/../release srv/v1.0.0
+# The server's redirect opens the log in the background, so create it first: the
+# readiness loop below must not read it before it exists.
+: > server.log
+python3 -u -m http.server 0 --bind 127.0.0.1 --directory srv > server.log 2>&1 &
+SERVER_PID=$!
+trap 'kill $SERVER_PID $HANG_PID 2>/dev/null || true' EXIT
+for _ in $(seq 100); do grep -q "port" server.log && break; sleep 0.1; done
+port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' server.log | head -n 1)
+export DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:$port
+
+# Fill the cache from the release, then replace the server with one that never answers.
+$CLI skills list > /dev/null
+kill $SERVER_PID
+wait $SERVER_PID 2>/dev/null || true
+: > hang.log
+python3 -u $TESTDIR/hang_server.py $port > hang.log 2>&1 &
+HANG_PID=$!
+for _ in $(seq 100); do grep -q "port" hang.log && break; sleep 0.1; done
+
+title "With a warm cache inside the freshness window no request is made"
+trace python3 $TESTDIR/timed.py 1 $CLI skills list > LOG.warm
+contains.py 'finished within 1.0s: True' < LOG.warm > LOG.checked-warm
+trace grep -c connection hang.log || true
+
+title "With a warm cache outside the window and a server that never answers, the cached copy is served within the budget"
+catalog=$(find "$DATABRICKS_CACHE_DIR" -name catalog.json)
+python3 -c 'import datetime, json, sys; d = json.load(open(sys.argv[1])); d["FetchedAt"] = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=11)).isoformat(); json.dump(d, open(sys.argv[1], "w"))' "$catalog"
+trace python3 $TESTDIR/timed.py 3 $CLI skills list
+
+title "With no cache and a server that never answers, the command stops waiting within the budget and names the cause"
+export DATABRICKS_CACHE_DIR=$PWD/empty-cache
+# A development build has no bundled skills, so nothing stands in for the live
+# release and the budget is the long one; a release build gets 1.5 s from its
+# bundled copy.
+export DATABRICKS_SKILLS_LIVE_TIMEOUT=1500ms
+musterr trace python3 $TESTDIR/timed.py 3 $CLI skills list

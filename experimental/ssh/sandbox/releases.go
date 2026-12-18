@@ -14,8 +14,8 @@ import (
 	"path"
 	"runtime"
 
-	"github.com/databricks/cli/experimental/ssh/internal/releases"
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/ssh/releases"
 	"github.com/databricks/databricks-sdk-go"
 	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 )

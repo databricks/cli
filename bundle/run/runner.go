@@ -28,7 +28,7 @@ type Runner interface {
 	// Run the underlying worklow.
 	Run(ctx context.Context, opts *Options) (output.RunOutput, error)
 
-	// Restart the underlying workflow by cancelling any existing runs before
+	// Restart the underlying workflow by canceling any existing runs before
 	// starting a new one.
 	Restart(ctx context.Context, opts *Options) (output.RunOutput, error)
 

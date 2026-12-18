@@ -7,3 +7,7 @@ targets:
     compute_id: dev-cluster
   other:
     default: true
+  undefined_var:
+    compute_id: undefined-var-cluster
+    variables:
+      foo: bar

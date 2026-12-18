@@ -35,6 +35,8 @@ func LocalLibraryPaths(ctx context.Context, b *bundle.Bundle) ([]string, error) 
 	for source, locs := range libs {
 		if strings.ContainsAny(source, "*?[") {
 			matches, _ := filepath.Glob(source)
+			// Keep only the latest version of each wheel, as ExpandGlobReferences does.
+			matches = patchwheel.FilterLatestWheels(ctx, matches)
 			for _, match := range matches {
 				expanded[match] = append(expanded[match], locs...)
 			}
@@ -55,18 +57,20 @@ func LocalLibraryPaths(ctx context.Context, b *bundle.Bundle) ([]string, error) 
 				continue
 			}
 			for _, f := range artifact.Files {
+				// Build is skipped when applying a saved plan, so f.Source may still be
+				// the glob a build command's output was matched with.
 				sources, _ := filepath.Glob(f.Source)
+				sources = patchwheel.FilterLatestWheels(ctx, sources)
 				for _, source := range sources {
 					info, err := patchwheel.ParseWheelFilename(filepath.Base(source))
 					if err != nil {
 						continue
 					}
-					dir := filepath.Join(cacheDir, "patched_wheels", artifactName+"_"+info.Distribution)
+					dir := patchwheel.CacheDir(cacheDir, artifactName, info.Distribution)
 					patchedPath, _, err := patchwheel.PatchWheel(source, dir)
 					if err == nil {
 						patches[source] = patchedPath
 					}
-					break
 				}
 			}
 		}
@@ -135,32 +139,23 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, error) {
 	libs := make(map[string]([]LocationToUpdate))
 
-	patterns := []dyn.Pattern{
-		taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-		taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-		forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-		forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-		clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-		clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-		envDepsPattern.Append(dyn.AnyIndex()),
-		pipelineEnvDepsPattern.Append(dyn.AnyIndex()),
-		pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()),
+	uploadPatterns := append(slices.Clone(patterns),
 		// The AI Runtime task's code_source_path is a local archive (typically an
 		// artifact-built .tar.gz) that must be uploaded and referenced by its remote
 		// path, exactly like a wheel or jar library.
-		aiRuntimeCodeSourcePattern,
-		forEachAiRuntimeCodeSourcePattern,
-	}
+		libraryPattern{aiRuntimeCodeSourcePattern, IsLibraryLocal},
+		libraryPattern{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
+	)
 
-	for _, pattern := range patterns {
+	for _, lp := range uploadPatterns {
 		err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-			return dyn.MapByPattern(v, pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			return dyn.MapByPattern(v, lp.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 				source, ok := v.AsString()
 				if !ok {
 					return v, fmt.Errorf("expected string, got %s", v.Kind())
 				}
 
-				if !IsLibraryLocal(source) {
+				if !lp.isLocal(source) {
 					return v, nil
 				}
 

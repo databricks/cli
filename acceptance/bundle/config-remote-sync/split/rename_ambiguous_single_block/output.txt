@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.ambiguous_single_block_job
 Files: 2 uploaded, 0 deleted
@@ -52,12 +53,8 @@ Resource: resources.jobs.ambiguous_single_block_job
 >>> grep -c task_key: alpha databricks.yml
 0
 
-Exit code: 1
-
 >>> grep -c task_key: beta databricks.yml
 0
-
-Exit code: 1
 
 === Checking for new task keys:
 

@@ -35,6 +35,8 @@ type getData struct {
 	StartedAt       *string `json:"started_at"`
 	DurationSeconds *int64  `json:"duration_seconds"`
 	AttemptNumber   int     `json:"attempt_number"`
+	Retries         *int    `json:"retries,omitempty"`
+	Preemptions     int     `json:"preemptions,omitempty"`
 	ExperimentName  *string `json:"experiment_name"`
 	DashboardURL    string  `json:"dashboard_url"`
 	MLflowURL       *string `json:"mlflow_url"`
@@ -59,11 +61,14 @@ type getData struct {
 	ESTPercentComplete  *int   `json:"est_percent_complete"`
 
 	// The fields below carry the values of the text view's Configuration and
-	// Metadata boxes and its sweep summary. Missing values are null; config-based
-	// retry limits require opting in to reading the stored config.
+	// Metadata boxes and its sweep summary. Missing values are null. The stored
+	// config is read for a retry limit runs/get omits, but it is printed only
+	// with --include-config.
 	User            *string `json:"user"`
 	AcceleratorType *string `json:"accelerator_type"`
 	NumAccelerators *int    `json:"num_accelerators"`
+	// PriorityClass is omitted rather than null when unset; only GPU Pool runs carry one.
+	PriorityClass *string `json:"priority_class,omitempty"`
 	// EnvironmentVersion and BaseEnvironment come from the run's serverless
 	// environment spec; at most one is set.
 	EnvironmentVersion *string `json:"environment_version"`
@@ -86,7 +91,9 @@ type getData struct {
 	// legacy run without stored parameters.
 	configBody string
 	// detailsResolved records that enrichRunDetails has run.
-	detailsResolved bool
+	detailsResolved   bool
+	rawRunDetails     *rawRunErrorStatus
+	retryCountUnknown bool
 
 	// The fields below are pre-rendered text-view cells, excluded from JSON.
 	// Each shows "N/A" when its value is missing. The styled single-run renderer
@@ -227,6 +234,7 @@ may yet be retried.`,
 			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 				fmt.Errorf("failed to get status for run %d: %w", runID, err))
 		}
+		checked, rawDetails := newPreemptionChecker(w).markPreempted(ctx, run, true)
 
 		// From here on, run holds only the selected AI runtime task's task runs,
 		// so the status, timing, MLflow and config lookups all read that task.
@@ -234,6 +242,8 @@ may yet be retried.`,
 		if err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
+		data.rawRunDetails = rawDetails
+		data.retryCountUnknown = !checked
 
 		// Prefer the configured workspace ID; only look it up when it is unset.
 		id, err := auth.ResolveWorkspaceID(ctx, w)
@@ -287,7 +297,8 @@ may yet be retried.`,
 				// for callers that merge it into stdout.
 				enrichCtx = withQuietEnrichment(ctx)
 			}
-			enrichRunDetails(enrichCtx, w, run, &data, ids, root.OutputType(cmd) == flags.OutputText || includeConfig)
+			readConfig := root.OutputType(cmd) == flags.OutputText || includeConfig || configCanSupplyMaxRetries(run)
+			enrichRunDetails(enrichCtx, w, run, &data, ids, readConfig)
 		}
 
 		if root.OutputType(cmd) != flags.OutputText {
@@ -401,6 +412,11 @@ func buildGetData(run *jobs.Run) getData {
 		AttemptNumber:     latestAttemptNumber(run),
 		ExperimentName:    experimentName(run),
 	}
+	retries, preemptions := retryAndPreemptionCounts(run)
+	if preemptions > 0 {
+		data.Retries = &retries
+		data.Preemptions = preemptions
+	}
 	data.SubmittedDisplay = submittedDisplay(run)
 	data.DurationDisplay = na
 	if data.DurationSeconds != nil {
@@ -415,6 +431,9 @@ func buildGetData(run *jobs.Run) getData {
 	data.AcceleratorsDisplay = na
 	accelType, count := jobCompute(run)
 	setAccelerators(&data, accelType, count)
+	if task := aiRuntimeTaskOf(run); task != nil {
+		data.PriorityClass = nilIfEmpty(string(task.PriorityClass))
+	}
 	// EnvironmentDisplay is resolved at render time: the serverless environment
 	// version needs a raw GetRun read (the typed SDK Run drops it), so it is not
 	// filled here alongside the fields read straight off the run.
@@ -433,10 +452,20 @@ func setAccelerators(data *getData, accelType string, count int) {
 	data.AcceleratorsDisplay = orNA(acceleratorLabel(accelType, count))
 }
 
+// configCanSupplyMaxRetries reports whether resolveMaxRetries would read the
+// retry limit from the run's stored config: a submit run whose runs/get response
+// omits max_retries. JSON downloads the config only then (or with
+// --include-config), since agents poll air get -o json.
+func configCanSupplyMaxRetries(run *jobs.Run) bool {
+	_, reported := reportedMaxRetries(run)
+	return !reported && run.RunType == jobs.RunTypeSubmitRun
+}
+
 // enrichRunDetails resolves the single-run values that need requests beyond the
 // typed GetRun: the environment (raw GetRun), the stored config (download) and
-// the retry limit and the MLflow run name. When readConfig is false, only a
-// server-reported retry limit is available. Each read is best-effort.
+// the retry limit and the MLflow run name. When readConfig is false, the config
+// isn't downloaded, so only a server-reported retry limit is available. Each
+// read is best-effort.
 func enrichRunDetails(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run, data *getData, ids *mlflowIdentifiers, readConfig bool) {
 	data.detailsResolved = true
 
@@ -448,7 +477,13 @@ func enrichRunDetails(ctx context.Context, w *databricks.WorkspaceClient, run *j
 		raw           []byte
 		mlflowName    string
 	)
-	wg.Go(func() { version, base = aiRuntimeEnvironment(ctx, w, run.RunId, taskEnvironmentKey(run)) })
+	wg.Go(func() {
+		if data.rawRunDetails != nil {
+			version, base = environmentFromRunDetails(data.rawRunDetails, taskEnvironmentKey(run))
+		} else {
+			version, base = aiRuntimeEnvironment(ctx, w, run.RunId, taskEnvironmentKey(run))
+		}
+	})
 	if readConfig {
 		wg.Go(func() { body, raw = resolveConfigYAML(ctx, w, run, data) })
 	}

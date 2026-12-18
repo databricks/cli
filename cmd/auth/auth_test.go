@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -37,6 +38,14 @@ func TestValidateProfileHostConflict(t *testing.T) {
 			name:        "matching hosts with trailing slash",
 			profileName: "logfood",
 			host:        "https://logfood.cloud.databricks.com/",
+		},
+		{
+			// auth login saves --host to the profile, so accepting another
+			// spelling would change the profile's host and its token cache key.
+			name:        "default port on --host conflicts",
+			profileName: "logfood",
+			host:        "https://logfood.cloud.databricks.com:443",
+			wantErr:     `--profile "logfood" has host "https://logfood.cloud.databricks.com", which conflicts with --host "https://logfood.cloud.databricks.com:443"`,
 		},
 		{
 			name:        "conflicting hosts produce error",
@@ -137,24 +146,24 @@ func TestProfileHostCompatibleViaCobra(t *testing.T) {
 }
 
 func TestPromptForHostRejectsEmptyHost(t *testing.T) {
-	tm := termtest.Run(t, promptForHost)
-	tm.WaitFor("Databricks host")
-	tm.Type(termtest.KeyEnter)
+	tm := cmdiotest.StartOnPipeterm(t, promptForHost)
+	tm.WaitForScreen("Databricks host")
+	tm.Type(termemu.KeyEnter)
 	tm.Golden("01-empty")
-	tm.Type("  " + termtest.KeyEnter)
+	tm.Type("  " + termemu.KeyEnter)
 	tm.Golden("02-spaces")
-	tm.Type("https://workspace.test " + termtest.KeyEnter)
+	tm.Type("https://workspace.test " + termemu.KeyEnter)
 	host, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "https://workspace.test", host)
 }
 
 func TestPromptForHostRejectsHostEmptyAfterNormalization(t *testing.T) {
-	tm := termtest.Run(t, promptForHost)
-	tm.WaitFor("Databricks host")
-	tm.Type("?o=123" + termtest.KeyEnter)
+	tm := cmdiotest.StartOnPipeterm(t, promptForHost)
+	tm.WaitForScreen("Databricks host")
+	tm.Type("?o=123" + termemu.KeyEnter)
 	tm.Golden("01-query-params")
-	tm.Type(strings.Repeat(termtest.KeyBackspace, len("?o=123")) + "https://workspace.test/?o=123" + termtest.KeyEnter)
+	tm.Type(strings.Repeat(termemu.KeyBackspace, len("?o=123")) + "https://workspace.test/?o=123" + termemu.KeyEnter)
 	host, err := tm.Result()
 	require.NoError(t, err)
 	assert.Equal(t, "https://workspace.test/?o=123", host)

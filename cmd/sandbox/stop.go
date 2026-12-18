@@ -29,10 +29,7 @@ Example:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			w := cmdctx.WorkspaceClient(ctx)
-			api, err := newSandboxAPI(w)
-			if err != nil {
-				return err
-			}
+			api := newSandboxAPI(w)
 
 			profile := w.Config.Profile
 			if profile == "" {
@@ -53,10 +50,13 @@ Example:
 				return fmt.Errorf("failed to stop sandbox %s: %w", sandboxID, err)
 			}
 
-			_ = setGatewayHost(ctx, profile, updated.GatewayHost)
-			_ = upsertSandbox(ctx, profile, updated.SandboxID, updated.Name)
+			_ = upsertSandbox(ctx, profile, sandboxResourceID(updated), sandboxLabel(updated))
 
-			s.ok("Stopped " + cmdio.Bold(ctx, updated.SandboxID))
+			action := "Stopped "
+			if sandboxStatus(updated) == "Stopping" {
+				action = "Stopping "
+			}
+			s.ok(action + cmdio.Bold(ctx, sandboxResourceID(updated)))
 			return nil
 		},
 	}

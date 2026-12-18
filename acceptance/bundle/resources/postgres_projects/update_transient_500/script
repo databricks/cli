@@ -1,0 +1,14 @@
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+# One transient 500 on polling the update operation. The poll runs inside the update's retry
+# loop, but with the caller's context, so the transport retries the poll and the update is not
+# sent again.
+fault.py "GET /api/2.0/postgres/projects/*/operations/*" 500 0 1 INTERNAL_ERROR
+trace update_file.py databricks.yml "Test Postgres Project" "Updated Project"
+trace $CLI bundle deploy
+
+# One PATCH, and two operation polls: the 500 and its retry.
+trace print_requests.py --get //postgres | jq -r '.method + " " + .path'
+
+trace $CLI bundle destroy --auto-approve

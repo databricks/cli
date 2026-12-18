@@ -1,0 +1,15 @@
+
+>>> [CLI] consumer-installations delete [UUID][0] [UUID][1]
+
+=== only the other installation of the listing is left
+
+>>> [CLI] consumer-installations list-listing-installations [UUID][0]
+["[UUID][2]"]
+
+=== Recorded requests
+
+>>> print_requests.py //marketplace-consumer
+{
+  "method": "DELETE",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[UUID][1]"
+}

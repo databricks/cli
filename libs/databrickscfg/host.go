@@ -2,29 +2,17 @@ package databrickscfg
 
 import (
 	"net/url"
-	"strings"
+
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 )
 
-// normalizeHost returns the string representation of only
-// the scheme and host part of the specified host, without
-// the scheme's default port.
+// normalizeHost returns profile.CanonicalHost of a host that has a scheme. It
+// returns a host without a scheme unchanged instead of assuming https, so the
+// loaders keep selecting the same profiles (and credentials) for such hosts.
 func normalizeHost(host string) string {
 	u, err := url.Parse(host)
-	if err != nil {
+	if err != nil || u.Scheme == "" || u.Host == "" {
 		return host
 	}
-	if u.Scheme == "" || u.Host == "" {
-		return host
-	}
-
-	normalized := &url.URL{
-		Scheme: u.Scheme,
-		Host:   u.Host,
-	}
-	port := u.Port()
-	if (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
-		normalized.Host = strings.TrimSuffix(u.Host, ":"+port)
-	}
-
-	return normalized.String()
+	return profile.CanonicalHost(host)
 }

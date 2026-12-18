@@ -1,0 +1,7 @@
+bundle:
+  name: config-remote-sync-plan-failed
+
+resources:
+  jobs:
+    foo:
+      name: test job

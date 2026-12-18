@@ -29,6 +29,10 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 		}
 	}
 
+	if errResponse := validateCustomMaxRetentionHours(schema.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
+	}
+
 	// UC normalizes schema names to lowercase.
 	schema.Name = strings.ToLower(schema.Name)
 	// Strip trailing slash to mimic UC API normalization behavior (see volumes.go).
@@ -36,13 +40,8 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.FullName = schema.CatalogName + "." + schema.Name
 
 	if _, exists := s.Schemas[schema.FullName]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "SCHEMA_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Schema '%s' already exists", schema.Name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "SCHEMA_ALREADY_EXISTS",
+			fmt.Sprintf("Schema '%s' already exists", schema.Name))
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
 	schema.CatalogType = "MANAGED_CATALOG"
@@ -105,6 +104,10 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		}
 	}
 
+	if errResponse := validateCustomMaxRetentionHours(schemaUpdate.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
+	}
+
 	applyUpdatedFields(&existing, schemaUpdate, fields)
 
 	if schemaUpdate.NewName != "" {
@@ -133,9 +136,11 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 			continue
 		}
 		delete(s.Volumes, key)
+		oldRoot := volumeRootPath(volume)
 		volume.SchemaName = newSchemaName
 		volume.FullName = catalogName + "." + newSchemaName + "." + volume.Name
 		s.Volumes[volumeKey(volume.FullName)] = volume
+		s.moveVolumePaths(oldRoot, volumeRootPath(volume))
 	}
 	for key, model := range s.RegisteredModels {
 		if model.CatalogName != catalogName || model.SchemaName != oldSchemaName {
@@ -167,7 +172,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	if req.URL.Query().Get("force") == "true" {
 		for key, volume := range s.Volumes {
 			if volume.CatalogName == schema.CatalogName && volume.SchemaName == schema.Name {
-				delete(s.Volumes, key)
+				s.removeVolume(key)
 			}
 		}
 		for key, model := range s.RegisteredModels {

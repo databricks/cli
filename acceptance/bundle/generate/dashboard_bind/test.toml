@@ -1,0 +1,2 @@
+Env.MSYS_NO_PATHCONV = "1"
+Ignore = ["src", "resources", ".databricks"]

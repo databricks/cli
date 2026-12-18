@@ -1,0 +1,2 @@
+trace $CLI skills --help
+trace $CLI --help | contains.py "!  skills " > LOG.help

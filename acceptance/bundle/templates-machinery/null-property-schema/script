@@ -1,0 +1,5 @@
+title "top-level property whose schema is null"
+trace musterr $CLI bundle init ./top --output-dir rendered
+
+title "property whose schema is null in a root anyOf branch"
+trace musterr $CLI bundle init ./any-of --config-file q.json --output-dir rendered

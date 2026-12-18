@@ -1,0 +1,17 @@
+title "create with flags"
+trace $CLI cluster-policies create --name flags --definition '{"spark_version":{"type":"fixed","value":"13.3.x-scala2.12"}}' --description 'from flags' --max-clusters-per-user 3
+
+title "create with --json: a quoted integer and libraries"
+trace $CLI cluster-policies create --json '{"name": "json", "definition": "{}", "max_clusters_per_user": "5", "libraries": [{"pypi": {"package": "requests"}}, {"jar": "dbfs:/a.jar"}]}'
+
+title "--json sets its keys over the flags, a zero value included"
+trace $CLI cluster-policies create --name from-flag --description from-flag --max-clusters-per-user 2 --json '{"name": "from-json", "max_clusters_per_user": 0}'
+
+title "an unknown field in --json warns"
+trace $CLI cluster-policies create --json '{"name": "unknown", "not_a_field": true}'
+
+title "-o json"
+trace $CLI cluster-policies create --name json-output -o json
+
+title "Recorded requests"
+trace print_requests.py //policies

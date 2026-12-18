@@ -1,0 +1,34 @@
+trace $CLI bundle deploy
+
+# A run started with --no-wait stays active until something polls it.
+# The test server's runs/list ignores active_only, so the CLI also cancels the
+# earlier, finished runs (a no-op); --sort keeps those concurrent cancels in order.
+start_run() {
+    RUN_ID=$($CLI jobs run-now $(read_id.py my_job) --no-wait | jq -r .run_id)
+    add_repl.py $RUN_ID "$1" > /dev/null
+    print_requests.py > /dev/null
+}
+
+title "--restart with a task key the job doesn't have"
+start_run ACTIVE_RUN_1
+trace musterr $CLI bundle run my_job --restart --only non_existent_task
+trace print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+trace $CLI jobs get-run $RUN_ID | jq -r '.state | "\(.life_cycle_state) \(.result_state)"'
+
+title "--restart with job parameters for a job that has none"
+start_run ACTIVE_RUN_2
+trace musterr $CLI bundle run my_job --restart --params foo=bar
+trace print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+trace $CLI jobs get-run $RUN_ID | jq -r '.state | "\(.life_cycle_state) \(.result_state)"'
+
+title "--restart with --pipeline-params other than full_refresh"
+start_run ACTIVE_RUN_3
+trace musterr $CLI bundle run my_job --restart --pipeline-params foo=bar
+trace print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+trace $CLI jobs get-run $RUN_ID | jq -r '.state | "\(.life_cycle_state) \(.result_state)"'
+
+title "--restart with valid arguments cancels the active run and starts a new one"
+start_run ACTIVE_RUN_4
+trace $CLI bundle run my_job --restart --only task_1 --no-wait
+trace print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+trace $CLI jobs get-run $RUN_ID | jq -r '.state | "\(.life_cycle_state) \(.result_state)"'

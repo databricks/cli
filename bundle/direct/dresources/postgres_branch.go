@@ -172,7 +172,7 @@ func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req po
 			return r.client.Postgres.GetBranch(ctx, postgres.GetBranchRequest{Name: name})
 		},
 		createTime:      func(found *postgres.Branch) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
+		alreadyExists:   isAlreadyExistsOrBadRequest,
 		createdByCaller: nil,
 		use: func(ctx context.Context, branch *postgres.Branch) (*PostgresBranchRemote, error) {
 			return r.useRecoveredBranch(ctx, branch, createErr)
@@ -192,7 +192,7 @@ func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req po
 }
 
 func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name string) (*postgres.Branch, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() (*postgres.Branch, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*postgres.Branch, error) {
 		return client.Postgres.GetBranch(ctx, postgres.GetBranchRequest{Name: name})
 	})
 }

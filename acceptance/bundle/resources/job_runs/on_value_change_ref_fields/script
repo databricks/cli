@@ -1,0 +1,43 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f out.requests.txt
+}
+trap cleanup EXIT
+
+changes() {
+    $CLI bundle plan -o json | jq '.plan["resources.job_runs.my_run"] | {action, changes: (.changes // {} | with_entries(select(.key | startswith("lifecycle"))))}'
+}
+
+title "plan depends on the referenced job"
+trace $CLI bundle plan -o json | jq '.plan["resources.job_runs.my_run"].depends_on'
+
+title "first deploy triggers a run"
+trace $CLI bundle deploy
+read_id.py my_job > /dev/null
+read_id.py other > /dev/null
+read_id.py my_run > /dev/null
+trace print_requests.py //jobs/run-now
+
+title "state records the config field and the remote field"
+trace print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state.on_value_change'
+
+title "redeploy with nothing changed plans nothing"
+trace $CLI bundle plan
+
+# Known limitation: a remote-only field is unknown at plan time while its resource
+# is updated, so the run re-fires although creator_user_name stays the same. The
+# same holds for any job_runs field referencing a remote-only field.
+title "updating an unwatched field of the referenced job re-fires through the remote-only field"
+update_file.py databricks.yml "description: first" "description: second"
+trace changes
+trace $CLI bundle deploy
+read_id.py my_run > /dev/null
+trace print_requests.py //jobs/run-now
+
+title "changing the watched config field re-fires"
+update_file.py databricks.yml "name: other-job" "name: other-job-renamed"
+trace changes
+trace $CLI bundle deploy
+read_id.py my_run > /dev/null
+trace print_requests.py //jobs/run-now
+trace print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state.on_value_change'

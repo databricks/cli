@@ -85,6 +85,13 @@ func writeFile(t *testing.T, path, body string) {
 	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
 }
 
+// writeCodexPlugin installs the databricks plugin in a Codex home the way
+// `codex plugin add` does: a config.toml table plus a cached version.
+func writeCodexPlugin(t *testing.T, codexHome string) {
+	writeFile(t, filepath.Join(codexHome, "config.toml"), "[plugins.\"databricks@databricks-agent-skills\"]\nenabled = true\n")
+	mkdir(t, codexHome, "plugins", "cache", "databricks-agent-skills", "databricks", "0.2.50")
+}
+
 // writeClaudeRecord writes a Claude manifest with one databricks plugin record
 // in the given scope and project path (the field Claude Code writes for the
 // project and local scopes).
@@ -190,26 +197,94 @@ func TestDatabricksTooling(t *testing.T) {
 			want: agents.ToolingPlugin,
 		},
 		{
-			name:     "codex plugin recorded in the CLI state",
+			name:     "codex recorded in the CLI state but no codex config",
 			agent:    agents.NameCodex,
 			setup:    func(t *testing.T, home, cwd string) {},
+			recorded: true,
+			want:     agents.ToolingNone,
+		},
+		{
+			name:     "copilot recorded in the CLI state but no copilot config",
+			agent:    agents.NameCopilot,
+			setup:    func(t *testing.T, home, cwd string) {},
+			recorded: true,
+			want:     agents.ToolingNone,
+		},
+		{
+			name:  "codex recorded in the CLI state, plugin only in the default home while CODEX_HOME is another",
+			agent: agents.NameCodex,
+			setup: func(t *testing.T, home, cwd string) {
+				writeCodexPlugin(t, filepath.Join(home, ".codex"))
+				t.Setenv("CODEX_HOME", t.TempDir())
+			},
+			recorded: true,
+			want:     agents.ToolingNone,
+		},
+		{
+			name:  "codex plugin in the custom CODEX_HOME",
+			agent: agents.NameCodex,
+			setup: func(t *testing.T, home, cwd string) {
+				codexHome := t.TempDir()
+				writeCodexPlugin(t, codexHome)
+				t.Setenv("CODEX_HOME", codexHome)
+			},
+			want: agents.ToolingPlugin,
+		},
+		{
+			name:  "codex recorded in the CLI state, config entry without a plugin cache",
+			agent: agents.NameCodex,
+			setup: func(t *testing.T, home, cwd string) {
+				t.Setenv("CODEX_HOME", "")
+				writeFile(t, filepath.Join(home, ".codex", "config.toml"), "[plugins.\"databricks@databricks-agent-skills\"]\nenabled = true\n")
+			},
+			recorded: true,
+			want:     agents.ToolingNone,
+		},
+		{
+			name:  "codex config that cannot be read, plugin recorded in the CLI state",
+			agent: agents.NameCodex,
+			setup: func(t *testing.T, home, cwd string) {
+				t.Setenv("CODEX_HOME", "")
+				writeFile(t, filepath.Join(home, ".codex", "config.toml"), "[plugins\n")
+			},
 			recorded: true,
 			want:     agents.ToolingPlugin,
 		},
 		{
-			name:     "copilot plugin recorded in the CLI state",
-			agent:    agents.NameCopilot,
-			setup:    func(t *testing.T, home, cwd string) {},
+			name:  "codex config that cannot be read, nothing recorded",
+			agent: agents.NameCodex,
+			setup: func(t *testing.T, home, cwd string) {
+				t.Setenv("CODEX_HOME", "")
+				writeFile(t, filepath.Join(home, ".codex", "config.toml"), "[plugins\n")
+			},
+			want: agents.ToolingNone,
+		},
+		{
+			name:  "copilot config that cannot be read, plugin recorded in the CLI state",
+			agent: agents.NameCopilot,
+			setup: func(t *testing.T, home, cwd string) {
+				t.Setenv("COPILOT_HOME", "")
+				writeFile(t, filepath.Join(home, ".copilot", "config.json"), "{not json")
+			},
 			recorded: true,
 			want:     agents.ToolingPlugin,
+		},
+		{
+			name:  "copilot recorded in the CLI state, plugin cache missing",
+			agent: agents.NameCopilot,
+			setup: func(t *testing.T, home, cwd string) {
+				t.Setenv("COPILOT_HOME", "")
+				writeFile(t, filepath.Join(home, ".copilot", "config.json"), `{"installedPlugins":[{"name":"databricks","marketplace":"databricks-agent-skills","cache_path":"`+filepath.ToSlash(filepath.Join(home, "gone"))+`"}]}`)
+			},
+			recorded: true,
+			want:     agents.ToolingNone,
 		},
 		{
 			name:  "codex plugin installed with its own CLI",
 			agent: agents.NameCodex,
 			setup: func(t *testing.T, home, cwd string) {
 				t.Setenv("CODEX_HOME", "")
-				writeFile(t, filepath.Join(home, ".codex", "config.toml"), "[plugins.\"databricks@databricks-agent-skills\"]\nenabled = true\n")
-				mkdir(t, home, ".codex", "plugins", "cache", "databricks-agent-skills", "databricks", "0.2.50")
+				writeCodexPlugin(t, filepath.Join(home, ".codex"))
 			},
 			want: agents.ToolingPlugin,
 		},
