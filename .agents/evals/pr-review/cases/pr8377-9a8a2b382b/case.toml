@@ -1,0 +1,27 @@
+pr = 8377
+title = "[air] Add a 2026 AI Runtime wrap-up to air run"
+base = "9f76f1c2f39aa8065f0af04f13997cb11400c00a"
+target = "9a8a2b382bb51edcae1598b2150de5c9f6a3f29a"
+
+[[expect]]
+id = "flag-should-be-subcommand"
+rule = ""
+path = "cmd/air/run.go"
+lines = [1, 400]
+finding = """
+`--wrap-up-2026` turns `air run` into a different job: with it nothing is submitted (the help \
+text says so), and the command branches on it. The review must say this should be a separate \
+command or subcommand rather than a flag on `run`.
+"""
+source = "https://github.com/databricks/cli/pull/8377#discussion_r4840235635"
+
+[[expect]]
+id = "refactor-separate-pr"
+rule = "AGENTS.md"
+path = "cmd/air/format.go"
+lines = [270, 300]
+finding = """
+The PR moves `cmd/air` formatting helpers into a subpackage (`airio`) and leaves forwarders \
+behind. The review must say this refactor belongs in a separate PR.
+"""
+source = "https://github.com/databricks/cli/pull/8377#discussion_r4840279570"

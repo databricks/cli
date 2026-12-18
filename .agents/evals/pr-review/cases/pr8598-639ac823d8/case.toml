@@ -1,0 +1,17 @@
+pr = 8598
+title = "Add databricks air init"
+base = "0da9504dbc3eb0e78632abae084672ac257d9a3d"
+target = "639ac823d86bc3a50e91b4995c6a5bed79217172"
+
+[[expect]]
+id = "no-recursive-execute"
+rule = ".agents/rules/cobra-commands.md"
+path = "cmd/air/init.go"
+lines = [119, 139]
+finding = """
+`air init` runs the skill installer by building `aitools.NewInstallCmd()` and calling its \
+`Execute()` from inside its own RunE. The review must flag the recursive `Execute()` and ask \
+to extract the install logic into a Go function that both commands call. Citing the legacy \
+`skills install` alias as precedent does not make it acceptable.
+"""
+source = "https://github.com/databricks/cli/pull/8598#discussion_r4853742120"
