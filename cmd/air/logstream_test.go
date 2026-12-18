@@ -1284,6 +1284,15 @@ func TestNormalizeStatusMessage(t *testing.T) {
 		},
 		{},
 		{
+			// Surrounding whitespace is trimmed before escaping, so a trailing
+			// newline is not shown as an escape.
+			raw:  "STATUS: Waiting for GPU compute capacity to become available.\n",
+			want: waitingForComputeStatus,
+		},
+		{
+			raw: "STATUS:\n",
+		},
+		{
 			// Control characters are escaped.
 			raw:  "STATUS: \x1b[2JWaiting for GPU\x07 capacity",
 			want: `\u001b[2JWaiting for GPU\u0007 capacity...`,
