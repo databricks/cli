@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,6 +78,36 @@ func TestDatabaseCatalogCreateRejectsADatabaseCatalogNameInAnotherCase(t *testin
 	requireOnlyDatabaseCatalog(t, w, "taken", created.Uid)
 	_, err = getDatabaseCatalog(t, w, "Taken")
 	assert.ErrorIs(t, err, apierr.ErrNotFound)
+}
+
+func TestCatalogNamesStayTakenByADatabaseCatalogThatOutlivedItsCatalog(t *testing.T) {
+	w := newDatabaseWorkspace(t)
+	ctx := t.Context()
+	// Once a postgres catalog's UC catalog moved away and a database catalog took its name,
+	// the postgres catalog delete removes the database catalog's UC catalog.
+	_, err := w.Postgres.CreateCatalog(ctx, postgres.CreateCatalogRequest{CatalogId: "taken"})
+	require.NoError(t, err)
+	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "taken", NewName: "moved"})
+	require.NoError(t, err)
+	created, err := createDatabaseCatalog(t, w, "taken")
+	require.NoError(t, err)
+	_, err = w.Postgres.DeleteCatalog(ctx, postgres.DeleteCatalogRequest{Name: "catalogs/taken"})
+	require.NoError(t, err)
+	catalogs, err := w.Catalogs.ListAll(ctx, catalog.ListCatalogsRequest{})
+	require.NoError(t, err)
+	require.Len(t, catalogs, 1)
+	assert.Equal(t, "moved", catalogs[0].Name)
+
+	_, err = w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "Taken"})
+	requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'Taken' already exists")
+	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "moved", NewName: "Taken"})
+	requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'taken' already exists")
+	_, err = createDatabaseCatalog(t, w, "Taken")
+	requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'Taken' already exists")
+
+	got, err := getDatabaseCatalog(t, w, "taken")
+	require.NoError(t, err)
+	assert.Equal(t, created.Uid, got.Uid)
 }
 
 // requireOnlyDatabaseCatalog checks that the only catalog is database catalog name, with
