@@ -86,6 +86,14 @@ func TestRenderPoolsEscapeControlCharacters(t *testing.T) {
 		"Reserved Accelerators:   0\n"+
 		"Used Accelerators:       N/A\n"+
 		"Idle Accelerators:       N/A\n", detail.String())
+
+	var workloads bytes.Buffer
+	renderPoolWorkloads(&workloads, []poolWorkloadsData{{
+		ID:        controlPayload,
+		Workloads: []poolWorkloadRow{{State: controlPayload, Owner: controlPayload, JobRunID: "7"}},
+	}})
+	assert.NotContains(t, workloads.String(), "\x1b")
+	assert.Contains(t, workloads.String(), controlEscaped)
 }
 
 func TestModelServingMessagesEscapeControlCharacters(t *testing.T) {

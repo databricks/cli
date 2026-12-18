@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/spf13/cobra"
 )
 
@@ -434,14 +435,14 @@ func countCell(v *int64) string {
 }
 
 // writeColumns prints rows as left-aligned columns. Cells are server-supplied,
-// so control characters are stripped, and lines carry no trailing padding.
+// so control characters are escaped, and lines carry no trailing padding.
 func writeColumns(out io.Writer, rows [][]string) {
 	var sb strings.Builder
 	tw := tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
 	for _, row := range rows {
 		cells := make([]string, len(row))
 		for i, cell := range row {
-			cells[i] = stripControl(cell)
+			cells[i] = textutil.EscapeControlOneLine(cell)
 		}
 		fmt.Fprintln(tw, strings.Join(cells, "\t"))
 	}
