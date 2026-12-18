@@ -1,9 +1,10 @@
-# An account command sends its requests to the host it is configured with, with the account ID
-# in the path. It sends no workspace routing header, even with DATABRICKS_WORKSPACE_ID set.
-# The first command also fetches the host's metadata, which the cache then serves to the other
-# two. The cache stays on even when the environment turns it off, so that count is fixed.
+# An account command sends its requests to the host it is configured with, with the
+# account ID in the path. It sends no workspace routing header, even with
+# DATABRICKS_WORKSPACE_ID set. The first command also fetches the host's metadata, which
+# the cache then serves to the other two. The cache stays on even when the environment
+# turns it off, so that count is fixed. The case runs metastores commands, so it takes
+# the matrix of the metastores group and follows that group onto the modular SDK.
 Env.DATABRICKS_CACHE_ENABLED = "true"
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
 IncludeRequestHeaders = ["Accept", "Authorization", "Content-Type", "User-Agent", "X-Databricks-Org-Id", "X-Databricks-Workspace-Id"]
 
 [[Repls]]
@@ -18,9 +19,10 @@ New = ""
 Old = " upstream-version/[A-Za-z0-9.-]+"
 New = ""
 
+# The versions of sdk-go's modules change with each bump of go.mod.
 [[Repls]]
-Old = " cicd/[A-Za-z0-9.-]+"
-New = ""
+Old = '(sdk-go-[a-z0-9-]+)/[0-9]+\.[0-9]+\.[0-9]+'
+New = '${1}/[SDK_GO_VERSION]'
 
 [[Server]]
 Pattern = "GET /api/2.0/accounts/abc-123/metastores/metastore-1"
