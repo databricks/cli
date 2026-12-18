@@ -350,7 +350,7 @@ func TestSet(t *testing.T) {
 			name:     "error on overflow string to uint8 field",
 			path:     "priority",
 			value:    "256",
-			errorMsg: "value 256 overflows uint8",
+			errorMsg: "value overflows uint8",
 		},
 		{
 			name:     "error on negative string to uint8 field",
