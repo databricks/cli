@@ -9,11 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/ssh/keys"
@@ -242,6 +244,219 @@ func TestAirCancelCommand(t *testing.T) {
 	assert.Equal(t, "databricks air cancel 42 -p staging", airCancelCommand("staging", "42"))
 	assert.Equal(t, "databricks air cancel 42", airCancelCommand("", "42"))
 	assert.Equal(t, "databricks air cancel 42 -p 'my profile'", airCancelCommand("my profile", "42"))
+}
+
+func TestCLIInvocationSpellsTheCLIAsInvoked(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		goos     string
+		arg0     string
+		want     string
+		runnable bool
+	}{
+		// Found on PATH: the bare name works from anywhere.
+		{
+			name:     "bare name",
+			goos:     "linux",
+			arg0:     "databricks",
+			want:     "databricks",
+			runnable: true,
+		},
+		{
+			name:     "empty",
+			goos:     "linux",
+			want:     "databricks",
+			runnable: true,
+		},
+		// Run by path, as a dev build is: the same path runs the same build.
+		{
+			name:     "relative path",
+			goos:     "linux",
+			arg0:     "./databricks",
+			want:     "./databricks",
+			runnable: true,
+		},
+		{
+			name:     "path with a space",
+			goos:     "darwin",
+			arg0:     "/opt/my cli/databricks",
+			want:     "'/opt/my cli/databricks'",
+			runnable: true,
+		},
+		// cmd.exe and PowerShell both run a backslash path as typed, but neither runs a
+		// single-quoted one.
+		{
+			name:     "windows relative path",
+			goos:     "windows",
+			arg0:     `.\databricks.exe`,
+			want:     `.\databricks.exe`,
+			runnable: true,
+		},
+		{
+			name:     "windows absolute path",
+			goos:     "windows",
+			arg0:     `C:\tools\databricks.exe`,
+			want:     `C:\tools\databricks.exe`,
+			runnable: true,
+		},
+		{
+			name:     "windows bare name",
+			goos:     "windows",
+			arg0:     "databricks.exe",
+			want:     "databricks",
+			runnable: true,
+		},
+		// PowerShell needs `&` before a quoted program name, which breaks cmd.exe.
+		{
+			name: "windows path with a space",
+			goos: "windows",
+			arg0: `C:\Program Files\databricks.exe`,
+			want: `C:\Program Files\databricks.exe`,
+		},
+		// No quoting keeps a % literal in cmd.exe.
+		{
+			name: "windows path no quoting keeps literal",
+			goos: "windows",
+			arg0: `C:\100%\databricks.exe`,
+			want: `C:\100%\databricks.exe`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, runnable := cliInvocationFor(tc.goos, tc.arg0)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.runnable, runnable)
+		})
+	}
+}
+
+func TestSpellCLINamesThePATHBinaryDatabricks(t *testing.T) {
+	dir := t.TempDir()
+	onPath := filepath.Join(dir, "databricks")
+	other := filepath.Join(dir, "dev-databricks")
+	require.NoError(t, os.WriteFile(onPath, nil, 0o755))
+	require.NoError(t, os.WriteFile(other, nil, 0o755))
+	lookPath := func(string) (string, error) { return onPath, nil }
+
+	// A shell that passes the PATH binary's full path still gets the short name.
+	assert.Equal(t, "databricks", spellCLI(runtime.GOOS, onPath, lookPath))
+
+	// Any other binary keeps its path, spelled as cliInvocationFor spells it on this platform,
+	// since `databricks` would run a different build.
+	want, _ := cliInvocationFor(runtime.GOOS, other)
+	require.NotEqual(t, "databricks", want)
+	assert.Equal(t, want, spellCLI(runtime.GOOS, other, lookPath))
+	assert.Equal(t, want, spellCLI(runtime.GOOS, other, func(string) (string, error) { return "", exec.ErrNotFound }))
+}
+
+func TestAirHintCLIKeepsOnlyARelativePath(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		goos string
+		arg0 string
+		want string
+	}{
+		{
+			name: "dev build",
+			goos: "linux",
+			arg0: "./databricks",
+			want: "./databricks",
+		},
+		{
+			name: "parent directory",
+			goos: "darwin",
+			arg0: "../cli/databricks",
+			want: "../cli/databricks",
+		},
+		{
+			name: "subdirectory",
+			goos: "linux",
+			arg0: "bin/databricks",
+			want: "bin/databricks",
+		},
+		{
+			name: "windows subdirectory",
+			goos: "windows",
+			arg0: `bin\databricks.exe`,
+			want: `bin\databricks.exe`,
+		},
+		{
+			name: "windows rooted path",
+			goos: "windows",
+			arg0: `\tools\databricks.exe`,
+			want: "databricks",
+		},
+		{
+			name: "windows dev build",
+			goos: "windows",
+			arg0: `.\databricks.exe`,
+			want: `.\databricks.exe`,
+		},
+		// A shim execs the real binary by its versioned install path, which the next upgrade
+		// removes.
+		{
+			name: "version-manager shim",
+			goos: "linux",
+			arg0: "/home/me/.local/share/mise/installs/databricks/0.250.0/databricks",
+			want: "databricks",
+		},
+		{
+			name: "windows full path from PowerShell",
+			goos: "windows",
+			arg0: `C:\Users\me\AppData\Local\Microsoft\WinGet\Links\databricks.exe`,
+			want: "databricks",
+		},
+		{
+			name: "bare name",
+			goos: "linux",
+			arg0: "databricks",
+			want: "databricks",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, airHintCLIFor(tc.goos, tc.arg0))
+		})
+	}
+}
+
+func TestAirSSHHintsNameTheInvokedCLI(t *testing.T) {
+	saved := cliArg0
+	t.Cleanup(func() { cliArg0 = saved })
+	cliArg0 = "./databricks"
+	assert.Equal(t, "./databricks air ssh --run 42 -p dev", airSSHCommand("dev", "--run", "42"))
+	// Other air hints name the released CLI.
+	assert.Equal(t, "databricks air get 42 -p dev", airRunCommand("dev", "get", "42"))
+
+	// No quoting keeps a control character literal, so the hint falls back to the bare name.
+	cliArg0 = "./a\tb/databricks"
+	assert.Equal(t, "databricks air ssh --run 42 -p dev", airSSHCommand("dev", "--run", "42"))
+}
+
+func TestCLIInvocationMakesARelativePathAbsoluteWhenTheStepsLeaveTheCwd(t *testing.T) {
+	saved := cliArg0
+	t.Cleanup(func() { cliArg0 = saved })
+	cliArg0 = filepath.Join(".", "bin", "databricks")
+	abs, err := mcpconfig.AbsoluteAsWritten(cliArg0)
+	require.NoError(t, err)
+	require.True(t, filepath.IsAbs(abs))
+	assert.Equal(t, spellCLI(runtime.GOOS, abs, exec.LookPath), cliInvocation(true))
+	assert.Equal(t, spellCLI(runtime.GOOS, cliArg0, exec.LookPath), cliInvocation(false))
+}
+
+func TestConvertNextStepsCdOnlyWhenLeavingTheCwdAndQuoteTheDir(t *testing.T) {
+	assert.Equal(t, []string{
+		"./databricks bundle validate",
+		"./databricks bundle deploy",
+		"./databricks bundle run job --no-wait",
+	}, convertNextSteps("linux", ".", "./databricks", "job"))
+
+	assert.Equal(t, []string{
+		"cd 'my out'",
+		"/src/cli/databricks bundle validate",
+		"/src/cli/databricks bundle deploy",
+		"/src/cli/databricks bundle run job --no-wait",
+	}, convertNextSteps("linux", "my out", "/src/cli/databricks", "job"))
+
+	assert.Equal(t, "cd sub", convertNextSteps("linux", "sub", "databricks", "job")[0])
 }
 
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {
