@@ -63,17 +63,15 @@ func walkPointerEmbeds(root reflect.Type, prefix string, active map[reflect.Type
 	return errors.Join(append(errs, err)...)
 }
 
-// joinPath appends a path that WalkType printed, which has no leading dot for a field at its
-// first level, to prefix.
+// joinPath appends a path that WalkType printed, which never starts with a dot, to prefix.
 func joinPath(prefix, path string) string {
-	if prefix == "" || path == "" || strings.HasPrefix(path, ".") || strings.HasPrefix(path, "[") {
+	if prefix == "" || path == "" || strings.HasPrefix(path, "[") {
 		return prefix + path
 	}
 	return prefix + "." + path
 }
 
 func describePointerEmbed(where string, typ reflect.Type) string {
-	where = strings.TrimPrefix(where, ".")
 	if where == "" {
 		where = "(root)"
 	}
