@@ -24,7 +24,6 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
-	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -244,7 +243,6 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
-	ctx = sdkgo.IsolateUserAgent(ctx)
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
 		errorPrefix := "cannot plan " + resourceKey
 		ctx := log.WithPrefix(ctx, "planning "+resourceKey)

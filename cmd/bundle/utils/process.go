@@ -34,7 +34,6 @@ import (
 	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -920,5 +919,5 @@ func WithLineage(ctx context.Context, stateDesc *statemgmt.StateDesc) context.Co
 		return ctx
 	}
 	telemetry.SetStateLineageHash(ctx, lineage)
-	return sdkgo.IsolateUserAgent(useragent.InContext(ctx, "lineage", lineage))
+	return useragent.InContext(ctx, "lineage", lineage)
 }
