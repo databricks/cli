@@ -19,7 +19,7 @@ func TestExactDispatch(t *testing.T) {
 	})
 
 	// Statement is trimmed before matching.
-	resp := e.Submit("  SELECT 1  ", "10s", nil)
+	resp := e.Submit(t.Context(), "  SELECT 1  ", "10s", nil)
 	require.NotNil(t, resp.Status)
 	assert.Equal(t, sql.StatementStateSucceeded, resp.Status.State)
 	assert.Equal(t, "SELECT 1", seen.Statement)
@@ -37,7 +37,7 @@ func TestPatternDispatchSubmatches(t *testing.T) {
 		return testsql.Result{}
 	})
 
-	resp := e.Submit("CREATE TABLE foo", "10s", nil)
+	resp := e.Submit(t.Context(), "CREATE TABLE foo", "10s", nil)
 	assert.Equal(t, sql.StatementStateSucceeded, resp.Status.State)
 	assert.Equal(t, []string{"CREATE TABLE foo", "foo"}, seen.Match)
 }
@@ -51,7 +51,7 @@ func TestFirstMatchWins(t *testing.T) {
 		return testsql.Result{Columns: []string{"second"}}
 	})
 
-	resp := e.Submit("SELECT 1", "10s", nil)
+	resp := e.Submit(t.Context(), "SELECT 1", "10s", nil)
 	assert.Equal(t, []string{"first"}, columnNames(resp))
 }
 
@@ -64,13 +64,13 @@ func TestFallbackYieldsToMatchers(t *testing.T) {
 		return testsql.Result{Columns: []string{"matcher"}}
 	})
 
-	assert.Equal(t, []string{"matcher"}, columnNames(e.Submit("CREATE TABLE foo", "10s", nil)))
-	assert.Equal(t, []string{"fallback"}, columnNames(e.Submit("CREATE TABLE bar", "10s", nil)))
+	assert.Equal(t, []string{"matcher"}, columnNames(e.Submit(t.Context(), "CREATE TABLE foo", "10s", nil)))
+	assert.Equal(t, []string{"fallback"}, columnNames(e.Submit(t.Context(), "CREATE TABLE bar", "10s", nil)))
 }
 
 func TestUnsupportedStatement(t *testing.T) {
 	e := testsql.New()
-	resp := e.Submit("SELECT 1", "10s", nil)
+	resp := e.Submit(t.Context(), "SELECT 1", "10s", nil)
 	require.NotNil(t, resp.Status)
 	assert.Equal(t, sql.StatementStateFailed, resp.Status.State)
 	require.NotNil(t, resp.Status.Error)
@@ -94,7 +94,7 @@ func TestWaitTimeout(t *testing.T) {
 			e.Handle("SELECT 1", func(testsql.Request) testsql.Result {
 				return testsql.Result{Rows: [][]string{{"x"}}}
 			})
-			resp := e.Submit("SELECT 1", tc.waitTimeout, nil)
+			resp := e.Submit(t.Context(), "SELECT 1", tc.waitTimeout, nil)
 			assert.Equal(t, tc.want, resp.Status.State)
 		})
 	}
@@ -106,7 +106,7 @@ func TestPollCountdown(t *testing.T) {
 		return testsql.Result{Rows: [][]string{{"done"}}, Polls: 2}
 	})
 
-	resp := e.Submit("SELECT 1", "10s", nil)
+	resp := e.Submit(t.Context(), "SELECT 1", "10s", nil)
 	require.Equal(t, sql.StatementStatePending, resp.Status.State)
 
 	got := e.Get(resp.StatementId)
@@ -126,7 +126,7 @@ func TestChunkSplitting(t *testing.T) {
 		return testsql.Result{Rows: rows, Chunks: 3}
 	})
 
-	resp := e.Submit("SELECT * FROM big", "10s", nil)
+	resp := e.Submit(t.Context(), "SELECT * FROM big", "10s", nil)
 	require.Equal(t, sql.StatementStateSucceeded, resp.Status.State)
 	require.NotNil(t, resp.Manifest)
 	assert.Equal(t, 3, resp.Manifest.TotalChunkCount)
@@ -152,7 +152,7 @@ func TestNoRowsZeroChunks(t *testing.T) {
 
 	// A no-row statement reports zero chunks and an empty result, matching the
 	// real API (a 0-row SELECT or a no-result-set DDL returns total_chunk_count=0).
-	resp := e.Submit("CREATE TABLE foo", "10s", nil)
+	resp := e.Submit(t.Context(), "CREATE TABLE foo", "10s", nil)
 	require.Equal(t, sql.StatementStateSucceeded, resp.Status.State)
 	require.NotNil(t, resp.Manifest)
 	assert.Equal(t, 0, resp.Manifest.TotalChunkCount)
@@ -171,7 +171,7 @@ func TestErrorResult(t *testing.T) {
 		}}
 	})
 
-	resp := e.Submit("SELECT 1", "10s", nil)
+	resp := e.Submit(t.Context(), "SELECT 1", "10s", nil)
 	require.Equal(t, sql.StatementStateFailed, resp.Status.State)
 	assert.Equal(t, "42P01", resp.Status.SqlState)
 	require.NotNil(t, resp.Status.Error)
@@ -187,7 +187,7 @@ func TestCancelPrecedence(t *testing.T) {
 		return testsql.Result{Polls: 5}
 	})
 
-	resp := e.Submit("SELECT 1", "0s", nil)
+	resp := e.Submit(t.Context(), "SELECT 1", "0s", nil)
 	require.Equal(t, sql.StatementStatePending, resp.Status.State)
 
 	e.Cancel(resp.StatementId)
@@ -209,8 +209,8 @@ func TestUnknownStatement(t *testing.T) {
 func TestDeterministicIDs(t *testing.T) {
 	e := testsql.New()
 	e.Handle("SELECT 1", func(testsql.Request) testsql.Result { return testsql.Result{} })
-	assert.Equal(t, "statement-1", e.Submit("SELECT 1", "10s", nil).StatementId)
-	assert.Equal(t, "statement-2", e.Submit("SELECT 1", "10s", nil).StatementId)
+	assert.Equal(t, "statement-1", e.Submit(t.Context(), "SELECT 1", "10s", nil).StatementId)
+	assert.Equal(t, "statement-2", e.Submit(t.Context(), "SELECT 1", "10s", nil).StatementId)
 }
 
 // TestStatefulMatcher proves the matcher runs exactly once per Submit and that
@@ -230,11 +230,11 @@ func TestStatefulMatcher(t *testing.T) {
 		return testsql.Result{Columns: []string{"def"}, Rows: [][]string{{store[r.Match[1]]}}}
 	})
 
-	create := e.Submit("CREATE v AS body", "10s", nil)
+	create := e.Submit(t.Context(), "CREATE v AS body", "10s", nil)
 	require.Equal(t, sql.StatementStateSucceeded, create.Status.State)
 	assert.Equal(t, 1, calls, "matcher must run exactly once per Submit")
 
-	read := e.Submit("READ v", "10s", nil)
+	read := e.Submit(t.Context(), "READ v", "10s", nil)
 	require.Equal(t, sql.StatementStateSucceeded, read.Status.State)
 	assert.Equal(t, [][]string{{"body"}}, read.Result.DataArray)
 	assert.Equal(t, 1, calls, "create matcher must not run again")

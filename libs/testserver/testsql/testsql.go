@@ -14,6 +14,7 @@
 package testsql
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"slices"
@@ -39,6 +40,9 @@ type Request struct {
 	Match []string
 	// Parameters are the bound :name parameters from the submit request.
 	Parameters []sql.StatementParameterListItem
+	// Context is the context passed to Submit. Matchers read request-scoped
+	// values from it, such as who submitted the statement.
+	Context context.Context
 }
 
 // Result is the declarative plan a matcher returns. The zero value is a
@@ -146,16 +150,16 @@ func patternMatcher(re *regexp.Regexp, fn func(Request) Result) matcher {
 	}
 }
 
-// Submit matches the statement, runs the matcher once to capture its plan,
+// Submit matches the statement, runs the matcher once with ctx to capture its plan,
 // stores it under a new deterministic ID ("statement-1", "statement-2", ...),
 // and returns the first lifecycle response. A "0s" wait timeout always yields
 // PENDING; otherwise the response is terminal when the plan has no remaining
 // polls and PENDING otherwise.
-func (h *Handler) Submit(statement, waitTimeout string, params []sql.StatementParameterListItem) *sql.StatementResponse {
+func (h *Handler) Submit(ctx context.Context, statement, waitTimeout string, params []sql.StatementParameterListItem) *sql.StatementResponse {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	stmt := h.plan(strings.TrimSpace(statement), params)
+	stmt := h.plan(ctx, strings.TrimSpace(statement), params)
 	h.nextID++
 	stmt.id = fmt.Sprintf("statement-%d", h.nextID)
 	h.statements[stmt.id] = stmt
@@ -225,7 +229,7 @@ func (h *Handler) Cancel(statementID string) {
 // statement. With no matching matcher the statement terminates as FAILED with
 // an "unsupported statement" error, mirroring how the real backend rejects a
 // statement it cannot run.
-func (h *Handler) plan(stmt string, params []sql.StatementParameterListItem) *statement {
+func (h *Handler) plan(ctx context.Context, stmt string, params []sql.StatementParameterListItem) *statement {
 	res := Result{Error: &Error{
 		Code:    sql.ServiceErrorCodeBadRequest,
 		Message: "unsupported statement: " + stmt,
@@ -235,7 +239,12 @@ func (h *Handler) plan(stmt string, params []sql.StatementParameterListItem) *st
 		if groups == nil {
 			continue
 		}
-		res = m.fn(Request{Statement: stmt, Match: groups, Parameters: params})
+		res = m.fn(Request{
+			Statement:  stmt,
+			Match:      groups,
+			Parameters: params,
+			Context:    ctx,
+		})
 		break
 	}
 	return &statement{

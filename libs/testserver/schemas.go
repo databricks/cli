@@ -129,8 +129,9 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	}
 }
 
-// moveSchemaChildren mirrors UC, where the volumes, registered models and secrets of a renamed schema move with it.
+// moveSchemaChildren mirrors UC, where the volumes, registered models, secrets and views of a renamed schema move with it.
 func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchemaName string) {
+	s.views.moveParent(catalogName, oldSchemaName, catalogName, newSchemaName)
 	for key, volume := range s.Volumes {
 		if volume.CatalogName != catalogName || volume.SchemaName != oldSchemaName {
 			continue
@@ -160,7 +161,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 	}
 }
 
-// SchemasDelete mirrors UC, where deleting a schema with force deletes the volumes, registered models and secrets in it too.
+// SchemasDelete mirrors UC, where deleting a schema with force deletes the volumes, registered models, secrets and views in it too.
 func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	defer s.LockUnlock()()
 
@@ -186,6 +187,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 				delete(s.UCSecrets, key)
 			}
 		}
+		s.views.dropParent(schema.CatalogName, schema.Name)
 	}
 	return Response{}
 }

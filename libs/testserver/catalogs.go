@@ -133,8 +133,9 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// moveCatalogChildren mirrors UC, where the schemas, volumes, registered models and secrets of a renamed catalog move with it.
+// moveCatalogChildren mirrors UC, where the schemas, volumes, registered models, secrets and views of a renamed catalog move with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
+	s.views.moveParent(oldCatalogName, "", newCatalogName, "")
 	for key, schema := range s.Schemas {
 		if schema.CatalogName != oldCatalogName {
 			continue
@@ -173,7 +174,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	}
 }
 
-// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, volumes, registered models and secrets too.
+// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, volumes, registered models, secrets and views too.
 func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -203,6 +204,7 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 				delete(s.UCSecrets, key)
 			}
 		}
+		s.views.dropParent(name, "")
 	}
 	return Response{}
 }
