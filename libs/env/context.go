@@ -63,11 +63,6 @@ func IsIsolated(ctx context.Context) bool {
 	return isolated
 }
 
-// HasOverrides reports whether ctx carries any environment overrides via [WithEnv], [Set], or [Unset].
-func HasOverrides(ctx context.Context) bool {
-	return IsIsolated(ctx) || len(getMap(ctx)) > 0 || len(getUnsetMap(ctx)) > 0
-}
-
 // WithEnv returns a context whose environment is isolated to a copy of envMap,
 // without falling back to the process environment.
 func WithEnv(ctx context.Context, envMap map[string]string) context.Context {
