@@ -24,9 +24,11 @@ var climodMapping = sdkgo.Mapping{
 			"storage_root":            {Go: "StorageRoot", Pointer: true, Type: "string"},
 		}},
 		"uc/metastores/v1.UpdateAccountsMetastore": {Fields: map[string]*sdkgo.Field{
+			"clean_room_secure_connect_enablement":              {Go: "CleanRoomSecureConnectEnablement", Type: "string", Enum: "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum"},
 			"delta_sharing_organization_name":                   {Go: "DeltaSharingOrganizationName", Pointer: true, Type: "string"},
 			"delta_sharing_recipient_token_lifetime_in_seconds": {Go: "DeltaSharingRecipientTokenLifetimeInSeconds", Pointer: true, Type: "integer", Int64: true},
 			"delta_sharing_scope":                               {Go: "DeltaSharingScope", Type: "string", Enum: "uc/metastores/v1.DeltaSharingScope_Enum"},
+			"delta_sharing_secure_connect_enablement":           {Go: "DeltaSharingSecureConnectEnablement", Type: "string", Enum: "uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum"},
 			"external_access_enabled":                           {Go: "ExternalAccessEnabled", Pointer: true, Type: "boolean"},
 			"owner":                                             {Go: "Owner", Pointer: true, Type: "string"},
 			"privilege_model_version":                           {Go: "PrivilegeModelVersion", Pointer: true, Type: "string"},
@@ -34,9 +36,17 @@ var climodMapping = sdkgo.Mapping{
 		}},
 	},
 	Enums: map[string]*sdkgo.Enum{
+		"uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum": {Go: "CleanRoomSecureConnectEnablement_Enum", Values: []sdkgo.EnumValue{
+			{Wire: "DISABLED", Go: "CleanRoomSecureConnectEnablement_Enum_Disabled"},
+			{Wire: "ENABLED", Go: "CleanRoomSecureConnectEnablement_Enum_Enabled"},
+		}},
 		"uc/metastores/v1.DeltaSharingScope_Enum": {Go: "DeltaSharingScope_Enum", Values: []sdkgo.EnumValue{
 			{Wire: "INTERNAL", Go: "DeltaSharingScope_Enum_Internal"},
 			{Wire: "INTERNAL_AND_EXTERNAL", Go: "DeltaSharingScope_Enum_InternalAndExternal"},
+		}},
+		"uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum": {Go: "DeltaSharingSecureConnectEnablement_Enum", Values: []sdkgo.EnumValue{
+			{Wire: "PER_RECIPIENT_ENABLEMENT", Go: "DeltaSharingSecureConnectEnablement_Enum_PerRecipientEnablement"},
+			{Wire: "NEW_RECIPIENTS_ENABLED", Go: "DeltaSharingSecureConnectEnablement_Enum_NewRecipientsEnabled"},
 		}},
 	},
 }

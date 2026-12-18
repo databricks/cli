@@ -1,0 +1,4 @@
+trace $CLI connections update myconn --json '{"options": {"host": "db2.example.test", "port": "5432"}}' --new-name renamed --owner other@example.com
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/connections
