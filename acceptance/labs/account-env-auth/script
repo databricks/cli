@@ -1,26 +1,37 @@
-# An account-level labs command with auth from the environment and no login.json,
-# run on a terminal, where it asks for an account profile.
+# An account-level labs command asks for an account profile on a terminal.
 sethome ./home
 LABS=home/.databricks/labs/foo
 mkdir -p $LABS/lib $LABS/cache $LABS/state $LABS/config
 cp labs.yml.in $LABS/lib/labs.yml
+cp main.py $LABS/lib/main.py
+# pyproject.toml marks it a Python project, so the entrypoint runs through PYTHON_BIN.
+touch $LABS/lib/pyproject.toml
+export PYTHON_BIN="$(python3 -c "import sys; print(sys.executable)")"
 # A fresh release cache, so the update check doesn't go to GitHub.
 echo "{\"refreshed_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"data\":[{\"tag_name\":\"v0.1.0\"}]}" > $LABS/cache/databrickslabs-foo-releases.json
 cp version.json $LABS/state/version.json
-export DATABRICKS_ACCOUNT_ID=abc-123
-# A short relative path keeps the error that names it free of the machine's temp directory.
-export DATABRICKS_CONFIG_FILE=missing.databrickscfg
+# The only account profile is picked without a menu.
+printf '[acct]\nhost = %s\naccount_id = profile-account\ntoken = %s\n' "$DATABRICKS_HOST" "$DATABRICKS_TOKEN" > home/.databrickscfg
+export DATABRICKS_ACCOUNT_ID=env-account
 
-title "Without a terminal"
+title "Auth from the environment and no login.json, without a terminal"
 trace musterr $CLI labs foo account-cmd
 
-title "On a terminal"
-
+title "Auth from the environment and no login.json, on a terminal"
 # The stack trace (if any) is cut off because it depends on the local Go setup.
 # The error is longer than the default 120 columns; a wider terminal keeps it on one row.
 trace ptytest --size 200x40 -- $CLI labs foo account-cmd <<'TAPE' | sed '/^goroutine /,/^$/d'
 expect-exit 1
 snapshot exit
+TAPE
+
+title "No auth in the environment, on a terminal: the entrypoint gets the picked profile's account"
+cp login.json $LABS/config/login.json
+unset DATABRICKS_HOST DATABRICKS_TOKEN DATABRICKS_ACCOUNT_ID
+trace ptytest -- $CLI labs foo account-cmd <<'TAPE'
+wait "DATABRICKS_ACCOUNT_ID="
+snapshot exit
+expect-exit 0
 TAPE
 
 rm -rf home

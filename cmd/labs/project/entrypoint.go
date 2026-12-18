@@ -264,6 +264,11 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 		if !cmdio.IsPromptSupported(ctx) {
 			return nil, config.ErrCannotConfigureDefault
 		}
+		// Environment variables take precedence over profile values, so they
+		// would silently override the account profile picked below.
+		if names := loginEnvVars(ctx); len(names) > 0 {
+			return nil, fmt.Errorf("%s set in the environment would override the account profile; unset them to pick one", strings.Join(names, ", "))
+		}
 		replaceCfg, err := e.envAwareConfig(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("replace config: %w", err)
@@ -287,6 +292,28 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 		return nil, ErrMissingWarehouseID
 	}
 	return cfg, nil
+}
+
+// loginEnvVars returns the environment variables that set the host, the
+// account, the workspace or credentials.
+func loginEnvVars(ctx context.Context) []string {
+	var names []string
+	for _, a := range config.ConfigAttributes {
+		// Auth "-" also marks settings such as debug headers and timeouts.
+		isCredential := a.Auth != "" && a.Auth != "-"
+		switch {
+		case isCredential:
+		case a.Name == "host", a.Name == "account_id", a.Name == "workspace_id", a.Name == "auth_type":
+		default:
+			continue
+		}
+		for _, ev := range a.EnvVars {
+			if env.Get(ctx, ev) != "" {
+				names = append(names, ev)
+			}
+		}
+	}
+	return names
 }
 
 func (e *Entrypoint) environmentFromConfig(cfg *config.Config) map[string]string {

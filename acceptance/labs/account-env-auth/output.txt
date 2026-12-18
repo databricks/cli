@@ -1,13 +1,21 @@
 
-=== Without a terminal
+=== Auth from the environment and no login.json, without a terminal
 
 >>> musterr [CLI] labs foo account-cmd
 Error: entrypoint: login: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method
 
-=== On a terminal
+=== Auth from the environment and no login.json, on a terminal
 
 >>> ptytest --size 200x40 -- [CLI] labs foo account-cmd
 exit code: 1
 --- snapshot: exit (200x40) ---
-Error: entrypoint: login: account: cannot load Databricks config file: no configuration file found at missing.databrickscfg; please create one by running 'databricks auth login'
+Error: entrypoint: login: DATABRICKS_HOST, DATABRICKS_ACCOUNT_ID, DATABRICKS_TOKEN set in the environment would override the account profile; unset them to pick one
 --- end snapshot ---
+
+=== No auth in the environment, on a terminal: the entrypoint gets the picked profile's account
+
+>>> ptytest -- [CLI] labs foo account-cmd
+--- snapshot: exit (120x40) ---
+DATABRICKS_ACCOUNT_ID=profile-account
+--- end snapshot ---
+exit code: 0
