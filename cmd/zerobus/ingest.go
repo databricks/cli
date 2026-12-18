@@ -320,21 +320,22 @@ func resolveClient(cmd *cobra.Command) error {
 // reportError gives err the exit code that the zerobus package chose, so the
 // process exits with it. With --output json, an error raised inside the command
 // is printed to stdout as a JSON object with the exit code, and root prints no
-// text; the flag and argument errors that cobra raises before this point stay
-// text. In text output err is returned as before.
+// text; bundle diagnostics (already printed) and the flag and argument errors
+// that cobra raises before this point stay text.
 func reportError(cmd *cobra.Command, err error) error {
 	if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
 		return err
 	}
-	exit := 1
-	if e, ok := errors.AsType[*zb.ExitError](err); ok {
-		exit = e.Code
-	}
+	exitErr, hasExit := errors.AsType[*zb.ExitError](err)
 	if root.OutputType(cmd) != flags.OutputJSON {
-		if e, ok := errors.AsType[*zb.ExitError](err); ok {
-			return &root.ExitStatusError{Status: e.Code, Err: err}
+		if !hasExit {
+			return err
 		}
-		return err
+		return &root.ExitStatusError{Status: exitErr.Code, Err: err}
+	}
+	exit := 1
+	if hasExit {
+		exit = exitErr.Code
 	}
 	object := ingestJSONError{ExitCode: exit, Message: err.Error()}
 	if w, ok := errors.AsType[*zb.WriteError](err); ok {

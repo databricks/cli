@@ -38,8 +38,9 @@ func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *Tok
 	return writeBatches(ctx, unary, batches, onBatchError)
 }
 
-// setupError marks a failure before any batch was sent: the first batch failed
-// and the rest were not sent. Nothing reached the endpoint.
+// setupError marks a failure before any batch was sent (client setup or the
+// record pre-check): the first batch failed and the rest were not sent. Nothing
+// reached the endpoint.
 func setupError(err error, batches [][][]byte, total int) error {
 	return &WriteError{Progress: WriteProgress{Failed: len(batches[0]), Total: total, Outcome: BatchNotSent}, Err: err}
 }
@@ -71,11 +72,11 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 			record++
 			if len(row)+2 > maxBatchBytes {
 				err := fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", record, len(row)+2, maxBatchBytes)
-				return 0, &WriteError{Progress: WriteProgress{Failed: len(batches[0]), Total: totalRecords, Outcome: BatchNotSent}, Err: WithExit(ExitInvalidInput, err)}
+				return 0, setupError(WithExit(ExitInvalidInput, err), batches, totalRecords)
 			}
 			if !utf8.Valid(row) {
 				err := fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", record)
-				return 0, &WriteError{Progress: WriteProgress{Failed: len(batches[0]), Total: totalRecords, Outcome: BatchNotSent}, Err: WithExit(ExitInvalidInput, err)}
+				return 0, setupError(WithExit(ExitInvalidInput, err), batches, totalRecords)
 			}
 		}
 	}
