@@ -1,0 +1,31 @@
+
+>>> [CLI] workspace-bindings update-bindings catalog main --json {"add": [{"workspace_id": 1234567890123456, "binding_type": "BINDING_TYPE_READ_ONLY"}], "remove": [{"workspace_id": 2345678901234567}]}
+{
+  "bindings": [
+    {
+      "binding_type": "BINDING_TYPE_READ_ONLY",
+      "workspace_id": 1234567890123456
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/bindings
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/bindings/catalog/main",
+  "body": {
+    "add": [
+      {
+        "binding_type": "BINDING_TYPE_READ_ONLY",
+        "workspace_id": 1234567890123456
+      }
+    ],
+    "remove": [
+      {
+        "workspace_id": 2345678901234567
+      }
+    ]
+  }
+}
