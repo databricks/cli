@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/databricks/databricks-sdk-go/service/oauth2"
 )
@@ -16,6 +17,8 @@ func (s *FakeWorkspace) CustomAppIntegrationsCreate(req Request) Response {
 	if err := json.Unmarshal(req.Body, &request); err != nil {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
 	}
+	creator := s.CurrentUser()
+	createdBy, _ := strconv.ParseInt(creator.Id, 10, 64)
 	// nextUUID grows with each call, so the IDs sort in the order of creation.
 	integration := oauth2.GetCustomAppIntegrationOutput{
 		IntegrationId:        nextUUID(),
@@ -26,6 +29,9 @@ func (s *FakeWorkspace) CustomAppIntegrationsCreate(req Request) Response {
 		Scopes:               request.Scopes,
 		TokenAccessPolicy:    request.TokenAccessPolicy,
 		UserAuthorizedScopes: request.UserAuthorizedScopes,
+		CreateTime:           nextTimestamp(),
+		CreatedBy:            createdBy,
+		CreatorUsername:      creator.UserName,
 	}
 	s.CustomAppIntegrations[integration.IntegrationId] = integration
 	resp := oauth2.CreateCustomAppIntegrationOutput{
@@ -40,7 +46,8 @@ func (s *FakeWorkspace) CustomAppIntegrationsCreate(req Request) Response {
 	return Response{Body: resp}
 }
 
-// CustomAppIntegrationsList pages the integrations in the order they were created.
+// CustomAppIntegrationsList pages the integrations in the order they were created. Each
+// holds its creator's username only when the request sets include_creator_username.
 func (s *FakeWorkspace) CustomAppIntegrationsList(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -49,9 +56,14 @@ func (s *FakeWorkspace) CustomAppIntegrationsList(req Request) Response {
 	if invalid != nil {
 		return *invalid
 	}
+	includeCreatorUsername := req.URL.Query().Get("include_creator_username") == "true"
 	resp := oauth2.GetCustomAppIntegrationsOutput{NextPageToken: nextPageToken}
 	for _, id := range page {
-		resp.Apps = append(resp.Apps, s.CustomAppIntegrations[id])
+		integration := s.CustomAppIntegrations[id]
+		if !includeCreatorUsername {
+			integration.CreatorUsername = ""
+		}
+		resp.Apps = append(resp.Apps, integration)
 	}
 	return Response{Body: resp}
 }

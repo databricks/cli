@@ -405,7 +405,7 @@ type FakeWorkspace struct {
 	RestrictedSharingGroups map[string]bool
 
 	// CustomAppIntegrations holds the account's custom OAuth app integrations, keyed by
-	// ID. The fake ignores the account ID in their paths.
+	// integration ID. The fake ignores the account ID in their paths.
 	CustomAppIntegrations map[string]oauth2.GetCustomAppIntegrationOutput
 
 	Repos map[string]workspace.RepoInfo

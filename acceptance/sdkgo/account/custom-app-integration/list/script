@@ -1,5 +1,5 @@
 # Three integrations, which --page-size 2 splits into two pages.
-$CLI account custom-app-integration create --name alpha --json '{"redirect_urls": ["https://example.test/alpha"], "scopes": ["all-apis"]}' > LOG.alpha
+$CLI account custom-app-integration create --name alpha --json '{"redirect_urls": ["https://example.test/alpha"], "scopes": ["all-apis"], "token_access_policy": {"access_token_ttl_in_minutes": 60}}' > LOG.alpha
 $CLI account custom-app-integration create --name beta --confidential > LOG.beta
 $CLI account custom-app-integration create --name gamma > LOG.gamma
 rm -f "$OUT_REQUESTS"
@@ -10,7 +10,6 @@ trace $CLI account custom-app-integration list --page-size 2
 title "list without --page-size"
 trace $CLI account custom-app-integration list
 
-# The test server doesn't model include_creator_username, so only the request shows it.
 title "list --include-creator-username"
 trace $CLI account custom-app-integration list --page-size 1 --include-creator-username
 
