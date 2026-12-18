@@ -4,6 +4,7 @@
   {
     "create_time": "[TIMESTAMP]",
     "effective_primary_region": "us-east-1",
+    "etag": "[UUID][0]",
     "initial_primary_region": "",
     "name": "accounts/abc-123/failover-groups/fg-1",
     "regions": [
@@ -23,6 +24,7 @@
   {
     "create_time": "[TIMESTAMP]",
     "effective_primary_region": "us-east-1",
+    "etag": "[UUID][1]",
     "initial_primary_region": "",
     "name": "accounts/abc-123/failover-groups/fg-2",
     "regions": [
@@ -42,6 +44,7 @@
   {
     "create_time": "[TIMESTAMP]",
     "effective_primary_region": "us-east-1",
+    "etag": "[UUID][2]",
     "initial_primary_region": "",
     "name": "accounts/abc-123/failover-groups/fg-3",
     "regions": [

@@ -42,6 +42,7 @@ func (s *FakeWorkspace) FailoverGroupsCreate(req Request, accountID string) Resp
 		return Response{Body: group}
 	}
 	group.State = disasterrecovery.FailoverGroupStateCreating
+	group.Etag = nextUUID()
 	s.FailoverGroups[group.Name] = group
 	return Response{Body: group}
 }
