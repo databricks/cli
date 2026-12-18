@@ -14,8 +14,9 @@ trace $CLI warehouses set-permissions $ID
 title "an unknown field in --json warns"
 trace $CLI warehouses set-permissions $ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}], "not_a_field": true}'
 
+# A well-formed ID: the API rejects a malformed one with a 400 before it looks it up.
 title "a warehouse that doesn't exist"
-trace musterr $CLI warehouses set-permissions missing-warehouse --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
+trace musterr $CLI warehouses set-permissions 0123456789abcdef --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
 
 title "Recorded requests"
 trace print_requests.py //permissions/warehouses
