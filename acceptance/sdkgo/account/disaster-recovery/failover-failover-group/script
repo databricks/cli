@@ -1,0 +1,4 @@
+trace $CLI account disaster-recovery failover-failover-group accounts/abc-123/failover-groups/fg-1 us-west-2 FORCED --etag 'RENUAAABs+M/2w=='
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

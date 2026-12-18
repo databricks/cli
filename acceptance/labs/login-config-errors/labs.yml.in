@@ -1,0 +1,9 @@
+name: foo
+description: test project
+entrypoint: main.py
+commands:
+  - name: workspace-cmd
+    description: workspace-level command
+  - name: bundle-cmd
+    description: bundle-aware command
+    is_bundle_aware: true

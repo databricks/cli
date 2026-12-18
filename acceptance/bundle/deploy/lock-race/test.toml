@@ -1,3 +1,6 @@
 Cloud = true
 # Locking does not depend on deployment history.
 EnvMatrix.DMS = []
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
