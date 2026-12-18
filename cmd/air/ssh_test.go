@@ -846,6 +846,43 @@ func TestRunAliveCheckRetriesAFailedTransitionReadOnTheNextPoll(t *testing.T) {
 	assert.Equal(t, 3, outputs)
 }
 
+func TestRunAliveCheckRetriesTheReadOfAChangeThatCameDuringARetry(t *testing.T) {
+	// The first read fails; the run starts on the next poll and that read fails too. The start
+	// gets its own retry.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	polls := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		polls++
+		state := jobs.RunLifeCycleStatePending
+		if polls > 1 {
+			state = jobs.RunLifeCycleStateRunning
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: state}}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		if outputs <= 2 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	var got []string
+	for range 3 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		got = append(got, status)
+	}
+
+	assert.Equal(t, []string{waitingForWorkloadStatus, "", waitingForComputeStatus}, got)
+	assert.Equal(t, 3, outputs)
+}
+
 func TestRunAliveCheckRetriesAFailedTransitionReadOnlyOnce(t *testing.T) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
@@ -862,11 +899,18 @@ func TestRunAliveCheckRetriesAFailedTransitionReadOnlyOnce(t *testing.T) {
 	check := runAliveCheck(w, 42, false)
 
 	// The first read and its one retry fail; the next read waits for the normal refresh.
-	for range statusMessageRefreshEveryNPolls {
+	var reads []int
+	for range statusMessageRefreshEveryNPolls + 1 {
 		_, err := check(t.Context())
 		require.NoError(t, err)
+		reads = append(reads, outputs)
 	}
-	assert.Equal(t, 2, outputs)
+	want := make([]int, statusMessageRefreshEveryNPolls+1)
+	for i := range want {
+		want[i] = 2
+	}
+	want[0], want[statusMessageRefreshEveryNPolls] = 1, 3
+	assert.Equal(t, want, reads)
 }
 
 func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
