@@ -113,6 +113,8 @@ github.com/databricks/sdk-go/sharing v0.15.0 h1:3yKAl1fmhhrOAZiXnSuVZ+WPnitfH33z
 github.com/databricks/sdk-go/sharing v0.15.0/go.mod h1:/FvAlI7HBgR9IwoAyjdz3VYBpuXSU78NDhfk8/P10Mg=
 github.com/databricks/sdk-go/statementexecution v0.13.0 h1:0s0mcanaQcp+weZ1bckOL1Le+a4d4jFqb1AjodlXYwY=
 github.com/databricks/sdk-go/statementexecution v0.13.0/go.mod h1:EN8GzmTZhlGoWfu9JYc4vpwImrlW3fmgOoY+6bBxEA4=
+github.com/databricks/sdk-go/uc/metastores v0.10.0 h1:+G/41aO6Ia8DyvTqbN2Kn8DfIHE10KYn7Dshm2w8HCk=
+github.com/databricks/sdk-go/uc/metastores v0.10.0/go.mod h1:nhkOvXzVBQ7X/aJgVoQ0fTef2eLHj3SAwi4QHZWZlHU=
 github.com/databricks/sdk-go/uc/resourcequotas v0.10.0 h1:0BpUIV+sFFjAG0e8BWfCGIYvA7lUya9nRNePng/2ThU=
 github.com/databricks/sdk-go/uc/resourcequotas v0.10.0/go.mod h1:2GQo6kcDw5T8GxlOC+ntJgpF60CQdux1NDJ9HU2NZbQ=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

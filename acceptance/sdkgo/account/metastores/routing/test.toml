@@ -19,6 +19,11 @@ New = ""
 Old = " upstream-version/[A-Za-z0-9.-]+"
 New = ""
 
+# The versions of sdk-go's modules change with each bump of go.mod.
+[[Repls]]
+Old = '(sdk-go-[a-z0-9-]+)/[0-9]+\.[0-9]+\.[0-9]+'
+New = '${1}/[SDK_GO_VERSION]'
+
 [[Server]]
 Pattern = "GET /api/2.0/accounts/abc-123/metastores/metastore-1"
 Response.Body = '{"metastore_info": {"metastore_id": "metastore-1", "name": "metastore"}}'

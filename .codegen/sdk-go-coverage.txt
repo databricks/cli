@@ -449,7 +449,7 @@ connections create: modular
 connections delete: modular
 connections get: modular
 connections list: modular
-connections update: classic-only: path parameter name is name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
+connections update: modular
 consumer-fulfillments get: modular
 consumer-fulfillments list: modular
 consumer-installations create: modular
@@ -599,7 +599,7 @@ external-locations create: modular
 external-locations delete: modular
 external-locations get: modular
 external-locations list: classic-only: the override hook in overrides.go has no modular counterpart
-external-locations update: classic-only: path parameter name is name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
+external-locations update: modular
 external-metadata create-external-metadata: modular
 external-metadata delete-external-metadata: modular
 external-metadata get-external-metadata: modular
@@ -650,7 +650,7 @@ functions create: modular
 functions delete: modular
 functions get: modular
 functions list: modular
-functions update: classic-only: path parameter name is full_name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
+functions update: modular
 genie create-message-comment: modular
 genie create-message: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 genie create-space: modular
@@ -893,7 +893,7 @@ model-versions delete: modular
 model-versions get-by-alias: modular
 model-versions get: modular
 model-versions list: modular
-model-versions update: classic-only: path parameter version is version_arg in sdk-go, whose --json also takes a field version, which the classic --json drops
+model-versions update: modular
 notification-destinations create: modular
 notification-destinations delete: modular
 notification-destinations get: modular
@@ -1042,7 +1042,7 @@ providers list-provider-share-asset-global-distribution-statuses: modular
 providers list-provider-share-assets: modular
 providers list-shares: modular
 providers list: modular
-providers update: classic-only: path parameter name is name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
+providers update: modular
 quality-monitor-v2 create-quality-monitor: classic-only: no sdk-go method for POST /api/2.0/quality-monitors
 quality-monitor-v2 delete-quality-monitor: classic-only: no sdk-go method for DELETE /api/2.0/quality-monitors/{}/{}
 quality-monitor-v2 get-quality-monitor: classic-only: no sdk-go method for GET /api/2.0/quality-monitors/{}/{}
@@ -1088,7 +1088,7 @@ recipients get: modular
 recipients list: modular
 recipients rotate-token: modular
 recipients share-permissions: modular
-recipients update: classic-only: path parameter name is name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
+recipients update: modular
 redash-config get-config: classic-only: no sdk-go method for GET /api/2.0/redash-v2/config
 registered-models create: modular
 registered-models delete-alias: modular
@@ -1096,7 +1096,7 @@ registered-models delete: modular
 registered-models get: modular
 registered-models list: modular
 registered-models set-alias: modular
-registered-models update: classic-only: path parameter full_name is full_name_arg in sdk-go, whose --json also takes a field full_name, which the classic --json drops
+registered-models update: modular
 repos create: classic-only: the override hook in overrides.go has no modular counterpart
 repos delete: classic-only: the override hook in overrides.go has no modular counterpart
 repos get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/repos/{}/permissionLevels
@@ -1234,7 +1234,7 @@ shares list-shares: modular
 shares refresh-global-distribution: modular
 shares share-permissions: modular
 shares update-permissions: modular
-shares update: classic-only: path parameter name is name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
+shares update: modular
 software-artifacts delete-software-artifact-version: modular
 software-artifacts delete-software-artifact: modular
 software-artifacts get-software-artifact-version: modular
@@ -1251,7 +1251,7 @@ storage-credentials create: modular
 storage-credentials delete: modular
 storage-credentials get: modular
 storage-credentials list: classic-only: the override hook in overrides.go has no modular counterpart
-storage-credentials update: classic-only: path parameter name is name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
+storage-credentials update: modular
 storage-credentials validate: classic-only: flag --storage-credential-name sets a member of a oneof
 supervisor-agents create-example: classic-only: positional argument guidelines: request field guidelines has type non-scalar in the classic SDK and array in sdk-go
 supervisor-agents create-supervisor-agent: modular
@@ -1283,7 +1283,7 @@ tables exists: modular
 tables get: modular
 tables list-summaries: modular
 tables list: classic-only: the override hook in overrides.go has no modular counterpart
-tables update: classic-only: path parameter full_name is full_name_arg in sdk-go, whose --json also takes a field full_name, which the classic --json drops
+tables update: modular
 tag-policies create-tag-policy: modular
 tag-policies delete-tag-policy: modular
 tag-policies get-tag-policy: modular
@@ -1343,7 +1343,7 @@ volumes create: modular
 volumes delete: modular
 volumes list: modular
 volumes read: modular
-volumes update: classic-only: path parameter name is full_name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
+volumes update: modular
 warehouses create-default-warehouse-override: modular
 warehouses create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 warehouses delete-default-warehouse-override: modular

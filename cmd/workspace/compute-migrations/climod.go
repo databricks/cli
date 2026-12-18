@@ -6,19 +6,18 @@ package compute_migrations
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"computemigrations/v1.ApproveMigrationExecutionRequest": {Fields: map[string]*sdkgo.Field{
 			"additional_feedback": {Go: "AdditionalFeedback", Pointer: true, Type: "string"},
 			"etag":                {Go: "Etag", Pointer: true, Type: "string"},
-			"migration_id":        {Go: "MigrationId", Pointer: true, Type: "string"},
 		}},
 		"computemigrations/v1.ApproveMigrationTranslationRequest": {Fields: map[string]*sdkgo.Field{
 			"additional_feedback": {Go: "AdditionalFeedback", Pointer: true, Type: "string"},
 			"etag":                {Go: "Etag", Pointer: true, Type: "string"},
-			"migration_id":        {Go: "MigrationId", Pointer: true, Type: "string"},
 		}},
 		"computemigrations/v1.BakingConfig": {Fields: map[string]*sdkgo.Field{
 			"run_count":         {Go: "RunCount", Pointer: true, Type: "integer"},
@@ -31,7 +30,6 @@ var climodMapping = sdkgo.Mapping{
 		"computemigrations/v1.CancelMigrationRequest": {Fields: map[string]*sdkgo.Field{
 			"cancellation_reason": {Go: "CancellationReason", Pointer: true, Type: "string"},
 			"etag":                {Go: "Etag", Pointer: true, Type: "string"},
-			"migration_id":        {Go: "MigrationId", Pointer: true, Type: "string"},
 		}},
 		"computemigrations/v1.Migration": {Fields: map[string]*sdkgo.Field{
 			"asset_type":        {Go: "AssetType", Type: "string", Enum: "computemigrations/v1.Migration_AssetType"},
@@ -70,12 +68,10 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"computemigrations/v1.RejectMigrationExecutionRequest": {Fields: map[string]*sdkgo.Field{
 			"etag":             {Go: "Etag", Pointer: true, Type: "string"},
-			"migration_id":     {Go: "MigrationId", Pointer: true, Type: "string"},
 			"rejection_reason": {Go: "RejectionReason", Pointer: true, Type: "string"},
 		}},
 		"computemigrations/v1.RejectMigrationTranslationRequest": {Fields: map[string]*sdkgo.Field{
 			"etag":             {Go: "Etag", Pointer: true, Type: "string"},
-			"migration_id":     {Go: "MigrationId", Pointer: true, Type: "string"},
 			"rejection_reason": {Go: "RejectionReason", Pointer: true, Type: "string"},
 		}},
 		"computemigrations/v1.ValidationReport": {Fields: map[string]*sdkgo.Field{
