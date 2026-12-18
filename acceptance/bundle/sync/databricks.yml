@@ -11,5 +11,8 @@ sync:
   exclude:
     - 'project-folder/app.*'
     - 'project-folder/query.sql'
+    - '*.csv'
+    # The leading slash anchors the negation to the bundle root: project-folder/keep.csv stays excluded.
+    - '!/keep.csv'
   include:
     - 'ignored-folder/**/*.py'

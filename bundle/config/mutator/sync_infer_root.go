@@ -131,15 +131,19 @@ func rebasePattern(rel, pattern string) string {
 	// A leading "!" negates the pattern, so it must stay in front.
 	pattern, negated := strings.CutPrefix(pattern, "!")
 
-	// A pattern without a slash matches at any depth. Joining it with rel
-	// would anchor it to rel, so match it at any depth below rel instead.
-	// When the sync root is the bundle root (rel is "."), no prefix is needed.
-	prefix := rel
-	if rel != "." && !strings.Contains(pattern, "/") {
-		prefix = filepath.Join(rel, "**")
+	switch {
+	case strings.HasPrefix(pattern, "/"):
+		// A leading slash anchors the pattern to the bundle root, but filepath.Join drops it.
+		pattern = "/" + filepath.ToSlash(filepath.Join(rel, pattern))
+	case rel != "." && !strings.Contains(pattern, "/"):
+		// A pattern without a slash matches at any depth. Joining it with rel
+		// would anchor it to rel, so match it at any depth below rel instead.
+		// When the sync root is the bundle root (rel is "."), no prefix is needed.
+		pattern = filepath.ToSlash(filepath.Join(rel, "**", pattern))
+	default:
+		pattern = filepath.ToSlash(filepath.Join(rel, pattern))
 	}
 
-	pattern = filepath.ToSlash(filepath.Join(prefix, pattern))
 	if negated {
 		return "!" + pattern
 	}

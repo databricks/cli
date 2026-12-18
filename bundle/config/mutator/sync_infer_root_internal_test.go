@@ -97,6 +97,12 @@ func TestSyncInferRootInternal_RebasePattern(t *testing.T) {
 			out:     "src/*.csv",
 		},
 		{
+			name:    "negated pattern with a leading slash, sync root is the bundle root",
+			rel:     ".",
+			pattern: "!/keep.csv",
+			out:     "!/keep.csv",
+		},
+		{
 			name:    "glob without a slash matches at any depth below the bundle root",
 			rel:     "bundle",
 			pattern: "*.csv",
@@ -131,6 +137,12 @@ func TestSyncInferRootInternal_RebasePattern(t *testing.T) {
 			rel:     "bundle",
 			pattern: "!src/*.csv",
 			out:     "!bundle/src/*.csv",
+		},
+		{
+			name:    "negated pattern with a leading slash stays anchored to the bundle root",
+			rel:     "bundle",
+			pattern: "!/keep.csv",
+			out:     "!/bundle/keep.csv",
 		},
 		{
 			name:    "bundle root nested below the sync root",
