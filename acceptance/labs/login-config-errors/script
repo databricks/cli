@@ -1,0 +1,20 @@
+# Errors from loading login.json for an installed project.
+sethome ./home
+LABS=home/.databricks/labs/foo
+mkdir -p $LABS/lib $LABS/cache $LABS/state $LABS/config
+cp labs.yml.in $LABS/lib/labs.yml
+# A fresh release cache, so the update check doesn't go to GitHub.
+echo "{\"refreshed_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"data\":[{\"tag_name\":\"v0.1.0\"}]}" > $LABS/cache/databrickslabs-foo-releases.json
+cp version.json $LABS/state/version.json
+
+title "Malformed login.json"
+cp login.json.malformed $LABS/config/login.json
+trace musterr $CLI labs foo workspace-cmd
+trace musterr $CLI labs foo bundle-cmd
+
+title "Bundle-aware command outside a bundle, no login.json, no auth in the environment"
+rm $LABS/config/login.json
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+trace musterr $CLI labs foo bundle-cmd
+
+rm -rf home

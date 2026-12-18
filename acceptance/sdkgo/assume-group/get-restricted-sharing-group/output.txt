@@ -1,0 +1,24 @@
+
+>>> [CLI] assume-group get-restricted-sharing-group restricted-sharing-groups/[GROUP_ID]
+{
+  "group_display_name": "setup",
+  "name": "restricted-sharing-groups/[GROUP_ID]",
+  "restricted_sharing_group_id": "[GROUP_ID]"
+}
+
+=== a restricted sharing group that doesn't exist
+
+>>> musterr [CLI] assume-group get-restricted-sharing-group restricted-sharing-groups/1234
+Error: Restricted sharing group 1234 does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //access-control
+{
+  "method": "GET",
+  "path": "/api/2.0/access-control/restricted-sharing-groups/[GROUP_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/access-control/restricted-sharing-groups/1234"
+}

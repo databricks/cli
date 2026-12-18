@@ -34,6 +34,7 @@ import (
 	"github.com/databricks/cli/libs/versioncheck"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 )
 
 // installTimeout bounds the install or update that follows a command the user
@@ -346,8 +347,14 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 // tools for some agent.
 func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (os.Signal, bool) {
 	attempt := autoinstall.NextAttempt(prior, r.version, r.now)
+	// The event reports the latest release that the install's own lookup
+	// resolved (see releasesAfter).
+	ctx = skills.WithLatestReleaseMemo(ctx)
 	qctx := quietContext(ctx)
 	tools, err := planTools(qctx, prior, r.afterYes)
+	if err == nil {
+		r.fromRelease = releaseForTelemetry(tools.fromRelease)
+	}
 	// Count the attempt before making it: an attempt that never finishes (the
 	// process is killed) still counts, and a state that cannot be saved stops
 	// auto-install instead of retrying it on every run.
@@ -447,6 +454,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		}
 		return sig, anyInstalled
 	default:
+		r.toRelease, r.latestRelease = releasesAfter(qctx, tools, result.outcome)
 		if result.unfinished {
 			r.settleUnfinished(ctx, result.outcome)
 		} else {
@@ -468,6 +476,36 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		}
 		return sig, false
 	}
+}
+
+// releasesAfter returns the releases that the event of an attempt that did
+// not fail reports after it: the skills release that the global install state
+// records for INSTALLED and UP_TO_DATE, and the skills repo's latest release
+// when the install looked it up and resolved it. It makes no request of its
+// own: the latest release is the one the install's lookup left in the memo of
+// ctx, so a plan that changes nothing, a pin and a failed lookup report none.
+func releasesAfter(ctx context.Context, tools toolsPlan, outcome protos.AitoolsAutoInstallOutcome) (toRelease, latestRelease string) {
+	if outcome == protos.AitoolsAutoInstallOutcomeInstalled || outcome == protos.AitoolsAutoInstallOutcomeUpToDate {
+		state, err := installer.LoadState(tools.globalDir)
+		if err != nil {
+			log.Debugf(ctx, "auto-install: could not read the install state: %v", err)
+		} else {
+			toRelease = releaseForTelemetry(installer.RecordedSkillsRelease(state))
+		}
+	}
+	return toRelease, releaseForTelemetry(skills.LatestReleaseLookedUp(ctx))
+}
+
+// releaseForTelemetry returns ref as <major>.<minor>.<patch>, the form of
+// the release fields of the auto-install event, or "" when ref is no
+// release of that form: a branch or commit that DATABRICKS_SKILLS_REF
+// names, a prerelease, or a version with build metadata.
+func releaseForTelemetry(ref string) string {
+	v := "v" + strings.TrimPrefix(ref, "v")
+	if !semver.IsValid(v) || semver.Canonical(v) != v || semver.Prerelease(v) != "" {
+		return ""
+	}
+	return strings.TrimPrefix(v, "v")
 }
 
 // installAfterCommand carries out tools for a run that follows a command the
@@ -646,6 +684,9 @@ type autoInstallRun struct {
 	afterYes bool
 	// now is the time the run was decided at.
 	now time.Time
+	// fromRelease, toRelease and latestRelease are the skills releases the
+	// event reports (see protos.AitoolsAutoInstallEvent), set by attempt.
+	fromRelease, toRelease, latestRelease string
 }
 
 // settle records the version as done and reports outcome.
@@ -680,6 +721,9 @@ func (r autoInstallRun) report(ctx context.Context, outcome protos.AitoolsAutoIn
 			HoldoutArm:    r.arm,
 			Interactive:   r.interactive,
 			ErrorCategory: category,
+			FromRelease:   r.fromRelease,
+			ToRelease:     r.toRelease,
+			LatestRelease: r.latestRelease,
 		},
 	})
 }
@@ -723,6 +767,9 @@ type toolsPlan struct {
 	// skipWhy says why.
 	skip    protos.AitoolsAutoInstallOutcome
 	skipWhy string
+	// fromRelease is the skills release that the global install state
+	// planning read records (see installer.RecordedSkillsRelease).
+	fromRelease string
 }
 
 // fresh reports whether the plan is a first install.
@@ -768,6 +815,7 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 	if err != nil {
 		return toolsPlan{}, err
 	}
+	fromRelease := installer.RecordedSkillsRelease(existing)
 	// What an unfinished first install of auto-install left is its own: skills
 	// without install state, or install state nothing else rewrote since.
 	unfinished := prior.Installing
@@ -782,16 +830,16 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 		plugins = false
 	}
 	if existing != nil && !unfinished {
-		return toolsPlan{globalDir: globalDir, existing: existing}, nil
+		return toolsPlan{globalDir: globalDir, existing: existing, fromRelease: fromRelease}, nil
 	}
 	// Skills without install state have no checksums to tell the user's edits
 	// from ours, and an install would replace them.
 	if !unfinished && installer.HasUntrackedSkills(ctx, installer.ScopeGlobal) {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk"}, nil
+		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk", fromRelease: fromRelease}, nil
 	}
 	plan := buildPlan(ctx, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
 	if len(plan) == 0 {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeSkippedNoAgents, skipWhy: "no supported coding agent has a config directory"}, nil
+		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeSkippedNoAgents, skipWhy: "no supported coding agent has a config directory", fromRelease: fromRelease}, nil
 	}
 	var pluginAgents []string
 	switch {
@@ -814,7 +862,7 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 		})
 	}
 	if unfinished && len(plan) == 0 {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent got its tools before the install stopped, or is left for its plugin"}, nil
+		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent got its tools before the install stopped, or is left for its plugin", fromRelease: fromRelease}, nil
 	}
 	if plugins {
 		for _, it := range plan {
@@ -826,9 +874,9 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 	// Without plugins an agent that has the plugin is skipped, so a plan with
 	// no skills agent changes nothing.
 	if !plugins && !slices.ContainsFunc(plan, func(it agentPlanItem) bool { return it.delivery == deliverySkills }) {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent already has the databricks plugin"}, nil
+		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent already has the databricks plugin", fromRelease: fromRelease}, nil
 	}
-	return toolsPlan{globalDir: globalDir, plan: plan, pluginAgents: pluginAgents}, nil
+	return toolsPlan{globalDir: globalDir, plan: plan, pluginAgents: pluginAgents, fromRelease: fromRelease}, nil
 }
 
 // installStateDigest returns a digest of the install state without its MCP
