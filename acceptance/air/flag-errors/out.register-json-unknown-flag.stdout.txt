@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "unknown flag: --replicas; run \"databricks air models register -h\" for the list of flags",
+    "retryable": false
+  }
+}

@@ -82,13 +82,8 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 	}
 
 	if updateRequest.NewName != "" && updateRequest.Name != "" {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "UpdateRegisteredModel Both new_name and name cannot be specified.",
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"UpdateRegisteredModel Both new_name and name cannot be specified.")
 	}
 
 	// Either field renames the model, so either can name a taken one.
@@ -236,13 +231,8 @@ func (s *FakeWorkspace) RegisteredModelsSetAlias(req Request, fullName, aliasNam
 
 	// An alias can only point at a registered version.
 	if request.VersionNum < 1 || request.VersionNum > s.RegisteredModelVersions[modelKey(fullName)] {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Model version %d of registered model %s does not exist.", request.VersionNum, fullName),
-			},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Model version %d of registered model %s does not exist.", request.VersionNum, fullName))
 	}
 
 	alias := catalog.RegisteredModelAlias{
@@ -292,21 +282,11 @@ func modelKey(fullName string) string {
 // registeredModelAlreadyExists is UC's answer to a create or rename onto a taken name; it names the
 // model by its short name (verified on AWS).
 func registeredModelAlreadyExists(name string) Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "RESOURCE_ALREADY_EXISTS",
-			"message":    fmt.Sprintf("Routine or Model '%s' already exists", name),
-		},
-	}
+	return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+		fmt.Sprintf("Routine or Model '%s' already exists", name))
 }
 
 func registeredModelNotFound(fullName string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    fmt.Sprintf("Routine or Model '%s' does not exist.", fullName),
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Routine or Model '%s' does not exist.", fullName))
 }

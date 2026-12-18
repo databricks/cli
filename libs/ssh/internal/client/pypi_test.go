@@ -210,22 +210,26 @@ func withCredentials(serverURL, username, password string) string {
 	return strings.Replace(serverURL, "https://", "https://"+username+":"+password+"@", 1)
 }
 
-// pipConfigContext returns a context in which pip is configured only by PIP_INDEX_URL, when
-// not empty, and by a per-user pip config with index-url set to pipConfIndexURL, when not empty.
-func pipConfigContext(t *testing.T, pipIndexURL, pipConfIndexURL string) context.Context {
+// sshIndexContext returns a context in which the package index named for the SSH server is
+// indexURL; empty means none is named.
+func sshIndexContext(t *testing.T, indexURL string) context.Context {
+	return env.Set(t.Context(), envSSHIndexURL, indexURL)
+}
+
+// withPipSettings returns ctx with pip pointed at other indexes: PIP_INDEX_URL, and index-url
+// in a per-user pip config under a temporary home.
+func withPipSettings(t *testing.T, ctx context.Context, pipIndexURL, pipConfIndexURL string) context.Context {
 	home := t.TempDir()
 	appData := filepath.Join(home, "AppData", "Roaming")
-	ctx := env.WithUserHomeDir(t.Context(), home)
+	ctx = env.WithUserHomeDir(ctx, home)
 	ctx = env.Set(ctx, "APPDATA", appData)
 	ctx = env.Set(ctx, "PIP_INDEX_URL", pipIndexURL)
-	if pipConfIndexURL != "" {
-		conf := "[global]\nindex-url = " + pipConfIndexURL + "\n"
-		// The per-user pip config is ~/.config/pip/pip.conf on Linux and macOS, and
-		// %APPDATA%\pip\pip.ini on Windows.
-		for _, p := range []string{filepath.Join(home, ".config", "pip", "pip.conf"), filepath.Join(appData, "pip", "pip.ini")} {
-			require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
-			require.NoError(t, os.WriteFile(p, []byte(conf), 0o644))
-		}
+	conf := "[global]\nindex-url = " + pipConfIndexURL + "\n"
+	// The per-user pip config is ~/.config/pip/pip.conf on Linux and macOS, and
+	// %APPDATA%\pip\pip.ini on Windows.
+	for _, p := range []string{filepath.Join(home, ".config", "pip", "pip.conf"), filepath.Join(appData, "pip", "pip.ini")} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(conf), 0o644))
 	}
 	return ctx
 }
@@ -316,7 +320,7 @@ func TestGetPyPIRelease(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			binaries := testBinaries()
 			index := newTestIndex(t, testIndexFiles(t, binaries), tt.opts)
-			requireReleases(t, pipConfigContext(t, tt.indexURL(index.URL), ""), binaries)
+			requireReleases(t, sshIndexContext(t, tt.indexURL(index.URL)), binaries)
 		})
 	}
 }
@@ -328,7 +332,7 @@ func TestGetPyPIReleaseSendsCredentialsOnlyToTheIndexHost(t *testing.T) {
 	filesHost := newTestIndex(t, files, testIndexOptions{rejectCredentials: true})
 	index := newTestIndex(t, files, testIndexOptions{username: "user", password: "secret", filesURL: filesHost.URL})
 
-	requireReleases(t, pipConfigContext(t, withCredentials(index.URL, "user", "secret")+"/simple", ""), binaries)
+	requireReleases(t, sshIndexContext(t, withCredentials(index.URL, "user", "secret")+"/simple"), binaries)
 }
 
 func TestGetPyPIReleaseKeepsCredentialsOffRedirectsToOtherHosts(t *testing.T) {
@@ -340,7 +344,7 @@ func TestGetPyPIReleaseKeepsCredentialsOffRedirectsToOtherHosts(t *testing.T) {
 	index := newTestIndex(t, files, testIndexOptions{username: "user", password: "secret", redirectURL: mirror.URL})
 
 	indexURL := withCredentials(index.URL, "user", "secret") + "/moved/simple?token=secret"
-	requireReleases(t, pipConfigContext(t, indexURL, ""), binaries)
+	requireReleases(t, sshIndexContext(t, indexURL), binaries)
 }
 
 func TestCheckPyPIRedirect(t *testing.T) {
@@ -447,8 +451,19 @@ func TestCheckPyPIRedirectRefusesPlainHTTPWithoutCredentials(t *testing.T) {
 	require.EqualError(t, checkPyPIRedirect(req, []*http.Request{first}), "refusing to follow a redirect from index.test to plain HTTP at index.test")
 }
 
+// A value that is not a URL with a host is named by its variable, in the error and in the
+// warning, and never echoed: it can carry credentials.
+func TestGetPyPIReleaseRefusesIndexWithoutHost(t *testing.T) {
+	for _, indexURL := range []string{"user:secret@mirror.test/simple", "mirror.test/simple", "https://user:secret@mirror.test:port/simple"} {
+		ctx := sshIndexContext(t, indexURL)
+		_, err := getPyPIRelease(ctx, "amd64", testWheelVersion, "")
+		require.EqualError(t, err, "DATABRICKS_SSH_PYPI_INDEX_URL is not an index URL such as https://mirror.example.com/simple", indexURL)
+		assert.Equal(t, "set by DATABRICKS_SSH_PYPI_INDEX_URL", pypiIndexName(ctx), indexURL)
+	}
+}
+
 func TestGetPyPIReleaseRefusesPlainHTTPIndex(t *testing.T) {
-	ctx := pipConfigContext(t, "http://user:secret@index.test/simple", "")
+	ctx := sshIndexContext(t, "http://user:secret@index.test/simple")
 	_, err := getPyPIRelease(ctx, "amd64", testWheelVersion, "")
 	require.EqualError(t, err, "the Python package index index.test must use HTTPS: the wheel is checked against the digest on its project page, which plain HTTP does not protect")
 }
@@ -463,7 +478,7 @@ func TestGetPyPIReleaseTimesOutOnStalledProjectPage(t *testing.T) {
 	t.Cleanup(func() { indexPageTimeout = timeout })
 	indexPageTimeout = 100 * time.Millisecond
 
-	_, err := getPyPIRelease(pipConfigContext(t, server.URL+"/simple", ""), "amd64", testWheelVersion, "")
+	_, err := getPyPIRelease(sshIndexContext(t, server.URL+"/simple"), "amd64", testWheelVersion, "")
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
@@ -485,7 +500,7 @@ func TestGetPyPIReleaseErrors(t *testing.T) {
 			files:     files,
 			version:   "1.28.0",
 			indexPath: "/simple",
-			wantErr:   "has no Linux x86_64 wheel of databricks 1.28.0",
+			wantErr:   "does not list databricks-1.28.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl",
 		},
 		{
 			name:      "no project page",
@@ -549,7 +564,7 @@ func TestGetPyPIReleaseErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			index := newTestIndex(t, tt.files, tt.opts)
-			ctx := pipConfigContext(t, index.URL+tt.indexPath, "")
+			ctx := sshIndexContext(t, index.URL+tt.indexPath)
 
 			_, err := getPyPIRelease(ctx, "amd64", tt.version, "")
 			assert.ErrorContains(t, err, tt.wantErr)
@@ -593,7 +608,7 @@ func TestGetPyPIReleaseKeepsCredentialsOutOfErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := pipConfigContext(t, tt.indexURL, "")
+			ctx := sshIndexContext(t, tt.indexURL)
 			_, err := getPyPIRelease(ctx, "amd64", testWheelVersion, "")
 			require.ErrorContains(t, err, tt.wantErr)
 			assert.NotContains(t, err.Error(), "index-user")
@@ -603,61 +618,43 @@ func TestGetPyPIReleaseKeepsCredentialsOutOfErrors(t *testing.T) {
 }
 
 func TestPyPIIndexURL(t *testing.T) {
-	tests := []struct {
-		name            string
-		pipIndexURL     string
-		pipConfIndexURL string
-		want            string
-	}{
-		{
-			name: "PyPI by default",
-			want: "https://pypi.org/simple",
-		},
-		{
-			name:            "index-url in the pip config",
-			pipConfIndexURL: "https://pypi-mirror.example/simple",
-			want:            "https://pypi-mirror.example/simple",
-		},
-		{
-			name:            "PIP_INDEX_URL overrides the pip config",
-			pipIndexURL:     "https://env-mirror.example/simple",
-			pipConfIndexURL: "https://pypi-mirror.example/simple",
-			want:            "https://env-mirror.example/simple",
-		},
-	}
+	assert.Equal(t, "https://pypi.org/simple", pypiIndexURL(sshIndexContext(t, "")))
+	assert.Equal(t, "https://ssh-mirror.test/simple", pypiIndexURL(sshIndexContext(t, "https://ssh-mirror.test/simple")))
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := pipConfigContext(t, tt.pipIndexURL, tt.pipConfIndexURL)
-			assert.Equal(t, tt.want, pypiIndexURL(ctx))
-		})
+// pip's own index settings name where Python packages come from. They don't choose where the
+// SSH server binary comes from.
+func TestPyPIIndexURLIgnoresPipSettings(t *testing.T) {
+	ctx := withPipSettings(t, sshIndexContext(t, ""), "https://env-mirror.test/simple", "https://conf-mirror.test/simple")
+	assert.Equal(t, "https://pypi.org/simple", pypiIndexURL(ctx))
+
+	ctx = withPipSettings(t, sshIndexContext(t, "https://ssh-mirror.test/simple"), "https://env-mirror.test/simple", "https://conf-mirror.test/simple")
+	assert.Equal(t, "https://ssh-mirror.test/simple", pypiIndexURL(ctx))
+}
+
+func TestLinuxWheelName(t *testing.T) {
+	assert.Equal(t, testWheelName(testWheelVersion, testWheelPlatforms["amd64"]), linuxWheelName(testWheelVersion, "amd64"))
+	assert.Equal(t, testWheelName(testWheelVersion, testWheelPlatforms["arm64"]), linuxWheelName(testWheelVersion, "arm64"))
+
+	// The tag sets must be the ones the release gives its wheels.
+	buildScript, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "tools", "build_cli_wheels.py"))
+	require.NoError(t, err)
+	for arch, platform := range wheelPlatforms {
+		assert.Contains(t, string(buildScript), `"`+platform+`"`, arch)
 	}
 }
 
-func TestIsLinuxWheel(t *testing.T) {
-	tests := []struct {
-		fileName string
-		machine  string
-		want     bool
-	}{
-		{testWheelName(testWheelVersion, testWheelPlatforms["amd64"]), "x86_64", true},
-		{testWheelName(testWheelVersion, testWheelPlatforms["arm64"]), "aarch64", true},
-		{testWheelName(testWheelVersion, "manylinux_2_28_x86_64"), "x86_64", true},
-		{testWheelName(testWheelVersion, "musllinux_1_2_aarch64"), "aarch64", true},
-		{testWheelName(testWheelVersion, testWheelPlatforms["arm64"]), "x86_64", false},
-		{testWheelName(testWheelVersion, testWheelPlatforms["amd64"]), "aarch64", false},
-		{testWheelName(testWheelVersion, "macosx_13_0_x86_64"), "x86_64", false},
-		{testWheelName(testWheelVersion, "win_amd64"), "x86_64", false},
-		{testWheelName(testWheelVersion+"1", testWheelPlatforms["amd64"]), "x86_64", false},
-		{testWheelName(testWheelVersion+".1", testWheelPlatforms["amd64"]), "x86_64", false},
-		{testWheelName("1.26.0", testWheelPlatforms["amd64"]), "x86_64", false},
-		{"databricks-" + testWheelVersion + ".tar.gz", "x86_64", false},
-		{"databricks_connect-" + testWheelVersion + "-py3-none-" + testWheelPlatforms["amd64"] + ".whl", "x86_64", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.fileName+" "+tt.machine, func(t *testing.T) {
-			assert.Equal(t, tt.want, isLinuxWheel(tt.fileName, testWheelVersion, tt.machine))
-		})
-	}
+// A file of the same version and platform under another name, such as one with a build tag
+// that sorts before the released wheel, is not taken.
+func TestGetPyPIReleaseTakesOnlyTheReleasedFileName(t *testing.T) {
+	released := testWheelName(testWheelVersion, testWheelPlatforms["amd64"])
+	added := "databricks-" + testWheelVersion + "-1-py3-none-manylinux_2_17_x86_64.whl"
+	index := newTestIndex(t, map[string][]byte{
+		released: testWheel(t, testWheelVersion, []byte("the released binary")),
+		added:    testWheel(t, testWheelVersion, []byte("a file added to the release later")),
+	}, testIndexOptions{})
+	ctx := sshIndexContext(t, index.URL+"/simple")
+	release, err := getPyPIRelease(ctx, "amd64", testWheelVersion, "")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"databricks": "the released binary"}, archiveEntries(t, release))
 }

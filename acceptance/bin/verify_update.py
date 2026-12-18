@@ -22,7 +22,10 @@ def check_plan(path):
         data = json.loads(raw)
         for key, value in data["plan"].items():
             action = value.get("action")
-            if action == "update":
+            if value.get("changes_id"):
+                print(f"Unexpected ID change for {key}")
+                unexpected += 1
+            elif action == "update":
                 updates += 1
             elif action != "skip":
                 print(f"Unexpected {action=} for {key}")

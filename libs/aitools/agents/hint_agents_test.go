@@ -219,7 +219,6 @@ func TestMaybeHint_SkillsHintsKeepRegistryInstallThrottle(t *testing.T) {
 				home, cacheDir := t.TempDir(), t.TempDir()
 				ctx, stderr := agentCtx(t, home, cacheDir)
 				ctx = telemetry.WithNewLogger(ctx)
-				ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 				ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 				runHint(ctx, regularCmd(), noPluginRecorded)
 				assert.Equal(t, tc.text, stderr.String())
@@ -228,7 +227,7 @@ func TestMaybeHint_SkillsHintsKeepRegistryInstallThrottle(t *testing.T) {
 				// Changing the skills-hints flag does not create a new throttle key.
 				next, nextStderr := agentCtx(t, home, cacheDir)
 				next = telemetry.WithNewLogger(next)
-				next = env.Set(next, "DATABRICKS_SKILLS_PREVIEW", "1")
+
 				if hints == "0" {
 					next = env.Set(next, "DATABRICKS_SKILLS_HINTS", "1")
 				} else {
