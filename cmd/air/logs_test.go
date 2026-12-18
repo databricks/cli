@@ -18,7 +18,6 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -796,7 +795,7 @@ func TestLogsRunRejectedJSON(t *testing.T) {
 	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
 }
 
-// A run the service does not know exits 5, on the first lookup and on a later status refresh (runNotFoundError).
+// A run the service does not know exits 5 on the first lookup.
 func TestLogsRunNotFoundExitsRejected(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/2.2/jobs/runs/get" {
@@ -816,7 +815,44 @@ func TestLogsRunNotFoundExitsRejected(t *testing.T) {
 		err := runLogs(ctx, cmd, logRequest{runID: 5, attempt: -1, tailLines: -1, jsonOutput: out == flags.OutputJSON})
 		assert.Equal(t, exitcode.Rejected, root.ExitStatus(err), out)
 
-		err = runNotFoundError(ctx, cmd, 5, fmt.Errorf("refresh: %w", &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST"}))
-		assert.Equal(t, exitcode.Rejected, root.ExitStatus(err), out)
 	}
+}
+
+// A run that disappears while --follow streams its logs exits 5: the status refresh gets the 404.
+func TestLogsFollowRunNotFoundOnRefreshExitsRejected(t *testing.T) {
+	original := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = original })
+
+	var getRunHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			if getRunHits.Add(1) == 1 {
+				_, _ = w.Write([]byte(`{"run_id":5,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":456}]}`))
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code":"RESOURCE_DOES_NOT_EXIST","message":"Run 5 does not exist."}`))
+		case strings.HasSuffix(r.URL.Path, "/logs"):
+			_, _ = w.Write([]byte(`{"log_records":[]}`))
+		default:
+			_, _ = w.Write([]byte(`{"userName":"u@example.com"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &buf, &buf, "", ""))
+	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+	cmd := withOutput(newLogsCommand(), flags.OutputText)
+	cmd.SetContext(ctx)
+	cmd.SetOut(&buf)
+	require.NoError(t, cmd.Flags().Set("follow", "true"))
+
+	err := cmd.RunE(cmd, []string{"5"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "run 5 not found")
+	assert.Greater(t, getRunHits.Load(), int32(1), "the refresh, not the first lookup, got the 404")
+	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
 }
