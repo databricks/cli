@@ -3,6 +3,7 @@
 {
   "request": {
     "consumer_region": {
+      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -35,10 +36,16 @@
   "status": "INSTALLED"
 }
 
+=== the consumer can't request the listing again while its request is fulfilled
+
+>>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json {"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}
+Error: User [USERID] request for listing [UUID][0] has already been fulfilled
+
 >>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] DENIED --reason Contract ended
 {
   "request": {
     "consumer_region": {
+      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -62,6 +69,11 @@
     "updated_at": [UNIX_TIME_MILLIS][2]
   }
 }
+
+=== nor once it is denied
+
+>>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json {"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}
+Error: User [USERID] has an outstanding request with status Some(DENIED) for listing [UUID][0]
 
 === Recorded requests
 

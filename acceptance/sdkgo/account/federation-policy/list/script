@@ -1,0 +1,4 @@
+trace $CLI account federation-policy list --page-size 10
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

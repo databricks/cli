@@ -54,8 +54,8 @@
 
 === a warehouse that doesn't exist
 
->>> musterr [CLI] warehouses get-permissions missing-warehouse
-Error: endpoints missing-warehouse does not exist
+>>> musterr [CLI] warehouses get-permissions 0123456789abcdef
+Error: endpoints 0123456789abcdef does not exist
 
 === Recorded requests
 
@@ -66,5 +66,5 @@ Error: endpoints missing-warehouse does not exist
 }
 {
   "method": "GET",
-  "path": "/api/2.0/permissions/warehouses/missing-warehouse"
+  "path": "/api/2.0/permissions/warehouses/0123456789abcdef"
 }
