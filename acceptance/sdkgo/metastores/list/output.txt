@@ -1,0 +1,33 @@
+
+>>> [CLI] metastores list
+ID                                    Name         Region
+[UUID]  mymetastore  us-west-2
+                                                   
+
+>>> [CLI] metastores list -o json
+[
+  {
+    "metastore_id": "[UUID]",
+    "name": "mymetastore",
+    "region": "us-west-2"
+  },
+  {}
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/metastores
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/metastores",
+  "q": {
+    "max_results": "0"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/metastores",
+  "q": {
+    "max_results": "0"
+  }
+}
