@@ -12,7 +12,9 @@ import (
 // name can be shown without letting whoever chose it clear the screen, retitle
 // the window, write the clipboard or overwrite a line of output. Printable text,
 // including non-ASCII, is kept. Apply it to display values only: JSON output and
-// link targets are left as the server sent them.
+// link targets are left as the server sent them. The one exception is AIR's status
+// message: normalizeStatusMessage strips it once for every output, JSON included,
+// since that value is already normalized display text.
 func stripControl(s string) string {
 	// Drop whole escape sequences first, so "\x1b[2J" does not leave "[2J"
 	// behind once the ESC is removed below.
