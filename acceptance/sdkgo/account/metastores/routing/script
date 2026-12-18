@@ -1,0 +1,7 @@
+trace $CLI account metastores get metastore-1
+trace $CLI account metastores create --json '{"metastore_info": {"name": "metastore"}}'
+trace DATABRICKS_WORKSPACE_ID=1234 $CLI account metastores get metastore-1
+
+# KD-7: the User-Agent names sdk-go's modules on the modular SDK.
+title "Recorded requests"
+trace print_requests.py --get //accounts/ //.well-known/databricks-config &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

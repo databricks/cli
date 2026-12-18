@@ -1,0 +1,5 @@
+trace $CLI model-versions update main.default.mymodel 1 --comment "updated"
+trace $CLI model-versions update main.default.mymodel 1 --json '{"comment": "from json"}'
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/models
