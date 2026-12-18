@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -58,6 +59,10 @@ const waitingForComputeStatus = "Waiting for accelerator compute capacity to bec
 // pending when AIR does not provide a current status message.
 const waitingForWorkloadStatus = "Waiting for the latest workload status..."
 
+// normalizeStatusMessage returns the payload of a "STATUS:<payload>" message,
+// normalized for display (trailing "." stripped, "..." suffix added), or "" for
+// any other type or an empty/absent message. Control characters are escaped here
+// once for every output, JSON included, since the value is display text.
 func normalizeStatusMessage(raw string) string {
 	headline, details := normalizeStatusMessageParts(raw)
 	return joinStatusMessage(headline, details, " ")
@@ -69,7 +74,8 @@ func normalizeStatusMessageParts(raw string) (string, string) {
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
 		return "", ""
 	}
-	// Split before stripping control characters: stripControl drops the line break too.
+	// Split before escaping control characters: EscapeControlOneLine would show the line break
+	// as \n.
 	headline, details, _ := strings.Cut(payload, "\n")
 	headline = normalizeStatusHeadline(headline)
 	// Do not promote detail text to a status when its headline is missing.
@@ -80,8 +86,8 @@ func normalizeStatusMessageParts(raw string) (string, string) {
 }
 
 func normalizeStatusHeadline(payload string) string {
-	// The text reaches a terminal: drop escape sequences and control characters.
-	payload = strings.TrimSpace(stripControl(payload))
+	// Trim first: escaping would turn surrounding line breaks into visible text.
+	payload = textutil.EscapeControlOneLine(strings.TrimSpace(payload))
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
 	if payload == "" {
@@ -93,12 +99,13 @@ func normalizeStatusHeadline(payload string) string {
 	return payload + "..."
 }
 
-// normalizeStatusDetails strips each detail line like the headline, since details reach a
-// terminal too. Only the line breaks between detail lines survive.
+// normalizeStatusDetails escapes each detail line like the headline, since details reach a
+// terminal too. Only the line breaks between detail lines are kept; a CRLF's carriage return
+// goes with its line feed.
 func normalizeStatusDetails(details string) string {
 	lines := strings.Split(details, "\n")
 	for i, line := range lines {
-		lines[i] = stripControl(line)
+		lines[i] = textutil.EscapeControlOneLine(strings.TrimSuffix(line, "\r"))
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
