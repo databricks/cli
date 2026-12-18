@@ -1,7 +1,5 @@
-# grep -o, not an acceptance/bin helper: output.txt shows the line that names the SDK alone,
-# and contains.py passes the whole log, with its timestamps, through.
 title "the SDK that --debug logs with DATABRICKS_CLI_GO_SDK unset"
-env -u DATABRICKS_CLI_GO_SDK $CLI cluster-policies list --debug 2>&1 | grep -o 'Using the .* Go SDK for cluster-policies commands'
+env -u DATABRICKS_CLI_GO_SDK $CLI cluster-policies list --debug 2>&1 | contains.py 'Using the modular Go SDK for cluster-policies commands' > LOG.unset
 
 title "the SDK that --debug logs with DATABRICKS_CLI_GO_SDK=legacy"
-DATABRICKS_CLI_GO_SDK=legacy $CLI cluster-policies list --debug 2>&1 | grep -o 'Using the .* Go SDK for cluster-policies commands'
+DATABRICKS_CLI_GO_SDK=legacy $CLI cluster-policies list --debug 2>&1 | contains.py 'Using the legacy Go SDK for cluster-policies commands' > LOG.legacy
