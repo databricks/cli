@@ -1,1 +1,1 @@
-* `sync`, `workspace import-dir` and `fs` commands now report a workspace folder that has reached its item limit as that, instead of as `access denied: <path>`. ([#9133](https://github.com/databricks/cli/pull/9133))
+* `sync` and `workspace import-dir` now report a workspace folder that has reached its item limit as that, instead of as `access denied: <path>`. ([#9133](https://github.com/databricks/cli/pull/9133))
