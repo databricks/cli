@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1151,6 +1152,12 @@ func TestConnectOutcomeCategory(t *testing.T) {
 			want:    protos.SshTunnelErrorCategoryUserAborted,
 		},
 		{
+			// A Ctrl-C at the node picker ends only the prompt, so ctx is still live.
+			name:    "Ctrl-C at a prompt reports USER_ABORTED",
+			outcome: connectOutcome{err: fmt.Errorf("wrapped: %w", cmdio.ErrCtrlC)},
+			want:    protos.SshTunnelErrorCategoryUserAborted,
+		},
+		{
 			// Ctrl-C surfaces as a cancellation from whichever step observed it first, so the
 			// interruption must win over the category that step recorded.
 			name: "cancellation wins over the category set at the failure site",
@@ -1904,4 +1911,25 @@ func TestBuildSSHArgsChecksTheSessionKeyForANode(t *testing.T) {
 	args := buildSSHArgs("user", "/key", "/pins/air-ssh-0123", "proxy command", opts.hostAlias(), "", opts)
 	assert.Contains(t, args, "HostKeyAlias=air-ssh-0123")
 	assert.Contains(t, args, "air-ssh-0123-node-1")
+}
+
+// A node picked after the IDE settings check gets the settings of its own host, the one the IDE
+// window opens.
+func TestCheckIDESettingsUsesThePickedNodesHost(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.Set(cmdio.MockDiscard(t.Context()), env.HomeEnvVar(), home)
+	ctx = env.Set(ctx, "APPDATA", "")
+	opts := ClientOptions{IDE: vscode.VSCodeOption, ConnectionName: "air-ssh-abc", Node: 2, AutoApprove: true}
+
+	_, err := checkIDESettings(ctx, opts)
+	require.NoError(t, err)
+
+	var settings []byte
+	require.NoError(t, filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.Name() == "settings.json" {
+			settings, err = os.ReadFile(path)
+		}
+		return err
+	}))
+	assert.Contains(t, string(settings), `"air-ssh-abc-node-2"`)
 }
