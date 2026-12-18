@@ -28,10 +28,12 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the
 table. Ask the table owner to grant them.
 
 Select the profile with `--profile SERVICE_PRINCIPAL`, or let the usual
-profile selection pick it. User logins (`databricks auth login`) are not
-supported yet. A client ID or secret from `DATABRICKS_CLIENT_ID` or
-`DATABRICKS_CLIENT_SECRET` stops the command (exit 11). With `--profile`, these
-variables only fill a value that the profile lacks.
+profile selection pick it. In a bundle directory, pass `--profile`. User logins
+(`databricks auth login`) are not supported yet. A client ID or secret from
+`DATABRICKS_CLIENT_ID` or `DATABRICKS_CLIENT_SECRET` stops the command
+(exit 11). With `--profile`, the profile's values win over these variables; if
+the profile lacks the value, a variable that sets it stops the command too
+(exit 11).
 
 The command mints a table-scoped OAuth token with the client-credentials
 grant. The table-scoped token is cached with the CLI's login tokens, in the OS
@@ -82,7 +84,8 @@ Read from stdin with `--path -`:
 cat events.jsonl | databricks zerobus ingest main.default.events --path - -p SERVICE_PRINCIPAL
 ```
 
-Or omit both flags and pipe to the command:
+Or omit both flags and pipe to the command. Without `--records` or `--path`,
+the command reads stdin until EOF:
 
 ```sh
 cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRINCIPAL
@@ -110,11 +113,14 @@ code=$?
 case $code in
   0)  echo "all records written" ;;
   16) echo "partially written: read the message, then send only the records it names" ;;
-  17) echo "service unavailable: retry later" ;;
-  12|13) echo "fix the credentials or the grants of the service principal" ;;
-  *)  echo "failed with exit code $code" ;;
+  17) echo "service unavailable: check the table before you run again" ;;
+  12) echo "fix the client ID or secret of the service principal" ;;
+  13) echo "check the table name and the grants of the service principal" ;;
+  *)  echo "exit code $code: read the message before you run again" ;;
 esac
 ```
+
+Exit 1 can also follow a full write, when printing the result fails.
 
 ## Delivery
 
@@ -126,25 +132,30 @@ The SDK retries retryable failures, such as a timeout. A batch that is
 retried after a timeout can be written twice, so delivery is at-least-once.
 
 If a batch fails, the command stops. It reports which records were written,
-which batch failed, and which records were not sent.
+which batch failed, and which records were not sent. Records are numbered from
+1 in input order; this is not the line number.
 
 On exit 16, earlier batches were written. The message names the written
 records, the failed batch, the records that were not sent, and the next step.
 The next step depends on what happened to the failed batch.
 
-If the service did not answer after retries, the failed batch may or may not
-have been written. Check the table first:
+If the service did not confirm the failed batch (for example no answer after
+retries, throttling, an internal or unexpected error, or a canceled call), the
+batch may or may not have been written. Check the table first:
 
 ```
-records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written
+records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: ...: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written
 ```
 
-If the server refused the batch, it was not written. The message says what to
-fix before you send the rest:
+If the server refused the batch, or the CLI did not send it (for example a
+token error), it was not written. The message says what to fix before you send
+the rest:
 
 ```
-records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: rpc error: code = NotFound desc = no table. Fix the table name, then send only records 3-5 again
+records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: ...: rpc error: code = NotFound desc = no table. Fix the table name, then send only records 3-5 again
 ```
+
+In these samples, `...` marks the error text from the SDK that is left out.
 
 Do not re-run the whole input: records 1-2 would be written twice.
 
@@ -159,37 +170,76 @@ Ingested 500 records (42310 bytes) into main.default.events in 1 unary batch(es)
 With `--output json`, it prints the same result as JSON:
 
 ```json
-{"table":"main.default.events","records":500,"bytes":42310,"batches":1,"ingest_ms":120}
+{
+  "table": "main.default.events",
+  "records": 500,
+  "bytes": 42310,
+  "batches": 1,
+  "ingest_ms": 120
+}
 ```
 
 ## JSON errors
 
-With `--output json`, errors after flag parsing are printed to stdout as JSON.
-Flag and argument errors stay text.
+With `--output json`, errors are printed to stdout as a JSON object with the
+exit code. Bundle diagnostics and flag and argument errors are printed as text.
 
-`records` is there only when records were read. Each range is `[first, last]`,
-1-based. A range is left out when it is empty. `failed_outcome` says what
-happened to the failed batch:
+`message` is for people and can change. Scripts use `exit_code` and `records`.
+
+`records` is there when the write failed: the check of the records before the
+first batch, the client setup, or a batch. Each range is `[first, last]`.
+Records are numbered from 1 in input order; this is not the line number. A
+range is left out when it is empty. `failed_outcome` says what happened to the
+failed batch:
 
 - `not_sent`: the batch never left the CLI, for example the token was refused.
 - `rejected`: the server refused the batch.
-- `unknown`: there was no answer after retries, or the call was canceled.
+- `unknown`: the service did not confirm the batch (for example no answer
+  after retries, throttling, an internal or unexpected error, or a canceled
+  call), so it may have been written.
 
 Example for exit 16, a batch with an unknown outcome after an earlier batch was
 written (the message is the first one in the Delivery section):
 
 ```json
-{"error":{"exit_code":16,"message":"records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written","records":{"written":[1,2],"failed":[3,4],"failed_outcome":"unknown","not_sent":[5,5]}}}
+{
+  "error": {
+    "exit_code": 16,
+    "message": "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: ...: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
+    "records": {
+      "written": [
+        1,
+        2
+      ],
+      "failed": [
+        3,
+        4
+      ],
+      "failed_outcome": "unknown",
+      "not_sent": [
+        5,
+        5
+      ]
+    }
+  }
+}
 ```
 
 Example for exit 10, without the `records` field. The profile has no
 `zerobus_endpoint`:
 
 ```json
-{"error":{"exit_code":10,"message":"the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"}}
+{
+  "error": {
+    "exit_code": 10,
+    "message": "the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"
+  }
+}
 ```
 
 ## Exit codes
+
+The command help is the source; this table copies it.
 
 | Code | Meaning |
 | --- | --- |
