@@ -98,8 +98,9 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 	delete(fields, "aliases")
 	applyUpdatedFields(&existing, updateRequest, fields)
 
-	if updateRequest.NewName != "" {
-		existing.Name = strings.ToLower(updateRequest.NewName)
+	// UC lowercases a rename through either field, as it does a created name (checked on AWS).
+	if newName := cmp.Or(updateRequest.NewName, updateRequest.Name); newName != "" {
+		existing.Name = strings.ToLower(newName)
 	}
 
 	existing.UpdatedAt = nowMilli()
