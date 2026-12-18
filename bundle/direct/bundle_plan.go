@@ -100,7 +100,11 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *depl
 		}
 		return b.restoreLookup(ctx, path)
 	}
-	errs = append(errs, b.resolvePlanRefs(ctx, plan, resolve, lookup)...)
+	unresolved, resolveErrs := b.resolvePlanRefs(ctx, plan, resolve, lookup)
+	errs = append(errs, resolveErrs...)
+	// A state whose resolution failed or was skipped on a failed dependency is reported by that
+	// error alone: the input-only check must not refuse it too.
+	pruneResolved(resolve, states, unresolved)
 	errs = append(errs, b.checkInputOnlyRefs(plan, states, resolve)...)
 	return errs
 }
@@ -176,12 +180,14 @@ func (b *DeploymentBundle) planRemoteStates(plan *deployplan.Plan) (map[string]a
 
 // resolvePlanRefs resolves the references of the states in resolve, in graph order, as CalculatePlan does
 // before deploy, so a reference to a resource that has references of its own sees the resolved value.
-// It returns one error per resource whose references do not resolve.
-func (b *DeploymentBundle) resolvePlanRefs(ctx context.Context, plan *deployplan.Plan, resolve map[string]bool, lookup referenceLookup) []error {
+// It returns one error per resource whose references do not resolve, and the resources it did not
+// resolve: their own error or a dependency's is reported instead.
+func (b *DeploymentBundle) resolvePlanRefs(ctx context.Context, plan *deployplan.Plan, resolve map[string]bool, lookup referenceLookup) (map[string]bool, []error) {
 	g, err := makeGraph(plan)
 	if err != nil {
-		return []error{err}
+		return nil, []error{err}
 	}
+	unresolved := make(map[string]bool)
 	var mu sync.Mutex
 	var errs []error
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
@@ -190,6 +196,9 @@ func (b *DeploymentBundle) resolvePlanRefs(ctx context.Context, plan *deployplan
 		}
 		if failedDependency != nil {
 			// The dependency's error is already in errs.
+			mu.Lock()
+			unresolved[resourceKey] = true
+			mu.Unlock()
 			return false
 		}
 		sv, ok := b.StateCache.Load(resourceKey)
@@ -198,13 +207,14 @@ func (b *DeploymentBundle) resolvePlanRefs(ctx context.Context, plan *deployplan
 		}
 		if _, err := resolveStateRefs(ctx, sv, lookup); err != nil {
 			mu.Lock()
+			unresolved[resourceKey] = true
 			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
 			mu.Unlock()
 			return false
 		}
 		return true
 	})
-	return errs
+	return unresolved, errs
 }
 
 // restoreSavedPlanStates returns the typed state that apply deploys for each plan entry with a new state, with
@@ -355,12 +365,28 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 
 	// A state that refers to a resource whose restore failed is not resolved: that resource's error is reported,
 	// and the reference would otherwise be reported again as a resource that is not in the config.
-	for resourceKey := range resolve {
-		if slices.ContainsFunc(referencedResources(states[resourceKey]), func(target string) bool { return failed[target] }) {
-			delete(resolve, resourceKey)
+	pruneResolved(resolve, states, failed)
+	return states, resolve, errs
+}
+
+// pruneResolved drops the dropped states from resolve, then every state that refers to a dropped
+// state, directly or through other dropped states: its resolution would fail or be skipped on the
+// dropped dependency, and the failure already reported is the one to act on. The states it drops
+// join dropped.
+func pruneResolved(resolve map[string]bool, states map[string]*structvar.StructVar, dropped map[string]bool) {
+	for resourceKey := range dropped {
+		delete(resolve, resourceKey)
+	}
+	for pruned := true; pruned; {
+		pruned = false
+		for resourceKey := range resolve {
+			if slices.ContainsFunc(referencedResources(states[resourceKey]), func(target string) bool { return dropped[target] }) {
+				delete(resolve, resourceKey)
+				dropped[resourceKey] = true
+				pruned = true
+			}
 		}
 	}
-	return states, resolve, errs
 }
 
 // checkUploadedRefs returns an error for the first reference of a resolved state to a library path of an unchanged
@@ -599,9 +625,12 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		plan.Plan[resourceKey].RemoteState = remoteState
 	}
 
-	if errs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup); len(errs) > 0 {
+	unresolved, errs := b.resolvePlanRefs(ctx, plan, resolve, b.restoreLookup)
+	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
+	// A state whose resolution failed or was skipped is gone: its error is the one reported above.
+	pruneResolved(resolve, states, unresolved)
 	if errs := b.checkInputOnlyRefs(plan, states, resolve); len(errs) > 0 {
 		return errors.Join(errs...)
 	}

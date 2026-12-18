@@ -392,7 +392,9 @@ func TestRestoreLeavesRedactedRemoteFieldForApply(t *testing.T) {
 	}
 	_, errs = b.planRemoteStates(plan)
 	require.Empty(t, errs)
-	require.Empty(t, b.resolvePlanRefs(t.Context(), plan, resolve, b.restoreLookup))
+	unresolved, resolveErrs := b.resolvePlanRefs(t.Context(), plan, resolve, b.restoreLookup)
+	require.Empty(t, resolveErrs)
+	require.Empty(t, unresolved)
 
 	sv, ok := b.StateCache.Load("resources.secrets.sec_b")
 	require.True(t, ok)
@@ -656,6 +658,126 @@ func TestCheckSensitivePlanValuesRefusesUploadedEnvironmentDependency(t *testing
 	errs := CheckSensitivePlanValues(t.Context(), root, plan)
 	require.Len(t, errs, 1)
 	assert.EqualError(t, errs[0], "resource resources.secrets.s: field value references resources.jobs.j.environments[0].spec.dependencies[1], which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan")
+}
+
+// appEntry returns the config and plan entry of an unchanged app whose env value holds a build output,
+// a field the API does not return: the shape a reference must be refused for.
+func unchangedApp() (*resources.App, *deployplan.PlanEntry) {
+	return &resources.App{
+		Name:           "app",
+		SourceCodePath: "./app",
+		Config: &resources.AppConfig{
+			Command: []string{"python", "app.py"},
+			Env:     []resources.AppEnvVar{{Name: "V", Value: "${artifacts.test_artifact.build}"}},
+		},
+	}, &deployplan.PlanEntry{Action: deployplan.Skip}
+}
+
+// TestCheckSensitivePlanValuesSkipsFailedRestoreDependents checks that only the failed restore is
+// reported: a secret two references away from the failure is not refused for the input-only field it
+// holds, since its resolution is skipped along with its dependency's.
+func TestCheckSensitivePlanValuesSkipsFailedRestoreDependents(t *testing.T) {
+	appConfig, appEntry := unchangedApp()
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Apps: map[string]*resources.App{"app": appConfig},
+		Secrets: map[string]*resources.Secret{
+			"sec_a": {Secret: catalog.Secret{Name: "sec_a"}},
+			"sec_b": {Secret: catalog.Secret{Name: "sec_b", Value: "${resources.secrets.sec_a.value}"}},
+			"sec_c": {Secret: catalog.Secret{Name: "sec_c", Value: "${resources.apps.app.config.env[0].value}", Comment: "${resources.secrets.sec_b.name}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.apps.app"] = appEntry
+	plan.Plan["resources.secrets.sec_a"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"sec_a","value":"[redacted]"}`)},
+	}
+	plan.Plan["resources.secrets.sec_b"] = &deployplan.PlanEntry{
+		NewState:  &structvar.StructVarJSON{Value: []byte(`{"name":"sec_b","value":"[redacted]"}`)},
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.secrets.sec_a", Label: "${resources.secrets.sec_a.value}"}},
+	}
+	plan.Plan["resources.secrets.sec_c"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{
+			Value: []byte(`{"name":"sec_c","value":"[redacted]","comment":"[redacted]"}`),
+			Refs:  map[string]string{"comment": "${resources.secrets.sec_b.name}"},
+		},
+		DependsOn: []deployplan.DependsOnEntry{
+			{Node: "resources.apps.app", Label: "${resources.apps.app.config.env[0].value}"},
+			{Node: "resources.secrets.sec_b", Label: "${resources.secrets.sec_b.name}"},
+		},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.EqualError(t, errs[0], "resource resources.secrets.sec_a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
+}
+
+// TestCheckSensitivePlanValuesSkipsFailedResolutionDependents checks that a secret whose dependency's
+// references fail to resolve is not refused for the input-only field it holds: the dependency's error
+// is the one to report.
+func TestCheckSensitivePlanValuesSkipsFailedResolutionDependents(t *testing.T) {
+	appConfig, appEntry := unchangedApp()
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Apps: map[string]*resources.App{"app": appConfig},
+		Secrets: map[string]*resources.Secret{
+			"sec_a": {Secret: catalog.Secret{Name: "sec_a", Value: "credential"}},
+			"sec_b": {Secret: catalog.Secret{Name: "sec_b", Value: "${resources.secrets.sec_a.nonexistent}"}},
+			"sec_c": {Secret: catalog.Secret{Name: "sec_c", Value: "${resources.apps.app.config.env[0].value}", Comment: "${resources.secrets.sec_b.name}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.apps.app"] = appEntry
+	plan.Plan["resources.secrets.sec_a"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+	plan.Plan["resources.secrets.sec_b"] = &deployplan.PlanEntry{
+		NewState:  &structvar.StructVarJSON{Value: []byte(`{"name":"sec_b","value":"[redacted]"}`)},
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.secrets.sec_a", Label: "${resources.secrets.sec_a.nonexistent}"}},
+	}
+	plan.Plan["resources.secrets.sec_c"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{
+			Value: []byte(`{"name":"sec_c","value":"[redacted]","comment":"[redacted]"}`),
+			Refs:  map[string]string{"comment": "${resources.secrets.sec_b.name}"},
+		},
+		DependsOn: []deployplan.DependsOnEntry{
+			{Node: "resources.apps.app", Label: "${resources.apps.app.config.env[0].value}"},
+			{Node: "resources.secrets.sec_b", Label: "${resources.secrets.sec_b.name}"},
+		},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.Contains(t, errs[0].Error(), "resource resources.secrets.sec_b: cannot resolve")
+	assert.Contains(t, errs[0].Error(), "nonexistent")
+}
+
+// TestCheckSensitivePlanValuesSkipsOwnFailedResolution checks that a secret whose own reference
+// resolution fails is not also refused for the input-only field it holds: the resolution error is
+// the one to report.
+func TestCheckSensitivePlanValuesSkipsOwnFailedResolution(t *testing.T) {
+	appConfig, appEntry := unchangedApp()
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Apps: map[string]*resources.App{"app": appConfig},
+		Secrets: map[string]*resources.Secret{
+			"sec_a": {Secret: catalog.Secret{Name: "sec_a", Value: "credential"}},
+			"sec_b": {Secret: catalog.Secret{Name: "sec_b", Value: "${resources.secrets.sec_a.nonexistent}", Comment: "${resources.apps.app.config.env[0].value}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.apps.app"] = appEntry
+	plan.Plan["resources.secrets.sec_a"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+	plan.Plan["resources.secrets.sec_b"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{
+			Value: []byte(`{"name":"sec_b","value":"[redacted]","comment":"[redacted]"}`),
+			Refs:  map[string]string{"comment": "${resources.apps.app.config.env[0].value}"},
+		},
+		DependsOn: []deployplan.DependsOnEntry{
+			{Node: "resources.secrets.sec_a", Label: "${resources.secrets.sec_a.nonexistent}"},
+			{Node: "resources.apps.app", Label: "${resources.apps.app.config.env[0].value}"},
+		},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.Contains(t, errs[0].Error(), "resource resources.secrets.sec_b: cannot resolve")
+	assert.Contains(t, errs[0].Error(), "nonexistent")
 }
 
 // TestRestoredTarget checks what a reference can reach once the state is restored: a build output is left for
