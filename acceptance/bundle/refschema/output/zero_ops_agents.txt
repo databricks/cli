@@ -12,6 +12,12 @@ resources.zero_ops_agents.*.lifecycle.depends_on[*].resource	string	INPUT
 resources.zero_ops_agents.*.lifecycle.prevent_destroy	bool	INPUT
 resources.zero_ops_agents.*.modified_status	string	INPUT
 resources.zero_ops_agents.*.name	string	ALL
+resources.zero_ops_agents.*.notifications	[]zeroops.EventSubscription	ALL
+resources.zero_ops_agents.*.notifications[*]	zeroops.EventSubscription	ALL
+resources.zero_ops_agents.*.notifications[*].event_type	zeroops.NotificationEventType	ALL
+resources.zero_ops_agents.*.notifications[*].receivers	[]zeroops.Receiver	ALL
+resources.zero_ops_agents.*.notifications[*].receivers[*]	zeroops.Receiver	ALL
+resources.zero_ops_agents.*.notifications[*].receivers[*].destination_id	string	ALL
 resources.zero_ops_agents.*.pause_status	zeroops.ZeroOpsAgentPauseStatus	ALL
 resources.zero_ops_agents.*.run_as	zeroops.ExecutionIdentity	ALL
 resources.zero_ops_agents.*.run_as.service_principal_name	string	ALL

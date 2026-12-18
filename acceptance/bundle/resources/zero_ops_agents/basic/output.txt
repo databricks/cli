@@ -438,6 +438,16 @@ Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
 
 >>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
 {
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "name": "agents/[AGENT1_ID]/notificationSubscription"
+  }
+}
+{
   "method": "DELETE",
   "path": "/api/zero-ops/v1/agents/[AGENT1_ID]"
 }
@@ -527,6 +537,16 @@ Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
 
 >>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
 {
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/changed-[UNIQUE_NAME]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "name": "agents/changed-[UNIQUE_NAME]/notificationSubscription"
+  }
+}
+{
   "method": "DELETE",
   "path": "/api/zero-ops/v1/agents/changed-[UNIQUE_NAME]"
 }
@@ -588,6 +608,16 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 3 deleted
 
 >>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID_3]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "name": "agents/[AGENT1_ID_3]/notificationSubscription"
+  }
+}
 {
   "method": "DELETE",
   "path": "/api/zero-ops/v1/agents/[AGENT1_ID_3]"
