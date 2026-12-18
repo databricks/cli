@@ -51,12 +51,10 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
    - Reuses `httptransport.ConfiguredTransport(httptransport.Unwrap(cfg.HTTPTransport))` when set.
 6. **`cmd/root/auth_options.go`, `cmd/root/root.go`, `cmd/root/logger.go`**:
    - Added `root.WithoutGlobalLogger(ctx)` to skip `slog.SetDefault` / `stdlog.SetOutput` and route default logs to `cmd.ErrOrStderr()` / `cmd.OutOrStdout()`.
-7. **`libs/sdkgo/useragent_isolate.go`, `bundle/direct/{bundle_plan,bundle_apply}.go`, `cmd/bundle/utils/process.go`**:
-   - Added `sdkgo.IsolateUserAgent(ctx)` (clips the SDK's `useragent` slice to `cap == len`) at `CalculatePlan`, `Apply`, `WithLineage`, and `checkAutoEnrollment` so concurrent `dagrun` / background goroutines cannot race on `useragent.InContext` spare slice capacity under `-race`. Temporary: the SDK fixes the race itself, and this goes away once the CLI depends on an SDK release with that fix.
-8. **`libs/testserver/server.go`**:
+7. **`libs/testserver/server.go`**:
    - Added `testserver.NewInMemory(t)`, `(*Server).RoundTripper()`, `sync.RWMutex` for token/host lookups, and `CompactJSON` option.
 
-9. **`libs/testserver/jobs.go`**:
+8. **`libs/testserver/jobs.go`**:
    - `JobsCreate` decodes the request into `jobs.JobSettings` once instead of decoding, re-encoding and decoding again. The old suite uses the same server, so this is not a difference between the suites.
 
 No CLI speedups are on this branch: both suites below run the same CLI code. See "Follow-ups".
@@ -94,4 +92,3 @@ Checks on this branch:
 
 - CLI speedups, each as its own PR with old and new suite measured on the same CLI. Merged: cached struct metadata in `libs/dyn/convert` (#8933) and `libs/structs/structaccess` (#8936). Remaining candidates from the prototype: skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
 - Retire the bash suite once the Go suite has run on cloud for a while. Its first cloud runs pass everywhere except the `continue_293` job and pipeline configs, which fail the same way in the bash suite on main (fixed by #8834).
-- Remove `IsolateUserAgent` once the CLI depends on an SDK release with the user agent race fix.
