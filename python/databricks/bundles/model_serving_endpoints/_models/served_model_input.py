@@ -35,7 +35,7 @@ class ServedModelInput:
 
     scale_to_zero_enabled: VariableOr[bool]
     """
-    Whether the compute resources for the served entity should scale down to zero.
+    Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.
     """
 
     burst_scaling_enabled: VariableOrOptional[bool] = None
@@ -57,7 +57,7 @@ class ServedModelInput:
 
     max_provisioned_concurrency: VariableOrOptional[int] = None
     """
-    The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.
+    The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.
     """
 
     max_provisioned_throughput: VariableOrOptional[int] = None
@@ -67,7 +67,7 @@ class ServedModelInput:
 
     min_provisioned_concurrency: VariableOrOptional[int] = None
     """
-    The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.
+    The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.
     """
 
     min_provisioned_throughput: VariableOrOptional[int] = None
@@ -87,7 +87,7 @@ class ServedModelInput:
 
     workload_size: VariableOrOptional[str] = None
     """
-    The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are "Small" (4 - 4 provisioned concurrency), "Medium" (8 - 16 provisioned concurrency), and "Large" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.
+    The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: "Small" (4 - 4), "Medium" (8 - 16) and "Large" (16 - 64). GPU sizes are in replicas: typically "Small" (1), "Medium" (1 - 4) and "Large" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.
     """
 
     workload_type: VariableOrOptional[ServedModelInputWorkloadType] = None
@@ -118,7 +118,7 @@ class ServedModelInputDict(TypedDict, total=False):
 
     scale_to_zero_enabled: VariableOr[bool]
     """
-    Whether the compute resources for the served entity should scale down to zero.
+    Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.
     """
 
     burst_scaling_enabled: VariableOrOptional[bool]
@@ -140,7 +140,7 @@ class ServedModelInputDict(TypedDict, total=False):
 
     max_provisioned_concurrency: VariableOrOptional[int]
     """
-    The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.
+    The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.
     """
 
     max_provisioned_throughput: VariableOrOptional[int]
@@ -150,7 +150,7 @@ class ServedModelInputDict(TypedDict, total=False):
 
     min_provisioned_concurrency: VariableOrOptional[int]
     """
-    The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.
+    The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.
     """
 
     min_provisioned_throughput: VariableOrOptional[int]
@@ -170,7 +170,7 @@ class ServedModelInputDict(TypedDict, total=False):
 
     workload_size: VariableOrOptional[str]
     """
-    The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are "Small" (4 - 4 provisioned concurrency), "Medium" (8 - 16 provisioned concurrency), and "Large" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.
+    The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: "Small" (4 - 4), "Medium" (8 - 16) and "Large" (16 - 64). GPU sizes are in replicas: typically "Small" (1), "Medium" (1 - 4) and "Large" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.
     """
 
     workload_type: VariableOrOptional[ServedModelInputWorkloadTypeParam]

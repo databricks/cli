@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,10 +25,17 @@ const testAutoscalePolicyDefinition = `{
 	"autoscale.min_workers": {"type": "fixed", "value": 1}
 }`
 
+// A map attribute's key can hold dots, and a policy can give its string value as a
+// number.
+const testDottedKeyPolicyDefinition = `{
+	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": 200}
+}`
+
 func policyWorkspace() *FakeWorkspace {
 	return &FakeWorkspace{ClusterPolicies: map[string]compute.Policy{
 		"p1":        {PolicyId: "p1", Definition: testPolicyDefinition},
 		"autoscale": {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
+		"dotted":    {PolicyId: "dotted", Definition: testDottedKeyPolicyDefinition},
 	}}
 }
 
@@ -81,6 +89,18 @@ func TestApplyClusterPolicy(t *testing.T) {
 			wantErr:  `Validation failed for custom_tags, Fixed must be f (is "mine")`,
 		},
 		{
+			name:     "a fixed map entry whose key holds dots fills the entry as a string",
+			policyID: "dotted",
+			spec:     compute.ClusterSpec{PolicyId: "dotted"},
+			want:     `{"policy_id":"dotted","spark_conf":{"spark.sql.shuffle.partitions":"200"}}`,
+		},
+		{
+			name:     "a map entry whose key holds dots contradicting a fixed element is rejected",
+			policyID: "dotted",
+			spec:     compute.ClusterSpec{PolicyId: "dotted", SparkConf: map[string]string{"spark.sql.shuffle.partitions": "8"}},
+			wantErr:  `Validation failed for spark_conf, spark.sql.shuffle.partitions must be 200 (is "8")`,
+		},
+		{
 			name:     "fixed autoscale fills a spec that sets neither num_workers nor autoscale",
 			policyID: "autoscale",
 			spec:     compute.ClusterSpec{PolicyId: "autoscale"},
@@ -130,6 +150,78 @@ func TestApplyClusterPolicy(t *testing.T) {
 			// else would serialize as an explicit zero and break the fake's ability to model
 			// fields the real API drops (the Jobs API drops apply_policy_default_values).
 			assert.Equal(t, tt.wantForceSend, spec.ForceSendFields)
+		})
+	}
+}
+
+func TestFixedValueMismatches(t *testing.T) {
+	tests := []struct {
+		name       string
+		definition string
+		doc        map[string]any
+		want       map[string]string
+	}{
+		{
+			name:       "a value other than the fixed one",
+			definition: `{"spark_version": {"type": "fixed", "value": "16.4.x-scala2.12"}}`,
+			doc:        map[string]any{"spark_version": "15.4.x-scala2.12"},
+			want: map[string]string{
+				"spark_version": `Validation failed for spark_version must be 16.4.x-scala2.12 (is "15.4.x-scala2.12")`,
+			},
+		},
+		{
+			name:       "an attribute the spec leaves out, such as a family's policy_family",
+			definition: policyFamilyDefinition("job-cluster"),
+			doc:        map[string]any{"spark_version": "15.4.x-scala2.12"},
+			want:       map[string]string{},
+		},
+		{
+			name:       "an element that isn't fixed",
+			definition: `{"node_type_id": {"type": "unlimited", "defaultValue": "i3.xlarge"}}`,
+			doc:        map[string]any{"node_type_id": "m5.large"},
+			want:       map[string]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			definition, err := clusterpolicy.ParseDefinition(tt.definition)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, fixedValueMismatches(definition, tt.doc))
+		})
+	}
+}
+
+// The compliance routes must report what creating the cluster rejects (TestApplyClusterPolicy).
+func TestClusterPolicyViolations(t *testing.T) {
+	tests := []struct {
+		name string
+		spec compute.ClusterSpec
+		want map[string]string
+	}{
+		{
+			name: "a value other than the fixed one",
+			spec: compute.ClusterSpec{PolicyId: "p1", SparkVersion: "other", CustomTags: map[string]string{"Fixed": "f"}},
+			want: map[string]string{
+				"spark_version": `Validation failed for spark_version must be policy-version (is "other")`,
+			},
+		},
+		{
+			name: "a fixed-size cluster without the fixed autoscale bounds",
+			spec: compute.ClusterSpec{PolicyId: "autoscale", NumWorkers: 2},
+			want: map[string]string{
+				"autoscale.max_workers": "Validation failed for autoscale.max_workers, the value must be present",
+				"autoscale.min_workers": "Validation failed for autoscale.min_workers, the value must be present",
+			},
+		},
+		{
+			name: "an autoscaling cluster with the fixed bounds",
+			spec: compute.ClusterSpec{PolicyId: "autoscale", Autoscale: &compute.AutoScale{MinWorkers: 1, MaxWorkers: 4}},
+			want: map[string]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, policyWorkspace().clusterPolicyViolations(&tt.spec))
 		})
 	}
 }
