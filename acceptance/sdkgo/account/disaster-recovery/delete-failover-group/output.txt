@@ -1,0 +1,13 @@
+
+>>> [CLI] account disaster-recovery delete-failover-group accounts/abc-123/failover-groups/fg-1 --etag RENUAAABs+M/2w==
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups/fg-1",
+  "q": {
+    "etag": "RENUAAABs+M/2w=="
+  }
+}
