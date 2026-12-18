@@ -8,9 +8,9 @@ import (
 	"io"
 	"os"
 	"strings"
-	"unicode"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/textutil"
 	"golang.org/x/term"
 )
 
@@ -146,26 +146,7 @@ func renderTable(ctx context.Context, columns []string, rows [][]string, width i
 func escapeControls(cells []string) []string {
 	out := make([]string, len(cells))
 	for i, cell := range cells {
-		if strings.IndexFunc(cell, unicode.IsControl) < 0 {
-			out[i] = cell
-			continue
-		}
-		var b strings.Builder
-		for _, r := range cell {
-			switch {
-			case r == '\n':
-				b.WriteString(`\n`)
-			case r == '\r':
-				b.WriteString(`\r`)
-			case r == '\t':
-				b.WriteString(`\t`)
-			case unicode.IsControl(r):
-				fmt.Fprintf(&b, `\u%04x`, r)
-			default:
-				b.WriteRune(r)
-			}
-		}
-		out[i] = b.String()
+		out[i] = textutil.EscapeControlOneLine(cell)
 	}
 	return out
 }
