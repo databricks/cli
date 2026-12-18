@@ -8,6 +8,8 @@ cp labs.yml.in $LABS/lib/labs.yml
 echo "{\"refreshed_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"data\":[{\"tag_name\":\"v0.1.0\"}]}" > $LABS/cache/databrickslabs-foo-releases.json
 cp version.json $LABS/state/version.json
 export DATABRICKS_ACCOUNT_ID=abc-123
+# A short relative path keeps the error that names it free of the machine's temp directory.
+export DATABRICKS_CONFIG_FILE=missing.databrickscfg
 
 title "Without a terminal"
 trace musterr $CLI labs foo account-cmd
@@ -15,8 +17,8 @@ trace musterr $CLI labs foo account-cmd
 title "On a terminal"
 
 # The stack trace (if any) is cut off because it depends on the local Go setup.
-# The error names the full .databrickscfg path, so the terminal is wider than the default to keep it on one row.
-trace ptytest --size 240x40 -- $CLI labs foo account-cmd <<'TAPE' | sed '/^goroutine /,/^$/d'
+# The error is longer than the default 120 columns; a wider terminal keeps it on one row.
+trace ptytest --size 200x40 -- $CLI labs foo account-cmd <<'TAPE' | sed '/^goroutine /,/^$/d'
 expect-exit 1
 snapshot exit
 TAPE

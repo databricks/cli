@@ -6,8 +6,8 @@ Error: entrypoint: login: cannot configure default credentials, please check htt
 
 === On a terminal
 
->>> ptytest --size 240x40 -- [CLI] labs foo account-cmd
+>>> ptytest --size 200x40 -- [CLI] labs foo account-cmd
 exit code: 1
---- snapshot: exit (240x40) ---
-Error: entrypoint: login: account: cannot load Databricks config file: no configuration file found at [TEST_TMP_DIR]/home/.databrickscfg; please create one by running 'databricks auth login'
+--- snapshot: exit (200x40) ---
+Error: entrypoint: login: account: cannot load Databricks config file: no configuration file found at missing.databrickscfg; please create one by running 'databricks auth login'
 --- end snapshot ---
