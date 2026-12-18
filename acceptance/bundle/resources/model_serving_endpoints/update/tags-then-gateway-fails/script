@@ -1,0 +1,21 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "The tags update succeeds, the AI gateway update fails"
+update_file.py databricks.yml "value: one" "value: two"
+update_file.py databricks.yml "enabled: false" "enabled: true"
+fault.py "PUT /api/2.0/serving-endpoints/test-endpoint/ai-gateway" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py --oneline //serving-endpoints
+
+title "The next deploy"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py --oneline //serving-endpoints
+trace $CLI bundle plan

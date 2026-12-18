@@ -1,0 +1,20 @@
+bundle:
+  # Matches the bundle name of the terraform fixture (terraform.tfstate and terraform-requests.json, copied from
+  # acceptance/bundle/invariant/fixtures/job.yml.tmpl.*), so the job's deployment metadata path does not change.
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  #ADD_APP#apps:
+  #ADD_APP#  reference_app:
+  #ADD_APP#    name: reference-app-$UNIQUE_NAME
+  #ADD_APP#    source_code_path: ./app
+
+  jobs:
+    foo:
+      name: test-job-$UNIQUE_NAME
+      description: This is a test job
+      permissions:
+        #ADD_APP#- level: CAN_MANAGE
+        #ADD_APP#  service_principal_name: ${resources.apps.reference_app.service_principal_client_id}
+        - level: CAN_VIEW
+          group_name: users
