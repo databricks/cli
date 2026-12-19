@@ -2,7 +2,10 @@ package completion
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/databricks/cli/libs/atomicfile"
 )
@@ -41,9 +44,14 @@ func installRC(filePath string, shell Shell) (string, bool, error) {
 	var content []byte
 	var perm os.FileMode = 0o644
 
-	if info, err := os.Stat(filePath); err == nil {
+	writePath, err := resolveSymlinks(filePath)
+	if err != nil {
+		return filePath, false, err
+	}
+
+	if info, err := os.Stat(writePath); err == nil {
 		perm = info.Mode()
-		content, err = os.ReadFile(filePath)
+		content, err = os.ReadFile(writePath)
 		if err != nil {
 			return filePath, false, err
 		}
@@ -59,5 +67,18 @@ func installRC(filePath string, shell Shell) (string, bool, error) {
 	// install cannot leave a torn block in the user's RC file. The parent dir
 	// may be missing (e.g. for PowerShell profiles), so create it too.
 	newContent := append(content, []byte(shim)...)
-	return filePath, false, atomicfile.Write(filePath, newContent, perm, atomicfile.MkDir(0o755))
+	return filePath, false, atomicfile.Write(writePath, newContent, perm, atomicfile.MkDir(0o755))
+}
+
+// resolveSymlinks returns the file a write to path must replace. RC files are
+// often symlinks into a dotfiles repo, and an atomic write renames over the
+// path entry itself, so writing to the link would turn it into a regular file
+// and leave the dotfile unchanged. A path that does not exist (yet) is
+// returned as is.
+func resolveSymlinks(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return path, nil
+	}
+	return resolved, err
 }
