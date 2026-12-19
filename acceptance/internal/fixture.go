@@ -300,6 +300,12 @@ func (f *Fixtures) Unsubscribed(enabled map[string]bool, script string) []string
 	return names
 }
 
+// UsedBy reports whether script uses the fixture's artifacts, as its Uses pattern tells.
+func (f *Fixtures) UsedBy(name, script string) bool {
+	uses := f.registry[name].Uses
+	return uses != nil && uses.MatchString(script)
+}
+
 // Wait waits for the fixture to finish. On failure, only the first caller gets its output
 // in the error, so a broken fixture does not print its log once per dependent test.
 func (i *FixtureInstance) Wait(ctx context.Context) (FixtureExports, error) {

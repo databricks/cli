@@ -32,11 +32,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// defaultServer is the testserver that StartDefaultServer started, shared by the tests that do not
+// need one of their own.
+var defaultServer *testserver.Server
+
 // defaultServerHosts are the URLs of the default server's other hosts, by name.
 var defaultServerHosts map[string]string
 
 func StartDefaultServer(t *testing.T, logRequests bool) {
 	s := testserver.New(t)
+	defaultServer = s
 	testserver.AddDefaultHandlers(s)
 	configureDMSLitebox(t, s)
 	defaultServerHosts = s.HostURLs()
@@ -136,10 +141,11 @@ func cloudWorkspace(t *testing.T) (*databricks.WorkspaceClient, iam.User, string
 	return w, *user, workspaceID
 }
 
-// PrepareServerAndClient returns the config of the workspace a test runs
-// against, its user and workspace ID and, for a local run, the URLs of the test
-// server's other hosts, such as the storage host behind presigned URLs, by name.
-func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, outputDir string, testEnv []string) (*sdkconfig.Config, iam.User, string, map[string]string) {
+// PrepareServerAndClient starts or picks the testserver of a test, or the cloud workspace, and returns
+// the config of the workspace a test runs against, its user and workspace ID and, for a local run,
+// the URLs of the test server's other hosts, such as the storage host behind presigned URLs, by
+// name. In fault mode, faultRun is not nil and gets the request faults of the test.
+func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, outputDir string, testEnv []string, faultRun *FaultRun) (*sdkconfig.Config, iam.User, string, map[string]string) {
 	cloudEnv := env.Get(t.Context(), "CLOUD_ENV")
 	recordRequests := isTruePtr(config.RecordRequests)
 
@@ -189,7 +195,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	// Same topology as cloud, with the testserver as the upstream. Both servers see
 	// the same requests, so only the proxy records and logs.
 	if isTruePtr(config.Proxy) {
-		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir)
+		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir, faultRun)
 		host := startProxyServer(t, &sdkconfig.Config{
 			Host:  upstream,
 			Token: token,
@@ -206,6 +212,10 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	// If we are not recording requests, and no custom server stubs are configured,
 	// use the default shared server.
 	if len(config.Server) == 0 && !recordRequests {
+		if faultRun != nil {
+			faultRun.attach(t, defaultServer.RequestFaults(token))
+			t.Cleanup(func() { defaultServer.RemoveRequestFaults(token) })
+		}
 		cfg := &sdkconfig.Config{
 			Host:  env.Get(t.Context(), "DATABRICKS_DEFAULT_HOST"),
 			Token: token,
@@ -216,7 +226,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 
 	// Default case. Start a dedicated local server for the test with the server stubs configured
 	// as overrides.
-	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir)
+	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir, faultRun)
 	cfg := &sdkconfig.Config{
 		Host:  host,
 		Token: token,
@@ -232,20 +242,25 @@ type requestRecorder struct {
 	t              *testing.T
 	includeHeaders []string
 	outputDir      string
+	// onlyInjected treats only requests failed by a planned request fault as failed attempts,
+	// not every transient status: a testserver stub that answers with an error does so on
+	// purpose, and its goldens show every attempt.
+	onlyInjected bool
 
 	mu sync.Mutex
 	// entries holds what was written for requests still waiting for a response; nil unless
 	// failed attempts are dropped.
-	entries map[*testserver.Request]string
-	// failed counts the entries answered with a transient error and not repeated yet.
-	failed map[string]int
+	entries map[*testserver.Request]recordedEntry
+	// failed holds, per attempt key (see attemptKey), the entries answered with a transient error
+	// and not repeated yet.
+	failed map[string][]string
 	// createLookups maps the path of a resource that a create request answered with a transient
 	// error names (the request path plus one of its query values, e.g. /api/2.0/postgres/projects
-	// with project_id=p names /api/2.0/postgres/projects/p) to that request's entry.
+	// with project_id=p names /api/2.0/postgres/projects/p) to that request's attempt key.
 	createLookups map[string]string
-	// lookups holds, per failed create entry, the GETs of its resource answered with 404 since. The
-	// CLI makes them to check whether the failed request created the resource before it repeats
-	// the request, so they go together with the failed attempt.
+	// lookups holds, per attempt key of a failed create, the GETs of its resource answered with 404
+	// since. The CLI makes them to check whether the failed request created the resource before it
+	// repeats the request, so they go together with the failed attempt.
 	lookups map[string][]recordedLookup
 	// waits holds the branch paths whose reads stand in for the create operation of a resource a
 	// failed create did create: the CLI reads a recovered branch, or a recovered project's default
@@ -256,8 +271,52 @@ type requestRecorder struct {
 	// operations maps the name of a long-running operation a request started to that request's
 	// entry, and pollFailed the operations whose last poll was answered with a transient error.
 	// After such a poll the CLI may repeat the whole request, so its entry counts as failed.
-	operations map[string]string
+	operations map[string]recordedEntry
 	pollFailed map[string]bool
+}
+
+// recordedEntry is what was written to out.requests.txt for a request, and its attempt key.
+type recordedEntry struct {
+	text string
+	key  string
+}
+
+// attemptFields are top-level body fields that a client sets afresh on each attempt of the same
+// request, such as the upload time of a telemetry upload (libs/telemetry), which retries 5xx
+// answers itself. A repeat is paired with its failed attempt without them.
+var attemptFields = []string{"uploadTime"}
+
+// attemptKey returns entry, the JSON of a logged request, with attemptFields left out of its body,
+// so that a repeat of a request has the same key as the attempt it repeats.
+func attemptKey(req LoggedRequest, entry string) string {
+	raw, ok := req.Body.(json.RawMessage)
+	if !ok {
+		return entry
+	}
+	var body map[string]json.RawMessage
+	if json.Unmarshal(raw, &body) != nil {
+		return entry
+	}
+	found := false
+	for _, field := range attemptFields {
+		if _, ok := body[field]; ok {
+			delete(body, field)
+			found = true
+		}
+	}
+	if !found {
+		return entry
+	}
+	stripped, err := json.Marshal(body)
+	if err != nil {
+		return entry
+	}
+	req.Body = json.RawMessage(stripped)
+	keyJSON, err := json.Marshal(req)
+	if err != nil {
+		return entry
+	}
+	return string(keyJSON)
 }
 
 // recordedLookup is a GET answered with 404 that a repeated create makes redundant.
@@ -273,12 +332,12 @@ func newRequestRecorder(t *testing.T, includeHeaders []string, outputDir string,
 		outputDir:      outputDir,
 	}
 	if dropRetried {
-		r.entries = map[*testserver.Request]string{}
-		r.failed = map[string]int{}
+		r.entries = map[*testserver.Request]recordedEntry{}
+		r.failed = map[string][]string{}
 		r.createLookups = map[string]string{}
 		r.lookups = map[string][]recordedLookup{}
 		r.waits = map[string]bool{}
-		r.operations = map[string]string{}
+		r.operations = map[string]recordedEntry{}
 		r.pollFailed = map[string]bool{}
 	}
 	return r
@@ -296,18 +355,24 @@ func (r *requestRecorder) record(request *testserver.Request) {
 	reqJson, err := json.MarshalIndent(req, "", "  ")
 	assert.NoErrorf(r.t, err, "Failed to json-encode: %#v", req)
 	entry := string(reqJson) + "\n"
+	key := entry
+	if r.entries != nil {
+		key = attemptKey(req, entry)
+	}
 
 	if request.Method != http.MethodGet {
 		clear(r.waits)
 	}
 
-	if r.failed[entry] > 0 {
-		r.failed[entry]--
-		lookups := r.lookups[entry]
-		delete(r.lookups, entry)
-		r.forgetCreateLookups(entry)
-		r.forgetOperations(entry)
-		entries := []string{entry}
+	if failed := r.failed[key]; len(failed) > 0 {
+		// The repeat stands for the failed attempt, which may differ from it in attemptFields.
+		failedEntry := failed[len(failed)-1]
+		r.failed[key] = failed[:len(failed)-1]
+		lookups := r.lookups[key]
+		delete(r.lookups, key)
+		r.forgetCreateLookups(key)
+		r.forgetOperations(key)
+		entries := []string{failedEntry}
 		for _, lookup := range lookups {
 			entries = append(entries, lookup.entry)
 		}
@@ -329,7 +394,7 @@ func (r *requestRecorder) record(request *testserver.Request) {
 	_, err = f.WriteString(entry)
 	assert.NoError(r.t, err)
 	if r.entries != nil {
-		r.entries[request] = entry
+		r.entries[request] = recordedEntry{text: entry, key: key}
 	}
 }
 
@@ -358,8 +423,8 @@ func (r *requestRecorder) dropEntries(entries []string) []bool {
 	return dropped
 }
 
-// forgetCreateLookups stops treating reads as lookups for the failed create entry: the CLI
-// repeated the create or found the resource, so its recovery is over.
+// forgetCreateLookups stops treating reads as lookups for the failed create with attempt key
+// create: the CLI repeated the create or found the resource, so its recovery is over.
 func (r *requestRecorder) forgetCreateLookups(create string) {
 	for path, entry := range r.createLookups {
 		if entry == create {
@@ -388,20 +453,26 @@ func isTransientStatus(status int) bool {
 // the create operation's polls, so they are dropped too. Other reads the recovery makes, such as
 // a recovered endpoint's reconcile reads, stay recorded. The proxy calls this after it sent the
 // response, so state noted here is in place for the next request's response a round trip later,
-// which is where it is used. Only the proxy uses this: the testserver
-// answers with an error only when a test injects one, and its goldens show that.
+// which is where it is used. The proxy uses this, and so does the testserver when a planned request
+// fault (see request_fault.go) fails a request: otherwise the testserver answers with an error only
+// when a test injects one, and its goldens show that.
 func (r *requestRecorder) noteResponse(request *testserver.Request, response *testserver.EncodedResponse) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	entry, ok := r.entries[request]
+	recorded, ok := r.entries[request]
 	delete(r.entries, request)
 	if !ok {
 		return
 	}
 	path := request.URL.Path
-	if isTransientStatus(response.StatusCode) {
-		r.failed[entry]++
+	entry, attempt := recorded.text, recorded.key
+	failed := isTransientStatus(response.StatusCode)
+	if r.onlyInjected {
+		failed = request.InjectedFault != ""
+	}
+	if failed {
+		r.failed[attempt] = append(r.failed[attempt], entry)
 		if request.Method == http.MethodGet {
 			r.notePoll(path, false, false)
 		}
@@ -413,7 +484,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 				}
 				for _, value := range values {
 					if value != "" && !strings.Contains(value, "/") {
-						r.createLookups[path+"/"+value] = entry
+						r.createLookups[path+"/"+value] = attempt
 					}
 				}
 			}
@@ -423,7 +494,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 	body := parseRecordedResource(response.Body)
 	if request.Method != http.MethodGet {
 		if response.StatusCode < 300 && strings.Contains(body.Name, "/operations/") {
-			r.operations[body.Name] = entry
+			r.operations[body.Name] = recorded
 		}
 		return
 	}
@@ -441,7 +512,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 		return
 	}
 	create, found := r.createLookups[path]
-	if !found || r.failed[create] == 0 {
+	if !found || len(r.failed[create]) == 0 {
 		return
 	}
 	if response.StatusCode == http.StatusNotFound {
@@ -450,7 +521,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 	}
 	// The failed create did create the resource, so the CLI uses it and does not repeat the create:
 	// the failed attempt stands for the create, and later reads of the resource are not lookups.
-	r.failed[create]--
+	r.failed[create] = r.failed[create][:len(r.failed[create])-1]
 	delete(r.lookups, create)
 	r.forgetCreateLookups(create)
 	if response.StatusCode >= 300 {
@@ -501,16 +572,16 @@ func (r *requestRecorder) dropRead(entry, reason, path string) {
 // notePoll updates the operation a GET of path polls, if any: a failed poll makes the request that
 // started the operation count as failed until a later poll succeeds, and a done one ends tracking.
 func (r *requestRecorder) notePoll(path string, succeeded, done bool) {
-	for name, entry := range r.operations {
+	for name, started := range r.operations {
 		if !strings.HasSuffix(path, "/"+name) {
 			continue
 		}
 		switch {
 		case !succeeded && !r.pollFailed[name]:
-			r.failed[entry]++
+			r.failed[started.key] = append(r.failed[started.key], started.text)
 			r.pollFailed[name] = true
 		case succeeded && r.pollFailed[name]:
-			r.failed[entry]--
+			r.failed[started.key] = removeLast(r.failed[started.key], started.text)
 			delete(r.pollFailed, name)
 		}
 		if done {
@@ -519,10 +590,21 @@ func (r *requestRecorder) notePoll(path string, succeeded, done bool) {
 	}
 }
 
-// forgetOperations stops tracking the operations a request started: the CLI repeated the request.
-func (r *requestRecorder) forgetOperations(entry string) {
+// removeLast returns entries without the last occurrence of entry.
+func removeLast(entries []string, entry string) []string {
+	for i, e := range slices.Backward(entries) {
+		if e == entry {
+			return slices.Delete(entries, i, i+1)
+		}
+	}
+	return entries
+}
+
+// forgetOperations stops tracking the operations a request started: the CLI repeated the request,
+// which has attempt key key.
+func (r *requestRecorder) forgetOperations(key string) {
 	for name, started := range r.operations {
-		if started == entry {
+		if started.key == key {
 			delete(r.operations, name)
 			delete(r.pollFailed, name)
 		}
@@ -550,18 +632,42 @@ func startLocalServer(t *testing.T,
 	logRequests bool,
 	includeHeaders []string,
 	outputDir string,
+	faultRun *FaultRun,
 ) (string, map[string]string) {
 	s := testserver.New(t)
+
+	// Outside fault mode, the server keeps no request faults, so it doesn't name every request.
+	planned := false
+	if faultRun != nil {
+		planned = faultRun.attach(t, s.RequestFaults(""))
+	}
+
+	var responseCallbacks []func(request *testserver.Request, response *testserver.EncodedResponse)
 
 	// Record API requests in out.requests.txt if RecordRequests is true
 	// in test.toml
 	if recordRequests {
-		s.RequestCallback = newRequestRecorder(t, includeHeaders, outputDir, false).record
+		// With a fault planned, the CLI repeats the failed request, and the failed attempt is
+		// dropped from out.requests.txt as on cloud, so the test's goldens still apply.
+		recorder := newRequestRecorder(t, includeHeaders, outputDir, planned)
+		s.RequestCallback = recorder.record
+		if planned {
+			recorder.onlyInjected = true
+			responseCallbacks = append(responseCallbacks, recorder.noteResponse)
+		}
 	}
 
 	// Log API responses if the -logrequests flag is set.
 	if logRequests {
-		s.ResponseCallback = logResponseCallback(t)
+		responseCallbacks = append(responseCallbacks, logResponseCallback(t))
+	}
+
+	if len(responseCallbacks) > 0 {
+		s.ResponseCallback = func(request *testserver.Request, response *testserver.EncodedResponse) {
+			for _, callback := range responseCallbacks {
+				callback(request, response)
+			}
+		}
 	}
 
 	for ind := range stubs {
