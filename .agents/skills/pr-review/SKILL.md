@@ -65,8 +65,14 @@ the PR deletes or renames, and each existing symbol it newly calls, in that
 merged tree: `git -C <dir> grep <symbol>`. Any caller of a deleted symbol
 left there, even in a file the PR edited, or no definition for a called one,
 is a break. Name that caller or the removed symbol in the review body, so the
-author knows what to fix on rebase. Then run `go vet ./...` on the whole tree
-and the touched packages' tests. Do not use `git archive` for this:
+author knows what to fix on rebase. Vet and test the merged tree only when
+CI has not already done so: skip them if a `task test` run for the PR's head
+started after main's last commit, because CI builds the PR merged with main
+when it runs. Get the times with `gh run list --branch <headRefName> --json
+headSha,startedAt` and `git log -1 --format=%cI origin/<baseRefName>`. When
+they run, use `go vet ./...` in the root module and in each nested module
+(`tools`, `tools/task`), and the touched packages' tests. Do not use
+`git archive` for this:
 acceptance tests and tools such as `tools/list_embeds.py` need a real
 checkout with `.git`. Unlike `go build ./...`, vet also type-checks
 `_test.go` files, so it catches a caller in any package main changed, tests
