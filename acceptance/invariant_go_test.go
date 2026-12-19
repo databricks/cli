@@ -139,6 +139,10 @@ func TestInvariantBashStepsPorted(t *testing.T) {
 		require.FileExists(t, path)
 		paths = append(paths, path)
 	}
+	// Sort slash paths: Windows' \ sorts after characters that / sorts before.
+	for i, path := range paths {
+		paths[i] = filepath.ToSlash(path)
+	}
 	slices.Sort(paths)
 	h := sha256.New()
 	for _, path := range paths {
@@ -146,7 +150,7 @@ func TestInvariantBashStepsPorted(t *testing.T) {
 		require.NoError(t, err)
 		// Line endings differ between checkouts, not between steps.
 		data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
-		fmt.Fprintf(h, "%s\x00%d\x00", filepath.ToSlash(path), len(data))
+		fmt.Fprintf(h, "%s\x00%d\x00", path, len(data))
 		h.Write(data)
 	}
 	got := hex.EncodeToString(h.Sum(nil))
@@ -960,6 +964,9 @@ func (vr *variantRun) runConfigInitHook() {
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE main.%s.source_table (id INT, value STRING, timestamp TIMESTAMP) USING DELTA", schemaName),
 		}, "45s")
+	// Ports feature_spec_fixtures in acceptance/bundle/script.prepare (which also creates the
+	// schema) and bin/create_feature_spec_fixtures.py with its bin/util.py run_statements. Only the
+	// second is in TestInvariantBashStepsPorted's hash, so a change to the others needs a port here.
 	case "feature_spec.yml.tmpl":
 		schemaName := "fspec_inv_" + vr.uniqueName
 		vr.mustCLI("schemas", "create", schemaName, "main", "-o", "json")
