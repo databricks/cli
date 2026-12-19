@@ -435,9 +435,9 @@ func TestServeWaitLineShowsTheServersMessage(t *testing.T) {
 			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying served entities\.$`,
 		},
 		{
-			name:     "control characters are left out",
+			name:     "control characters are escaped",
 			endpoint: ownUpdateEndpoint("qwen-4", serving.ServedModelState{DeploymentStateMessage: "Deploying\x1b[2J  served\nentities."}, 0),
-			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying served entities\.$`,
+			want:     `(?m)^Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\), \d+s so far: Deploying\\u001b\[2J served entities\.$`,
 		},
 		{
 			name:     "the message's own ellipsis is kept",
