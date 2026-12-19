@@ -3,8 +3,6 @@ package dresources
 import (
 	"context"
 	"errors"
-
-	"github.com/databricks/cli/libs/retry"
 )
 
 // RetrySafeError wraps an error to signal that the failed DoCreate or DoUpdate is safe to retry.
@@ -29,9 +27,7 @@ func retrySafe(err error) error {
 // recoverCreate handles).
 func IsRetrySafe(ctx context.Context, err error) bool {
 	_, ok := errors.AsType[*RetrySafeError](err)
-	// A retrySafe create or update repeats a write, such as a PUT, so a cut-off response is as safe to
-	// repeat as a 5xx.
-	return ok && (isUncertainCreateError(ctx, err) || retry.IsTransientRead(ctx, err))
+	return ok && isUncertainCreateError(ctx, err)
 }
 
 // UnwrapRetrySafe removes the retrySafe wrapper, returning the underlying error.

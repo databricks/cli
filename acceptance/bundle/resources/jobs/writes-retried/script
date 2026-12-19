@@ -56,3 +56,10 @@ title "A permissions create whose response is cut off is repeated"
 fault.py "PUT /api/2.0/permissions/jobs/*" truncate 0 1
 trace deploy
 trace permission_puts
+rm -f "$OUT_REQUESTS"
+
+title "A permissions update whose response is cut off is repeated"
+export LEVEL=CAN_VIEW
+fault.py "PUT /api/2.0/permissions/jobs/*" truncate 0 1
+trace deploy
+trace permission_puts

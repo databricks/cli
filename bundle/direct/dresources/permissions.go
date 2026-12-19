@@ -274,7 +274,8 @@ func (r *ResourcePermissions) DoUpdate(ctx context.Context, _ string, newState *
 		AccessControlList: acl,
 	})
 
-	return nil, err
+	// The PUT replaces the whole list, so repeating it leaves the same permissions.
+	return nil, retrySafe(err)
 }
 
 // ResourcePermissions intentionally implements no DoDelete (deleting is a state-only

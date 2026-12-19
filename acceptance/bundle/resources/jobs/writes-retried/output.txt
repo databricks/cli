@@ -104,3 +104,16 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> permission_puts
 PUT /api/2.0/permissions/jobs/[JOB_ID]
 PUT /api/2.0/permissions/jobs/[JOB_ID]
+
+=== A permissions update whose response is cut off is repeated
+
+>>> deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Warn: deploying resources.jobs.foo.permissions: retrying after response body: unexpected EOF
+Updated jobs.foo.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> permission_puts
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
