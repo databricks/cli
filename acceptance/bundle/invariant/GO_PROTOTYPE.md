@@ -44,14 +44,12 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 2. **`libs/httptransport/context.go`**:
    - Added `httptransport.WithTransport(ctx, rt)` and `httptransport.FromContext(ctx)`.
 3. **`bundle/config/workspace.go` (`Workspace.Client`)**:
-   - Honors `httptransport.FromContext(ctx)` before `cfg.EnsureResolved()` and preserves `cfg.HTTPTransport`. Calls `env.ApplyIsolated` for an isolated ctx, in `Workspace.Client`, `MustWorkspaceClient`, `MustAccountClient` and `cmd/api`.
+   - Honors `httptransport.FromContext(ctx)` before `cfg.EnsureResolved()` and preserves `cfg.HTTPTransport`. Calls `env.ApplyIsolated` for an isolated ctx, as `MustWorkspaceClient` and `cmd/api` do.
 4. **`cmd/root/auth.go` & `cmd/api/api.go`**:
-   - `MustWorkspaceClient`, `MustAccountClient`, and `cmd/api` honor `httptransport.FromContext(ctx)` and `env.ApplyIsolated(ctx, cfg)`.
-5. **`libs/filer/files_client.go` (`newTransferClient`)**:
-   - Uses the ctx's `httptransport.FromContext` transport when set; otherwise the default transport, as on main.
-6. **`cmd/root/auth_options.go`, `cmd/root/root.go`, `cmd/root/logger.go`**:
-   - Added `root.WithoutGlobalLogger(ctx)` to skip `slog.SetDefault` / `stdlog.SetOutput` and route default logs to `cmd.ErrOrStderr()` / `cmd.OutOrStdout()`.
-7. **`libs/testserver/server.go`**:
+   - `MustWorkspaceClient` and `cmd/api` honor `httptransport.FromContext(ctx)` and `env.ApplyIsolated(ctx, cfg)`. Account commands don't: no invariant runs one.
+5. **`cmd/root/auth_options.go`, `cmd/root/root.go`, `cmd/root/logger.go`**:
+   - Added `root.WithoutGlobalLogger(ctx)` to skip `slog.SetDefault` / `stdlog.SetOutput` and route `--log-file stderr` (the default) to `cmd.ErrOrStderr()`.
+6. **`libs/testserver/server.go`**:
    - Added `testserver.NewInMemory(t)`, `(*Server).RoundTripper()`, `sync.RWMutex` for token/host lookups, and `CompactJSON` option.
 
 
@@ -88,5 +86,6 @@ Checks on this branch:
 
 ## Follow-ups
 
+- In-process support for paths no invariant exercises: account commands, `--log-file stdout`, and file transfers to the fake storage host (`libs/filer.newTransferClient`). Each needs a test that uses it.
 - CLI speedups, each as its own PR with old and new suite measured on the same CLI. Merged: cached struct metadata in `libs/dyn/convert` (#8933) and `libs/structs/structaccess` (#8936). Remaining candidates from the prototype: skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
 - Retire the bash suite once the Go suite has run on cloud for a while. Its first cloud runs pass everywhere except the `continue_293` job and pipeline configs, which fail the same way in the bash suite on main (fixed by #8834).

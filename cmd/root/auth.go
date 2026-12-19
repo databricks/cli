@@ -249,9 +249,6 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 	if shouldSkipTokenRefresh(ctx) {
 		cfg.Credentials = auth.CredentialsWithoutRefresh()
 	}
-	if rt := httptransport.FromContext(ctx); rt != nil {
-		cfg.HTTPTransport = rt
-	}
 	liteswap.Apply(ctx, cfg)
 	bindHostMetadataLogger(ctx, cfg)
 
@@ -261,7 +258,6 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 		cfg.Profile = pr
 	}
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
-	envlib.ApplyIsolated(ctx, cfg)
 
 	ctx = cmdctx.SetConfigUsed(ctx, cfg)
 	cmd.SetContext(ctx)
