@@ -31,6 +31,10 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		mutator.RejectInternalResources(),
 		resourcemutator.RejectConfiguredAppThumbnail(),
 
+		// Updates (dynamic): resources.*.*.{id,url,...} (fields tagged bundle:"readonly" or bundle:"internal")
+		// Warns about and removes resource fields that the CLI sets itself.
+		mutator.DropReadOnlyResourceFields(),
+
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
 		validate.AllResourcesHaveValues(),

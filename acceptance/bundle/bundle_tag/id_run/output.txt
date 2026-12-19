@@ -1,0 +1,41 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.bar
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle summary
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.id
+  in databricks.yml:10:11
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Jobs:
+    bar:
+      Name: bar
+      URL:  [DATABRICKS_URL]/jobs/[BAR_ID]?w=[WORKSPACE_ID]
+    foo:
+      Name: foo
+      URL:  (not deployed)
+
+>>> musterr [CLI] bundle run foo
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.id
+  in databricks.yml:10:11
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
+Error: job ID is not an integer: 
+
+>>> print_requests.py --nostamp //jobs/run-now

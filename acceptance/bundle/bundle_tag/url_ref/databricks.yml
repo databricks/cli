@@ -7,5 +7,5 @@ resources:
       # This should not be allowed, url is internal field
       url: my_job_url
     bar:
-      # This should not be allowed even more
-      url: ${resources.jobs.foo.url}
+      # url can't be referenced either
+      description: ${resources.jobs.foo.url}

@@ -1,0 +1,1 @@
+* Warn about and ignore resource fields that the CLI sets itself, such as `id` or `url`, in bundle configuration; `bundle run` and `bundle summary` used a user-set `id` before the resource was deployed. ([#8458](https://github.com/databricks/cli/pull/8458))
