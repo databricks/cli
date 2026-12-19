@@ -13,7 +13,7 @@ trace $CLI aitools update --scope=global
 trace $CLI aitools version
 
 title "allow_downgrade rolls the installed release back to the pin"
-echo '{"1.0.0": {"appkit": "0.84.0", "skills": "0.2.0", "allow_downgrade": true}}' > "$DATABRICKS_CACHE_DIR/compat-manifest.json"
+echo '{"1.0.0": {"appkit": "0.84.0", "skills": "0.2.0", "allow_downgrade": true}}' > "$DATABRICKS_CACHE_DIR/compat-manifest.v2.json"
 trace $CLI aitools version
 trace $CLI aitools update --scope=global
 trace $CLI aitools version

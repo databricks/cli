@@ -1944,7 +1944,7 @@ func TestResolveReleaseDefaultManifest(t *testing.T) {
 				setBuildVersion(t, version)
 				cacheDir := t.TempDir()
 				t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
-				require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), build.CLICompatManifestJSON, 0o600))
+				require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.v2.json"), build.CLICompatManifestJSON, 0o600))
 				var latestErr error
 				if offline {
 					latestErr = errors.New("HTTP 403 fetching latest skills release")
@@ -2099,7 +2099,7 @@ func withCachedCompatEntry(t *testing.T, entry string) {
 	t.Helper()
 	cacheDir := t.TempDir()
 	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
-	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(`{"0.0.0":`+entry+`}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.v2.json"), []byte(`{"0.0.0":`+entry+`}`), 0o644))
 }
 
 // withCachedCompatLatest is withCachedCompat for a manifest that tracks the
