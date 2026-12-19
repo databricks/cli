@@ -651,7 +651,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		}
 		{{- if $mod.JSONSchema }}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
+			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONKey}}")
 			{{template "json-diagnostics"}}
 		}
 		{{- if .MustUseJson }} else {
