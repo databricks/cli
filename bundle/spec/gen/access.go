@@ -1,0 +1,397 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+// accessor generation: each distinct shape of a path gets one method per use (get, has, ref, set,
+// keys). A method walks the config tree and its meta with nil checks, so a missing value is absent.
+
+// shapeKey names a path shape. Two paths with the same fields and key slots share the methods.
+func shapeKey(p *ppath) string {
+	return p.shape()
+}
+
+// methodName is the Go name of a shape's method with a prefix, unique per shape.
+func (c *compiler) methodName(prefix string, p *ppath) string {
+	key := prefix + ":" + shapeKey(p)
+	if n, ok := c.getters[key]; ok {
+		return n
+	}
+	var parts []string
+	for _, s := range p.segs {
+		if !s.isKey {
+			parts = append(parts, camel(s.field.JSON))
+		}
+	}
+	name := prefix + strings.Join(parts, "")
+	if c.used(name) {
+		name = fmt.Sprintf("%s%d", name, len(c.getters))
+	}
+	c.getters[key] = name
+	c.usedNames[name] = true
+	return name
+}
+
+func (c *compiler) used(name string) bool { return c.usedNames[name] }
+
+// getterCall reads a leaf path. Every path the node reads is recorded, for the order of the nodes.
+func (c *compiler) getterCall(p *ppath) string {
+	c.reads[p.shape()] = true
+	return fmt.Sprintf("s.%s(%s)", c.genGet(p), strings.Join(p.keyArgs(), ", "))
+}
+
+func (c *compiler) hasFunc(p *ppath) string {
+	c.reads[p.shape()] = true
+	return "s." + c.genHas(p)
+}
+
+func (c *compiler) keysFunc(p *ppath) string {
+	c.reads[p.shape()] = true
+	return "s." + c.genKeys(p)
+}
+
+func (c *compiler) setFunc(p *ppath) string { return "s." + c.genSet(p) }
+
+// refFunc is the accessor of a struct by reference: a merge's destination is written, not read, so
+// it is not recorded as a read; its source is recorded by the caller through getterCall-style reads.
+func (c *compiler) refFunc(p *ppath) string { return "s." + c.genRef(p) }
+
+// keyParams is the key parameter list of a shape's method: one parameter per key slot, named by
+// position, so the body never refers to a key expression of a caller.
+func keyParams(p *ppath) string {
+	var out []string
+	for i := range p.keyArgs() {
+		out = append(out, fmt.Sprintf("k%d rt.Opt[string]", i))
+	}
+	return strings.Join(out, ", ")
+}
+
+// walkStep is one step of the walk from the root: the current config and meta variables, and the
+// code that moves them to the next segment. fail is the statement a missing value returns.
+type walker struct {
+	c      *compiler
+	sb     strings.Builder
+	fail   string
+	n      int
+	ci, mi string // current cfg and meta variables; ci is a pointer to the owner struct
+	owner  *Unit
+	// pending map of the last map field, consumed by its key segment
+	mapC, mapM string
+	mapField   *Field
+	create     bool // writes: create the meta of value structs, skip missing objects
+}
+
+func (w *walker) next(prefix string) string {
+	w.n++
+	return fmt.Sprintf("%s%d", prefix, w.n)
+}
+
+func (w *walker) line(format string, args ...any) {
+	fmt.Fprintf(&w.sb, "\t"+format+"\n", args...)
+}
+
+// walkTo writes the steps from the root to the path's last segment (exclusive of the leaf read) and
+// returns the leaf field, or nil when the path ends at an object.
+func (w *walker) walkTo(p *ppath) *Field {
+	w.ci, w.mi = "c0", "m0"
+	w.line("c0, m0 := s.cfg, s.root")
+	w.owner = w.c.schema.Units["config.Root"]
+	var leaf *Field
+	keyIndex := 0
+	for i, seg := range p.segs {
+		last := i == len(p.segs)-1
+		if seg.isKey {
+			if w.mapField == nil {
+				panic("key segment without a map")
+			}
+			cv, mv := w.next("c"), w.next("m")
+			k := fmt.Sprintf("k%d", keyIndex)
+			keyIndex++
+			w.line("if !%s.Ok {\n\t\t%s\n\t}", k, w.fail)
+			if w.create {
+				w.line("%s, %s := %s[%s.V], %s[%s.V]", cv, mv, w.mapC, k, w.mapM, k)
+				w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", cv, mv, w.fail)
+			} else {
+				w.line("%s, %s := %s[%s.V], %s[%s.V]", cv, mv, w.mapC, k, w.mapM, k)
+				w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", cv, mv, w.fail)
+			}
+			w.ci, w.mi, w.owner = cv, mv, seg.owner
+			if w.owner == nil {
+				w.owner = w.mapField.Elem.Unit
+			}
+			w.mapField = nil
+			continue
+		}
+		f := seg.field
+		if f.Kind == KMap {
+			mc, mm := w.next("mc"), w.next("mm")
+			w.line("%s, %s := %s.%s, %s.%sMeta", mc, mm, w.ci, f.Access, w.mi, f.Name)
+			if !w.create {
+				w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", mc, mm, w.fail)
+			}
+			w.mapC, w.mapM, w.mapField = mc, mm, f
+			continue
+		}
+		if f.Kind == KObj {
+			cv, mv := w.next("c"), w.next("m")
+			if f.Ptr {
+				w.line("if %s.%s == nil {\n\t\t%s\n\t}", w.ci, f.Access, w.failOrReturn())
+				w.line("%s := %s.%s", cv, w.ci, f.Access)
+			} else {
+				w.line("%s := &%s.%s", cv, w.ci, f.Access)
+			}
+			if w.create {
+				w.line("if %s.%sMeta == nil {\n\t\t%s.%sMeta = &%sMeta{}\n\t}", w.mi, f.Name, w.mi, f.Name, w.c.ident(f.Unit))
+				w.line("%s := %s.%sMeta", mv, w.mi, f.Name)
+			} else {
+				w.line("%s := %s.%sMeta", mv, w.mi, f.Name)
+				w.line("if %s == nil {\n\t\t%s\n\t}", mv, w.fail)
+			}
+			w.ci, w.mi, w.owner = cv, mv, f.Unit
+			continue
+		}
+		// a scalar field: the leaf
+		if !last {
+			return nil
+		}
+		leaf = f
+	}
+	return leaf
+}
+
+// failOrReturn is the bare return of a write walk, or the failure statement of a read.
+func (w *walker) failOrReturn() string { return w.fail }
+
+// conv is the Go expression of a stored scalar as its base type.
+func (c *compiler) convOut(f *Field, expr string) string {
+	if f.Kind == KAny {
+		return expr
+	}
+	return fieldTy(f) + "(" + expr + ")"
+}
+
+func (c *compiler) genGet(p *ppath) string {
+	name := c.methodName("get", p)
+	if c.emitted[name] {
+		return name
+	}
+	c.emitted[name] = true
+	w := &walker{c: c, fail: "return rt.Opt[%s]{}"}
+	fail := fmt.Sprintf("return rt.Opt[%s]{}", goBase(p))
+	w.fail = fail
+	leaf := w.walkTo(p)
+	if leaf == nil {
+		panic("get of an object path " + p.shape())
+	}
+	var val string
+	if leaf.Ptr {
+		w.line("if %s.%s == nil {\n\t\t%s\n\t}", w.ci, leaf.Access, fail)
+		val = fmt.Sprintf("rt.Some(%s)", c.convOut(leaf, "*"+w.ci+"."+leaf.Access))
+	} else {
+		val = fmt.Sprintf("rt.Some(%s)", c.convOut(leaf, w.ci+"."+leaf.Access))
+	}
+	w.line("if %s.F[%s].Pres != Set {\n\t\t%s\n\t}", w.mi, c.emitterConst(p.segs[len(p.segs)-1].owner, leaf), fail)
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[%s] {\n%s\treturn %s\n}\n\n", name, keyParams(p), goBase(p), w.sb.String(), val))
+	return name
+}
+
+func (c *compiler) genHas(p *ppath) string {
+	name := c.methodName("has", p)
+	if c.emitted[name] {
+		return name
+	}
+	c.emitted[name] = true
+	w := &walker{c: c, fail: "return false"}
+	if p.leaf != nil {
+		leaf := w.walkTo(p)
+		if leaf == nil {
+			panic("has of a leaf")
+		}
+		w.line("if %s.F[%s].Pres != Set {\n\t\treturn false\n\t}", w.mi, c.emitterConst(p.segs[len(p.segs)-1].owner, leaf))
+		if leaf.Ptr {
+			w.line("return %s.%s != nil", w.ci, leaf.Access)
+		} else {
+			w.line("_ = %s\n\treturn true", w.ci)
+		}
+	} else {
+		w.walkTo(p)
+		w.line("_ = %s\n\treturn true", w.ci)
+	}
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
+	return name
+}
+
+func (c *compiler) genRef(p *ppath) string {
+	name := c.methodName("ref", p)
+	if c.emitted[name] {
+		return name
+	}
+	c.emitted[name] = true
+	u := p.segs[len(p.segs)-1].owner
+	if p.segs[len(p.segs)-1].isKey {
+		u = p.segs[len(p.segs)-2].field.Elem.Unit
+	} else {
+		u = p.segs[len(p.segs)-1].field.Unit
+	}
+	w := &walker{c: c, fail: "return nil, nil", create: true}
+	w.walkTo(p)
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) (*%s, *%sMeta) {\n%s\treturn %s, %s\n}\n\n", name, keyParams(p), u.GoType, c.ident(u), w.sb.String(), w.ci, w.mi))
+	return name
+}
+
+func (c *compiler) genKeys(p *ppath) string {
+	name := c.methodName("keys", p)
+	if c.emitted[name] {
+		return name
+	}
+	c.emitted[name] = true
+	w := &walker{c: c, fail: "return rt.Opt[[]string]{}"}
+	w.walkTo(p)
+	// the walk leaves the map vars pending; a wildcard path ends at the map field
+	mc, mm := w.mapC, w.mapM
+	if mc == "" {
+		panic("keys of a path that is not a map")
+	}
+	body := fmt.Sprintf("\tkeys := make([]string, 0, len(%s))\n\tfor k := range %s {\n\t\tif %s[k] != nil {\n\t\t\tkeys = append(keys, k)\n\t\t}\n\t}\n\tslices.Sort(keys)\n\treturn rt.Some(keys)\n", mc, mc, mm)
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n%s%s}\n\n", name, keyParams(p), w.sb.String(), body))
+	return name
+}
+
+func (c *compiler) genSet(p *ppath) string {
+	name := c.methodName("set", p)
+	if c.emitted[name] {
+		return name
+	}
+	c.emitted[name] = true
+	leafField := p.segs[len(p.segs)-1].field
+	w := &walker{c: c, fail: "return", create: true}
+	leaf := w.walkTo(p)
+	if leaf == nil || leaf != leafField {
+		panic("set of an object path")
+	}
+	cn := c.emitterConst(p.segs[len(p.segs)-1].owner, leaf)
+	base := goBase(p)
+	var assign string
+	if leaf.Ptr {
+		assign = fmt.Sprintf("\t\tx := %s(v.V)\n\t\t%s.%s = &x\n", valType(leaf), w.ci, leaf.Access)
+	} else if leaf.Kind == KAny {
+		assign = fmt.Sprintf("\t\t%s.%s = v.V\n", w.ci, leaf.Access)
+	} else {
+		assign = fmt.Sprintf("\t\t%s.%s = %s(v.V)\n", w.ci, leaf.Access, valType(leaf))
+	}
+	clear := fmt.Sprintf("\t\t%s.%s = %s\n", w.ci, leaf.Access, zeroOf(leaf))
+	w.line("if v.Ok {\n%s\t\t%s.F[%s] = FieldMeta{Pos: %s.F[%s].Pos, Pres: Set}\n\t} else {\n%s\t\t%s.F[%s].Pres = Absent\n\t}", assign, w.mi, cn, w.mi, cn, clear, w.mi, cn)
+	params := keyParams(p)
+	sep := ""
+	if params != "" {
+		sep = ", "
+	}
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sv rt.Opt[%s]) {\n%s}\n\n", name, params, sep, base, w.sb.String()))
+	return name
+}
+
+// zeroOf is the zero value expression of a leaf field's Go type.
+func zeroOf(f *Field) string {
+	if f.Ptr {
+		return "nil"
+	}
+	switch f.Kind {
+	case KString:
+		return `""`
+	case KBool:
+		return "false"
+	case KInt, KFloat:
+		return "0"
+	}
+	return "nil"
+}
+
+// emitterConst is the F index constant of a field of a unit, as the generated types name it.
+func (c *compiler) emitterConst(u *Unit, f *Field) string {
+	return c.emit.constName(u, f)
+}
+
+// ident is the identifier of a unit in the generated code.
+func (c *compiler) ident(u *Unit) string { return c.emit.id(u) }
+
+// setObjFunc writes a whole object into its path: the owner's field gets the struct and its meta.
+func (c *compiler) setObjFunc(p *ppath) string {
+	name := c.methodName("setObj", p)
+	if c.emitted[name] {
+		return "s." + name
+	}
+	c.emitted[name] = true
+	last := p.segs[len(p.segs)-1]
+	parent := &ppath{segs: p.segs[:len(p.segs)-1]}
+	w := &walker{c: c, fail: "return", create: true}
+	w.walkTo(parent)
+	f := last.field
+	ptrOrValue := "obj"
+	if !f.Ptr {
+		ptrOrValue = "*obj"
+	}
+	w.line("%s.%s = %s", w.ci, f.Access, ptrOrValue)
+	w.line("%s.%sMeta = mm", w.mi, f.Name)
+	w.line("%s.F[%s] = FieldMeta{Pos: %s.F[%s].Pos, Pres: Set}", w.mi, c.emitterConst(last.owner, f), w.mi, c.emitterConst(last.owner, f))
+	params := keyParams(parent)
+	sep := ""
+	if params != "" {
+		sep = ", "
+	}
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sobj *%s, mm *%sMeta) {\n%s}\n\n", name, params, sep, f.Unit.GoType, c.ident(f.Unit), w.sb.String()))
+	return "s." + name
+}
+
+// resolveFunc resolves the references of a string leaf, in place. The value is read, its references
+// are looked up by the engine's ref lookup, and the result is written back.
+func (c *compiler) resolveFunc(p *ppath) string {
+	name := c.methodName("resolve", p)
+	if c.emitted[name] {
+		return "s." + name
+	}
+	c.emitted[name] = true
+	get := c.getterCall(p)
+	set := c.setFunc(p)
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n\tv := %s\n\tif !v.Ok {\n\t\treturn\n\t}\n\tr := rt.ResolveText(v, s.refLookup)\n\tif r.V != v.V {\n\t\t%s(%s)\n\t}\n}\n\n",
+		name, keyParams(p), get, set, argList(append(p.keyArgs(), "r")...)))
+	return "s." + name
+}
+
+// refLookupCases writes the references the rules can name: the scalar fields of bundle, workspace
+// and presets, by their path.
+func (c *compiler) refLookupCases() string {
+	var sb strings.Builder
+	root := c.schema.Units["config.Root"]
+	for _, name := range []string{"bundle", "workspace", "presets"} {
+		outer := fieldByJSON(root, name)
+		for _, f := range outer.Unit.Fields {
+			if fieldTy(f) == "" || f.Kind == KAny {
+				continue
+			}
+			p := &ppath{segs: []pseg{{field: outer, owner: root}, {field: f, owner: outer.Unit}}, leaf: f}
+			fmt.Fprintf(&sb, "\tcase %q:\n\t\treturn rt.Text(%s), true\n", name+"."+f.JSON, c.getterCall(p))
+		}
+	}
+	return sb.String()
+}
+
+// refLookupFunc is the engine's lookup of a reference path, as text. A variable is var.X or
+// variables.X.value; its value is read through the variables accessor with the key.
+func (c *compiler) refLookupFunc() string {
+	variable := &ppath{segs: []pseg{}}
+	root := c.schema.Units["config.Root"]
+	vars := fieldByJSON(root, "variables")
+	valueField := fieldByJSON(vars.Elem.Unit, "value")
+	variable.segs = []pseg{{field: vars, owner: root}, {isKey: true, key: "rt.Some(key)"}, {field: valueField, owner: vars.Elem.Unit}}
+	variable.leaf = valueField
+	get := c.getterCall(variable)
+	return "func (s *state) refLookup(path string) (rt.Opt[string], bool) {\n" +
+		"\tif key, ok := strings.CutPrefix(path, \"var.\"); ok {\n\t\treturn s.refVariable(key)\n\t}\n" +
+		"\tif key, ok := strings.CutSuffix(strings.TrimPrefix(path, \"variables.\"), \".value\"); ok && strings.HasPrefix(path, \"variables.\") {\n\t\treturn s.refVariable(key)\n\t}\n" +
+		"\tswitch path {\n" + c.refLookupCases() + "\t}\n\treturn rt.Opt[string]{}, false\n}\n\n" +
+		"// refVariable is the text of variable key's value, for a reference to it.\n" +
+		"func (s *state) refVariable(key string) (rt.Opt[string], bool) {\n" +
+		"\treturn rt.Text(" + strings.Replace(get, "(rt.Some(key))", "(rt.Some(key))", 1) + "), true\n}\n\n"
+}

@@ -1,0 +1,132 @@
+//go:generate go run ../gen -spec ../initialize.dspec -out .
+
+package engine
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/diag"
+	"go.yaml.in/yaml/v4"
+)
+
+// rootFileNames are the bundle root file names, in the order the root is looked for (spec L1).
+var rootFileNames = []string{"databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml"}
+
+// Load loads the bundle at bundleRoot for target: it finds the root file, decodes it and its
+// includes, merges them in order, selects the target, and runs the rules of the slice. The returned
+// tree has its targets removed, as the loader leaves it. ctx is not used: the engine does no I/O
+// that a context would cancel.
+func Load(_ context.Context, bundleRoot, target string, vars []string, env map[string]string, currentUser *config.User) (*config.Root, *Meta, diag.Diagnostics) {
+	acc, meta, diags, err := loadFiles(bundleRoot)
+	if err != nil {
+		return nil, nil, diags.Extend(diag.Errorf("%s", err))
+	}
+	s := &state{cfg: acc, meta: meta, root: meta.Root, in: Inputs{Target: target, Vars: vars, Env: env, User: currentUser, BundleRoot: bundleRoot}}
+	s.setCurrentUser()
+	s.runRules()
+	diags = append(diags, s.diags...)
+	acc.Targets = nil
+	acc.Environments = nil
+	return acc, meta, diags
+}
+
+// loadFiles reads the root file and its includes, and merges them in order into one tree, with
+// the targets still in it. It is the load of the spec's L1 to L5; the rules do the rest.
+func loadFiles(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, error) {
+	meta := &Meta{Files: []string{""}, Refs: []string{""}}
+	var diags diag.Diagnostics
+
+	rootPath, err := findRoot(bundleRoot)
+	if err != nil {
+		return nil, nil, diags, err
+	}
+	rootCfg, rootMeta, d, err := decodeFile(meta, rootPath)
+	if err != nil {
+		return nil, nil, diags, err
+	}
+	diags = append(diags, d.diags...)
+
+	acc := &config.Root{}
+	accMeta := &RootMeta{}
+	meta.Root = accMeta
+	mergeRoot(acc, accMeta, rootCfg, rootMeta)
+
+	for _, f := range includeFiles(bundleRoot, rootCfg.Include) {
+		cfg, m, d, err := decodeFile(meta, f)
+		if err != nil {
+			return nil, nil, diags, err
+		}
+		diags = append(diags, d.diags...)
+		mergeRoot(acc, accMeta, cfg, m)
+	}
+	return acc, meta, diags, nil
+}
+
+// findRoot is the one bundle root file in bundleRoot. None or several is an error (spec L1).
+func findRoot(bundleRoot string) (string, error) {
+	var found []string
+	for _, n := range rootFileNames {
+		p := filepath.Join(bundleRoot, n)
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			found = append(found, p)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", fmt.Errorf("no bundle root file in %s", bundleRoot)
+	case 1:
+		return found[0], nil
+	}
+	return "", fmt.Errorf("several bundle root files in %s", bundleRoot)
+}
+
+// decodeFile reads a YAML file and decodes it into a new tree. The file gets the next index in the
+// meta's file table, so locations name it.
+func decodeFile(meta *Meta, path string) (*config.Root, *RootMeta, *decoder, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to load %s: %w", path, err)
+	}
+	meta.Files = append(meta.Files, path)
+	d := &decoder{meta: meta, file: int32(len(meta.Files) - 1)}
+	cfg := &config.Root{}
+	m := &RootMeta{}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return cfg, m, d, nil
+	}
+	d.decodeRoot(doc.Content[0], cfg, m)
+	return cfg, m, d, nil
+}
+
+// includeFiles are the files the include patterns name, sorted per pattern, each file once, in
+// pattern order (spec L4). A literal name that exists is taken as written.
+func includeFiles(bundleRoot string, patterns []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, pat := range patterns {
+		full := filepath.Join(bundleRoot, pat)
+		var matches []string
+		if fi, err := os.Stat(full); err == nil && !fi.IsDir() {
+			matches = []string{full}
+		} else {
+			matches, _ = filepath.Glob(full)
+			sort.Strings(matches)
+		}
+		for _, m := range matches {
+			if !seen[m] {
+				seen[m] = true
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}

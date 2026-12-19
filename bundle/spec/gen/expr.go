@@ -1,0 +1,791 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"strconv"
+	"strings"
+
+	"github.com/databricks/cli/bundle/spec/dspec"
+)
+
+// scope is what a name can refer to inside a rule: the node's own value, the map key of the node,
+// the resource type, and the loop variables of macros.
+type scope struct {
+	this      *val           // "."; the node's own field value
+	key       string         // Go expression of type rt.Opt[string] for "key", or ""
+	typ       string         // the resource type for "type", or ""
+	parent    *ppath         // the struct the node's field is in, for "..x"
+	vars      map[string]val // macro variables
+	keyArgs   []string       // key slots in scope, passed to helpers
+	fieldName string         // the last name of the node's pattern (tgt[key] of a merge)
+}
+
+// eval compiles an expression to a val. Path values stay paths; scalars become Go expressions.
+func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
+	switch x := e.(type) {
+	case *dspec.Lit:
+		return c.lit(x)
+	case dspec.This:
+		if sc.this == nil {
+			return val{}, errors.New("'.' outside a rule")
+		}
+		return *sc.this, nil
+	case *dspec.ThisField:
+		base, err := c.eval(dspec.This{}, sc)
+		if err != nil {
+			return val{}, err
+		}
+		return c.selectField(base, x.Name)
+	case *dspec.Sibling:
+		if sc.parent == nil {
+			return val{}, fmt.Errorf("'..%s' outside a map entry", x.Name)
+		}
+		return c.selectField(val{path: sc.parent}, x.Name)
+	case *dspec.Name:
+		return c.name(x.Name, sc)
+	case *dspec.Select:
+		if dotted, ok := dottedName(x); ok {
+			if d, ok := c.lets[dotted]; ok {
+				body, err := dspec.ParseExpr(d.Expr, c.known)
+				if err != nil {
+					return val{}, fmt.Errorf("let %s: %w", dotted, err)
+				}
+				return c.eval(body, sc)
+			}
+		}
+		base, err := c.eval(x.X, sc)
+		if err != nil {
+			return val{}, err
+		}
+		return c.selectField(base, x.Name)
+	case *dspec.Index:
+		return c.index(x, sc)
+	case *dspec.Wild:
+		base, err := c.eval(x.X, sc)
+		if err != nil {
+			return val{}, err
+		}
+		if base.path == nil || !lastIsMap(base.path) {
+			return val{}, errors.New("wildcard of a non-map")
+		}
+		return c.keysOf(base.path)
+	case *dspec.Accessor:
+		if x.Name == "resolved" {
+			return c.eval(x.X, sc)
+		}
+		// "@userconfig" is the value as written. No rule writes the fields this skeleton reads with
+		// it, so the current value is the one written (checked in selectRules by the rule list).
+		return c.eval(x.X, sc)
+	case *dspec.Unary:
+		v, err := c.eval(x.X, sc)
+		if err != nil {
+			return val{}, err
+		}
+		if x.Op == "!" {
+			return boolVal(fmt.Sprintf("rt.Not(%s)", c.opt(v))), nil
+		}
+		return val{}, fmt.Errorf("unary %s is not supported", x.Op)
+	case *dspec.Binary:
+		return c.binary(x, sc)
+	case *dspec.Ternary:
+		return c.ternary(x, sc)
+	case *dspec.Call:
+		return c.call(x, sc)
+	case *dspec.Macro:
+		return c.macro(x, sc)
+	case *dspec.ListLit:
+		return c.listLit(x, sc)
+	case *dspec.MapLit:
+		return val{}, errors.New("a map literal is only a value of a struct default")
+	}
+	return val{}, fmt.Errorf("unsupported expression %T", e)
+}
+
+func boolVal(e string) val { return val{opt: e, ty: "bool"} }
+
+// leafType is the rule type of a path value: a scalar field's base type, or the keys of a map.
+func leafType(p *ppath) string {
+	if p.leaf != nil {
+		return fieldTy(p.leaf)
+	}
+	return ""
+}
+
+// opt is the Go expression of v as an rt.Opt value. A path is read through its getter.
+func (c *compiler) opt(v val) string {
+	if v.null {
+		return "rt.Opt[any]{}"
+	}
+	if v.path != nil {
+		get := c.getterCall(v.path)
+		if v.cond != "" {
+			return fmt.Sprintf("rt.If(%s, %s)", v.cond, get)
+		}
+		return get
+	}
+	return v.opt
+}
+
+func (c *compiler) lit(x *dspec.Lit) (val, error) {
+	switch x.Kind {
+	case dspec.LitStr:
+		return val{opt: fmt.Sprintf("rt.Some(%s)", goLiteral(x.Text[1:len(x.Text)-1])), ty: "string"}, nil
+	case dspec.LitNum:
+		if strings.Contains(x.Text, ".") {
+			return val{opt: fmt.Sprintf("rt.Some(%s)", x.Text), ty: "float64"}, nil
+		}
+		return val{opt: fmt.Sprintf("rt.Some(int64(%s))", x.Text), ty: "int64"}, nil
+	case dspec.LitBool:
+		return boolVal(fmt.Sprintf("rt.Bool(%s)", x.Text)), nil
+	case dspec.LitAbsent:
+		return val{null: true}, nil
+	}
+	return val{}, errors.New("literal")
+}
+
+// name resolves a bare name: a context name, a root field, a let, or a macro variable.
+func (c *compiler) name(n string, sc *scope) (val, error) {
+	if v, ok := sc.vars[n]; ok {
+		return v, nil
+	}
+	switch n {
+	case "key":
+		if sc.key == "" {
+			return val{}, errors.New("key outside a map entry")
+		}
+		return val{opt: sc.key, ty: "string"}, nil
+	case "type":
+		if sc.typ == "" {
+			return val{}, errors.New("type outside a resource")
+		}
+		return val{opt: fmt.Sprintf("rt.Some(%q)", sc.typ), ty: "string"}, nil
+	case "true", "false":
+		return boolVal(fmt.Sprintf("rt.Bool(%s)", n)), nil
+	}
+	if n == "me" {
+		// workspace.current_user is not a decoded field: the engine sets it. Its path is kept only so
+		// that me.<field> reads the engine's value.
+		root := c.schema.Units["config.Root"]
+		ws := fieldByJSON(root, "workspace")
+		cu := &Field{JSON: "current_user", Kind: KObj}
+		return val{path: &ppath{segs: []pseg{{field: ws, owner: root}, {field: cu, owner: ws.Unit}}}}, nil
+	}
+	if h, ok := handBuiltins[n]; ok {
+		if h.ty == "bool" {
+			return boolVal(h.method + "()"), nil
+		}
+		return val{opt: h.method + "()", ty: h.ty}, nil
+	}
+	if d, ok := c.lets[n]; ok {
+		body, err := dspec.ParseExpr(d.Expr, c.known)
+		if err != nil {
+			return val{}, fmt.Errorf("let %s: %w", n, err)
+		}
+		return c.eval(body, sc)
+	}
+	if n == "user" {
+		return val{}, errors.New("user is only an input of the managed current user rule")
+	}
+	root := c.schema.Units["config.Root"]
+	return c.selectFieldUnit(root, n, sc)
+}
+
+// selectFieldUnit is a root field (or any field of a unit) by name, starting from the root.
+func (c *compiler) selectFieldUnit(u *Unit, name string, sc *scope) (val, error) {
+	f := fieldByJSON(u, name)
+	if f == nil {
+		return val{}, fmt.Errorf("%s has no field %q in the slice", u.Name, name)
+	}
+	return val{path: &ppath{segs: []pseg{{field: f, owner: u}}, unit: f.Unit, leaf: leafOf(f)}, ty: fieldTy(f)}, nil
+}
+
+// isCurrentUser is the path of workspace.current_user, which the engine sets from its input.
+func isCurrentUser(p *ppath) bool {
+	return len(p.segs) == 2 && p.segs[0].field != nil && p.segs[0].field.JSON == "workspace" && p.segs[1].field != nil && p.segs[1].field.JSON == "current_user"
+}
+
+// leafOf is the field when it is a scalar. An object, a map or a list is a path, not a leaf.
+func leafOf(f *Field) *Field {
+	switch f.Kind {
+	case KString, KBool, KInt, KFloat, KAny:
+		return f
+	}
+	return nil
+}
+
+func fieldByJSON(u *Unit, name string) *Field {
+	for _, f := range u.Fields {
+		if f.JSON == name {
+			return f
+		}
+	}
+	return nil
+}
+
+// selectField is base.name for a path or a value that is a path.
+func (c *compiler) selectField(base val, name string) (val, error) {
+	if base.null {
+		return val{null: true}, nil
+	}
+	if base.path == nil {
+		return val{}, fmt.Errorf("field %s of a scalar", name)
+	}
+	p := base.path
+	if p.unit == nil && isCurrentUser(p) {
+		if name != "user_name" && name != "display_name" && name != "short_name" && name != "domain_friendly_name" {
+			return val{}, fmt.Errorf("current user field %s is not in the slice", name)
+		}
+		return val{opt: fmt.Sprintf("s.meField(%q)", name), ty: "string"}, nil
+	}
+	if p.unit == nil {
+		return val{}, fmt.Errorf("field %s of a leaf path", name)
+	}
+	f := fieldByJSON(p.unit, name)
+	if f == nil {
+		return val{}, fmt.Errorf("%s has no field %q in the slice", p.unit.Name, name)
+	}
+	np := &ppath{segs: append(append([]pseg(nil), p.segs...), pseg{field: f, owner: p.unit}), unit: f.Unit, leaf: leafOf(f)}
+	return val{path: np, cond: base.cond, ty: fieldTy(f)}, nil
+}
+
+// index is base[k]: a map key of a map path, or a constant key of a map literal let.
+func (c *compiler) index(x *dspec.Index, sc *scope) (val, error) {
+	if m, ok := x.X.(*dspec.Name); ok {
+		if d, ok := c.lets[m.Name]; ok {
+			body, err := dspec.ParseExpr(d.Expr, c.known)
+			if err == nil {
+				if ml, ok := body.(*dspec.MapLit); ok {
+					if key, ok := constString(x.I, sc); ok {
+						for i, mk := range ml.Keys {
+							if mk == key {
+								return c.eval(ml.Vals[i], sc)
+							}
+						}
+						return val{null: true}, nil
+					}
+				}
+			}
+		}
+	}
+	base, err := c.eval(x.X, sc)
+	if err != nil {
+		return val{}, err
+	}
+	if base.path == nil && base.ty == "[]string" {
+		lit, ok := x.I.(*dspec.Lit)
+		if !ok || lit.Kind != dspec.LitNum {
+			return val{}, errors.New("index of a list needs a literal number")
+		}
+		return val{opt: fmt.Sprintf("rt.At(%s, %s)", c.opt(base), lit.Text), ty: "string"}, nil
+	}
+	if base.path == nil && base.ty == "any" {
+		k, err := c.eval(x.I, sc)
+		if err != nil {
+			return val{}, err
+		}
+		return val{opt: fmt.Sprintf("rt.IndexAny(%s, %s)", c.opt(base), c.opt(k)), ty: "any"}, nil
+	}
+	if base.path == nil {
+		return val{}, errors.New("index of a non-path")
+	}
+	// A struct is indexed by the name of one of its fields: tgt[key] in the merge rule.
+	if base.path.unit != nil && !lastIsMap(base.path) {
+		if n, ok := x.I.(*dspec.Name); ok && n.Name == "key" {
+			return c.selectField(base, sc.fieldName)
+		}
+		if name, ok := constString(x.I, sc); ok {
+			return c.selectField(base, name)
+		}
+		return val{}, errors.New("index of a struct by a value")
+	}
+	if !lastIsMap(base.path) {
+		return val{}, errors.New("index of a field that is not a map")
+	}
+	k, err := c.eval(x.I, sc)
+	if err != nil {
+		return val{}, err
+	}
+	p := base.path
+	last := p.segs[len(p.segs)-1]
+	if last.field == nil || last.field.Kind != KMap {
+		return val{}, errors.New("index of a field that is not a map")
+	}
+	elem := last.field.Elem
+	if elem.Kind != KObj {
+		return val{}, errors.New("index of a map of scalars is not in the slice")
+	}
+	np := &ppath{segs: append(append([]pseg(nil), p.segs...), pseg{isKey: true, key: c.opt(k), owner: nil}), unit: elem.Unit}
+	return val{path: np, cond: base.cond}, nil
+}
+
+// keysOf is the wildcard of a map path: its keys, sorted.
+// dottedName is a chain of selects on a name ("sync.root"), the name a dotted let is written with.
+func dottedName(e dspec.Expr) (string, bool) {
+	switch x := e.(type) {
+	case *dspec.Name:
+		return x.Name, true
+	case *dspec.Select:
+		if base, ok := dottedName(x.X); ok {
+			return base + "." + x.Name, true
+		}
+	}
+	return "", false
+}
+
+// constString is the string value of an expression known at generate time: a literal, or the
+// resource type of the node.
+func constString(e dspec.Expr, sc *scope) (string, bool) {
+	switch x := e.(type) {
+	case *dspec.Lit:
+		if x.Kind == dspec.LitStr {
+			return x.Text[1 : len(x.Text)-1], true
+		}
+	case *dspec.Name:
+		if x.Name == "type" && sc.typ != "" {
+			return sc.typ, true
+		}
+	}
+	return "", false
+}
+
+// lastIsMap is whether a path ends at a map field, whose elements are indexed by key.
+func lastIsMap(p *ppath) bool {
+	last := p.segs[len(p.segs)-1]
+	return !last.isKey && last.field != nil && last.field.Kind == KMap
+}
+
+// keysOf is the wildcard of a map path: its keys.
+func (c *compiler) keysOf(p *ppath) (val, error) {
+	last := p.segs[len(p.segs)-1]
+	if last.field == nil || last.field.Kind != KMap {
+		return val{}, errors.New("wildcard of a path that is not a map")
+	}
+	return val{path: p, keys: true}, nil
+}
+
+// ternary is c ? a : b. Paths are selected field by field by the caller; scalars are both evaluated.
+func (c *compiler) ternary(x *dspec.Ternary, sc *scope) (val, error) {
+	cond, err := c.eval(x.C, sc)
+	if err != nil {
+		return val{}, err
+	}
+	a, err := c.eval(x.T, sc)
+	if err != nil {
+		return val{}, err
+	}
+	b, err := c.eval(x.F, sc)
+	if err != nil {
+		return val{}, err
+	}
+	if isObject(a) || isObject(b) {
+		// An object is a path: the branch that is not absent is taken, under the condition.
+		if a.null && b.path != nil {
+			return val{path: b.path, cond: "!(" + c.truthy(cond) + ")"}, nil
+		}
+		if b.null && a.path != nil {
+			return val{path: a.path, cond: c.truthy(cond)}, nil
+		}
+		return val{}, errors.New("ternary of two objects is not in the slice")
+	}
+	ty := a.ty
+	if a.null {
+		ty = b.ty
+	}
+	if !b.null && a.ty != "" && b.ty != "" {
+		if ty, err = unify(a.ty, b.ty); err != nil {
+			return val{}, err
+		}
+	}
+	return val{opt: fmt.Sprintf("rt.Cond(%s, %s, %s)", c.truthy(cond), c.convTo(a, ty), c.convTo(b, ty)), ty: ty}, nil
+}
+
+// isObject is whether a value is a struct or map path, which is not a scalar.
+func isObject(v val) bool { return v.path != nil && v.path.leaf == nil }
+
+// truthy is the Go bool of a condition; a path condition is its presence and value.
+func (c *compiler) truthy(v val) string {
+	return "rt.Truthy(" + c.opt(v) + ")"
+}
+
+// unify returns the common type of two scalar types. An absent-or-any value makes the result any.
+func unify(a, b string) (string, error) {
+	if a == b {
+		return a, nil
+	}
+	if a == "any" || b == "any" {
+		return "any", nil
+	}
+	return "", fmt.Errorf("types %s and %s do not unify", a, b)
+}
+
+// convTo is v as an Opt of type ty (only any is a conversion; other types must match).
+func (c *compiler) convTo(v val, ty string) string {
+	if v.null {
+		return "rt.Opt[" + ty + "]{}"
+	}
+	if v.ty == ty {
+		return c.opt(v)
+	}
+	return "rt.ToAny(" + c.opt(v) + ")"
+}
+
+func (c *compiler) binary(x *dspec.Binary, sc *scope) (val, error) {
+	l, err := c.eval(x.L, sc)
+	if err != nil {
+		return val{}, err
+	}
+	r, err := c.eval(x.R, sc)
+	if err != nil {
+		return val{}, err
+	}
+	switch x.Op {
+	case "??":
+		if (l.path != nil && l.path.leaf == nil) || (r.path != nil && r.path.leaf == nil) {
+			return val{}, errors.New("?? of an object is not in the slice")
+		}
+		ty, err := unify(l.ty, r.ty)
+		if err != nil {
+			return val{}, err
+		}
+		return val{opt: fmt.Sprintf("rt.Or(%s, %s)", c.convTo(l, ty), c.convTo(r, ty)), ty: ty}, nil
+	case "&&":
+		return boolVal(fmt.Sprintf("rt.And(%s, %s)", c.opt(l), c.opt(r))), nil
+	case "||":
+		return boolVal(fmt.Sprintf("rt.Or2(%s, %s)", c.opt(l), c.opt(r))), nil
+	case "==", "!=":
+		if l.null || r.null {
+			other := l
+			if l.null {
+				other = r
+			}
+			if other.null {
+				return boolVal(fmt.Sprintf("rt.Bool(%t)", x.Op == "==")), nil
+			}
+			return boolVal(fmt.Sprintf("rt.Bool(%t)", x.Op == "!=")), nil
+		}
+		fn := map[string]string{"==": "rt.Eq", "!=": "rt.Ne"}[x.Op]
+		ty, err := unify(l.ty, r.ty)
+		if err != nil {
+			return val{}, err
+		}
+		if ty == "any" {
+			return val{}, errors.New("comparison of any values is not in the slice")
+		}
+		return boolVal(fmt.Sprintf("%s(%s, %s)", fn, c.opt(l), c.opt(r))), nil
+	case "<", "<=", ">", ">=":
+		fn := map[string]string{"<": "rt.Lt", "<=": "rt.Le", ">": "rt.Gt", ">=": "rt.Ge"}[x.Op]
+		ty, err := unify(l.ty, r.ty)
+		if err != nil {
+			return val{}, err
+		}
+		return boolVal(fmt.Sprintf("%s(%s, %s)", fn, c.convTo(l, ty), c.convTo(r, ty))), nil
+	case "in":
+		if r.ty != "[]string" {
+			return val{}, errors.New("in of a non-list")
+		}
+		return boolVal(fmt.Sprintf("rt.In(%s, %s)", c.opt(l), c.opt(r))), nil
+	case "+":
+		if l.ty != "string" || r.ty != "string" {
+			return val{}, errors.New("+ of non-strings is not in the slice")
+		}
+		return val{opt: fmt.Sprintf("rt.Concat(%s, %s)", c.opt(l), c.opt(r)), ty: "string"}, nil
+	}
+	return val{}, fmt.Errorf("operator %s is not in the slice", x.Op)
+}
+
+func (c *compiler) listLit(x *dspec.ListLit, sc *scope) (val, error) {
+	if len(x.Elems) == 0 {
+		return val{opt: "rt.Some([]string{})", ty: "[]string"}, nil
+	}
+	var items []string
+	for _, e := range x.Elems {
+		v, err := c.eval(e, sc)
+		if err != nil {
+			return val{}, err
+		}
+		if v.ty != "string" {
+			return val{}, errors.New("list literal of non-strings is not in the slice")
+		}
+		items = append(items, c.opt(v)+".V")
+	}
+	return val{opt: fmt.Sprintf("rt.Some([]string{%s})", strings.Join(items, ", ")), ty: "[]string"}, nil
+}
+
+// call compiles a builtin or an inlined function.
+func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
+	if _, hand := handBuiltins[x.Name]; hand {
+		return c.handCall(x, sc)
+	}
+	if x.Name == "lookup" {
+		// lookup(...) is stubbed as absent (the spec's version is a workspace lookup, which the
+		// engine does not make). The stub comes before the spec's definition of the function.
+		return val{null: true}, nil
+	}
+	if d, ok := c.funcs[x.Name]; ok {
+		body, err := dspec.ParseExpr(d.Expr, c.known)
+		if err != nil {
+			return val{}, fmt.Errorf("function %s: %w", x.Name, err)
+		}
+		if len(x.Args) != len(d.Params) {
+			return val{}, fmt.Errorf("%s takes %d arguments", x.Name, len(d.Params))
+		}
+		vars := map[string]val{}
+		maps.Copy(vars, sc.vars)
+		for i, p := range d.Params {
+			a, err := c.eval(x.Args[i], sc)
+			if err != nil {
+				return val{}, err
+			}
+			vars[p] = a
+		}
+		inner := *sc
+		inner.vars = vars
+		return c.eval(body, &inner)
+	}
+	args := make([]val, len(x.Args))
+	for i, a := range x.Args {
+		v, err := c.eval(a, sc)
+		if err != nil {
+			return val{}, err
+		}
+		args[i] = v
+	}
+	opt := func(i int) string { return c.opt(args[i]) }
+	need := func(n int) error {
+		if len(args) != n {
+			return fmt.Errorf("%s takes %d arguments", x.Name, n)
+		}
+		return nil
+	}
+	switch x.Name {
+	case "is_set":
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		if args[0].path != nil {
+			return boolVal(c.presence(args[0].path, args[0].cond)), nil
+		}
+		return boolVal(fmt.Sprintf("rt.IsSet(%s)", opt(0))), nil
+	case "env":
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		return val{opt: "s.env(" + opt(0) + ".V)", ty: "string"}, nil
+	case "flag":
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		lit, ok := x.Args[0].(*dspec.Lit)
+		if !ok || lit.Kind != dspec.LitStr {
+			return val{}, errors.New("flag needs a literal name")
+		}
+		// The engine answers absent for a flag it does not model (only target and var are inputs).
+		return val{opt: fmt.Sprintf("s.flag(%s)", goLiteral(lit.Text[1:len(lit.Text)-1])), ty: "string"}, nil
+	case "under", "starts_with", "ends_with", "contains", "rel", "trim", "split", "stat", "read", "lit":
+		return c.stringBuiltin(x.Name, args)
+	case "abs", "dir", "base", "lower", "is_abs":
+		return c.stringBuiltin(x.Name, args)
+	case "matches", "replace":
+		return c.regexBuiltin(x.Name, x.Args, args, sc)
+	case "exists", "all":
+		return val{}, fmt.Errorf("%s is a macro", x.Name)
+	case "keys":
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		if args[0].path == nil || args[0].path.leaf != nil || !lastIsMap(args[0].path) {
+			return val{}, errors.New("keys of a non-map")
+		}
+		return c.keysList(args[0].path)
+	case "len":
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		if args[0].path != nil && args[0].path.leaf == nil && lastIsMap(args[0].path) {
+			k, err := c.keysList(args[0].path)
+			if err != nil {
+				return val{}, err
+			}
+			return val{opt: fmt.Sprintf("rt.Len(%s)", k.opt), ty: "int64"}, nil
+		}
+		return val{opt: fmt.Sprintf("rt.Len(%s)", opt(0)), ty: "int64"}, nil
+	case "first_set":
+		// first_set(a, b, ...) is a ?? b ?? ...
+		if len(args) == 0 {
+			return val{}, errors.New("first_set needs arguments")
+		}
+		ty := args[0].ty
+		e := c.convTo(args[0], ty)
+		for _, a := range args[1:] {
+			t, err := unify(ty, a.ty)
+			if err != nil {
+				return val{}, err
+			}
+			e = fmt.Sprintf("rt.Or(%s, %s)", c.convTo(val{opt: e, ty: t}, t), c.convTo(a, t))
+			ty = t
+		}
+		return val{opt: e, ty: ty}, nil
+	case "unique", "sort":
+		return val{}, fmt.Errorf("%s is not in the slice", x.Name)
+	}
+	return val{}, fmt.Errorf("builtin %s is not in the slice", x.Name)
+}
+
+// presence is the Opt[bool] that a path is set; a conditional path also requires its condition.
+func (c *compiler) presence(p *ppath, cond string) string {
+	e := fmt.Sprintf("%s(%s)", c.hasFunc(p), strings.Join(p.keyArgs(), ", "))
+	if cond != "" {
+		return fmt.Sprintf("rt.Bool(%s && %s)", cond, e)
+	}
+	return fmt.Sprintf("rt.Bool(%s)", e)
+}
+
+func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
+	s := make([]string, len(args))
+	for i, a := range args {
+		s[i] = c.opt(a)
+	}
+	switch name {
+	case "under":
+		return boolVal(fmt.Sprintf("rt.Under(%s, %s)", s[0], s[1])), nil
+	case "starts_with":
+		return boolVal(fmt.Sprintf("rt.StartsWith(%s, %s)", s[0], s[1])), nil
+	case "ends_with":
+		return boolVal(fmt.Sprintf("rt.EndsWith(%s, %s)", s[0], s[1])), nil
+	case "contains":
+		return boolVal(fmt.Sprintf("rt.Contains(%s, %s)", s[0], s[1])), nil
+	case "is_abs":
+		return boolVal(fmt.Sprintf("rt.IsAbs(%s)", s[0])), nil
+	case "lit":
+		return val{opt: fmt.Sprintf("rt.Lit(%s)", s[0]), ty: "string"}, nil
+	case "rel":
+		return val{opt: fmt.Sprintf("rt.Rel(%s, %s)", s[0], s[1]), ty: "string"}, nil
+	case "abs":
+		return val{opt: fmt.Sprintf("rt.Abs(%s)", s[0]), ty: "string"}, nil
+	case "dir":
+		return val{opt: fmt.Sprintf("rt.Dir(%s)", s[0]), ty: "string"}, nil
+	case "base":
+		return val{opt: fmt.Sprintf("rt.Base(%s)", s[0]), ty: "string"}, nil
+	case "lower":
+		return val{opt: fmt.Sprintf("rt.Lower(%s)", s[0]), ty: "string"}, nil
+	case "trim":
+		return val{opt: fmt.Sprintf("rt.Trim(%s, %s)", s[0], s[1]), ty: "string"}, nil
+	case "split":
+		return val{opt: fmt.Sprintf("rt.Split(%s, %s)", s[0], s[1]), ty: "[]string"}, nil
+	case "stat":
+		return val{opt: fmt.Sprintf("rt.Stat(%s)", s[0]), ty: "string"}, nil
+	case "read":
+		return val{opt: fmt.Sprintf("rt.ReadFile(%s)", s[0]), ty: "string"}, nil
+	}
+	return val{}, fmt.Errorf("%s", name)
+}
+
+// regexBuiltin is matches and replace with a literal pattern, compiled once per process by a
+// generated sync.OnceValue (a constant, not state).
+func (c *compiler) regexBuiltin(name string, argExprs []dspec.Expr, args []val, sc *scope) (val, error) {
+	pat, ok := argExprs[1].(*dspec.Lit)
+	if !ok {
+		return val{}, fmt.Errorf("%s needs a literal pattern", name)
+	}
+	re := c.regexpVar(goLiteral(pat.Text[1 : len(pat.Text)-1]))
+	s := c.opt(args[0])
+	if name == "matches" {
+		return boolVal(fmt.Sprintf("rt.Matches(%s, %s())", s, re)), nil
+	}
+	with, ok := argExprs[2].(*dspec.Lit)
+	if !ok {
+		return val{}, errors.New("replace needs a literal replacement")
+	}
+	return val{opt: fmt.Sprintf("rt.ReplaceAll(%s, %s(), %s)", s, re, goLiteral(with.Text[1:len(with.Text)-1])), ty: "string"}, nil
+}
+
+// regexpVar names the package variable of a literal pattern.
+func (c *compiler) regexpVar(lit string) string {
+	for name, l := range c.regexps {
+		if l == lit {
+			return name
+		}
+	}
+	name := "re" + strconv.Itoa(len(c.regexps)+1)
+	c.regexps[name] = lit
+	c.regOrd = append(c.regOrd, name)
+	return name
+}
+
+func (c *compiler) keysList(p *ppath) (val, error) {
+	return val{opt: c.keysFunc(p) + "(" + strings.Join(p.keyArgs(), ", ") + ")", ty: "[]string"}, nil
+}
+
+// macro compiles xs.all(v, e), xs.exists(v, e) and xs.filter(v, e) for xs a map's wildcard (the
+// elements are its paths, one per key) or a list of strings. The body is a helper method that takes
+// the key slots in scope and the list, so the generated code has no closures.
+func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
+	src, err := c.eval(x.X, sc)
+	if err != nil {
+		return val{}, err
+	}
+	var srcOpt string
+	var elem val
+	switch {
+	case src.keys && src.path != nil:
+		// a map of objects, as the wildcard path resources.jobs.* gives: the elements are its values
+		srcOpt = c.keysFunc(src.path) + "(" + strings.Join(src.path.keyArgs(), ", ") + ")"
+		elemUnit := src.path.segs[len(src.path.segs)-1].field.Elem.Unit
+		elem = val{path: &ppath{segs: append(append([]pseg(nil), src.path.segs...), pseg{isKey: true, key: "rt.Some(kv)"}), unit: elemUnit}}
+	case src.ty == "[]string":
+		srcOpt = c.opt(src)
+		elem = val{opt: "rt.Some(kv)", ty: "string"}
+	default:
+		return val{}, fmt.Errorf("%s of a value that is not a list or a map", x.Name)
+	}
+	vars := map[string]val{}
+	maps.Copy(vars, sc.vars)
+	vars[x.Var] = elem
+	inner := *sc
+	inner.vars = vars
+	body, err := c.eval(x.Body, &inner)
+	if err != nil {
+		return val{}, fmt.Errorf("%s body: %w", x.Name, err)
+	}
+	name := fmt.Sprintf("macro%s%d", strings.ToUpper(x.Name[:1])+x.Name[1:], c.nextID)
+	c.nextID++
+	var params []string
+	for _, k := range sc.keyArgs {
+		params = append(params, k+" rt.Opt[string]")
+	}
+	params = append(params, "xs rt.Opt[[]string]")
+	args := strings.Join(sc.keyArgs, ", ")
+	call := fmt.Sprintf("s.%s(%s)", name, strings.TrimPrefix(args+", "+srcOpt, ", "))
+	cond := c.opt(body)
+	switch x.Name {
+	case "all":
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n\tfor _, kv := range xs.V {\n\t\tif !rt.Truthy(%s) {\n\t\t\treturn rt.Bool(false)\n\t\t}\n\t}\n\treturn rt.Bool(true)\n}\n\n", name, strings.Join(params, ", "), cond))
+		return boolVal(call), nil
+	case "exists":
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n\tfor _, kv := range xs.V {\n\t\tif rt.Truthy(%s) {\n\t\t\treturn rt.Bool(true)\n\t\t}\n\t}\n\treturn rt.Bool(false)\n}\n\n", name, strings.Join(params, ", "), cond))
+		return boolVal(call), nil
+	case "filter":
+		if elem.ty != "string" {
+			return val{}, errors.New("filter over paths is not in the slice")
+		}
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n\tfor _, kv := range xs.V {\n\t\tif rt.Truthy(%s) {\n\t\t\tout = append(out, kv)\n\t\t}\n\t}\n\treturn rt.Some(out)\n}\n\n", name, strings.Join(params, ", "), cond))
+		return val{opt: call, ty: "[]string"}, nil
+	}
+	return val{}, fmt.Errorf("macro %s is not in the slice", x.Name)
+}
+
+// handCall calls a builtin the engine implements in Go: its name is the engine method.
+func (c *compiler) handCall(x *dspec.Call, sc *scope) (val, error) {
+	var args []string
+	for _, a := range x.Args {
+		v, err := c.eval(a, sc)
+		if err != nil {
+			return val{}, err
+		}
+		args = append(args, c.opt(v))
+	}
+	h := handBuiltins[x.Name]
+	return val{opt: fmt.Sprintf("%s(%s)", h.method, strings.Join(args, ", ")), ty: h.ty}, nil
+}

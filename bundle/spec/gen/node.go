@@ -1,0 +1,414 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"runtime/debug"
+	"strconv"
+	"strings"
+
+	"github.com/databricks/cli/bundle/spec/dspec"
+)
+
+// goLiteral is a spec string as a Go string literal. Spec strings have no escapes: a regex is
+// written raw, so a raw Go string holds it unchanged.
+func goLiteral(inner string) string {
+	if !strings.Contains(inner, "`") {
+		return "`" + inner + "`"
+	}
+	return strconv.Quote(inner)
+}
+
+// nodePath resolves a node pattern to a path. Each "*" is a key slot named k0, k1, ... in order.
+func (c *compiler) nodePath(pattern string) (*ppath, []string, error) {
+	segs := strings.Split(pattern, ".")
+	p := &ppath{}
+	u := c.schema.Units["config.Root"]
+	var keys []string
+	for i, s := range segs {
+		if s == "*" {
+			if i == 0 || p.segs[len(p.segs)-1].field == nil || p.segs[len(p.segs)-1].field.Kind != KMap {
+				return nil, nil, fmt.Errorf("%s: * is not a map key", pattern)
+			}
+			k := fmt.Sprintf("k%d", len(keys))
+			keys = append(keys, k)
+			p.segs = append(p.segs, pseg{isKey: true, key: k})
+			u = p.segs[len(p.segs)-2].field.Elem.Unit
+			p.unit = u
+			continue
+		}
+		f := fieldByJSON(u, s)
+		if f == nil {
+			return nil, nil, fmt.Errorf("%s: no field %q in the slice", pattern, s)
+		}
+		p.segs = append(p.segs, pseg{field: f, owner: u})
+		if f.Kind == KObj {
+			u = f.Unit
+			p.unit = u
+		} else {
+			p.unit = nil
+		}
+	}
+	p.leaf = p.segs[len(p.segs)-1].field
+	if p.leaf != nil && p.leaf.Kind == KObj {
+		p.leaf = nil
+	}
+	return p, keys, nil
+}
+
+// fieldTy is the Go type of a scalar field, for the rule values: the base type of the field.
+func fieldTy(f *Field) string {
+	switch f.Kind {
+	case KString:
+		return "string"
+	case KBool:
+		return "bool"
+	case KInt:
+		return "int64"
+	case KFloat:
+		return "float64"
+	case KAny:
+		return "any"
+	}
+	return ""
+}
+
+// compileNode writes the function of one node. Its key slots are parameters, and a wildcard node
+// loops over its keys in runRules.
+func (c *compiler) compileNode(n *nodeRules) (out string, err error) {
+	// The accessor generators panic on a shape they cannot express; report it as the node's error.
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	path, keys, err := c.nodePath(n.pattern)
+	if err != nil {
+		return "", err
+	}
+	fieldName := strings.Split(n.pattern, ".")
+	field := fieldName[len(fieldName)-1]
+	this := c.pathVal(path)
+	sc := &scope{this: &this, vars: map[string]val{}, fieldName: field}
+	if len(keys) > 0 {
+		sc.key = keys[len(keys)-1]
+		sc.keyArgs = keys
+		sc.typ = resourceTypeOf(n.pattern)
+		if len(path.segs) > 1 {
+			parentSegs := path.segs[:len(path.segs)-1]
+			sc.parent = &ppath{segs: parentSegs, unit: unitOfSegs(parentSegs)}
+		}
+	}
+	var params []string
+	for _, k := range keys {
+		params = append(params, k+" rt.Opt[string]")
+	}
+	var body strings.Builder
+	fmt.Fprintf(&body, "// rule_%s runs the rules of %s (spec lines", ident(n.pattern), n.pattern)
+	for _, r := range n.rules {
+		fmt.Fprintf(&body, " %d", r.Rule.Line)
+	}
+	body.WriteString(").\n")
+	fmt.Fprintf(&body, "func (s *state) rule_%s(%s) {\n", ident(n.pattern), strings.Join(params, ", "))
+	for _, r := range n.rules {
+		code, err := c.compileRule(sc, r)
+		if err != nil {
+			return "", fmt.Errorf("spec line %d: %w", r.Rule.Line, err)
+		}
+		body.WriteString(code)
+	}
+	body.WriteString("}\n\n")
+	return body.String(), nil
+}
+
+// unitOfSegs is the struct a path of segments ends at: the element of a map when the last segment
+// is a key, else the object of the last field.
+func unitOfSegs(segs []pseg) *Unit {
+	last := segs[len(segs)-1]
+	if last.isKey {
+		return segs[len(segs)-2].field.Elem.Unit
+	}
+	return last.field.Unit
+}
+
+// resourceTypeOf is the resource type of a pattern under resources, for the "type" name.
+func resourceTypeOf(pattern string) string {
+	parts := strings.Split(pattern, ".")
+	if len(parts) >= 2 && parts[0] == "resources" {
+		return parts[1]
+	}
+	return ""
+}
+
+// pathVal is a path as a value.
+func (c *compiler) pathVal(p *ppath) val {
+	v := val{path: p}
+	if p.leaf != nil {
+		v.ty = fieldTy(p.leaf)
+	}
+	return v
+}
+
+// compileRule is one rule of a node, by kind.
+func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			if os.Getenv("SPECGEN_DEBUG") != "" {
+				fmt.Fprintln(os.Stderr, string(debug.Stack()))
+			}
+			err = fmt.Errorf("%q: %v", strings.TrimSpace(r.Rule.Text), rec)
+		}
+	}()
+	text := r.Rule.Text
+	if strings.Contains(text, "merge(.,") {
+		return c.mergeRule(sc, r)
+	}
+	body, guard, sev, msg, err := splitRule(r.Rule.Kind, text)
+	if err != nil {
+		return "", err
+	}
+	head := fmt.Sprintf("\t// spec line %d: %s\n", r.Rule.Line, strings.ReplaceAll(strings.Split(text, "\n")[0], "\n", " "))
+	var g string
+	if guard != "" {
+		gv, err := c.parseAndEval(guard, sc)
+		if err != nil {
+			return "", fmt.Errorf("guard: %w", err)
+		}
+		g = c.truthy(gv)
+	}
+	wrap := func(s string) string {
+		if g == "" {
+			return s
+		}
+		return fmt.Sprintf("\tif %s {\n%s\t}\n", g, indent(s))
+	}
+	switch r.Rule.Kind {
+	case "managed", "input", "xform":
+		v, err := c.parseAndEval(body, sc)
+		if err != nil {
+			return "", err
+		}
+		return head + wrap(c.setStmt(sc, v)+c.resolveStmt(sc)), nil
+	case "default":
+		e, err := dspec.ParseExpr(body, c.known)
+		if err != nil {
+			return "", err
+		}
+		if ml, isMap := e.(*dspec.MapLit); isMap {
+			// a struct default: {k: v} is the struct with those fields set
+			obj, err := c.objectLiteral(sc, ml)
+			if err != nil {
+				return "", err
+			}
+			return head + wrap(fmt.Sprintf("if !%s {\n%s}\n", c.presentExpr(sc), indent(obj))), nil
+		}
+		v, err := c.eval(e, sc)
+		if err != nil {
+			return "", err
+		}
+		set := c.setStmt(sc, v) + c.resolveStmt(sc)
+		return head + wrap(fmt.Sprintf("if !%s {\n%s}\n", c.presentExpr(sc), indent(set))), nil
+	case "drop":
+		return head + wrap(c.clearStmt(sc)), nil
+	case "check":
+		v, err := c.parseAndEval(body, sc)
+		if err != nil {
+			return "", err
+		}
+		if sev == 0 {
+			return "", errors.New("check without a severity")
+		}
+		sevName := map[byte]string{'E': "diag.Error", 'W': "diag.Warning", 'R': "diag.Warning"}[sev]
+		if msg == "" {
+			msg = fmt.Sprintf("spec line %d", r.Rule.Line)
+		}
+		fail := fmt.Sprintf("\tif !%s {\n\t\ts.report(%s, %q, Pos{}, %s)\n\t}\n", c.truthy(v), sevName, msg, c.pathParts(sc))
+		return head + wrap(fail), nil
+	}
+	return "", fmt.Errorf("kind %s is not in the slice", r.Rule.Kind)
+}
+
+// indent adds a tab to every line of a statement block.
+func indent(s string) string {
+	var sb strings.Builder
+	for _, l := range strings.SplitAfter(s, "\n") {
+		if l != "" {
+			sb.WriteString("\t" + l)
+		}
+	}
+	return sb.String()
+}
+
+// splitRule separates a rule into its expression, guard, severity and message. Annotations are
+// removed the way the classifier removes them, so both read the same expression.
+func splitRule(kind, text string) (body, guard string, sev byte, msg string, err error) {
+	var clean []string
+	for l := range strings.SplitSeq(text, "\n") {
+		if s, m := dspec.Severity(l); s != 0 {
+			sev, msg = s, m
+		}
+		clean = append(clean, dspec.SplitTail(l))
+	}
+	joined := strings.TrimSpace(strings.Join(clean, " "))
+	if i := strings.Index(joined, " when "); i >= 0 {
+		guard = strings.TrimSpace(joined[i+len(" when "):])
+		joined = strings.TrimSpace(joined[:i])
+	}
+	return joined, guard, sev, msg, nil
+}
+
+func (c *compiler) parseAndEval(src string, sc *scope) (val, error) {
+	e, err := dspec.ParseExpr(src, c.known)
+	if err != nil {
+		return val{}, fmt.Errorf("%q: %w", src, err)
+	}
+	return c.eval(e, sc)
+}
+
+// presentExpr is the Go bool that this node's value is set: a leaf's getter, or an object's presence.
+func (c *compiler) presentExpr(sc *scope) string {
+	p := sc.this.path
+	if p.leaf == nil {
+		return c.hasFunc(p) + "(" + strings.Join(p.keyArgs(), ", ") + ")"
+	}
+	return c.getterCall(p) + ".Ok"
+}
+
+// objectLiteral writes a struct default {k: v}: a new struct with those fields set, and its meta
+// with those fields written. Only literal values are in the slice.
+func (c *compiler) objectLiteral(sc *scope, ml *dspec.MapLit) (string, error) {
+	p := sc.this.path
+	if p.unit == nil || p.leaf != nil {
+		return "", errors.New("a struct literal default needs an object field")
+	}
+	var fields, metaSets []string
+	for i, k := range ml.Keys {
+		f := fieldByJSON(p.unit, k)
+		if f == nil || f.Kind == KObj || f.Kind == KList || f.Kind == KMap || f.Ptr {
+			return "", fmt.Errorf("%s has no plain field %q in the slice", p.unit.Name, k)
+		}
+		lit, ok := ml.Vals[i].(*dspec.Lit)
+		if !ok {
+			return "", errors.New("a struct literal value must be a literal")
+		}
+		goVal := lit.Text
+		if lit.Kind == dspec.LitStr {
+			goVal = goLiteral(lit.Text[1 : len(lit.Text)-1])
+		}
+		fields = append(fields, fmt.Sprintf("%s: %s(%s)", f.Access, valType(f), goVal))
+		metaSets = append(metaSets, fmt.Sprintf("mm.F[%s] = FieldMeta{Pres: Set}", c.emit.constName(p.unit, f)))
+	}
+	return fmt.Sprintf("obj := &%s{%s}\nmm := &%sMeta{Self: FieldMeta{Pres: Set}}\n%s\n%s(%s, obj, mm)\n",
+		p.unit.GoType, strings.Join(fields, ", "), c.ident(p.unit), strings.Join(metaSets, "\n"), c.setObjFunc(p), strings.Join(p.keyArgs(), ", ")), nil
+}
+
+// pathParts are the path arguments of a diagnostic: the node's dotted path, with key values.
+func (c *compiler) pathParts(sc *scope) string {
+	var parts []string
+	for _, s := range sc.this.path.segs {
+		if s.isKey {
+			parts = append(parts, fmt.Sprintf("keyText(%s)", s.key))
+		} else {
+			parts = append(parts, strconv.Quote(s.field.JSON))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// setStmt writes v into this node's path.
+func (c *compiler) setStmt(sc *scope, v val) string {
+	p := sc.this.path
+	return fmt.Sprintf("%s(%s)\n", c.setFunc(p), argList(append(p.keyArgs(), c.convFor(p, v))...))
+}
+
+// convFor is v as the Opt the setter takes.
+func (c *compiler) convFor(p *ppath, v val) string {
+	if v.null {
+		return "rt.Opt[" + goBase(p) + "]{}"
+	}
+	if v.path != nil {
+		return c.getterCall(v.path)
+	}
+	if v.ty == "any" && fieldTy(p.leaf) != "any" {
+		return fmt.Sprintf("rt.ToType[%s](%s)", goBase(p), v.opt)
+	}
+	return v.opt
+}
+
+// goBase is the Go base type of a leaf path, which the setters and getters use.
+func goBase(p *ppath) string {
+	if p.leaf == nil {
+		return "any"
+	}
+	return fieldTy(p.leaf)
+}
+
+// clearStmt removes the value of this node's path.
+func (c *compiler) clearStmt(sc *scope) string {
+	p := sc.this.path
+	return fmt.Sprintf("%s(%s)\n", c.setFunc(p), argList(append(p.keyArgs(), "rt.Opt["+goBase(p)+"]{}")...))
+}
+
+// mergeRule is input merge(., tgt[key]): the selected target's struct for this field is merged into
+// the root's, with the root's values as the earlier ones (spec §4). The target is found by the
+// selected name, bundle.target, which the rule reads, so the merge runs after that node.
+func (c *compiler) mergeRule(sc *scope, r dspec.Result) (string, error) {
+	dst := sc.this.path
+	if dst.leaf != nil || dst.unit == nil || len(dst.segs) != 1 {
+		return "", errors.New("merge is only compiled for a top-level object")
+	}
+	root := c.schema.Units["config.Root"]
+	targets := fieldByJSON(root, "targets")
+	target := c.targetByName()
+	src := &ppath{segs: []pseg{{field: targets, owner: root}, {isKey: true, key: target}}, unit: targets.Elem.Unit}
+	field := fieldByJSON(targets.Elem.Unit, sc.fieldName)
+	if field == nil || field.Kind != KObj {
+		return "", fmt.Errorf("target field %s is not an object in the slice", sc.fieldName)
+	}
+	src.segs = append(src.segs, pseg{field: field, owner: targets.Elem.Unit})
+	src.unit = field.Unit
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "\t// spec line %d: merge with the selected target\n", r.Rule.Line)
+	c.reads[src.shape()] = true
+	fmt.Fprintf(&sb, "\tif st, sm := %s(%s); st != nil && sm != nil {\n", c.refFunc(src), strings.Join(src.keyArgs(), ", "))
+	fmt.Fprintf(&sb, "\t\tdt, dm := %s(%s)\n", c.refFunc(dst), strings.Join(dst.keyArgs(), ", "))
+	fmt.Fprintf(&sb, "\t\tmerge%s(dt, dm, st, sm)\n\t}\n", c.ident(dst.unit))
+	return sb.String(), nil
+}
+
+// targetByName is the selected target's name as an Opt: the value of bundle.target.
+func (c *compiler) targetByName() string {
+	root := c.schema.Units["config.Root"]
+	bundle := fieldByJSON(root, "bundle")
+	tgt := fieldByJSON(bundle.Unit, "target")
+	p := &ppath{segs: []pseg{{field: bundle, owner: root}, {field: tgt, owner: bundle.Unit}}, leaf: tgt, unit: nil}
+	return c.getterCall(p)
+}
+
+// argList joins Go arguments, skipping none: a path without keys has no key arguments.
+func argList(args ...string) string {
+	var out []string
+	for _, a := range args {
+		if a != "" {
+			out = append(out, a)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// resolveStmt resolves the ${...} references of a string leaf after it is written (spec X4: a
+// default is resolved before its xform runs). Other paths have no references to resolve.
+func (c *compiler) resolveStmt(sc *scope) string {
+	p := sc.this.path
+	if p.leaf == nil || p.leaf.Kind != KString {
+		return ""
+	}
+	// A reference is read by name, not by a path in the code: the node depends on the values a
+	// reference can name (the variables, and the bundle, workspace and presets), so it runs after them.
+	c.refReads["variables.*.value"] = true
+	for _, root := range []string{"bundle", "workspace", "presets"} {
+		c.refReads[root] = true
+	}
+	return fmt.Sprintf("\t%s(%s)\n", c.resolveFunc(p), argList(p.keyArgs()...))
+}

@@ -1,0 +1,150 @@
+package dspec
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestParseExprAcceptsAndRejects(t *testing.T) {
+	funcs := map[string]bool{"is_filled": true, "ws_prefix": true}
+	cases := []struct {
+		name string
+		src  string
+		ok   bool
+	}{
+		{"path", "bundle.mode", true},
+		{"ternary", `a ? "x" : "y"`, true},
+		{"nested ternary", `a ? b : c ? d : e`, true},
+		{"coalesce", "presets.jobs_max_concurrent_runs ?? 1", true},
+		{"wildcard", "resources.jobs.*.all(j, is_set(j.run_as))", true},
+		{"index wildcard", "tasks[*].task_key", true},
+		{"index", `targets[bundle.target].default == true`, true},
+		{"accessor", "bundle.compute_id@userconfig", true},
+		{"sibling", "..catalog_name@resolved", true},
+		{"this field", ".task_key", true},
+		{"this macro", ".all(p, p.level == 1)", true},
+		{"this alone", ". in keys(targets)", true},
+		{"map literal", `{default: .}`, true},
+		{"empty map", `{}`, true},
+		{"list literal", `["a", "b"]`, true},
+		{"in operator", `x in ["a"]`, true},
+		{"function", `is_filled(env("X"))`, true},
+		{"unknown function", "nosuch(x)", false},
+		{"bare words", "a dog", false},
+		{"prose after number", "1 2", false},
+		{"unknown method", "xs.frob(v, v)", false},
+		{"macro without variable", "xs.all(1, 2)", false},
+		{"bad char", "a # b", false},
+		{"unterminated string", `"abc`, false},
+		{"empty", "  ", false},
+		{"trailing operator", "a ==", false},
+		{"sibling without name", "..(x)", false},
+		{"unclosed paren", "(a", false},
+		{"bad map key", "{1: 2}", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := ParseExpr(c.src, funcs)
+			assert.Equal(t, c.ok, err == nil, "err=%v", err)
+		})
+	}
+}
+
+func TestParseExprShape(t *testing.T) {
+	e, err := ParseExpr(`resources.jobs.*.name`, nil)
+	require.NoError(t, err)
+	w, ok := e.(*Select)
+	require.True(t, ok, "%T", e)
+	assert.Equal(t, "name", w.Name)
+	_, ok = w.X.(*Wild)
+	assert.True(t, ok)
+
+	e, err = ParseExpr(`xs.filter(k, k != "")`, nil)
+	require.NoError(t, err)
+	m, ok := e.(*Macro)
+	require.True(t, ok)
+	assert.Equal(t, "filter", m.Name)
+	assert.Equal(t, "k", m.Var)
+
+	e, err = ParseExpr(`.all(p, p)`, nil)
+	require.NoError(t, err)
+	m, ok = e.(*Macro)
+	require.True(t, ok)
+	assert.IsType(t, This{}, m.X)
+}
+
+func TestUsesName(t *testing.T) {
+	assert.True(t, usesName("is_x(a) && b", "is_x"))
+	assert.False(t, usesName("obj.is_x", "is_x"), "a field of another value is not a use")
+	assert.False(t, usesName("is_xy(a)", "is_x"))
+	assert.True(t, usesName("(is_x)", "is_x"))
+}
+
+func TestFuncHeader(t *testing.T) {
+	name, params, prose, expr, ok := funcHeader("is_blank(s)                = matches(s, \"^x$\")")
+	require.True(t, ok)
+	assert.Equal(t, "is_blank", name)
+	assert.Equal(t, []string{"s"}, params)
+	assert.False(t, prose)
+	assert.Equal(t, `matches(s, "^x$")`, expr)
+
+	_, _, prose, _, ok = funcHeader("owner_thing(a) is written in prose")
+	require.True(t, ok)
+	assert.True(t, prose)
+
+	_, _, prose, _, _ = funcHeader("x == y")
+	assert.True(t, prose, "== is not an assignment")
+}
+
+// TestClassifyAgreesWithCheckPy runs bundle/spec/check.py on initialize.dspec and requires the same
+// X, R or E status for every rule. check.py is the definition of the classification.
+func TestClassifyAgreesWithCheckPy(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not available")
+	}
+	specDir, err := filepath.Abs("..")
+	require.NoError(t, err)
+	spec := filepath.Join(specDir, "initialize.dspec")
+	checker := filepath.Join(specDir, "check.py")
+
+	var stdout bytes.Buffer
+	cmd := exec.Command(py, checker, spec)
+	cmd.Stdout = &stdout
+	cmd.Stderr = os.Stderr
+	require.NoError(t, cmd.Run())
+
+	want := map[int]byte{}
+	for line := range strings.SplitSeq(stdout.String(), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || len(f[0]) != 1 || !strings.ContainsAny(f[0], "XRE") {
+			continue
+		}
+		n, err := strconv.Atoi(f[1])
+		require.NoError(t, err, line)
+		want[n] = f[0][0]
+	}
+	src, err := os.ReadFile(spec)
+	require.NoError(t, err)
+	got := Classify(Parse(string(src)))
+
+	require.Len(t, got, len(want), "rule count")
+	var mismatches []string
+	counts := map[Status]int{}
+	for _, r := range got {
+		counts[r.Status]++
+		if byte(r.Status) != want[r.Rule.Line] {
+			mismatches = append(mismatches, strconv.Itoa(r.Rule.Line)+": go "+string(r.Status)+" py "+string(want[r.Rule.Line])+" "+r.Reason)
+		}
+	}
+	assert.Empty(t, mismatches)
+	t.Logf("executable X=%d rests-on-English R=%d English E=%d", counts[X], counts[R], counts[E])
+}

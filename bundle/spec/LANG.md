@@ -1,0 +1,158 @@
+# dspec language
+
+`check.py` decides whether a rule is executable. It is the definition; this file explains it.
+
+## Rule forms
+
+```
+<field path> : <type>
+  alias     <path>                     [severity note]
+  input     <expr>                      value before defaults and resolution; `.` and all paths are as written
+  default   <expr>   [when <expr>]
+  fill      <expr>   [when <expr>]      expr yields a map; missing keys are added
+  xform     <expr>   [when <expr>]      `.` is the resolved value
+  drop               when <expr>
+  managed   <expr>   [when <expr>]  [W note]   a user value is E-managed, or W with the W tail (the CLI value wins)
+  check     <expr>                      E|W|R note
+  expand    ...                         always a named step (never executable)
+
+let <name> = <expr>
+```
+
+- One-line form is allowed: `<field path> : <type>    default <expr>`.
+- Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
+  `deferred: skip|keep|error`; `Δn`; `(§10 En)`. They are not part of the expression.
+- Several `default` rules on one field need disjoint `when` guards. To express priority, write one
+  default with `??` or a nested ternary.
+- A field header may use `*`, `[*]`, `{a,b}`. Expressions may not use `{a,b}`.
+
+## Expressions
+
+CEL-like. No statements, no assignment.
+
+```
+literals    "str"  12  1.5  true  false  absent  ENUM_NAME  [a, b]  {k: v}
+paths       bundle.mode   resources.jobs.*   tasks[*].task_key   targets[k].default
+this        .            the field's own value          .x     field x of this value
+sibling     ..x          field x in the same map
+context     res  key  type  task        enclosing resource, map key, resource type, enclosing task
+accessors   F@userconfig  F@resolved
+operators   ?:  ??  ||  &&  !  ==  !=  <  <=  >  >=  in  +  -  *  /
+calls       f(a, b)                     f must be a builtin or defined in the FUNCTIONS section
+macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e)  xs.map(v, e)  xs.flat_map(v, e)
+            `.all(v, e)` etc. apply to this value
+```
+
+- A path with `*` or `[*]` evaluates to the list of matched values.
+- `a ?? b` is `a` if set, else `b`. `absent` is the missing value (null and missing are the same).
+- Two bare words in a row never parse. That is what makes prose fail.
+
+## Builtins
+
+`is_set has_ref is_pure_ref refs segments lit len keys values flag env under is_abs rel abs dir base
+slash read exists stat glob to_json is_map is_list is_string origin contains starts_with ends_with
+matches lower upper split join base64 satisfies min max sort unique lookup cluster_get type_of
+first_set count sum is_kind`
+
+Meaning where not obvious:
+
+- `is_set(x)` x is not absent. `lit(raw)` literal text of an as-written string, absent if it has a ref.
+- `under(p, dir)` path p equals dir or is below it. `rel(base, p)`, `abs(p)`, `dir(p)`, `base(p)`.
+- `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.
+- `origin(x)` one of `file target flag env overrides lookup rule python`.
+- `stat(p)` one of `absent file notebook dir`. `read(p)` file content. `glob(p)` sorted matches.
+- `is_kind(x, k)` k one of `string bool int float map list`.
+- `first_set(a, b, ...)` first argument that is set.
+
+Added after round 1 (general operations the first conversion round kept asking for):
+
+- `at(path)` final value at a path given as a string or as the path of a ref; absent if none.
+- `flatten(list_of_lists)`, `xs.flat_map(v, e)`, `to_map(pairs)` with pairs `[[k, v], ...]`.
+- `replace(s, regex, with)` RE2 regex replace of all matches. `trim(s, chars)` strips chars at both ends.
+- `ancestors(p)` the directories containing path p, nearest first, ending at the filesystem root.
+- `file_of(x)` the file where value x was written; the bundle root file's dir marker for Python values.
+  `dir(file_of(x))` is "the directory of the file where written".
+- `version(s)` list of leading numeric components: `"13.3.x-scala2.12"` gives `[13, 3]`. Lists compare
+  element-wise with `<`, `>=` and so on.
+- `strip_ext(p)` path without its last extension.
+- `command()` the CLI command being run: `validate deploy destroy summary unbind ...`.
+- `schema(path)` schema facts for a field path as a map: `{type, enum, required, sensitive, zero, tf_only}`.
+  `path` may be `.` for the current field.
+- `merge(a, b)` the kernel merge of §4.
+
+Added after round 2 (accepted by the user):
+
+- `field` (context name, like `key`): this field's own path as a string, e.g. `"resources.jobs.j.name"`.
+- `xs.closure(v, e)` transitive closure: start with list `xs`, apply `e` (a list) to every element
+  `v`, add results not seen before, repeat until nothing new. Each element is visited once, so it
+  always terminates. Result keeps discovery order and includes the start elements.
+- `fill` accepts a map or a keyed list (keyed per the merge class of the field).
+- `ref_sites(prefix)` paths (strings) of all fields whose as-written string holds an unescaped ref
+  starting with `prefix`, embedded or whole. `var.X` counts as `variables.X.value`. Fields under
+  `targets` and the `variables.*.value` copies are not sites.
+- `refs_in(v)` all refs (as path strings) in every string of the subtree `v`.
+- `cli_version()` running CLI version string. `cli_is_dev()` true for a development build.
+- `from_json(s)` parsed JSON value, a failure if `s` is not JSON. `text(v)` scalar as text; map and
+  list as JSON with sorted keys. `parse(s, kind)` string parsed as `bool|int|float`, absent if it
+  does not parse.
+- `strip_marks(s)` removes Unicode combining marks: NFC(remove(Mn, NFD(s))), see Precise definitions 4.
+- `valid_glob(s)` true when `s` is a syntactically valid glob pattern.
+- `latest_wheels(paths)` keeps, per wheel distribution name, only the path with the highest version;
+  paths that are not wheel file names are kept.
+- `script_exit(hook)` exit status of an executed script hook; absent when the hook is not configured.
+- `defs(path)` number of places (file locations) that define the value at `path` before target merge.
+  `file_resources(file)` list of `{type, key}` for resources defined in that file, targets included.
+- `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).
+
+## Effects and failure
+
+Effects are builtins that do I/O: `list_by_name`, `cluster_get`, `stat`, `read`, `glob`, `from_json(read(..))`,
+`script_exit`, and the `user` and `git` values of §6. An effect can fail.
+
+- A failure is a value: `fail(msg)` makes one; `failed(x)` tests for one; `reason(x)` is its message.
+- Every operation on a failure yields that failure, except `failed`, `reason` and the condition of
+  `?:` when it is a `failed(...)` test. `??` does not catch failures.
+- A field whose final value is a failure gets error `E-effect` with the reason and is poisoned.
+  So an unhandled failed lookup is an error without any rule saying so, and a rule that wants to
+  continue writes `failed(x) ? fallback : x`.
+
+## Precise definitions
+
+Adopted from the round 3 review, which had to pin these down to verify rules against the Go code.
+
+1. `satisfies(v, c)`: true when the Masterminds semver v3 constraint c (`semver.NewConstraint(c).Check(semver.NewVersion(v))`) accepts v. A prerelease version satisfies a constraint only when the constraint names a prerelease on the same major.minor.patch (Masterminds v3 rule). Syntax of c is checked first (cli_constraint_re), so satisfies is only called on matching text.
+2. `cli_is_dev()`: the prerelease of cli_version() is exactly "dev" (verify_cli_version.go:45 `version.Prerelease() == "dev"`).
+3. `list_by_name(kind, name)` (effect): ids of objects of kind with exactly that name, as the resolver of that kind matches (bundle/config/variable/resolve_*.go): cluster: ClusterSources api and ui, cluster_name equal, cluster_id; job: settings name equal, job_id; service_principal: displayName eq filter, application_id; metastore: name equal, metastore_id; notification_destination: display name equal, id; dashboard: ListAll, name equal, id; alert, query, warehouse, pipeline, cluster_policy, instance_pool: SDK GetBy helpers (exact name, the id field); usage_policy: usagepolicy.ResolveIDByName (server partial match, then policy_name equal ignoring case after trimming both sides, policy_id). Note: `list_by_name` returns all matches; lookup decides the failure (service_principal takes the first).
+4. `strip_marks(s)`: NFC(remove(Mn, NFD(s))). libs/textutil/transform.go NormalizeMarks is transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC). The NFC step changes the count of "_" for non-Latin1 output (for example Hangul), so it is not optional.
+5. `version(s)`: split s on "."; take the longest prefix of components that are all decimal digits; the result is a list of their integers. version("13.3.x-scala2.12") = [13, 3]; version("12.2-scala2.12") = [12]. Lists compare element-wise with the longer list greater on a tie (Go semver of "vX.Y" uses only two parts; the spec uses this list form).
+6. `first_set(a, b, ...)` is the first argument that is set (not absent). `first_filled(a, b)` is the first argument that is filled (not absent and not ""); libraries/helpers.go:9-25 and the bundle root use it.
+7. `ref_sites(prefix)`: segment-boundary match (`variables.X` does not match `variables.XY`); `var.X` counts as `variables.X.value` (dynvar.VariableName, libs/dyn/dynvar/ref.go:198-209).
+8. `valid_glob(s)`: true when pathlib.Match(s, "") returns no error (path.Match syntax; Go checks the joined, cleaned, relative pattern: resolve_job_run_file_triggers.go validateFileTriggerPattern).
+9. `from_json(s)`: parsed JSON; the JSON literal null is absent (not a failure); a failure when s is not JSON. `from_json(absent)` is a failure, so callers test is_set first.
+10. `text(v)`: string as is; bool "true" or "false"; int in decimal; float as strconv 'f' with -1 digits; time as its String(); map and list as JSON with sorted keys (resolve_job_run_value_triggers.go encodeTriggerValue).
+11. `defs(path)`: count of file locations that define the value at path before target merge; 0 when nowhere. A key written with an explicit null (`key:` with no value) is a definition: its value is absent (K2) but the location counts, so `defs(p) > 0 && !is_set(at(p))` is an explicit null (null_ref). `sum([])` is 0 (used by key_defs).
+12. `schema(p).sensitive`: IsSensitiveResourceField (dresources/redact_config.go:79-93): p is under resources.<type>.<key> and has a sensitive_fields pattern prefix from the type's config (configs/*.yml). `schema(p).type`: string, bool, int, float, map, list, struct-as-"object" or "map" (choose one; the job_runs rule needs struct to be distinguishable from map).
+13. `script_exit(hook)`: exit status of the hook; a failure when the hook is not run because DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set (scripts.go:92-94).
+14. `unique(xs)`: keeps first occurrences in order. `closure(v, e)`: discovery order is breadth-first here; Go's pipeline walk is a LIFO stack. The two give the same set; LANG should say whether order is part of the contract.
+15. `schema(p).tf_only`: true when the field exists only in the Terraform provider schema (generated
+    table `terraform_dabs_map.TerraformOnlyFields`), for `p` of the form `resources.<type>.<key>.<field path>`.
+
+## Functions
+
+A new function goes into the FUNCTIONS section with a definition. It is acceptable only if
+
+- its body is itself an expression in this language (write it: `name(args) = <expr>`), or
+- it is a general, reusable operation with an example table (string normalization, path math,
+  permission level ranking), not a wrapper for one rule's prose.
+
+`run_as_ok(.)`, `validate_app(.)` and the like are prose in disguise and are rejected in review.
+
+## Added in round 4 (owner decisions on glob handling and paths)
+
+- `escape_glob(s)`: `s` as literal text in a path.Match / filepath.Glob pattern. Escaped: `[` becomes `[[]`, `\` becomes `[\\]`, `*` becomes `[*]`, `?` becomes `[?]`. These four are the characters filepath.Match treats as special (`\` is its escape). `]`, `^`, `{`, `}`, `-` and `!` are literal outside a class and are not escaped. Checked with filepath.Glob on folders named `a[1]`, `b*c`, `d?e`, `f\g`, `h]i`, `j^k`, `l{m}`, `n-o`: each literal folder matches its file, and its pattern file part keeps its meaning.
+- `glob_in(dir, p)`: the files matching `p` under the literal folder `dir`, as sorted absolute paths (`sort` is string order; filepath.Glob sorts the names of each folder the same way). Every glob metacharacter in `dir` is escaped, so `dir` is never a pattern; `p` is relative to `dir`. `glob_in(d, p)` is `sort(glob(escape_glob(d) + "/" + p))`. No match gives the empty list; the caller decides (include: E for a non-glob entry; pipeline library: kept as written; artifact file: E "no matching files").
+- `match_entry(dir, e)`: `[abs(dir/e)]` when `stat(dir/e) == "file"` (the name exists as a regular file; symlinks are followed; a directory or a dangling link is not a file), otherwise `glob_in(dir, e)`. The literal name is never a pattern, so `nb[1].yml` names that file. The path is cleaned, as the Go Rel of its match is.
+- `path_join(a, b)`: `a + "/" + b` with repeated and trailing slashes removed, as Go `path.Join`. `"." and ".."` segments are not cleaned.
+- `first_filled(a, b)`: `a` if filled, else `b`.
+- `replace(s, regex, with)`: RE2 syntax; `$1` in `with` is the first group. String literals are raw: `"\["` is the regex `\[`, and `"\\"` is the regex `\\` (one backslash).
+- `null_ref(p)`: an explicit null reached by an untyped resolve-mode reference (Precise definitions 11). `ref_value(p)` is the value of a reference: the value when set, else the zero value of the schema field, else `""` for an explicit null, else absent.
