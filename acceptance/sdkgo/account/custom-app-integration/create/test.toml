@@ -1,0 +1,9 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/oauth2/custom-app-integrations"
+Response.Body = '''
+{
+  "integration_id": "integration-1",
+  "client_id": "client-1",
+  "client_secret": "secret-1"
+}
+'''

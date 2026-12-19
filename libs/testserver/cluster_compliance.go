@@ -81,12 +81,8 @@ func isArrayIndex(segment string) bool {
 // its policy is edited after the cluster was, and the patch of the cluster's JSON shape
 // that makes them. Callers must hold the workspace lock.
 func (s *FakeWorkspace) clusterPolicyChanges(cluster compute.ClusterDetails) ([]compute.ClusterSettingsChange, map[string]any) {
-	policy, ok := s.ClusterPolicies[cluster.PolicyId]
+	definition, ok := s.currentPolicyDefinition(cluster.PolicyId)
 	if !ok {
-		return nil, nil
-	}
-	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
-	if err != nil {
 		return nil, nil
 	}
 	doc := clusterDocument(cluster)
@@ -115,10 +111,11 @@ func (s *FakeWorkspace) clusterPolicyChanges(cluster compute.ClusterDetails) ([]
 	return changes, patch
 }
 
-// clusterDocument returns cluster in its JSON shape, which policy paths address, with
-// numbers as the float64 values that clusterpolicy.ValueEquals compares.
-func clusterDocument(cluster compute.ClusterDetails) map[string]any {
-	// A stored cluster always encodes, so neither call can fail.
+// clusterDocument returns cluster, a struct with cluster-spec JSON tags or a pointer to one,
+// in its JSON shape, which policy paths address, with numbers as the float64 values that
+// clusterpolicy.ValueEquals compares.
+func clusterDocument(cluster any) map[string]any {
+	// A stored cluster or a decoded spec always encodes, so neither call can fail.
 	raw, _ := json.Marshal(cluster)
 	var doc map[string]any
 	_ = json.Unmarshal(raw, &doc)
@@ -128,19 +125,8 @@ func clusterDocument(cluster compute.ClusterDetails) map[string]any {
 // applyClusterPatch writes the values of patch, a patch from clusterPolicyChanges, to the
 // cluster with the given ID. Callers must hold the workspace lock.
 func (s *FakeWorkspace) applyClusterPatch(clusterID string, patch map[string]any) error {
-	// The SDK decoder replaces a struct's ForceSendFields with the fields of the JSON it
-	// decodes, so the patch goes into the cluster's whole JSON shape, which is decoded
-	// again, and a zero value the cluster sent stays sent. A stored cluster always
-	// encodes and decodes, and so does a patch of policy values.
-	raw, _ := json.Marshal(s.Clusters[clusterID])
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var doc map[string]any
-	_ = decoder.Decode(&doc)
-	mergeClusterPatch(doc, patch)
-	raw, _ = json.Marshal(doc)
 	var cluster compute.ClusterDetails
-	if err := json.Unmarshal(raw, &cluster); err != nil {
+	if err := json.Unmarshal(patchedClusterJSON(s.Clusters[clusterID], patch), &cluster); err != nil {
 		return err
 	}
 	s.Clusters[clusterID] = cluster
@@ -149,6 +135,23 @@ func (s *FakeWorkspace) applyClusterPatch(clusterID string, patch map[string]any
 	s.dropClusterVenv(clusterID)
 	delete(s.clusterPendingEnforcements, clusterID)
 	return nil
+}
+
+// patchedClusterJSON returns cluster, a struct with cluster-spec JSON tags or a pointer to
+// one, in its JSON shape with the values of patch, a patch of policy values, merged in.
+func patchedClusterJSON(cluster any, patch map[string]any) []byte {
+	// The SDK decoder replaces a struct's ForceSendFields with the fields of the JSON it
+	// decodes, so the patch goes into the cluster's whole JSON shape, which is decoded
+	// again, and a zero value the cluster sent stays sent. A stored cluster always
+	// encodes and decodes, and so does a patch of policy values.
+	raw, _ := json.Marshal(cluster)
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var doc map[string]any
+	_ = decoder.Decode(&doc)
+	mergeClusterPatch(doc, patch)
+	raw, _ = json.Marshal(doc)
+	return raw
 }
 
 // mergeClusterPatch writes the values of patch into doc, merging the maps they both hold.
