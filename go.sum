@@ -91,6 +91,8 @@ github.com/databricks/sdk-go/lakeview v0.13.0 h1:x6Sr+3zkNJROOUVhtQtbkBmtDpPWJBl
 github.com/databricks/sdk-go/lakeview v0.13.0/go.mod h1:/OXoF4033kaUkXR1Doq9DLau45eDOmza7Q9y1Bhifdc=
 github.com/databricks/sdk-go/marketplaces v0.12.0 h1:uvQ0pjqYb38tsJUkYDeIjqZPO6/Q+pD/8UOw0+N1fSk=
 github.com/databricks/sdk-go/marketplaces v0.12.0/go.mod h1:7pnmsKldgPC/emuzG1zxqVyH/e9+Y/uoIU1gCj8U7wI=
+github.com/databricks/sdk-go/networking v0.16.0 h1:HnNR+l+z5E/A4Y1Djp5BLOdrzv/Ao00fuXejqHVlOI0=
+github.com/databricks/sdk-go/networking v0.16.0/go.mod h1:ghLkhRZe+DJpyPM21PnSQpXajjWH07JRPVHBqRmt5Ck=
 github.com/databricks/sdk-go/notificationdestinations v0.12.0 h1:U4VlP/MJFnbvbakQU/n90bjwM9ausyvSe+gzVTWrO68=
 github.com/databricks/sdk-go/notificationdestinations v0.12.0/go.mod h1:eSXXPBqJclH2PYFJmet2e3BAuYGJF1gxxKUXTLp1k5A=
 github.com/databricks/sdk-go/oauth v0.13.0 h1:whrHQKE/SN1q8TTBwBsAHV8oP/TMHGBzrN79nnClkuc=
@@ -109,6 +111,8 @@ github.com/databricks/sdk-go/sharing v0.16.0 h1:vP79f85jt/XRbO1VWrtRowxqyHo34qci
 github.com/databricks/sdk-go/sharing v0.16.0/go.mod h1:fDfTe4AK3DOiq1NcNOdUZKVt418eAv/vfmxF6pBTgY0=
 github.com/databricks/sdk-go/statementexecution v0.14.0 h1:OFXpUxB5IkZ0i8rBQyUtfHePqVhRLedPPOHjZFXtT74=
 github.com/databricks/sdk-go/statementexecution v0.14.0/go.mod h1:UDCdWuBkzPGrpjFcjMpSdAh1Kx3bzzqgsKWQV56Dvt4=
+github.com/databricks/sdk-go/uc/metastores v0.11.0 h1:yE0DntYQEgFjXt8x8VniNgvMKVUm/FRH8nZi6qfDJWk=
+github.com/databricks/sdk-go/uc/metastores v0.11.0/go.mod h1:5PUzk0uXAUrY1ptHBkFbpsKNgZ4XOhQs5MkYeJ1BK5w=
 github.com/databricks/sdk-go/uc/resourcequotas v0.11.0 h1:NDqR+6ZoJ28j/PWZrw1R2sG+EpNScyJUOsBOobuKbuY=
 github.com/databricks/sdk-go/uc/resourcequotas v0.11.0/go.mod h1:NmaslVtTXLdIjO5TmdwoNwyZKdoLehJqd62iZHB6mY0=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
