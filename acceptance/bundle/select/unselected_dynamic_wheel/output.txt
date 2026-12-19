@@ -19,14 +19,14 @@ Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
 
 >>> print_requests.py //workspace/delete //.internal/my_test_code
-["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/select-unselected-dynamic-wheel/default/artifacts/.internal"]
 ["POST","/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/select-unselected-dynamic-wheel/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl",null]
 ["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/select-unselected-dynamic-wheel/default/state/deploy.lock"]
 
-=== Job b still names the patched wheel of its last deploy, which is gone
+=== Job b keeps the patched wheel of its last deploy, which is still uploaded
 
 >>> [CLI] jobs get [B_ID]
 /Workspace/Users/[USERNAME]/.bundle/select-unselected-dynamic-wheel/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/select-unselected-dynamic-wheel/default/artifacts/.internal -o json
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-dynamic-wheel/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl
 /Workspace/Users/[USERNAME]/.bundle/select-unselected-dynamic-wheel/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl

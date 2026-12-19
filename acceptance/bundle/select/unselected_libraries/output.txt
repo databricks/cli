@@ -20,14 +20,13 @@ Updated jobs.a
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 3 not selected
 
-=== The upload directory is emptied before the upload
+=== The upload directory is not emptied before the upload
 
 >>> print_requests.py //workspace/delete //.internal/my_test_code
-["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/select-unselected-libraries-[UNIQUE_NAME]/default/artifacts/.internal"]
 ["POST","/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/select-unselected-libraries-[UNIQUE_NAME]/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl",null]
 ["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/select-unselected-libraries-[UNIQUE_NAME]/default/state/deploy.lock"]
 
-=== The resources that were not selected still name the wheel of their last deploy
+=== The resources that were not selected keep the wheel of their last deploy
 
 >>> [CLI] jobs get [B_ID]
 /Workspace/Users/[USERNAME]/.bundle/select-unselected-libraries-[UNIQUE_NAME]/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
@@ -38,12 +37,13 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 3 not selected
 >>> [CLI] pipelines get [P_ID]
 /Workspace/Users/[USERNAME]/.bundle/select-unselected-libraries-[UNIQUE_NAME]/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
 
-=== That wheel is gone from the upload directory, so their next run fails to install it
+=== That wheel is still in the upload directory next to the new one
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/select-unselected-libraries-[UNIQUE_NAME]/default/artifacts/.internal -o json
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-libraries-[UNIQUE_NAME]/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
 /Workspace/Users/[USERNAME]/.bundle/select-unselected-libraries-[UNIQUE_NAME]/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl
 
-=== A full deploy moves them to 0.0.2
+=== A full deploy moves them to 0.0.2 and empties the directory first
 
 >>> [CLI] bundle deploy
 Uploading dist/my_test_code-0.0.2-py3-none-any.whl...
