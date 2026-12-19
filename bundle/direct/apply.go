@@ -204,8 +204,10 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	// With repeats the update, so the transport leaves its writes to With; its reads, such as
-	// polling the operation it starts, keep the transport's retries. The writes are idempotent, so
-	// With also repeats them after a cut-off response, as the transport would.
+	// polling the operation it starts, keep the transport's retries. After a cut-off response the
+	// backend applied the update, and some updates (an app deployment, a cluster start, a volume
+	// rename) are not safe to apply twice, so only an update its resource marks retrySafe is
+	// repeated then.
 	remoteState, err := retry.With(ctx, isTransientNotPartial, func(context.Context) (any, error) {
 		return d.Adapter.DoUpdate(retry.WithWritesRetried(ctx), id, newState, planEntry)
 	})
@@ -263,7 +265,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 	var newID string
 	var remoteState any
 	// See Update for the context.
-	_, err = retry.With(ctx, retry.IsTransientRead, func(context.Context) (struct{}, error) {
+	_, err = retry.With(ctx, isTransientOrRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoUpdateWithID(retry.WithWritesRetried(ctx), oldID, newState, planEntry)
 		return struct{}{}, e
@@ -544,13 +546,19 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
 }
 
-// isTransientNotPartial is retry.IsTransientRead, except for an update that was partly applied: its
-// partial state is recorded instead, since a repeated attempt that fails earlier would lose it.
+// isTransientNotPartial is isTransientOrRetrySafe, except for an update that was partly applied:
+// its partial state is recorded instead, since a repeated attempt that fails earlier would lose it.
 func isTransientNotPartial(ctx context.Context, err error) bool {
 	if _, ok := errors.AsType[*dresources.PartialStateError](err); ok {
 		return false
 	}
-	return retry.IsTransientRead(ctx, err)
+	return isTransientOrRetrySafe(ctx, err)
+}
+
+// isTransientOrRetrySafe is retry.IsTransient for an update, which also repeats an update its
+// resource marked retrySafe after a cut-off response.
+func isTransientOrRetrySafe(ctx context.Context, err error) bool {
+	return retry.IsTransient(ctx, err) || dresources.IsRetrySafe(ctx, err)
 }
 
 // savePartialState records the state that a failed DoCreate or DoUpdate reports with

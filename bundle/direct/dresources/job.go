@@ -243,7 +243,8 @@ func (r *ResourceJob) DoUpdate(ctx context.Context, id string, config *jobs.JobS
 	if err != nil {
 		return nil, err
 	}
-	return nil, r.client.Jobs.Reset(ctx, request)
+	// A reset sends the whole settings, so a repeat after a cut-off response sets them again.
+	return nil, retrySafe(r.client.Jobs.Reset(ctx, request))
 }
 
 func (r *ResourceJob) DoDelete(ctx context.Context, id string, _ *jobs.JobSettings) error {
