@@ -29,13 +29,9 @@ type logFlags struct {
 }
 
 func (f *logFlags) logWriter(ctx context.Context, cmd *cobra.Command) io.Writer {
-	if withoutGlobalLogger(ctx) {
-		switch f.file.String() {
-		case "stderr":
-			return cmd.ErrOrStderr()
-		case "stdout":
-			return cmd.OutOrStdout()
-		}
+	// An in-process run logs to the command's stderr, not the process's.
+	if withoutGlobalLogger(ctx) && f.file.String() == "stderr" {
+		return cmd.ErrOrStderr()
 	}
 	return f.file.Writer()
 }
