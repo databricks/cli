@@ -1,0 +1,27 @@
+# The backend fills error_messages when it validates a network. Its first error_type is one
+# the classic SDK's enum lists and its second is one the enum doesn't list.
+[[Server]]
+Pattern = "DELETE /api/2.0/accounts/abc-123/networks/network-1"
+Response.Body = '''
+{
+  "network_id": "network-1",
+  "network_name": "network",
+  "account_id": "abc-123",
+  "vpc_id": "vpc-1",
+  "subnet_ids": ["subnet-1", "subnet-2"],
+  "security_group_ids": ["sg-1"],
+  "vpc_status": "BROKEN",
+  "error_messages": [
+    {"error_type": "subnet", "error_message": "Subnet subnet-1 has no route to the internet."},
+    {"error_type": "routeTable", "error_message": "Route table rtb-1 has no route for subnet-2."}
+  ],
+  "creation_time": 1600000000000
+}
+'''
+
+# The backend refuses to delete a network that a workspace uses.
+[[Server]]
+Pattern = "DELETE /api/2.0/accounts/abc-123/networks/network-2"
+Response.StatusCode = 400
+Response.Body = '{"error_code": "INVALID_STATE", "message": "Network network-2 is used by workspace 1234."}'
+Response.Headers = { "Content-Type" = ["application/json"] }

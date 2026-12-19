@@ -1,0 +1,46 @@
+
+=== a network whose validation found errors
+
+>>> [CLI] account networks get network-1
+{
+  "account_id": "abc-123",
+  "creation_time": 1600000000000,
+  "error_messages": [
+    {
+      "error_message": "Subnet subnet-1 has no route to the internet.",
+      "error_type": "subnet"
+    },
+    {
+      "error_message": "Route table rtb-1 has no route for subnet-2.",
+      "error_type": "routeTable"
+    }
+  ],
+  "network_id": "network-1",
+  "network_name": "network",
+  "security_group_ids": [
+    "sg-1"
+  ],
+  "subnet_ids": [
+    "subnet-1",
+    "subnet-2"
+  ],
+  "vpc_id": "vpc-1",
+  "vpc_status": "BROKEN"
+}
+
+=== a network that doesn't exist
+
+>>> musterr [CLI] account networks get missing
+Error: Network missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/networks/network-1"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/networks/missing"
+}
