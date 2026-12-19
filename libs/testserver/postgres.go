@@ -1780,16 +1780,19 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 
 	name := "catalogs/" + catalogID
 
-	if _, exists := s.PostgresCatalogs[name]; exists {
+	// The catalog id is the Unity Catalog catalog name, unique in the metastore.
+	_, pgExists := s.PostgresCatalogs[name]
+	_, ucExists := s.Catalogs[catalogID]
+	if pgExists || ucExists {
 		return postgresErrorResponse(400, "CATALOG_ALREADY_EXISTS", fmt.Sprintf("Catalog '%s' already exists", catalogID))
 	}
 
-	now := nowTime()
+	// The real API returns neither create_time nor update_time for a catalog.
+	catalog.CreateTime = nil
+	catalog.UpdateTime = nil
 	catalog.Name = name
 	catalog.CatalogId = catalogID
 	catalog.Uid = nextUUID()
-	catalog.CreateTime = now
-	catalog.UpdateTime = now
 
 	status := &postgres.CatalogCatalogStatus{}
 	if catalog.Spec != nil {
@@ -1808,6 +1811,8 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 	catalog.Spec = nil
 
 	s.PostgresCatalogs[name] = catalog
+
+	s.registerOnlineCatalogLocked(catalogID)
 
 	return Response{Body: s.createOperationLocked(name, catalog)}
 }
@@ -1831,6 +1836,7 @@ func (s *FakeWorkspace) PostgresCatalogDelete(name string) Response {
 		return postgresNotFoundResponse("catalog")
 	}
 	delete(s.PostgresCatalogs, name)
+	delete(s.Catalogs, strings.TrimPrefix(name, "catalogs/"))
 	return Response{Body: s.createOperationLocked(name, nil)}
 }
 

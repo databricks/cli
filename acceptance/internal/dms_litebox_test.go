@@ -39,9 +39,27 @@ func TestRouteLiteboxNonRecursiveDeleteOfNonEmptyFolder(t *testing.T) {
 	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/dir/file.py?overwrite=true", "content"))
 	require.Equal(t, int32(1), forwarded.Load(), "mkdirs reaches Litebox")
 
-	deleteBody, err := json.Marshal(map[string]any{"path": "/dir", "recursive": false})
+	// The real API cleans the path, so an unclean spelling of the folder is refused too.
+	for _, path := range []string{"/dir", "/dir/", "//dir"} {
+		deleteBody, err := json.Marshal(map[string]any{"path": path, "recursive": false})
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusBadRequest, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", string(deleteBody)), path)
+		assert.Equal(t, int32(1), forwarded.Load(), "the delete of %s does not reach Litebox", path)
+	}
+
+	// testserver doesn't hold a relative path, so Litebox answers it.
+	relativeBody, err := json.Marshal(map[string]any{"path": "dir", "recursive": false})
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusBadRequest, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", string(deleteBody)))
-	assert.Equal(t, int32(1), forwarded.Load(), "the delete does not reach Litebox")
+	liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", string(relativeBody))
+	assert.Equal(t, int32(2), forwarded.Load(), "the delete of a relative path reaches Litebox")
 	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path=/dir/file.py", ""))
+
+	// A recursive delete of the same folder goes to Litebox and then clears testserver's files.
+	exportURL := server.URL + "/api/2.0/workspace/export?path=/dir/file.py"
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, exportURL, ""))
+	recursiveBody, err := json.Marshal(map[string]any{"path": "/dir", "recursive": true})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", string(recursiveBody)))
+	assert.Equal(t, int32(3), forwarded.Load(), "the recursive delete reaches Litebox")
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, exportURL, ""), "the recursive delete clears testserver's files")
 }

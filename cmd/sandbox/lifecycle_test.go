@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -22,33 +21,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSandboxRejectsAccountOnlySentinel(t *testing.T) {
-	for _, accountID := range []string{"", "test-account"} {
-		t.Run(accountID, func(t *testing.T) {
-			server := testserver.New(t)
-			testserver.AddDefaultHandlers(server)
-			w, err := databricks.NewWorkspaceClient(&databricks.Config{
-				Host: server.URL, Token: "testtoken", AccountID: accountID, WorkspaceID: profile.WorkspaceIDNone,
-			})
-			require.NoError(t, err)
-			server.RequestCallback = func(r *testserver.Request) { t.Errorf("unexpected request %s", r.URL.Path) }
-			_, err = newSandboxAPI(w)
-			require.ErrorContains(t, err, "require a workspace")
-			assert.Equal(t, accountID, w.Config.AccountID)
-			assert.Equal(t, profile.WorkspaceIDNone, w.Config.WorkspaceID)
-			assert.Equal(t, server.URL, w.Config.Host)
-			assert.Equal(t, "testtoken", w.Config.Token)
-		})
-	}
-}
-
 func TestSandboxRejectsUnsafeIDsBeforeRequests(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
-	api, err := newSandboxAPI(w)
-	require.NoError(t, err)
+	api := newSandboxAPI(w)
 	server.RequestCallback = func(r *testserver.Request) { t.Errorf("unexpected request %s", r.URL.Path) }
 	for _, id := range []string{"", ".", "..", "a/b", `a\b`, "a?b", "a#b", "a%2fb", "a b"} {
 		_, err = api.get(t.Context(), id)
@@ -76,8 +54,7 @@ func newLifecycleFaultAPI(t *testing.T, workspaceID string, handler http.Handler
 	t.Cleanup(server.Close)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: workspaceID, RateLimitPerSecond: 10000})
 	require.NoError(t, err)
-	api, err := newSandboxAPI(w)
-	require.NoError(t, err)
+	api := newSandboxAPI(w)
 	assert.Equal(t, workspaceID, w.Config.WorkspaceID, "API construction must preserve the workspace client config")
 	return api
 }
@@ -171,8 +148,7 @@ func TestCreatePreservesIDLabelAndPersistencePolicy(t *testing.T) {
 			}
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 			require.NoError(t, err)
-			api, err := newSandboxAPI(w)
-			require.NoError(t, err)
+			api := newSandboxAPI(w)
 			sb, err := api.create(t.Context(), label, sdk.ComputeSpec{}, nil)
 			require.NoError(t, err)
 			assert.Regexp(t, `^[a-z]+-[a-z]+-[1-9][0-9]{3}$`, requestedID)
