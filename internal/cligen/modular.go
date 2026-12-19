@@ -139,6 +139,9 @@ type ModularFieldJSON struct {
 	Pointer bool
 	GoType  string
 
+	// FieldMask reports a field mask, which sdkgo.SetFieldMask sets from a string.
+	FieldMask bool
+
 	// Parents are the messages that hold the field of a nested path parameter through a
 	// pointer, outermost first, which the command allocates when they are nil.
 	Parents []ModularParentJSON
@@ -158,8 +161,8 @@ type ModularFlagJSON struct {
 
 	Name string
 
-	// Kind is "ptr", "value", "enum", "int-ptr" or "timestamp", as FlagKind, and ArgType
-	// is the FlagSet method of a value flag.
+	// Kind is "ptr", "value", "enum", "int-ptr", "timestamp" or "field_mask", as FlagKind,
+	// and ArgType is the FlagSet method of a value flag.
 	Kind    string
 	ArgType string
 
@@ -293,11 +296,12 @@ func newModularJSON(
 			}
 		}
 		f := ModularFieldJSON{
-			Field:   fp.Field,
-			Target:  holder + "." + fp.Climod.Go,
-			Pointer: fp.Climod.Pointer,
-			GoType:  fp.GoType,
-			Parents: parents,
+			Field:     fp.Field,
+			Target:    holder + "." + fp.Climod.Go,
+			Pointer:   fp.Climod.Pointer,
+			GoType:    fp.GoType,
+			FieldMask: fp.Climod.Type == sdkgo.JSONTypeFieldMask,
+			Parents:   parents,
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
@@ -326,6 +330,8 @@ func newModularJSON(
 		case FlagTimestamp:
 			flag.Kind = "timestamp"
 			flag.GoType = imports.qualify(f.GoType)
+		case FlagFieldMask:
+			flag.Kind = "field_mask"
 		}
 		mod.Flags = append(mod.Flags, flag)
 	}
