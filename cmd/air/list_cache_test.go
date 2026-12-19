@@ -7,21 +7,22 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // putRow caches a single-row run, the common case in these tests.
-func putRow(ctx context.Context, c *cache.Cache, host string, runID int64, tasks []jobs.RunTask, submitTimeMs int64, row listRow, fields filterFields) {
+func putRow(ctx context.Context, c *cache.Store, host string, runID int64, tasks []jobs.RunTask, submitTimeMs int64, row listRow, fields filterFields) {
 	putEntries(ctx, c, host, runID, []taskEntry{{entry: listedRun{row: row, tasks: tasks}, fields: fields}}, submitTimeMs)
 }
 
 // rawCached reads the persisted value for a run, to check what was stored.
-func rawCached(t *testing.T, ctx context.Context, c *cache.Cache, host string, runID int64) cachedRuns {
+func rawCached(t *testing.T, ctx context.Context, c *cache.Store, host string, runID int64) cachedRuns {
 	t.Helper()
-	got, ok := cache.Get[cachedRuns](ctx, c, listCacheKey{Host: host, RunID: runID})
+	got, ok := cache.Get[cachedRuns](ctx, c, listCacheSpec(), listCacheKey(host, runID))
 	require.True(t, ok)
 	return got
 }
@@ -60,11 +61,11 @@ func TestListCacheRoundTrip(t *testing.T) {
 	_, ok = cachedEntries(ctx, c, "https://other.test", 42)
 	assert.False(t, ok)
 
-	// Entries from previous cache formats have no rows and must be refreshed.
-	cache.Put(ctx, c, listCacheKey{Host: "https://host.test", RunID: 43}, map[string]any{"run_id": "43", "task_run_id": 430})
+	// An entry with no rows or a row lacking task runs must be treated as a miss.
+	cache.Put(ctx, c, listCacheSpec(), listCacheKey("https://host.test", 43), cachedRuns{})
 	_, ok = cachedEntries(ctx, c, "https://host.test", 43)
-	assert.False(t, ok)
-	cache.Put(ctx, c, listCacheKey{Host: "https://host.test", RunID: 44}, cachedRuns{Rows: []cachedRun{{RunID: "44"}}})
+	assert.False(t, ok, "an entry with no rows is a miss")
+	cache.Put(ctx, c, listCacheSpec(), listCacheKey("https://host.test", 44), cachedRuns{Rows: []cachedRun{{RunID: "44"}}})
 	_, ok = cachedEntries(ctx, c, "https://host.test", 44)
 	assert.False(t, ok, "a row without task runs is a miss")
 }
@@ -222,4 +223,23 @@ func TestIsTerminal(t *testing.T) {
 	assert.True(t, isTerminal(&jobs.Run{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateInternalError}}))
 	assert.False(t, isTerminal(&jobs.Run{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}))
 	assert.False(t, isTerminal(&jobs.Run{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}))
+}
+
+// Rows are derived by the release that wrote them, so another release must not
+// read them, even when cachedRuns is unchanged.
+func TestListCacheIsScopedToRelease(t *testing.T) {
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+	original := build.GetInfo().Version
+	t.Cleanup(func() { build.SetBuildVersion(original) })
+	ctx := t.Context()
+	c := cache.Open(ctx)
+
+	build.SetBuildVersion("1.32.0")
+	putRow(ctx, c, "https://host.test", 42, nil, 0, listRow{RunID: "42"}, filterFields{})
+	_, ok := cache.Get[cachedRuns](ctx, c, listCacheSpec(), listCacheKey("https://host.test", 42))
+	require.True(t, ok)
+
+	build.SetBuildVersion("1.33.0")
+	_, ok = cache.Get[cachedRuns](ctx, c, listCacheSpec(), listCacheKey("https://host.test", 42))
+	assert.False(t, ok)
 }

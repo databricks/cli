@@ -2,7 +2,8 @@ export DATABRICKS_CACHE_DIR="$TEST_TMP_DIR/.cache"
 export DATABRICKS_CACHE_ENABLED=false
 
 title "Running bundle validate with DATABRICKS_CACHE_ENABLED=false"
-# Today's measurement mode still creates the cache directory and writes entries.
+# A disabled cache does no disk I/O: it creates no directories and never
+# sweeps, reads, or writes entries.
 $CLI bundle validate > LOG.validate-1 2>&1
 $CLI bundle validate > LOG.validate-2 2>&1
 

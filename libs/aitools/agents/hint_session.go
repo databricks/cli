@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 )
 
 // sessionHintThrottle keeps the help catalog record for a 24-hour session window.
-var sessionHintThrottle = hintThrottle{component: "aitools-skills-session", ttl: 24 * time.Hour}
+var sessionHintThrottle = hintThrottle{spec: cache.Spec{Component: "aitools-skills-session", TTL: 24 * time.Hour}}
 
 // sessionNamedMax is the most skills a MUST line names, and the most skills one
 // command may map to and still have the hint name them. When more skills map
@@ -51,7 +51,7 @@ type sessionRecord struct {
 	CatalogShown bool `json:"catalog_shown,omitempty"`
 
 	// Started is when the help session window began. The window does not slide
-	// with writes, and lasts sessionHintThrottle.ttl (24 h).
+	// with writes, and lasts sessionHintThrottle.spec.TTL (24 h).
 	Started time.Time `json:"started,omitempty"`
 }
 
@@ -103,8 +103,9 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 	if hint == nil {
 		return "", "", false
 	}
+	store := cache.Open(ctx)
 	key := hint.recordKey(ctx)
-	before := loadSession(ctx, key)
+	before := loadSession(ctx, store, key)
 	named, many := hintedSkills(ctx, cmd)
 	if many {
 		// The footer of the group lists all its skills, as it did before the smart
@@ -122,7 +123,7 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 	}
 	after := before
 	after.CatalogShown = true
-	storeSession(ctx, key, before, after)
+	storeSession(ctx, store, key, before, after)
 	return footer, stderr, true
 }
 
@@ -191,10 +192,10 @@ func projectScan(ctx context.Context) skills.ProjectScan {
 }
 
 // loadSession returns the record of key, or an empty record when there is none.
-func loadSession(ctx context.Context, key string) sessionRecord {
-	record, _ := cache.Get[sessionRecord](ctx, sessionHintThrottle.markers(ctx), key)
+func loadSession(ctx context.Context, store *cache.Store, key string) sessionRecord {
+	record, _ := cache.Get[sessionRecord](ctx, store, sessionHintThrottle.spec, cache.Key(key))
 	// Each write restarts the cache TTL, but not the help session window.
-	if !record.Started.IsZero() && time.Since(record.Started) >= sessionHintThrottle.ttl {
+	if !record.Started.IsZero() && time.Since(record.Started) >= sessionHintThrottle.spec.TTL {
 		return sessionRecord{}
 	}
 	return record
@@ -202,15 +203,14 @@ func loadSession(ctx context.Context, key string) sessionRecord {
 
 // storeSession writes after as the record of key when it differs from before.
 // The record is not locked, so simultaneous help requests may both include the catalog.
-func storeSession(ctx context.Context, key string, before, after sessionRecord) {
+func storeSession(ctx context.Context, store *cache.Store, key string, before, after sessionRecord) {
 	if before == after {
 		return
 	}
 	if after.Started.IsZero() {
 		after.Started = time.Now()
 	}
-	markers := sessionHintThrottle.markers(ctx)
-	cache.Put(ctx, markers, key, after)
+	cache.Put(ctx, store, sessionHintThrottle.spec, cache.Key(key), after)
 }
 
 // recordKey returns the key of the session's record. An agent that sends no

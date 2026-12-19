@@ -7,7 +7,7 @@ import (
 
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
@@ -79,16 +79,15 @@ const (
 // key (see agentHint.throttleKey): a line it guards prints at most once per
 // ttl per key.
 type hintThrottle struct {
-	// component names the cache bucket holding the markers. Each throttle needs
-	// its own: a cache expires every file in its bucket by its own ttl.
-	component string
-	ttl       time.Duration
+	// spec names the cache component holding the markers and their ttl. Each
+	// throttle needs its own component: the throttles share keys.
+	spec cache.Spec
 }
 
 var (
 	// textHintThrottle throttles the model-facing text hint, which the model
 	// reads in every tool output it lands in.
-	textHintThrottle = hintThrottle{component: "aitools-hint", ttl: time.Hour}
+	textHintThrottle = hintThrottle{spec: cache.Spec{Component: "aitools-hint", TTL: time.Hour}}
 
 	// nativeHintThrottle throttles the agent-native line on its own, shorter
 	// clock. The session id doesn't tell the main loop from a subagent or a
@@ -99,14 +98,14 @@ var (
 	// Claude Code prompts at most once per session anyway, so repeating the
 	// line costs only a raw tag in a `2>&1` pipeline every ten minutes, and a
 	// session waits at most that long for the dialog.
-	nativeHintThrottle = hintThrottle{component: "aitools-native-hint", ttl: 10 * time.Minute}
+	nativeHintThrottle = hintThrottle{spec: cache.Spec{Component: "aitools-native-hint", TTL: 10 * time.Minute}}
 
 	// nativeEventThrottle keeps the native line's hint-shown event on the text
 	// hint's clock, so a native-only repeat triggers no telemetry upload at
 	// exit and native-event counts don't grow with session length. Its marker
 	// holds whether that event was logged in the current text window: each
 	// text print starts a window and rewrites it.
-	nativeEventThrottle = hintThrottle{component: "aitools-native-hint-event", ttl: textHintThrottle.ttl}
+	nativeEventThrottle = hintThrottle{spec: cache.Spec{Component: "aitools-native-hint-event", TTL: textHintThrottle.spec.TTL}}
 )
 
 // agentHint describes how one calling agent is nudged to install the
@@ -251,17 +250,18 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if !cmdio.HasIO(ctx) {
 		return nil
 	}
+	store := cache.Open(ctx)
 	// Check the throttles before the filesystem probe, so a throttled session
 	// skips the plugin/skills detection. A marker is written only once its
 	// line is due, so an already-installed environment never burns one, and
 	// neither does a native line withheld from this invocation.
 	key := hint.throttleKey(ctx)
 	native := hint.nativeLine(ctx)
-	if native != "" && nativeHintThrottle.seen(ctx, key) {
+	if native != "" && nativeHintThrottle.seen(ctx, store, key) {
 		native = ""
 	}
 	msg := hint.message()
-	textDue := !msg.throttle.seen(ctx, key)
+	textDue := !msg.throttle.seen(ctx, store, key)
 	if native == "" && !textDue {
 		return nil
 	}
@@ -284,10 +284,10 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 			if hint.installed(ctx) || autoInstallOptedOut(ctx) {
 				return
 			}
-			hint.show(ctx, key, native, textDue, msg)
+			hint.show(ctx, store, key, native, textDue, msg)
 		}
 	}
-	hint.show(ctx, key, native, textDue, msg)
+	hint.show(ctx, store, key, native, textDue, msg)
 	return nil
 }
 
@@ -309,24 +309,24 @@ func autoInstallOptedOut(ctx context.Context) bool {
 
 // show prints the lines MaybeHint found due, records their throttle markers
 // and logs their hint-shown events.
-func (h *agentHint) show(ctx context.Context, key, native string, textDue bool, msg hintMessage) {
+func (h *agentHint) show(ctx context.Context, store *cache.Store, key, native string, textDue bool, msg hintMessage) {
 	// A text print starts a new native event window, unless the same text
 	// already printed within its hour.
-	startsWindow := textDue && !msg.throttle.seen(ctx, key)
+	startsWindow := textDue && !msg.throttle.seen(ctx, store, key)
 	// Only agents without a native line have a durable throttle, so a failed
 	// claim leaves nothing to print.
-	if textDue && !h.claim(ctx, msg.throttle, key) {
+	if textDue && !h.claim(ctx, store, msg.throttle, key) {
 		return
 	}
 	if native != "" {
 		cmdio.LogString(ctx, native)
-		nativeHintThrottle.record(ctx, key)
-		if startsWindow || !nativeEventThrottle.seen(ctx, key) {
+		nativeHintThrottle.record(ctx, store, key)
+		if startsWindow || !nativeEventThrottle.seen(ctx, store, key) {
 			logHintShown(ctx, h.nativeKind)
-			nativeEventThrottle.set(ctx, key, true)
+			nativeEventThrottle.set(ctx, store, key, true)
 		}
 	} else if startsWindow && h.native != nil {
-		nativeEventThrottle.set(ctx, key, false)
+		nativeEventThrottle.set(ctx, store, key, false)
 	}
 	if textDue {
 		cmdio.LogString(ctx, msg.text)
@@ -349,11 +349,11 @@ func (h *agentHint) message() hintMessage {
 
 // claim records the text's throttle key and reports whether the text may
 // print. A durable throttle allows it only once the marker has persisted.
-func (h *agentHint) claim(ctx context.Context, throttle hintThrottle, key string) bool {
+func (h *agentHint) claim(ctx context.Context, store *cache.Store, throttle hintThrottle, key string) bool {
 	if h.durableThrottle {
-		return claimHintMarker(ctx, throttle, key)
+		return claimHintMarker(ctx, store, throttle, key)
 	}
-	throttle.record(ctx, key)
+	throttle.record(ctx, store, key)
 	return true
 }
 
@@ -486,34 +486,29 @@ func (h *agentHint) throttleKey(ctx context.Context) string {
 	return h.fallbackKey
 }
 
-// markers returns the file cache holding t's markers.
-func (t hintThrottle) markers(ctx context.Context) *cache.Cache {
-	return cache.NewCache(ctx, t.component, t.ttl, nil)
-}
-
-// seen reports whether key was marked true within the last t.ttl. With no key
-// it returns false so the line prints per command.
-func (t hintThrottle) seen(ctx context.Context, key string) bool {
+// seen reports whether key was marked true within the last t.spec.TTL. With
+// no key it returns false so the line prints per command.
+func (t hintThrottle) seen(ctx context.Context, store *cache.Store, key string) bool {
 	if key == "" {
 		return false
 	}
-	marked, ok := cache.Get[bool](ctx, t.markers(ctx), key)
+	marked, ok := cache.Get[bool](ctx, store, t.spec, cache.Key(key))
 	return ok && marked
 }
 
 // record marks key, so later commands skip the line until the marker expires
-// (t.ttl). No-op when the key is "".
-func (t hintThrottle) record(ctx context.Context, key string) {
-	t.set(ctx, key, true)
+// (t.spec.TTL). No-op when the key is "".
+func (t hintThrottle) record(ctx context.Context, store *cache.Store, key string) {
+	t.set(ctx, store, key, true)
 }
 
 // set writes key's marker, restarting its ttl; seen reports it only when
 // marked is true. No-op when the key is "".
-func (t hintThrottle) set(ctx context.Context, key string, marked bool) {
+func (t hintThrottle) set(ctx context.Context, store *cache.Store, key string, marked bool) {
 	if key == "" {
 		return
 	}
-	cache.Put(ctx, t.markers(ctx), key, marked)
+	cache.Put(ctx, store, t.spec, cache.Key(key), marked)
 }
 
 // sessionID returns the value of sessionEnv, or "" when the agent has no

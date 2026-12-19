@@ -123,14 +123,6 @@
             {
               "key": "has_classic_interactive_compute",
               "value": false
-            },
-            {
-              "key": "local.cache.attempt",
-              "value": true
-            },
-            {
-              "key": "local.cache.miss",
-              "value": true
             }
           ],
           "bundle_mode": "TYPE_UNSPECIFIED",
@@ -157,8 +149,7 @@
             0,
             0,
             0
-          ],
-          "local_cache_measurements_ms": [...redacted...]
+          ]
         }
       }
     }

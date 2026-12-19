@@ -5,10 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/internal/testutil"
@@ -202,24 +201,21 @@ func runInvariantWithCache(t *testing.T, cacheDir, agentVar string) noticeRun {
 }
 
 func TestFeedbackNoticeCooldownPerProviderAndExpiry(t *testing.T) {
-	cacheDir := t.TempDir()
-	run := func(agentVar string) noticeRun { return runInvariantWithCache(t, cacheDir, agentVar) }
-	assert.Contains(t, run("CLAUDECODE").stderr, "databricks feedback")
-	// Repeated call within the cooldown: quiet.
-	assert.NotContains(t, run("CLAUDECODE").stderr, "databricks feedback")
-	// Another provider has its own cooldown.
-	assert.Contains(t, run("CURSOR_AGENT").stderr, "databricks feedback")
-	assert.NotContains(t, run("CURSOR_AGENT").stderr, "databricks feedback")
+	// The bubble's fake clock lets the cooldown expire without touching the
+	// cache's files.
+	synctest.Test(t, func(t *testing.T) {
+		cacheDir := t.TempDir()
+		run := func(agentVar string) noticeRun { return runInvariantWithCache(t, cacheDir, agentVar) }
+		assert.Contains(t, run("CLAUDECODE").stderr, "databricks feedback")
+		// Repeated call within the cooldown: quiet.
+		assert.NotContains(t, run("CLAUDECODE").stderr, "databricks feedback")
+		// Another provider has its own cooldown.
+		assert.Contains(t, run("CURSOR_AGENT").stderr, "databricks feedback")
+		assert.NotContains(t, run("CURSOR_AGENT").stderr, "databricks feedback")
 
-	// The fake clock: age every marker past 24 hours.
-	old := time.Now().Add(-25 * time.Hour)
-	require.NoError(t, filepath.WalkDir(cacheDir, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			return os.Chtimes(p, old, old)
-		}
-		return err
-	}))
-	assert.Contains(t, run("CLAUDECODE").stderr, "databricks feedback")
+		time.Sleep(25 * time.Hour)
+		assert.Contains(t, run("CLAUDECODE").stderr, "databricks feedback")
+	})
 }
 
 func TestFeedbackNoticeSkippedWhenCacheIsDisabled(t *testing.T) {

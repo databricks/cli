@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
@@ -19,14 +19,11 @@ import (
 )
 
 const (
-	// cacheComponent names the on-disk cache bucket (under the bundle file
-	// cache). cacheTTL drives both the once-per-day network check and the
+	// cacheTTL drives both the once-per-day network check and the
 	// once-per-day display: the file cache treats an entry older than the TTL
 	// as a miss, so the latest version is refetched and the user is nudged at
-	// most once per day. The cache is namespaced by CLI version, so it resets
-	// automatically after an upgrade.
-	cacheComponent = "update-check"
-	cacheTTL       = 24 * time.Hour
+	// most once per day.
+	cacheTTL = 24 * time.Hour
 
 	// backgroundTimeout bounds the background fetch so an abandoned goroutine
 	// doesn't linger when GitHub is slow or unreachable.
@@ -38,9 +35,9 @@ const (
 	// disableEnv is an explicit opt-out for the passive notice.
 	disableEnv = "DATABRICKS_CLI_DISABLE_UPDATE_CHECK"
 
-	// cacheEnabledEnv mirrors libs/cache's env knob. We read it directly to
-	// skip the check entirely when caching is turned off: with the cache in
-	// measurement-only mode, every command would otherwise refetch.
+	// cacheEnabledEnv mirrors libs/cache/v2's env knob. We read it directly to
+	// skip the check entirely when caching is turned off: with nothing
+	// persisted, every command would otherwise refetch.
 	cacheEnabledEnv = "DATABRICKS_CACHE_ENABLED"
 
 	// ciEnv: virtually all CI providers set this, so suppress the notice there
@@ -58,6 +55,8 @@ const (
 	// mistaken for an abandoned lock.
 	lockStaleAfter = 30 * time.Second
 )
+
+var updateCheckSpec = cache.Spec{Component: "update-check", TTL: cacheTTL}
 
 // StartBackgroundRefresh fetches the latest release in the background (at most
 // once per day) and stores it in the cache, so a later command can show the
@@ -88,10 +87,11 @@ func StartBackgroundRefresh(ctx context.Context, cmd *cobra.Command) {
 // value is older than cacheTTL (or absent), and only one process at a time per
 // machine performs the fetch.
 func refreshLatest(ctx context.Context) error {
-	c := cache.NewCache(ctx, cacheComponent, cacheTTL, nil)
+	store := cache.Open(ctx)
+	key := cache.Key(latestFingerprint)
 
 	// Common path: a fresh entry means no fetch and no lock churn.
-	if _, fresh := cache.Get[latestRelease](ctx, c, latestFingerprint); fresh {
+	if _, fresh := cache.Get[latestRelease](ctx, store, updateCheckSpec, key); fresh {
 		return nil
 	}
 
@@ -104,12 +104,12 @@ func refreshLatest(ctx context.Context) error {
 
 	// GetOrCompute re-checks freshness under the lock, so a process that lost
 	// the race reads the just-written value instead of fetching again.
-	_, err := cache.GetOrCompute(ctx, c, latestFingerprint, fetchLatestRelease)
+	_, err := cache.GetOrCompute(ctx, store, updateCheckSpec, key, fetchLatestRelease)
 	if err != nil {
 		// Cache the failure too: an offline or airgapped machine should not
 		// retry GitHub on every command. The empty entry reads as "no update
 		// available" and expires with the normal TTL.
-		cache.Put(ctx, c, latestFingerprint, latestRelease{})
+		cache.Put(ctx, store, updateCheckSpec, key, latestRelease{})
 	}
 	return err
 }
@@ -123,11 +123,13 @@ func refreshLatest(ctx context.Context) error {
 // would avoid the staleness heuristic but isn't a dependency here.
 func tryAcquireRefreshLock(ctx context.Context) (func(), bool) {
 	// The lock lives in the cache root: per-user, so another user's stale lock
-	// on a shared machine can never block (or be stolen by) this one. The
-	// directory exists by the time this runs because refreshLatest constructs
-	// the cache first; if that failed, failing to lock here is the right call.
+	// on a shared machine can never block (or be stolen by) this one. Reading
+	// the cache does not create the directory, so the lock creates it.
 	dir, err := cache.BaseDir(ctx)
 	if err != nil {
+		return nil, false
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, false
 	}
 	lockPath := filepath.Join(dir, refreshLockName)
@@ -173,8 +175,8 @@ func Notice(ctx context.Context, cmd *cobra.Command, runErr error) (msg string) 
 // "" when the CLI is current, the cache is cold, or the once-per-day nudge has
 // already fired. It reads the cache only, never the network.
 func noticeMessage(ctx context.Context) string {
-	c := cache.NewCache(ctx, cacheComponent, cacheTTL, nil)
-	latest, ok := cache.Get[latestRelease](ctx, c, latestFingerprint)
+	store := cache.Open(ctx)
+	latest, ok := cache.Get[latestRelease](ctx, store, updateCheckSpec, cache.Key(latestFingerprint))
 	if !ok {
 		// Not refreshed yet (cold or stale cache); a background refresh will
 		// warm it for a later command.
@@ -188,10 +190,10 @@ func noticeMessage(ctx context.Context) string {
 
 	// Nudge at most once per cacheTTL: a fresh "notified" marker means we
 	// already showed the notice today.
-	if _, notified := cache.Get[bool](ctx, c, notifiedFingerprint); notified {
+	if _, notified := cache.Get[bool](ctx, store, updateCheckSpec, cache.Key(notifiedFingerprint)); notified {
 		return ""
 	}
-	cache.Put(ctx, c, notifiedFingerprint, true)
+	cache.Put(ctx, store, updateCheckSpec, cache.Key(notifiedFingerprint), true)
 
 	_, command := DetectInstallMethod(ctx)
 	return noticeText(ctx, current, latest, command)
