@@ -14,8 +14,10 @@ show() {
     else
         echo "home/.zshrc: regular file"
     fi
-    echo "--- dotfiles/zshrc:"
-    cat dotfiles/zshrc
+    for f in dotfiles/*; do
+        echo "--- $f:"
+        cat "$f"
+    done
 }
 
 title "install"
@@ -24,6 +26,12 @@ show
 
 title "uninstall"
 trace $CLI completion uninstall --shell zsh --auto-approve
+show
+
+title "install with a dangling symlink"
+rm home/.zshrc
+ln -s ../dotfiles/missing home/.zshrc
+trace $CLI completion install --shell zsh --auto-approve
 show
 
 rm -r dotfiles home
