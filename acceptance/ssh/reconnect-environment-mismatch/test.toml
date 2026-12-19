@@ -9,6 +9,7 @@ Ignore = [
   "releases",
   "known-hosts",
   "metadata.json",
+  "legacy-metadata",
 ]
 
 # The rest of acceptance/ssh only runs on Linux; nothing here needs another OS.
