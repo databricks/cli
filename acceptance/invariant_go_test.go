@@ -181,6 +181,28 @@ func TestInvariant(t *testing.T) {
 		t.Skip("Skipping test execution (only regenerating out.test.toml)")
 	}
 
+	// Select as TestAccept does: under changed-test selection only the changed dirs (and of a dir
+	// that changed in some variants, those); under a subset, a random fraction plus the changed.
+	invariantDirs := discoverInvariantDirs(t)
+	subset := newSubsetSelector(t, testdiff.OverwriteMode, Forcerun)
+	changedLimit, err := selection.ParseLimit(os.Getenv(selection.EnvVar))
+	require.NoError(t, err)
+	selectChanged := changedLimit > 0
+	var changed map[string][]string
+	if selectChanged || subset.enabled {
+		dirSet := make(map[string]bool, len(invariantDirs))
+		for _, dir := range invariantDirs {
+			dirSet[dir] = true
+		}
+		result, err := selection.FromGit(".", dirSet, internal.RegisteredFixtures(), math.MaxInt)
+		require.NoError(t, err)
+		changed = result.Tests()
+		subset.changed = changed
+	}
+	if selectChanged && len(changed) == 0 {
+		t.Skip("No invariant test changed (" + selection.EnvVar + ")")
+	}
+
 	prevGC := debug.SetGCPercent(1600)
 	t.Cleanup(func() { debug.SetGCPercent(prevGC) })
 
@@ -235,28 +257,6 @@ func TestInvariant(t *testing.T) {
 		testEnv   []string
 		name      string
 		weight    int
-	}
-
-	// Select as TestAccept does: under changed-test selection only the changed dirs (and of a dir
-	// that changed in some variants, those); under a subset, a random fraction plus the changed.
-	invariantDirs := discoverInvariantDirs(t)
-	subset := newSubsetSelector(t, testdiff.OverwriteMode, Forcerun)
-	changedLimit, err := selection.ParseLimit(os.Getenv(selection.EnvVar))
-	require.NoError(t, err)
-	selectChanged := changedLimit > 0
-	var changed map[string][]string
-	if selectChanged || subset.enabled {
-		dirSet := make(map[string]bool, len(invariantDirs))
-		for _, dir := range invariantDirs {
-			dirSet[dir] = true
-		}
-		result, err := selection.FromGit(".", dirSet, internal.RegisteredFixtures(), math.MaxInt)
-		require.NoError(t, err)
-		changed = result.Tests()
-		subset.changed = changed
-	}
-	if selectChanged && len(changed) == 0 {
-		t.Skip("No invariant test changed (" + selection.EnvVar + ")")
 	}
 
 	var queue []queuedVariant
