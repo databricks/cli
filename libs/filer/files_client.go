@@ -327,7 +327,7 @@ func NewFilesClient(ctx context.Context, w *databricks.WorkspaceClient, root str
 		root: NewWorkspaceRootPath(root),
 
 		limiter:        files.NewLimiter(uploadConcurrency),
-		transferClient: newTransferClient(w.Config, uploadConcurrency),
+		transferClient: newTransferClient(ctx, uploadConcurrency),
 		retryBackoff:   filesRetryBackoff,
 	}, nil
 }
@@ -340,17 +340,11 @@ func NewFilesClient(ctx context.Context, w *databricks.WorkspaceClient, root str
 // legitimately long transfer; the upload is bounded by its context instead.
 // files/v2 builds an equivalent client internally when one is not supplied; this
 // filer supplies a shared one so all writes on it draw from a single pool.
-func newTransferClient(cfg *config.Config, n int) *http.Client {
-	base := httptransport.ConfiguredTransport(httptransport.Unwrap(cfg.HTTPTransport))
-	if base != nil {
-		if tr, ok := base.(*http.Transport); ok {
-			tr = tr.Clone()
-			tr.ResponseHeaderTimeout = cloudResponseHeaderTimeout
-			tr.MaxIdleConnsPerHost = n
-			tr.MaxIdleConns = max(tr.MaxIdleConns, n)
-			return &http.Client{Transport: tr}
-		}
-		return &http.Client{Transport: base}
+func newTransferClient(ctx context.Context, n int) *http.Client {
+	// A ctx transport (an in-process test's server) replaces the network; otherwise transfers
+	// to presigned cloud URLs use a default transport, not the workspace client's.
+	if rt := httptransport.FromContext(ctx); rt != nil {
+		return &http.Client{Transport: rt}
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = cloudResponseHeaderTimeout

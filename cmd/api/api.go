@@ -113,7 +113,7 @@ func makeCommand(method string) *cobra.Command {
 			if rt := httptransport.FromContext(cmd.Context()); rt != nil {
 				cfg.HTTPTransport = rt
 			}
-			root.ApplyEnvLoaders(cmd.Context(), cfg)
+			env.ApplyIsolated(cmd.Context(), cfg)
 			httptransport.RetryReads(cfg)
 
 			api, err := client.New(cfg)

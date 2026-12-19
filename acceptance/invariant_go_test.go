@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,6 +31,8 @@ import (
 	"testing"
 	"time"
 	"uuid"
+
+	"github.com/databricks/cli/libs/testdiff"
 
 	"github.com/databricks/cli/internal/testutil"
 
@@ -106,10 +109,17 @@ func expandInvariantVariants(t *testing.T, onCloud, liteboxConfigured bool) []st
 	return variants
 }
 
+// runsSubtestsOnly reports whether -run names subtests of TestInvariant, such as
+// TestInvariant/no_drift, so that shared setup is started only when a variant needs it.
+func runsSubtestsOnly() bool {
+	f := flag.Lookup("test.run")
+	return f != nil && strings.Contains(f.Value.String(), "/")
+}
+
 // TestInvariantVariantsMatchOldSuite checks that the Go suite finds the same invariant dirs as
-// TestAccept/bundle/invariant, and that their matrices expand to variants for every suite, with
-// the cloud ones a subset of the local ones. Both suites expand variants with the same harness
-// functions (internal.ExpandEnvMatrix, getSkipReason), which is what keeps the sets equal.
+// TestAccept/bundle/invariant and that their matrices expand to variants, with the cloud ones a
+// subset of the local ones. It doesn't compare counts with TestAccept: both expand the matrices
+// with internal.ExpandEnvMatrix, and the variant names both suites run were compared by hand.
 func TestInvariantVariantsMatchOldSuite(t *testing.T) {
 	dirs := discoverInvariantDirs(t)
 	wantDirs := []string{
@@ -178,7 +188,7 @@ func TestInvariant(t *testing.T) {
 	// Pre-warm shared Python wheel/venv/workers and v0.293.0 CLI in parallel with
 	// early Go tests when running the full suite.
 	var prewarmWG sync.WaitGroup
-	if !hasRunFilter() {
+	if !runsSubtestsOnly() {
 		prewarmWG.Go(func() { _, _ = runner.getPydabsPool() })
 		prewarmWG.Go(func() { _, _ = runner.getBitmapWorker() })
 		prewarmWG.Go(func() { _, _ = runner.getCLI293() })
@@ -198,9 +208,35 @@ func TestInvariant(t *testing.T) {
 		weight    int
 	}
 
+	// Select as TestAccept does: under changed-test selection only the changed dirs (and of a dir
+	// that changed in some variants, those); under a subset, a random fraction plus the changed.
+	invariantDirs := discoverInvariantDirs(t)
+	subset := newSubsetSelector(t, testdiff.OverwriteMode, Forcerun)
+	changedLimit, err := selection.ParseLimit(os.Getenv(selection.EnvVar))
+	require.NoError(t, err)
+	selectChanged := changedLimit > 0
+	var changed map[string][]string
+	if selectChanged || subset.enabled {
+		dirSet := make(map[string]bool, len(invariantDirs))
+		for _, dir := range invariantDirs {
+			dirSet[dir] = true
+		}
+		result, err := selection.FromGit(".", dirSet, internal.RegisteredFixtures(), math.MaxInt)
+		require.NoError(t, err)
+		changed = result.Tests()
+		subset.changed = changed
+	}
+	if selectChanged && len(changed) == 0 {
+		t.Skip("No invariant test changed (" + selection.EnvVar + ")")
+	}
+
 	var queue []queuedVariant
 	seenSeed1000, seenSeed10, seenSeed293 := false, false, false
-	for _, dir := range discoverInvariantDirs(t) {
+	for _, dir := range invariantDirs {
+		filters, dirChanged := changed[dir]
+		if selectChanged && !dirChanged {
+			continue
+		}
 		suiteName := strings.TrimPrefix(dir, invariantRootDir+"/")
 		cfg, cfgPath := internal.LoadConfig(t, dir)
 		if skipReason := getSkipReason(&cfg, cfgPath, false, liteboxConfigured); skipReason != "" {
@@ -225,6 +261,12 @@ func TestInvariant(t *testing.T) {
 
 		for _, envset := range expanded {
 			testEnv := buildTestEnv(cfg.Env, envset)
+			if selectChanged && filters != nil && !selection.MatchesFilters(envset, filters) {
+				continue
+			}
+			if subset.skipReason(dir, envset) != "" {
+				continue
+			}
 			w := invariantVariantWeight(suiteName, envset)
 			switch {
 			case !seenSeed1000 && suiteName == "no_drift" && w == 3:
@@ -307,10 +349,9 @@ func invariantVariantWeight(suiteName string, envset []string) int {
 }
 
 type invariantDataFile struct {
-	relPath    string
-	matchToken string
-	mode       fs.FileMode
-	data       []byte
+	relPath string
+	mode    fs.FileMode
+	data    []byte
 }
 
 func loadInvariantDataFiles(t *testing.T) []invariantDataFile {
@@ -328,8 +369,6 @@ func loadInvariantDataFiles(t *testing.T) []invariantDataFile {
 		if err != nil {
 			return err
 		}
-		// Forward slashes, so the top-level name below is found on Windows too.
-		rel = filepath.ToSlash(rel)
 		info, err := d.Info()
 		if err != nil {
 			return err
@@ -338,19 +377,10 @@ func loadInvariantDataFiles(t *testing.T) []invariantDataFile {
 		if err != nil {
 			return err
 		}
-		topName := rel
-		if before, _, ok := strings.Cut(rel, "/"); ok {
-			topName = before
-		}
-		matchToken := strings.TrimSuffix(topName, ".py")
-		if topName == "app" {
-			matchToken = "./app"
-		}
 		files = append(files, invariantDataFile{
-			relPath:    rel,
-			matchToken: matchToken,
-			mode:       info.Mode(),
-			data:       data,
+			relPath: rel,
+			mode:    info.Mode(),
+			data:    data,
 		})
 		return nil
 	})
@@ -471,9 +501,14 @@ func buildSanitizedBaseEnv(t *testing.T, cwd, cloudEnv string) map[string]string
 	m := make(map[string]string)
 	for _, kv := range os.Environ() {
 		k, v, ok := strings.Cut(kv, "=")
-		if ok {
-			m[k] = v
+		if !ok {
+			continue
 		}
+		// Windows names it Path; the map is case-sensitive and the code below reads PATH.
+		if runtime.GOOS == "windows" && strings.EqualFold(k, "PATH") {
+			k = "PATH"
+		}
+		m[k] = v
 	}
 
 	// Strip AI-agent, color, and host interference variables (mirrors acceptance_test.go).
@@ -840,14 +875,12 @@ func (vr *variantRun) mustCLIWithStdin(stdin string, args ...string) string {
 	return stdout
 }
 
-// renderConfig copies referenced data/ files, runs any per-config init hook, and renders databricks.yml.
+// renderConfig copies all of data/, as script.prepare does, runs any per-config init hook, and
+// renders databricks.yml.
 func (vr *variantRun) renderConfig() {
 	vr.t.Helper()
 	tmpl := vr.runner.readConfigTemplate(vr.t, vr.inputConfig)
 	for _, f := range vr.runner.dataFiles {
-		if !strings.Contains(tmpl, f.matchToken) {
-			continue
-		}
 		dst := filepath.Join(vr.tmpDir, f.relPath)
 		require.NoError(vr.t, os.MkdirAll(filepath.Dir(dst), 0o755))
 		// A copy, not a link: a write in the bundle dir must not reach the repo's data files.
@@ -923,6 +956,17 @@ func (vr *variantRun) runConfigInitHook() {
 		vr.setEnv("BUNDLE_VAR_secret_value", "secret-value")
 	case "vector_search_index.yml.tmpl":
 		vr.setEnv("DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT", "30")
+	default:
+		vr.requireNoHookScript("-init.sh")
+	}
+}
+
+// requireNoHookScript fails for a config that has a bash hook script with no Go port above:
+// script.prepare runs configs/<config><suffix> by name, so the suites would deploy differently.
+func (vr *variantRun) requireNoHookScript(suffix string) {
+	script := filepath.Join(invariantRootDir, "configs", vr.inputConfig+suffix)
+	if _, err := os.Stat(script); err == nil {
+		vr.t.Fatalf("%s has no Go port in invariant_go_test.go", script)
 	}
 }
 
@@ -942,6 +986,8 @@ func (vr *variantRun) runConfigCleanupHook() {
 		schemaName := "test_synced_" + vr.uniqueName
 		_, _, _ = vr.runCLI(nil, "tables", "delete", fmt.Sprintf("main.%s.trips_source", schemaName))
 		_, _, _ = vr.runCLI(nil, "schemas", "delete", "main."+schemaName)
+	default:
+		vr.requireNoHookScript("-cleanup.sh")
 	}
 }
 
@@ -1175,14 +1221,23 @@ func stripCanRemoveLines(s string) string {
 
 type planFile struct {
 	Plan map[string]struct {
-		Action string `json:"action"`
+		Action    string `json:"action"`
+		ChangesID bool   `json:"changes_id"`
 	} `json:"plan"`
+}
+
+// decodePlan decodes raw and requires its plan, as the bash verifiers' data["plan"] does.
+func decodePlan(t *testing.T, raw string) planFile {
+	t.Helper()
+	var p planFile
+	require.NoErrorf(t, json.Unmarshal([]byte(raw), &p), "invalid plan JSON:\n%s", raw)
+	require.NotNilf(t, p.Plan, "plan JSON has no plan:\n%s", raw)
+	return p
 }
 
 func verifyNoDriftJSON(t *testing.T, raw string) {
 	t.Helper()
-	var p planFile
-	require.NoErrorf(t, json.Unmarshal([]byte(raw), &p), "invalid plan JSON:\n%s", raw)
+	p := decodePlan(t, raw)
 	var changes []string
 	for key, entry := range p.Plan {
 		if entry.Action != "skip" {
@@ -1195,15 +1250,16 @@ func verifyNoDriftJSON(t *testing.T, raw string) {
 
 func verifyUpdateJSON(t *testing.T, raw string) {
 	t.Helper()
-	var p planFile
-	require.NoErrorf(t, json.Unmarshal([]byte(raw), &p), "invalid plan JSON:\n%s", raw)
+	p := decodePlan(t, raw)
 	updates := 0
 	var unexpected []string
 	for key, entry := range p.Plan {
-		switch entry.Action {
-		case "update":
+		switch {
+		case entry.ChangesID:
+			unexpected = append(unexpected, "Unexpected ID change for "+key)
+		case entry.Action == "update":
 			updates++
-		case "skip":
+		case entry.Action == "skip":
 		default:
 			unexpected = append(unexpected, fmt.Sprintf("Unexpected action=%q for %s", entry.Action, key))
 		}
@@ -1318,9 +1374,26 @@ func isBackendValue(v any) bool {
 	return true
 }
 
-func applyIDMap(text string, idMap map[string]string) string {
-	for old, newVal := range idMap {
-		text = strings.ReplaceAll(text, old, newVal)
+// idMapping maps old ids to new ones in insertion order, as replay_tfstate.py's dict does: an id
+// may contain another (a UUID inside an s3:// path), so the order of replacement matters.
+type idMapping struct {
+	keys []string
+	ids  map[string]string
+}
+
+func (m *idMapping) set(old, newID string) {
+	if m.ids == nil {
+		m.ids = map[string]string{}
+	}
+	if _, ok := m.ids[old]; !ok {
+		m.keys = append(m.keys, old)
+	}
+	m.ids[old] = newID
+}
+
+func applyIDMap(text string, idMap *idMapping) string {
+	for _, old := range idMap.keys {
+		text = strings.ReplaceAll(text, old, idMap.ids[old])
 	}
 	return text
 }
@@ -1405,7 +1478,7 @@ func (vr *variantRun) replayTFState(requestsFile, tfstateFile string) {
 	}
 
 	client := &http.Client{Transport: vr.server.RoundTripper()}
-	idMap := make(map[string]string)
+	idMap := &idMapping{}
 
 	for _, req := range requests {
 		path := applyIDMap(req.Path, idMap)
@@ -1456,7 +1529,7 @@ func (vr *variantRun) replayTFState(requestsFile, tfstateFile string) {
 						}
 					}
 					require.Truef(vr.t, found, "replay_tfstate: no id in response to %s: %v", req.Path, resp)
-					idMap[fmt.Sprint(attrs["id"])] = newID
+					idMap.set(fmt.Sprint(attrs["id"]), newID)
 				} else {
 					minted := resp["id"]
 					if minted == nil && strings.HasSuffix(req.Path, "/mlflow/registered-models/create") {
@@ -1468,14 +1541,14 @@ func (vr *variantRun) replayTFState(requestsFile, tfstateFile string) {
 					if isBackendValue(minted) {
 						for k, v := range attrs {
 							if k != "id" && isBackendValue(v) {
-								idMap[fmt.Sprint(v)] = fmt.Sprint(minted)
+								idMap.set(fmt.Sprint(v), fmt.Sprint(minted))
 							}
 						}
 					}
 				}
 				for k, v := range resp {
 					if old, ok := attrs[k]; ok && old != nil && fmt.Sprint(old) != fmt.Sprint(v) && isBackendValue(old) {
-						idMap[fmt.Sprint(old)] = fmt.Sprint(v)
+						idMap.set(fmt.Sprint(old), fmt.Sprint(v))
 					}
 				}
 			}
@@ -1863,9 +1936,6 @@ type pydabsWorkerPool struct {
 }
 
 func startPydabsWorkerPool(pyExe string, baseEnv map[string]string, size int) (*pydabsWorkerPool, error) {
-	if size < 1 {
-		size = 1
-	}
 	ch := make(chan *pydabsWorker, size)
 	workers := make([]*pydabsWorker, size)
 	envSlice := mapToEnvSlice(baseEnv)

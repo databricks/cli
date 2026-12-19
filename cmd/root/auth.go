@@ -261,7 +261,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 		cfg.Profile = pr
 	}
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
-	ApplyEnvLoaders(ctx, cfg)
+	envlib.ApplyIsolated(ctx, cfg)
 
 	ctx = cmdctx.SetConfigUsed(ctx, cfg)
 	cmd.SetContext(ctx)
@@ -418,7 +418,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 		cfg.Profile = profile
 	}
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
-	ApplyEnvLoaders(ctx, cfg)
+	envlib.ApplyIsolated(ctx, cfg)
 	ResolveDefaultProfile(ctx, cfg)
 
 	_, isTargetFlagSet := targetFlagValue(cmd)
@@ -553,9 +553,4 @@ func renderError(ctx context.Context, cfg *config.Config, err error) error {
 		return newErr
 	}
 	return err
-}
-
-// ApplyEnvLoaders makes cfg read only ctx's environment when ctx is isolated; see [envlib.ApplyIsolated].
-func ApplyEnvLoaders(ctx context.Context, cfg *config.Config) {
-	envlib.ApplyIsolated(ctx, cfg)
 }
