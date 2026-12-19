@@ -5,19 +5,23 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
-	"time"
+
+	"github.com/databricks/cli/libs/log"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// CreateKeysSecretScope creates or retrieves the secret scope for SSH keys.
-// sessionID is the unique identifier for the session (cluster ID for dedicated clusters, connection name for serverless).
-// serverless only selects the recovery advice given when an existing scope is refused.
-func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string, serverless bool) (string, error) {
-	secretScopeName, userName, err := sessionKeysScope(ctx, client, sessionID)
+// keysScopeSuffix ends the name of every keys scope, after the user name.
+const keysScopeSuffix = "-ssh-tunnel-keys"
+
+// CreateKeysSecretScope creates or retrieves the secret scope that holds the SSH keys of all
+// of the current user's sessions, under the names SessionSecretNames returns.
+func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient) (string, error) {
+	secretScopeName, userName, err := userKeysScope(ctx, client)
 	if err != nil {
 		return "", err
 	}
@@ -31,28 +35,36 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 	}
 
 	if scope != nil && err == nil {
-		use := scopeUseDedicated
-		if serverless {
-			use = scopeUseServerless
+		if err := checkKeysScope(ctx, client, secretScopeName, userName, scopeUseConnect); err != nil {
+			return "", err
 		}
-		return secretScopeName, checkKeysScope(ctx, client, secretScopeName, userName, use)
+		return secretScopeName, nil
 	}
 
-	err = client.Secrets.CreateScope(ctx, workspace.CreateScope{
+	createErr := client.Secrets.CreateScope(ctx, workspace.CreateScope{
 		Scope: secretScopeName,
 	})
-	if err != nil {
-		return "", fmt.Errorf("failed to create secrets scope: %w", err)
+	if createErr == nil {
+		return secretScopeName, nil
+	}
+	// A failed create does not show that the scope is missing. Another connection of this user
+	// may have created it since the check above. And in a workspace that is at its scope limit,
+	// the create reports the limit even for a scope that exists.
+	if _, err := client.Secrets.ListSecretsByScope(ctx, secretScopeName); err != nil {
+		return "", scopeCreateError(ctx, client, userName, createErr)
+	}
+	if err := checkKeysScope(ctx, client, secretScopeName, userName, scopeUseConnect); err != nil {
+		return "", err
 	}
 	return secretScopeName, nil
 }
 
-// ExistingKeysSecretScope returns the session's keys scope, which must already exist and pass the
+// ExistingKeysSecretScope returns the user's keys scope, which must already exist and pass the
 // checks CreateKeysSecretScope applies to a scope it adopts. It never creates one: the server
-// authorized the key pair the session started with, and a scope made now would hold a new pair.
+// authorized the key pair the session started with, and a scope made now would hold no pair.
 // Its refusals never suggest deleting the scope: a deleted scope loses the keys the server authorized.
-func ExistingKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
-	secretScopeName, userName, err := sessionKeysScope(ctx, client, sessionID)
+func ExistingKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient) (string, error) {
+	secretScopeName, userName, err := userKeysScope(ctx, client)
 	if err != nil {
 		return "", err
 	}
@@ -61,6 +73,49 @@ func ExistingKeysSecretScope(ctx context.Context, client *databricks.WorkspaceCl
 		return "", fmt.Errorf("%w: %w", err, errStoredKeyPairGone)
 	}
 	return secretScopeName, err
+}
+
+// KeysSecretScopeName returns the name of the current user's keys scope, which may not exist.
+func KeysSecretScopeName(ctx context.Context, client *databricks.WorkspaceClient) (string, error) {
+	name, _, err := userKeysScope(ctx, client)
+	return name, err
+}
+
+// userKeysScope returns the current user's keys scope name and the user's name, which the scope
+// is named after. All keys-scope functions get the name here, so they can't drift apart.
+func userKeysScope(ctx context.Context, client *databricks.WorkspaceClient) (string, string, error) {
+	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	if err != nil {
+		return "", "", fmt.Errorf("failed to get current user: %w", err)
+	}
+	return me.UserName + keysScopeSuffix, me.UserName, nil
+}
+
+// scopeCreateError wraps the error of a failed scope create. If the user has scopes that CLI
+// versions before the per-user keys scope created, one per session, it names them: in a workspace
+// at its scope limit, the create fails until a scope is deleted, and the user's own old scopes are
+// the ones this version no longer uses.
+func scopeCreateError(ctx context.Context, client *databricks.WorkspaceClient, userName string, createErr error) error {
+	err := fmt.Errorf("failed to create secrets scope: %w", createErr)
+	scopes, listErr := client.Secrets.ListScopesAll(ctx)
+	if listErr != nil {
+		log.Debugf(ctx, "Failed to list secret scopes to find old SSH keys scopes: %v", listErr)
+		return err
+	}
+	var old []string
+	for _, s := range scopes {
+		// The per-user scope matches the pattern too, if another connection created it meanwhile.
+		if s.Name != userName+keysScopeSuffix && strings.HasPrefix(s.Name, userName+"-") && strings.HasSuffix(s.Name, keysScopeSuffix) {
+			old = append(old, s.Name)
+		}
+	}
+	if len(old) == 0 {
+		return err
+	}
+	slices.Sort(old)
+	return fmt.Errorf("%w. Earlier CLI versions kept the SSH keys of each connection in a scope of its own, which this version no longer uses: %s. "+
+		"If the workspace is at its limit of secret scopes, delete those you no longer need with `databricks secrets delete-scope <scope>` and connect again",
+		err, strings.Join(old, ", "))
 }
 
 // checkKeysScope returns an error unless the existing keys scope is Databricks-backed and owned by
@@ -132,12 +187,9 @@ func scopeNotOwnedError(scope, userName string, use scopeUse) error {
 type scopeUse int
 
 const (
-	// scopeUseDedicated is `ssh connect` to a dedicated cluster.
-	scopeUseDedicated scopeUse = iota
-	// scopeUseServerless is `ssh connect` to serverless compute, whose session ID is a --name.
-	scopeUseServerless
-	// scopeUseReconnect is `air ssh`, whose session has no name to change and whose server still
-	// authorizes the keys the scope holds.
+	// scopeUseConnect is a connect that may create the session's keys.
+	scopeUseConnect scopeUse = iota
+	// scopeUseReconnect is `air ssh --run`, whose server still authorizes the keys the scope holds.
 	scopeUseReconnect
 )
 
@@ -150,24 +202,20 @@ var ErrCannotReconnect = errors.New("this session cannot reconnect")
 var errStoredKeyPairGone = fmt.Errorf("the session's stored key pair is gone, so this client can't authenticate to its server: %w", ErrCannotReconnect)
 
 // scopeRefusedError reports that an existing keys scope cannot be reused because of problem. For
-// `ssh connect` it gives the recovery advice described at scopeNotOwnedError. A reconnect's scope
-// must not be deleted while its server runs, so a reconnect is advised to stop the session and
-// start a new one instead.
+// a connect it gives the recovery advice described at scopeNotOwnedError, with no way around the
+// scope to offer: the per-user scope holds the keys of every session, whatever its cluster or
+// name. A reconnect's scope must not be deleted while its server runs, so a reconnect is advised
+// to stop the session and start a new one instead.
 func scopeRefusedError(scope, problem string, use scopeUse) error {
 	if use == scopeUseReconnect {
 		// Not "fix the scope": the running server keeps authorizing the pair the scope held at
 		// startup, which another principal may already have read, so only a new session is safe.
 		return fmt.Errorf("secret scope %s %s, so its stored key pair may have been read by someone else: %w", scope, problem, ErrCannotReconnect)
 	}
-	msg := fmt.Sprintf("secret scope %s already exists and %s. "+
+	return fmt.Errorf("secret scope %s already exists and %s. The scope holds the keys of all your SSH connections, so none of them can connect until it is deleted. "+
 		"Delete the scope with `databricks secrets delete-scope %s` (this needs MANAGE permission on the scope; otherwise ask a workspace admin) "+
-		"and connect again once no SSH server for this session is running: a running server keeps the keys of the deleted scope "+
+		"and connect again. Each connection works again once its SSH server is no longer running: a running server keeps the keys of the deleted scope "+
 		"and shuts down --shutdown-delay after its last client disconnects", scope, problem, scope)
-	// The serverless session ID is the connection name; a dedicated cluster's is its ID.
-	if use == scopeUseServerless {
-		msg += ". You can instead connect with a different --name"
-	}
-	return errors.New(msg)
 }
 
 func GetSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, key string) ([]byte, error) {
@@ -201,50 +249,4 @@ func putSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, k
 		return fmt.Errorf("failed to store secret %s in scope %s: %w", key, scope, err)
 	}
 	return nil
-}
-
-// CreateNewKeysSecretScope never adopts an existing scope, so a caller that deletes it after a
-// failure can't delete another session's keys.
-func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
-	name, _, err := sessionKeysScope(ctx, client, sessionID)
-	if err != nil {
-		return "", err
-	}
-	// Not cut short by a Ctrl-C: the workspace could still create the scope after the client gave
-	// up on the request, and the caller, never told its name, could not delete it.
-	createCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCreateTimeout)
-	defer cancel()
-	if err := client.Secrets.CreateScope(createCtx, workspace.CreateScope{Scope: name}); err != nil {
-		return "", fmt.Errorf("failed to create secret scope %s: %w", name, err)
-	}
-	return name, nil
-}
-
-const scopeCreateTimeout = time.Minute
-
-// sessionKeysScope returns the session's scope name and the current user's name, which the scope
-// is named after. All keys-scope functions get the name here, so they can't drift apart.
-func sessionKeysScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, string, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
-	if err != nil {
-		return "", "", fmt.Errorf("failed to get current user: %w", err)
-	}
-	return scopeName(me.UserName, sessionID), me.UserName, nil
-}
-
-// scopeName is the session's scope. The server derives the same name from its owner and session.
-func scopeName(userName, sessionID string) string {
-	return userName + "-" + sessionID + scopeNameSuffix
-}
-
-const scopeNameSuffix = "-ssh-tunnel-keys"
-
-// SessionOfScopeName returns the session whose scope, for userName, is name: the inverse of the
-// name CreateNewKeysSecretScope gives a session's scope.
-func SessionOfScopeName(name, userName string) (string, bool) {
-	session, ok := strings.CutPrefix(name, userName+"-")
-	if !ok {
-		return "", false
-	}
-	return strings.CutSuffix(session, scopeNameSuffix)
 }

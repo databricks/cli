@@ -84,7 +84,7 @@ func ExistingSSHKeyPairFromSecrets(ctx context.Context, client *databricks.Works
 }
 
 func missingKeyPairError(secretScopeName string) error {
-	return fmt.Errorf("secret scope %s holds no SSH key pair: %w", secretScopeName, errStoredKeyPairGone)
+	return fmt.Errorf("secret scope %s holds no SSH key pair for this session: %w", secretScopeName, errStoredKeyPairGone)
 }
 
 func CheckAndGenerateSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {

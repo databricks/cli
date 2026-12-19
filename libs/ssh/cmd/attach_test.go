@@ -26,9 +26,6 @@ func TestAttachOptions(t *testing.T) {
 	assert.Equal(t, "air-ssh-1a2b", opts.SessionIdentifier())
 	assert.True(t, opts.IsServerlessMode())
 	assert.Equal(t, "dogfood", opts.Profile)
-	// The key names must be the ones the server reads and writes.
-	assert.Equal(t, "client-public-key", opts.ClientPublicKeyName)
-	assert.Equal(t, "server-public-key", opts.ServerPublicKeyName)
 }
 
 func TestAttachOptionsReconnect(t *testing.T) {
@@ -86,37 +83,67 @@ func TestAttachInvalidIsNotConnected(t *testing.T) {
 	assert.False(t, IsNotConnected(errors.New("ssh exited with status 1")))
 }
 
-func TestCreateSessionKeysDeletesTheScopeWhenTheKeyFails(t *testing.T) {
-	ctx := cmdio.MockDiscard(t.Context())
+const (
+	attachUserName = "me@example.test"
+	attachScope    = "me@example.test-ssh-tunnel-keys"
+)
+
+// newAttachScopeMock expects CreateSessionKeys to create the user's keys scope.
+func newAttachScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
 	m := mocks.NewMockWorkspaceClient(t)
 	m.WorkspaceClient.Config = &config.Config{}
-	const scope = "me@example.test-air-ssh-1-ssh-tunnel-keys"
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: attachUserName}, nil)
 	secrets := m.GetMockSecretsAPI()
-	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: scope}).Return(nil)
+	secrets.EXPECT().ListSecretsByScope(mock.Anything, attachScope).Return(nil, databricks.ErrResourceDoesNotExist)
+	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: attachScope}).Return(nil)
+	return m
+}
+
+func TestCreateSessionKeysDeletesTheSessionSecretsWhenTheKeyFails(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := newAttachScopeMock(t)
+	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(nil, databricks.ErrResourceDoesNotExist)
 	secrets.EXPECT().PutSecret(mock.Anything, mock.Anything).Return(errors.New("quota exceeded"))
-	// The scope is new and holds no usable key, so nothing may be left behind.
-	secrets.EXPECT().DeleteScope(mock.Anything, workspace.DeleteScope{Scope: scope}).Return(nil)
+	// The scope holds the keys of the user's other sessions, so only this session's secrets go.
+	// The mock is strict: a DeleteScope call fails the test.
+	var deleted []string
+	secrets.EXPECT().DeleteSecret(mock.Anything, mock.MatchedBy(func(d workspace.DeleteSecret) bool { return d.Scope == attachScope })).
+		RunAndReturn(func(_ context.Context, d workspace.DeleteSecret) error {
+			deleted = append(deleted, d.Key)
+			return databricks.ErrResourceDoesNotExist
+		})
 
 	got, err := CreateSessionKeys(ctx, m.WorkspaceClient, AttachOptions{ConnectionName: "air-ssh-1"})
 
 	require.ErrorContains(t, err, "failed to create the SSH client key")
-	assert.Empty(t, got)
+	assert.Equal(t, SessionKeys{}, got)
+	assert.Equal(t, []string{
+		"client-private-key-conn-air-ssh-1",
+		"client-public-key-conn-air-ssh-1",
+		"server-private-key-conn-air-ssh-1",
+		"server-public-key-conn-air-ssh-1",
+		"cli-version-conn-air-ssh-1",
+		"run-id-conn-air-ssh-1",
+	}, deleted)
 }
 
 func TestCreateSessionKeys(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	m := mocks.NewMockWorkspaceClient(t)
-	const scope = "me@example.test-air-ssh-1-ssh-tunnel-keys"
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
+	m := newAttachScopeMock(t)
 	secrets := m.GetMockSecretsAPI()
-	secrets.EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: scope}).Return(nil)
 	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(nil, databricks.ErrResourceDoesNotExist)
-	secrets.EXPECT().PutSecret(mock.Anything, mock.MatchedBy(func(p workspace.PutSecret) bool { return p.Scope == scope })).Return(nil).Twice()
+	// The names Run reads for a serverless connection of this name, which the caller's server uses.
+	var stored []string
+	secrets.EXPECT().PutSecret(mock.Anything, mock.MatchedBy(func(p workspace.PutSecret) bool { return p.Scope == attachScope })).
+		RunAndReturn(func(_ context.Context, p workspace.PutSecret) error {
+			stored = append(stored, p.Key)
+			return nil
+		})
 
 	got, err := CreateSessionKeys(ctx, m.WorkspaceClient, AttachOptions{ConnectionName: "air-ssh-1"})
 
 	require.NoError(t, err)
-	assert.Equal(t, scope, got)
+	assert.Equal(t, SessionKeys{Scope: attachScope, AuthorizedKeySecretName: "client-public-key-conn-air-ssh-1"}, got)
+	assert.ElementsMatch(t, []string{"client-private-key-conn-air-ssh-1", "client-public-key-conn-air-ssh-1"}, stored)
 }

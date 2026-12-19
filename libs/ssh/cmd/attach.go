@@ -12,16 +12,17 @@ import (
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// The server a caller starts here runs this CLI's own `ssh server`, so it uses the secret scope
-// `ssh connect` uses. The caller decides the order of the steps and what to clean up.
-// Each session leaves a secret scope, key pair, known_hosts file and SSH config host under its
-// name, which a reconnect reuses. A later launch in the same workspace removes them, through
-// CleanupEndedSessions, once the run recorded in the scope has ended.
+// The server a caller starts here runs this CLI's own `ssh server` with --session-id set to the
+// connection name and --serverless, so it uses the secrets `ssh connect` uses for a serverless
+// connection of that name, in the user's keys scope. The caller decides the order of the steps
+// and what to clean up.
+// Each session leaves its secrets in that scope, and a key pair, known_hosts file and SSH config
+// host under its name, which a reconnect reuses. A later launch in the same workspace removes
+// them, through CleanupEndedSessions, once the run the session recorded has ended.
 
-const scopeCleanupTimeout = 30 * time.Second
+const secretsCleanupTimeout = 30 * time.Second
 
 // ErrArgsWithIDE refuses ssh arguments for an IDE session.
 var ErrArgsWithIDE = errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh")
@@ -77,32 +78,43 @@ func UploadServerBinaries(ctx context.Context, w *databricks.WorkspaceClient, a 
 	return err
 }
 
-// CreateSessionKeys creates a new secret scope with the client key; it deletes the scope if the key fails.
-//
-//deadcode:allow called by `air ssh` in cmd/air
-func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) (string, error) {
-	scope, err := keys.CreateNewKeysSecretScope(ctx, w, a.ConnectionName)
-	if err != nil {
-		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategorySecretScopeFailed, err)
-		return "", err
-	}
-	if _, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, w, scope, clientPrivateKeyName, clientPublicKeyName); err != nil {
-		DeleteSessionScope(ctx, w, scope)
-		err = fmt.Errorf("failed to create the SSH client key: %w", err)
-		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategoryKeyGenerationFailed, err)
-		return "", err
-	}
-	return scope, nil
+// SessionKeys are where a caller's server finds the session's client key: pass them to its
+// `ssh server` as --secret-scope-name and --authorized-key-secret-name.
+type SessionKeys struct {
+	Scope                   string
+	AuthorizedKeySecretName string
 }
 
-// DeleteSessionScope is best effort, on its own context: it often follows a Ctrl-C.
+// CreateSessionKeys stores the session's client key in the user's keys scope, creating the
+// scope if needed, and returns where it is. If the key fails, it deletes the session's secrets.
 //
 //deadcode:allow called by `air ssh` in cmd/air
-func DeleteSessionScope(ctx context.Context, w *databricks.WorkspaceClient, scope string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCleanupTimeout)
+func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) (SessionKeys, error) {
+	scope, err := keys.CreateKeysSecretScope(ctx, w)
+	if err != nil {
+		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategorySecretScopeFailed, err)
+		return SessionKeys{}, err
+	}
+	names := keys.SessionSecretNames(a.ConnectionName, true)
+	if _, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, w, scope, names.ClientPrivateKey, names.ClientPublicKey); err != nil {
+		DeleteSessionSecrets(ctx, w, scope, a.ConnectionName)
+		err = fmt.Errorf("failed to create the SSH client key: %w", err)
+		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategoryKeyGenerationFailed, err)
+		return SessionKeys{}, err
+	}
+	return SessionKeys{Scope: scope, AuthorizedKeySecretName: names.ClientPublicKey}, nil
+}
+
+// DeleteSessionSecrets deletes the secrets of the session named connectionName from scope, never
+// the scope itself: it holds the keys of all of the user's sessions. It is best effort, on its own
+// context: it often follows a Ctrl-C.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func DeleteSessionSecrets(ctx context.Context, w *databricks.WorkspaceClient, scope, connectionName string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), secretsCleanupTimeout)
 	defer cancel()
-	if err := w.Secrets.DeleteScope(ctx, workspace.DeleteScope{Scope: scope}); err != nil {
-		log.Warnf(ctx, "Failed to delete secret scope %s: %v", scope, err)
+	if err := deleteSessionSecrets(ctx, w, scope, connectionName); err != nil {
+		log.Warnf(ctx, "Failed to delete the secrets of session %s: %v", connectionName, err)
 	}
 }
 
@@ -164,9 +176,6 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		HandoverTimeout:       defaultHandoverTimeout,
 		KeepaliveInterval:     defaultKeepaliveInterval,
 		ServerTimeout:         defaultServerTimeout,
-		ClientPublicKeyName:   clientPublicKeyName,
-		ClientPrivateKeyName:  clientPrivateKeyName,
-		ServerPublicKeyName:   serverPublicKeyName,
 	}
 	return opts, opts.Validate()
 }
