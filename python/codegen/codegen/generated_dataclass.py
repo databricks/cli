@@ -19,6 +19,13 @@ KEEP_WHEN_EMPTY = {
     "ml.TableTrigger",
 }
 
+# Preserve [] only where omission leaves the workspace value unchanged.
+# Do not add CLI-native lists (permissions, grants, depends_on): YAML drops [] for them.
+KEEP_EMPTY_LIST = {
+    "resources.App.user_api_scopes",
+    "resources.Cluster.libraries",
+}
+
 
 @dataclass
 class GeneratedType:
@@ -279,6 +286,8 @@ def generate_dataclass(
     for name, prop in schema.properties.items():
         is_required = name in schema.required
         field = generate_field(namespace, name, prop, is_required=is_required)
+        if f"{schema_name}.{name}" in KEEP_EMPTY_LIST:
+            field = replace(field, default_factory="UnsetList")
 
         fields.append(field)
 

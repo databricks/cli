@@ -754,6 +754,8 @@ var configTypeNames = map[reflect.Type]string{
 type configField struct {
 	path     string
 	typeName string
+	// goType is the field's Go type, which decides what its YAML value may be.
+	goType   reflect.Type
 	required string
 	help     string
 	// group is the help heading the field is listed under; empty means "Fields".
@@ -975,6 +977,7 @@ func describeStruct(t reflect.Type, prefix string) []configField {
 		field := configField{
 			path:     prefix + "." + name,
 			typeName: configTypeName(f.Type),
+			goType:   f.Type,
 			required: f.Tag.Get("required"),
 			help:     f.Tag.Get("help"),
 			group:    f.Tag.Get("group"),
