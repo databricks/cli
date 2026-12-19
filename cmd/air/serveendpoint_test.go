@@ -3,6 +3,7 @@ package aircmd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -36,10 +37,50 @@ type fakeEndpoints struct {
 	failOnGets     map[int]bool
 	cutOffOnGets   map[int]bool
 	readyAfterGets int
+	// onRead, when set, is called with the number of each GET of the endpoint, under the
+	// fake's lock, before it answers: a test can change the endpoint between reads.
+	onRead func(read int)
+	// pendingUpdates makes a config update pending, in progress and started now, as the
+	// server reports an update that is under way; otherwise it replaces the current config.
+	pendingUpdates bool
 	// failure, when set, is why every create and config update fails: what it was
 	// deploying goes to the pending config, with this reason in its state, and the
-	// current config stays as it was.
-	failure string
+	// current config stays as it was. deployFails makes them fail the same way with
+	// no reason, as a dedicated endpoint's update does.
+	failure     string
+	deployFails bool
+	// events is what the events read answers with, in the order given. eventsRaw, when
+	// set, is the body it answers with instead; eventsFail answers it with an error, and
+	// eventsDelay holds it back until the request is abandoned. eventReads counts the reads.
+	events      []fakeEvent
+	eventsRaw   string
+	eventsFail  bool
+	eventsDelay time.Duration
+	// onEvents, when set, runs as the events read arrives, and the read then waits until the
+	// client has given up on it.
+	onEvents   func()
+	eventReads int
+	// failAfterGets, when set, makes the endpoint's update fail from that GET on: a
+	// pending update the endpoint is making fails while air serve waits for it.
+	failAfterGets int
+	// serviceLog is the body the service log read answers with, and an error when it
+	// is nil; logsFail answers it with an error. logNames holds the served name of each read.
+	serviceLog *string
+	logsFail   bool
+	logsDelay  time.Duration
+	// onLogs, when set, runs as the service log read arrives, and the read then waits until the
+	// client has given up on it.
+	onLogs   func()
+	logNames []string
+}
+
+// fakeEvent is an event the events read answers with, written at timestamp (milliseconds
+// since the Unix epoch) for configVersion.
+type fakeEvent struct {
+	eventType     string
+	message       string
+	timestamp     int64
+	configVersion int
 }
 
 // withDeadline returns the test's context with a deadline, which the model
@@ -55,6 +96,16 @@ func newFakeEndpoints(t *testing.T, existing *servingEndpoint) *fakeEndpoints {
 		t:          t,
 		endpoint:   existing,
 		finalState: serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateNotUpdating},
+	}
+}
+
+// waitUntilAbandoned holds a request its client has given up on, so the client's read fails
+// rather than being answered. The wait is bounded, so a client that never gives up can't hang
+// the test.
+func waitUntilAbandoned(r *http.Request) {
+	select {
+	case <-r.Context().Done():
+	case <-time.After(10 * time.Second):
 	}
 }
 
@@ -111,11 +162,78 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, e := range req.ServedEntities {
 			entities = append(entities, observeServing(e))
 		}
-		f.deploy(entities)
+		if f.pendingUpdates {
+			for i := range entities {
+				entities[i].State = &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentCreating, DeploymentStateMessage: "Deploying served entities."}
+			}
+			f.endpoint.PendingConfig = &endpointConfig{ServedEntities: entities, StartTime: time.Now().UnixMilli()}
+		} else {
+			f.deploy(entities)
+		}
 		f.endpoint.State = &f.finalState
+	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/events"):
+		f.eventReads++
+		if f.onEvents != nil {
+			f.onEvents()
+			waitUntilAbandoned(r)
+		}
+		if f.eventsDelay > 0 {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(f.eventsDelay):
+			}
+		}
+		if f.eventsFail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error_code": "INTERNAL_ERROR", "message": "Something went wrong."}`))
+			return
+		}
+		if f.eventsRaw != "" {
+			_, _ = w.Write([]byte(f.eventsRaw))
+			return
+		}
+		var events endpointEvents
+		for _, event := range f.events {
+			events.Events = append(events.Events, endpointEvent{ConfigVersion: eventConfigVersion(event.configVersion), EventType: event.eventType, Message: event.message, Timestamp: event.timestamp})
+		}
+		assert.NoError(f.t, json.NewEncoder(w).Encode(events))
+		return
+	case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/served-models/") && strings.HasSuffix(r.URL.Path, "/logs"):
+		parts := strings.Split(r.URL.Path, "/")
+		f.logNames = append(f.logNames, parts[len(parts)-2])
+		if f.onLogs != nil {
+			f.onLogs()
+			waitUntilAbandoned(r)
+		}
+		if f.logsDelay > 0 {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(f.logsDelay):
+			}
+		}
+		if f.logsFail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error_code": "INTERNAL_ERROR", "message": "Something went wrong."}`))
+			return
+		}
+		if f.serviceLog == nil {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code": "NOT_FOUND", "message": "No API found."}`))
+			return
+		}
+		assert.NoError(f.t, json.NewEncoder(w).Encode(serving.ServerLogsResponse{Logs: *f.serviceLog}))
+		return
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, servingEndpointsPath+"/"):
 		if f.endpoint != nil {
 			f.gets++
+			if f.onRead != nil {
+				f.onRead(f.gets)
+			}
+			if f.failAfterGets > 0 && f.gets >= f.failAfterGets && updating(f.endpoint) {
+				f.endpoint.State = &serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+			}
 			if f.failOnGets[f.gets] {
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"error_code": "INTERNAL_ERROR", "message": "Something went wrong."}`))
@@ -147,7 +265,7 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // deploy applies a create or config update of entities: they become the endpoint's
 // config, or, when failure is set, its pending config with the reason.
 func (f *fakeEndpoints) deploy(entities []observedEntity) {
-	if f.failure == "" {
+	if f.failure == "" && !f.deployFails {
 		f.endpoint.Config = &endpointConfig{ServedEntities: entities}
 		f.endpoint.PendingConfig = nil
 		return
@@ -197,12 +315,12 @@ func observeServing(e serving.ServedEntityInput) observedEntity {
 	}
 }
 
-// observeDedicated are dedicated served entities, as the endpoint reports them.
+// observeDedicated are dedicated served entities, as the endpoint reports them. The
+// server names none, since air serve sends none and a dedicated entity has no name.
 func observeDedicated(entities []dedicatedServedEntity) []observedEntity {
 	var out []observedEntity
 	for _, e := range entities {
 		out = append(out, observedEntity{
-			Name:                  servedName(e.EntityName, e.EntityVersion),
 			EntityName:            e.EntityName,
 			EntityVersion:         e.EntityVersion,
 			ProvisionedModelUnits: e.ProvisionedModelUnits,
@@ -212,8 +330,9 @@ func observeDedicated(entities []dedicatedServedEntity) []observedEntity {
 	return out
 }
 
-// servedName is the name the server gives a served entity air serve sends without
-// one: the last part of the model's Unity Catalog name, and its version.
+// servedName is the name the server gives a served entity of serving compute that air
+// serve sends without one: the last part of the model's Unity Catalog name, and its
+// version.
 func servedName(entityName, version string) string {
 	return entityName[strings.LastIndex(entityName, ".")+1:] + "-" + version
 }
@@ -222,7 +341,6 @@ func servedName(entityName, version string) string {
 func observe(entity servedEntity) observedEntity {
 	if entity.Dedicated != nil {
 		return observedEntity{
-			Name:                  servedName(entity.EntityName, entity.EntityVersion),
 			EntityName:            entity.EntityName,
 			EntityVersion:         entity.EntityVersion,
 			ProvisionedModelUnits: entity.Dedicated.ProvisionedModelUnits,
@@ -307,7 +425,7 @@ func TestServeOnEndpointWithoutWatchReturnsOnceAccepted(t *testing.T) {
 			fake := newFakeEndpoints(t, tt.existing)
 			srv := fake.start()
 			polls := 0
-			ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, func(*servingEndpoint) { polls++ })
+			ready, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, nil, nil, func(*servingEndpoint, bool) { polls++ })
 			require.NoError(t, err)
 			assert.False(t, ready)
 			assert.Equal(t, tt.wantWrites, fake.writes)
@@ -350,7 +468,7 @@ func TestServeOnEndpointRefusesAnotherModelBeforeWaitingBehindItsUpdate(t *testi
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the endpoint is refused, so nothing waits behind its update")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, behindUpdate, nil, func(*servingEndpoint) { polls++ })
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), false, behindUpdate, nil, func(*servingEndpoint, bool) { polls++ })
 	assert.ErrorContains(t, err, "endpoint qwen-chat serves version 5 of main.models.llama")
 	assert.Zero(t, polls)
 	assert.Empty(t, fake.writes)
@@ -362,7 +480,7 @@ func TestServeOnEndpointUpdatesOnceAnotherUpdateFails(t *testing.T) {
 	fake := newFakeEndpoints(t, existing)
 	srv := fake.start()
 
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, func(endpoint *servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, func(endpoint *servingEndpoint, _ bool) {
 		// The other update fails after the first poll, which frees the endpoint.
 		if updating(endpoint) {
 			fake.mu.Lock()
@@ -508,7 +626,7 @@ func TestServeOnEndpointWaitsForAPendingUpdateOnOtherCompute(t *testing.T) {
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the update in progress is to this version, not another")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, behindUpdate, nil, func(*servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", entity, true, behindUpdate, nil, func(*servingEndpoint, bool) {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		fake.endpoint = endpointServing(resizedEntity("3"), readyState)
@@ -783,7 +901,7 @@ func TestServeOnEndpointWaitsForItsOwnPendingUpdate(t *testing.T) {
 	behindUpdate := func(*servingEndpoint) {
 		assert.Fail(t, "the update in progress is to this version, not another")
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(*servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(*servingEndpoint, bool) {
 		// The pending update finishes after the first poll.
 		polls++
 		fake.mu.Lock()
@@ -807,7 +925,7 @@ func TestServeOnEndpointWaitsForAnotherUpdateBeforeUpdating(t *testing.T) {
 		assert.Empty(t, fake.writes)
 		behind = append(behind, describeEntities(pendingEntities(endpoint)))
 	}
-	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(endpoint *servingEndpoint) {
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, behindUpdate, nil, func(endpoint *servingEndpoint, _ bool) {
 		// The other update finishes after the first poll.
 		if updating(endpoint) {
 			fake.mu.Lock()
@@ -936,28 +1054,49 @@ func TestServeOnEndpointNamesTheLogsOfAFailedUpdate(t *testing.T) {
 		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev")
 }
 
+// updateFailureOf is updateFailure of endpoint for entity, named qwen-chat, with the
+// endpoint's events and service logs read from a fake of the endpoints API, under the
+// profile dev.
+func updateFailureOf(t *testing.T, fake *fakeEndpoints, endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate) error {
+	t.Helper()
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev"
+	e, err := newEndpointAPI(w)
+	require.NoError(t, err)
+	return updateFailure(withDeadline(t), e, "qwen-chat", endpoint, entity, state, "linux")
+}
+
+// nameless is endpoint with no name in the reply.
+func nameless(endpoint *servingEndpoint) *servingEndpoint {
+	endpoint.Name = ""
+	return endpoint
+}
+
+// pendingOf is entity as a pending config of an endpoint reports it, in deployment, with
+// message as the reason in its state.
+func pendingOf(entity servedEntity, deployment serving.ServedModelStateDeployment, message string) *servingEndpoint {
+	pending := observe(entity)
+	pending.State = &serving.ServedModelState{Deployment: deployment, DeploymentStateMessage: message}
+	return &servingEndpoint{Name: "qwen-chat", PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}}}
+}
+
 func TestUpdateFailure(t *testing.T) {
-	failed := func(version string, deployment serving.ServedModelStateDeployment) *servingEndpoint {
-		pending := observe(testEntity(version))
-		pending.State = &serving.ServedModelState{Deployment: deployment, DeploymentStateMessage: "Model server crashed."}
-		return &servingEndpoint{Name: "qwen-chat", PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}}}
-	}
 	const noReason = "\n\nCheck its events and logs in the Serving UI"
+	// A dedicated endpoint has no logs, so its error lists the events, which this fake has none of.
+	const noEvents = "\n\nTo list its events, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events -p dev"
+	const failed = serving.ServedModelStateDeploymentDeploymentFailed
 	// The version is also served under its name, so the logs commands read that
 	// version, not the failed one.
-	servedAlready := failed("3", serving.ServedModelStateDeploymentDeploymentFailed)
+	servedAlready := pendingOf(testEntity("3"), failed, "Model server crashed.")
 	servedAlready.Config = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("3"))}}
 	// Without a reason, the endpoint has no message of its own to point at the logs.
-	silentPending := observe(testEntity("3"))
-	silentPending.State = &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentFailed}
-	silent := &servingEndpoint{
-		Name:          "qwen-chat",
-		Config:        &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("3"))}},
-		PendingConfig: &endpointConfig{ServedEntities: []observedEntity{silentPending}},
-	}
+	silent := pendingOf(testEntity("3"), failed, "")
+	silent.Config = servedAlready.Config
 	for _, tt := range []struct {
 		name      string
 		endpoint  *servingEndpoint
+		entity    servedEntity
 		state     serving.EndpointStateConfigUpdate
 		message   string
 		code      string
@@ -965,7 +1104,8 @@ func TestUpdateFailure(t *testing.T) {
 	}{
 		{
 			name:     "the version's deployment failed",
-			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentFailed),
+			endpoint: pendingOf(testEntity("3"), failed, "Model server crashed."),
+			entity:   testEntity("3"),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message: "the endpoint's update ended in UPDATE_FAILED: Model server crashed.\n\n" +
 				"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n" +
@@ -973,15 +1113,30 @@ func TestUpdateFailure(t *testing.T) {
 			code: "ENDPOINT_UPDATE_FAILED",
 		},
 		{
+			// A served entity with no name has no logs commands to name.
+			name: "the version's deployment failed with no name",
+			endpoint: func() *servingEndpoint {
+				unnamed := pendingOf(testEntity("3"), failed, "Model server crashed.")
+				unnamed.PendingConfig.ServedEntities[0].Name = ""
+				return unnamed
+			}(),
+			entity:  testEntity("3"),
+			state:   serving.EndpointStateConfigUpdateUpdateFailed,
+			message: "the endpoint's update ended in UPDATE_FAILED: Model server crashed." + noReason,
+			code:    "ENDPOINT_UPDATE_FAILED",
+		},
+		{
 			name:     "the version's deployment failed, and the endpoint also serves it under the same name",
 			endpoint: servedAlready,
+			entity:   testEntity("3"),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed.\n\nCheck its events and logs in the Serving UI",
 			code:     "ENDPOINT_UPDATE_FAILED",
 		},
 		{
 			name:     "the reason is for another version, left by an earlier update",
-			endpoint: failed("2", serving.ServedModelStateDeploymentDeploymentFailed),
+			endpoint: pendingOf(testEntity("2"), failed, "Model server crashed."),
+			entity:   testEntity("3"),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
 			code:     "ENDPOINT_UPDATE_FAILED",
@@ -989,6 +1144,7 @@ func TestUpdateFailure(t *testing.T) {
 		{
 			name:     "the version's deployment failed without a reason, and the endpoint also serves it under the same name",
 			endpoint: silent,
+			entity:   testEntity("3"),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
 			code:     "ENDPOINT_UPDATE_FAILED",
@@ -996,14 +1152,24 @@ func TestUpdateFailure(t *testing.T) {
 		{
 			// Such as no capacity, or a server that didn't start in time.
 			name:     "the version's deployment was aborted",
-			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentAborted),
+			endpoint: pendingOf(testEntity("3"), serving.ServedModelStateDeploymentDeploymentAborted, "Model server crashed."),
+			entity:   testEntity("3"),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed.",
 			code:     "ENDPOINT_UPDATE_FAILED",
 		},
 		{
+			name:     "the version's deployment was aborted without a reason",
+			endpoint: pendingOf(testEntity("3"), serving.ServedModelStateDeploymentDeploymentAborted, ""),
+			entity:   testEntity("3"),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
 			name:     "the version's deployment hadn't ended",
-			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentCreating),
+			endpoint: pendingOf(testEntity("3"), serving.ServedModelStateDeploymentDeploymentCreating, "Model server crashed."),
+			entity:   testEntity("3"),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
 			code:     "ENDPOINT_UPDATE_FAILED",
@@ -1011,25 +1177,79 @@ func TestUpdateFailure(t *testing.T) {
 		{
 			name:     "no pending config",
 			endpoint: &servingEndpoint{Name: "qwen-chat"},
+			entity:   testEntity("3"),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
 			code:     "ENDPOINT_UPDATE_FAILED",
 		},
 		{
+			// A dedicated endpoint has no logs, so its error lists its events. Without a
+			// reason in its state, the events are all the error can say.
+			name:     "a dedicated update that failed with no reason",
+			endpoint: pendingOf(testDedicatedEntity("3"), failed, ""),
+			entity:   testDedicatedEntity("3"),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noEvents,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			// The commands name the endpoint the caller asked for, not the reply's name.
+			name:     "a dedicated update whose reply names no endpoint",
+			endpoint: nameless(pendingOf(testDedicatedEntity("3"), failed, "")),
+			entity:   testDedicatedEntity("3"),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noEvents,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			// The reason in the endpoint's state is kept, and the events follow it.
+			name:     "a dedicated update that failed with a reason in its state",
+			endpoint: pendingOf(testDedicatedEntity("3"), failed, "Model server crashed."),
+			entity:   testDedicatedEntity("3"),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed." + noEvents,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "a dedicated deployment was aborted without a reason",
+			endpoint: pendingOf(testDedicatedEntity("3"), serving.ServedModelStateDeploymentDeploymentAborted, ""),
+			entity:   testDedicatedEntity("3"),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noEvents,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			// A canceled update is not the endpoint's failure report: a stop during the wait is
+			// still the stop, and nothing is read for it.
+			name:      "a dedicated update that was canceled",
+			endpoint:  pendingOf(testDedicatedEntity("3"), serving.ServedModelStateDeploymentDeploymentAborted, ""),
+			entity:    testDedicatedEntity("3"),
+			state:     serving.EndpointStateConfigUpdateUpdateCanceled,
+			message:   "the endpoint's update ended in UPDATE_CANCELED\n\nCheck its events in the Serving UI",
+			code:      "INTERNAL_ERROR",
+			retryable: true,
+		},
+		{
 			// Someone canceled the update, so sending it again can work.
 			name:      "canceled",
-			endpoint:  failed("3", serving.ServedModelStateDeploymentDeploymentAborted),
+			endpoint:  pendingOf(testEntity("3"), serving.ServedModelStateDeploymentDeploymentAborted, "Model server crashed."),
+			entity:    testEntity("3"),
 			state:     serving.EndpointStateConfigUpdateUpdateCanceled,
 			message:   "the endpoint's update ended in UPDATE_CANCELED" + noReason,
 			code:      "INTERNAL_ERROR",
 			retryable: true,
 		},
 	} {
-		err := updateFailure(tt.endpoint, testEntity("3"), tt.state, "linux", "dev")
+		fake := newFakeEndpoints(t, tt.endpoint)
+		err := updateFailureOf(t, fake, tt.endpoint, tt.entity, tt.state)
 		assert.EqualError(t, err, tt.message, tt.name)
 		code, retryable := modelErrorCode(err)
 		assert.Equal(t, tt.code, code, tt.name)
 		assert.Equal(t, tt.retryable, retryable, tt.name)
+		assert.Equal(t, tt.code == codeEndpointUpdateFailed, isUpdateFailure(err), tt.name)
+		if tt.state == serving.EndpointStateConfigUpdateUpdateCanceled {
+			assert.Zero(t, fake.eventReads, tt.name)
+		}
 	}
 }
 
@@ -1080,13 +1300,76 @@ func TestServedModelLogsHint(t *testing.T) {
 	}
 }
 
-func TestUpdateFailureWithoutLogsCommandsWhenTheProfileCannotBeQuoted(t *testing.T) {
-	pending := observe(testEntity("3"))
-	pending.State = &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentFailed, DeploymentStateMessage: "Model server crashed."}
-	endpoint := &servingEndpoint{Name: "qwen-chat", PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}}}
+func TestServedModelLogsHintQuotesNames(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		goos     string
+		endpoint string
+		served   string
+		want     string
+	}{
+		{
+			name:     "a POSIX shell quotes an endpoint name with a space",
+			goos:     "linux",
+			endpoint: "qwen chat",
+			served:   "qwen-3",
+			want:     "To read the service logs, run:\n  databricks serving-endpoints logs 'qwen chat' qwen-3\nTo read the build logs, run:\n  databricks serving-endpoints build-logs 'qwen chat' qwen-3",
+		},
+		{
+			name:     "a POSIX shell quotes a served name with a space",
+			goos:     "linux",
+			endpoint: "qwen-chat",
+			served:   "qwen 3",
+			want:     "To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat 'qwen 3'\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat 'qwen 3'",
+		},
+		{
+			name:     "a POSIX shell escapes a single quote in a served name",
+			goos:     "linux",
+			endpoint: "qwen-chat",
+			served:   "qwen'3",
+			want:     "To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat 'qwen'\\''3'\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat 'qwen'\\''3'",
+		},
+		{
+			name:     "cmd.exe and PowerShell quote an endpoint name with a space in double quotes",
+			goos:     "windows",
+			endpoint: "qwen chat",
+			served:   "qwen-3",
+			want:     "To read the service logs, run:\n  databricks serving-endpoints logs \"qwen chat\" qwen-3\nTo read the build logs, run:\n  databricks serving-endpoints build-logs \"qwen chat\" qwen-3",
+		},
+		{
+			// PowerShell expands $ inside double quotes, so the name can't be printed safely.
+			name:     "a served name cmd.exe and PowerShell can't quote gets no hint",
+			goos:     "windows",
+			endpoint: "qwen-chat",
+			served:   "qwen$3",
+			want:     "",
+		},
+		{
+			name:     "a served name with a control character gets no hint",
+			goos:     "linux",
+			endpoint: "qwen-chat",
+			served:   "qwen\x1b[31m3",
+			want:     "",
+		},
+	} {
+		assert.Equal(t, tt.want, servedModelLogsHint(tt.goos, "", tt.endpoint, tt.served), tt.name)
+	}
+}
 
-	err := updateFailure(endpoint, testEntity("3"), serving.EndpointStateConfigUpdateUpdateFailed, "windows", "dev$1")
+func TestUpdateFailureWithoutLogsCommandsWhenTheProfileCannotBeQuoted(t *testing.T) {
+	endpoint := pendingOf(testEntity("3"), serving.ServedModelStateDeploymentDeploymentFailed, "Model server crashed.")
+	fake := newFakeEndpoints(t, endpoint)
+	fake.serviceLog = new(string)
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev$1"
+	e, err := newEndpointAPI(w)
+	require.NoError(t, err)
+
+	err = updateFailure(withDeadline(t), e, "qwen-chat", endpoint, testEntity("3"), serving.EndpointStateConfigUpdateUpdateFailed, "windows")
 	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed.\n\nCheck its events and logs in the Serving UI")
+	// Without a hint, no log is read either.
+	assert.Empty(t, fake.logNames)
 }
 
 func TestServeOnEndpointReportsAnEndpointThatIsNotReady(t *testing.T) {
@@ -1094,7 +1377,451 @@ func TestServeOnEndpointReportsAnEndpointThatIsNotReady(t *testing.T) {
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
-	assert.ErrorContains(t, err, "endpoint qwen-chat serves version 3 of main.models.qwen but isn't ready")
+	assert.EqualError(t, err, "endpoint isn't ready: endpoint qwen-chat serves version 3 of main.models.qwen but isn't ready; check its events and logs in the Serving UI")
+}
+
+// A dedicated endpoint has no logs, so the pointer names its events only.
+func TestServeOnEndpointReportsADedicatedEndpointThatIsNotReady(t *testing.T) {
+	fake := newFakeEndpoints(t, endpointServing(testDedicatedEntity("3"), serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateNotUpdating}))
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "endpoint isn't ready: endpoint qwen-chat serves version 3 of main.models.qwen but isn't ready. Check its events in the Serving UI")
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "ENDPOINT_NOT_READY", code)
+	assert.False(t, retryable)
+	assert.Equal(t, 0, fake.eventReads)
+}
+
+// The config version is display-only. A number or a quoted integer shows; any other value drops
+// only that version, and the events still list.
+func TestServeOnEndpointReadsAConfigVersionLeniently(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		version string
+		line    string
+	}{
+		{
+			name:    "a quoted integer",
+			version: `"3"`,
+			line:    "  2026-12-17T01:05:35Z  config version 3  Configuration deployment failed.",
+		},
+		{
+			name:    "a value that isn't an integer",
+			version: `"soon"`,
+			line:    "  2026-12-17T01:05:35Z  Configuration deployment failed.",
+		},
+		{
+			name:    "an object",
+			version: `{"n": 3}`,
+			line:    "  2026-12-17T01:05:35Z  Configuration deployment failed.",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeEndpoints(t, nil)
+			fake.deployFails = true
+			fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+			fake.eventsRaw = fmt.Sprintf(`{"events": [{"event_type": "ENDPOINT_UPDATE_EVENT", "message": "Configuration deployment failed.", "timestamp": 1797469535000, "config_version": %s}]}`, tt.version)
+			srv := fake.start()
+
+			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+				"Latest events on the endpoint, newest first:\n"+tt.line+"\n"+
+				"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+		})
+	}
+}
+
+// The events of a dedicated update that fails are listed newest first, whatever order the
+// server gives them in, each with its time, and with the command that lists them again.
+func TestServeOnEndpointListsTheEventsOfAFailedDedicatedUpdate(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		events []fakeEvent
+	}{
+		{
+			name: "newest first",
+			events: []fakeEvent{
+				{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000, configVersion: 3},
+				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000, configVersion: 2},
+			},
+		},
+		{
+			name: "oldest first",
+			events: []fakeEvent{
+				{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000, configVersion: 2},
+				{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000, configVersion: 3},
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeEndpoints(t, nil)
+			fake.deployFails = true
+			fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+			fake.events = tt.events
+			srv := fake.start()
+			w := newTestWorkspaceClient(t, srv.URL)
+			w.Config.Profile = "dev"
+
+			_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+				"Latest events on the endpoint, newest first:\n"+
+				"  2026-12-17T01:05:35Z  config version 3  Configuration deployment failed.\n"+
+				"  2026-12-17T01:05:34Z  config version 2  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
+				"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events -p dev")
+			code, retryable := modelErrorCode(err)
+			assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
+			assert.False(t, retryable)
+			assert.NotZero(t, fake.eventReads, "the events were read")
+			assert.Empty(t, fake.logNames)
+		})
+	}
+}
+
+// At most maxEvents of the newest events are listed.
+func TestServeOnEndpointListsOnlyTheNewestEvents(t *testing.T) {
+	fake := newFakeEndpoints(t, nil)
+	fake.deployFails = true
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	var events []fakeEvent
+	var want strings.Builder
+	for i := range maxEvents + 2 {
+		events = append(events, fakeEvent{eventType: "ENDPOINT_UPDATE_EVENT", message: fmt.Sprintf("Event %d.", i), timestamp: 1797469534000 + int64(i)*1000})
+	}
+	fake.events = events
+	for i := maxEvents + 1; i >= 2; i-- {
+		fmt.Fprintf(&want, "\n  2026-12-17T01:05:%02dZ  Event %d.", 34+i, i)
+	}
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\nLatest events on the endpoint, newest first:"+want.String()+
+		"\nTo list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+}
+
+// An event of any type is listed, the generic one included.
+func TestServeOnEndpointListsAGenericEvent(t *testing.T) {
+	fake := newFakeEndpoints(t, nil)
+	fake.deployFails = true
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.events = []fakeEvent{{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000}}
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+		"Latest events on the endpoint, newest first:\n  2026-12-17T01:05:35Z  Configuration deployment failed.\n"+
+		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+}
+
+// The reason the endpoint's state gives is kept, and the events follow it.
+func TestServeOnEndpointKeepsTheReasonOfADedicatedUpdate(t *testing.T) {
+	fake := newFakeEndpoints(t, nil)
+	fake.deployFails = true
+	fake.failure = "Model server crashed."
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.events = []fakeEvent{{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000}}
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed.\n\n"+
+		"Latest events on the endpoint, newest first:\n  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
+		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+}
+
+// A resumed wait, for an update this run didn't send, lists the events too.
+func TestServeOnEndpointListsTheEventsOfAResumedWait(t *testing.T) {
+	pending := observe(testDedicatedEntity("3"))
+	pending.State = &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentFailed}
+	fake := newFakeEndpoints(t, &servingEndpoint{
+		Name:          "qwen-chat",
+		State:         &serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress},
+		PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}},
+	})
+	fake.failAfterGets = 2
+	fake.events = []fakeEvent{{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000}}
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+		"Latest events on the endpoint, newest first:\n  2026-12-17T01:05:34Z  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
+		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+	// The wait sent nothing: it only waited for the update another run sent.
+	assert.Empty(t, fake.writes)
+	assert.NotZero(t, fake.eventReads, "the events were read")
+}
+
+// When the events can't be read, decoded or are empty, the error gives only the command
+// that lists them: it says nothing about reasons, and a failed read changes nothing else.
+func TestServeOnEndpointPrintsOnlyTheCommandWhenTheEventsCannotBeRead(t *testing.T) {
+	const command = "\n\nTo list its events, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events -p dev"
+	for _, tt := range []struct {
+		name   string
+		events []fakeEvent
+		raw    string
+		fails  bool
+	}{
+		{
+			name:  "the read fails",
+			fails: true,
+		},
+		{
+			name: "there are no events",
+		},
+		{
+			name: "a field has an unexpected type",
+			raw:  `{"events": [{"event_type": "ENDPOINT_UPDATE_EVENT", "message": "x", "timestamp": "soon"}]}`,
+		},
+		{
+			name: "the body isn't JSON",
+			raw:  `not json`,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeEndpoints(t, nil)
+			fake.deployFails = true
+			fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+			fake.events = tt.events
+			fake.eventsRaw = tt.raw
+			fake.eventsFail = tt.fails
+			srv := fake.start()
+			w := newTestWorkspaceClient(t, srv.URL)
+			w.Config.Profile = "dev"
+
+			_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED"+command)
+			code, retryable := modelErrorCode(err)
+			assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
+			assert.False(t, retryable)
+			assert.NotZero(t, fake.eventReads, "the events were read")
+		})
+	}
+}
+
+// A read of the events that runs past failureReadTimeout counts as failed: a slow read doesn't
+// hold the error back.
+func TestServeOnEndpointDoesNotWaitLongForSlowEvents(t *testing.T) {
+	restore := failureReadTimeout
+	failureReadTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { failureReadTimeout = restore })
+
+	fake := newFakeEndpoints(t, nil)
+	fake.deployFails = true
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.eventsDelay = time.Minute
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev"
+
+	start := time.Now()
+	_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+	assert.Less(t, time.Since(start), 10*time.Second)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+		"To list its events, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events -p dev")
+}
+
+// A served version's service log is read with the same deadline: a slow log leaves the commands
+// alone, as an unreadable one does.
+func TestServeOnEndpointNamesNoLogLinesWhenTheLogIsSlow(t *testing.T) {
+	restore := failureReadTimeout
+	failureReadTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { failureReadTimeout = restore })
+
+	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	fake.deployFails = true
+	fake.failure = "Model server crashed before it became ready (exit code 3)."
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	logs := "line"
+	fake.serviceLog = &logs
+	fake.logsDelay = time.Minute
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev"
+
+	start := time.Now()
+	_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testEntity("3"), true, nil, nil, nil)
+	assert.Less(t, time.Since(start), 10*time.Second)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n"+
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev")
+}
+
+// Event texts are on one line without control characters, and cut by characters, not bytes.
+func TestServeOnEndpointCleansAndCutsEventTexts(t *testing.T) {
+	fake := newFakeEndpoints(t, nil)
+	fake.deployFails = true
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.events = []fakeEvent{{
+		eventType: "ENDPOINT_MODEL_SCAN_EVENT",
+		message:   "\x1b[31mModel\tpreparation  failed\x1b[0m " + strings.Repeat("é", 250),
+		timestamp: 1797469534000,
+	}}
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev"
+
+	_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+	// "Model preparation failed " is 25 characters; with 172 more, the text is 197 and "..." follows.
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+		"Latest events on the endpoint, newest first:\n  2026-12-17T01:05:34Z  Model preparation failed "+strings.Repeat("é", 172)+"...\n"+
+		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events -p dev")
+}
+
+// An event with no time or message is shown by what it has: its time is unknown, and its type
+// stands for its text.
+func TestServeOnEndpointShowsAnEventWithNoTimeOrMessage(t *testing.T) {
+	fake := newFakeEndpoints(t, nil)
+	fake.deployFails = true
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.events = []fakeEvent{{eventType: "ENDPOINT_UPDATE_EVENT"}}
+	srv := fake.start()
+
+	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+		"Latest events on the endpoint, newest first:\n  unknown time  ENDPOINT_UPDATE_EVENT\n"+
+		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+}
+
+// An event with neither a time nor a message shows what it has, and no trailing spaces: its
+// time alone, or its type cut like a message when the type is all there is.
+func TestServeOnEndpointShowsWhatAnEventHas(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		event fakeEvent
+		line  string
+	}{
+		{
+			name:  "a time alone",
+			event: fakeEvent{timestamp: 1797469535000},
+			line:  "  2026-12-17T01:05:35Z",
+		},
+		{
+			name:  "a long type alone",
+			event: fakeEvent{eventType: strings.Repeat("T", 250), timestamp: 1797469535000},
+			line:  "  2026-12-17T01:05:35Z  " + strings.Repeat("T", 197) + "...",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeEndpoints(t, nil)
+			fake.deployFails = true
+			fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+			fake.events = []fakeEvent{tt.event}
+			srv := fake.start()
+
+			_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
+			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
+				"Latest events on the endpoint, newest first:\n"+tt.line+
+				"\nTo list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
+		})
+	}
+}
+
+// A tab between two words of a service log line keeps them apart.
+func TestServeOnEndpointKeepsTheWordsOfALogLine(t *testing.T) {
+	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	fake.deployFails = true
+	fake.failure = "Model server crashed before it became ready (exit code 3)."
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	logs := "error:\tmodel load failed\x1b[31m  at step 3\n"
+	fake.serviceLog = &logs
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev"
+
+	_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
+		"Last lines of the service logs:\n  error: model load failed at step 3\n\n"+
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n"+
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev")
+}
+
+// cutLine cuts by characters, not bytes, and keeps a line that fits as it is.
+func TestCutLine(t *testing.T) {
+	assert.Equal(t, strings.Repeat("é", 200), cutLine(strings.Repeat("é", 200)))
+	cut := cutLine(strings.Repeat("é", 250))
+	assert.Equal(t, strings.Repeat("é", 197)+"...", cut)
+	assert.Len(t, []rune(cut), 200)
+}
+
+// A served version whose update fails names the last lines of its service log before the
+// commands that read the whole log. Only the last 20 lines show, each cut to 200 characters,
+// and their control characters and blank lines are dropped.
+func TestServeOnEndpointNamesTheLastLinesOfAFailedServedVersion(t *testing.T) {
+	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	fake.deployFails = true
+	fake.failure = "Model server crashed before it became ready (exit code 3)."
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	var log strings.Builder
+	for i := 1; i <= 25; i++ {
+		switch i {
+		case 6:
+			fmt.Fprintf(&log, "\x1b[31mline %02d\x1b[0m\n", i)
+		case 7:
+			log.WriteString("   \n")
+		case 25:
+			fmt.Fprintf(&log, "line %02d %s\n", i, strings.Repeat("x", 300))
+		default:
+			fmt.Fprintf(&log, "line %02d\n", i)
+		}
+	}
+	logs := log.String()
+	fake.serviceLog = &logs
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev"
+
+	_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testEntity("3"), true, nil, nil, nil)
+	// Lines 1 to 4 are past the last 20 non-blank ones.
+	lines := []string{"line 05", "line 06"}
+	for i := 8; i <= 24; i++ {
+		lines = append(lines, fmt.Sprintf("line %02d", i))
+	}
+	lines = append(lines, "line 25 "+strings.Repeat("x", 189)+"...")
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
+		"Last lines of the service logs:\n  "+strings.Join(lines, "\n  ")+"\n\n"+
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n"+
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev")
+	assert.Equal(t, []string{"qwen-3"}, fake.logNames)
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
+	assert.False(t, retryable)
+}
+
+// A served version whose log is empty, or can't be read, gets the commands alone.
+func TestServeOnEndpointNamesNoLogLinesWithoutAny(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		log      string
+		logsFail bool
+	}{
+		{
+			name: "an empty log",
+		},
+		{
+			name: "a log of blank lines",
+			log:  "\n  \n",
+		},
+		{
+			name:     "the log can't be read",
+			logsFail: true,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+			fake.deployFails = true
+			fake.failure = "Model server crashed before it became ready (exit code 3)."
+			fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+			fake.serviceLog = &tt.log
+			fake.logsFail = tt.logsFail
+			srv := fake.start()
+			w := newTestWorkspaceClient(t, srv.URL)
+			w.Config.Profile = "dev"
+
+			_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testEntity("3"), true, nil, nil, nil)
+			assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
+				"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n"+
+				"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev")
+		})
+	}
 }
 
 func TestDedicatedEntityJSON(t *testing.T) {
@@ -1143,4 +1870,14 @@ func TestServesOnlyDedicated(t *testing.T) {
 	assert.True(t, servesOnly([]observedEntity{observe(entity)}, entity))
 	assert.False(t, servesOnly([]observedEntity{observe(testEntity("3"))}, entity), "serving compute isn't a dedicated entity")
 	assert.False(t, servesOnly([]observedEntity{observe(entity)}, testEntity("3")), "a dedicated entity isn't serving compute")
+}
+
+// An entity is running when the current config serves an entity with its name, and an empty
+// name names nothing, so it is never running, even beside a current entity with no name.
+func TestServedNameRunning(t *testing.T) {
+	current := &servingEndpoint{Config: &endpointConfig{ServedEntities: []observedEntity{{Name: "qwen-3"}, {Name: ""}}}}
+	assert.True(t, servedNameRunning(current, observedEntity{Name: "qwen-3"}))
+	assert.False(t, servedNameRunning(current, observedEntity{Name: "qwen-4"}))
+	assert.False(t, servedNameRunning(current, observedEntity{Name: ""}))
+	assert.False(t, servedNameRunning(&servingEndpoint{}, observedEntity{Name: ""}))
 }
