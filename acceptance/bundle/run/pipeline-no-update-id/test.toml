@@ -1,0 +1,6 @@
+RecordRequests = true
+
+# A start-update response that names no update.
+[[Server]]
+Pattern = "POST /api/2.0/pipelines/{pipeline_id}/updates"
+Response.Body = '{}'

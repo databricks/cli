@@ -1,0 +1,13 @@
+trace $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+title "bundle run fails when the response names no update"
+trace musterr $CLI bundle run my_pipeline
+
+title "So do bundle run --no-wait and pipelines run"
+trace musterr $CLI bundle run --no-wait my_pipeline
+trace musterr $CLI pipelines run my_pipeline
+
+# --get shows that no run reads the update or its events.
+title "Recorded requests"
+trace print_requests.py --get //pipelines

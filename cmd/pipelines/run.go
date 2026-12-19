@@ -340,7 +340,7 @@ Refreshes all tables in the pipeline unless otherwise specified.
 		// Only displays the following pipeline run summary if the pipeline completes successfully,
 		// as runner.Run() returns an error if the pipeline doesn't complete successfully.
 		if ref.Description.SingularName == "pipeline" && runOutput != nil {
-			if pipelineOutput, ok := runOutput.(*bundlerunoutput.PipelineOutput); ok && pipelineOutput.UpdateId != "" {
+			if pipelineOutput, ok := runOutput.(*bundlerunoutput.PipelineOutput); ok {
 				w := b.WorkspaceClient(ctx)
 				err = fetchAndDisplayPipelineUpdate(ctx, w, ref.Resource.(*resources.Pipeline).ID, pipelineOutput.UpdateId)
 				if err != nil {

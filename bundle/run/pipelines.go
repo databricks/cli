@@ -130,6 +130,11 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 	}
 
 	updateID := res.UpdateId
+	// An empty ID would point the update URL and the wait at the pipeline's update list.
+	// The error says the request succeeded, since an update may be running.
+	if updateID == "" {
+		return nil, errors.New("the request to start the update succeeded, but its response has no update_id")
+	}
 
 	// Log the pipeline update URL as soon as it is available.
 	cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, updateID, pipelineID))
