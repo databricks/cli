@@ -25,7 +25,8 @@ type page[T any] struct {
 // reads one page at a time. Each request after the first sends only page_token and
 // max_results: the token carries the first request's filter and order_by, and the API
 // rejects a page_token beside any other field. The classic SDK's iterator sends them
-// again, so its second page fails.
+// again, so its second page fails. modularEvents in cmd/workspace/pipelines pages
+// sdk-go's requests by the same rule, so a change to it belongs in both.
 func Iterator[T any](
 	apiClient *client.DatabricksClient,
 	req pipelines.ListPipelineEventsRequest,
