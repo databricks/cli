@@ -11,12 +11,19 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> musterr [CLI] bundle run my_pipeline
 Error: the request to start the update succeeded, but its response has no update_id
 
-=== So do bundle run --no-wait and pipelines run
+=== So do bundle run --no-wait, pipelines run and pipelines dry-run
 
 >>> musterr [CLI] bundle run --no-wait my_pipeline
 Error: the request to start the update succeeded, but its response has no update_id
 
 >>> musterr [CLI] pipelines run my_pipeline
+Recommendation: This command runs the last deployed version of the code
+
+If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
+
+Error: the request to start the update succeeded, but its response has no update_id
+
+>>> musterr [CLI] pipelines dry-run my_pipeline
 Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
@@ -40,4 +47,11 @@ Error: the request to start the update succeeded, but its response has no update
   "method": "POST",
   "path": "/api/2.0/pipelines/[UUID]/updates",
   "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID]/updates",
+  "body": {
+    "validate_only": true
+  }
 }

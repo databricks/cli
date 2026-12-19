@@ -4,9 +4,10 @@ rm "$OUT_REQUESTS"
 title "bundle run fails when the response names no update"
 trace musterr $CLI bundle run my_pipeline
 
-title "So do bundle run --no-wait and pipelines run"
+title "So do bundle run --no-wait, pipelines run and pipelines dry-run"
 trace musterr $CLI bundle run --no-wait my_pipeline
 trace musterr $CLI pipelines run my_pipeline
+trace musterr $CLI pipelines dry-run my_pipeline
 
 # --get shows that no run reads the update or its events.
 title "Recorded requests"
