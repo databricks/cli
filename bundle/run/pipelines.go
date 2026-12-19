@@ -131,9 +131,10 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 
 	updateID := res.UpdateId
 	// An empty ID would point the update URL and the wait at the pipeline's update list.
-	// The error says the request succeeded, since an update may be running.
+	// The error says the request succeeded and how to find the update, since one may
+	// be running.
 	if updateID == "" {
-		return nil, errors.New("the request to start the update succeeded, but its response has no update_id")
+		return nil, fmt.Errorf("the request to start the update succeeded, but its response has no update_id. Find the update with: databricks pipelines list-updates %s", pipelineID)
 	}
 
 	// Log the pipeline update URL as soon as it is available.
