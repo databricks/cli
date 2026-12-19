@@ -22,12 +22,7 @@ autoload -U compinit && compinit
 === install with a dangling symlink
 
 >>> [CLI] completion install --shell zsh --auto-approve
-Databricks CLI completions installed for zsh.
-Restart your shell or run 'source [HOME]/.zshrc' to activate.
-
-Warning: zsh completions require the completion system to be initialized.
-Add the following to your [HOME]/.zshrc:
-  autoload -U compinit && compinit
-home/.zshrc: regular file
+Error: [HOME]/.zshrc is a symlink to a file that does not exist: lstat [TEST_TMP_DIR]/dotfiles/missing: no such file or directory
+home/.zshrc: symlink to ../dotfiles/missing
 --- dotfiles/zshrc:
 autoload -U compinit && compinit
