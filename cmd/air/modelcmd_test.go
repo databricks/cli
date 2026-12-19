@@ -348,9 +348,197 @@ func TestWholeNumber(t *testing.T) {
 }
 
 func TestValidateUCModelName(t *testing.T) {
-	assert.NoError(t, validateUCModelName("main.serving.defect-detector", "uc_model"))
-	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`"} {
-		assert.ErrorContains(t, validateUCModelName(name, "--uc-model"), "--uc-model must be a Unity Catalog model name", name)
+	assert.NoError(t, validateUCModelName("main.serving.defect-detector", "uc_model", servedVersionHint))
+	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`", "main.models.qwen\n", "main.models.qwen\x01"} {
+		assert.ErrorContains(t, validateUCModelName(name, "--uc-model", servedVersionHint), "--uc-model must be a Unity Catalog model name", name)
+	}
+}
+
+// The server refuses '@' and ':' in a model's name, and a part longer than 255 UTF-16
+// code units, for a name that is otherwise valid.
+func TestValidateUCModelNameRefusesWhatTheServerRefuses(t *testing.T) {
+	tests := []struct {
+		name    string
+		model   string
+		pinHint string
+		wantErr string
+	}{
+		{
+			name:    "colon in the model, for serve",
+			model:   "main.default.air_caj:3",
+			pinHint: servedVersionHint,
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air_caj:3"`,
+		},
+		{
+			name:    "colon in the model, for register",
+			model:   "main.default.air_caj:v1",
+			wantErr: `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, got "main.default.air_caj:v1"`,
+		},
+		{
+			name:    "at sign in the model",
+			model:   "main.default.air@caj",
+			pinHint: servedVersionHint,
+			wantErr: `--uc-model can't have '@' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air@caj"`,
+		},
+		{
+			name:    "at sign and colon in the model, for serve",
+			model:   "main.default.air@caj:3",
+			pinHint: servedVersionHint,
+			wantErr: `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.default.air@caj:3"`,
+		},
+		{
+			name:    "model too long",
+			model:   "main.default." + strings.Repeat("m", 256),
+			pinHint: servedVersionHint,
+			wantErr: "--uc-model: the model name is too long for Unity Catalog, which allows 255 UTF-16 code units, got 256",
+		},
+		{
+			name:    "catalog too long",
+			model:   strings.Repeat("c", 256) + ".default.m",
+			pinHint: servedVersionHint,
+			wantErr: "--uc-model: the catalog name is too long for Unity Catalog, which allows 255 UTF-16 code units, got 256",
+		},
+		{
+			name:    "schema too long",
+			model:   "main." + strings.Repeat("s", 256) + ".m",
+			pinHint: servedVersionHint,
+			wantErr: "--uc-model: the schema name is too long for Unity Catalog, which allows 255 UTF-16 code units, got 256",
+		},
+		// Each U+1F642 is two UTF-16 code units, which the server counts, not one character.
+		{
+			name:    "model of 128 emoji is 256 units",
+			model:   "main.default." + strings.Repeat("\U0001F642", 128),
+			pinHint: servedVersionHint,
+			wantErr: "--uc-model: the model name is too long for Unity Catalog, which allows 255 UTF-16 code units, got 256",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.EqualError(t, validateUCModelName(tt.model, "--uc-model", tt.pinHint), tt.wantErr)
+		})
+	}
+	// The longest names the server takes, counted in UTF-16 code units.
+	assert.NoError(t, validateUCModelName("main.default."+strings.Repeat("m", 255), "--uc-model", ""))
+	assert.NoError(t, validateUCModelName("main.default."+strings.Repeat("é", 255), "--uc-model", ""))
+	// 127 emoji and an "a" are 255 units, though 128 characters and 509 bytes.
+	assert.NoError(t, validateUCModelName("main.default."+strings.Repeat("\U0001F642", 127)+"a", "--uc-model", ""))
+}
+
+// endpointNameProblems lists the create rules a name breaks, as the server states them.
+func TestEndpointNameProblems(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  []string
+	}{
+		{
+			name:  "valid",
+			value: "air-caj",
+		},
+		{
+			name:  "starts with a dash",
+			value: "-air-caj",
+			want:  []string{"it doesn't start with a letter or digit"},
+		},
+		{
+			name:  "ends with a dash",
+			value: "air-caj-",
+			want:  []string{"it doesn't end with a letter or digit"},
+		},
+		{
+			name:  "68 characters",
+			value: "air-caj-" + strings.Repeat("x", 60),
+			want:  []string{"it's longer than 63 characters"},
+		},
+		{
+			name:  "reserved name in capitals",
+			value: "NEW",
+			want:  []string{`"new" is a reserved name`},
+		},
+		{
+			name:  "databricks prefix and a trailing underscore",
+			value: "databricks-x_",
+			want:  []string{"it doesn't end with a letter or digit", "names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization"},
+		},
+		{
+			name:  "the router name",
+			value: "databricks-query-router",
+		},
+		{
+			name:  "the router name in capitals",
+			value: "Databricks-Query-Router",
+			want:  []string{"names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization"},
+		},
+		{
+			name:  "a name that only looks reserved",
+			value: "news",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, endpointNameProblems(tt.value))
+		})
+	}
+}
+
+// The text and JSON dry runs note each create rule a name breaks, then say that the name
+// works only for an endpoint that already exists.
+func TestEndpointNameWarnings(t *testing.T) {
+	assert.Nil(t, endpointNameWarnings("air-caj"))
+	assert.Equal(t, []string{
+		`Serving refuses endpoint name "-air-caj" when it creates an endpoint: it doesn't start with a letter or digit.`,
+		`Endpoint name "-air-caj" works only if an endpoint with that name already exists.`,
+	}, endpointNameWarnings("-air-caj"))
+}
+
+// The check before a request refuses only what a URL path can't carry: a name's path
+// must not reach another API path.
+func TestValidateEndpointNamePath(t *testing.T) {
+	for _, name := range []string{"air-caj", "-air-caj", "new", "a_b-2"} {
+		assert.NoError(t, validateEndpointNamePath(name), name)
+	}
+	for _, name := range []string{"a/b", "x/../../jobs", "air caj", "café", "a?b", "a#b"} {
+		assert.EqualError(t, validateEndpointNamePath(name), fmt.Sprintf(`the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`, name), name)
+	}
+}
+
+// The server reserves "new" and the "databricks-" prefix when it creates an endpoint,
+// in any capitalization. The router endpoint is left to the server, which refuses it
+// by a feature flag.
+func TestValidateNewEndpointName(t *testing.T) {
+	for _, name := range []string{"air-caj", "news", "databricks", "my-databricks-endpoint", "endpoint-on-databricks", "databricks-query-router"} {
+		assert.NoError(t, validateNewEndpointName(name), name)
+	}
+	tests := []struct {
+		name    string
+		value   string
+		wantErr string
+	}{
+		{
+			name:    "reserved name",
+			value:   "new",
+			wantErr: `can't create an endpoint named "new": "new" is a reserved name; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "reserved name in capitals",
+			value:   "NEW",
+			wantErr: `can't create an endpoint named "NEW": "new" is a reserved name; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "databricks prefix",
+			value:   "databricks-llama2",
+			wantErr: `can't create an endpoint named "databricks-llama2": names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "starts with a dash",
+			value:   "-air-caj",
+			wantErr: `can't create an endpoint named "-air-caj": it doesn't start with a letter or digit; choose another name with --endpoint-name or endpoint_name`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.EqualError(t, validateNewEndpointName(tt.value), tt.wantErr)
+		})
 	}
 }
 
