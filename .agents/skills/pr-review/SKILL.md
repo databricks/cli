@@ -31,6 +31,12 @@ For a stacked PR (`gh pr view --json baseRefName` is not `main`), fetch that
 branch and take `BASE` from `git merge-base "$TARGET" origin/<baseRefName>`
 instead, so the parent PR's hunks are not reviewed again here.
 
+The PR head can move during a review, so check it again before printing.
+Run `gh pr view <N> --json headRefOid` and compare it with
+`git rev-parse "$TARGET"`, so the draft is not written against a stale head.
+If it moved, fetch `pull/<N>/head`, then review the new commits or name in
+the review body which head the review covers.
+
 If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
 hunks that are not part of the change the description states: a fix riding
