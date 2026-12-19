@@ -7,9 +7,8 @@ import (
 
 type transportKey struct{}
 
-// WithTransport attaches an http.RoundTripper to ctx so SDK clients built from
-// ctx (workspace clients, bundle clients, and file transfers) route through it
-// instead of the network.
+// WithTransport attaches an http.RoundTripper to ctx so the workspace and bundle
+// SDK clients built from ctx route through it instead of the network.
 func WithTransport(ctx context.Context, rt http.RoundTripper) context.Context {
 	return context.WithValue(ctx, transportKey{}, rt)
 }
