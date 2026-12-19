@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
@@ -167,7 +168,10 @@ func (r *registerModelPackageResponse) environmentFailureReason() string {
 func cleanFailureMessage(message string) string {
 	spaced := strings.Join(strings.Fields(message), " ")
 	reason := strings.Join(strings.Fields(stripControl(spaced)), " ")
-	if reason == "" || strings.ContainsRune(".!?", rune(reason[len(reason)-1])) {
+	if reason == "" {
+		return reason
+	}
+	if last, _ := utf8.DecodeLastRuneInString(reason); strings.ContainsRune(".!?", last) {
 		return reason
 	}
 	return reason + "."

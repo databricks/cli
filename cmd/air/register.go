@@ -340,9 +340,9 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		if cfg.isLoggedModel() {
 			copying, files = "copying the files of "+cfg.ModelSource, "the logged model's files"
 		}
-		// The server doesn't say why a copy failed, and it can fail for reasons that
-		// aren't the files, so the files are what to check once another run failed too.
-		// The server's reason for the copy says what to do instead, so the advice is left out.
+		// Without the server's reason, a copy can fail for reasons that aren't the files, so
+		// the files are what to check once another run failed too. With one, the reason says
+		// what to do, so the advice is left out.
 		failed := fmt.Sprintf("%s into version %s of %s failed%s", copying, stripControl(resp.ModelVersion), cfg.UCModel, stagingFailureReasons(resp))
 		if resp.weightsFailureReason() == "" {
 			failed += " " + registerAgain + " If that fails too, check that you can read " + files
