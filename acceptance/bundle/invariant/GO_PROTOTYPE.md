@@ -44,18 +44,16 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 2. **`libs/httptransport/context.go`**:
    - Added `httptransport.WithTransport(ctx, rt)` and `httptransport.FromContext(ctx)`.
 3. **`bundle/config/workspace.go` (`Workspace.Client`)**:
-   - Honors `httptransport.FromContext(ctx)` before `cfg.EnsureResolved()` and preserves `cfg.HTTPTransport`. Calls `env.ApplyIsolated` for an isolated ctx, in `Workspace.Client` and through `root.ApplyEnvLoaders` in `MustWorkspaceClient`, `MustAccountClient` and `cmd/api`.
+   - Honors `httptransport.FromContext(ctx)` before `cfg.EnsureResolved()` and preserves `cfg.HTTPTransport`. Calls `env.ApplyIsolated` for an isolated ctx, in `Workspace.Client`, `MustWorkspaceClient`, `MustAccountClient` and `cmd/api`.
 4. **`cmd/root/auth.go` & `cmd/api/api.go`**:
-   - `MustWorkspaceClient`, `MustAccountClient`, and `cmd/api` honor `httptransport.FromContext(ctx)` and `root.ApplyEnvLoaders(ctx, cfg)`.
+   - `MustWorkspaceClient`, `MustAccountClient`, and `cmd/api` honor `httptransport.FromContext(ctx)` and `env.ApplyIsolated(ctx, cfg)`.
 5. **`libs/filer/files_client.go` (`newTransferClient`)**:
-   - Reuses `httptransport.ConfiguredTransport(httptransport.Unwrap(cfg.HTTPTransport))` when set.
+   - Uses the ctx's `httptransport.FromContext` transport when set; otherwise the default transport, as on main.
 6. **`cmd/root/auth_options.go`, `cmd/root/root.go`, `cmd/root/logger.go`**:
    - Added `root.WithoutGlobalLogger(ctx)` to skip `slog.SetDefault` / `stdlog.SetOutput` and route default logs to `cmd.ErrOrStderr()` / `cmd.OutOrStdout()`.
 7. **`libs/testserver/server.go`**:
    - Added `testserver.NewInMemory(t)`, `(*Server).RoundTripper()`, `sync.RWMutex` for token/host lookups, and `CompactJSON` option.
 
-8. **`libs/testserver/jobs.go`**:
-   - `JobsCreate` decodes the request into `jobs.JobSettings` once instead of decoding, re-encoding and decoding again. The old suite uses the same server, so this is not a difference between the suites.
 
 No CLI speedups are on this branch: both suites below run the same CLI code. See "Follow-ups".
 
