@@ -1164,11 +1164,13 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 			return apiError(400, "DIRECTORY_NOT_EMPTY",
 				"Folder ("+requestPath+") is not empty")
 		}
+		s.deleteDashboardOf(s.files[cleaned])
 		delete(s.files, cleaned)
 		delete(s.directories, cleaned)
 	} else {
 		// Only the path and what lives under it: a sibling sharing the name as a
 		// prefix ("dir2" next to "dir") stays.
+		s.deleteDashboardsUnder(cleaned, kind == workspaceObjectDirectory)
 		s.removePathsUnder(cleaned)
 		for repoPath, repoId := range s.repoIdByPath {
 			if isAtOrUnder(repoPath, cleaned) {
@@ -1725,6 +1727,15 @@ func (s *FakeWorkspace) DirectoryExists(path string) bool {
 
 	_, exists := s.directories[path]
 	return exists
+}
+
+// RepoExists reports whether get-status or delete of path resolves to a Git folder root, cleaning
+// path the way WorkspaceDelete does.
+func (s *FakeWorkspace) RepoExists(path string) bool {
+	defer s.LockUnlock()()
+
+	kind, _ := s.resolveWorkspaceObject(cleanWorkspacePath(path))
+	return kind == workspaceObjectRepo
 }
 
 // DirectoryHasChildren reports whether any file, directory or Git folder lives under the

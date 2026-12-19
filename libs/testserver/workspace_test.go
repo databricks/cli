@@ -950,10 +950,83 @@ func TestWorkspaceDeleteExactPathBeforeDashboardAlias(t *testing.T) {
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", false))
 	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"])
 
-	// So does a directory there.
-	mkdirs(t, server.URL, "/Users/me/dash.lvdash.json")
-	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", false))
-	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"])
+	// So does a directory there, for a non-recursive delete as for a recursive one.
+	for _, recursive := range []bool{false, true} {
+		mkdirs(t, server.URL, "/Users/me/dash.lvdash.json")
+		assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", recursive))
+		assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"], "recursive=%v", recursive)
+	}
+}
+
+// A workspace delete of a dashboard's path, or a recursive one of its folder, deletes the
+// dashboard and its publication on the real API instead of trashing it, while a dashboard in a
+// sibling folder stays.
+func TestWorkspaceDeleteOfDashboardDeletesIt(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		deletePath string
+		recursive  bool
+	}{
+		{
+			name:       "dashboard path",
+			deletePath: "/Users/me/dir/dash.lvdash.json",
+		},
+		{
+			name:       "folder",
+			deletePath: "/Workspace/Users/me/dir",
+			recursive:  true,
+		},
+		{
+			name:       "folder by the path Lakeview returns",
+			deletePath: "/Users/me/dir",
+			recursive:  true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+			mkdirs(t, server.URL, "/Workspace/Users/me/dir")
+			mkdirs(t, server.URL, "/Workspace/Users/me/dir2")
+			// The fake keeps the two spellings of a folder apart, so the delete needs one here.
+			mkdirs(t, server.URL, "/Users/me/dir")
+
+			createPublished := func(parentPath string) string {
+				code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards",
+					`{"display_name":"dash","parent_path":"`+parentPath+`","serialized_dashboard":"{}"}`)
+				require.Equal(t, 200, code, body)
+				var dashboard struct {
+					DashboardID string `json:"dashboard_id"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(body), &dashboard))
+				require.NotEmpty(t, dashboard.DashboardID)
+				code, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards/"+dashboard.DashboardID+"/published", `{}`)
+				require.Equal(t, 200, code, body)
+				return server.URL + "/api/2.0/lakeview/dashboards/" + dashboard.DashboardID
+			}
+			deleted := createPublished("/Workspace/Users/me/dir")
+			sibling := createPublished("/Workspace/Users/me/dir2")
+
+			require.Equal(t, 200, workspaceDelete(t, server.URL, tc.deletePath, tc.recursive))
+
+			code, body := doRequest(t, http.MethodGet, deleted, "")
+			assert.Equal(t, 404, code, body)
+			code, body = doRequest(t, http.MethodGet, deleted+"/published", "")
+			assert.Equal(t, 404, code, body)
+			code, body = doRequest(t, http.MethodDelete, deleted, "")
+			assert.Equal(t, 404, code, body)
+			assert.Equal(t, 404, getStatus(t, server.URL, "/Workspace/Users/me/dir/dash.lvdash.json"))
+
+			code, body = doRequest(t, http.MethodGet, sibling, "")
+			require.Equal(t, 200, code, body)
+			var siblingState struct {
+				LifecycleState string `json:"lifecycle_state"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(body), &siblingState))
+			assert.Equal(t, "ACTIVE", siblingState.LifecycleState)
+			code, body = doRequest(t, http.MethodGet, sibling+"/published", "")
+			assert.Equal(t, 200, code, body)
+		})
+	}
 }
 
 // A repo at the /Users/... path wins over a dashboard at its /Workspace spelling, for delete as
@@ -1004,6 +1077,20 @@ func TestReposDeleteWithoutPathKeepsWorkspace(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &repo))
 	code, _ = doRequest(t, http.MethodDelete, fmt.Sprintf("%s/api/2.0/repos/%d", server.URL, repo.ID), "")
 	require.Equal(t, 200, code)
+	assert.Equal(t, 200, getStatus(t, server.URL, "/d"))
+}
+
+// A repo created without a path is not at the empty path, so a recursive delete of it doesn't
+// treat it as the root of every path.
+func TestWorkspaceDeleteOfEmptyPathKeepsWorkspace(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/d")
+
+	code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/repos", `{"url":"https://github.com/databricks/cli","provider":"gitHub"}`)
+	require.Equal(t, 200, code, body)
+
+	assert.Equal(t, 404, workspaceDelete(t, server.URL, "", true))
 	assert.Equal(t, 200, getStatus(t, server.URL, "/d"))
 }
 

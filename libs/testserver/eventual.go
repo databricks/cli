@@ -94,6 +94,11 @@ func (m *EventualMap[K, V]) Write(key K, v V) {
 	ev.Write(v)
 }
 
+// Delete removes key, so every later read reports it missing.
+func (m *EventualMap[K, V]) Delete(key K) {
+	delete(m.values, key)
+}
+
 // Put sets v for key immediately, discarding any pending stale state.
 func (m *EventualMap[K, V]) Put(key K, v V) {
 	ev := m.values[key]

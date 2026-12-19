@@ -402,6 +402,39 @@ func (s *FakeWorkspace) moveDashboardFile(oldPath, newPath, dashboardId string) 
 	}
 }
 
+// deleteDashboardOf deletes the dashboard, with its publication, whose workspace object is entry.
+// A workspace delete of a dashboard's path, or a recursive one of its folder, does this on the
+// real API rather than trash the dashboard: Lakeview get, get-published and trash of it all return
+// 404 afterwards (AWS, 2026-12). The caller must hold the lock.
+func (s *FakeWorkspace) deleteDashboardOf(entry FileEntry) {
+	if entry.Info.ObjectType != workspace.ObjectTypeDashboard {
+		return
+	}
+	s.Dashboards.Delete(entry.Info.ResourceId)
+	delete(s.PublishedDashboards, entry.Info.ResourceId)
+}
+
+// deleteDashboardsUnder calls deleteDashboardOf for each workspace object at root or below it.
+// A dashboard is stored under its /Workspace spelling, which the real API treats as the same
+// folder as the path Lakeview returns. So when root is a folder, a root without the prefix also
+// reaches it, and its workspace object goes too. The fake keeps the two spellings of a folder as
+// separate directories, so this runs only when one exists at root, and other objects under the
+// /Workspace spelling stay. A Git folder at root holds its own objects only, as in
+// resolveWorkspaceObject. The caller must hold the lock.
+func (s *FakeWorkspace) deleteDashboardsUnder(root string, rootIsFolder bool) {
+	for p, entry := range s.files {
+		if isAtOrUnder(p, root) {
+			s.deleteDashboardOf(entry)
+		} else if rootIsFolder && entry.Info.ObjectType == workspace.ObjectTypeDashboard && !strings.HasPrefix(root, "/Workspace/") &&
+			strings.HasPrefix(p, path.Join("/Workspace", root)+"/") {
+			// Only below root: a dashboard at root's own /Workspace spelling is a different
+			// object from the folder at root, which shadows it as in resolveWorkspaceObject.
+			s.deleteDashboardOf(entry)
+			delete(s.files, p)
+		}
+	}
+}
+
 // dashboardEntry finds the workspace object of a dashboard by the path Lakeview returns for it
 // (Dashboard.Path, without the /Workspace prefix), which the real Workspace API accepts as well.
 // Only dashboards are resolved this way. The caller must hold the lock.
@@ -430,6 +463,11 @@ const (
 // then a directory, then a file at that path, then a dashboard by its Lakeview path. The returned
 // path is where the object is stored. The caller must hold the lock.
 func (s *FakeWorkspace) resolveWorkspaceObject(cleaned string) (workspaceObjectKind, string) {
+	// The real API rejects a relative path. A repo created without a path is stored under "",
+	// which a recursive delete would otherwise treat as the root of every path.
+	if !strings.HasPrefix(cleaned, "/") {
+		return workspaceObjectNone, cleaned
+	}
 	if _, ok := s.repoIdByPath[cleaned]; ok {
 		return workspaceObjectRepo, cleaned
 	}
