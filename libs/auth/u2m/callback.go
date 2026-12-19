@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/databricks/cli/libs/geniecode"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -26,6 +27,48 @@ type oauthResult struct {
 	TargetWorkspaceID string
 	PerAccountURL     string
 	Host              string
+
+	// GenieCode is nil when the page doesn't suggest Genie Code CLI.
+	GenieCode *genieCodeCard
+}
+
+// genieCodeCard suggests Genie Code CLI on the success page: someone who just
+// signed in from a terminal is likely to try a coding agent in that terminal.
+type genieCodeCard struct {
+	Installed bool
+	Binary    string
+	DocsURL   string
+
+	// InstallTabs holds the install command of each OS. The page can't tell
+	// which OS the reader will paste it on, so it shows them all behind tabs
+	// and selects the one for the OS the CLI runs on.
+	InstallTabs []genieCodeInstallTab
+}
+
+type genieCodeInstallTab struct {
+	ID       string
+	Label    string
+	Command  string
+	Selected bool
+}
+
+func newGenieCodeCard(ctx context.Context) *genieCodeCard {
+	if geniecode.Disabled(ctx) {
+		return nil
+	}
+	tabs := []genieCodeInstallTab{
+		{ID: "unix", Label: "macOS / Linux", Command: geniecode.InstallCommandUnix},
+		{ID: "windows", Label: "Windows", Command: geniecode.InstallCommandWindows},
+	}
+	for i := range tabs {
+		tabs[i].Selected = tabs[i].Command == geniecode.InstallCommand()
+	}
+	return &genieCodeCard{
+		Installed:   geniecode.Installed(),
+		Binary:      geniecode.Binary,
+		DocsURL:     geniecode.DocsURL,
+		InstallTabs: tabs,
+	}
 }
 
 // callbackServer is a server that listens for the redirect from the Databricks
@@ -57,6 +100,9 @@ type callbackServer struct {
 	// tmpl is the template used to render the response page after the user is
 	// redirected back to the callback server.
 	tmpl *template.Template
+
+	// genieCodeInstallCardShown is WithGenieCodeInstallCardShown's function, or nil.
+	genieCodeInstallCardShown func()
 }
 
 // newCallbackServer creates a new callback server that listens for the redirect
@@ -78,6 +124,8 @@ func (a *PersistentAuth) newCallbackServer() (*callbackServer, error) {
 		ctx:         a.ctx,
 		browser:     a.browser,
 		arg:         a.oAuthArgument,
+
+		genieCodeInstallCardShown: a.genieCodeInstallCardShown,
 	}
 	cb.srv.Handler = cb
 	go func() {
@@ -106,11 +154,14 @@ func (cb *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if res.Error != "" {
 		w.WriteHeader(http.StatusBadRequest)
 	} else {
+		res.GenieCode = newGenieCodeCard(cb.ctx)
 		w.WriteHeader(http.StatusOK)
 	}
 	err := cb.tmpl.Execute(w, res)
 	if err != nil {
 		cb.renderErrCh <- err
+	} else if res.GenieCode != nil && !res.GenieCode.Installed && cb.genieCodeInstallCardShown != nil {
+		cb.genieCodeInstallCardShown()
 	}
 	cb.feedbackCh <- res
 }
