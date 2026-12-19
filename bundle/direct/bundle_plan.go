@@ -1530,7 +1530,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	isIgnored := ignoresLocalChanges(adapter, fieldPath) && !composite
 	keptByUpdate := isIgnored && !updateChangesIgnoredField(adapter, fieldPath)
 	switch {
-	case (targetAction == deployplan.Skip && ((isUnresolved && !composite) || isIgnored)) || (targetAction.KeepsID() && keptByUpdate):
+	case (targetAction == deployplan.Skip && ((isUnresolved && !composite) || isIgnored)) || (targetEntry.KeepsID() && keptByUpdate):
 		// A skipped target is not deployed, so its field keeps the value in its remote state: one that is
 		// still a reference, or one whose local changes the resource ignores (its configured value may be
 		// a reference that now resolves, or point at another skipped resource, and never reaches it). An
@@ -1629,7 +1629,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	}
 
 	if err == nil && value != nil {
-		if isIgnored && !keptByUpdate && targetAction != deployplan.Skip && targetAction.KeepsID() {
+		if isIgnored && !keptByUpdate && targetAction != deployplan.Skip && targetEntry.KeepsID() {
 			// The update in place sets the field (a job's deployment version_id), so only the read after
 			// it knows the value.
 			return nil, errDelayed
