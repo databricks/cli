@@ -1,16 +1,16 @@
 sethome "./home"
 export DATABRICKS_CACHE_DIR="$TEST_TMP_DIR/cache"
 
-# Point a profile at the mock server so auth profiles triggers a host metadata
-# fetch. Validation must stay on: --skip-validate resolves offline and would
-# never fetch or populate the cache.
+# Point a profile at the mock server so auth describe triggers a host metadata
+# fetch. auth profiles is a pure config read and never fetches, so it can't
+# exercise the cache; describe resolves the config and does.
 envsubst < "./home/.databrickscfg.tmpl" > "./home/.databrickscfg"
 
 title "First invocation populates the cache"
-$CLI auth profiles --output json
+trace $CLI --profile cached --output json auth describe | gron.py | grep -E '(status|username)'
 
 title "Second invocation should read from the cache"
-$CLI auth profiles --output json
+trace $CLI --profile cached --output json auth describe | gron.py | grep -E '(status|username)'
 
 title "Only one /.well-known/databricks-config request recorded"
 print_requests.py //.well-known/databricks-config --get --sort

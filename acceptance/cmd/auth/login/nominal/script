@@ -12,6 +12,7 @@ trace $CLI auth token --host $DATABRICKS_HOST | gron.py | grep access_token
 # With an explicit profile, login saves both the profile and its token.
 trace $CLI auth login --host $DATABRICKS_HOST --profile test
 trace $CLI auth profiles
+trace $CLI --profile test auth token | gron.py | grep access_token
 
 # Track the .databrickscfg file that was created to surface changes.
 mv "./home/.databrickscfg" "./out.databrickscfg"

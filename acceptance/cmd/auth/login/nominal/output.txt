@@ -8,5 +8,8 @@ json.access_token = "oauth-token";
 Profile test was successfully saved
 
 >>> [CLI] auth profiles
-Name            Host                    Valid
-test (Default)  [DATABRICKS_URL]  YES
+Name            Host
+test (Default)  [DATABRICKS_URL]
+
+>>> [CLI] --profile test auth token
+json.access_token = "oauth-token";

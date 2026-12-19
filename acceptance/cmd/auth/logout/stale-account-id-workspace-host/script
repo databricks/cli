@@ -30,14 +30,14 @@ cat > "./home/.databricks/token-cache.json" <<EOF
 }
 EOF
 
-title "Profiles before logout — logfood should be valid"
-trace $CLI auth profiles
+title "Credentials before logout"
+trace $CLI --profile logfood --output json auth describe | gron.py | grep -E '(status|username)'
 
 title "Token cache keys before logout"
 jq -S '.tokens | keys' "./home/.databricks/token-cache.json"
 
 title "Logout without --delete"
-trace $CLI auth logout --profile logfood --auto-approve
+trace $CLI --profile logfood auth logout --auto-approve
 
 title "Config after logout — profile should still exist"
 cat "./home/.databrickscfg"
@@ -45,8 +45,8 @@ cat "./home/.databrickscfg"
 title "Token cache keys after logout — both entries should be removed"
 jq -S '.tokens | keys' "./home/.databricks/token-cache.json"
 
-title "Profiles after logout — logfood should be invalid"
-trace $CLI auth profiles
+title "Credentials after logout"
+trace $CLI --profile logfood --output json auth describe | gron.py | grep -E '(status|username)'
 
 title "Logged out profile should no longer return a token"
-trace musterr $CLI auth token --profile logfood
+trace musterr $CLI --profile logfood auth token

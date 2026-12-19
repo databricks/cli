@@ -1,0 +1,18 @@
+
+=== Missing config still reports an error
+
+>>> musterr [CLI] --profile unused --output json auth profiles
+Error: cannot parse config file: no configuration file found at [TEST_TMP_DIR]/home/.databrickscfg; please create one by running 'databricks auth login'
+
+=== Empty config returns no profiles
+
+>>> DATABRICKS_CONFIG_FILE=./empty.databrickscfg [CLI] --profile unused --output json auth profiles
+{
+  "profiles": null
+}
+
+=== Malformed config still reports an error
+
+>>> DATABRICKS_CONFIG_FILE=./invalid.databrickscfg musterr [CLI] --profile unused --output json auth profiles
+Error: cannot parse config file: unclosed section: [unterminated
+
