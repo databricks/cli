@@ -73,7 +73,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 	if config.IsolationMode == "" {
 		return response.Name, response, nil
 	}
-	response, err = r.setIsolationMode(ctx, response.Name, config.IsolationMode)
+	response, err = r.setIsolationMode(ctx, response.Name, config)
 	if err != nil {
 		return "", nil, knownOutcome(err)
 	}
@@ -96,17 +96,17 @@ func (r *ResourceCatalog) UseFound(ctx context.Context, id string, config *Catal
 	if config.IsolationMode == "" {
 		return nil, nil
 	}
-	return r.setIsolationMode(ctx, id, config.IsolationMode)
+	return r.setIsolationMode(ctx, id, config)
 }
 
 // setIsolationMode sets isolation_mode on a new catalog: UC only accepts it on update, so a
 // configured value takes a second call.
-func (r *ResourceCatalog) setIsolationMode(ctx context.Context, name string, mode catalog.CatalogIsolationMode) (*catalog.CatalogInfo, error) {
+func (r *ResourceCatalog) setIsolationMode(ctx context.Context, name string, config *CatalogState) (*catalog.CatalogInfo, error) {
 	response, err := r.client.Catalogs.Update(ctx, catalog.UpdateCatalog{
 		Comment:                      "",
 		CustomMaxRetentionHours:      0,
 		EnablePredictiveOptimization: "",
-		IsolationMode:                mode,
+		IsolationMode:                config.IsolationMode,
 		ManagedEncryptionSettings:    nil,
 		Name:                         name,
 		NewName:                      "",
@@ -116,9 +116,10 @@ func (r *ResourceCatalog) setIsolationMode(ctx context.Context, name string, mod
 		ForceSendFields:              nil,
 	})
 	if err != nil {
-		// The catalog exists but is not in state, so the next deploy fails with "already
-		// exists"; name the cause here since the caller only knows a create failed.
-		return nil, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", name, err)
+		// Recorded without isolation_mode, so the next deploy only sets it.
+		partial := *config
+		partial.IsolationMode = ""
+		return nil, createdPartially(name, &partial, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err))
 	}
 	return response, nil
 }

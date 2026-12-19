@@ -136,7 +136,7 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 		}
 		return "", nil, err
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, knownOutcome(err)
 	}
@@ -144,10 +144,10 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 }
 
 // waitCreated waits for the create operation of a branch that a create request returned.
-func (r *ResourcePostgresBranch) waitCreated(ctx context.Context, waiter postgres.CreateBranchOperationInterface) (*PostgresBranchRemote, error) {
+func (r *ResourcePostgresBranch) waitCreated(ctx context.Context, req postgres.CreateBranchRequest, config *PostgresBranchState, waiter postgres.CreateBranchOperationInterface) (*PostgresBranchRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.BranchId, req.Parent+"/branches/"+req.BranchId, config, err)
 	}
 	return makePostgresBranchRemote(result), nil
 }

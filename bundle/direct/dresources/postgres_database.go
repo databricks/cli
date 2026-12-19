@@ -126,7 +126,7 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 		}
 		return "", nil, err
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, knownOutcome(err)
 	}
@@ -134,10 +134,10 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 }
 
 // waitCreated waits for the create operation of a database that a create request returned.
-func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, waiter postgres.CreateDatabaseOperationInterface) (*PostgresDatabaseRemote, error) {
+func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, req postgres.CreateDatabaseRequest, config *PostgresDatabaseState, waiter postgres.CreateDatabaseOperationInterface) (*PostgresDatabaseRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.DatabaseId, req.Parent+"/databases/"+req.DatabaseId, config, err)
 	}
 	return makePostgresDatabaseRemote(result), nil
 }

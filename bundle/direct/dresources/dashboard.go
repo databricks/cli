@@ -10,8 +10,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
@@ -356,40 +354,31 @@ func (r *ResourceDashboard) UseFound(ctx context.Context, id string, config, rem
 	return &used, nil
 }
 
-// publishNew publishes a dashboard just created, if config says to. If publishing fails, the draft
-// is deleted so it is not left behind unpublished and untracked.
+// publishNew publishes a dashboard just created, if config says to. If publishing fails, the
+// dashboard is kept and recorded as unpublished, so the next deploy publishes it.
 func (r *ResourceDashboard) publishNew(ctx context.Context, id string, config *DashboardState) (*dashboards.PublishedDashboard, error) {
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if !config.Published {
 		return nil, nil
 	}
 	// DoCreate is not retried on transient errors as DoUpdate is (see apply.go), so retry the
-	// publish here instead of trashing the new dashboard. Publishing the same draft again is
+	// publish here rather than leave the new dashboard unpublished. Publishing the same draft again is
 	// harmless, so a publish that landed despite the error can be repeated.
 	publishResp, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
 		return r.publishDashboard(ctx, id, config)
 	})
-	if err == nil {
-		return publishResp, nil
+	if err != nil {
+		// Recorded as unpublished, so the next deploy publishes it.
+		return nil, createdPartially(id, unpublished(config), err)
 	}
-	// If the publish fails, we should delete the dashboard to avoid leaving it in a bad state.
-	// Retried like DoDelete: a dashboard left behind is not in state, so every later deploy
-	// would fail with ALREADY_EXISTS on its path.
-	deleteErr := retry.Delete(ctx, apierr.IsMissing, func() error {
-		return r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
-			DashboardId: id,
-		})
-	})
-	if deleteErr != nil {
-		// Gateway 504s carry an empty message, so the summary adds the status and error code.
-		deleteSummary := strings.TrimSpace(diag.FormatAPIErrorSummary(deleteErr))
-		log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %s", id, deleteSummary)
-		// Only the publish error is wrapped: it is the cause, and the error output shows the first API
-		// error it finds.
-		return nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %s)", err, id, deleteSummary)
-	}
-	return nil, err
-	// QQQ: instead, we could store partial state with published=false
+	return publishResp, nil
+}
+
+// unpublished returns config as the state of a dashboard whose draft was saved but not published.
+func unpublished(config *DashboardState) *DashboardState {
+	state := *config
+	state.Published = false
+	return &state
 }
 
 func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, _ *PlanEntry) (*DashboardState, error) {
@@ -418,10 +407,15 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
-		publishResp, err = r.publishDashboard(ctx, id, config)
+		// The framework does not retry an update that returns a partial state, so retry the
+		// publish here, as DoCreate does.
+		publishResp, err = retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
+			return r.publishDashboard(ctx, id, config)
+		})
 		if err != nil {
-			// TODO: store partial state with published=false?
-			return nil, err
+			// The update moved the etag. Recording it keeps the next plan from reporting the
+			// dashboard as modified remotely, and the next deploy republishes it.
+			return nil, updatedPartially(unpublished(config), err)
 		}
 	}
 

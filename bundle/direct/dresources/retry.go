@@ -51,7 +51,8 @@ func (e *knownOutcomeError) Unwrap() error { return e.err }
 // knownOutcome wraps err, from a step of DoCreate other than an uncertain create request, so that the
 // framework returns it as is instead of starting recovery (see Adapter.recoverCreate), even for a
 // timeout: a step after the create request succeeded (waiting for its operation, publishing a new
-// dashboard), or one before it was sent (creating a dashboard's folder).
+// dashboard), or one before it was sent (creating a dashboard's folder). For a step after the
+// request succeeded, err is usually a createdPartially error, which records the resource.
 func knownOutcome(err error) error {
 	if err == nil {
 		return nil

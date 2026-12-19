@@ -168,7 +168,7 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 		}
 		return "", nil, err
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, knownOutcome(err)
 	}
@@ -177,12 +177,17 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 
 // waitCreated waits for the create operation of an endpoint that a create request returned, then
 // for the endpoint's reconciliation.
-func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, waiter postgres.CreateEndpointOperationInterface) (*PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, req postgres.CreateEndpointRequest, config *PostgresEndpointState, waiter postgres.CreateEndpointOperationInterface) (*PostgresEndpointRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.EndpointId, req.Parent+"/endpoints/"+req.EndpointId, config, err)
 	}
-	return r.waitForReconciliation(ctx, result.Name)
+	remote, err := r.waitForReconciliation(ctx, result.Name)
+	if err != nil {
+		// The operation finished, so the endpoint exists even though it has not settled yet.
+		return nil, createdPartially(result.Name, config, err)
+	}
+	return remote, nil
 }
 
 // IDFromState returns the resource name, which the bundle chooses (EndpointId under its parent) and
