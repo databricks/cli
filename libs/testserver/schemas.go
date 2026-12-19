@@ -39,7 +39,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.StorageRoot = strings.TrimRight(schema.StorageRoot, "/")
 	schema.FullName = schema.CatalogName + "." + schema.Name
 
-	if _, exists := s.Schemas[schema.FullName]; exists {
+	if s.schemaExists(schema.CatalogName, schema.Name, "") {
 		return ucAlreadyExists("SCHEMA_ALREADY_EXISTS", "Schema", schema.Name)
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
@@ -127,12 +127,9 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		newName := strings.ToLower(schemaUpdate.NewName)
 		newFullName := existing.CatalogName + "." + newName
 		// A rename to the schema's own name, in any case, takes no other schema's name. UC
-		// matches the catalog in any case, and names the schema by its new name, lowercased
-		// (checked on AWS).
-		for key, schema := range s.Schemas {
-			if key != name && schema.Name == newName && strings.EqualFold(schema.CatalogName, existing.CatalogName) {
-				return ucAlreadyExists("SCHEMA_ALREADY_EXISTS", "Schema", newName)
-			}
+		// names the schema by its new name, lowercased (checked on AWS).
+		if s.schemaExists(existing.CatalogName, newName, name) {
+			return ucAlreadyExists("SCHEMA_ALREADY_EXISTS", "Schema", newName)
 		}
 		delete(s.Schemas, name)
 		oldName := existing.Name
@@ -150,6 +147,18 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	return Response{
 		Body: existing,
 	}
+}
+
+// schemaExists reports whether a schema other than the one stored under except holds the
+// lowercased name in catalogName, which UC matches in any case (checked on AWS). except
+// is empty for a create. The caller must hold the lock.
+func (s *FakeWorkspace) schemaExists(catalogName, name, except string) bool {
+	for key, schema := range s.Schemas {
+		if key != except && schema.Name == name && strings.EqualFold(schema.CatalogName, catalogName) {
+			return true
+		}
+	}
+	return false
 }
 
 // moveSchemaChildren mirrors UC, where the tables, volumes, functions, connections, registered models and secrets of a renamed schema move with it.

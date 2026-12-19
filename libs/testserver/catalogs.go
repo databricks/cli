@@ -36,7 +36,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		return *errResponse
 	}
 
-	if _, exists := s.Catalogs[createRequest.Name]; exists {
+	if s.catalogExists(createRequest.Name, "") {
 		return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", createRequest.Name)
 	}
 
@@ -150,9 +150,7 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 // catalogExists reports whether a catalog other than the one stored under except holds
 // name in any case, since UC stores catalog names lowercased while the fake keeps them as
-// given. Create still matches a name exactly, so the fake can hold both other and OTHER,
-// and a rename of other to OTHER skips only its own key to still find the second one. The
-// caller must hold the lock.
+// given. except is empty for a create. The caller must hold the lock.
 func (s *FakeWorkspace) catalogExists(name, except string) bool {
 	for key := range s.Catalogs {
 		if key != except && strings.EqualFold(key, name) {
