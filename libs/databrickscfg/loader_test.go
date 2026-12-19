@@ -141,6 +141,57 @@ func TestProfileAuthLoadersConflictingEnvAuthMethodErrors(t *testing.T) {
 	require.ErrorContains(t, err, "more than one authorization method configured")
 }
 
+func TestProfileAuthLoadersGroupIDPrecedence(t *testing.T) {
+	tests := []struct {
+		name           string
+		profileGroupID string
+		envGroupID     string
+		codeGroupID    string
+		wantGroupID    string
+	}{
+		{
+			name: "no group",
+		},
+		{
+			name:           "saved group",
+			profileGroupID: "saved-group",
+			wantGroupID:    "saved-group",
+		},
+		{
+			name:        "environment with no saved group",
+			envGroupID:  "env-group",
+			wantGroupID: "env-group",
+		},
+		{
+			name:           "environment overrides saved group",
+			profileGroupID: "saved-group",
+			envGroupID:     "env-group",
+			wantGroupID:    "env-group",
+		},
+		{
+			name:           "code overrides environment and saved group",
+			profileGroupID: "saved-group",
+			envGroupID:     "env-group",
+			codeGroupID:    "code-group",
+			wantGroupID:    "code-group",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("DATABRICKS_GROUP_ID", tt.envGroupID)
+			configPath := writeTestConfigFile(t, "[selected]\nhost = https://workspace.test\ngroup_id = "+tt.profileGroupID+"\n")
+			cfg := config.Config{
+				Loaders:    ProfileAuthLoaders,
+				ConfigFile: configPath,
+				Profile:    "selected",
+				GroupID:    tt.codeGroupID,
+			}
+			require.NoError(t, cfg.EnsureResolved())
+			assert.Equal(t, tt.wantGroupID, cfg.GroupID)
+		})
+	}
+}
+
 // TestEnvAlwaysSkipAttrsCoverSDKInternalEnvAttrs fails when an SDK bump adds an
 // Internal (auth:"-") env-backed attribute that is neither skipped nor listed as
 // a reviewed env-first attribute, forcing a human to classify it (#5096).
