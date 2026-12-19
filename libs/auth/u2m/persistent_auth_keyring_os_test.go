@@ -45,16 +45,20 @@ func TestToken_RefreshesLargeTokenInOSKeyring(t *testing.T) {
 
 	// The size of the access tokens in https://github.com/databricks/cli/issues/7707.
 	const accessTokenSize = 3250
+	const host = "https://keyring-refresh.cloud.databricks.test"
 	tokenStore := storage.NewKeyringStore()
-	err := tokenStore.Put(profile, storage.Entry{Token: &oauth2.Token{
-		AccessToken:  strings.Repeat("a", accessTokenSize),
-		RefreshToken: "first",
-		Expiry:       time.Now().Add(-time.Minute),
-	}})
+	err := tokenStore.Put(profile, storage.Entry{
+		Token: &oauth2.Token{
+			AccessToken:  strings.Repeat("a", accessTokenSize),
+			RefreshToken: "first",
+			Expiry:       time.Now().Add(-time.Minute),
+		},
+		Host: host,
+	})
 	require.NoError(t, err)
 
 	refreshed := strings.Repeat("b", accessTokenSize)
-	arg, err := NewProfileWorkspaceOAuthArgument("https://keyring-refresh.cloud.databricks.test", profile)
+	arg, err := NewProfileWorkspaceOAuthArgument(host, profile)
 	require.NoError(t, err)
 	p, err := NewPersistentAuth(
 		t.Context(),

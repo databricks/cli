@@ -72,7 +72,7 @@ host = $DATABRICKS_HOST_ORIG
 auth_type = databricks-cli
 workspace_id = 900800700600
 ENDCFG
-cp token-cache.json "$HOME/.databricks/token-cache.json"
+install_token_cache token-cache.json
 trace databricks auth docker configure shared
 trace databricks auth docker host --profile docker-test
 trace databricks auth docker host --profile shared

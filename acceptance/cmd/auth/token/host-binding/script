@@ -1,0 +1,86 @@
+setup_test_profile
+export DATABRICKS_AUTH_STORAGE=plaintext
+
+# A cached OAuth token is stored under the profile name, which says nothing about the host it was issued for: the same
+# name can point at another host in another config file, or be re-pointed after the login. The entry therefore records
+# the host, and a token is only used for the host it was issued for. An entry written by a CLI version that recorded
+# no host is accepted only when the access token's issuer claim names the host.
+cat >> "./home/.databrickscfg" <<ENDCFG
+
+[other-host]
+host = $DATABRICKS_HOST_ORIG
+auth_type = databricks-cli
+
+[legacy-issuer]
+host = $DATABRICKS_HOST_ORIG
+auth_type = databricks-cli
+
+[legacy-other-issuer]
+host = $DATABRICKS_HOST_ORIG
+auth_type = databricks-cli
+
+[legacy-opaque]
+host = $DATABRICKS_HOST_ORIG
+auth_type = databricks-cli
+ENDCFG
+
+# An unsigned JWT whose payload has the given issuer. Only the claim is read; the token is never sent anywhere.
+jwt() {
+  printf '%s.%s.sig' "$(printf '{"alg":"none"}' | base64 | tr -d '\n=' | tr '+/' '-_')" "$(printf '{"iss":"%s"}' "$1" | base64 | tr -d '\n=' | tr '+/' '-_')"
+}
+
+mkdir -p "./home/.databricks"
+cat > "./home/.databricks/token-cache.json" <<ENDCACHE
+{
+  "version": 1,
+  "tokens": {
+    "test-profile": {
+      "access_token": "token-issued-for-this-host",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z",
+      "host": "$DATABRICKS_HOST_ORIG"
+    },
+    "other-host": {
+      "access_token": "token-issued-for-another-host",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z",
+      "host": "https://other.test"
+    },
+    "legacy-issuer": {
+      "access_token": "$(jwt "$DATABRICKS_HOST_ORIG/oidc")",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "legacy-other-issuer": {
+      "access_token": "$(jwt "https://other.test/oidc")",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "legacy-opaque": {
+      "access_token": "opaque-token-of-unknown-origin",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+
+title "An entry that records this host is used"
+trace $CLI auth token --profile test-profile | jq -r .access_token
+
+title "An entry that records another host is refused, with the login command for the profile"
+trace musterr $CLI auth token --profile other-host
+trace musterr $CLI current-user me --profile other-host
+
+title "A legacy entry without a host is used when its token's issuer is this host"
+trace $CLI auth token --profile legacy-issuer | jq -r '.access_token | split(".") | length'
+
+title "A legacy entry whose token's issuer is another host is refused"
+trace musterr $CLI auth token --profile legacy-other-issuer
+
+title "A legacy entry whose token has no issuer claim cannot be verified and is refused"
+trace musterr $CLI auth token --profile legacy-opaque
+
+# The warnings are printed from one goroutine per profile, in no fixed order, so stderr goes to a log file.
+title "auth profiles reports the refused entries as invalid"
+trace $CLI auth profiles 2> LOG.profiles

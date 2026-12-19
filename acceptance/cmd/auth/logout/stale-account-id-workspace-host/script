@@ -20,7 +20,8 @@ cat > "./home/.databricks/token-cache.json" <<EOF
   "tokens": {
     "logfood": {
       "access_token": "logfood-cached-token",
-      "token_type": "Bearer"
+      "token_type": "Bearer",
+      "host": "${DATABRICKS_HOST}"
     },
     "${DATABRICKS_HOST}": {
       "access_token": "logfood-host-token",

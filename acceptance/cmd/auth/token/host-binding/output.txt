@@ -1,0 +1,36 @@
+
+=== An entry that records this host is used
+
+>>> [CLI] auth token --profile test-profile
+token-issued-for-this-host
+
+=== An entry that records another host is refused, with the login command for the profile
+
+>>> musterr [CLI] auth token --profile other-host
+Error: cached token for "other-host" was issued for https://other.test, not [DATABRICKS_URL]; run `databricks auth login --profile other-host` to log in to the host the profile names now. Try logging in again with `databricks auth login --profile other-host` before retrying. If this fails, please report this issue to the Databricks CLI maintainers at https://github.com/databricks/cli/issues/new
+
+>>> musterr [CLI] current-user me --profile other-host
+Error: error getting token: cached token for "other-host" was issued for https://other.test, not [DATABRICKS_URL]; run `databricks auth login --profile other-host` to log in to the host the profile names now
+
+=== A legacy entry without a host is used when its token's issuer is this host
+
+>>> [CLI] auth token --profile legacy-issuer
+3
+
+=== A legacy entry whose token's issuer is another host is refused
+
+>>> musterr [CLI] auth token --profile legacy-other-issuer
+Error: cached token for "legacy-other-issuer" was issued for https://other.test/oidc, not [DATABRICKS_URL]; run `databricks auth login --profile legacy-other-issuer` to log in to the host the profile names now. Try logging in again with `databricks auth login --profile legacy-other-issuer` before retrying. If this fails, please report this issue to the Databricks CLI maintainers at https://github.com/databricks/cli/issues/new
+
+=== A legacy entry whose token has no issuer claim cannot be verified and is refused
+
+>>> musterr [CLI] auth token --profile legacy-opaque
+Error: cached token for "legacy-opaque" records no host and cannot be verified for [DATABRICKS_URL]; run `databricks auth login --profile legacy-opaque` to log in to the host the profile names now. Try logging in again with `databricks auth login --profile legacy-opaque` before retrying. If this fails, please report this issue to the Databricks CLI maintainers at https://github.com/databricks/cli/issues/new
+
+=== auth profiles reports the refused entries as invalid
+Name                 Host                    Valid
+test-profile         [DATABRICKS_URL]  YES
+other-host           [DATABRICKS_URL]  NO
+legacy-issuer        [DATABRICKS_URL]  YES
+legacy-other-issuer  [DATABRICKS_URL]  NO
+legacy-opaque        [DATABRICKS_URL]  NO
