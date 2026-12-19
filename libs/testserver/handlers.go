@@ -505,6 +505,18 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.MetastoresList(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/metastores/{id}", func(req Request) any {
+		return MapGetUC(req.Workspace, req.Workspace.Metastores, req.Vars["id"], "Metastore", "METASTORE_DOES_NOT_EXIST")
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/metastores/{id}", func(req Request) any {
+		return req.Workspace.MetastoresUpdate(req, req.Vars["id"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/metastores/{id}", func(req Request) any {
+		return req.Workspace.MetastoresDelete(req.Vars["id"])
+	})
+
 	server.Handle("GET", "/api/2.1/unity-catalog/metastores/{metastore_id}/systemschemas", func(req Request) any {
 		return req.Workspace.SystemSchemasList(req)
 	})
@@ -829,6 +841,18 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.TableSummariesList(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/tables/{full_name}/exists", func(req Request) any {
+		return req.Workspace.TablesExists(req.Vars["full_name"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
+		return req.Workspace.TablesUpdate(req, req.Vars["full_name"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
+		return req.Workspace.TablesDelete(req.Vars["full_name"])
+	})
+
 	// Quality monitors:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req Request) any {
@@ -918,7 +942,7 @@ func AddDefaultHandlers(server *Server) {
 	// Schemas:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/schemas/{full_name}", func(req Request) any {
-		return MapGetUC(req.Workspace, req.Workspace.Schemas, req.Vars["full_name"], "Schema")
+		return MapGetUC(req.Workspace, req.Workspace.Schemas, req.Vars["full_name"], "Schema", "SCHEMA_DOES_NOT_EXIST")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/schemas", func(req Request) any {
@@ -1019,6 +1043,18 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ConnectionsList(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/connections/{name}", func(req Request) any {
+		return req.Workspace.ConnectionsGet(req.Vars["name"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/connections/{name}", func(req Request) any {
+		return req.Workspace.ConnectionsUpdate(req, req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/connections/{name}", func(req Request) any {
+		return req.Workspace.ConnectionsDelete(req.Vars["name"])
+	})
+
 	// Functions:
 
 	server.Handle("POST", "/api/2.1/unity-catalog/functions", func(req Request) any {
@@ -1027,6 +1063,18 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.1/unity-catalog/functions", func(req Request) any {
 		return req.Workspace.FunctionsList(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/functions/{name}", func(req Request) any {
+		return req.Workspace.FunctionsGet(req.Vars["name"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/functions/{name}", func(req Request) any {
+		return req.Workspace.FunctionsUpdate(req, req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/functions/{name}", func(req Request) any {
+		return req.Workspace.FunctionsDelete(req.Vars["name"])
 	})
 
 	// Storage Credentials:
@@ -1196,7 +1244,7 @@ func AddDefaultHandlers(server *Server) {
 	// Volumes: looked up case-insensitively, see volumeKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return MapGetUC(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]), "Volume")
+		return MapGetUC(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]), "Volume", "RESOURCE_DOES_NOT_EXIST")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/volumes", func(req Request) any {

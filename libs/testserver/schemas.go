@@ -129,6 +129,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		// UC normalizes schema names to lowercase.
 		existing.Name = strings.ToLower(schemaUpdate.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.Name
+		s.moveGrants("schema", existing.CatalogName+"."+oldName, existing.FullName)
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 
@@ -145,6 +146,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 // moveSchemaChildren mirrors UC, where the tables, volumes, functions, connections, registered models and secrets of a renamed schema move with it.
 func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchemaName string) {
 	s.moveConnections(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
+	s.moveGrantsUnder(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
 	for key, volume := range s.Volumes {
 		if !inUCSchema(volume.CatalogName, volume.SchemaName, catalogName, oldSchemaName) {
 			continue
@@ -163,7 +165,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 		delete(s.Tables, key)
 		table.SchemaName = newSchemaName
 		table.FullName = catalogName + "." + newSchemaName + "." + table.Name
-		s.Tables[strings.ToLower(table.FullName)] = table
+		s.putTable(table)
 	}
 	for key, function := range s.Functions {
 		if !inUCSchema(function.CatalogName, function.SchemaName, catalogName, oldSchemaName) {
@@ -201,6 +203,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Schemas, fullName)
+	delete(s.Grants, grantsKey("schema", fullName))
 	if req.URL.Query().Get("force") == "true" {
 		for key, volume := range s.Volumes {
 			if inUCSchema(volume.CatalogName, volume.SchemaName, schema.CatalogName, schema.Name) {
@@ -218,6 +221,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 			}
 		}
 		s.deleteConnections(fullName + ".")
+		s.deleteGrantsUnder(fullName + ".")
 		for key, model := range s.RegisteredModels {
 			if inUCSchema(model.CatalogName, model.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.RegisteredModels, key)

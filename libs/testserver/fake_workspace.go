@@ -257,6 +257,10 @@ type FakeWorkspace struct {
 	// filesAPI is the Files API state other than files (see filesapi).
 	filesAPI filesapi.State
 
+	// tableNames holds every lowercased full name that a stored table has had, so that
+	// TablesGet makes up no table for a name that was deleted or renamed away.
+	tableNames map[string]bool
+
 	// filesWritten counts the imported files and notebooks, for their
 	// Last-Modified.
 	filesWritten int
@@ -648,19 +652,23 @@ func pageUCItems[T any](req Request, items []T) ([]T, string, *Response) {
 
 // MapGetUC is MapGet for Unity Catalog securables. The CLI surfaces the API's
 // message verbatim, and UC words it as "Volume 'main.s.v' does not exist."
-func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable string) Response {
+func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable, errorCode string) Response {
 	defer w.LockUnlock()()
 
 	value, ok := collection[key]
 	if !ok {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": fmt.Sprintf("%s '%s' does not exist.", securable, key)},
-		}
+		return ucDoesNotExist(errorCode, securable, key)
 	}
 	return Response{
 		Body: value,
 	}
+}
+
+// ucDoesNotExist is UC's 404 for a missing securable, such as TABLE_DOES_NOT_EXIST with
+// "Table 'main.default.t' does not exist.", which names the securable as the request did.
+func ucDoesNotExist(errorCode, securable, name string) Response {
+	return apiError(http.StatusNotFound, errorCode,
+		fmt.Sprintf("%s '%s' does not exist.", securable, name))
 }
 
 func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
@@ -744,6 +752,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		files:        make(map[string]FileEntry),
 		repoIdByPath: make(map[string]int64),
 		snapshots:    make(map[string]*snapshotRecord),
+		tableNames:   make(map[string]bool),
 
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},
