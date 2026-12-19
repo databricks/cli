@@ -243,7 +243,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			// Check for overflow after parsing
 			converted := reflect.ValueOf(val).Convert(targetType)
 			if converted.Int() != val {
-				return reflect.Value{}, fmt.Errorf("value %d overflows %s", val, targetType.Kind())
+				return reflect.Value{}, fmt.Errorf("value overflows %s", targetType.Kind())
 			}
 			return converted, nil
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
@@ -254,7 +254,7 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			// Check for overflow after parsing
 			converted := reflect.ValueOf(val).Convert(targetType)
 			if converted.Uint() != val {
-				return reflect.Value{}, fmt.Errorf("value %d overflows %s", val, targetType.Kind())
+				return reflect.Value{}, fmt.Errorf("value overflows %s", targetType.Kind())
 			}
 			return converted, nil
 		case reflect.Float32, reflect.Float64:

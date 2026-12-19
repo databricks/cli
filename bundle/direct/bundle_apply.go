@@ -8,10 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/log"
@@ -290,7 +288,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 // lifecycle.depends_on.
 func hasReferringDependents(g *dagrun.Graph, key string) bool {
 	for _, edge := range g.Adj[key] {
-		if edge.Label != lifecycleDependsOnLabel {
+		if isReferenceEdge(edge.Label) {
 			return true
 		}
 	}
@@ -298,11 +296,7 @@ func hasReferringDependents(g *dagrun.Graph, key string) bool {
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
-	targetResourceKey, fieldPath := splitResourcePath(path)
-	targetGroup := config.GetResourceTypeFromKey(targetResourceKey)
-
-	// Translate Terraform-style field paths to DABs naming before lookup.
-	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(targetGroup, fieldPath)
+	targetResourceKey, fieldPath, err := dabsReference(path)
 	if err != nil {
 		return nil, err
 	}

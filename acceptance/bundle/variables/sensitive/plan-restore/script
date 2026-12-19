@@ -1,0 +1,1198 @@
+# A plain deploy sends the value the config resolves to. A saved plan must send the same value, so the
+# create requests of the two deploys are compared. The API needs the values, so they are read from the
+# request log only and never appear in CLI output.
+# The catalog name is not a secret, so only the escaped variable value is checked for in the output.
+SECRETS=('!escaped-')
+CREATES='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, value: .body.value}'
+
+title "plain deploy"
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+jq -c "$CREATES" < "$OUT_REQUESTS" | sort > .databricks/plain.json
+
+title "bundle destroy, then a saved plan"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan.json
+trace jq -S '.plan | map_values(.new_state)' .databricks/plan.json
+
+title "deploy from the saved plan"
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/saved.json
+
+title "create requests of the plain deploy and the saved plan match"
+cat .databricks/plain.json
+diff .databricks/plain.json .databricks/saved.json
+
+# The config changes between bundle plan and deploy --plan. The plan was made with the reference in
+# ref_secret, and the config then has the literal variable value instead. The literal is sent, as a plain
+# deploy of the changed config sends it.
+cp databricks.yml .databricks/base.yml
+cat > .databricks/literal.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    ref_secret:
+      name: ref_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+    escaped_secret:
+      name: escaped_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+EOF
+
+# The id of a catalog that is created in the same deploy is not known at plan time, so the reference stays in
+# the plan: it is the case where a changed reference matters.
+cat > .databricks/id.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    ref_secret:
+      name: ref_secret
+      catalog_name: main
+      schema_name: default
+      value: ${resources.catalogs.source_catalog.id}
+    escaped_secret:
+      name: escaped_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+EOF
+
+title "a reference that becomes a literal after planning: the literal is sent"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/id.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-ref.json
+trace jq -S '.plan["resources.secrets.ref_secret"].new_state' .databricks/plan-ref.json
+cp .databricks/literal.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-ref.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/ref-to-literal-plan.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/ref-to-literal-plain.json
+diff .databricks/ref-to-literal-plain.json .databricks/ref-to-literal-plan.json
+cat .databricks/ref-to-literal-plan.json
+
+title "a literal that becomes a reference after planning: the saved plan is refused"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-literal.json
+cp .databricks/base.yml databricks.yml
+musterr trace $CLI bundle deploy --plan .databricks/plan-literal.json
+
+title "a sensitive value with an unresolved reference: the plan shows neither the template nor its reference"
+trace env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' $CLI bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"].new_state'
+
+# The schema is deployed before the plan, so it is unchanged and has no new_state in the saved plan. Its
+# name has upper case, which the API lowercases in responses: a reference to it must send the name as written.
+cat > .databricks/schema-only.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+EOF
+cat > .databricks/schema-ref.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    sec:
+      name: sec
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+EOF
+
+title "an unchanged schema: a reference to its name sends the name a plain deploy sends"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/schema-only.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/schema-ref.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-schema.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-schema.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/schema-plan.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/schema-only.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/schema-ref.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/schema-plain.json
+diff .databricks/schema-plain.json .databricks/schema-plan.json
+cat .databricks/schema-plan.json
+
+# The reference changes to a field the resource does not have, after the plan was made. The plan's
+# depends_on still lists the catalog, so only the reference check can refuse it: it must fail before any upload or create.
+cat > .databricks/bad-ref.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    ref_secret:
+      name: ref_secret
+      catalog_name: main
+      schema_name: default
+      value: ${resources.catalogs.source_catalog.nonexistent}
+    escaped_secret:
+      name: escaped_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+EOF
+
+title "a reference that changes to a missing field after planning: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/base.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-bad.json
+cp .databricks/bad-ref.yml databricks.yml
+musterr trace $CLI bundle deploy --plan .databricks/plan-bad.json
+cp .databricks/base.yml databricks.yml
+
+# A secret that depends on another secret through its comment as well: the reference in the comment is kept in
+# the saved plan until the references are resolved. The comment refers to the name, a non-sensitive field, since a
+# reference to a secret value is refused in a non-sensitive field. The value is a sensitive variable without
+# escapes, so the literal the variable resolves to is not parsed as a reference.
+cat > .databricks/comment-plan.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  comment_value:
+    description: Sensitive value that a secret value and comment are built from.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    sec_a:
+      name: sec_a
+      catalog_name: main
+      schema_name: default
+      value: ${resources.catalogs.source_catalog.id}
+    sec_b:
+      name: sec_b
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.sec_a.value}
+      comment: c-${resources.secrets.sec_a.name}
+EOF2
+sed 's/value: ${resources.catalogs.source_catalog.id}/value: ${var.comment_value}/' .databricks/comment-plan.yml > .databricks/comment-literal.yml
+COMMENTS='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, comment: .body.comment, value: .body.value}'
+
+title "a reference in a sensitive field becomes a literal after planning: the comment of a dependent secret matches a plain deploy"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/comment-plan.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!comment-secret-value' > .databricks/plan-comment.json
+cp .databricks/comment-literal.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-comment.json | contains.py "${SECRETS[@]}" '!comment-secret-value'
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$COMMENTS" | sort > .databricks/comment-saved.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}" '!comment-secret-value'
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}" '!comment-secret-value'
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$COMMENTS" | sort > .databricks/comment-plain.json
+# The values are not printed: they are compared, and no reference is left in the comment.
+if cmp -s .databricks/comment-plain.json .databricks/comment-saved.json; then echo "comment and value: same as a plain deploy"; else echo "comment and value: different from a plain deploy"; fi
+jq -s -c 'map(select(.name == "sec_b") | .comment | contains("${")) | any' .databricks/comment-saved.json
+
+# The schema s2 takes its name from s. Its name is planned as an unchanged resource: a reference to s2.name
+# must send the name a plain deploy sends, MySchemaTwo, not the name the API returns in lower case.
+cat > .databricks/chain-schemas.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+    s2:
+      name: ${resources.schemas.s.name}Two
+      catalog_name: main
+EOF2
+cat > .databricks/chain-ref.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+    s2:
+      name: ${resources.schemas.s.name}Two
+      catalog_name: main
+  secrets:
+    sec_c:
+      name: sec_c
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s2.name}
+EOF2
+SCHEMA_SECRETS='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, value: .body.value}'
+
+title "a chained reference to an unchanged schema: a saved plan sends the name a plain deploy sends"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/chain-schemas.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/chain-ref.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-chain.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-chain.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$SCHEMA_SECRETS" | sort > .databricks/chain-saved.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$SCHEMA_SECRETS" | sort > .databricks/chain-plain.json
+diff .databricks/chain-plain.json .databricks/chain-saved.json
+cat .databricks/chain-saved.json
+
+# A map key that is in the deployed schema when planned and missing when deploy --plan runs. A plain
+# bundle plan fails on it, so the saved plan must fail before anything is uploaded or created.
+cat > .databricks/props-schema.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+      properties:
+        k: v
+  secrets:
+    sec_other:
+      name: sec_other
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+EOF2
+cat > .databricks/props-k.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+      properties:
+        k: v
+  secrets:
+    sec_other:
+      name: sec_other
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+    sec_d:
+      name: sec_d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.properties.k}
+EOF2
+sed 's/properties.k}/properties.missing}/' .databricks/props-k.yml > .databricks/props-missing.yml
+
+title "a map key that is missing after planning: deploy --plan fails before any upload or create, as bundle plan does"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/props-schema.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/props-k.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-props.json
+cp .databricks/props-missing.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle plan
+musterr trace $CLI bundle deploy --plan .databricks/plan-props.json
+# Any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# The schema an unchanged secret references is removed from the config after bundle plan. The saved plan
+# still has the schema as unchanged, so deploy --plan has no state to resolve the reference from: it must be
+# refused before any upload or create, and bundle plan refuses the same config.
+cat > .databricks/ref-schema.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    sec_e:
+      name: sec_e
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+EOF2
+cat > .databricks/ref-schema-removed.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  secrets:
+    sec_e:
+      name: sec_e
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+EOF2
+
+title "a schema that an unchanged secret references is removed after planning: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/ref-schema.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-ref-schema.json
+cp .databricks/ref-schema-removed.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle plan
+musterr trace $CLI bundle deploy --plan .databricks/plan-ref-schema.json
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# A secret whose value is the effective value of an unchanged secret. The effective value is output-only, so the
+# reference is resolved from the remote state, and the saved plan keeps that state redacted. Apply must read the
+# value after the unchanged secret is refreshed: the saved plan must send the value a plain deploy sends.
+cat > .databricks/eff-a.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  secrets:
+    sec_a:
+      name: sec_a
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+EOF2
+cat > .databricks/eff-ab.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  secrets:
+    sec_a:
+      name: sec_a
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+    sec_b:
+      name: sec_b
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.sec_a.effective_value}
+EOF2
+EFFECTIVE='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets" and .body.name == "sec_b") | {name: .body.name, value: .body.value}'
+
+title "a reference to the effective value of an unchanged secret: the saved plan sends the value a plain deploy sends"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/eff-a.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/eff-ab.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-eff.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-eff.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$EFFECTIVE" | sort > .databricks/eff-saved.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$EFFECTIVE" | sort > .databricks/eff-plain.json
+diff .databricks/eff-plain.json .databricks/eff-saved.json
+cat .databricks/eff-saved.json
+cp .databricks/base.yml databricks.yml
+
+# The id of a schema that an unchanged secret references is removed from the config after planning. Only the
+# reference check can refuse it: the reference is not resolved before the uploads, so it must fail before any upload or create.
+cat > .databricks/id-schema.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    sec_e:
+      name: sec_e
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.id}
+EOF2
+sed '/^  schemas:/,/catalog_name: main$/d' .databricks/id-schema.yml > .databricks/id-schema-removed.yml
+
+title "the id of a schema is removed after planning: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/id-schema.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-id-schema.json
+cp .databricks/id-schema-removed.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle deploy --plan .databricks/plan-id-schema.json
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# A sensitive value copied into the comment of another secret, through a reference, is refused by validation
+# like a sensitive variable in a non-sensitive field: the plan must not show the value in plain text.
+cat > .databricks/comment-ref.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  comment_value:
+    description: Sensitive value that a secret value and comment are built from.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    sec_a:
+      name: sec_a
+      catalog_name: main
+      schema_name: default
+      value: ${var.comment_value}
+    sec_b:
+      name: sec_b
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.sec_a.value}
+      comment: c-${resources.secrets.sec_a.value}
+EOF2
+
+title "a sensitive secret value referenced from the comment of another secret: refused before anything is planned"
+cp .databricks/comment-ref.yml databricks.yml
+musterr trace $CLI bundle validate
+musterr trace $CLI bundle plan -o json
+cp .databricks/base.yml databricks.yml
+
+# The value of sec_a is a variable that is empty at deploy --plan, so its restore fails. sec_b refers to that
+# value, which has no restored state. Only the error of sec_a is reported: sec_b is not resolved against a state
+# that was not restored, so it must not say that sec_a is not in the config.
+cat > .databricks/restore-fail.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  a:
+    description: Sensitive value for sec_a, supplied with BUNDLE_VAR_a.
+    sensitive: true
+
+resources:
+  secrets:
+    sec_a:
+      name: sec_a
+      catalog_name: main
+      schema_name: default
+      value: ${var.a}
+    sec_b:
+      name: sec_b
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.sec_a.value}
+EOF2
+
+title "a dependent of a secret whose restore fails: only the failure of the secret is reported"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/restore-fail.yml databricks.yml
+trace env BUNDLE_VAR_a=val-a $CLI bundle plan -o json | contains.py "${SECRETS[@]}" "!val-a" > .databricks/plan-restore-fail.json
+musterr trace env BUNDLE_VAR_a= $CLI bundle deploy --plan .databricks/plan-restore-fail.json
+cp .databricks/base.yml databricks.yml
+
+# The plan has u as a sensitive variable and d as a reference to u.value. Then u is edited to refer to c.value,
+# which is created in the same deploy. The plan has no depends_on edge from u to c, so apply would not order them.
+# The reference must be refused before any upload, since deploy --plan does not plan again.
+cat > .databricks/dep-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+EOF2
+cat > .databricks/dep-plan.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.u.value}
+EOF2
+cat > .databricks/dep-edited.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.c.value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.u.value}
+EOF2
+
+title "a reference added to an unchanged secret after planning: refused before any upload"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/dep-base.yml databricks.yml
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/dep-plan.yml databricks.yml
+env BUNDLE_VAR_u_value=u-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-dep.json
+cp .databricks/dep-edited.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle deploy --plan .databricks/plan-dep.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# The build rewrites the library path of an unchanged job to the uploaded workspace file. deploy --plan does not
+# build, so a reference to the path cannot be resolved to the value a plain deploy sends: it is refused before
+# anything is uploaded or created.
+trap "rm -fr dist" EXIT
+mkdir dist
+cp $TESTDIR/../../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
+cat > .databricks/wheel-job.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  jobs:
+    wheel_job:
+      name: wheel-job
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+          python_wheel_task:
+            package_name: my_test_code
+            entry_point: run
+          libraries:
+            - whl: ./dist/*.whl
+EOF2
+cp .databricks/wheel-job.yml .databricks/wheel-ref.yml
+cat >> .databricks/wheel-ref.yml <<'EOF2'
+  secrets:
+    wheel_secret:
+      name: wheel_secret
+      catalog_name: main
+      schema_name: default
+      value: ${resources.jobs.wheel_job.tasks[0].libraries[0].whl}
+EOF2
+WHEEL_SECRETS='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, value: .body.value}'
+
+title "a reference to a library path of an unchanged job: deploy --plan is refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/wheel-job.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/wheel-ref.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-wheel.json
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle deploy --plan .databricks/plan-wheel.json
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+
+title "a plain deploy sends the uploaded path"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$WHEEL_SECRETS"
+cp .databricks/base.yml databricks.yml
+
+# The same library path, spelled with the Terraform field names that the bundle resolves to the same field: the
+# reference is refused as well, so the saved plan cannot send the local path of the library.
+cat > .databricks/alias-ref.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  jobs:
+    wheel_job:
+      name: wheel-job
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+          python_wheel_task:
+            package_name: my_test_code
+            entry_point: run
+          libraries:
+            - whl: ./dist/*.whl
+  secrets:
+    alias_secret:
+      name: alias_secret
+      catalog_name: main
+      schema_name: default
+      value: ${resources.jobs.wheel_job.task[0].library[0].whl}
+EOF2
+
+title "a reference to a library path spelled with Terraform field names: deploy --plan is refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/wheel-job.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/alias-ref.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-alias.json
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle deploy --plan .databricks/plan-alias.json
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# A saved plan with a sensitive secret and a schema. The secret's variable is assigned empty at
+# deploy --plan: the full plan is refused before approval with the missing-value error, but a
+# --select that leaves the secret out deploys the schema alone; the value of a resource the deploy
+# does not apply must not block it. The request windows show the refusal creates nothing and the
+# --select creates no secret.
+cat > .databricks/select-both.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySelectSchema
+      catalog_name: main
+  secrets:
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+EOF2
+
+title "a --select that leaves the sensitive secret out: its missing value does not block the deploy"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/select-both.yml databricks.yml
+trace env BUNDLE_VAR_u_value=select-secret-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!select-secret-value' > .databricks/plan-select.json
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json
+# The refusal happens before approval: any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+before=$(wc -l < "$OUT_REQUESTS")
+trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json --select schemas.s
+# Only the schema is created; the secret the selection leaves out is not sent.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES"
+cp .databricks/base.yml databricks.yml
+
+# The plan creates secrets c and d, where d reaches c only through a lifecycle.depends_on edge. A
+# sensitive reference to c's value is added to d after planning. Apply refreshes a target's remote
+# state only for the resources that refer to it, so the reference would read the missing or redacted
+# remote state of c: the saved plan must be refused before any upload or create.
+cat > .databricks/depd-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  c_value:
+    description: Sensitive value of secret c, supplied with BUNDLE_VAR_c_value.
+    sensitive: true
+
+resources:
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}
+      lifecycle:
+        depends_on:
+          - resource: secrets.c
+EOF2
+cat > .databricks/depd-ref.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  c_value:
+    description: Sensitive value of secret c, supplied with BUNDLE_VAR_c_value.
+    sensitive: true
+
+resources:
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.c.effective_value}
+      lifecycle:
+        depends_on:
+          - resource: secrets.c
+EOF2
+
+cat > .databricks/depd-c-only.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  c_value:
+    description: Sensitive value of secret c, supplied with BUNDLE_VAR_c_value.
+    sensitive: true
+
+resources:
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${var.c_value}
+EOF2
+
+title "a reference added after planning to a target the plan only orders through lifecycle.depends_on: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/depd-base.yml databricks.yml
+env BUNDLE_VAR_c_value=c-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!c-value' > .databricks/plan-depd.json
+trace jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action]' .databricks/plan-depd.json
+cp .databricks/depd-ref.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd.json | contains.py "${SECRETS[@]}" '!c-value'
+# The refusal happens before approval: any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# The same reference, to a target the saved plan leaves unchanged: apply does not refresh the remote
+# state of a target that nothing refers to, and deploy --plan does not read it again, so the reference
+# would send the redacted value the plan carries. The saved plan is refused before any upload or create.
+title "a reference added after planning to an unchanged target the plan only orders through lifecycle.depends_on: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/depd-c-only.yml databricks.yml
+trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/depd-base.yml databricks.yml
+env BUNDLE_VAR_c_value=c-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!c-value' > .databricks/plan-depd2.json
+trace jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action, .plan["resources.secrets.c"].action]' .databricks/plan-depd2.json
+cp .databricks/depd-ref.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd2.json | contains.py "${SECRETS[@]}" '!c-value'
+# The refusal happens before approval: any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# A secret whose value is the value of an unchanged secret. The value is not returned under its own
+# name, but the remote read fills it from the effective value, so the saved plan sends the value a
+# plain deploy sends.
+cat > .databricks/sec-value-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  secrets:
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+EOF2
+cat > .databricks/sec-value.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  secrets:
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.u.value}
+EOF2
+
+title "a reference to the value of an unchanged secret: the saved plan sends the value a plain deploy sends"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/sec-value-base.yml databricks.yml
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS[@]}" '!u-value'
+cp .databricks/sec-value.yml databricks.yml
+env BUNDLE_VAR_u_value=u-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!u-value' > .databricks/plan-sec-value.json
+trace jq '[.plan["resources.secrets.u"].action, .plan["resources.secrets.d"].action, .plan["resources.secrets.u"].remote_state]' .databricks/plan-sec-value.json
+DVALUE='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets" and .body.name == "d") | {name: .body.name, value: .body.value}'
+before=$(wc -l < "$OUT_REQUESTS")
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy --plan .databricks/plan-sec-value.json | contains.py "${SECRETS[@]}" '!u-value'
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$DVALUE" | sort > .databricks/value-saved.json
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+before=$(wc -l < "$OUT_REQUESTS")
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS[@]}" '!u-value'
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$DVALUE" | sort > .databricks/value-plain.json
+diff .databricks/value-plain.json .databricks/value-saved.json
+cat .databricks/value-saved.json
+cp .databricks/base.yml databricks.yml
+
+# The app source is created here and removed after the last app step, so the earlier steps keep
+# uploading the files they did before.
+mkdir -p app
+cat > app/app.py <<'EOF2'
+import http.server, os
+
+http.server.HTTPServer(
+    ("", int(os.environ["DATABRICKS_APP_PORT"])), http.server.SimpleHTTPRequestHandler
+).serve_forever()
+EOF2
+
+# The plan leaves an app unchanged whose env value holds a build output, and a secret references that
+# env value. The env value is input-only: the Apps API never returns it, so the reference cannot be
+# resolved from the app's remote state. The saved plan must be refused before any upload or create.
+cat > .databricks/app-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  apps:
+    env_app:
+      name: env-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: ${artifacts.test_artifact.build}
+EOF2
+cat > .databricks/app-secret.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  apps:
+    env_app:
+      name: env-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: ${artifacts.test_artifact.build}
+  secrets:
+    sec_env:
+      name: sec_env
+      catalog_name: main
+      schema_name: default
+      value: ${resources.apps.env_app.config.env[0].value}
+EOF2
+
+title "a reference to an input-only field of an unchanged app that holds a build output: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/app-base.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/app-secret.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app.json
+trace jq '[.plan["resources.apps.env_app"].action, .plan["resources.secrets.sec_env"].action]' .databricks/plan-app.json
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle deploy --plan .databricks/plan-app.json | contains.py "${SECRETS[@]}"
+# The refusal happens before approval: any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml
+
+# The same reference, to an app the plan creates: the plan carries the env value the build resolved,
+# so the saved plan sends the value a plain deploy sends. The app name differs from the one above,
+# which this deploy's destroy leaves deleting.
+cat > .databricks/app-create.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+artifacts:
+  test_artifact:
+    type: whl
+    path: .
+    build: "echo 'Building...'"
+    files:
+      - source: ./databricks.yml
+
+resources:
+  apps:
+    created_app:
+      name: created-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: ${artifacts.test_artifact.build}
+  secrets:
+    sec_created:
+      name: sec_created
+      catalog_name: main
+      schema_name: default
+      value: ${resources.apps.created_app.config.env[0].value}
+EOF2
+title "a reference to an input-only field of an app the plan creates: the saved plan sends the planned value"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/app-create.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-create.json
+trace jq '[.plan["resources.apps.created_app"].action, .plan["resources.secrets.sec_created"].action]' .databricks/plan-app-create.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-app-create.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort
+cp .databricks/base.yml databricks.yml
+
+# The same reference, to an unchanged app whose env value the config holds: the value is read from the
+# config, so the saved plan sends it.
+cat > .databricks/app-literal-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  apps:
+    literal_app:
+      name: literal-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: hello
+EOF2
+cat > .databricks/app-literal.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  apps:
+    literal_app:
+      name: literal-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: SECRET_VAR
+            value: hello
+  secrets:
+    sec_literal:
+      name: sec_literal
+      catalog_name: main
+      schema_name: default
+      value: ${resources.apps.literal_app.config.env[0].value}
+EOF2
+
+title "a reference to an input-only field of an unchanged app whose value the config holds: the saved plan sends it"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/app-literal-base.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/app-literal.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-literal.json
+trace jq '[.plan["resources.apps.literal_app"].action, .plan["resources.secrets.sec_literal"].action]' .databricks/plan-app-literal.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-app-literal.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort
+cp .databricks/base.yml databricks.yml
+
+# A secret whose value is the env value of an unchanged app, where that env value is the id of an
+# unchanged job. The pre-check resolves the job's id from the state, the way apply does, so the
+# saved plan sends the id a plain deploy sends. The two flows use different job and app names,
+# because a deploy after a destroy of the same names waits for the apps to delete.
+cat > .databricks/app-job-base-one.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  jobs:
+    id_job:
+      name: id-job
+  apps:
+    id_app:
+      name: id-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: JOB_ID
+            value: ${resources.jobs.id_job.id}
+EOF2
+cat > .databricks/app-job-secret-one.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  jobs:
+    id_job:
+      name: id-job
+  apps:
+    id_app:
+      name: id-app
+      source_code_path: ./app
+      config:
+        env:
+          - name: JOB_ID
+            value: ${resources.jobs.id_job.id}
+  secrets:
+    sec_job:
+      name: sec_job
+      catalog_name: main
+      schema_name: default
+      value: ${resources.apps.id_app.config.env[0].value}
+EOF2
+sed 's/id_job/id_job_two/g; s/id_app/id_app_two/g; s/id-app/id-app-two/g' .databricks/app-job-base-one.yml > .databricks/app-job-base-two.yml
+sed 's/id_job/id_job_two/g; s/id_app/id_app_two/g; s/id-app/id-app-two/g' .databricks/app-job-secret-one.yml > .databricks/app-job-secret-two.yml
+
+title "a reference to the env value of an unchanged app that holds the id of an unchanged job: the saved plan sends the id a plain deploy sends"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/app-job-base-one.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/app-job-secret-one.yml databricks.yml
+JOBID='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets" and .body.name == "sec_job") | {name: .body.name, value: .body.value}'
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$JOBID" | sort > .databricks/jobid-plain.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/app-job-base-two.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/app-job-secret-two.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-job.json
+trace jq '[.plan["resources.jobs.id_job_two"].action, .plan["resources.apps.id_app_two"].action, .plan["resources.secrets.sec_job"].action]' .databricks/plan-app-job.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-app-job.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$JOBID" | sort > .databricks/jobid-saved.json
+sed -E 's/"value":"[0-9]+"/"value":"JOB_ID"/' .databricks/jobid-plain.json > .databricks/jobid-plain-masked.json
+sed -E 's/"value":"[0-9]+"/"value":"JOB_ID"/' .databricks/jobid-saved.json > .databricks/jobid-saved-masked.json
+diff .databricks/jobid-plain-masked.json .databricks/jobid-saved-masked.json
+cat .databricks/jobid-saved-masked.json
+cp .databricks/base.yml databricks.yml
+rm -r app

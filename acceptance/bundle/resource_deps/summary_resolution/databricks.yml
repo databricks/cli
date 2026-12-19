@@ -22,11 +22,12 @@ resources:
       name: ref ${resources.jobs.a.id}
     ref_name:
       name: after ${resources.jobs.a.name}
-    # A reference to a secret's value is not shown, directly or through other references.
+    # A reference to a secret's name is shown, directly or through other references. A secret's value cannot be
+    # referenced from a non-sensitive field, so no value reaches the summary.
     ref_secret:
-      name: secret ${resources.secrets.s.value}
+      name: secret ${resources.secrets.s.name}
       tags:
-        k: tag ${resources.secrets.s.value}
+        k: tag ${resources.secrets.s.name}
     ref_secret_chain:
       name: chain ${resources.jobs.ref_secret.name}
     ref_secret_tags:

@@ -91,3 +91,25 @@ func IsSensitiveResourceField(p dyn.Path) bool {
 	}
 	return false
 }
+
+// RefersToSensitiveResourceField reports whether the reference target p names a sensitive
+// field, a field inside one, a parent of one, or a resource that has one: resolving any of
+// these copies a value the resource type keeps out of plain text.
+func RefersToSensitiveResourceField(p dyn.Path) bool {
+	if len(p) < 3 || p[0].Key() != "resources" {
+		return false
+	}
+	rules := GetResourceConfig(p[1].Key()).SensitiveFields
+	if len(rules) == 0 {
+		return false
+	}
+	if len(p) == 3 {
+		// The whole resource holds every sensitive field of its type.
+		return true
+	}
+	field, err := structpath.ParsePath(p[3:].String())
+	if err != nil {
+		return false
+	}
+	return TouchesSensitiveField(rules, field)
+}

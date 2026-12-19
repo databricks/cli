@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator/paths"
-	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 )
@@ -86,7 +86,7 @@ func collectGitSourcePaths(b *bundle.Bundle) []dyn.Path {
 
 func normalizePath(path string, location diag.Location, bundleRootPath string) (string, error) {
 	// Handle local file paths used inside pip flags
-	for _, flag := range libraries.PipFlagsWithLocalPaths {
+	for _, flag := range config.PipFlagsWithLocalPaths {
 		reqPath, ok := strings.CutPrefix(path, flag+" ")
 		if ok {
 			// Normalize the path part

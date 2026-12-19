@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator/paths"
-	"github.com/databricks/cli/bundle/libraries"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
@@ -120,7 +120,7 @@ func (t *translateContext) rewritePath(
 ) (string, error) {
 	// If the input is a local requirements file, we need to translate it to an absolute path.
 	var flag string
-	if reqPath, flagPrefix, ok := libraries.IsLocalPathInPipFlag(input); ok {
+	if reqPath, flagPrefix, ok := config.IsLocalPathInPipFlag(input); ok {
 		input = reqPath
 		flag = flagPrefix
 	}

@@ -3,12 +3,13 @@ package direct
 import (
 	"testing"
 
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 )
 
 // A whole-member change on a keyed slice is a two-segment path, so it matches any deeper
-// per-field pattern through the short-path branch of matchesFieldRuleBidirectional. A
+// per-field pattern through the short-path branch of MatchesFieldRuleBidirectional. A
 // per-field recreate rule therefore recreates the parent when a member is merely added or
 // removed, which is why a keyed-slice resource needs a carve-out before classification.
 func TestKeyedMemberChangeMatchesPerFieldPattern(t *testing.T) {
@@ -24,6 +25,6 @@ func TestKeyedMemberChangeMatchesPerFieldPattern(t *testing.T) {
 	assert.Equal(t, 3, perField.Len())
 	assert.Equal(t, 2, member.Len())
 	assert.False(t, member.HasPatternPrefix(perField), "member is shorter, so not a direct prefix match")
-	assert.True(t, matchesFieldRuleBidirectional(member, perField),
+	assert.True(t, dresources.MatchesFieldRuleBidirectional(member, perField),
 		"whole-member change still matches the per-field rule via the truncated pattern")
 }

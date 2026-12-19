@@ -169,6 +169,43 @@ func TestResolveRefMultiReference(t *testing.T) {
 	assert.Equal(t, map[string]string{}, sv.Refs) // fully resolved, reference removed
 }
 
+// A value that does not fit its field may hold a secret, so the errors of both reference
+// resolutions must name the value's type without printing the value itself.
+func TestResolveRefErrorLeavesOutValue(t *testing.T) {
+	secret := &TestObj{Name: "s3cr3t"}
+
+	// A pure reference set to a value of the wrong type fails the set.
+	sv := structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"age": "${var.name}"},
+	)
+	err := sv.ResolveRef("${var.name}", secret)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "*structvar_test.TestObj")
+	assert.NotContains(t, err.Error(), "s3cr3t")
+
+	// A partial reference whose value has no string form fails the conversion.
+	sv = structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"name": "x ${var.name}"},
+	)
+	err = sv.ResolveRef("${var.name}", secret)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "*structvar_test.TestObj")
+	assert.NotContains(t, err.Error(), "s3cr3t")
+
+	// A string that does not parse into the field's type fails the set; the quoted
+	// input of the parse error is the value and must stay out of the message too.
+	sv = structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"age": "${var.name}"},
+	)
+	err = sv.ResolveRef("${var.name}", "job bar")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot parse value as int")
+	assert.NotContains(t, err.Error(), "job bar")
+}
+
 func TestResolveRefEscaped(t *testing.T) {
 	tests := []struct {
 		name     string
