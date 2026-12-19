@@ -110,20 +110,16 @@ func TestExecuteOne_ZeroColumnSelect(t *testing.T) {
 
 	out, err := runFake(t, res, newJSONSinkForTest)
 	require.NoError(t, err)
-	// BUG: Begin sees no columns and treats the statement as command-only, but
-	// Row still writes an object per row, so stdout is not valid JSON. It should
-	// be {"command":"SELECT","rows_affected":3}, as the text and multi-input
-	// JSON outputs report it.
-	assert.Equal(t, "{},\n{},\n{}{\"command\":\"SELECT\",\"rows_affected\":3}\n", out)
+	// Reported like a command, as the text and multi-input JSON outputs do.
+	assert.Equal(t, "{\"command\":\"SELECT\",\"rows_affected\":3}\n", out)
 
 	out, err = runFake(t, res, newTextSinkForTest)
 	require.NoError(t, err)
 	assert.Equal(t, "SELECT 3\n", out)
 
-	// BUG: one empty line per row; it should be nothing, as for a command.
 	out, err = runFake(t, res, newCSVSinkForTest)
 	require.NoError(t, err)
-	assert.Equal(t, "\n\n\n", out)
+	assert.Empty(t, out)
 }
 
 func TestExecuteOne_SQLNull(t *testing.T) {
@@ -146,23 +142,15 @@ func TestExecuteOne_SQLNull(t *testing.T) {
 }
 
 func TestExecuteOne_ValueRendering(t *testing.T) {
-	// BUG: rows.Values() decodes numeric, uuid, interval and json/jsonb into Go
-	// structs, byte arrays and maps, which the renderers print with %v; a "char"
-	// decodes to its code point and a float4 prints its float64 widening. Each
-	// of these should print the text Postgres sent (json and jsonb as raw JSON
-	// in the JSON output). The int4 and text cases show what renders right today.
+	// Types the renderers have no case for print the text Postgres sent; json
+	// and jsonb go out as raw JSON in the JSON output.
 	tests := []struct {
 		name  string
 		oid   uint32
 		value string
 		// wantJSON is the value in `[{"v":<wantJSON>}]`.
 		wantJSON string
-		// wantStdout replaces the whole expected JSON stdout when set.
-		wantStdout string
-		wantErr    string
-		wantText   string
-		// wantTextErr is the text output's error; it then prints nothing.
-		wantTextErr string
+		wantText string
 	}{
 		{
 			name:     "int4",
@@ -182,57 +170,64 @@ func TestExecuteOne_ValueRendering(t *testing.T) {
 			name:     "float4",
 			oid:      pgtype.Float4OID,
 			value:    `1.1`,
-			wantJSON: `1.100000023841858`,
-			wantText: `1.100000023841858`,
+			wantJSON: `1.1`,
+			wantText: `1.1`,
+		},
+		{
+			name:     "float4 NaN",
+			oid:      pgtype.Float4OID,
+			value:    `NaN`,
+			wantJSON: `"NaN"`,
+			wantText: `NaN`,
 		},
 		{
 			name:     "char",
 			oid:      pgtype.QCharOID,
 			value:    `r`,
-			wantJSON: `114`,
-			wantText: `114`,
+			wantJSON: `"r"`,
+			wantText: `r`,
 		},
 		{
 			name:     "numeric",
 			oid:      pgtype.NumericOID,
 			value:    `1.23`,
-			wantJSON: `"{123 -2 false finite true}"`,
-			wantText: `{123 -2 false finite true}`,
+			wantJSON: `"1.23"`,
+			wantText: `1.23`,
 		},
 		{
 			name:     "uuid",
 			oid:      pgtype.UUIDOID,
 			value:    `a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11`,
-			wantJSON: `"[160 238 188 153 156 11 78 248 187 109 107 185 189 56 10 17]"`,
-			wantText: `[160 238 188 153 156 11 78 248 187 109 107 185 189 56 10 17]`,
+			wantJSON: `"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"`,
+			wantText: `a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11`,
 		},
 		{
 			name:     "interval",
 			oid:      pgtype.IntervalOID,
 			value:    `1 day 02:00:00`,
-			wantJSON: `"{7200000000 1 0 true}"`,
-			wantText: `{7200000000 1 0 true}`,
+			wantJSON: `"1 day 02:00:00"`,
+			wantText: `1 day 02:00:00`,
 		},
 		{
 			name:     "jsonb object",
 			oid:      pgtype.JSONBOID,
 			value:    `{"a": [1, 2]}`,
-			wantJSON: `"map[a:[1 2]]"`,
-			wantText: `map[a:[1 2]]`,
+			wantJSON: `{"a":[1,2]}`,
+			wantText: `{"a": [1, 2]}`,
 		},
 		{
 			name:     "jsonb integer above 2^53",
 			oid:      pgtype.JSONBOID,
 			value:    `9007199254740993`,
-			wantJSON: `9007199254740992`,
-			wantText: `9.007199254740992e+15`,
+			wantJSON: `9007199254740993`,
+			wantText: `9007199254740993`,
 		},
 		{
 			name:     "json string that looks like a number",
 			oid:      pgtype.JSONOID,
 			value:    `"42"`,
-			wantJSON: `42`,
-			wantText: `42`,
+			wantJSON: `"42"`,
+			wantText: `"42"`,
 		},
 		{
 			// JSON null, not SQL NULL.
@@ -240,25 +235,21 @@ func TestExecuteOne_ValueRendering(t *testing.T) {
 			oid:      pgtype.JSONBOID,
 			value:    `null`,
 			wantJSON: `null`,
-			wantText: `NULL`,
+			wantText: `null`,
 		},
 		{
-			// Postgres accepts it; decoding it fails the row in every output.
-			name:        "json number outside float64",
-			oid:         pgtype.JSONOID,
-			value:       `1e400`,
-			wantStdout:  "[\n]\n",
-			wantErr:     "decode row",
-			wantTextErr: "decode row",
+			name:     "json number outside float64",
+			oid:      pgtype.JSONOID,
+			value:    `1e400`,
+			wantJSON: `1e400`,
+			wantText: `1e400`,
 		},
 		{
-			// The JSON output fails halfway through the row.
-			name:       "jsonb string",
-			oid:        pgtype.JSONBOID,
-			value:      `"hello"`,
-			wantStdout: "[\n{\"v\":]\n",
-			wantErr:    `encode value for "v"`,
-			wantText:   `hello`,
+			name:     "jsonb string",
+			oid:      pgtype.JSONBOID,
+			value:    `"hello"`,
+			wantJSON: `"hello"`,
+			wantText: `"hello"`,
 		},
 	}
 	for _, tc := range tests {
@@ -275,23 +266,10 @@ func TestExecuteOne_ValueRendering(t *testing.T) {
 			}
 
 			out, err := runFake(t, res, newJSONSinkForTest)
-			if tc.wantErr != "" {
-				assert.ErrorContains(t, err, tc.wantErr)
-			} else {
-				assert.NoError(t, err)
-			}
-			wantStdout := tc.wantStdout
-			if wantStdout == "" {
-				wantStdout = "[\n{\"v\":" + tc.wantJSON + "}\n]\n"
-			}
-			assert.Equal(t, wantStdout, out)
+			require.NoError(t, err)
+			assert.Equal(t, "[\n{\"v\":"+tc.wantJSON+"}\n]\n", out)
 
 			out, err = runFake(t, res, newTextSinkForTest)
-			if tc.wantTextErr != "" {
-				assert.ErrorContains(t, err, tc.wantTextErr)
-				assert.Empty(t, out)
-				return
-			}
 			require.NoError(t, err)
 			assert.Equal(t, "v\n---\n"+tc.wantText+"\n(1 row)\n", out)
 		})
