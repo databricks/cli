@@ -1,6 +1,7 @@
 package client
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -64,11 +65,90 @@ func UploadTunnelReleases(ctx context.Context, client *databricks.WorkspaceClien
 		return &binaryUploadError{protos.SshTunnelBinaryUploadStepClientSetup, fmt.Errorf("failed to create workspace files client: %w", err)}
 	}
 
-	getRelease := withPyPIFallback(githubReleaseProvider, getPyPIRelease)
+	getRelease := withPyPIFallback(withDigestCheck(githubReleaseProvider), withDigestCheck(getPyPIRelease))
 	if releasesDir != "" {
 		getRelease = getLocalRelease
 	}
 	return uploadReleases(ctx, workspaceFiler, getRelease, version, releasesDir, onUpload)
+}
+
+// linuxBinarySHA256 returns the digest this build carries for the Linux binary of its release.
+// Tests replace it.
+var linuxBinarySHA256 = build.LinuxBinarySHA256
+
+// maxBinarySize bounds what is read from a release archive to compute the digest of its
+// binary. A CLI binary is about 60 MB.
+const maxBinarySize = 512 << 20
+
+// withDigestCheck returns a provider that takes a release archive only if the databricks
+// binary in it has the SHA-256 digest that this build carries for the architecture. The
+// digest comes with the client, so it holds whatever host served the archive. A build that
+// carries no digest for the architecture (see build.LinuxBinarySHA256) takes the archive as
+// the provider returns it.
+func withDigestCheck(provider releaseProvider) releaseProvider {
+	return func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		release, err := provider(ctx, architecture, version, releasesDir)
+		if err != nil {
+			return nil, err
+		}
+		want := linuxBinarySHA256(architecture)
+		if want == "" {
+			return release, nil
+		}
+		defer release.Close()
+		archive, err := io.ReadAll(release)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read %s: %w", getReleaseName(architecture, version), err)
+		}
+		got, err := archivedBinarySHA256(archive)
+		if err != nil {
+			return nil, fmt.Errorf("failed to check %s: %w", getReleaseName(architecture, version), err)
+		}
+		if !strings.EqualFold(got, want) {
+			return nil, &digestMismatchError{release: getReleaseName(architecture, version), got: got, want: want}
+		}
+		return io.NopCloser(bytes.NewReader(archive)), nil
+	}
+}
+
+// digestMismatchError is returned when a downloaded archive holds a binary other than the one
+// of this CLI release. It is a type of its own so telemetry can tell it from a failed download.
+type digestMismatchError struct {
+	release, got, want string
+}
+
+func (e *digestMismatchError) Error() string {
+	return fmt.Sprintf("the databricks binary in the downloaded %s has SHA-256 digest %s, but the binary of this CLI release has %s",
+		e.release, e.got, e.want)
+}
+
+// archivedBinarySHA256 returns the SHA-256 digest, in hex, of the databricks binary at the
+// root of a release archive: the file the workspace unpacks and the server bootstrap runs.
+func archivedBinarySHA256(archive []byte) (string, error) {
+	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		return "", err
+	}
+	for _, file := range reader.File {
+		if file.Name != "databricks" {
+			continue
+		}
+		binary, err := file.Open()
+		if err != nil {
+			return "", err
+		}
+		defer binary.Close()
+		hash := sha256.New()
+		size, err := io.Copy(hash, io.LimitReader(binary, maxBinarySize+1))
+		if err != nil {
+			return "", err
+		}
+		if size > maxBinarySize {
+			return "", fmt.Errorf("the databricks binary is larger than %d bytes", maxBinarySize)
+		}
+		return hex.EncodeToString(hash.Sum(nil)), nil
+	}
+	return "", errors.New("the archive has no databricks binary")
 }
 
 // withPyPIFallback returns a provider that downloads the release from GitHub and, when that
@@ -454,7 +534,8 @@ const maxChildNodeSizeExceeded = "MAX_CHILD_NODE_SIZE_EXCEEDED"
 // proxy's CONNECT status before the offline check that counts some of them as an outage.
 //
 // A failed download from both GitHub and PyPI joins the two errors, GitHub's first, so the
-// class describes the GitHub error unless only the PyPI one matches.
+// class describes the GitHub error unless only the PyPI one matches. A digest mismatch from
+// either source comes first: it says a source served another binary, whatever the other one did.
 func binaryUploadFailure(err error) (protos.SshTunnelBinaryUploadStep, protos.SshTunnelBinaryUploadError) {
 	var step protos.SshTunnelBinaryUploadStep
 	if uploadErr, ok := errors.AsType[*binaryUploadError](err); ok {
@@ -468,7 +549,10 @@ func binaryUploadErrorClass(err error) protos.SshTunnelBinaryUploadError {
 	_, isProxyErr := errors.AsType[*ProxyConnectError](err)
 	netErr, isNetErr := errors.AsType[net.Error](err)
 	_, isStreamErr := errors.AsType[http2.StreamError](err)
+	_, isDigestMismatch := errors.AsType[*digestMismatchError](err)
 	switch {
+	case isDigestMismatch:
+		return protos.SshTunnelBinaryUploadErrorDigestMismatch
 	case isAPIErr && aerr.ErrorCode == maxChildNodeSizeExceeded:
 		return protos.SshTunnelBinaryUploadErrorChildNodeLimit
 	case errors.Is(err, fs.ErrPermission),
