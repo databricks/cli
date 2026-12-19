@@ -7,6 +7,6 @@ gitdir: ../.git/modules/sub
   "actual_branch": "main",
   "branch": "main",
   "bundle_root_path": ".",
-  "commit": "[COMMIT_SHA]",
+  "commit": "[SUB_COMMIT]",
   "origin_url": "https://github.com/databricks/cli"
 }
