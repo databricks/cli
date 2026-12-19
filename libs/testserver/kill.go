@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"regexp"
 	"sync"
 	"testing"
 	"time"
@@ -15,8 +16,9 @@ type killRuleKey struct {
 }
 
 type killRule struct {
-	offset int
-	times  int
+	pattern *regexp.Regexp
+	offset  int
+	times   int
 }
 
 type killRules struct {
@@ -31,18 +33,26 @@ func newKillRules() *killRules {
 func (kr *killRules) set(token, pattern string, offset, times int) {
 	kr.mu.Lock()
 	defer kr.mu.Unlock()
-	kr.rules[killRuleKey{token: token, pattern: pattern}] = &killRule{offset: offset, times: times}
+	kr.rules[killRuleKey{token: token, pattern: pattern}] = &killRule{pattern: compileRequestPattern(pattern), offset: offset, times: times}
 }
 
 // check returns true if the caller should be killed for this request.
-// It also performs the kill.
+// It also performs the kill. Patterns match as fault patterns do: "*" within a path
+// segment and "**" across segments, e.g. to kill on a poll of an operation whose id
+// the server picks.
 func (kr *killRules) check(t testing.TB, method, path, token string, headers http.Header) bool {
-	pattern := method + " " + path
-	key := killRuleKey{token: token, pattern: pattern}
+	requestPattern := method + " " + path
 
 	kr.mu.Lock()
-	rule, ok := kr.rules[key]
-	if !ok {
+	var key killRuleKey
+	var rule *killRule
+	for k, r := range kr.rules {
+		if k.token == token && r.pattern.MatchString(requestPattern) {
+			key, rule = k, r
+			break
+		}
+	}
+	if rule == nil {
 		kr.mu.Unlock()
 		return false
 	}
@@ -62,7 +72,7 @@ func (kr *killRules) check(t testing.TB, method, path, token string, headers htt
 	}
 	kr.mu.Unlock()
 
-	killProcess(t, pattern, headers)
+	killProcess(t, requestPattern, headers)
 	return true
 }
 
