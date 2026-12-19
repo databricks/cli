@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/bundle/appdeploy"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -176,12 +175,18 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		return "", nil, err
 	}
 
-	// The thumbnail is uploaded before the state is saved, so a failed upload is not recorded
-	// and the next deploy retries it. Failing here would leave the new app out of the state.
 	if config.Thumbnail != "" {
-		if err := r.updateThumbnail(ctx, app.Name, config.Thumbnail); err != nil {
-			cmdio.LogString(ctx, fmt.Sprintf("Warning: failed to upload the thumbnail of app %s, the next deploy retries it: %s", app.Name, err))
-			config.Thumbnail = ""
+		// DoCreate is not retried on transient errors, so retry the upload here; it is idempotent.
+		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, r.updateThumbnail(ctx, app.Name, config.Thumbnail)
+		})
+		if err != nil {
+			// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
+			// make (the framework applies StateBeforeWait), so the next deploy uploads the thumbnail
+			// and deploys the app.
+			partial := *config
+			partial.Thumbnail = ""
+			return "", nil, createdPartially(app.Name, &partial, fmt.Errorf("app %s was created but uploading its thumbnail failed: %w", app.Name, err))
 		}
 	}
 
