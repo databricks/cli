@@ -6,10 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // An OSC set-title, a CSI clear-screen, an SGR color code and a carriage return
@@ -90,10 +92,14 @@ func TestRenderPoolsEscapeControlCharacters(t *testing.T) {
 	var workloads bytes.Buffer
 	renderPoolWorkloads(&workloads, []poolWorkloadsData{{
 		ID:        controlPayload,
-		Workloads: []poolWorkloadRow{{State: controlPayload, Owner: controlPayload, JobRunID: "7"}},
+		Workloads: []poolWorkloadRow{{State: controlPayload, Owner: "o\tfake\nrow", JobRunID: "7"}},
 	}})
 	assert.NotContains(t, workloads.String(), "\x1b")
 	assert.Contains(t, workloads.String(), controlEscaped)
+	// A tab or newline in a cell would add a column or a row.
+	lines := strings.Split(strings.TrimSuffix(workloads.String(), "\n"), "\n")
+	require.Len(t, lines, 5, workloads.String())
+	assert.Contains(t, lines[4], `o\tfake\nrow`)
 }
 
 func TestModelServingMessagesEscapeControlCharacters(t *testing.T) {
