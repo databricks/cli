@@ -698,6 +698,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $optionalIfJsonIsUsed }}
 			if !cmd.Flags().Changed("json") {
 		{{- end }}
+		{{- range $a.Parents }}
+			if {{.Target}} == nil {
+				{{.Target}} = &{{.Type}}{}
+			}
+		{{- end }}
 		{{- if eq $a.GoType "string" }}
 			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
 		{{- else if $a.Pointer }}
@@ -794,6 +799,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- else if $mod.List }}
 
 		{{template "limit-check" .}}
+		{{- if $mod.List.StartIndex }}
+		sdkgo.SCIMFirstPage(&{{$mod.Req}}.{{$mod.List.StartIndex}}, &{{$mod.Req}}.{{$mod.List.Count}})
+		{{- end }}
 		{{- if $mod.List.Iterator }}
 		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
 		{{- else }}

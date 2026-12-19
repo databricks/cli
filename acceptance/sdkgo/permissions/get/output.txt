@@ -1,0 +1,60 @@
+
+=== permissions that were never set
+
+>>> [CLI] permissions get clusters 1234-567890-abcde123
+{
+  "object_id": "/clusters/1234-567890-abcde123",
+  "object_type": "cluster"
+}
+
+>>> print_requests.py --get //permissions
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123"
+}
+
+=== permissions that were set
+
+>>> [CLI] permissions get clusters 1234-567890-abcde123
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/clusters/1234-567890-abcde123",
+  "object_type": "cluster"
+}
+
+=== an object type that doesn't exist
+
+>>> musterr [CLI] permissions get not-a-type 1234
+Error: request_object_type is not recognized: not-a-type
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/not-a-type/1234"
+}

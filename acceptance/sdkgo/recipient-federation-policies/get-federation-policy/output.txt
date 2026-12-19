@@ -1,0 +1,42 @@
+
+>>> [CLI] recipient-federation-policies get-federation-policy oidc m2m
+{
+  "create_time": "[TIMESTAMP]",
+  "id": "[UUID]",
+  "name": "m2m",
+  "oidc_policy": {
+    "audiences": [
+      "delta-sharing"
+    ],
+    "issuer": "https://idp.example.test",
+    "subject": "client-1",
+    "subject_claim": "sub"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+=== a name that names no policy
+
+>>> musterr [CLI] recipient-federation-policies get-federation-policy oidc missing
+Error: Federation policy 'missing' does not exist.
+
+=== a recipient that doesn't exist
+
+>>> musterr [CLI] recipient-federation-policies get-federation-policy missing m2m
+Error: Recipient 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-sharing
+{
+  "method": "GET",
+  "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies/m2m"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies/missing"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/data-sharing/recipients/missing/federation-policies/m2m"
+}

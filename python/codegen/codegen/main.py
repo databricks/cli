@@ -27,10 +27,18 @@ def main(output: str):
         raise ValueError(f"Cannot mark unknown schemas as open enums: {missing}")
     if missing := generated_dataclass.KEEP_WHEN_EMPTY - schemas.keys():
         raise ValueError(f"Cannot mark unknown schemas as kept when empty: {missing}")
+    if missing := generated_dataclass.KEEP_EMPTY_LIST - {
+        f"{schema_name}.{field_name}"
+        for schema_name, schema in schemas.items()
+        for field_name, prop in schema.properties.items()
+        if prop.ref.startswith("#/$defs/slice/")
+    }:
+        raise ValueError(f"Cannot keep unknown or non-list fields empty: {missing}")
 
     schemas = openapi_patch.add_extra_required_fields(schemas)
     schemas = openapi_patch.remove_unsupported_fields(schemas)
     schemas = openapi_patch.drop_field_descriptions(schemas)
+    schemas = openapi_patch.repair_documentation_links(schemas)
     schemas["jobs.SqlConditionTriggerMode"].description = None
 
     schemas = _transitively_mark_deprecated_and_private(

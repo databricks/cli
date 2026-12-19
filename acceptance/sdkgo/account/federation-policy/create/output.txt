@@ -1,0 +1,37 @@
+
+>>> [CLI] account federation-policy create --policy-id policy-1 --description desc --json {"oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject_claim": "sub"}}
+{
+  "create_time": "1999-01-02T03:04:05Z",
+  "description": "desc",
+  "name": "accounts/abc-123/federationPolicies/policy-1",
+  "oidc_policy": {
+    "audiences": [
+      "databricks"
+    ],
+    "issuer": "https://issuer.example.test",
+    "subject_claim": "sub"
+  },
+  "policy_id": "policy-1",
+  "uid": "uid-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/federationPolicies",
+  "q": {
+    "policy_id": "policy-1"
+  },
+  "body": {
+    "description": "desc",
+    "oidc_policy": {
+      "audiences": [
+        "databricks"
+      ],
+      "issuer": "https://issuer.example.test",
+      "subject_claim": "sub"
+    }
+  }
+}

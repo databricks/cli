@@ -1,4 +1,5 @@
 Cloud = false
+Litebox = false
 RunsOnDbr = false
 GOOS.windows = false
 CloudEnvs.azure = false

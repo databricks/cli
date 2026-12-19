@@ -352,6 +352,48 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
+// command of a list that pages by offset sets the classic SDK's first page before the
+// iterator runs.
+func TestServiceTemplateStartsAnOffsetListAtTheFirstPage(t *testing.T) {
+	p := testPlanner()
+	list := listWidgets()
+	offsetList(p, list)
+	src := renderService(t, testService(list), p, map[string]bool{"widgets": true})
+
+	assert.Contains(t, funcSource(t, src, "func newListModular() *cobra.Command"),
+		"\t\tsdkgo.SCIMFirstPage(&listReq.StartIndex, &listReq.Count)\n"+
+			"\t\titems := c.ListWidgetsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)\n")
+}
+
+// TestServiceTemplateSetsANestedPathParameter checks that the modular constructor sets a
+// path parameter that sdk-go nests in a message, which it allocates first unless it is
+// the body's.
+func TestServiceTemplateSetsANestedPathParameter(t *testing.T) {
+	p := testPlanner()
+	nestWidgetID(p)
+	src := renderService(t, testService(createWidgetWithoutTimestamp()), p,
+		map[string]bool{"widgets": true})
+	assert.Contains(t, funcSource(t, src, "func newCreateModular() *cobra.Command"),
+		"\t\tif createReq.Widget == nil {\n"+
+			"\t\t\tcreateReq.Widget = &widgets.Widget{}\n"+
+			"\t\t}\n"+
+			"\t\tcreateReq.Widget.Id = &args[0]\n")
+
+	p = bodyPlanner()
+	p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"widget.id"}
+	src = renderService(t, testService(createWidgetWithBody()), p,
+		map[string]bool{"widgets": true})
+	create := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, create, "\tcreateReq.Widget = &widgets.Widget{}\n")
+	assert.NotContains(t, create, "if createReq.Widget == nil")
+	// The argument replaces the id that --json gives the body.
+	decode := strings.Index(create, "sdkgo.UnmarshalJSONFlag(&createJson, createReq.Widget")
+	set := strings.Index(create, "\t\tcreateReq.Widget.Id = &args[0]\n")
+	require.GreaterOrEqual(t, decode, 0)
+	assert.Greater(t, set, decode)
+}
+
 // TestServiceTemplateReadsANestedPromptField checks that the name prompt of a modular
 // command reads a name from a message of each item, which a response can leave out.
 func TestServiceTemplateReadsANestedPromptField(t *testing.T) {

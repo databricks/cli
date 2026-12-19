@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864px" height="624px" viewBox="0 0 8640 6240" font-family='ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace' font-size="115px" fill="#d4d4d4">
+<rect width="8640px" height="6240px" fill="#1e1e1e"/>
+<foreignObject x="120px" y="120px" width="8400px" height="6000px"><div xmlns="http://www.w3.org/1999/xhtml" style='font-family:ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC", monospace;font-size:115px;line-height:150px;color:#d4d4d4'>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Welcome to the default-scala template for Declarative Automation Bundles!</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">A workspace was selected based on your current profile. For information about how to change this, see https://docs.datab</div>
+<div style="height:150px;white-space:pre">ricks.com/dev-tools/cli/profiles.html.</div>
+<div style="height:150px;white-space:pre">workspace_host: [DATABRICKS_URL]</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Please provide a unique name for this project.</div>
+<div style="height:150px;white-space:pre">project_name [my_scala_project]:</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre">Please select the compute type.</div>
+<div style="height:150px;white-space:pre">compute_type:</div>
+<div style="height:150px;white-space:pre">  <span style="color:#d4d4d4;font-weight:bold">▸</span> <span style="color:#d4d4d4;text-decoration:underline">standard cluster</span></div>
+<div style="height:150px;white-space:pre">    serverless</div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+<div style="height:150px;white-space:pre"></div>
+</div></foreignObject>
+</svg>

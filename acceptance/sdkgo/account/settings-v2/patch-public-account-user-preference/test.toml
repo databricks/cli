@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "PATCH /api/2.1/accounts/abc-123/users/user-1/settings/pref-1"
+Response.Body = '''
+{
+  "name": "pref-1",
+  "user_id": "user-1",
+  "boolean_val": {"value": true},
+  "effective_boolean_val": {"value": true}
+}
+'''

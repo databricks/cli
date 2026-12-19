@@ -59,8 +59,7 @@ func TestValidateDeviceCodeLogin(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := &cobra.Command{}
-			cmd.Flags().StringArray("resource", nil, "")
+			cmd := newLoginCommand(&auth.AuthArguments{})
 			if tt.setFlag != "" {
 				require.NoError(t, cmd.Flags().Set(tt.setFlag, tt.flagVal))
 			}
@@ -332,7 +331,47 @@ func TestMatchDeviceCodeProfiles(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, matchDeviceCodeProfiles(tt.profile))
+			assert.Equal(t, tt.want, matchDeviceCodeProfiles(false)(tt.profile))
+		})
+	}
+}
+
+func TestMatchDeviceCodeProfilesGroupID(t *testing.T) {
+	tests := []struct {
+		name         string
+		profile      profile.Profile
+		clearGroupID bool
+		want         bool
+	}{
+		{
+			name:    "saved group",
+			profile: profile.Profile{AuthType: authTypeDatabricksCLI, GroupID: "group-a"},
+		},
+		{
+			name:         "clearing a saved group",
+			profile:      profile.Profile{AuthType: authTypeDatabricksCLI, GroupID: "group-a"},
+			clearGroupID: true,
+			want:         true,
+		},
+		{
+			name:    "group on PAT profile",
+			profile: profile.Profile{AuthType: "pat", GroupID: "group-a"},
+			want:    true,
+		},
+		{
+			name:    "group on implicit auth profile",
+			profile: profile.Profile{GroupID: "group-a"},
+			want:    true,
+		},
+		{
+			name:         "clearing a group still excludes resources",
+			profile:      profile.Profile{AuthType: authTypeDatabricksCLI, GroupID: "group-a", Resources: "https://workspace.test/resource"},
+			clearGroupID: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, matchDeviceCodeProfiles(tt.clearGroupID)(tt.profile))
 		})
 	}
 }
@@ -349,12 +388,24 @@ account_id = acct-123
 host = https://workspace.test
 auth_type = databricks-cli
 resources = https://workspace.test/ai-gateway/mcp-services/system.ai.github
+
+[group-prof]
+host = https://workspace.test
+auth_type = databricks-cli
+group_id = group-a
+
+[pat-prof]
+host = https://workspace.test
+auth_type = pat
+group_id = group-a
 `)
 	tm.WaitForScreen(profilePickerEnterHostLabel)
 	screen := tm.Snapshot().Text()
 	assert.Contains(t, screen, "workspace-prof")
 	assert.Contains(t, screen, "account-prof")
 	assert.NotContains(t, screen, "scoped-prof")
+	assert.NotContains(t, screen, "group-prof")
+	assert.Contains(t, screen, "pat-prof")
 	tm.Type(termemu.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
