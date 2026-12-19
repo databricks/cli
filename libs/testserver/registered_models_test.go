@@ -51,6 +51,31 @@ func TestRegisteredModelsUpdate_RejectsRenameOntoExistingModel(t *testing.T) {
 	}
 }
 
+func TestRegisteredModelsUpdate_LowercasesRename(t *testing.T) {
+	// UC lowercases a rename through new_name or name.
+	for _, body := range []string{`{"new_name": "MyModel"}`, `{"name": "MyModel"}`} {
+		t.Run(body, func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", "dbapi123")
+			require.Equal(t, 0, workspace.RegisteredModelsCreate(Request{Body: []byte(`{"catalog_name": "main", "schema_name": "default", "name": "model_a"}`)}).StatusCode)
+
+			response := workspace.RegisteredModelsUpdate(Request{Body: []byte(body)}, "main.default.model_a")
+			require.Equal(t, 0, response.StatusCode)
+			model, ok := response.Body.(catalog.RegisteredModelInfo)
+			require.True(t, ok)
+			assert.Equal(t, "mymodel", model.Name)
+			assert.Equal(t, "main.default.mymodel", model.FullName)
+
+			// A later GET returns the stored name the same way.
+			response = workspace.RegisteredModelsGet(Request{URL: &url.URL{}}, "main.default.MyModel")
+			require.Equal(t, 0, response.StatusCode)
+			model, ok = response.Body.(catalog.RegisteredModelInfo)
+			require.True(t, ok)
+			assert.Equal(t, "mymodel", model.Name)
+			assert.Equal(t, "main.default.mymodel", model.FullName)
+		})
+	}
+}
+
 func TestRegisteredModels_NamesAreCaseInsensitive(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	require.Equal(t, 0, workspace.RegisteredModelsCreate(Request{Body: []byte(`{"catalog_name": "main", "schema_name": "default", "name": "MyModel"}`)}).StatusCode)
