@@ -27,6 +27,16 @@
 }
 {
   "method": "POST",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/personalization-requests",
+  "body": {
+    "accepted_consumer_terms": {
+      "version": "1"
+    },
+    "intended_use": "Demand planning"
+  }
+}
+{
+  "method": "POST",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][1]/personalization-requests",
   "body": {
     "intended_use": "Store planning"
