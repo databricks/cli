@@ -1,0 +1,10 @@
+# Probe for out-of-band values of fields the config does not set; see script.
+Cloud = true
+RecordRequests = true
+Env.RETRY_MAX_ATTEMPTS = "30"
+Env.RETRY_INTERVAL_MS = "2000"
+Ignore = [".databricks", "databricks.yml"]
+
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""

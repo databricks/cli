@@ -1,0 +1,11 @@
+bundle:
+  name: oob-db-instance-$UNIQUE_NAME
+
+resources:
+  database_instances:
+    my_database:
+      name: test-db-oob-$UNIQUE_NAME
+      capacity: CU_1
+      custom_tags:
+        - key: probe
+          value: $TAG_VALUE

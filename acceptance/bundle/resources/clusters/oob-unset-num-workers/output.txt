@@ -1,0 +1,68 @@
+
+=== Deploy a cluster that sets neither num_workers nor autoscale
+
+>>> [CLI] bundle deploy
+Bundle "oob-num-workers-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created clusters.mycluster
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] clusters get [CLUSTER_ID]
+{
+  "num_workers": 0,
+  "autoscale": null,
+  "autotermination_minutes": 30
+}
+
+=== Set num_workers: 2 out of band
+
+>>> [CLI] clusters get [CLUSTER_ID]
+{
+  "num_workers": 2,
+  "autoscale": null
+}
+
+=== Plan with no config change
+
+>>> [CLI] bundle plan
+update clusters.mycluster
+  - num_workers: (remote: 2)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Deploy an unrelated change (autotermination_minutes)
+
+>>> [CLI] bundle plan
+update clusters.mycluster
+  ~ autotermination_minutes: 30 → 31
+  - num_workers: (remote: 2)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated clusters.mycluster
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== num_workers after the unrelated deploy
+
+>>> [CLI] clusters get [CLUSTER_ID]
+{
+  "num_workers": 0,
+  "autoscale": null,
+  "autotermination_minutes": 31
+}
+
+=== Cluster edit requests the deploys sent
+{"num_workers":2,"autoscale":null,"autotermination_minutes":30}
+{"num_workers":0,"autoscale":null,"autotermination_minutes":31}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.clusters.mycluster
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 1 deleted

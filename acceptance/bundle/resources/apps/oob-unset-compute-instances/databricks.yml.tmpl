@@ -1,0 +1,11 @@
+bundle:
+  name: oob-instances-$UNIQUE_NAME
+
+resources:
+  apps:
+    mykey:
+      name: $UNIQUE_NAME
+      description: $APP_DESCRIPTION
+      source_code_path: ./app
+      lifecycle:
+        started: false

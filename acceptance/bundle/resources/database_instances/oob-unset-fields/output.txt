@@ -1,0 +1,85 @@
+
+=== Deploy an instance that sets neither enable_pg_native_login nor retention_window_in_days
+
+>>> [CLI] bundle deploy
+Bundle "oob-db-instance-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/oob-db-instance-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/oob-db-instance-[UNIQUE_NAME]/default/files...
+Created database_instances.my_database
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] database get-database-instance test-db-oob-[UNIQUE_NAME]
+{
+  "enable_pg_native_login": null,
+  "effective_enable_pg_native_login": false,
+  "retention_window_in_days": null,
+  "effective_retention_window_in_days": 7,
+  "custom_tags": [
+    {
+      "key": "probe",
+      "value": "one"
+    }
+  ]
+}
+
+=== Set them out of band with an explicit mask
+
+>>> [CLI] database get-database-instance test-db-oob-[UNIQUE_NAME]
+{
+  "enable_pg_native_login": null,
+  "effective_enable_pg_native_login": false,
+  "retention_window_in_days": null,
+  "effective_retention_window_in_days": 7,
+  "custom_tags": null
+}
+
+=== Plan with no config change
+
+>>> [CLI] bundle plan
+update database_instances.my_database
+  + capacity: "CU_1" (remote: not set)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Deploy an unrelated change (custom_tags)
+
+>>> [CLI] bundle plan
+update database_instances.my_database
+  + capacity: "CU_1" (remote: not set)
+  ~ custom_tags: (remote: not set)
+    ~ [0].value: "one" → "two"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/oob-db-instance-[UNIQUE_NAME]/default/files...
+Updated database_instances.my_database
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== The fields after the unrelated deploy
+
+>>> [CLI] database get-database-instance test-db-oob-[UNIQUE_NAME]
+{
+  "enable_pg_native_login": null,
+  "effective_enable_pg_native_login": false,
+  "retention_window_in_days": null,
+  "effective_retention_window_in_days": 7,
+  "custom_tags": null
+}
+
+=== Update requests the deploys sent
+{"path":"/api/2.0/database/instances/test-db-oob-[UNIQUE_NAME]","q":{"update_mask":"enable_pg_native_login,retention_window_in_days"},"body":{"enable_pg_native_login":true,"name":"test-db-oob-[UNIQUE_NAME]","retention_window_in_days":14}}
+{"path":"/api/2.0/database/instances/test-db-oob-[UNIQUE_NAME]","q":{"update_mask":"*"},"body":{"capacity":"CU_1","custom_tags":[{"key":"probe","value":"two"}],"name":"test-db-oob-[UNIQUE_NAME]","uid":"test-db-oob-[UNIQUE_NAME]"}}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.database_instances.my_database
+
+This action will result in the deletion of the following Lakebase database instances.
+All data stored in them will be permanently lost:
+  delete resources.database_instances.my_database
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/oob-db-instance-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

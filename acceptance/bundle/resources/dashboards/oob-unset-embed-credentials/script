@@ -1,0 +1,40 @@
+# Probe: embed_credentials is not in the config. Set it to true out of band, then deploy a change
+# to an unrelated field (display_name) and check whether the deploy sends embed_credentials: false.
+if [ -z "$CLOUD_ENV" ]; then
+    export TEST_DEFAULT_WAREHOUSE_ID="warehouse-1234"
+    add_repl "warehouse-1234" TEST_DEFAULT_WAREHOUSE_ID
+fi
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+export DISPLAY_NAME="probe dashboard"
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Deploy a dashboard that does not set embed_credentials"
+trace $CLI bundle deploy
+dashboard_id=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_dashboard.id')
+add_repl "$dashboard_id" DASHBOARD_ID
+retry $CLI lakeview get-published $dashboard_id | jq '{embed_credentials}'
+
+title "Publish out of band with embed_credentials: true"
+$CLI lakeview publish $dashboard_id --embed-credentials --warehouse-id "$TEST_DEFAULT_WAREHOUSE_ID" > /dev/null
+trace $CLI lakeview get-published $dashboard_id | jq '{embed_credentials}'
+
+title "Plan with no config change"
+trace $CLI bundle plan
+
+title "Deploy an unrelated change (display_name)"
+export DISPLAY_NAME="probe dashboard renamed"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "embed_credentials after the unrelated deploy"
+retry $CLI lakeview get-published $dashboard_id | jq '{embed_credentials}'
+
+title "Publish requests the deploys sent"
+jq -c 'select(.method == "POST" and (.path | endswith("/published"))) | {path, body}' "$OUT_REQUESTS" | sed "s/$dashboard_id/[DASHBOARD_ID]/g"
