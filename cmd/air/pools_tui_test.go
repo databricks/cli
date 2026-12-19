@@ -109,6 +109,22 @@ func TestPoolsTableShowsSummaryAndWorkloads(t *testing.T) {
 	}, plainViewLines(m.render()))
 }
 
+func TestPoolsTableEscapesControlCharacters(t *testing.T) {
+	// The pool id, owner and state come from the server.
+	m := newPoolsTableModel(t, []poolWorkloadsData{{
+		ID:              "p\x1b]0;t\x07",
+		AcceleratorType: "GPU\x1b[2J",
+		MoreNotShown:    true,
+		Workloads:       []poolWorkloadRow{{State: "RUN\x1b[2J", Owner: "o\x1b]0;t\x07", JobRunID: "7"}},
+	}}, nil)
+	view := m.render()
+	assert.NotContains(t, view, "\x1b]0;")
+	assert.NotContains(t, view, "\x1b[2J")
+	assert.Contains(t, view, `p\u001b]0;t\u0007: Not all workloads are shown.`)
+	assert.Contains(t, view, `GPU\u001b[2J`)
+	assert.Contains(t, view, `● RUN\u001b[2J`)
+}
+
 func TestPoolsTableColors(t *testing.T) {
 	// Primary cells take the body color, HIGH stands out and PREEMPTABLE
 	// recedes; secondary text alone is muted.
