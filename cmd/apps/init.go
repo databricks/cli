@@ -1965,7 +1965,7 @@ func runPostCreateDeploy(ctx context.Context, profile string) error {
 }
 
 // selfExecEnv returns environ for a CLI process apps init starts: it prints no
-// coding-agent hint (the parent's output already has one), and it does not
+// coding-agent hint (the parent prints its own), and it does not
 // auto-install when the user turned the tools down in this process.
 func selfExecEnv(environ []string) []string {
 	return agents.SelfExecEnv(autoinstall.ChildEnv(environ))

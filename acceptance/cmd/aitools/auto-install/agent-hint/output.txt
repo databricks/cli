@@ -51,11 +51,11 @@ Databricks skills are not installed. To work with Databricks reliably, first run
 Automatic installation of Databricks AI tools is enabled.
 
 >>> CLAUDECODE=1 [CLI] jobs list
-Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 
 >>> print_telemetry
 {"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
-{"command":"jobs_list","exit_code":0,"aitools_hint_event":{"hint_kind":"INSTALL_TEXT"}}
 {"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","trigger":"AUTO_FIRST_RUN"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+{"command":"jobs_list","exit_code":0,"aitools_hint_event":{"hint_kind":"INSTALL_TEXT"}}
