@@ -358,8 +358,8 @@ type FakeWorkspace struct {
 	DeletedComputeMigrations map[string]computemigrations.Migration
 	ComputeMigrationRequests map[string]string
 
-	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
-	RegisteredModelVersions map[string]int
+	// RegisteredModelVersions holds the versions registered on each model, keyed by its modelKey.
+	RegisteredModelVersions map[string]registeredModelVersions
 
 	Features              map[string]ml.Feature
 	ServingEndpoints      map[string]serving.ServingEndpointDetailed
@@ -862,7 +862,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 			"9876": {PolicyId: "9876", Name: "some-test-cluster-policy"},
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
-		RegisteredModelVersions:            map[string]int{},
+		RegisteredModelVersions:            map[string]registeredModelVersions{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
