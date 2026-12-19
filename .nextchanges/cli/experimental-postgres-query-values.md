@@ -1,0 +1,1 @@
+* Fix `databricks experimental postgres query` printing numeric, json/jsonb, interval, time, uuid, array and other values as Go struct dumps (`{1234 -2 false finite true}` for `12.34`); they now print in their Postgres text form, and json/jsonb stays JSON in `--output json`.

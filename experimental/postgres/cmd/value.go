@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -145,6 +146,28 @@ func jsonFloat(f float64) any {
 	return f
 }
 
+// useWireText replaces, in place, decoded values with the column's text from
+// the wire, except for the types textValue and jsonValue render from their Go
+// value. pgx decodes numeric, interval, time, uuid, arrays and other types
+// into Go structs and slices with no text form of their own (numeric prints as
+// {1234 -2 false finite true}), and json/jsonb into maps and float64s, losing
+// key order and integer precision. Result columns arrive in text format
+// (QueryExecModeExec), so the raw bytes are Postgres' canonical text, as psql
+// shows it.
+func useWireText(fields []pgconn.FieldDescription, values []any, raw [][]byte) {
+	for i := range values {
+		if i >= len(fields) || i >= len(raw) || raw[i] == nil || fields[i].Format != pgtype.TextFormatCode {
+			continue
+		}
+		switch fields[i].DataTypeOID {
+		case pgtype.BoolOID, pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID, pgtype.Float4OID, pgtype.Float8OID,
+			pgtype.DateOID, pgtype.TimestampOID, pgtype.TimestamptzOID, pgtype.ByteaOID:
+			continue
+		}
+		values[i] = string(raw[i])
+	}
+}
+
 // jsonValueWithOID applies oid-aware overrides on top of jsonValue. The two
 // places this matters today are JSON/JSONB and bytea: both arrive from pgx as
 // []byte but want different JSON shapes (raw JSON passthrough vs base64).
@@ -155,10 +178,8 @@ func jsonValueWithOID(v any, oid uint32) any {
 
 	switch oid {
 	case pgtype.JSONOID, pgtype.JSONBOID:
-		// pgx returns json/jsonb as already-decoded Go values when no codec
-		// is registered; with the default codec, they decode to map/slice/etc.
-		// In QueryExecModeExec text-mode, pgx returns the raw JSON bytes as
-		// string (since the wire is text). We accept both shapes.
+		// useWireText hands json/jsonb over as the raw JSON text from the
+		// wire, so it passes through unchanged.
 		switch x := v.(type) {
 		case []byte:
 			return json.RawMessage(x)

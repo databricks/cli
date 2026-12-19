@@ -38,11 +38,9 @@ type rowSink interface {
 //     closed at the end of the command, so the cached prepared statement
 //     never gets reused.
 //  2. Exec mode uses Postgres' extended-protocol "exec" path with text-format
-//     result columns. We still call rows.Values() (not RawValues) so all
-//     three sinks see uniform Go-typed input; jsonValue/textValue then map
-//     those types back to canonical strings for text/CSV and to JSON-typed
-//     values for JSON. The wire format being text means pgx's decode is
-//     cheap (text -> Go) rather than binary -> Go.
+//     result columns. We still call rows.Values() so all three sinks see
+//     Go-typed booleans, numbers and timestamps (JSON numbers, not strings);
+//     useWireText puts the raw text back for every other type.
 //
 // QueryExecModeExec still uses extended protocol with a single statement and
 // no implicit transaction wrap, so transaction-disallowed DDL like
@@ -64,6 +62,7 @@ func executeOne(ctx context.Context, conn *pgx.Conn, sql string, sink rowSink) e
 			sink.OnError(err)
 			return fmt.Errorf("decode row: %w", err)
 		}
+		useWireText(rows.FieldDescriptions(), values, rows.RawValues())
 		if err := sink.Row(values); err != nil {
 			sink.OnError(err)
 			return err
