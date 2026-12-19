@@ -1,3 +1,2 @@
-Badness = "When setting isolation_mode after the create fails, the catalog exists but is not in state: the next plan creates it again and every later deploy fails with CATALOG_ALREADY_EXISTS. The catalog should be recorded without isolation_mode, so the next deploy only sets it."
 # Local only: the failure is injected by the test server.
 Cloud = false

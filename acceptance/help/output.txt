@@ -40,9 +40,9 @@ Real-time Serving
 Apps
   apps                                   Apps run directly on a customer's Databricks instance, integrate with their data, use and extend Databricks services, and enable users to interact through single sign-on.
 
-Vector Search
+AI Search (Vector Search API)
   vector-search-endpoints                **Endpoint**: Represents the compute resources to host AI Search indexes.
-  vector-search-indexes                  **Index**: An efficient representation of your embedding vectors that supports real-time and efficient approximate nearest neighbor (ANN) search queries.
+  vector-search-indexes                  **Index**: An efficient representation of your data that supports real-time vector (approximate nearest neighbor, ANN), full-text keyword, and hybrid search queries.
 
 AI Search
   ai-search                              **AI Search Endpoint**: Represents the compute resources to host AI Search indexes.

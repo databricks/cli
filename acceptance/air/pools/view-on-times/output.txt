@@ -1,0 +1,47 @@
+
+=== get pool (json): submit time, run page and MLflow run
+
+>>> [CLI] air pools get pool-8xh100-alpha -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pool_id": "pool-8xh100-alpha",
+    "accelerator_type": "GPU_8xH100",
+    "reserved_accelerators": 8,
+    "used_accelerators": 8,
+    "idle_accelerators": 0,
+    "total_workloads": 2,
+    "queued_workloads": 1,
+    "more_not_shown": false,
+    "workloads": [
+      {
+        "state": "RUNNING",
+        "priority": "NORMAL",
+        "accelerators": 8,
+        "owner": "bob@team.test",
+        "job_run_id": "8841",
+        "task_run_id": "9841",
+        "submit_time": "[TIMESTAMP]",
+        "start_time": "[TIMESTAMP]",
+        "run_page_url": "https://test.cloud.databricks.com/jobs/runs/8841",
+        "mlflow_experiment_id": "4410",
+        "mlflow_run_id": "0f6b2c9e4d1a4c7e8b3f5a6d7e8f9a01"
+      },
+      {
+        "state": "PENDING",
+        "priority": "HIGH",
+        "accelerators": 8,
+        "owner": "alice@team.test",
+        "job_run_id": "8850",
+        "task_run_id": "9850",
+        "submit_time": "[TIMESTAMP]",
+        "run_page_url": "https://test.cloud.databricks.com/jobs/runs/8850"
+      }
+    ]
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
