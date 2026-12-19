@@ -36,9 +36,12 @@ func TestRecordingErrorWaitsForARetriedWrite(t *testing.T) {
 		},
 		{
 			name: "retry succeeds",
-			retry: bundledeployments.Operation{
-				SequenceId: 1,
-				Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+			retry: bundledeployments.BatchUpdateOperationsResponse{
+				Operations: []bundledeployments.Operation{{
+					Name:       "deployments/1/versions/2/operations/jobs.foo",
+					SequenceId: 1,
+					Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+				}},
 			},
 		},
 	} {
@@ -47,10 +50,10 @@ func TestRecordingErrorWaitsForARetriedWrite(t *testing.T) {
 			server := testserver.New(t)
 			retried := make(chan struct{})
 			release := make(chan struct{})
-			patches := 0
-			server.Handle("PATCH", path, func(testserver.Request) any {
-				patches++
-				if patches == 1 {
+			batches := 0
+			server.Handle("POST", "/api/2.0/bundle/deployments/1/versions/2/operations:batchUpdate", func(testserver.Request) any {
+				batches++
+				if batches == 1 {
 					return testserver.Response{
 						StatusCode: http.StatusInternalServerError,
 						Headers:    map[string][]string{"Content-Type": {"application/json"}},

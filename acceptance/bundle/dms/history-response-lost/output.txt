@@ -3,7 +3,7 @@
 
 >>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 504 0 1
 
->>> fault.py --after-handler PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 504 0 1
+>>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate 504 0 1
 
 >>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions/*/complete 504 0 1
 
@@ -61,7 +61,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"1"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations","q":null}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations:batchUpdate","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
@@ -70,7 +70,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"2"}}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations:batchUpdate","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/resources","q":null}
 
@@ -90,7 +90,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"3"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations","q":null}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations:batchUpdate","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete","q":null}
 
 === With a forced lock, a rejected version create is reported even though a matching version exists
@@ -166,5 +166,5 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"6"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations","q":null}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations:batchUpdate","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/complete","q":null}

@@ -15,7 +15,8 @@ trace $CLI bundle summary -o json | jq '.resources.jobs | map_values(.id // null
 rm -f "$OUT_REQUESTS"
 
 title "A history upload failure only warns the bind, but fails its version: the service holds no record of the binding"
-trace fault.py "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 400 0 1
+# The rejected batch holds one update, so it is not resent.
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate" 400 0 1
 trace $CLI bundle deployment bind history_failed "$job_id" --auto-approve
 trace print_requests.py --dms //complete --oneline
 
@@ -26,7 +27,7 @@ rm -f "$OUT_REQUESTS"
 
 # A 500 is retried, so it fails all three attempts.
 title "A history upload failure only warns the unbind, but fails its version"
-trace fault.py "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 500 0 3
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate" 500 0 3
 trace $CLI bundle deployment unbind kept
 trace print_requests.py --dms //complete --oneline
 
