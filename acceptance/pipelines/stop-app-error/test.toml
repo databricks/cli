@@ -1,3 +1,1 @@
-Badness = "When waiting for the app to stop fails, 'pipelines stop' prints '✓ App is stopped!' and then the error. It should print only the error."
-
 RecordRequests = true
