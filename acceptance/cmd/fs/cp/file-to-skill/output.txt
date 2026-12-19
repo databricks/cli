@@ -1,6 +1,34 @@
 
+=== Creating the skill provisions its bundle path under /Skills/
+
+>>> [CLI] api post /api/2.1/unity-catalog/skills?parent=schemas/main.default&skill_id=fs-cp-test-[UNIQUE_NAME] --json {"skill": {}}
+{
+  "name": "skills/main.default.fs-cp-test-[UNIQUE_NAME]"
+}
+
+>>> [CLI] fs mkdir dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]
+
+=== Upload the bundle files
+
+>>> [CLI] fs cp SKILL.md dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]/SKILL.md
+SKILL.md -> dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]/SKILL.md
+
 >>> [CLI] fs cp local.txt dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]/README.md
 local.txt -> dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]/README.md
 
+=== Finalizing reads name and description from SKILL.md
+
+>>> [CLI] api post /api/2.1/unity-catalog/skills/main.default.fs-cp-test-[UNIQUE_NAME]/finalize
+{
+  "name": "skills/main.default.fs-cp-test-[UNIQUE_NAME]",
+  "bundle_name": "fs-cp-test",
+  "description": "A skill that databricks fs cp's acceptance test uploads and finalizes."
+}
+
+=== The files read back the same
+
 >>> [CLI] fs cat dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]/README.md
 hello world!
+
+>>> [CLI] fs cp dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]/README.md downloaded.txt
+dbfs:/Skills/main/default/fs-cp-test-[UNIQUE_NAME]/README.md -> downloaded.txt

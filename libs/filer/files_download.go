@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -20,14 +21,16 @@ import (
 	files "github.com/databricks/sdk-go/files/v2"
 )
 
-// downloadEngineEnvVar turns on the files/v2 download engine, which fs cp uses
-// to download a UC Volume file to a local path. Unless it is set to true, fs cp
-// reads the file with a single GET to the workspace.
+// downloadEngineEnvVar is the kill switch of the files/v2 download engine,
+// which fs cp uses to download a UC Volume or /Skills/ file to a local path.
+// Set to false, fs cp reads the file with a single GET to the workspace, as
+// before the engine. This is the documented way back for users: it must not
+// be removed or renamed without a deprecation.
 const downloadEngineEnvVar = "DATABRICKS_FILES_DOWNLOAD_ENGINE"
 
-// DownloadEngineEnabled reports whether fs cp downloads a UC Volume file to a
-// local path through the download engine ([LocalDownloader]). It is off unless
-// DATABRICKS_FILES_DOWNLOAD_ENGINE is set to true.
+// DownloadEngineEnabled reports whether fs cp downloads a UC Volume or /Skills/
+// file to a local path through the download engine ([LocalDownloader]). It is
+// on unless DATABRICKS_FILES_DOWNLOAD_ENGINE is set to a value that isn't true.
 //
 // Reads through [Filer.Read] (fs cat, remote-to-remote copies, a bundle's
 // state and lock files) keep the single GET: the engine tries every endpoint
@@ -35,8 +38,8 @@ const downloadEngineEnvVar = "DATABRICKS_FILES_DOWNLOAD_ENGINE"
 // a running process and 2.2 s in a fresh CLI process, and a streamed read
 // gains nothing from parallel ranges (kartik-test, 2026-12-03).
 func DownloadEngineEnabled(ctx context.Context) bool {
-	enabled, _ := env.GetBool(ctx, downloadEngineEnvVar)
-	return enabled
+	enabled, set := env.GetBool(ctx, downloadEngineEnvVar)
+	return enabled || !set
 }
 
 // newFilePerm is the mode, before the umask, that LocalClient.Write gives a new
@@ -250,8 +253,33 @@ func (w *FilesClient) downloadOver(ctx context.Context, absPath, localPath strin
 		return err
 	}
 	// On Windows, the rename replaces an existing file too (MoveFileEx with
-	// MOVEFILE_REPLACE_EXISTING), unless another process has it open.
-	return os.Rename(temp, target)
+	// MOVEFILE_REPLACE_EXISTING), unless another process has it open without
+	// delete sharing. The file is then written in place, as LocalClient.Write
+	// does, from the complete temp file.
+	err = os.Rename(temp, target)
+	if err != nil && renameBlocked(err) {
+		return copyInPlace(temp, target)
+	}
+	return err
+}
+
+// copyInPlace writes the contents of temp over the existing file at target,
+// which keeps its identity: a failure can leave it with partial contents.
+func copyInPlace(temp, target string) error {
+	src, err := os.Open(temp)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		return err
+	}
+	return dst.Close()
 }
 
 // downloadToTemp downloads absPath into the empty temp file.

@@ -307,6 +307,7 @@ type FakeWorkspace struct {
 	OnlineTables          map[string]catalog.OnlineTable
 	ModelServices         map[string]catalog.ModelService
 	McpServices           map[string]catalog.McpService
+	Skills                map[string]catalog.Skill
 	// McpUserCredentials holds the caller's sign-in to each MCP service, keyed by the service full name. The fake has one
 	// caller.
 	McpUserCredentials    map[string]catalog.McpServiceUserMappedCredential
@@ -726,6 +727,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		OnlineTables:          map[string]catalog.OnlineTable{},
 		ModelServices:         map[string]catalog.ModelService{},
 		McpServices:           map[string]catalog.McpService{},
+		Skills:                map[string]catalog.Skill{},
 		McpUserCredentials:    map[string]catalog.McpServiceUserMappedCredential{},
 		ModelProviderServices: map[string]catalog.ModelProviderService{},
 		Features:              map[string]ml.Feature{},

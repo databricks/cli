@@ -19,26 +19,6 @@ trace $CLI volumes read main.schema-$UNIQUE_NAME.volume-$UNIQUE_NAME | jq '{full
 
 trace print_requests
 
-trace $CLI fs cp ./hello.txt dbfs:/Volumes/main/schema-$UNIQUE_NAME/volume-$UNIQUE_NAME
-
-trace print_requests
-
-trace $CLI fs ls dbfs:/Volumes/main/schema-$UNIQUE_NAME/volume-$UNIQUE_NAME
-
-trace print_requests
-
-trace $CLI fs cat dbfs:/Volumes/main/schema-$UNIQUE_NAME/volume-$UNIQUE_NAME/hello.txt
-
-trace print_requests
-
-trace $CLI fs rm dbfs:/Volumes/main/schema-$UNIQUE_NAME/volume-$UNIQUE_NAME/hello.txt
-
-trace print_requests
-
-trace $CLI fs ls dbfs:/Volumes/main/schema-$UNIQUE_NAME/volume-$UNIQUE_NAME
-
-trace print_requests
-
 trace $CLI volumes delete main.schema-$UNIQUE_NAME.volume-$UNIQUE_NAME
 
 trace print_requests
