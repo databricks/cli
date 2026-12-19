@@ -1,0 +1,30 @@
+
+>>> musterr [CLI] bundle deploy
+Warn: retrying after 500 Internal Server Error from POST /api/2.0/workspace/mkdirs: unable to mkdir to write file /Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/state/deploy.lock: Fault injected by test.
+Warn: retrying after 500 Internal Server Error from POST /api/2.0/workspace/mkdirs: unable to mkdir to write file /Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/state/deploy.lock: Fault injected by test.
+Error: Failed to acquire deployment lock: unable to mkdir to write file /Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/state/deploy.lock: Fault injected by test.
+Error: unable to mkdir to write file /Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/state/deploy.lock: Fault injected by test. (500 INJECTED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/mkdirs
+HTTP Status: 500 Internal Server Error
+API error_code: INJECTED
+API message: Fault injected by test.
+
+
+>>> print_requests.py --get //workspace/mkdirs --del-field headers --oneline
+{"method": "POST", "path": "/api/2.0/workspace/mkdirs", "body": {"path": "/Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/state"}}
+{"method": "POST", "path": "/api/2.0/workspace/mkdirs", "body": {"path": "/Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/state"}}
+{"method": "POST", "path": "/api/2.0/workspace/mkdirs", "body": {"path": "/Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/state"}}
+
+>>> [CLI] bundle deploy
+Bundle "mkdirs-retried" path: /Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/files...
+Warn: retrying after 500 Internal Server Error from POST /api/2.0/workspace/mkdirs
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //workspace/mkdirs --del-field headers --oneline
+{"method": "POST", "path": "/api/2.0/workspace/mkdirs", "body": {"path": "/Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/state"}}
+{"method": "POST", "path": "/api/2.0/workspace/mkdirs", "body": {"path": "/Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/artifacts/.internal"}}
+{"method": "POST", "path": "/api/2.0/workspace/mkdirs", "body": {"path": "/Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/files"}}
+{"method": "POST", "path": "/api/2.0/workspace/mkdirs", "body": {"path": "/Workspace/Users/[USERNAME]/.bundle/mkdirs-retried/default/files"}}

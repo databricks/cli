@@ -296,8 +296,8 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 		// DoCreate is not retried on transient errors as DoUpdate is (see apply.go), so retry the
 		// publish here rather than leave the new dashboard unpublished. Publishing the same draft again is
 		// harmless, so a publish that landed despite the error can be repeated.
-		publishResp, err = retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
-			return r.publishDashboard(ctx, createResp.DashboardId, config)
+		publishResp, err = retry.With(ctx, retry.IsTransientRead, func(context.Context) (*dashboards.PublishedDashboard, error) {
+			return r.publishDashboard(retry.WithWritesRetried(ctx), createResp.DashboardId, config)
 		})
 		if err != nil {
 			// Recorded as unpublished, so the next deploy publishes it.
@@ -370,8 +370,8 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	if config.Published {
 		// The framework does not retry an update that returns a partial state, so retry the
 		// publish here, as DoCreate does.
-		publishResp, err = retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
-			return r.publishDashboard(ctx, id, config)
+		publishResp, err = retry.With(ctx, retry.IsTransientRead, func(context.Context) (*dashboards.PublishedDashboard, error) {
+			return r.publishDashboard(retry.WithWritesRetried(ctx), id, config)
 		})
 		if err != nil {
 			// The update moved the etag. Recording it keeps the next plan from reporting the
