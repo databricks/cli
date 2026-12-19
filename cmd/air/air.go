@@ -51,7 +51,7 @@ see your active runs with "databricks air list".`
 		&cobra.Group{ID: runGroupID, Title: "Run workloads:"},
 		&cobra.Group{ID: manageGroupID, Title: "Manage runs:"},
 		&cobra.Group{ID: packageGroupID, Title: "Package and deploy:"},
-		&cobra.Group{ID: capacityGroupID, Title: "Provisioned capacity:"},
+		&cobra.Group{ID: capacityGroupID, Title: "GPU Pools:"},
 	)
 
 	// Both switches hide the skill install text in air help.
