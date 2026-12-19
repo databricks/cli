@@ -106,3 +106,37 @@ func TestCatalogCreateRecoverySetsIsolationMode(t *testing.T) {
 	assert.Equal(t, catalog.CatalogIsolationModeIsolated, updated.IsolationMode)
 	assert.Equal(t, catalog.CatalogIsolationModeIsolated, remote.IsolationMode)
 }
+
+// A catalog found after a create request that timed out, whose isolation_mode update then fails, is
+// reported with its partial state, so the deploy records it without isolation_mode and the next
+// one only sets it.
+func TestCatalogCreateRecoveryReportsPartialStateWhenIsolationModeFails(t *testing.T) {
+	server := testserver.New(t)
+	server.Handle("POST", "/api/2.1/unity-catalog/catalogs", func(req testserver.Request) any {
+		return featureTimeout
+	})
+	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req testserver.Request) any {
+		return catalog.CatalogInfo{Name: "c", CreatedAt: time.Now().UnixMilli(), CreatedBy: testserver.TestUser.UserName}
+	})
+	server.Handle("PATCH", "/api/2.1/unity-catalog/catalogs/{name}", func(req testserver.Request) any {
+		return testserver.Response{StatusCode: 403, Body: map[string]string{"error_code": "PERMISSION_DENIED", "message": "no access"}}
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	adapter, err := NewAdapter(SupportedResources["catalogs"], "catalogs", client)
+	require.NoError(t, err)
+
+	ctx := WithCurrentUser(env.Set(t.Context(), retry.IntervalMsVariable, "1"), testserver.TestUser.UserName)
+	_, _, err = adapter.Create(ctx, &CatalogState{
+		Name:          "c",
+		IsolationMode: catalog.CatalogIsolationModeIsolated,
+	})
+
+	require.ErrorContains(t, err, "catalog c was created but setting isolation_mode failed")
+	partial, err := adapter.AsPartialState(err)
+	require.NoError(t, err)
+	require.NotNil(t, partial)
+	assert.Equal(t, "c", partial.ID)
+	assert.Equal(t, &CatalogState{Name: "c"}, partial.State)
+}
