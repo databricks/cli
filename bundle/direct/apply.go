@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -55,15 +56,16 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	case deployplan.Recreate:
 		return d.Recreate(ctx, db, oldID, newState)
 	case deployplan.Update:
-		if planEntry.StateOnly {
-			return d.RecordState(ctx, db, oldID, newState, planEntry)
-		}
-		return d.Update(ctx, db, oldID, newState, planEntry)
-	case deployplan.UpdateWithID:
-		if planEntry.StateOnly {
+		switch {
+		case planEntry.ChangesID && planEntry.StateOnly:
 			return d.Rekey(ctx, db, oldID, newState, planEntry)
+		case planEntry.ChangesID:
+			return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
+		case planEntry.StateOnly:
+			return d.RecordState(ctx, db, oldID, newState, planEntry)
+		default:
+			return d.Update(ctx, db, oldID, newState, planEntry)
 		}
-		return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
 	default:
 		return fmt.Errorf("internal error: unexpected actionType: %#v", actionType)
 	}
@@ -76,13 +78,15 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
 	_, err := retry.With(ctx, dresources.IsRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
-		newID, remoteState, e = d.Adapter.DoCreate(ctx, newState)
+		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
+		// repeated on its own (see httptransport.WriteMayHaveApplied).
+		newID, remoteState, e = d.Adapter.DoCreate(httptransport.WithWriteTracking(ctx), newState)
 		return struct{}{}, e
 	})
 	err = dresources.UnwrapRetrySafe(err)
 	if err != nil {
 		// No need to prefix error, there is no ambiguity (only one operation - DoCreate) and no additional context (like id)
-		return err
+		return d.savePartialState(ctx, db, "", err, nil)
 	}
 	// An empty id would be saved as-is, and the next plan would treat the resource as missing and create it again.
 	if newID == "" {
@@ -198,11 +202,11 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, retry.IsTransient, func(context.Context) (any, error) {
+	remoteState, err := retry.With(ctx, isTransientNotPartial, func(context.Context) (any, error) {
 		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
-		return fmt.Errorf("updating id=%s: %w", id, err)
+		return fmt.Errorf("updating id=%s: %w", id, d.savePartialState(ctx, db, id, err, planEntry.RemoteState))
 	}
 
 	err = d.SetRemoteState(remoteState)
@@ -532,6 +536,48 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 		return fmt.Errorf("redacting state: %w", err)
 	}
 	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+}
+
+// isTransientNotPartial is retry.IsTransient, except for an update that was partly applied: its
+// partial state is recorded instead, since a repeated attempt that fails earlier would lose it.
+func isTransientNotPartial(ctx context.Context, err error) bool {
+	if _, ok := errors.AsType[*dresources.PartialStateError](err); ok {
+		return false
+	}
+	return retry.IsTransient(ctx, err)
+}
+
+// savePartialState records the state that a failed DoCreate or DoUpdate reports with
+// PartialStateError, so the next plan applies only what the call left undone. id is the resource's
+// id for an update and empty for a create, which takes it from the error. It returns err, and also
+// any error from saving the state.
+func (d *DeploymentUnit) savePartialState(ctx context.Context, db *dstate.DeploymentState, id string, err error, planRemote any) error {
+	partial, checkErr := d.Adapter.AsPartialState(err)
+	if checkErr != nil {
+		return fmt.Errorf("%w (%w)", err, checkErr)
+	}
+	if partial == nil {
+		return err
+	}
+	state := partial.State
+	if id == "" {
+		id = partial.ID
+		if id == "" {
+			return fmt.Errorf("%w (create returned an empty resource id)", err)
+		}
+		// A partial create skips WaitAfterCreate, so leave out what only it makes true.
+		var stateErr error
+		state, stateErr = d.Adapter.StateBeforeWait(state)
+		if stateErr != nil {
+			return fmt.Errorf("%w (%w)", err, stateErr)
+		}
+	}
+	log.Infof(ctx, "Saving the partial state of %s id=%#v", d.ResourceKey, id)
+	saveErr := d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
+	if saveErr != nil {
+		return fmt.Errorf("%w (saving the partial state of id=%s also failed: %w)", err, id, saveErr)
+	}
+	return err
 }
 
 func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {

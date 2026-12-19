@@ -1,0 +1,10 @@
+
+>>> [CLI] account network-policies delete-network-policy-rpc policy-1
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/network-policies/policy-1"
+}

@@ -1,0 +1,4 @@
+trace $CLI account network-policies delete-network-policy-rpc policy-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

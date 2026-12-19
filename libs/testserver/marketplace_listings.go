@@ -1,10 +1,6 @@
 package testserver
 
 import (
-	"encoding/json"
-	"fmt"
-	"maps"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -16,17 +12,9 @@ import (
 // serve the listings of the caller's provider profiles. The consumer APIs serve the catalog
 // that the marketplace of every workspace lists (marketplace_consumer.go), and then each of
 // the caller's listings once it is published, public or private, since the fake's one
-// caller is a member of every exchange. The fake has no provider profiles or shares, so the
-// provider ID and the share that a listing names are not checked.
-
-// listingInvalid is the 400 of a listing that the API refuses. The messages are the fake's
+// caller is a member of every exchange. The fake has no shares and doesn't check the provider
+// ID or the share that a listing names. The messages of the listings' 400s are the fake's
 // own, not checked against the real API.
-func listingInvalid(message string) Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": message},
-	}
-}
 
 // validateListing returns the 400 of a listing that lacks a field the API requires, or
 // that has both a share and a Git repo.
@@ -52,7 +40,7 @@ func validateListing(listing marketplace.Listing) *Response {
 	default:
 		return nil
 	}
-	errResponse := listingInvalid(message)
+	errResponse := marketplaceInvalid(message)
 	return &errResponse
 }
 
@@ -68,28 +56,9 @@ func assetsWithin(assets []marketplace.AssetType, allowed ...marketplace.AssetTy
 	return !slices.ContainsFunc(assets, func(asset marketplace.AssetType) bool { return !slices.Contains(allowed, asset) })
 }
 
-func parseListingRequest(req Request, out any) *Response {
-	if err := json.Unmarshal(req.Body, out); err != nil {
-		return &Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("request parsing error: %s", err)}
-	}
-	return nil
-}
-
-// marketplaceListingsWhere returns the listings that keep holds, in the order of their IDs,
-// which is the order in which they were created.
-func (s *FakeWorkspace) marketplaceListingsWhere(keep func(marketplace.Listing) bool) []marketplace.Listing {
-	var listings []marketplace.Listing
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceListings)) {
-		if keep(s.MarketplaceListings[id]) {
-			listings = append(listings, s.MarketplaceListings[id])
-		}
-	}
-	return listings
-}
-
 func (s *FakeWorkspace) MarketplaceProviderListingCreate(req Request) Response {
 	var request marketplace.CreateListingRequest
-	if errResponse := parseListingRequest(req, &request); errResponse != nil {
+	if errResponse := parseMarketplaceRequest(req, &request); errResponse != nil {
 		return *errResponse
 	}
 	listing := request.Listing
@@ -97,7 +66,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingCreate(req Request) Response {
 		return *errResponse
 	}
 	if listing.Id != "" || listing.Summary.ProviderRegion != nil {
-		return listingInvalid("Listing id and summary.provider_region are not allowed in create requests")
+		return marketplaceInvalid("Listing id and summary.provider_region are not allowed in create requests")
 	}
 
 	// The server sets the ID and who made the listing when.
@@ -123,8 +92,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingGet(id string) Response {
 
 func (s *FakeWorkspace) MarketplaceProviderListingList(req Request) Response {
 	defer s.LockUnlock()()
-	all := s.marketplaceListingsWhere(func(marketplace.Listing) bool { return true })
-	page, nextPageToken, errResponse := pageByOffset(req, all, "page_size")
+	page, nextPageToken, errResponse := marketplacePage(req, s.MarketplaceListings, keepAll)
 	if errResponse != nil {
 		return *errResponse
 	}
@@ -135,7 +103,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingList(req Request) Response {
 // holds the fields that don't change too, and keeps the fields that the server sets.
 func (s *FakeWorkspace) MarketplaceProviderListingUpdate(req Request, id string) Response {
 	var request marketplace.UpdateListingRequest
-	if errResponse := parseListingRequest(req, &request); errResponse != nil {
+	if errResponse := parseMarketplaceRequest(req, &request); errResponse != nil {
 		return *errResponse
 	}
 	listing := request.Listing
@@ -149,7 +117,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingUpdate(req Request, id string)
 		return resourceNotFound[marketplace.Listing](id)
 	}
 	if listing.Summary.ListingType != stored.Summary.ListingType {
-		return listingInvalid("Listing type cannot be changed after the listing is created")
+		return marketplaceInvalid("Listing type cannot be changed after the listing is created")
 	}
 	listing.Id = id
 	listing.Summary.ProviderRegion = stored.Summary.ProviderRegion
@@ -232,7 +200,7 @@ func (s *FakeWorkspace) consumerListings() []marketplace.Listing {
 	for _, listing := range marketplaceListings {
 		listings = append(listings, listing.apiListing())
 	}
-	return append(listings, s.marketplaceListingsWhere(listingPublished)...)
+	return append(listings, marketplaceWhere(s.MarketplaceListings, listingPublished)...)
 }
 
 func (s *FakeWorkspace) findConsumerListing(id string) (marketplace.Listing, bool) {
