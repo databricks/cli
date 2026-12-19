@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/databricks/cli/libs/auth/storage"
@@ -40,6 +41,10 @@ var credentialChain = []config.CredentialsStrategy{
 	config.AzureMsiCredentials{},
 	config.AzureClientSecretCredentials{},
 	config.AzureCliCredentials{},
+	// The notebook user's credential on Databricks compute: after every
+	// strategy that needs explicit configuration, where the Python SDK's
+	// default chain tries its runtime strategy.
+	RuntimeCredentials{},
 	// Google strategies.
 	config.GoogleCredentials{},
 	config.GoogleDefaultCredentials{},
@@ -92,8 +97,15 @@ func (d *defaultCredentials) Name() string {
 	return "default"
 }
 
+// Configure adds why runtime auth didn't apply to the error when no strategy
+// does: on Databricks compute it is the strategy users expect to apply.
 func (d *defaultCredentials) Configure(ctx context.Context, cfg *config.Config) (credentials.CredentialsProvider, error) {
-	return d.chain.Configure(ctx, cfg)
+	ctx, runtimeReason := withRuntimeAuthReason(ctx)
+	cp, err := d.chain.Configure(ctx, cfg)
+	if errors.Is(err, config.ErrCannotConfigureDefault) && *runtimeReason != "" {
+		return nil, fmt.Errorf("%w. Runtime auth: %s", err, *runtimeReason)
+	}
+	return cp, err
 }
 
 // CLICredentials is a credentials strategy that reads OAuth tokens directly

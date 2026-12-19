@@ -16,7 +16,7 @@ New = '/runs/[RUN_ID]'
 Old = 'databricks-0\.0\.0-py3-none-\S+\.whl'
 New = '[CLI_WHEEL]'
 
-# The task reaches the server through a TLS proxy on a port of its own.
+# A serverless task's host is a loopback proxy on a port of its own.
 [[Repls]]
-Old = 'https://example\.com:\d+'
-New = '[TASK_WORKSPACE_URL]'
+Old = 'http://127\.0\.0\.1:\d+'
+New = '[SERVERLESS_PROXY_URL]'

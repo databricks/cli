@@ -1,0 +1,20 @@
+# A bundle that the CLI under test validates, plans, deploys and destroys from
+# within a job task, as a notebook user deploying a bundle would.
+bundle:
+  name: runtime-auth-inner
+
+variables:
+  unique_name:
+    description: Keeps concurrent runs and tasks apart.
+
+workspace:
+  root_path: ~/.bundle/${var.unique_name}
+
+resources:
+  jobs:
+    inner:
+      name: runtime auth inner ${var.unique_name}
+
+scripts:
+  whoami:
+    content: databricks current-user me -o json | python3 -c 'import json, sys; print("script user:", json.load(sys.stdin)["userName"])'
