@@ -1,0 +1,4 @@
+# Validate skips its cycle check when an app sets source_code_digest, so it accepts this config.
+# Plan and deploy still check it: deploy reports the cycle without uploading any files.
+trace $CLI bundle validate
+trace musterr $CLI bundle deploy
