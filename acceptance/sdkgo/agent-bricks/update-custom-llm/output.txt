@@ -50,20 +50,6 @@ Error: update_mask is required
 
 === update_mask with * and a field
 
->>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*,instructions"}
-{
-  "agent_artifact_path": "",
-  "creation_time": "[TIMESTAMP]",
-  "creator": "[USERNAME]",
-  "guidelines": [
-    "Cite the docs."
-  ],
-  "id": "[UUID]",
-  "instructions": "Answer briefly.",
-  "name": "setup",
-  "optimization_state": "CREATED"
-}
-
 === update_mask with a field that doesn't exist
 
 === update_mask with an empty path

@@ -730,11 +730,15 @@ var climodMapping = sdkgo.Mapping{
 			"file_arrival":   {Go: "FileArrival", Pointer: true, Type: "object", Ref: "jobs/v2.FileArrivalTriggerConfiguration"},
 			"job_completion": {Go: "JobCompletion", Pointer: true, Type: "object", Ref: "jobs/v2.JobCompletionTriggerConfiguration"},
 			"model":          {Go: "Model", Pointer: true, Type: "object", Ref: "jobs/v2.ModelTriggerConfiguration"},
+			"overrides":      {Go: "Overrides", Pointer: true, Type: "object", Ref: "jobs/v2.TriggerConfiguration_Overrides"},
 			"pause_status":   {Go: "PauseStatus", Type: "string", Enum: "jobs/v2.SchedulePauseStatus"},
 			"periodic":       {Go: "Periodic", Pointer: true, Type: "object", Ref: "jobs/v2.PeriodicTriggerConfiguration"},
 			"schedule":       {Go: "Schedule", Pointer: true, Type: "object", Ref: "jobs/v2.CronTriggerConfiguration"},
 			"sql_condition":  {Go: "SqlCondition", Pointer: true, Type: "object", Ref: "jobs/v2.SqlConditionConfiguration"},
 			"table_update":   {Go: "TableUpdate", Pointer: true, Type: "object", Ref: "jobs/v2.TableTriggerConfiguration"},
+		}},
+		"jobs/v2.TriggerConfiguration_Overrides": {Fields: map[string]*sdkgo.Field{
+			"job_parameters": {Go: "JobParameters", Type: "map", Items: "string"},
 		}},
 		"jobs/v2.TriggerSettings": {Fields: map[string]*sdkgo.Field{
 			"file_arrival":   {Go: "Configuration.FileArrival", OneofVariant: "TriggerSettings_Configuration_FileArrival", Type: "object", Ref: "jobs/v2.FileArrivalTriggerConfiguration"},
