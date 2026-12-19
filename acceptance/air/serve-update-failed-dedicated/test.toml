@@ -1,0 +1,77 @@
+# A checkpoint registered without an engine, served on dedicated compute. The endpoint's
+# update ends in UPDATE_FAILED with no reason in its state, so the error lists the
+# endpoint's newest events, and the command that lists them again. The server sends the
+# events out of order: they are listed newest first.
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/models/main.models.gemma4/versions/3"
+Response.Body = '''
+{"name": "gemma4", "version": 3, "status": "READY"}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/fs/files/Models/main/models/gemma4/3/MLmodel"
+Response.Body = '''
+flavors:
+  python_function:
+    artifacts:
+      model_dir: {path: artifacts/gemma4, uri: /Volumes/main/models/weights/gemma4}
+    python_version: "3.12"
+metadata:
+  task: llm/v1/chat
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/serving-endpoints/gemma4"
+Response.Body = '''
+{
+  "name": "gemma4",
+  "state": {"ready": "NOT_READY", "config_update": "UPDATE_FAILED"},
+  "pending_config": {
+    "served_entities": [
+      {
+        "entity_name": "main.models.gemma4",
+        "entity_version": "3",
+        "compute_profile": "COMPUTE_PROFILE_LOW_LATENCY",
+        "provisioned_model_units": 600,
+        "state": {"deployment": "DEPLOYMENT_FAILED"}
+      }
+    ]
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/serving-endpoints/gemma4/events"
+Response.Body = '''
+{
+  "events": [
+    {
+      "endpoint_name": "gemma4",
+      "config_version": 3,
+      "event_type": "ENDPOINT_MODEL_SCAN_EVENT",
+      "message": "Model preparation attempt failed during scan (EXAMPLE_CODE).",
+      "timestamp": 1797469534000
+    },
+    {
+      "endpoint_name": "gemma4",
+      "config_version": 3,
+      "event_type": "ENDPOINT_UPDATE_EVENT",
+      "message": "Configuration deployment failed.",
+      "timestamp": 1797469535000
+    },
+    {
+      "endpoint_name": "gemma4",
+      "config_version": 2,
+      "event_type": "ENDPOINT_MODEL_SCAN_EVENT",
+      "message": "Model preparation attempt failed during download (EXAMPLE_OTHER_CODE).",
+      "timestamp": 1797462000000
+    }
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "PUT /api/2.0/serving-endpoints/pt/gemma4/config"
+Response.Body = '''
+{}
+'''

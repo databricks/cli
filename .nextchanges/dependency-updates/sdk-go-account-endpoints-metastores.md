@@ -1,1 +1,1 @@
-* Add `github.com/databricks/sdk-go/networking` v0.15.0 and `uc/metastores` v0.10.0, used by the `account endpoints` and `account metastores` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8832](https://github.com/databricks/cli/pull/8832))
+* Add `github.com/databricks/sdk-go/networking` v0.16.0 and `uc/metastores` v0.11.0, used by the `account endpoints` and `account metastores` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8832](https://github.com/databricks/cli/pull/8832))

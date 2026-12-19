@@ -33,7 +33,7 @@ import (
 // both files take.
 
 // Errors a model command wraps when it stops waiting, as "air models register was
-// interrupted". The server keeps working, and the error says how to continue.
+// interrupted". The server keeps working, and the error says what to do next.
 var (
 	errInterrupted = errors.New("was interrupted")
 	errTimedOut    = errors.New("timed out")
@@ -63,11 +63,13 @@ const (
 var apiErrorCodeRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z_]*$`) })
 
 // modelError carries the JSON error code and retryability of a failure whose
-// message is err's.
+// message is err's. details are what the message names, which the JSON error also
+// carries in its own fields.
 type modelError struct {
 	code      string
 	retryable bool
 	err       error
+	details   errorDetails
 }
 
 func (e *modelError) Error() string { return e.err.Error() }
@@ -201,7 +203,7 @@ func resumeTimeoutArgs(stopped error, timeout, defaultTimeout time.Duration) []s
 
 // modelErrorCode classifies a failed model command for the JSON error envelope.
 // Failures that aren't the user's input or the server's answer, such as a lost
-// connection, are worth retrying with the printed command.
+// connection, are worth retrying.
 func modelErrorCode(err error) (code string, retryable bool) {
 	switch {
 	case errors.Is(err, errInterrupted):
@@ -326,8 +328,8 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	if err == nil {
 		return nil
 	}
-	// The error keeps what was done and how to continue, such as the registration's
-	// key, so that after signing in again the same work is continued, not repeated.
+	// The error keeps what was done and what to do next, such as the command that
+	// continues a serve, so that it isn't lost behind the login's failure.
 	if loginRefused(cmd.Context(), err) {
 		return renderError(cmd.Context(), cmd, codeUnauthenticated, "PERMANENT", false, fmt.Errorf("authentication was not successful: %w", err))
 	}
@@ -336,7 +338,11 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	if retryable {
 		kind = "TRANSIENT"
 	}
-	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
+	var details errorDetails
+	if coded, ok := errors.AsType[*modelError](err); ok {
+		details = coded.details
+	}
+	return renderErrorWithDetails(cmd.Context(), cmd, code, kind, retryable, err, details)
 }
 
 // jsonOutput reports whether the command prints JSON. A command built outside root has no
