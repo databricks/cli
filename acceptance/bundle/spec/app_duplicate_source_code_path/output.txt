@@ -1,0 +1,4 @@
+
+>>> musterr [CLI] bundle validate
+Error: Duplicate app source code path
+

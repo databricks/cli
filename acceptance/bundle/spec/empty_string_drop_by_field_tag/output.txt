@@ -1,0 +1,22 @@
+
+>>> [CLI] bundle validate -o json
+{
+  "job": {
+    "description": null,
+    "tags": {
+      "team": ""
+    },
+    "task_description": null,
+    "base_parameters": {
+      "p": ""
+    }
+  },
+  "pipeline": {
+    "catalog": null,
+    "target": null,
+    "storage": null
+  },
+  "app": {
+    "description": ""
+  }
+}

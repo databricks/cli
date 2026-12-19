@@ -1,0 +1,6 @@
+
+>>> [CLI] bundle validate -o json -t dev
+"[dev [USERNAME]] "
+
+>>> [CLI] bundle validate -o json -t prod
+"Untitled"

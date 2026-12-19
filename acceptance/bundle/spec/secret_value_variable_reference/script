@@ -1,0 +1,9 @@
+# ${variables.NAME} as a secret value validates with a warning and an empty value; ${var.NAME} with a default is an error.
+title "variables reference"
+trace $CLI bundle validate -t variables_reference
+
+title "pure var reference with a default"
+musterr trace $CLI bundle validate -t pure_var_reference
+
+title "dotted value reference"
+trace $CLI bundle validate -t dotted_value_reference

@@ -1,0 +1,2 @@
+# Pins that two apps with git_source and no source_code_path collide on the empty source path and fail validation. Only the summary line is shown: the detail names the apps in map order, which varies.
+trace musterr $CLI bundle validate 2>&1 | head -n 4

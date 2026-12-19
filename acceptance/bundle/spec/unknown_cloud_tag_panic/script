@@ -1,0 +1,2 @@
+# Pins that an unrecognized cloud (DATABRICKS_CLOUD=bogus) makes the CLI panic in tags.ForCloud, shown here by the first lines of the fatal-error report.
+trace DATABRICKS_CLOUD=bogus musterr $CLI bundle validate 2>&1 | head -n 9

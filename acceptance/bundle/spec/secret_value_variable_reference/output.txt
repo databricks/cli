@@ -1,0 +1,48 @@
+
+=== variables reference
+
+>>> [CLI] bundle validate -t variables_reference
+Warning: expected string, found map
+  at resources.secrets.my_secret.value
+  in databricks.yml:14:14
+
+Warning: required field "value" is not set
+  at resources.secrets.my_secret
+  in databricks.yml:11:7
+
+Name: test-bundle
+Target: variables_reference
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/variables_reference
+
+Found 2 warnings
+
+=== pure var reference with a default
+
+>>> [CLI] bundle validate -t pure_var_reference
+Error: Variable used for secret value must not have a default value
+  at resources.secrets.my_secret.value
+  in databricks.yml:6:14
+     databricks.yml:22:18
+     databricks.yml:14:14
+
+The variable "with_default" used for the secret "my_secret" must not have a default value.
+A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
+Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_with_default environment variable, or a variable overrides file.
+
+Name: test-bundle
+Target: pure_var_reference
+
+Found 1 error
+
+=== dotted value reference
+
+>>> [CLI] bundle validate -t dotted_value_reference
+Name: test-bundle
+Target: dotted_value_reference
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dotted_value_reference
+
+Validation OK!

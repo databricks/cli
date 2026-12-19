@@ -1,0 +1,15 @@
+
+>>> [CLI] bundle validate -o json
+"${resources.catalogs.my_catalog.name}.${resources.schemas.my_schema.name}.my_index"
+
+>>> [CLI] bundle plan -o json
+[
+  {
+    "node": "resources.catalogs.my_catalog",
+    "label": "${resources.catalogs.my_catalog.name}"
+  },
+  {
+    "node": "resources.schemas.my_schema",
+    "label": "${resources.schemas.my_schema.name}"
+  }
+]

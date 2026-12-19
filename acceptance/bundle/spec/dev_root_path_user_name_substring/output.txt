@@ -1,0 +1,3 @@
+
+>>> [CLI] bundle validate -t dev -o json
+"/Workspace/Users/someone/[USERNAME]-tests"

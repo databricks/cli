@@ -1,0 +1,3 @@
+# sync include and exclude patterns that resolve outside the sync root are kept, and validate warns that they match no file.
+trace $CLI bundle validate
+trace $CLI bundle validate -o json | jq .sync
