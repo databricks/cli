@@ -230,3 +230,5 @@
 5519 resources.features.*.time_window.sawtooth.effective_step_duration
 5520 resources.features.*.time_window.sawtooth.step_duration
 5521 resources.features.*.time_window.sawtooth.step_policy
+5526 resources.features.*.function.aggregation_function.time_window.sawtooth.refresh_cutoff_offset
+5527 resources.features.*.time_window.sawtooth.refresh_cutoff_offset
