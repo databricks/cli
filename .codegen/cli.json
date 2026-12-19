@@ -1517,7 +1517,7 @@
           ]
         },
         "schema": {
-          "description": "The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to be strings (e.g. [\"company\", \"valuation\"]), or a JSON object mapping each field to its type/description (e.g. {\"company\": {\"type\": \"string\", \"description\": \"the company name\"}}). Enum fields list their values in \"labels\" (e.g. {\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types are string, integer, number, boolean, and enum.",
+          "description": "The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to be strings (e.g. [\"company\", \"valuation\"]), or a JSON object mapping each field to its type/description (e.g. {\"company\": {\"type\": \"string\", \"description\": \"the company name\"}}). Enum fields list their values in \"labels\" (e.g. {\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types are string, integer, number, boolean, enum, object (fields in \"properties\"), and array (element schema in \"items\").",
           "launch_stage": "GA"
         }
       }
@@ -2209,6 +2209,14 @@
           "behaviors": [
             "OPTIONAL"
           ]
+        },
+        "warnings": {
+          "description": "Advisory warnings about the endpoint's indexes that can limit its query throughput, covering\nonly the indexes the caller can access. Returned only by `GetEndpoint`, and only for a Standard\nendpoint with a Target QPS set. Can be empty.",
+          "items_ref": "aisearch.EndpointWarning",
+          "launch_stage": "PUBLIC_BETA",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
         }
       }
     },
@@ -2516,6 +2524,24 @@
       "enum_launch_stages": {
         "STANDARD": "GA",
         "STORAGE_OPTIMIZED": "GA"
+      }
+    },
+    "aisearch.EndpointWarning": {
+      "description": "Advisory warning about an AI Search endpoint: a non-fatal condition that can limit the\nendpoint's query throughput, such as an index that can't use the network-optimized query route.",
+      "fields": {
+        "index_names": {
+          "description": "Full names of the indexes the warning applies to, limited to indexes the caller can access.",
+          "launch_stage": "PUBLIC_BETA"
+        },
+        "message": {
+          "description": "Human-readable detail about the warning, when available.",
+          "launch_stage": "PUBLIC_BETA"
+        },
+        "status_code": {
+          "description": "Status code categorizing the warning.",
+          "ref": "aisearch.WarningStatusCode",
+          "launch_stage": "PUBLIC_BETA"
+        }
       }
     },
     "aisearch.FacetResultData": {
@@ -3269,6 +3295,17 @@
             "OUTPUT_ONLY"
           ]
         }
+      }
+    },
+    "aisearch.WarningStatusCode": {
+      "description": "Status code categorizing an advisory warning surfaced on an AI Search endpoint.",
+      "enum": [
+        "ENDPOINT_HAS_MANAGED_INDEX",
+        "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE"
+      ],
+      "enum_launch_stages": {
+        "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE": "PUBLIC_BETA",
+        "ENDPOINT_HAS_MANAGED_INDEX": "PUBLIC_BETA"
       }
     },
     "apps.App": {
@@ -5169,6 +5206,14 @@
         "response": {
           "description": "The normal, successful response of the operation.",
           "launch_stage": "PUBLIC_BETA"
+        }
+      }
+    },
+    "apps.RollbackAppDeploymentRequest": {
+      "fields": {
+        "deployment_id": {
+          "description": "The id of the succeeded deployment to roll back to.",
+          "launch_stage": "PRIVATE_PREVIEW"
         }
       }
     },
@@ -7365,6 +7410,14 @@
             "OPTIONAL"
           ]
         },
+        "source": {
+          "description": "What created this version, as the client reports it. Set by the client on creation and\nimmutable thereafter. Unset when the client does not report it.",
+          "ref": "bundledeployments.VersionSource",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
         "status": {
           "description": "Status of the version: IN_PROGRESS or COMPLETED.",
           "ref": "bundledeployments.VersionStatus",
@@ -7418,6 +7471,40 @@
         "VERSION_COMPLETE_FORCE_ABORT": "PRIVATE_PREVIEW",
         "VERSION_COMPLETE_LEASE_EXPIRED": "PRIVATE_PREVIEW",
         "VERSION_COMPLETE_SUCCESS": "PRIVATE_PREVIEW"
+      }
+    },
+    "bundledeployments.VersionSource": {
+      "description": "What created a version, as the client reports it.",
+      "fields": {
+        "auto_deploy_attempt": {
+          "description": "The auto-deploy attempt that created the version, in the format\n`webhook-triggers/{trigger_id}/attempts/{attempt_id}`, where both IDs are lowercase UUIDs.\nRequires `kind` to be `VERSION_SOURCE_KIND_AUTO_DEPLOY`.",
+          "launch_stage": "PRIVATE_PREVIEW"
+        },
+        "kind": {
+          "description": "The kind of client that created the version.",
+          "ref": "bundledeployments.VersionSourceKind",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        }
+      }
+    },
+    "bundledeployments.VersionSourceKind": {
+      "description": "The kind of client that created a version.",
+      "enum": [
+        "VERSION_SOURCE_KIND_CLI_INTERACTIVE",
+        "VERSION_SOURCE_KIND_CI_CD",
+        "VERSION_SOURCE_KIND_WORKSPACE_UI",
+        "VERSION_SOURCE_KIND_AUTO_DEPLOY",
+        "VERSION_SOURCE_KIND_ZERO_OPS"
+      ],
+      "enum_launch_stages": {
+        "VERSION_SOURCE_KIND_AUTO_DEPLOY": "PRIVATE_PREVIEW",
+        "VERSION_SOURCE_KIND_CI_CD": "PRIVATE_PREVIEW",
+        "VERSION_SOURCE_KIND_CLI_INTERACTIVE": "PRIVATE_PREVIEW",
+        "VERSION_SOURCE_KIND_WORKSPACE_UI": "PRIVATE_PREVIEW",
+        "VERSION_SOURCE_KIND_ZERO_OPS": "PRIVATE_PREVIEW"
       }
     },
     "bundledeployments.VersionStatus": {
@@ -8311,7 +8398,7 @@
       "description": "A connection that is dependent on a SQL object.",
       "fields": {
         "connection_name": {
-          "description": "Full name of the dependent connection, in the form of __connection_name__.",
+          "description": "Name of the dependent connection: connection_name or catalog.schema.connection_name.",
           "launch_stage": "GA"
         }
       }
@@ -21577,7 +21664,7 @@
         },
         "image_uri": {
           "description": "Customer-provided container image to use as the whole environment for this workload, stored in\nDatabricks Artifact Registry and named by its Unity Catalog name and tag, as\n`catalog.schema.artifact:tag`. Cannot be combined with `environment_version` or\n`base_environment`.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -26938,7 +27025,7 @@
           "launch_stage": "GA"
         },
         "value": {
-          "description": "The filter value. The format depends on the filter type:\n- For text and single-select filters, provide a single value (e.g. `\"value\"`).\n- For date and datetime filters, provide the value in ISO 8601 format\n(e.g. `\"2000-01-01T00:00:00\"`).\n- For multi-select filters, provide a JSON array of values (e.g. `\"[\\\"value1\\\",\\\"value2\\\"]\"`).\n- For range and date range filters, provide a JSON object with `start` and `end`\n(e.g. `\"{\\\"start\\\":\\\"1\\\",\\\"end\\\":\\\"10\\\"}\"`).\nTo select the empty string, include `\"\"` in a JSON array (e.g. `\"[\\\"\\\"]\"`).",
+          "description": "The filter value. The format depends on the filter type:\n- For text and single-select filters, provide a single value (e.g. `\"value\"`).\n- For date and datetime filters, provide the value in ISO 8601 format\n(e.g. `\"2000-01-01T00:00:00\"`).\n- For multi-select filters, provide a JSON array of values (e.g. `\"[\\\"value1\\\",\\\"value2\\\"]\"`).\n- For range and date range filters, provide a JSON object with `start` and `end`\n(e.g. `\"{\\\"start\\\":\\\"1\\\",\\\"end\\\":\\\"10\\\"}\"`).",
           "launch_stage": "GA"
         },
         "widget_id": {
@@ -28479,7 +28566,7 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "classification_tag": {
-          "description": "The Classification Tag. For built-in classes this is a system tag (e.g., \"class.name\",\n\"class.location\"); for custom classes it is a user-defined governance tag key. The built-in\ntags are listed at\nhttps://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification-tags.",
+          "description": "The tag key that auto-tagging applies. A built-in class uses its system tag (e.g.,\n\"class.name\", \"class.location\") unless its classifier sets another key; a custom class uses a\ngovernance tag key. The built-in tags are listed at\nhttps://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification-tags.",
           "launch_stage": "PUBLIC_PREVIEW"
         }
       }
@@ -30751,7 +30838,7 @@
           ]
         },
         "definition": {
-          "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+          "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
           "ref": "genieagents.GenieAgentDefinition",
           "launch_stage": "GA"
         },
@@ -31528,7 +31615,7 @@
           "launch_stage": "GA"
         },
         "update_mask": {
-          "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe one supported path inside `definition` is `definition.resources.sub_agents`, and only\nalongside `definition`. Naming it makes the sub-agent list exact, so an empty list detaches\nevery sub-agent. Without it, including with `*`, an empty list keeps them.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
+          "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
           "launch_stage": "GA"
         }
       }
@@ -42247,6 +42334,14 @@
             "OPTIONAL"
           ]
         },
+        "overrides": {
+          "description": "Overrides applied to runs started by this trigger.",
+          "ref": "jobs.TriggerConfigurationOverrides",
+          "launch_stage": "GA",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
         "pause_status": {
           "description": "Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.",
           "ref": "jobs.PauseStatus",
@@ -42282,6 +42377,18 @@
         "table_update": {
           "description": "Table update trigger configuration.",
           "ref": "jobs.TableUpdateTriggerConfiguration",
+          "launch_stage": "GA",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        }
+      }
+    },
+    "jobs.TriggerConfigurationOverrides": {
+      "description": "Settings that override job defaults for runs started by this trigger.",
+      "fields": {
+        "job_parameters": {
+          "description": "Job parameter values keyed by name. Keys must be defined on the job.\nOmitted parameters inherit their job defaults. Values support the dynamic value\nreferences available for this trigger type.",
           "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
@@ -43446,7 +43553,7 @@
       }
     },
     "lakewatch.ContentLibraryRule": {
-      "description": "A rule in the Content Library. List omits `template`, `revision` and `release_notes`, while\nGetContentLibraryRule always returns `template` and `revision`.",
+      "description": "A rule in the Content Library. List omits `template`, while GetContentLibraryRule always\nreturns it.",
       "fields": {
         "content_resource_id": {
           "description": "The immutable UUID identifies the authored rule.",
@@ -43494,25 +43601,11 @@
             "OUTPUT_ONLY"
           ]
         },
-        "release_notes": {
-          "description": "Release notes for `revision`, when the publisher wrote them. Set by GetContentLibraryRule;\nList omits it.",
-          "launch_stage": "PUBLIC_BETA",
-          "behaviors": [
-            "OUTPUT_ONLY"
-          ]
-        },
         "resource": {
           "description": "The rule's authored name in the Content Library. A rule created from it may have a different\nname.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "IMMUTABLE",
-            "OUTPUT_ONLY"
-          ]
-        },
-        "revision": {
-          "description": "The rule's own revision in the Content Library. It goes up only when this rule's published\ncontent changes. Set by GetContentLibraryRule; List omits it.",
-          "launch_stage": "PUBLIC_BETA",
-          "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
@@ -47993,6 +48086,35 @@
         }
       }
     },
+    "ml.BackfillDateRangeStatus": {
+      "description": "Backfill state of a range of output dates.",
+      "fields": {
+        "date_range": {
+          "description": "Output dates, not source data. Unlike in a request, an unset start or end means that side is\nunbounded.",
+          "ref": "ml.BackfillRange",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "phase": {
+          "description": "For PENDING and CANCELLED ranges, the earliest phase that still has pending work; for FAILED,\nthe phase it failed in. Unset for SUCCEEDED.",
+          "ref": "ml.BackfillOperationMetadataPhase",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "state": {
+          "description": "Backfill state of these dates: PENDING (not finished yet, including in progress), SUCCEEDED,\nFAILED or CANCELLED. Ranges never use RUNNING.",
+          "ref": "ml.BackfillOperationMetadataState",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        }
+      }
+    },
     "ml.BackfillFeaturesRequest": {
       "fields": {
         "backfill_ranges": {
@@ -48041,8 +48163,52 @@
             "OUTPUT_ONLY"
           ]
         },
+        "estimated_end_time": {
+          "description": "Estimated completion time of offline feature computation. Unset before any progress is made,\nafter offline computation finishes, once the backfill ends, or when feature_statuses is empty\nor the total amount of work is unknown.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
         "feature_full_names": {
           "description": "Full names of the features targeted by the backfill.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "feature_statuses": {
+          "description": "One entry per requested feature (feature_full_names). Empty when no requested feature has\noffline output (e.g. a column-selection-only backfill).",
+          "items_ref": "ml.FeatureBackfillStatus",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "last_progress_time": {
+          "description": "When the backfill last recorded progress. Unset before the first progress report or when\nfeature_statuses is empty.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "offline_rows_written": {
+          "description": "Rows written to offline tables so far, summed over all offline table writes. Unset until an\noffline write succeeds or when feature_statuses is empty.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "percent_complete": {
+          "description": "Overall completion percentage across all features, from 0 to 100: 0 before it starts, 100 once\nSUCCEEDED, and the share finished once FAILED or CANCELLED. Unset when feature_statuses is\nempty or the total amount of work is unknown.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "phase": {
+          "description": "The phase the backfill is in now. Unset when the backfill isn't running or when\nfeature_statuses is empty.",
+          "ref": "ml.BackfillOperationMetadataPhase",
           "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -48056,6 +48222,19 @@
             "OUTPUT_ONLY"
           ]
         }
+      }
+    },
+    "ml.BackfillOperationMetadataPhase": {
+      "description": "Execution phase of a backfill.",
+      "enum": [
+        "REFRESHING_UPSTREAM",
+        "WRITING_OFFLINE",
+        "PUBLISHING_ONLINE"
+      ],
+      "enum_launch_stages": {
+        "PUBLISHING_ONLINE": "PRIVATE_PREVIEW",
+        "REFRESHING_UPSTREAM": "PRIVATE_PREVIEW",
+        "WRITING_OFFLINE": "PRIVATE_PREVIEW"
       }
     },
     "ml.BackfillOperationMetadataState": {
@@ -49734,6 +49913,26 @@
           "behaviors": [
             "IMMUTABLE",
             "OPTIONAL"
+          ]
+        }
+      }
+    },
+    "ml.FeatureBackfillStatus": {
+      "description": "Backfill status of one requested feature.",
+      "fields": {
+        "date_statuses": {
+          "description": "Status of each output date range, covering each requested range plus one window after its end;\nadjacent ranges with the same state and phase are merged. Failed ranges appear while the\nbackfill is still running and turn SUCCEEDED if a retry succeeds; empty for column-selection\nfeatures.",
+          "items_ref": "ml.BackfillDateRangeStatus",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "feature_full_name": {
+          "description": "Full name of the feature.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
           ]
         }
       }
@@ -53650,6 +53849,13 @@
         },
         "effective_step_duration": {
           "description": "The step in use, resolved when the feature was created. Always populated on read. Features\ncreated before this field existed report their step_duration, or 24 hours when that is unset.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "refresh_cutoff_offset": {
+          "description": "When serving switches to a step's batch value, relative to the start of that step; before then\nit serves the previous step's. Resolved from effective_step_duration on every read: 18 hours\nfor a 24-hour step. Training sets use it to match serving.",
           "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -65728,7 +65934,7 @@
       }
     },
     "sandbox.ExecuteCommandStatus": {
-      "description": "Terminal status of a unary command execution.",
+      "description": "Terminal status of a command execution.",
       "enum": [
         "EXECUTE_COMMAND_STATUS_COMPLETED",
         "EXECUTE_COMMAND_STATUS_TIMED_OUT",
@@ -65751,7 +65957,7 @@
           ]
         },
         "cmd": {
-          "description": "Executable or command to run (e.g. `/bin/echo`, `python3`).",
+          "description": "Program to execute (e.g. `/bin/echo`).",
           "launch_stage": "PUBLIC_BETA"
         },
         "envs": {
@@ -65762,7 +65968,7 @@
           ]
         },
         "execution_timeout": {
-          "description": "Maximum time to wait for the command to finish; expiration returns TIMED_OUT.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
+          "description": "Maximum execution duration. If omitted, the service default applies.\nThe effective limit is bounded by the service maximum\nand the remaining API request budget minus response-processing headroom.\nExpiration returns TIMED_OUT and terminates the command.\nThe execution limit is separate from transport deadlines and cleanup.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -65774,14 +65980,14 @@
       "description": "Result of a completed unary command execution: captured output, exit code,\nand terminal status.",
       "fields": {
         "command_id": {
-          "description": "Daemon-generated identifier for this command execution, for correlation\n(for example in `ListCommands`).",
+          "description": "Identifier for this execution, for correlation (for example in ListCommands).",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "exit_code": {
-          "description": "Process exit code. Unset when the process was terminated by a signal\n(e.g. on `TIMED_OUT`) or never started (`FAILED`) rather than exiting\nnormally.",
+          "description": "Process exit code. Unset for signal termination (e.g. TIMED_OUT) or failure\nto start (FAILED).",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -65810,7 +66016,7 @@
           ]
         },
         "truncated": {
-          "description": "True when stdout or stderr exceeded its independent 512 KiB capture cap.",
+          "description": "True if any output was omitted. Stdout and stderr each retain at most\n512 KiB, independently.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -68497,6 +68703,14 @@
             "OPTIONAL"
           ]
         },
+        "cross_workspace_policy": {
+          "description": "Access between workspaces, controlled independently from internet access.",
+          "ref": "settings.CrossWorkspacePolicy",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
         "egress": {
           "description": "The network policies applying for egress traffic.",
           "ref": "settings.NetworkPolicyEgress",
@@ -69143,6 +69357,137 @@
         "token_value": {
           "description": "The value of the new token.",
           "launch_stage": "GA"
+        }
+      }
+    },
+    "settings.CrossWorkspacePolicy": {
+      "description": "Cross-workspace controls for the workspaces bound to this account network policy.",
+      "fields": {
+        "allow_rules": {
+          "description": "Evaluated in restricted mode; compatibility permits only its backfilled egress rule.",
+          "items_ref": "settings.CrossWorkspacePolicyCrossWorkspaceRule",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "deny_rules": {
+          "description": "Evaluated at ingress only, before allow rules.",
+          "items_ref": "settings.CrossWorkspacePolicyCrossWorkspaceRule",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "restriction_mode": {
+          "description": "One mode for ingress and egress. Absent or unspecified means compatibility mode.",
+          "ref": "settings.CrossWorkspacePolicyRestrictionMode",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        }
+      }
+    },
+    "settings.CrossWorkspacePolicyCrossWorkspaceRule": {
+      "description": "Matches a directed source-to-destination relationship with optional ingress constraints.",
+      "fields": {
+        "authentication": {
+          "description": "Principal constraint, evaluated only at ingress.",
+          "ref": "settings.CustomerFacingIngressNetworkPolicyAuthentication",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "destination_scope": {
+          "description": "API constraint, evaluated only at ingress.",
+          "ref": "settings.CustomerFacingIngressNetworkPolicyRequestDestination",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "destination_workspaces": {
+          "description": "Destination workspaces to which the rule applies.",
+          "ref": "settings.CrossWorkspacePolicyDestinationWorkspaces",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "label": {
+          "description": "Optional label identifying the rule in policy logs.",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "source_workspaces": {
+          "description": "Source workspaces to which the rule applies.",
+          "ref": "settings.CrossWorkspacePolicySourceWorkspaces",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        }
+      }
+    },
+    "settings.CrossWorkspacePolicyDestinationWorkspaces": {
+      "description": "Selects the destination workspaces matched by a rule.",
+      "fields": {
+        "all_workspaces": {
+          "description": "Match all destination workspaces. Must be true when selected.",
+          "launch_stage": "PRIVATE_PREVIEW"
+        },
+        "attached_workspaces": {
+          "description": "Match workspaces currently bound to this policy. Must be true when selected.",
+          "launch_stage": "PRIVATE_PREVIEW"
+        },
+        "selected_workspaces": {
+          "description": "Match an explicit list of destination workspaces.",
+          "ref": "settings.CrossWorkspacePolicyWorkspaceIdList",
+          "launch_stage": "PRIVATE_PREVIEW"
+        }
+      }
+    },
+    "settings.CrossWorkspacePolicyRestrictionMode": {
+      "description": "Controls ingress and egress together; rules apply only in restricted mode.",
+      "enum": [
+        "FULL_ACCESS",
+        "RESTRICTED_ACCESS",
+        "COMPATIBILITY_MODE"
+      ],
+      "enum_launch_stages": {
+        "COMPATIBILITY_MODE": "PRIVATE_PREVIEW",
+        "FULL_ACCESS": "PRIVATE_PREVIEW",
+        "RESTRICTED_ACCESS": "PRIVATE_PREVIEW"
+      }
+    },
+    "settings.CrossWorkspacePolicySourceWorkspaces": {
+      "description": "Selects the source workspaces matched by a rule.",
+      "fields": {
+        "all_workspaces": {
+          "description": "Match all source workspaces. Must be true when selected.",
+          "launch_stage": "PRIVATE_PREVIEW"
+        },
+        "attached_workspaces": {
+          "description": "Match workspaces currently bound to this policy. Must be true when selected.",
+          "launch_stage": "PRIVATE_PREVIEW"
+        },
+        "selected_workspaces": {
+          "description": "Match an explicit list of source workspaces.",
+          "ref": "settings.CrossWorkspacePolicyWorkspaceIdList",
+          "launch_stage": "PRIVATE_PREVIEW"
+        }
+      }
+    },
+    "settings.CrossWorkspacePolicyWorkspaceIdList": {
+      "description": "An explicit list of workspace IDs selected by a rule.",
+      "fields": {
+        "workspace_ids": {
+          "description": "Workspace IDs selected by this rule.",
+          "launch_stage": "PRIVATE_PREVIEW"
         }
       }
     },
@@ -92094,7 +92439,7 @@
                 },
                 {
                   "name": "schema",
-                  "description": "The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to be strings (e.g. [\"company\", \"valuation\"]), or a JSON object mapping each field to its type/description (e.g. {\"company\": {\"type\": \"string\", \"description\": \"the company name\"}}). Enum fields list their values in \"labels\" (e.g. {\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types are string, integer, number, boolean, and enum.",
+                  "description": "The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to be strings (e.g. [\"company\", \"valuation\"]), or a JSON object mapping each field to its type/description (e.g. {\"company\": {\"type\": \"string\", \"description\": \"the company name\"}}). Enum fields list their values in \"labels\" (e.g. {\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types are string, integer, number, boolean, enum, object (fields in \"properties\"), and array (element schema in \"items\").",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {}
@@ -92110,7 +92455,7 @@
                 },
                 {
                   "name": "schema",
-                  "description": "The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to be strings (e.g. [\"company\", \"valuation\"]), or a JSON object mapping each field to its type/description (e.g. {\"company\": {\"type\": \"string\", \"description\": \"the company name\"}}). Enum fields list their values in \"labels\" (e.g. {\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types are string, integer, number, boolean, and enum.",
+                  "description": "The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to be strings (e.g. [\"company\", \"valuation\"]), or a JSON object mapping each field to its type/description (e.g. {\"company\": {\"type\": \"string\", \"description\": \"the company name\"}}). Enum fields list their values in \"labels\" (e.g. {\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types are string, integer, number, boolean, enum, object (fields in \"properties\"), and array (element schema in \"items\").",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {}
@@ -92141,7 +92486,7 @@
               },
               {
                 "name": "schema",
-                "description": "The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to be strings (e.g. [\"company\", \"valuation\"]), or a JSON object mapping each field to its type/description (e.g. {\"company\": {\"type\": \"string\", \"description\": \"the company name\"}}). Enum fields list their values in \"labels\" (e.g. {\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types are string, integer, number, boolean, and enum.",
+                "description": "The extraction schema defining the fields to extract. Either a JSON array of field names, assumed to be strings (e.g. [\"company\", \"valuation\"]), or a JSON object mapping each field to its type/description (e.g. {\"company\": {\"type\": \"string\", \"description\": \"the company name\"}}). Enum fields list their values in \"labels\" (e.g. {\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\"]}}). Primitive and enum fields are nullable by default. Accepts up to 256 fields, 12 levels of nesting, and 500 enum values. Supported field types are string, integer, number, boolean, enum, object (fields in \"properties\"), and array (element schema in \"items\").",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {}
@@ -96389,6 +96734,19 @@
                 "entity": {
                   "is_string": true
                 }
+              },
+              {
+                "name": "warnings",
+                "description": "Advisory warnings about the endpoint's indexes that can limit its query throughput, covering\nonly the indexes the caller can access. Returned only by `GetEndpoint`, and only for a Standard\nendpoint with a Target QPS set. Can be empty.",
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "entity": {
+                  "pascal_name": "EndpointWarningList",
+                  "array_value": {
+                    "pascal_name": "EndpointWarning",
+                    "is_object": true
+                  }
+                }
               }
             ],
             "required_positional_arguments": [
@@ -98405,6 +98763,19 @@
                 "is_request_body_field": true,
                 "entity": {
                   "is_string": true
+                }
+              },
+              {
+                "name": "warnings",
+                "description": "Advisory warnings about the endpoint's indexes that can limit its query throughput, covering\nonly the indexes the caller can access. Returned only by `GetEndpoint`, and only for a Standard\nendpoint with a Target QPS set. Can be empty.",
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "entity": {
+                  "pascal_name": "EndpointWarningList",
+                  "array_value": {
+                    "pascal_name": "EndpointWarning",
+                    "is_object": true
+                  }
                 }
               }
             ],
@@ -103959,6 +104330,160 @@
                     "is_string": true
                   }
                 }
+              }
+            }
+          },
+          {
+            "name": "Rollback",
+            "description": "Rolls back an app to a previously succeeded deployment. For scalable/container apps this\nrelaunches the image the target deployment already built, skipping the source download and\nbuild phases, so a rollback is significantly faster than a fresh deployment.",
+            "summary": "Roll back an app to a previous deployment.",
+            "verb": "POST",
+            "path": "/api/2.0/apps/{name}/rollback",
+            "can_use_json": true,
+            "is_hidden_cli": true,
+            "has_required_positional_arguments": true,
+            "launch_stage": "PRIVATE_PREVIEW",
+            "cli_launch_stage_display": "Private Preview",
+            "request": {
+              "pascal_name": "RollbackAppDeploymentRequest",
+              "is_object": true,
+              "has_required_request_body_fields": true,
+              "required_fields": [
+                {
+                  "name": "name",
+                  "description": "The name of the app to roll back.",
+                  "required": true,
+                  "is_path": true,
+                  "entity": {
+                    "is_string": true
+                  }
+                },
+                {
+                  "name": "deployment_id",
+                  "description": "The id of the succeeded deployment to roll back to.",
+                  "required": true,
+                  "is_request_body_field": true,
+                  "entity": {
+                    "is_string": true
+                  }
+                }
+              ],
+              "required_in_url_fields": [
+                {
+                  "name": "name",
+                  "description": "The name of the app to roll back.",
+                  "required": true,
+                  "is_path": true,
+                  "entity": {
+                    "is_string": true
+                  }
+                }
+              ],
+              "required_request_body_fields": [
+                {
+                  "name": "deployment_id",
+                  "description": "The id of the succeeded deployment to roll back to.",
+                  "required": true,
+                  "is_request_body_field": true,
+                  "entity": {
+                    "is_string": true
+                  }
+                }
+              ]
+            },
+            "response": {
+              "pascal_name": "AppDeployment",
+              "is_object": true
+            },
+            "all_fields": [
+              {
+                "name": "deployment_id",
+                "description": "The id of the succeeded deployment to roll back to.",
+                "required": true,
+                "is_request_body_field": true,
+                "entity": {
+                  "is_string": true
+                }
+              },
+              {
+                "name": "name",
+                "description": "The name of the app to roll back.",
+                "required": true,
+                "is_path": true,
+                "entity": {
+                  "is_string": true
+                }
+              }
+            ],
+            "required_positional_arguments": [
+              {
+                "name": "name",
+                "description": "The name of the app to roll back.",
+                "required": true,
+                "is_path": true,
+                "entity": {
+                  "is_string": true
+                }
+              },
+              {
+                "name": "deployment_id",
+                "description": "The id of the succeeded deployment to roll back to.",
+                "required": true,
+                "is_request_body_field": true,
+                "entity": {
+                  "is_string": true
+                }
+              }
+            ],
+            "wait": {
+              "success": [
+                {
+                  "content": "SUCCEEDED"
+                }
+              ],
+              "failure": [
+                {
+                  "content": "FAILED"
+                }
+              ],
+              "timeout": 20,
+              "complex_message_path": true,
+              "poll": {
+                "response": {
+                  "pascal_name": "AppDeployment"
+                },
+                "verb": "GET",
+                "path": "/api/2.0/apps/{app_name}/deployments/{deployment_id}"
+              },
+              "binding": [
+                {
+                  "poll_field": "app_name",
+                  "bind": "name"
+                },
+                {
+                  "poll_field": "deployment_id",
+                  "bind": "deployment_id",
+                  "is_response_bind": true
+                }
+              ],
+              "status_path": [
+                {
+                  "pascal_name": "Status"
+                },
+                {
+                  "pascal_name": "State"
+                }
+              ],
+              "message_path": [
+                {
+                  "pascal_name": "Status"
+                },
+                {
+                  "pascal_name": "Message"
+                }
+              ],
+              "message_path_head": {
+                "pascal_name": "Status"
               }
             }
           },
@@ -109855,6 +110380,16 @@
                 "is_request_body_field": true,
                 "entity": {
                   "is_string": true
+                }
+              },
+              {
+                "name": "source",
+                "description": "What created this version, as the client reports it. Set by the client on creation and\nimmutable thereafter. Unset when the client does not report it.",
+                "is_request_body_field": true,
+                "is_optional_object": true,
+                "entity": {
+                  "pascal_name": "VersionSource",
+                  "is_object": true
                 }
               },
               {
@@ -167045,7 +167580,7 @@
                   },
                   {
                     "name": "definition",
-                    "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                    "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                     "required": true,
                     "is_request_body_field": true,
                     "entity": {
@@ -167075,7 +167610,7 @@
                   },
                   {
                     "name": "definition",
-                    "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                    "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                     "required": true,
                     "is_request_body_field": true,
                     "entity": {
@@ -167111,7 +167646,7 @@
                 },
                 {
                   "name": "definition",
-                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -167141,7 +167676,7 @@
                 },
                 {
                   "name": "definition",
-                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -167182,7 +167717,7 @@
                     },
                     {
                       "name": "definition",
-                      "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                      "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                       "required": true,
                       "is_request_body_field": true,
                       "entity": {
@@ -167212,7 +167747,7 @@
                     },
                     {
                       "name": "definition",
-                      "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                      "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                       "required": true,
                       "is_request_body_field": true,
                       "entity": {
@@ -167252,7 +167787,7 @@
               },
               {
                 "name": "definition",
-                "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -167343,7 +167878,7 @@
               },
               {
                 "name": "definition",
-                "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -167483,7 +168018,7 @@
                 },
                 {
                   "name": "definition",
-                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -167513,7 +168048,7 @@
                 },
                 {
                   "name": "definition",
-                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -167656,7 +168191,7 @@
                 },
                 {
                   "name": "update_mask",
-                  "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe one supported path inside `definition` is `definition.resources.sub_agents`, and only\nalongside `definition`. Naming it makes the sub-agent list exact, so an empty list detaches\nevery sub-agent. Without it, including with `*`, an empty list keeps them.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
+                  "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
                   "required": true,
                   "is_query": true,
                   "entity": {
@@ -167676,7 +168211,7 @@
                 },
                 {
                   "name": "update_mask",
-                  "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe one supported path inside `definition` is `definition.resources.sub_agents`, and only\nalongside `definition`. Naming it makes the sub-agent list exact, so an empty list detaches\nevery sub-agent. Without it, including with `*`, an empty list keeps them.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
+                  "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
                   "required": true,
                   "is_query": true,
                   "entity": {
@@ -167718,7 +168253,7 @@
                   },
                   {
                     "name": "definition",
-                    "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                    "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                     "required": true,
                     "is_request_body_field": true,
                     "entity": {
@@ -167748,7 +168283,7 @@
                   },
                   {
                     "name": "definition",
-                    "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                    "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                     "required": true,
                     "is_request_body_field": true,
                     "entity": {
@@ -167784,7 +168319,7 @@
                 },
                 {
                   "name": "definition",
-                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -167814,7 +168349,7 @@
                 },
                 {
                   "name": "definition",
-                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                  "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -167863,7 +168398,7 @@
                     },
                     {
                       "name": "definition",
-                      "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                      "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                       "required": true,
                       "is_request_body_field": true,
                       "entity": {
@@ -167893,7 +168428,7 @@
                     },
                     {
                       "name": "definition",
-                      "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                      "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                       "required": true,
                       "is_request_body_field": true,
                       "entity": {
@@ -167924,7 +168459,7 @@
               },
               {
                 "name": "update_mask",
-                "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe one supported path inside `definition` is `definition.resources.sub_agents`, and only\nalongside `definition`. Naming it makes the sub-agent list exact, so an empty list detaches\nevery sub-agent. Without it, including with `*`, an empty list keeps them.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
+                "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
                 "required": true,
                 "is_query": true,
                 "entity": {
@@ -167943,7 +168478,7 @@
               },
               {
                 "name": "definition",
-                "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -168034,7 +168569,7 @@
               },
               {
                 "name": "update_mask",
-                "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe one supported path inside `definition` is `definition.resources.sub_agents`, and only\nalongside `definition`. Naming it makes the sub-agent list exact, so an empty list detaches\nevery sub-agent. Without it, including with `*`, an empty list keeps them.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
+                "description": "The set of fields to update. The mask is required and must name at least one\nfield; an empty or absent mask is rejected with INVALID_PARAMETER_VALUE, as is a path that is\nnot an updatable field.\n\nA field named in the mask takes the value from `genie_agent`, even when it is unset there:\nan unset `description` is cleared; an unset `display_name`, `warehouse_id`, or\n`definition` is rejected with INVALID_PARAMETER_VALUE; an unset `parent_path` is cleared\nwithout moving the Genie Agent. `definition` is replaced as a whole.\n\nThe special value `*` replaces the whole Genie Agent, as if every updatable field were named.\nIt must be the only path in the mask. Prefer naming fields explicitly: with `*`, any field\nadded to Genie Agent later is also replaced, so a client unaware of it may clear it.",
                 "required": true,
                 "is_query": true,
                 "entity": {
@@ -168052,7 +168587,7 @@
               },
               {
                 "name": "definition",
-                "description": "The definition of the Genie Agent: its sample questions, resources, instructions, and\nbenchmarks. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Create and update\nreturn a submitted definition unchanged. A definition that the service would not store\nexactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example a column config\nfor a column that doesn't exist, or a column display name when display names are disabled for\nthe workspace.",
+                "description": "The definition of the Genie Agent: its sample questions, resources, instructions,\nbenchmarks, and skills. Create requires at least one table, volume, MCP connection, or sub-agent in\n`resources`. Returned on get and on list with `GENIE_AGENT_VIEW_FULL`. Update preserves\nstored skills when `skills` is omitted and keeps attached sub-agents when their list\nis empty or omitted. Empty `skills` clears the list and is omitted from the response.\nValues the service cannot store as submitted are rejected with INVALID_PARAMETER_VALUE,\nfor example a column config for a column that doesn't exist or a column display name\nwhen display names are disabled for the workspace.",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -206614,6 +207149,16 @@
                 }
               },
               {
+                "name": "cross_workspace_policy",
+                "description": "Access between workspaces, controlled independently from internet access.",
+                "is_request_body_field": true,
+                "is_optional_object": true,
+                "entity": {
+                  "pascal_name": "CrossWorkspacePolicy",
+                  "is_object": true
+                }
+              },
+              {
                 "name": "egress",
                 "description": "The network policies applying for egress traffic.",
                 "is_request_body_field": true,
@@ -206916,6 +207461,16 @@
                 "is_request_body_field": true,
                 "entity": {
                   "is_string": true
+                }
+              },
+              {
+                "name": "cross_workspace_policy",
+                "description": "Access between workspaces, controlled independently from internet access.",
+                "is_request_body_field": true,
+                "is_optional_object": true,
+                "entity": {
+                  "pascal_name": "CrossWorkspacePolicy",
+                  "is_object": true
                 }
               },
               {
@@ -237462,7 +238017,7 @@
                 },
                 {
                   "name": "cmd",
-                  "description": "Executable or command to run (e.g. `/bin/echo`, `python3`).",
+                  "description": "Program to execute (e.g. `/bin/echo`).",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -237484,7 +238039,7 @@
               "required_request_body_fields": [
                 {
                   "name": "cmd",
-                  "description": "Executable or command to run (e.g. `/bin/echo`, `python3`).",
+                  "description": "Program to execute (e.g. `/bin/echo`).",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -237511,7 +238066,7 @@
               },
               {
                 "name": "cmd",
-                "description": "Executable or command to run (e.g. `/bin/echo`, `python3`).",
+                "description": "Program to execute (e.g. `/bin/echo`).",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -237530,7 +238085,7 @@
               },
               {
                 "name": "execution_timeout",
-                "description": "Maximum time to wait for the command to finish; expiration returns TIMED_OUT.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
+                "description": "Maximum execution duration. If omitted, the service default applies.\nThe effective limit is bounded by the service maximum\nand the remaining API request budget minus response-processing headroom.\nExpiration returns TIMED_OUT and terminates the command.\nThe execution limit is separate from transport deadlines and cleanup.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
                 "is_request_body_field": true,
                 "is_optional_object": true,
                 "entity": {
@@ -237559,7 +238114,7 @@
               },
               {
                 "name": "cmd",
-                "description": "Executable or command to run (e.g. `/bin/echo`, `python3`).",
+                "description": "Program to execute (e.g. `/bin/echo`).",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -261580,7 +262135,7 @@
       {
         "id": "vectorsearch.VectorSearchIndexes",
         "name": "VectorSearchIndexes",
-        "description": "**Index**: An efficient representation of your embedding vectors that supports real-time and\nefficient approximate nearest neighbor (ANN) search queries.\n\nThere are 2 types of AI Search indexes:\n- **Delta Sync Index**: An index that automatically syncs with a source Delta Table, automatically\nand incrementally updating the index as the underlying data in the Delta Table changes.\n- **Direct Vector Access Index**: An index that supports direct read and write of vectors and metadata\nthrough our REST and SDK APIs. With this model, the user manages index updates.",
+        "description": "**Index**: An efficient representation of your data that supports real-time vector\n(approximate nearest neighbor, ANN), full-text keyword, and hybrid search queries.\n\nThere are 2 types of AI Search indexes:\n- **Delta Sync Index**: An index that automatically syncs with a source Delta Table, automatically\nand incrementally updating the index as the underlying data in the Delta Table changes.\n- **Direct Vector Access Index**: An index that supports direct read and write of vectors and metadata\nthrough our REST and SDK APIs. With this model, the user manages index updates.",
         "package": {
           "name": "vectorsearch"
         },
@@ -277758,7 +278313,7 @@
       },
       {
         "key": "vectorsearch",
-        "display_name": "Vector Search"
+        "display_name": "AI Search (Vector Search API)"
       },
       {
         "key": "aisearch",
