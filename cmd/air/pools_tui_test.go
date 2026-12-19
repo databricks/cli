@@ -115,11 +115,14 @@ func TestPoolsTableEscapesControlCharacters(t *testing.T) {
 		ID:              "p\x1b]0;t\x07",
 		AcceleratorType: "GPU\x1b[2J",
 		MoreNotShown:    true,
-		Workloads:       []poolWorkloadRow{{State: "RUN\x1b[2J", Owner: "o\x1b]0;t\x07", JobRunID: "7"}},
+		Workloads:       []poolWorkloadRow{{State: "RUN\x1b[2J", Owner: "o\x1b]0;t\x07\tx\ny", JobRunID: "7"}},
 	}}, nil)
 	view := m.render()
 	assert.NotContains(t, view, "\x1b]0;")
 	assert.NotContains(t, view, "\x1b[2J")
+	// A tab or newline in a cell would add a column or a row.
+	assert.NotContains(t, view, "\t")
+	assert.Contains(t, view, `o\u001b]0;t\u0007\tx\ny`)
 	assert.Contains(t, view, `p\u001b]0;t\u0007: Not all workloads are shown.`)
 	assert.Contains(t, view, `GPU\u001b[2J`)
 	assert.Contains(t, view, `● RUN\u001b[2J`)

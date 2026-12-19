@@ -675,9 +675,9 @@ func cutLine(line string) string {
 }
 
 // serviceLogLines returns the last lines of the service log of served on the endpoint named
-// name, for an update error to show before the commands that read the whole log. Control
-// characters are stripped and blank lines dropped. It returns nil when the log can't be read
-// in time or has no lines, and the error then names only the commands.
+// name, for an update error to show before the commands that read the whole log. Colors are
+// removed, other control characters escaped and blank lines dropped. It returns nil when the
+// log can't be read in time or has no lines, and the error then names only the commands.
 func (e *endpointAPI) serviceLogLines(ctx context.Context, name, served string) []string {
 	ctx, cancel := context.WithTimeout(ctx, failureReadTimeout)
 	defer cancel()
@@ -687,8 +687,8 @@ func (e *endpointAPI) serviceLogLines(ctx context.Context, name, served string) 
 	}
 	var lines []string
 	for line := range strings.SplitSeq(logs.Logs, "\n") {
-		// Whitespace becomes single spaces before control characters are stripped, so that
-		// a tab between two words doesn't join them.
+		// Whitespace becomes single spaces before control characters are escaped, so that
+		// a tab between two words shows as a space.
 		line = outputLine(line)
 		if line == "" {
 			continue
