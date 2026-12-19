@@ -345,6 +345,7 @@ apps list-app-deployment-scan-findings: modular
 apps list-deployments: classic-only: the override hook in overrides.go has no modular counterpart
 apps list-spaces: modular
 apps list: classic-only: the override hook in overrides.go has no modular counterpart
+apps rollback: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 apps set-permissions: modular
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
