@@ -208,6 +208,7 @@ func newGetModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -351,6 +352,7 @@ func newGetPermissionLevelsModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -534,6 +536,7 @@ func newSetModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -715,6 +718,7 @@ func newUpdateModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

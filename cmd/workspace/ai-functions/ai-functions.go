@@ -184,6 +184,7 @@ func newAiClassifyModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -345,6 +346,7 @@ func newAiDecideModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -490,6 +492,7 @@ func newAiExtractModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -678,6 +681,7 @@ func newAiParseDocumentModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -809,6 +813,7 @@ Cancel a batch.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -1032,6 +1037,7 @@ Create a batch.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -1159,6 +1165,7 @@ Get a batch.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

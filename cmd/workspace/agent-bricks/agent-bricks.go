@@ -340,6 +340,7 @@ func newCreateCustomLlmModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -577,6 +578,7 @@ func newGetCustomLlmModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -696,6 +698,7 @@ func newStartOptimizeModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -849,6 +852,7 @@ func newUpdateCustomLlmModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

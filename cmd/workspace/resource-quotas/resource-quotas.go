@@ -182,6 +182,7 @@ func newGetQuotaModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

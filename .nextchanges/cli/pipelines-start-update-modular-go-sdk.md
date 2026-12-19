@@ -1,0 +1,1 @@
+* `pipelines start-update` now runs on the modular Go SDK (`github.com/databricks/sdk-go`) with `DATABRICKS_CLI_GO_SDK=modular` (experimental), with and without `--wait`. Unset or `legacy`, it keeps the classic SDK and its output. ([#9031](https://github.com/databricks/cli/pull/9031))

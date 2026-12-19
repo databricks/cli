@@ -220,6 +220,7 @@ Create a new user.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -490,6 +491,7 @@ Get user details.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -598,6 +600,7 @@ Get password permission levels.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -708,6 +711,7 @@ Get password permissions.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -1183,6 +1187,7 @@ Set password permissions.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -1511,6 +1516,7 @@ Update password permissions.
 		if err != nil {
 			return err
 		}
+		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

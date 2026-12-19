@@ -10,5 +10,12 @@ trace $CLI pipelines start-update $PIPELINE_ID --full-refresh --json '{"full_ref
 title "a pipeline that doesn't exist"
 trace musterr $CLI pipelines start-update 00000000-0000-0000-0000-000000000000
 
+title "--wait logs the update's URL and returns once the update completes"
+trace $CLI pipelines start-update $PIPELINE_ID --wait --timeout 5m
+
+title "--timeout requires --wait"
+trace musterr $CLI pipelines start-update $PIPELINE_ID --timeout 5m
+
+# The GETs are the polls of --wait. --unique drops the repeats, whose count depends on timing.
 title "Recorded requests"
-trace print_requests.py //pipelines
+trace print_requests.py --get --unique //pipelines
