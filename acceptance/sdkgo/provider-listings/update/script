@@ -16,3 +16,11 @@ trace musterr $CLI provider-listings update $ID
 
 title "Recorded requests"
 trace print_requests.py //marketplace-provider
+
+title "An update whose --json leaves out the required listing"
+trace musterr $CLI provider-listings update $ID --json '{}'
+
+# KD-14: the legacy command sends the listing's required strings as "", and the modular
+# command sends an empty listing.
+title "Its request"
+trace print_requests.py //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

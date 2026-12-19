@@ -204,8 +204,9 @@ type ModularPlan struct {
 	JSONSchema string
 
 	// Flags, Args and Required are the request fields that the flags and the positional
-	// arguments set, and the required scalar fields that the request sends as their zero
-	// value when nothing sets them, as the classic SDK sends them.
+	// arguments set, and the required scalar and message fields that the request sends as
+	// their zero value or an empty message when nothing sets them, as the classic SDK
+	// sends them.
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan
@@ -248,7 +249,8 @@ type WaitBinding struct {
 	Request *sdkgo.Field
 }
 
-// FieldPlan is a scalar field of an sdk-go request that an input sets.
+// FieldPlan is a scalar field of an sdk-go request that an input sets, or a required
+// field that the request sends when nothing sets it.
 type FieldPlan struct {
 	// Field is cli_v1's field.
 	Field *FieldJSON
@@ -265,7 +267,8 @@ type FieldPlan struct {
 	Climod *sdkgo.Field
 
 	// GoType is the field's Go type, a scalar type or the climod key of an enum, or
-	// sdkGoTime for a timestamp.
+	// sdkGoTime for a timestamp, or the climod key of the message for a required
+	// message field.
 	GoType string
 }
 
@@ -624,8 +627,15 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		if fp.Climod.Pointer && fp.Climod.OneofVariant == "" && isScalar(fp.Climod) {
+		if !fp.Climod.Pointer || fp.Climod.OneofVariant != "" {
+			continue
+		}
+		switch {
+		case isScalar(fp.Climod):
 			fp.GoType = goType(fp.Climod)
+			plan.Required = append(plan.Required, fp)
+		case isMessage(fp.Climod):
+			fp.GoType = fp.Climod.Ref
 			plan.Required = append(plan.Required, fp)
 		}
 	}
@@ -1321,4 +1331,9 @@ func describe(f *sdkgo.Field) string {
 
 func isScalar(f *sdkgo.Field) bool {
 	return goType(f) != ""
+}
+
+// isMessage reports whether f holds a message, and not a Struct, which has no Ref.
+func isMessage(f *sdkgo.Field) bool {
+	return f.Type == sdkgo.JSONTypeObject && f.Ref != ""
 }
