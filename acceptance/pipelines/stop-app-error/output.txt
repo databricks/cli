@@ -11,7 +11,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> musterr [CLI] pipelines stop my_app
 Stopping my_app...
 ✓ Stopping app my-app
-✓ App is stopped!
 Error: Fault injected by test.
 
 >>> print_requests.py --get //apps
