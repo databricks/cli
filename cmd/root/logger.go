@@ -32,13 +32,9 @@ func (f *logFlags) logWriter(ctx context.Context, cmd *cobra.Command) io.Writer 
 	if withoutGlobalLogger(ctx) {
 		switch f.file.String() {
 		case "stderr":
-			if w := cmd.ErrOrStderr(); w != nil {
-				return w
-			}
+			return cmd.ErrOrStderr()
 		case "stdout":
-			if w := cmd.OutOrStdout(); w != nil {
-				return w
-			}
+			return cmd.OutOrStdout()
 		}
 	}
 	return f.file.Writer()

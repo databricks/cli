@@ -142,26 +142,34 @@ func isRelativePythonFile(path string) bool {
 }
 
 func (s *FakeWorkspace) JobsCreate(req Request) Response {
-	var jobSettings jobs.JobSettings
-	if err := json.Unmarshal(req.Body, &jobSettings); err != nil {
+	var request jobs.CreateJob
+	if err := json.Unmarshal(req.Body, &request); err != nil {
 		return Response{
 			StatusCode: 400,
 			Body:       fmt.Sprintf("request parsing error: %s", err),
 		}
 	}
-	if response := validateJobGitSource(jobSettings.GitSource); response != nil {
+	if response := validateJobGitSource(request.GitSource); response != nil {
 		return *response
 	}
-	if response := validateSparkPythonTasks(jobSettings.Tasks); response != nil {
+	if response := validateSparkPythonTasks(request.Tasks); response != nil {
 		return *response
 	}
-	if response := validateJobRunAsAndTrigger(jobSettings.RunAs, jobSettings.Trigger); response != nil {
+	if response := validateJobRunAsAndTrigger(request.RunAs, request.Trigger); response != nil {
 		return *response
 	}
 
 	defer s.LockUnlock()()
 
 	jobId := nextID()
+
+	jobSettings := jobs.JobSettings{}
+	if err := jsonConvert(request, &jobSettings); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("Cannot convert request to jobSettings: %s", err),
+		}
+	}
 
 	if msg := s.applyJobClusterPolicies(&jobSettings); msg != "" {
 		return apiError(400, "INVALID_PARAMETER_VALUE", msg)

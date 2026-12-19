@@ -13,17 +13,10 @@ import (
 var (
 	envContextKey         int
 	envIsolatedContextKey int
-	envUnsetContextKey    int
 )
 
 func copyMap(m map[string]string) map[string]string {
 	out := make(map[string]string, len(m))
-	maps.Copy(out, m)
-	return out
-}
-
-func copySet(m map[string]bool) map[string]bool {
-	out := make(map[string]bool, len(m))
 	maps.Copy(out, m)
 	return out
 }
@@ -33,17 +26,6 @@ func getMap(ctx context.Context) map[string]string {
 		return nil
 	}
 	m, ok := ctx.Value(&envContextKey).(map[string]string)
-	if !ok {
-		return nil
-	}
-	return m
-}
-
-func getUnsetMap(ctx context.Context) map[string]bool {
-	if ctx == nil {
-		return nil
-	}
-	m, ok := ctx.Value(&envUnsetContextKey).(map[string]bool)
 	if !ok {
 		return nil
 	}
@@ -67,7 +49,6 @@ func IsIsolated(ctx context.Context) bool {
 // without falling back to the process environment.
 func WithEnv(ctx context.Context, envMap map[string]string) context.Context {
 	ctx = context.WithValue(ctx, &envIsolatedContextKey, true)
-	ctx = context.WithValue(ctx, &envUnsetContextKey, map[string]bool(nil))
 	return setMap(ctx, copyMap(envMap))
 }
 
@@ -82,7 +63,7 @@ func Lookup(ctx context.Context, key string) (string, bool) {
 		return v, true
 	}
 
-	if IsIsolated(ctx) || getUnsetMap(ctx)[key] {
+	if IsIsolated(ctx) {
 		return "", false
 	}
 
@@ -139,29 +120,18 @@ func GetBool(ctx context.Context, key string) (bool, bool) {
 func Set(ctx context.Context, key, value string) context.Context {
 	m := copyMap(getMap(ctx))
 	m[key] = value
-	if unset := getUnsetMap(ctx); unset[key] {
-		u := copySet(unset)
-		delete(u, key)
-		ctx = context.WithValue(ctx, &envUnsetContextKey, u)
-	}
 	return setMap(ctx, m)
 }
 
-// Unset removes key from the context environment without mutating the process environment.
+// Unset removes key from the isolated environment of a [WithEnv] context. Outside one, the
+// process environment would still supply key, so Unset panics there.
 func Unset(ctx context.Context, key string) context.Context {
-	if m := getMap(ctx); len(m) > 0 {
-		if _, ok := m[key]; ok {
-			copied := copyMap(m)
-			delete(copied, key)
-			ctx = setMap(ctx, copied)
-		}
+	if !IsIsolated(ctx) {
+		panic("env.Unset needs a context from env.WithEnv")
 	}
-	if IsIsolated(ctx) {
-		return ctx
-	}
-	u := copySet(getUnsetMap(ctx))
-	u[key] = true
-	return context.WithValue(ctx, &envUnsetContextKey, u)
+	m := copyMap(getMap(ctx))
+	delete(m, key)
+	return setMap(ctx, m)
 }
 
 func HomeEnvVar() string {
@@ -200,9 +170,6 @@ func All(ctx context.Context) map[string]string {
 			continue
 		}
 		m[split[0]] = split[1]
-	}
-	for k := range getUnsetMap(ctx) {
-		delete(m, k)
 	}
 	// override existing environment variables with the ones we set
 	maps.Copy(m, getMap(ctx))
