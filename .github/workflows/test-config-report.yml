@@ -1,0 +1,115 @@
+name: Test config report
+
+# Comments on a PR with how it changes the settings that decide where and how each acceptance test
+# runs (its materialized config, see acceptance/internal/configdiff). A new commit updates the same
+# comment, and one that changes nothing deletes it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# A newer commit supersedes the run in progress, so an old report never overwrites a new one.
+concurrency:
+  group: test-config-report-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  report:
+    # Fork PRs get a read-only token and cannot comment.
+    if: >-
+      !github.event.pull_request.head.repo.fork &&
+      github.actor != 'dependabot[bot]'
+
+    # The org's IP allow list only lets this runner group call the GitHub API.
+    runs-on:
+      group: databricks-deco-testing-runner-group
+      labels: ubuntu-latest-deco
+
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+      id-token: write # JFrog, for the Go modules
+      pull-requests: write
+
+    steps:
+      # The merge commit GitHub checks out for the PR; its first parent is the base it merges into.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          # The job runs the PR's code, which should not get the token.
+          persist-credentials: false
+
+      - name: Setup JFrog
+        uses: ./.github/actions/setup-jfrog
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # Each side is dumped by its own code, so a change to how configs are read shows up too. A
+      # base without the command (a branch cut before it) has nothing to compare against.
+      - name: Write the report
+        id: report
+        run: |
+          # The configs come from test.toml files and the code under acceptance/ that reads them.
+          # This is not a paths filter: once a PR reverts its last change there, the comment step
+          # must still run to delete the comment.
+          if git diff --quiet HEAD^1 HEAD -- acceptance/; then
+            exit 0
+          fi
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          if [ ! -d "$RUNNER_TEMP/base/acceptance/internal/configdiff/cmd" ]; then
+            echo "::notice::The base has no acceptance/internal/configdiff/cmd to dump its configs with."
+            exit 0
+          fi
+          go run ./acceptance/internal/configdiff/cmd dump > "$RUNNER_TEMP/head.json"
+          (cd "$RUNNER_TEMP/base" && go run ./acceptance/internal/configdiff/cmd dump) > "$RUNNER_TEMP/base.json"
+          go run ./acceptance/internal/configdiff/cmd report "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" > test_config_report.md
+          cat test_config_report.md >> "$GITHUB_STEP_SUMMARY"
+
+      # A failed report deletes the comment too, so that a report of an older commit does not
+      # look current.
+      - name: Post, update or delete PR comment
+        if: ${{ !cancelled() }}
+        env:
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |-
+            const fs = require('fs');
+            const path = process.env.GITHUB_WORKSPACE + '/test_config_report.md';
+
+            // Must match configdiff.Heading: other comments by the same bot are left alone.
+            const HEADING = '## Acceptance test config changes';
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number,
+            });
+            const existing = comments.find(c =>
+              c.user.login === 'github-actions[bot]' && c.body && c.body.startsWith(HEADING));
+
+            const ok = process.env.REPORT_OUTCOME === 'success';
+            const report = ok && fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : '';
+            if (report === '') {
+              if (existing) {
+                await github.rest.issues.deleteComment({ owner, repo, comment_id: existing.id });
+              }
+              return;
+            }
+
+            const sha = context.payload.pull_request.head.sha;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const commitUrl = `${context.serverUrl}/${owner}/${repo}/commit/${sha}`;
+            const body = report.replace('\n\n', `\n\nCommit: [\`${sha.slice(0, 9)}\`](${commitUrl}) | [Workflow run](${runUrl})\n\n`);
+
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
