@@ -1,0 +1,1 @@
+* A reference to a number that does not fit the integer field it is used in, such as `max_concurrent_runs: ${resources.jobs.bar.job_clusters[0].new_cluster.azure_attributes.spot_bid_max_price}` resolving to `1.9`, now fails `bundle plan` and `bundle deploy` instead of deploying a truncated or wrapped value. ([#6922](https://github.com/databricks/cli/pull/6922))
