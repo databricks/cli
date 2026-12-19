@@ -140,13 +140,14 @@ func TestListModelMoreRowsEmptyKeepsPaging(t *testing.T) {
 	r, _ := cmdio.NewRenderer(cmdio.MockDiscard(t.Context()), io.Discard)
 
 	// An empty page while more runs remain re-fetches; once exhausted it stops.
-	m := newListModel(r, &runFetcher{}, testListRows(), false)
+	f := &runFetcher{}
+	m := newListModel(r, f, testListRows(), false)
 	m.loading = true
 	next, cmd := m.Update(moreRowsMsg{})
 	m = next.(listModel)
 	assert.NotNil(t, cmd, "empty page with more to scan keeps paging")
 
-	m.fetcher.exhausted = true
+	f.exhausted = true
 	m.loading = true
 	_, cmd = m.Update(moreRowsMsg{})
 	assert.Nil(t, cmd, "empty page stops once the fetcher is exhausted")
@@ -290,6 +291,35 @@ func TestListModelInfoKeyOpensDetail(t *testing.T) {
 	assert.Equal(t, modeDetail, m.mode)
 	assert.True(t, m.detailLoading)
 	assert.NotNil(t, cmd)
+}
+
+func TestListModelLogsKeysOpenLogsSnapshot(t *testing.T) {
+	r, _ := cmdio.NewRenderer(cmdio.MockDiscard(t.Context()), io.Discard)
+	f := &runFetcher{ctx: t.Context(), w: newTestWorkspaceClient(t, "https://x.test")}
+	for _, k := range []string{"L", "l"} {
+		// The key opens the logs pane in a loading state and dispatches a fetch
+		// (not run here).
+		next, cmd := newListModel(r, f, testListRows(), false).Update(teainput.Type(k))
+		m := next.(listModel)
+		assert.Equal(t, modeDetail, m.mode, k)
+		assert.True(t, m.detailLoading, k)
+		assert.Equal(t, "Logs Snapshot", m.detailTitle, k)
+		assert.NotNil(t, cmd, k)
+	}
+}
+
+func TestListModelWithoutFetcherHasNoRowActions(t *testing.T) {
+	// A table built with no fetcher is fixed: the row keys do nothing.
+	m := testListModel(t)
+	for _, k := range []string{"i", "L", "enter"} {
+		msg := teainput.Type(k)
+		if k == "enter" {
+			msg = teainput.Press(k)
+		}
+		next, cmd := m.Update(msg)
+		assert.Equal(t, modeList, next.(listModel).mode, k)
+		assert.Nil(t, cmd, k)
+	}
 }
 
 // detailLoadingModel returns a sized model in the detail-loading state, as if

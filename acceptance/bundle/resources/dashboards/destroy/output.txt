@@ -25,3 +25,6 @@ Destroy: 1 deleted
   "lifecycle_state": "TRASHED",
   "parent_path": "/Users/[USERNAME]/Trash"
 }
+
+>>> [CLI] lakeview trash [DASHBOARD_ID]
+Error: dashboard [dashboards/[DASHBOARD_ID]] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]
