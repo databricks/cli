@@ -1796,6 +1796,15 @@ func newStart() *cobra.Command {
 			startReq.ClusterId = args[0]
 		}
 
+		// The Start API rejects a cluster that is already RUNNING, but this command
+		documents a no-op in that case. Skip the start call when we can positively
+		confirm the cluster is running (see #1372).
+		if details, getErr := w.Clusters.Get(
+			ctx, compute.GetClusterRequest{ClusterId: startReq.ClusterId},
+		); getErr == nil && details.State == "RUNNING" {
+			return cmdio.Render(ctx, details)
+		}
+
 		wait, err := w.Clusters.Start(ctx, startReq)
 		if err != nil {
 			return err
