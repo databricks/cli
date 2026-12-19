@@ -39,6 +39,10 @@ from databricks.bundles.jobs._models.table_update_trigger_configuration import (
     TableUpdateTriggerConfiguration,
     TableUpdateTriggerConfigurationParam,
 )
+from databricks.bundles.jobs._models.trigger_configuration_overrides import (
+    TriggerConfigurationOverrides,
+    TriggerConfigurationOverridesParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -75,6 +79,11 @@ class TriggerConfiguration:
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] Model trigger configuration.
+    """
+
+    overrides: VariableOrOptional[TriggerConfigurationOverrides] = None
+    """
+    Overrides applied to runs started by this trigger.
     """
 
     pause_status: VariableOrOptional[PauseStatus] = None
@@ -138,6 +147,11 @@ class TriggerConfigurationDict(TypedDict, total=False):
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] Model trigger configuration.
+    """
+
+    overrides: VariableOrOptional[TriggerConfigurationOverridesParam]
+    """
+    Overrides applied to runs started by this trigger.
     """
 
     pause_status: VariableOrOptional[PauseStatusParam]
