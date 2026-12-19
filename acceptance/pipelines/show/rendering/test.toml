@@ -3,7 +3,8 @@ RecordRequests = false
 Env.DATABRICKS_WAREHOUSE_ID = "wh-test"
 
 # Non-alphabetical columns test JSON order preservation; the ragged second row tests
-# null padding, and the long note tests cell truncation.
+# null padding, the long note tests cell truncation, and the third row tests that
+# a newline and a tab are written as escapes.
 [[Server]]
 Pattern = "POST /api/2.0/sql/statements"
 Response.Body = '''
@@ -11,6 +12,6 @@ Response.Body = '''
   "statement_id": "s1",
   "status": {"state": "SUCCEEDED"},
   "manifest": {"schema": {"columns": [{"name": "name"}, {"name": "id"}, {"name": "note"}]}, "total_chunk_count": 1},
-  "result": {"data_array": [["alice", "1", "this is a very long note value that exceeds forty display cells"], ["bob", "2"]]}
+  "result": {"data_array": [["alice", "1", "this is a very long note value that exceeds forty display cells"], ["bob", "2"], ["x\ty", "3", "line one\nline two"]]}
 }
 '''
