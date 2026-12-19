@@ -48,15 +48,16 @@ func uninstallFish(filePath string) (string, bool, error) {
 
 // uninstallRC handles the RC file model: find and remove the marker block.
 func uninstallRC(filePath string) (string, bool, error) {
-	writePath, err := resolveSymlinks(filePath)
+	// Stat follows symlinks, so a dangling link also means nothing to remove.
+	info, err := os.Stat(filePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return filePath, false, nil
+	}
 	if err != nil {
 		return filePath, false, err
 	}
 
-	info, err := os.Stat(writePath)
-	if errors.Is(err, fs.ErrNotExist) {
-		return filePath, false, nil
-	}
+	writePath, err := resolveSymlinks(filePath)
 	if err != nil {
 		return filePath, false, err
 	}

@@ -183,3 +183,20 @@ func TestInstallEmptyFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(content), BeginMarker)
 }
+
+func TestInstallFishDanglingSymlinkRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs extra privileges on Windows")
+	}
+	home := t.TempDir()
+	filePath := TargetFilePath(Fish, home)
+	require.NoError(t, os.MkdirAll(filepath.Dir(filePath), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(home, "dotfiles", "databricks.fish"), filePath))
+
+	_, _, err := Install(t.Context(), Fish, home)
+	assert.ErrorContains(t, err, "is a symlink to a file that does not exist")
+
+	info, err := os.Lstat(filePath)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink, "the link must not be replaced")
+}

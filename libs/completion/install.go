@@ -33,7 +33,11 @@ func Install(ctx context.Context, shell Shell, homeDir string) (filePath string,
 
 	// Fish uses a file-drop model; any existing file was ruled out above.
 	if shell == Fish {
-		return filePath, false, atomicfile.Write(filePath, []byte(ShimContent(shell)), 0o644, atomicfile.MkDir(0o755))
+		writePath, err := resolveSymlinks(filePath)
+		if err != nil {
+			return filePath, false, err
+		}
+		return filePath, false, atomicfile.Write(writePath, []byte(ShimContent(shell)), 0o644, atomicfile.MkDir(0o755))
 	}
 	return installRC(filePath, shell)
 }
@@ -83,7 +87,9 @@ func resolveSymlinks(path string) (string, error) {
 		return resolved, nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("resolve %s: %w", filepath.ToSlash(path), err)
+		// EvalSymlinks can fail on paths a plain open handles (e.g. some
+		// Windows mapped or subst drives); keep the path as given then.
+		return path, nil
 	}
 	if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", fmt.Errorf("%s is a symlink to a file that does not exist: %w", filepath.ToSlash(path), err)
