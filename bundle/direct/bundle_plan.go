@@ -483,6 +483,15 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			action = deployplan.Update
 			entry.StateOnly = true
 		}
+		if resourceKey == b.bindResourceKey {
+			// The resource being bound: applying records the config as its state at the bound ID,
+			// which the state the plan is applied to does not have yet. The changes a deploy would
+			// make are planned afterwards, against the state the bind leaves.
+			action = deployplan.Update
+			entry.StateOnly = true
+			entry.ChangesID = false
+			entry.ID = dbentry.ID
+		}
 
 		// Note, this unconditionally stores remoteState. However, it may updated post-deploy, so whether
 		// it can be used for variable resolution depends on several factors, see canReadRemoteCache in LookupReferencePreDeploy
@@ -1602,9 +1611,13 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// ${resources.X.name} resolve during an in-place update instead of delaying,
 	// which would otherwise recreate dependents that reference it as their parent.
 	// A state-only update changes nothing remotely either (unlike a state-only
-	// update that changes the ID, whose remote state predates its parent's rename).
+	// update that changes the ID, whose remote state predates its parent's rename). The resource
+	// being bound is excluded: bind forces that action on it while planning, so its dependents
+	// see an update here and in the checks above even where a deploy would skip or recreate it.
+	// Only this remote read is turned off for it, which delays their references as for an
+	// ordinary update; the bind plan drops those dependents anyway.
 	canReadRemoteCache := targetAction == deployplan.Skip ||
-		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID) ||
+		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID && targetResourceKey != b.bindResourceKey) ||
 		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
 
 	if configValidErr != nil && remoteValidErr == nil {
