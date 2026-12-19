@@ -49,6 +49,12 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 `TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do none of these, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
 
+## Partial failures: createdPartially and updatedPartially
+
+When DoCreate or DoUpdate makes more than one call and a later one fails, or a DoCreate's inline wait fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, err)` from DoCreate, or `updatedPartially(state, err)` from DoUpdate, where `state` is the desired state without what failed to apply. The framework records it and returns the error, so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Examples: a dashboard whose publish fails is recorded with `published: false`; an app whose thumbnail upload fails is recorded without the thumbnail; a Postgres resource whose create operation cannot be waited for is recorded as requested. `DoUpdateWithID` does not support it.
+
+A partial create is recorded without the remote state, so the next plan's state-only update records any `internal_id_field`. It skips `WaitAfterCreate`, and the framework applies `StateBeforeWait` to it, so what only `WaitAfterCreate` makes true is left out. Prefer `WaitAfterCreate` with `StateBeforeWait` for a follow-up call that may be skipped under `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0`; use `createdPartially` for a call that is part of the create. A follow-up call after an update could also go in `WaitAfterUpdate`, which runs after the framework saved the state, but that hook must return the same remote state as DoUpdate (TestAll), so a call that changes what the read reports, such as a dashboard publish, uses `updatedPartially`. The framework does not retry an update that returns a partial state, since a repeated attempt that fails earlier would lose it, so retry transient failures of the later call inside DoUpdate.
+
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
