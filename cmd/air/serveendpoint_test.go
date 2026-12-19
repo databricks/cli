@@ -1667,17 +1667,18 @@ func TestServeOnEndpointCleansAndCutsEventTexts(t *testing.T) {
 }
 
 // An event with no time or message is shown by what it has: its time is unknown, and its type
-// stands for its text.
+// stands for its text, cleaned like a message: its colors removed and its other control
+// characters escaped.
 func TestServeOnEndpointShowsAnEventWithNoTimeOrMessage(t *testing.T) {
 	fake := newFakeEndpoints(t, nil)
 	fake.deployFails = true
 	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
-	fake.events = []fakeEvent{{eventType: "ENDPOINT_UPDATE_EVENT"}}
+	fake.events = []fakeEvent{{eventType: "ENDPOINT_\x1b[31mUPDATE\x1b[0m_EVENT\x07"}}
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testDedicatedEntity("3"), true, nil, nil, nil)
 	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED\n\n"+
-		"Latest events on the endpoint, newest first:\n  unknown time  ENDPOINT_UPDATE_EVENT\n"+
+		"Latest events on the endpoint, newest first:\n  unknown time  ENDPOINT_UPDATE_EVENT\\u0007\n"+
 		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events")
 }
 
