@@ -1,0 +1,1 @@
+Badness = "A job keyed job[0] or a.b crashes bundle plan; it should be rejected with an error naming the key. Keys with [ cannot be planned, and neither can the permissions of a job whose key has a space, quotes, ] or ,."

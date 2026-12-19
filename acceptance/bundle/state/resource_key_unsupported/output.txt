@@ -1,0 +1,64 @@
+
+>>> [CLI] bundle plan -t open_bracket
+Error: reading config: cannot parse resource key: "resources.jobs.reports["
+
+
+>>> [CLI] bundle plan -t brackets
+Error: reading config: cannot parse resource key: "resources.jobs.foo[bar]"
+
+
+>>> [CLI] bundle plan -t index
+The Databricks CLI unexpectedly had a fatal error.
+Please report this issue to Databricks in the form of a GitHub issue at:
+https://github.com/databricks/cli
+
+CLI Version: [CLI_VERSION]
+
+Panic Payload: runtime error: invalid memory address or nil pointer dereference
+
+Stack Trace:
+goroutine 1 [running]:
+runtime/debug.Stack()
+
+>>> [CLI] bundle plan -t dot
+The Databricks CLI unexpectedly had a fatal error.
+Please report this issue to Databricks in the form of a GitHub issue at:
+https://github.com/databricks/cli
+
+CLI Version: [CLI_VERSION]
+
+Panic Payload: runtime error: invalid memory address or nil pointer dereference
+
+Stack Trace:
+goroutine 1 [running]:
+runtime/debug.Stack()
+
+>>> [CLI] bundle plan -t permissions_space
+Error: cannot plan resources.jobs.daily job.permissions: cannot parse "/jobs/${resources.jobs.daily job.id}"
+
+Error: planning failed
+
+
+>>> [CLI] bundle plan -t permissions_quote
+Error: cannot plan resources.jobs.a'b.permissions: cannot parse "/jobs/${resources.jobs.a'b.id}"
+
+Error: planning failed
+
+
+>>> [CLI] bundle plan -t permissions_dquote
+Error: cannot plan resources.jobs.a"b.permissions: cannot parse "/jobs/${resources.jobs.a\"b.id}"
+
+Error: planning failed
+
+
+>>> [CLI] bundle plan -t permissions_close_bracket
+Error: cannot plan resources.jobs.x].permissions: cannot parse "/jobs/${resources.jobs.x].id}"
+
+Error: planning failed
+
+
+>>> [CLI] bundle plan -t permissions_comma
+Error: cannot plan resources.jobs.a,b.permissions: cannot parse "/jobs/${resources.jobs.a,b.id}"
+
+Error: planning failed
+
