@@ -282,8 +282,7 @@ func modelKey(fullName string) string {
 // registeredModelAlreadyExists is UC's answer to a create or rename onto a taken name; it names the
 // model by its short name (verified on AWS).
 func registeredModelAlreadyExists(name string) Response {
-	return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
-		fmt.Sprintf("Routine or Model '%s' already exists", name))
+	return ucAlreadyExists("RESOURCE_ALREADY_EXISTS", "Routine or Model", name)
 }
 
 func registeredModelNotFound(fullName string) Response {
