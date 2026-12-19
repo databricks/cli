@@ -1,0 +1,2 @@
+# The output contains local paths, which use backslashes on Windows.
+GOOS.windows = false
