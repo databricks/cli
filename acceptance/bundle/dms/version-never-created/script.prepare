@@ -1,0 +1,4 @@
+# The deployment stamp fields the test asserts; an absent version_id is left out.
+deployment_fields() {
+    jq '{deployment_id, version_id} | with_entries(select(.value != null))'
+}
