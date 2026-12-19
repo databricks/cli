@@ -35,7 +35,6 @@ jobs:
       labels: linux-ubuntu-latest-large
 
     permissions:
-      id-token: write
       contents: write
 
     steps:
@@ -47,7 +46,7 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
 
       # Check out the workflow's own ref into a side directory so local
-      # composite actions (e.g. setup-jfrog) and the goreleaser config are
+      # composite actions (e.g. setup-registry-proxy) and the goreleaser config are
       # available even when the built ref is an older tag that predates them.
       - name: Checkout workflow ref for local actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,8 +57,8 @@ jobs:
             .github
             .goreleaser.yaml
 
-      - name: Setup JFrog
-        uses: ./.workflow-actions/.github/actions/setup-jfrog
+      - name: Setup registry proxy
+        uses: ./.workflow-actions/.github/actions/setup-registry-proxy
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -183,7 +182,6 @@ jobs:
       labels: linux-ubuntu-latest-large
 
     permissions:
-      id-token: write
       contents: write
 
     steps:
@@ -195,7 +193,7 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
 
       # Check out the workflow's own ref into a side directory so local
-      # composite actions (e.g. setup-jfrog) and the goreleaser config are
+      # composite actions (e.g. setup-registry-proxy) and the goreleaser config are
       # available even when the built ref is an older tag that predates them.
       - name: Checkout workflow ref for local actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -206,8 +204,8 @@ jobs:
             .github
             .goreleaser.yaml
 
-      - name: Setup JFrog
-        uses: ./.workflow-actions/.github/actions/setup-jfrog
+      - name: Setup registry proxy
+        uses: ./.workflow-actions/.github/actions/setup-registry-proxy
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -236,7 +234,6 @@ jobs:
       labels: linux-ubuntu-latest-large
 
     permissions:
-      id-token: write
       contents: read
 
     steps:
@@ -253,8 +250,8 @@ jobs:
             tools/requirements.txt
             LICENSE
 
-      - name: Setup JFrog
-        uses: ./.github/actions/setup-jfrog
+      - name: Setup registry proxy
+        uses: ./.github/actions/setup-registry-proxy
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

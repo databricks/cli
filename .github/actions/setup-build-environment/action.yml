@@ -9,6 +9,13 @@ inputs:
     description: 'Whether a run on main saves the Go cache; off for builds whose objects other runs cannot reuse'
     required: false
     default: 'true'
+  go-modules-artifact:
+    description: >-
+      Name of an artifact holding a Go module download cache, for GitHub-hosted macOS
+      runners, which cannot reach the registry proxy. When set, Go reads modules only from
+      the artifact, and uv and pip use JFrog.
+    required: false
+    default: ''
 
 runs:
   using: 'composite'
@@ -16,8 +23,30 @@ runs:
     - name: Checkout repository and submodules
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - name: Setup JFrog
+    - name: Setup registry proxy
+      if: inputs.go-modules-artifact == ''
+      uses: ./.github/actions/setup-registry-proxy
+
+    - name: Setup JFrog for Python packages
+      if: inputs.go-modules-artifact != ''
       uses: ./.github/actions/setup-jfrog
+
+    - name: Download Go modules
+      if: inputs.go-modules-artifact != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.go-modules-artifact }}
+        path: ${{ runner.temp }}/go-modules
+
+    - name: Read Go modules from the artifact only
+      if: inputs.go-modules-artifact != ''
+      shell: bash
+      run: |-
+        set -euo pipefail
+        # A single file proxy, so a module missing from the artifact fails the build
+        # instead of reaching another proxy.
+        echo "GOPROXY=file://${RUNNER_TEMP}/go-modules" >> "$GITHUB_ENV"
+        echo "GONOSUMDB=*" >> "$GITHUB_ENV"
 
     - id: setup-go
       name: Setup Go
