@@ -1,0 +1,17 @@
+
+=== install
+
+>>> [CLI] completion install --shell zsh --auto-approve
+Databricks CLI completions installed for zsh.
+Restart your shell or run 'source [HOME]/.zshrc' to activate.
+home/.zshrc: regular file
+--- dotfiles/zshrc:
+autoload -U compinit && compinit
+
+=== uninstall
+
+>>> [CLI] completion uninstall --shell zsh --auto-approve
+Databricks CLI completions removed for zsh from [HOME]/.zshrc.
+home/.zshrc: regular file
+--- dotfiles/zshrc:
+autoload -U compinit && compinit
