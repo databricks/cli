@@ -90,6 +90,22 @@ type ModularJSON struct {
 
 	// Wait is how a command that waits for a state polls its object.
 	Wait *ModularWaitJSON
+
+	// Operation is how a command that starts a long-running operation gets it.
+	Operation *ModularOperationJSON
+}
+
+// ModularOperationJSON is how a modular constructor gets the long-running operation that
+// it starts.
+type ModularOperationJSON struct {
+	// Get is the method that gets the operation, Request its request type, and Name the
+	// field of the request that takes the operation's name.
+	Get     string
+	Request string
+	Name    string
+
+	// Result reports whether the operation returns a result once it completes.
+	Result bool
 }
 
 // ModularWaitJSON is how a modular constructor polls the object of its wait.
@@ -350,6 +366,14 @@ func newModularJSON(
 	}
 	if w := plan.Wait; w != nil {
 		mod.Wait = waitJSON(w, mod.Req, imports)
+	}
+	if op := plan.Operation; op != nil {
+		mod.Operation = &ModularOperationJSON{
+			Get:     op.Get.Method,
+			Request: imports.qualify(op.Get.Request),
+			Name:    op.Name.Go,
+			Result:  op.Result != "",
+		}
 	}
 	return mod
 }
