@@ -341,7 +341,7 @@ Refreshes all tables in the pipeline unless otherwise specified.
 		// completes, but with --no-wait it returns as soon as the update starts. The summary is text only, so that
 		// -o json prints a single document.
 		if ref.Description.SingularName == "pipeline" && runOutput != nil && !noWait && root.OutputType(cmd) == flags.OutputText {
-			if pipelineOutput, ok := runOutput.(*bundlerunoutput.PipelineOutput); ok && pipelineOutput.UpdateId != "" {
+			if pipelineOutput, ok := runOutput.(*bundlerunoutput.PipelineOutput); ok {
 				w := b.WorkspaceClient(ctx)
 				err = fetchAndDisplayPipelineUpdate(ctx, w, ref.Resource.(*resources.Pipeline).ID, pipelineOutput.UpdateId)
 				if err != nil {
