@@ -525,7 +525,7 @@ type waitView struct {
 
 // stateOf is the endpoint's ready and config update states, as "NOT_READY, IN_PROGRESS".
 func stateOf(endpoint *servingEndpoint) string {
-	return stripControl(string(endpoint.State.Ready)) + ", " + stripControl(string(endpoint.State.ConfigUpdate))
+	return textutil.EscapeControlOneLine(string(endpoint.State.Ready)) + ", " + textutil.EscapeControlOneLine(string(endpoint.State.ConfigUpdate))
 }
 
 // viewOf is what a wait shows of endpoint for the version entity (see waitView).
@@ -541,7 +541,7 @@ func viewOf(endpoint *servingEndpoint, entity servedEntity) waitView {
 		}
 	}
 	if view.entity != nil && view.entity.State != nil {
-		view.message = stripControl(strings.Join(strings.Fields(view.entity.State.DeploymentStateMessage), " "))
+		view.message = textutil.EscapeControlOneLine(strings.Join(strings.Fields(view.entity.State.DeploymentStateMessage), " "))
 	}
 	return view
 }
@@ -614,7 +614,7 @@ func slowUpdateNotice(endpoint string, view waitView, elapsed time.Duration, pro
 		return ""
 	}
 	return fmt.Sprintf("Endpoint %s: version %s of %s hasn't become ready after %d minutes. Its logs may show what it is doing.\n%s",
-		endpoint, stripControl(entity.EntityVersion), stripControl(entity.EntityName), int(elapsed.Round(time.Minute).Minutes()), hint)
+		endpoint, textutil.EscapeControlOneLine(entity.EntityVersion), textutil.EscapeControlOneLine(entity.EntityName), int(elapsed.Round(time.Minute).Minutes()), hint)
 }
 
 // stoppedWaitDetail says what a wait stopped by --timeout or an interrupt last saw of this
@@ -627,7 +627,7 @@ func stoppedWaitDetail(endpoint string, seen waitView, profile string) string {
 	}
 	detail := " Last seen: endpoint " + seen.state + "."
 	if seen.message != "" {
-		detail += fmt.Sprintf(" Version %s of %s: %s", stripControl(seen.entity.EntityVersion), stripControl(seen.entity.EntityName), seen.message)
+		detail += fmt.Sprintf(" Version %s of %s: %s", textutil.EscapeControlOneLine(seen.entity.EntityVersion), textutil.EscapeControlOneLine(seen.entity.EntityName), seen.message)
 	}
 	if hint := waitLogsHint(endpoint, seen, profile); hint != "" {
 		detail += "\n" + hint
