@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // logAttempt is task run n of the "train" task of run 1. An empty code means the
@@ -146,6 +147,51 @@ func TestLogPreemptionAttach(t *testing.T) {
 			assert.Equal(t, int32(1), hits.Load())
 		})
 	}
+}
+
+func TestLogPreemptionTracksStreamedTask(t *testing.T) {
+	w, _ := runsGetWorkspace(t, always(`{"tasks":[{"run_id":10,"status":`+preemptedStatus+`},{"run_id":11,"status":`+preemptedStatus+`}]}`))
+	tracker := newLogPreemptionTracker(w)
+	other := logAttempt(0, jobs.RunLifeCycleStatePending, "", "")
+	other.RunId, other.TaskKey = 20, "eval"
+	run := &jobs.Run{RunId: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{
+		logAttempt(0, jobs.RunLifeCycleStateInternalError, jobs.RunResultStateFailed, jobs.TerminationCodeCodeInternalError),
+		other,
+		logAttempt(1, jobs.RunLifeCycleStateInternalError, jobs.RunResultStateFailed, jobs.TerminationCodeCodeInternalError),
+		logAttempt(2, jobs.RunLifeCycleStateRunning, "", ""),
+	}}
+	status := tracker.project(t.Context(), run)
+	req := logRequest{jsonOutput: true, retryTracker: newRetryTracker(status)}
+	run.Tasks[3] = logAttempt(2, jobs.RunLifeCycleStateTerminated, jobs.RunResultStateFailed, jobs.TerminationCodeCodeClusterError)
+	run.Tasks = append(run.Tasks, logAttempt(3, jobs.RunLifeCycleStateRunning, "", ""))
+	status = tracker.project(t.Context(), run)
+	assert.Equal(t, 3, status.latestAttempt)
+	assert.Equal(t, 1, status.retries)
+	assert.Equal(t, 2, status.preemptions)
+	assert.Equal(t, "PREEMPTED", status.attemptOutcomes[0].resultState)
+	assert.Equal(t, "PREEMPTED", status.attemptOutcomes[1].resultState)
+	var out bytes.Buffer
+	req.reportRetry(t.Context(), &out, status, nil)
+	assert.Contains(t, out.String(), `"type":"RETRY"`)
+	assert.Contains(t, out.String(), `"retry":1`)
+	assert.NotContains(t, out.String(), `"retry":3`)
+
+	_, taskRunID, err := resolveLogAttempt(run, 0)
+	require.NoError(t, err)
+	assert.Equal(t, int64(10), taskRunID)
+
+	run.Tasks = []jobs.RunTask{run.Tasks[0], run.Tasks[2], run.Tasks[3], run.Tasks[4], other}
+	_, _, err = resolveLogAttempt(run, 3)
+	assert.EqualError(t, err, "invalid retry 3: available retries are 0 to 0")
+	status = tracker.project(t.Context(), run)
+	assert.Equal(t, 0, status.latestAttempt)
+	assert.Equal(t, 0, status.retries)
+	assert.Equal(t, 0, status.preemptions)
+	assert.Empty(t, status.attemptOutcomes)
+	out.Reset()
+	req = logRequest{jsonOutput: true, retryTracker: newRetryTracker(logRunStatus{})}
+	req.reportRetry(t.Context(), &out, status, nil)
+	assert.Empty(t, out.String())
 }
 
 // TestLogPreemptionTransitions follows one attempt from waiting to preempted and

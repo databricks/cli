@@ -90,6 +90,7 @@ func (p *logPreemptionTracker) inspect(ctx context.Context, run *jobs.Run) {
 
 func (p *logPreemptionTracker) project(ctx context.Context, run *jobs.Run) logRunStatus {
 	p.inspect(ctx, run)
+	run = logStatusTaskRun(run)
 	status := projectRunStatus(run)
 	last := make(map[int]*jobs.RunTask)
 	for i := range run.Tasks {
