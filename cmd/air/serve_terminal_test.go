@@ -1,0 +1,69 @@
+package aircmd
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/stretchr/testify/assert"
+)
+
+// On a terminal, the spinner's counter is the time this command has waited, in front of
+// the state, as it always was, starting at 00:00 even for an update started long before; the server's message on this command's version follows the
+// state, capped. The snapshot is styled, so the glyph is matched as a styled span, whichever
+// frame it is on.
+func TestServeWaitSpinnerOnATerminal(t *testing.T) {
+	long := "Deploying " + strings.Repeat("x", 100)
+	tests := []struct {
+		name     string
+		endpoint *servingEndpoint
+		wait     string
+		want     string
+	}{
+		{
+			name:     "own update's message after the state, with the counter in front",
+			endpoint: ownUpdateEndpoint("qwen-4", creatingState, time.Now().Add(-37*time.Minute).UnixMilli()),
+			wait:     "Deploying served entities.",
+			want:     `00:0[0-2] \{fg=10\}\S\{/\} Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\): Deploying served entities\.`,
+		},
+		{
+			name:     "a long message is cut to the wait line's width",
+			endpoint: ownUpdateEndpoint("qwen-4", serving.ServedModelState{DeploymentStateMessage: long}, 0),
+			wait:     "Deploying xxxx",
+			want:     `\d\d:\d\d \{fg=10\}\S\{/\} Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\): Deploying x+…`,
+		},
+		{
+			name:     "behind another update: the counter in front, the state alone",
+			endpoint: otherUpdateEndpoint(time.Now().Add(-37 * time.Minute).UnixMilli()),
+			wait:     "Waiting for endpoint qwen-chat (NOT_READY",
+			want:     `\d\d:\d\d \{fg=10\}\S\{/\} Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\)…`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := serveServer(t, newFakeEndpoints(t, tt.endpoint), commandMLmodel)
+			cfg := writeConfigFile(t, "serve.yaml", minimalServeConfig)
+			// The endpoint never finishes its update, so the wait ends on --timeout.
+			prog := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
+				var stdout bytes.Buffer
+				_ = runModelCmdIn(t, ctx, newServeCommand(), flags.OutputText, &stdout, srv.URL, "file", cfg, "watch", "true", "timeout", "2s")
+				return struct{}{}, nil
+			})
+			prog.WaitForOrExit(tt.wait)
+			snap := prog.SnapshotStyled()
+			assert.Regexp(t, tt.want, snap)
+			if strings.Contains(tt.name, "long") {
+				assert.NotContains(t, snap, strings.Repeat("x", 60))
+			}
+			// The counter is this command's time waited: a wait on an update started 37 minutes
+			// ago still starts at 00:00.
+			assert.NotContains(t, snap, "37:")
+			_, _ = prog.Result()
+		})
+	}
+}

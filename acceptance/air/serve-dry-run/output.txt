@@ -1,0 +1,77 @@
+
+=== dry run with no compute in the config: text
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name qwen-chat --dry-run
+Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat. Without compute in the config:
+  An endpoint that serves one version of main.models.qwen on the same kind of compute keeps its compute.
+  A new endpoint, or one serving nothing, gets the default for the version's kind:
+    GPU_1xA10 with 1 replica for a version registered with a command.
+    600 model units in latency_sensitive mode for a checkpoint registered without engine.
+    CPU with 1 replica for any other version.
+  Serving refuses an endpoint that serves another model, or more than one version of main.models.qwen.
+  Serving also refuses one that serves main.models.qwen on the other kind of compute: dedicated inference or replicas.
+  When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing the endpoint.
+  Serving checks that the version can run on the endpoint's compute.
+Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.
+
+=== dry run with no compute in the config: json
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name qwen-chat --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "plan": {
+      "uc_model": "main.models.qwen",
+      "endpoint_name": "qwen-chat",
+      "default_compute": {
+        "command": {
+          "gpu": {
+            "accelerator_type": "GPU_1xA10",
+            "min_replicas": 1,
+            "max_replicas": 1
+          }
+        },
+        "dedicated": {
+          "mode": "latency_sensitive",
+          "model_units": {
+            "min_units": 600,
+            "max_units": 600
+          }
+        },
+        "other": {
+          "gpu": {
+            "accelerator_type": "CPU",
+            "min_replicas": 1,
+            "max_replicas": 1
+          }
+        }
+      }
+    }
+  }
+}
+
+=== dry run with compute in the file: json has the compute and no default
+
+>>> [CLI] air serve -f with-compute.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "plan": {
+      "uc_model": "main.models.qwen",
+      "endpoint_name": "qwen-chat",
+      "compute": {
+        "gpu": {
+          "accelerator_type": "GPU_1xA10",
+          "min_replicas": 2,
+          "max_replicas": 2
+        }
+      }
+    }
+  }
+}

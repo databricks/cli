@@ -1,2 +1,4 @@
-Badness = "The reference to created_time is unknown at plan time while other is updated, so the deploy updates number_ref to the timeout_seconds it already has."
 Cloud = false
+# A plan file stores numbers as JSON numbers; the saved plan must lower the made-up change
+# like a fresh one.
+EnvMatrix.READPLAN = ["", "1"]
