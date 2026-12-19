@@ -48,7 +48,7 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 			src, err := jsonloader.LoadJSON([]byte(tc.input), "(inline)")
 			require.NoError(t, err)
 			want, wantDiags := convert.Normalize(message{}, src)
-			got, gotDiags := normalizeMessage(m, "test/v1.Message", src)
+			got, gotDiags := normalizeMessage(m, "test/v1.Message", src, nil)
 			assert.Equal(t, wantDiags, gotDiags)
 			assert.Equal(t, want.AsAny(), got.AsAny())
 		})

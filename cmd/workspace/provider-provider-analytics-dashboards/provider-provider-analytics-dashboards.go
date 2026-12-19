@@ -488,7 +488,7 @@ func newUpdateModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "marketplaces/v1.UpdateProviderAnalyticsDashboardRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "marketplaces/v1.UpdateProviderAnalyticsDashboardRequest", "id")
 			if diags.HasError() {
 				return diags.Error()
 			}

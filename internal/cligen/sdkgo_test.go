@@ -332,6 +332,20 @@ func TestPlanBindsEachInput(t *testing.T) {
 	assert.Nil(t, plan.Prompt)
 }
 
+// The classic request tags its path and query fields `json:"-"`, so its --json takes
+// neither. It takes a body field that a positional argument sets, such as kind here or
+// url and operation of temporary-path-credentials.
+func TestPlanNamesTheURLFieldsOfTheJSONRequest(t *testing.T) {
+	m := createWidgetWithoutTimestamp()
+	fieldNamed(m, "name").IsQuery = true
+	positionalKind(m)
+	plan, reason := testPlanner().plan(testService(), m)
+	require.Empty(t, reason)
+	require.Len(t, plan.Args, 2)
+	assert.Equal(t, "Kind", plan.Args[1].Climod.Go)
+	assert.Equal(t, []string{"id", "name"}, plan.URLFields)
+}
+
 // addScore gives createWidget a float field, score, that sdk-go holds in an optional
 // float32, as it holds score_threshold of ai-search query-index. It takes --json from
 // the command, since walk would give --json's reason before the flag's.
@@ -882,6 +896,8 @@ func TestPlanSkipsTheRequestBodyField(t *testing.T) {
 	require.NotNil(t, plan.Body)
 	assert.Equal(t, "Widget", plan.Body.Climod.Go)
 	assert.Equal(t, "widgets/v1.Widget", plan.JSONSchema)
+	// --json decodes into the widget, which doesn't hold the request's path field id.
+	assert.Empty(t, plan.URLFields)
 	require.Len(t, plan.Required, 1)
 	assert.True(t, plan.Required[0].InBody)
 	assert.Equal(t, "Name", plan.Required[0].Climod.Go)

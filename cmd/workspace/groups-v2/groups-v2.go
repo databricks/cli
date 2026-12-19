@@ -760,7 +760,7 @@ Update group details.
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchGroupRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchGroupRequest", "id")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -927,7 +927,7 @@ Replace a group.
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateGroupRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateGroupRequest", "id")
 			if diags.HasError() {
 				return diags.Error()
 			}

@@ -9,10 +9,12 @@ import (
 	"testing/iotest"
 
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	clusterpoliciesv2 "github.com/databricks/sdk-go/clusterpolicies/v2"
 	postgresv1 "github.com/databricks/sdk-go/postgres/v1"
+	artifactallowlistsv1 "github.com/databricks/sdk-go/uc/artifactallowlists/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,6 +49,11 @@ var (
 		classic: func() any { return &postgres.Project{} },
 		sdkGo:   func() Message { return &postgresv1.Project{} },
 	}
+	setArtifactAllowlist = requestPair{
+		schema:  "uc/artifactallowlists/v1.SetArtifactAllowlistRequest",
+		classic: func() any { return &catalog.SetArtifactAllowlist{} },
+		sdkGo:   func() Message { return &artifactallowlistsv1.SetArtifactAllowlistRequest{} },
+	}
 )
 
 func loadClimod(t *testing.T) *Mapping {
@@ -66,6 +73,8 @@ func TestUnmarshalJSONFlagMatchesClassic(t *testing.T) {
 		input   string
 		// file passes the input as @file instead of inline.
 		file bool
+		// urlFields are the request's fields that its path or query holds.
+		urlFields []string
 		// want is the request's JSON after decoding.
 		want string
 		// diags are the summaries of the diagnostics, in order.
@@ -181,6 +190,23 @@ func TestUnmarshalJSONFlagMatchesClassic(t *testing.T) {
 			want:    `{"name": "7"}`,
 			diags:   []string{`cannot parse "many" as an integer`},
 		},
+		{
+			name:      "path field",
+			request:   setArtifactAllowlist,
+			urlFields: []string{"artifact_type"},
+			input:     `{"artifact_type": "INIT_SCRIPT", "artifact_matchers": [{"artifact": "/Volumes/a", "match_type": "PREFIX_MATCH"}]}`,
+			want:      `{"artifact_matchers": [{"artifact": "/Volumes/a", "match_type": "PREFIX_MATCH"}]}`,
+			diags:     []string{"unknown field: artifact_type"},
+		},
+		{
+			// Only the request holds its URL fields, so a message inside it keeps a field
+			// of the same name.
+			name:      "URL field name in a nested message",
+			request:   createPolicy,
+			urlFields: []string{"jar"},
+			input:     `{"libraries": [{"jar": "a.jar"}]}`,
+			want:      `{"libraries": [{"jar": "a.jar"}]}`,
+		},
 	}
 
 	for _, tc := range cases {
@@ -191,7 +217,7 @@ func TestUnmarshalJSONFlagMatchesClassic(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, []byte(tc.input), 0o644))
 				value = "@" + path
 			}
-			assertSameDecoding(t, m, tc.request.schema, value, tc.request.classic(), tc.request.sdkGo(), tc.want, tc.diags)
+			assertSameDecoding(t, m, tc.request.schema, value, tc.request.classic(), tc.request.sdkGo(), tc.want, tc.diags, tc.urlFields...)
 		})
 	}
 }
@@ -245,13 +271,13 @@ func TestUnmarshalJSONFlagKeepsFields(t *testing.T) {
 // assertSameDecoding decodes the flag value into classicReq with Unmarshal and
 // into sdkGoReq with UnmarshalJSONFlag, and checks that both give the same
 // diagnostics, with the summaries in diags, and the same JSON, equal to want.
-func assertSameDecoding(t *testing.T, m *Mapping, schema, value string, classicReq any, sdkGoReq Message, want string, diags []string) {
+func assertSameDecoding(t *testing.T, m *Mapping, schema, value string, classicReq any, sdkGoReq Message, want string, diags []string, urlFields ...string) {
 	var classicFlag, sdkGoFlag flags.JsonFlag
 	require.NoError(t, classicFlag.Set(value))
 	require.NoError(t, sdkGoFlag.Set(value))
 
 	classicDiags := classicFlag.Unmarshal(classicReq)
-	sdkGoDiags := UnmarshalJSONFlag(&sdkGoFlag, sdkGoReq, m, schema)
+	sdkGoDiags := UnmarshalJSONFlag(&sdkGoFlag, sdkGoReq, m, schema, urlFields...)
 
 	assert.Equal(t, classicDiags, sdkGoDiags)
 	var summaries []string

@@ -763,7 +763,7 @@ Update service principal details.
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchServicePrincipalRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchServicePrincipalRequest", "id")
 			if diags.HasError() {
 				return diags.Error()
 			}
@@ -936,7 +936,7 @@ Replace service principal.
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateServicePrincipalRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateServicePrincipalRequest", "id")
 			if diags.HasError() {
 				return diags.Error()
 			}

@@ -180,7 +180,7 @@ func newCreateModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "marketplaces/v1.CreatePersonalizationRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "marketplaces/v1.CreatePersonalizationRequest", "listing_id")
 			if diags.HasError() {
 				return diags.Error()
 			}

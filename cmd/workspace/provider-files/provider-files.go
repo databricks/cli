@@ -639,7 +639,7 @@ func newListModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&listJson, &listReq, &climodMapping, "marketplaces/v1.ListFilesRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&listJson, &listReq, &climodMapping, "marketplaces/v1.ListFilesRequest", "file_parent", "page_size", "page_token")
 			if diags.HasError() {
 				return diags.Error()
 			}

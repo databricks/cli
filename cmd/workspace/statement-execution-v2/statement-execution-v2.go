@@ -473,7 +473,7 @@ Execute a SQL statement.
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&executeStatementJson, &executeStatementReq, &climodMapping, "statementexecution/v2.ExecuteStatementRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&executeStatementJson, &executeStatementReq, &climodMapping, "statementexecution/v2.ExecuteStatementRequest", "warehouse_id")
 			if diags.HasError() {
 				return diags.Error()
 			}

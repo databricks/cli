@@ -22,7 +22,11 @@ type Message interface {
 // diagnostics, and decodes it with v's UnmarshalJSON. Like Unmarshal, it keeps the
 // fields of v's messages that the input doesn't set, but it takes a list, a map or a
 // Struct from the input whole.
-func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string) diag.Diagnostics {
+//
+// urlFields are the fields of v that the request sends in its path or query. The
+// classic request tags them `json:"-"`, so Unmarshal warns about each one in the input
+// as an unknown field and leaves it out, and so does UnmarshalJSONFlag.
+func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string, urlFields ...string) diag.Diagnostics {
 	raw, err := f.Raw()
 	if err != nil {
 		return diag.FromErr(err)
@@ -36,7 +40,7 @@ func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string) 
 		return diag.FromErr(err)
 	}
 
-	nv, diags := normalizeMessage(m, schema, dv)
+	nv, diags := normalizeMessage(m, schema, dv, urlFields)
 	if diags.HasError() {
 		return diags
 	}
