@@ -2,7 +2,7 @@
 >>> [CLI] bundle validate -t dev -o json
 Warning: required field "assets_dir" is not set
   at resources.quality_monitors.my_monitor
-  in databricks.yml:16:7
+  in databricks.yml:19:7
 
 {
   "catalogs": {
@@ -10,16 +10,31 @@ Warning: required field "assets_dir" is not set
       "name": "mycatalog"
     }
   },
+  "model_services": {
+    "reporting": {
+      "model_service_id": "reporting",
+      "parent": "schemas/${resources.catalogs.my_catalog.name}.${resources.schemas.reports.name}"
+    }
+  },
   "quality_monitors": {
     "my_monitor": {
       "output_schema_name": "${resources.catalogs.my_catalog.name}.${resources.schemas.my_schema.name}",
       "table_name": "mycatalog.myschema.mytable"
+    },
+    "report_monitor": {
+      "assets_dir": "/Shared/reports",
+      "output_schema_name": "${resources.catalogs.my_catalog.name}.${resources.schemas.reports.name}",
+      "table_name": "mycatalog.myschema.sales"
     }
   },
   "schemas": {
     "my_schema": {
       "catalog_name": "${resources.catalogs.my_catalog.name}",
       "name": "dev_[USERNAME]_myschema"
+    },
+    "reports": {
+      "catalog_name": "${resources.catalogs.my_catalog.name}",
+      "name": "dev_[USERNAME]_reports"
     }
   }
 }
