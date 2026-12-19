@@ -3,6 +3,7 @@ package completion
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -74,11 +75,18 @@ func installRC(filePath string, shell Shell) (string, bool, error) {
 // often symlinks into a dotfiles repo, and an atomic write renames over the
 // path entry itself, so writing to the link would turn it into a regular file
 // and leave the dotfile unchanged. A path that does not exist (yet) is
-// returned as is.
+// returned as is; a link whose target does not exist is refused, since there
+// is no file to edit and replacing the link would silently detach it.
 func resolveSymlinks(path string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return path, nil
+	if err == nil {
+		return resolved, nil
 	}
-	return resolved, err
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("resolve %s: %w", filepath.ToSlash(path), err)
+	}
+	if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("%s is a symlink to a file that does not exist: %w", filepath.ToSlash(path), err)
+	}
+	return path, nil
 }
