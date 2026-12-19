@@ -268,7 +268,8 @@ func (m tableModel[R, C]) headingRows() []string {
 		lines = strings.Split(strings.TrimRight(h, "\n"), "\n")
 	}
 	if m.reloadErr != nil {
-		lines = append(lines, m.styles.r.NewStyle().Foreground(colRed).Render(fmt.Sprintf("Could not reload: %v", m.reloadErr)))
+		// The error carries the server's message; on one line, so the heading keeps its height.
+		lines = append(lines, m.styles.r.NewStyle().Foreground(colRed).Render("Could not reload: "+textutil.EscapeControlOneLine(m.reloadErr.Error())))
 	}
 	if m.width > 0 {
 		for i, line := range lines {
