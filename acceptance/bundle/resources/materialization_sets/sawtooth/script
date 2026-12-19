@@ -79,4 +79,13 @@ render databricks.yml.tmpl
 trace $CLI bundle plan -o json > out.plan.json
 trace set_action
 
+title "Changing paused on the sawtooth batch members leaves the set unchanged"
+update_file.py databricks.yml 'mode: DERIVED' $'mode: DERIVED\n            paused: true'
+trace $CLI bundle plan -o json > out.plan.json
+trace set_action
+trace jq '[.plan["resources.materialization_sets.set1"].changes | to_entries[] | select(.key | endswith(".paused")) | .value.reason]' out.plan.json
+trace $CLI bundle deploy
+trace $CLI bundle plan -o json > out.plan.json
+trace set_action
+
 rm -f out.requests.txt out.plan.json

@@ -159,20 +159,120 @@ func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 		action deployplan.ActionType
 		reason string
 	}{
-		{"member the deployed set lacks", addedMember, added, remote, deployplan.Recreate, reasonMemberAdded},
-		{"member whose trigger turned streaming", streamingMember, turnedStreaming, remote, deployplan.Recreate, reasonMemberAdded},
-		{"member whose online store changed", movedStoreMember, movedStore, remote, deployplan.Recreate, reasonMemberAdded},
-		{"member the deployed set has", member, deployed, remote, deployplan.Update, "immutable"},
-		{"member the deployed set has, naming its feature in other case", member, mixedCase, remote, deployplan.Update, "immutable"},
-		{"member removed", member, nil, remote, deployplan.Update, "immutable"},
-		{"list holding a member the deployed set lacks", "materialized_features", []ml.MaterializedFeature{deployed, added}, remote, deployplan.Recreate, reasonMemberAdded},
-		{"list the deployed set has", "materialized_features", []ml.MaterializedFeature{deployed}, remote, deployplan.Update, "immutable"},
-		{"list emptied", "materialized_features", nil, remote, deployplan.Update, "immutable"},
-		{"set missing remotely", addedMember, added, nil, deployplan.Update, "immutable"},
-		{"feature name field", member + ".feature_name", "main.NS.Feat", remote, deployplan.Skip, reasonFeatureNameCaseOnly},
-		{"trigger field", member + ".cron_schedule_trigger", nil, remote, deployplan.Recreate, "immutable"},
-		{"destination field", member + ".online_store_config.table_name_prefix", nil, remote, deployplan.Recreate, "immutable"},
-		{"set id", "materialization_set_id", nil, remote, deployplan.Recreate, "immutable"},
+		{
+			name:   "member the deployed set lacks",
+			path:   addedMember,
+			new:    added,
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: reasonMemberAdded,
+		},
+		{
+			name:   "member whose trigger turned streaming",
+			path:   streamingMember,
+			new:    turnedStreaming,
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: reasonMemberAdded,
+		},
+		{
+			name:   "member whose online store changed",
+			path:   movedStoreMember,
+			new:    movedStore,
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: reasonMemberAdded,
+		},
+		{
+			name:   "member the deployed set has",
+			path:   member,
+			new:    deployed,
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "member the deployed set has, naming its feature in other case",
+			path:   member,
+			new:    mixedCase,
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "member removed",
+			path:   member,
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "list holding a member the deployed set lacks",
+			path:   "materialized_features",
+			new:    []ml.MaterializedFeature{deployed, added},
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: reasonMemberAdded,
+		},
+		{
+			name:   "list the deployed set has",
+			path:   "materialized_features",
+			new:    []ml.MaterializedFeature{deployed},
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "list emptied",
+			path:   "materialized_features",
+			remote: remote,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "set missing remotely",
+			path:   addedMember,
+			new:    added,
+			action: deployplan.Update,
+			reason: "immutable",
+		},
+		{
+			name:   "feature name field",
+			path:   member + ".feature_name",
+			new:    "main.NS.Feat",
+			remote: remote,
+			action: deployplan.Skip,
+			reason: reasonFeatureNameCaseOnly,
+		},
+		{
+			name:   "trigger field",
+			path:   member + ".cron_schedule_trigger",
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "cron expression field",
+			path:   member + ".cron_schedule_trigger.cron_expression",
+			new:    "0 1 * * * ?",
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "destination field",
+			path:   member + ".online_store_config.table_name_prefix",
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "set id",
+			path:   "materialization_set_id",
+			remote: remote,
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path, err := structpath.ParsePath(test.path)
@@ -181,6 +281,100 @@ func TestMaterializationSetMembershipChangeAction(t *testing.T) {
 			change := &ChangeDesc{Action: deployplan.Recreate, Reason: "immutable", New: test.new}
 			require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(
 				t.Context(), path, change, test.remote))
+			assert.Equal(t, test.action, change.Action)
+			assert.Equal(t, test.reason, change.Reason)
+		})
+	}
+}
+
+func TestMaterializationSetPauseOverrideUsesEffectiveValue(t *testing.T) {
+	memberKey := "feature_name=main.ns.feat|is_streaming_mode=false"
+
+	for _, test := range []struct {
+		name       string
+		path       string
+		configured any
+		remote     ml.MaterializedFeature
+		action     deployplan.ActionType
+		reason     string
+	}{
+		{
+			name:       "explicit pause differs",
+			path:       "cron_schedule_trigger.paused",
+			configured: true,
+			remote: ml.MaterializedFeature{
+				FeatureName:         "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{Paused: false},
+			},
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+		{
+			name: "omitted pause resumes out-of-band pause",
+			path: "cron_schedule_trigger.paused",
+			remote: ml.MaterializedFeature{
+				FeatureName:         "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{Paused: true},
+			},
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+		{
+			name: "omitted pause already resumed",
+			path: "cron_schedule_trigger.paused",
+			remote: ml.MaterializedFeature{
+				FeatureName:         "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{Paused: false},
+			},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonRemoteAlreadySet,
+		},
+		{
+			name:       "explicit pause already set",
+			path:       "cron_schedule_trigger.paused",
+			configured: true,
+			remote: ml.MaterializedFeature{
+				FeatureName:         "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{Paused: true},
+			},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonRemoteAlreadySet,
+		},
+		{
+			name:       "table pause differs",
+			path:       "table_trigger.paused",
+			configured: true,
+			remote: ml.MaterializedFeature{
+				FeatureName:  "main.ns.feat",
+				TableTrigger: &ml.TableTrigger{Paused: false},
+			},
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+		{
+			name:       "batch derived schedule can be paused",
+			path:       "cron_schedule_trigger.paused",
+			configured: true,
+			remote: ml.MaterializedFeature{
+				FeatureName: "main.ns.feat",
+				CronScheduleTrigger: &ml.CronSchedule{
+					Mode:   ml.CronScheduleModeDerived,
+					Paused: false,
+				},
+			},
+			action: deployplan.Update,
+			reason: reasonMaterializationSetPause,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := structpath.MustParsePath(
+				"materialized_features[member='" + memberKey + "']." + test.path)
+			change := &ChangeDesc{Action: deployplan.Recreate, Reason: "immutable", New: test.configured}
+			remote := &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{test.remote}}
+
+			require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(
+				t.Context(), path, change, remote))
+
 			assert.Equal(t, test.action, change.Action)
 			assert.Equal(t, test.reason, change.Reason)
 		})
