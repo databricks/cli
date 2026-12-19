@@ -1,0 +1,18 @@
+
+>>> [CLI] account usage-dashboards create --dashboard-type USAGE_DASHBOARD_TYPE_WORKSPACE --workspace-id 1234 --major-version USAGE_DASHBOARD_MAJOR_VERSION_2
+{
+  "dashboard_id": "dashboard-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/dashboard",
+  "body": {
+    "dashboard_type": "USAGE_DASHBOARD_TYPE_WORKSPACE",
+    "major_version": "USAGE_DASHBOARD_MAJOR_VERSION_2",
+    "workspace_id": 1234
+  }
+}

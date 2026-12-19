@@ -1,0 +1,14 @@
+
+>>> [CLI] metastores summary
+{
+  "metastore_id": "[UUID]",
+  "region": "us-west-2"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/metastore_summary
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/metastore_summary"
+}

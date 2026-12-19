@@ -72,10 +72,10 @@ func Unwrap(rt http.RoundTripper) http.RoundTripper {
 	return rt
 }
 
-// notApplied reports whether a DELETE attempt certainly did not reach the backend: it failed to
-// connect, directly or to the HTTPS_PROXY, or was throttled. Such an attempt neither marks the URL nor clears an earlier attempt's
-// mark. A 503 is not among them: the gateway also answers 503 when the backend dropped the
-// connection after it got the request.
+// notApplied reports whether a write attempt certainly did not reach the backend: it failed to
+// connect, directly or to the HTTPS_PROXY, or was throttled. Such an attempt neither marks the
+// URL nor clears an earlier attempt's mark. A 503 is not among them: the gateway also answers 503
+// when the backend dropped the connection after it got the request.
 func notApplied(resp *http.Response, err error) bool {
 	if err != nil {
 		opErr, ok := errors.AsType[*net.OpError](err)
