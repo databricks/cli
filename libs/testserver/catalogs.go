@@ -36,7 +36,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		return *errResponse
 	}
 
-	if s.catalogExists(createRequest.Name, "") {
+	if s.catalogExists(createRequest.Name) {
 		return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", createRequest.Name)
 	}
 
@@ -125,8 +125,9 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
 		// UC's error is expected to name the catalog lowercased, as UC stores it; this is
-		// taken from UC's server code and not checked on a workspace.
-		if s.catalogExists(updateRequest.NewName, name) {
+		// taken from UC's server code and not checked on a workspace. A rename to the
+		// catalog's own name, in any case, takes no other catalog's name.
+		if !strings.EqualFold(updateRequest.NewName, name) && s.catalogExists(updateRequest.NewName) {
 			return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
 		}
 		existing.Name = updateRequest.NewName
@@ -136,6 +137,14 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 		delete(s.Catalogs, name)
 		s.moveGrants("catalog", name, updateRequest.NewName)
 		s.moveCatalogChildren(name, updateRequest.NewName)
+		// UC lets a user rename a database catalog's UC catalog, and the Database API looks
+		// a database catalog up as the UC catalog of its name, so the database catalog moves
+		// with the rename and frees the name it had.
+		if databaseCatalog, ok := s.DatabaseCatalogs[name]; ok {
+			delete(s.DatabaseCatalogs, name)
+			databaseCatalog.Name = updateRequest.NewName
+			s.DatabaseCatalogs[updateRequest.NewName] = databaseCatalog
+		}
 		name = updateRequest.NewName
 	}
 
@@ -148,12 +157,18 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// catalogExists reports whether a catalog other than the one stored under except holds
-// name in any case, since UC stores catalog names lowercased while the fake keeps them as
-// given. except is empty for a create. The caller must hold the lock.
-func (s *FakeWorkspace) catalogExists(name, except string) bool {
+// catalogExists reports whether a UC or database catalog holds name in any case, since UC
+// stores catalog names lowercased while the fake keeps them as given. A UC catalog delete
+// leaves a database catalog behind, which still holds its name. The caller must hold the
+// lock.
+func (s *FakeWorkspace) catalogExists(name string) bool {
 	for key := range s.Catalogs {
-		if key != except && strings.EqualFold(key, name) {
+		if strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	for key := range s.DatabaseCatalogs {
+		if strings.EqualFold(key, name) {
 			return true
 		}
 	}
