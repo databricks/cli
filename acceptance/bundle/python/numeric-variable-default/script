@@ -1,9 +1,26 @@
-for target in int leading_zero float_whole exponent float_fraction above_2_53 complex above_2_64 huge; do
-  title "$target"
-  # Only a whole float from 2^63 to 2^64 still fails.
-  case $target in
-    huge) musterr trace uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > tmp.json ;;
-    *) trace uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > tmp.json ;;
-  esac
-  jq -c .variables.id tmp.json
+targets=(int leading_zero float_whole exponent float_fraction above_2_53 complex above_2_64 huge)
+mkdir -p .databricks/numeric-defaults
+pids=()
+status=0
+for target in "${targets[@]}"; do
+  (
+    title "$target"
+    # Only a whole float from 2^63 to 2^64 still fails.
+    case $target in
+      huge) musterr trace uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > ".databricks/numeric-defaults/$target.json" ;;
+      *) trace uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > ".databricks/numeric-defaults/$target.json" ;;
+    esac
+    jq -c .variables.id ".databricks/numeric-defaults/$target.json"
+  ) > ".databricks/numeric-defaults/$target.txt" 2>&1 &
+  pids+=("$!")
+  if [ "${#pids[@]}" -ge 2 ]; then
+    wait "${pids[${#pids[@]} - 2]}" || status=1
+  fi
 done
+for pid in "${pids[@]}"; do
+  wait "$pid" || status=1
+done
+for target in "${targets[@]}"; do
+  cat ".databricks/numeric-defaults/$target.txt"
+done
+exit "$status"
