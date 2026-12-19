@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -26,12 +27,33 @@ func (s *FakeWorkspace) ReposCreate(req Request) Response {
 		}
 	}
 
+	// The real API stores the path with duplicate and trailing slashes collapsed, so get, get-status
+	// and workspace list report it cleaned, while the create response echoes it as sent. A create at
+	// an existing repo's path, as stored or with duplicate or trailing slashes, returns that repo as
+	// stored when it names the same remote, with or without the ".git" suffix, and is refused
+	// otherwise (AWS, 2026-12). path.Clean also resolves dot segments, which the real repos create
+	// API rejects; the fake keeps the /Workspace spelling of a path apart, so a create there makes a
+	// second repo.
+	// Repos created without a path all share the "" key without being at one path, so each such
+	// create makes a new repo.
+	repoPath := cleanWorkspacePath(repoReq.Path)
+	if existingId, ok := s.repoIdByPath[repoPath]; ok && repoPath != "" {
+		existing := s.Repos[strconv.FormatInt(existingId, 10)]
+		if strings.TrimSuffix(existing.Url, ".git") != strings.TrimSuffix(repoReq.Url, ".git") {
+			return apiError(http.StatusBadRequest, "RESOURCE_ALREADY_EXISTS",
+				fmt.Sprintf("a Workspace object at path %s already exists. Try a different path for your Git folder or rename the existing Workspace object.", repoPath))
+		}
+		return Response{
+			Body: existing,
+		}
+	}
+
 	repoId := nextTreenodeID()
 	id := strconv.FormatInt(repoId, 10)
 
 	repoInfo := workspace.RepoInfo{
 		Id:           repoId,
-		Path:         repoReq.Path,
+		Path:         repoPath,
 		Provider:     repoReq.Provider,
 		Url:          repoReq.Url,
 		Branch:       "main",
@@ -39,10 +61,12 @@ func (s *FakeWorkspace) ReposCreate(req Request) Response {
 	}
 
 	s.Repos[id] = repoInfo
-	s.repoIdByPath[repoReq.Path] = repoId
+	s.repoIdByPath[repoInfo.Path] = repoId
 
+	created := repoInfo
+	created.Path = repoReq.Path
 	return Response{
-		Body: repoInfo,
+		Body: created,
 	}
 }
 
@@ -90,8 +114,10 @@ func (s *FakeWorkspace) ReposDelete(req Request) Response {
 
 	delete(s.Repos, req.Vars["repo_id"])
 	delete(s.repoIdByPath, repoInfo.Path)
-	// The clone goes with the repo, including what was written into it.
+	// The clone goes with the repo, including what was written into it. A dashboard in it is
+	// deleted, as on a recursive workspace delete of the Git folder (AWS, 2026-12).
 	if repoInfo.Path != "" {
+		s.deleteDashboardsUnder(repoInfo.Path, false)
 		s.removePathsUnder(repoInfo.Path)
 	}
 	return Response{}
