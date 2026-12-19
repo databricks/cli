@@ -56,6 +56,22 @@ Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/defau
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/notes.txt
 notes
 
+=== the files directory is deleted out of band: deploy uploads all files again, still not state/deploy.lock, and releases its own lock
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Files: 5 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/notes.txt
+notes
+
 === a sync snapshot from an older CLI tracks state/deploy.lock: removing state/ locally deletes notes.txt but not the lock
 
 >>> [CLI] bundle deploy
