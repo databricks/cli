@@ -1,0 +1,40 @@
+
+>>> [CLI] account log-delivery list --status ENABLED --credentials-id creds-1 --storage-configuration-id storage-1
+[
+  {
+    "account_id": "abc-123",
+    "config_id": "config-1",
+    "config_name": "audit",
+    "creation_time": 1600000000000,
+    "credentials_id": "creds-1",
+    "log_type": "AUDIT_LOGS",
+    "output_format": "JSON",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1",
+    "workspace_ids_filter": [
+      1234,
+      5678
+    ]
+  },
+  {
+    "account_id": "abc-123",
+    "config_id": "config-2",
+    "credentials_id": "creds-1",
+    "log_type": "BILLABLE_USAGE",
+    "output_format": "CSV",
+    "storage_configuration_id": "storage-1"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/log-delivery",
+  "q": {
+    "credentials_id": "creds-1",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1"
+  }
+}
