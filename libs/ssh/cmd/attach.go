@@ -35,8 +35,10 @@ type AttachOptions struct {
 	// The first server found under the name is used, so a name is reused only for a name read back
 	// from a run that is still up and was started by the caller.
 	ConnectionName string
-	// Returns an error once the server can no longer come up, for example when its run ended.
-	Check func(ctx context.Context) error
+	// Returns an error once the server can no longer come up, for example when its run ended, and
+	// what the wait is for, shown instead of "Waiting for the SSH server to start..." when not empty,
+	// for example while the run waits for compute.
+	Check func(ctx context.Context) (status string, err error)
 	// Includes the time the run waits for compute.
 	Timeout time.Duration
 	// "vscode" or "cursor"; empty for a terminal session.

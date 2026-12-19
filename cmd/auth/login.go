@@ -233,6 +233,8 @@ a new profile is created.
 	var configureServerless bool
 	var skipWorkspace bool
 	var scopes string
+	var groupID string
+	var clearGroupID bool
 	var clientID string
 	var resources []string
 	var useDeviceCode bool
@@ -248,6 +250,13 @@ a new profile is created.
 		"Skip workspace selection for account-level access")
 	cmd.Flags().StringVar(&scopes, "scopes", "",
 		"Comma-separated list of OAuth scopes to request (defaults to 'all-apis')")
+	cmd.Flags().StringVar(&groupID, "group-id", "",
+		"ID of the Databricks group whose role to assume")
+	cmd.Flags().BoolVar(&clearGroupID, "clear-group-id", false,
+		"Clear the saved group ID and log in with normal user permissions")
+	// Group login stays hidden until identity reporting supports group principals.
+	_ = cmd.Flags().MarkHidden("group-id")
+	_ = cmd.Flags().MarkHidden("clear-group-id")
 	cmd.Flags().StringVar(&clientID, "client-id", "",
 		"OAuth client ID to use for U2M authentication")
 	cmd.Flags().StringArrayVar(&resources, "resource", nil,
@@ -269,6 +278,14 @@ a new profile is created.
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		profileName := cmd.Flag("profile").Value.String()
+		groupIDChanged := cmd.Flags().Changed("group-id")
+		if groupIDChanged && clearGroupID {
+			return errors.New("--group-id and --clear-group-id cannot be used together")
+		}
+		groupID = strings.TrimSpace(groupID)
+		if groupIDChanged && groupID == "" {
+			return errors.New("--group-id cannot be empty")
+		}
 
 		// Cluster and Serverless are mutually exclusive.
 		if configureCluster && configureServerless {
@@ -350,7 +367,7 @@ a new profile is created.
 		if profileName == "" && authArguments.Host == "" && len(args) == 0 && cmdio.IsPromptSupported(ctx) && !nonInteractive {
 			matchProfiles := profile.MatchAllProfiles
 			if useDeviceCode {
-				matchProfiles = matchDeviceCodeProfiles
+				matchProfiles = matchDeviceCodeProfiles(clearGroupID)
 			}
 			allProfiles, err := profile.DefaultProfiler.LoadProfiles(ctx, matchProfiles)
 			if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
@@ -430,6 +447,12 @@ a new profile is created.
 		if err != nil {
 			return err
 		}
+		if !groupIDChanged && !clearGroupID {
+			groupID = u2mGroupIDFromProfile(existingProfile)
+		}
+		if useDeviceCode && groupID != "" {
+			return fmt.Errorf("--use-device-code cannot be used with profile %s because it sets group_id. Log in without --use-device-code, or use --clear-group-id", profileName)
+		}
 		if clientID == "" {
 			clientID = u2mClientIDFromProfile(existingProfile)
 		}
@@ -460,6 +483,7 @@ a new profile is created.
 				profileName:     profileName,
 				timeout:         loginTimeout,
 				scopes:          scopes,
+				groupID:         groupID,
 				clientID:        clientID,
 				existingProfile: existingProfile,
 				browserFunc:     getBrowserFunc(cmd),
@@ -510,6 +534,9 @@ a new profile is created.
 		}
 		if len(resources) > 0 {
 			persistentAuthOpts = append(persistentAuthOpts, u2m.WithResources(resources))
+		}
+		if groupID != "" {
+			persistentAuthOpts = append(persistentAuthOpts, u2m.WithGroupID(groupID))
 		}
 		// Apply timeout before creating PersistentAuth so Challenge() respects it.
 		ctx, cancel := context.WithTimeout(ctx, loginTimeout)
@@ -624,6 +651,7 @@ a new profile is created.
 				ConfigFile:          env.Get(ctx, "DATABRICKS_CONFIG_FILE"),
 				ServerlessComputeID: serverlessComputeID,
 				Scopes:              scopesList,
+				GroupID:             groupID,
 				ClientID:            clientID,
 			}, clearKeys...)
 			if err != nil {
@@ -974,6 +1002,7 @@ type discoveryLoginInputs struct {
 	profileName     string
 	timeout         time.Duration
 	scopes          string
+	groupID         string
 	clientID        string
 	existingProfile *profile.Profile
 	browserFunc     func(string) error
@@ -1007,6 +1036,9 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	}
 	if len(scopesList) > 0 {
 		opts = append(opts, u2m.WithScopes(scopesList))
+	}
+	if in.groupID != "" {
+		opts = append(opts, u2m.WithGroupID(in.groupID))
 	}
 	discoveryHost := env.Get(ctx, discoveryHostEnvVar)
 	if discoveryHost != "" {
@@ -1114,6 +1146,7 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		AccountID:   accountID,
 		WorkspaceID: workspaceID,
 		Scopes:      scopesList,
+		GroupID:     in.groupID,
 		ConfigFile:  configFile,
 		ClientID:    in.clientID,
 	}, clearKeys...)
@@ -1234,8 +1267,9 @@ func splitScopes(scopes string) []string {
 // oauthLoginClearKeys returns profile keys that should be explicitly removed
 // when performing an OAuth login. Derives auth credential fields dynamically
 // from the SDK's ConfigAttributes to stay in sync as new auth methods are added.
+// Group selection is replaced along with the token, including when cleared.
 func oauthLoginClearKeys() []string {
-	return databrickscfg.AuthCredentialKeys()
+	return append(databrickscfg.AuthCredentialKeys(), "group_id")
 }
 
 // u2mClientIDFromProfile excludes client IDs belonging to other auth types.
@@ -1244,6 +1278,14 @@ func u2mClientIDFromProfile(p *profile.Profile) string {
 		return ""
 	}
 	return p.ClientID
+}
+
+// u2mGroupIDFromProfile excludes group selection left by other auth types.
+func u2mGroupIDFromProfile(p *profile.Profile) string {
+	if p == nil || p.AuthType != authTypeDatabricksCLI {
+		return ""
+	}
+	return p.GroupID
 }
 
 // u2mResourcesFromProfile returns the RFC 8707 resource indicators saved on a
