@@ -383,6 +383,9 @@ __all__ = [
     "TaskRetryModeParam",
     "TriggerConfiguration",
     "TriggerConfigurationDict",
+    "TriggerConfigurationOverrides",
+    "TriggerConfigurationOverridesDict",
+    "TriggerConfigurationOverridesParam",
     "TriggerConfigurationParam",
     "TriggerSettings",
     "TriggerSettingsDict",
@@ -1020,6 +1023,11 @@ from databricks.bundles.jobs._models.trigger_configuration import (
     TriggerConfiguration,
     TriggerConfigurationDict,
     TriggerConfigurationParam,
+)
+from databricks.bundles.jobs._models.trigger_configuration_overrides import (
+    TriggerConfigurationOverrides,
+    TriggerConfigurationOverridesDict,
+    TriggerConfigurationOverridesParam,
 )
 from databricks.bundles.jobs._models.trigger_settings import (
     TriggerSettings,
