@@ -12,3 +12,10 @@ title "The next resource update also succeeds while history version creation fai
 trace update_file.py databricks.yml 'name: foo' 'name: renamed'
 trace $CLI bundle deploy
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+title "Deployment history lists no resources, so the state helpers read resources.json"
+trace replace_ids.py
+grep -q '"New": "\[FOO_ID\]"' "$ACC_REPLS" && echo "replace_ids.py registered [FOO_ID]"
+trace read_state.py jobs foo id name
+trace print_state.py
+trace read_id.py foo
