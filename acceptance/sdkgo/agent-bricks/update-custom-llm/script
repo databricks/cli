@@ -32,7 +32,6 @@ trace musterr $CLI agent-bricks update-custom-llm $ID
 # KD-14: the legacy command sends "name": "" for a custom_llm without name and
 # "update_mask": "" for an update without update_mask, which the modular command leaves
 # out.
-# KD-20: the request body also holds the path parameter id.
 # KD-28: the modular command sorts and deduplicates update_mask, and rejects mixed
 # wildcard, empty, and unknown paths before sending a request.
 title "Recorded requests"
