@@ -40,3 +40,39 @@ my_pipeline has been stopped.
   "method": "POST",
   "path": "/api/2.0/pipelines/[UUID][0]/stop"
 }
+
+=== describe with KEY and without KEY
+
+>>> [CLI] pipelines describe my_pipeline
+Name:           test-pipeline-stop
+ID:             [UUID][0]
+State:          IDLE
+URL:            [DATABRICKS_URL]/pipelines/[UUID][0]?w=[WORKSPACE_ID]
+Source code:    /Workspace/Users/[USERNAME]/.bundle/test-pipeline-stop/default/files/pipeline_file.py
+Serverless:     no
+Channel:        CURRENT
+Edition:        ADVANCED
+Run as:         [USERNAME]
+Creator:        [USERNAME]
+Last modified:  [TIMESTAMP]
+
+Recent updates:
+Update ID  State      Started
+update-1   COMPLETED  [TIMESTAMP]
+
+>>> [CLI] pipelines describe
+Name:           test-pipeline-stop
+ID:             [UUID][0]
+State:          IDLE
+URL:            [DATABRICKS_URL]/pipelines/[UUID][0]?w=[WORKSPACE_ID]
+Source code:    /Workspace/Users/[USERNAME]/.bundle/test-pipeline-stop/default/files/pipeline_file.py
+Serverless:     no
+Channel:        CURRENT
+Edition:        ADVANCED
+Run as:         [USERNAME]
+Creator:        [USERNAME]
+Last modified:  [TIMESTAMP]
+
+Recent updates:
+Update ID  State      Started
+update-1   COMPLETED  [TIMESTAMP]

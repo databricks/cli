@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -904,19 +906,8 @@ func printConvertNextSteps(ctx context.Context, dir string, written []string, jo
 	// Name this binary rather than a bare "databricks": ai_runtime_task is only
 	// understood by a CLI carrying it, and an older one on PATH drops the field with
 	// just a warning, deploying a job with no AI task at all.
-	self := cliInvocation()
-
-	// The bundle is written next to the input YAML by default, so a cd step is only
-	// worth printing when the user has to leave the current directory.
-	var steps []string
-	if dir != "." {
-		steps = append(steps, "cd "+dir)
-	}
-	steps = append(steps,
-		self+" bundle validate",
-		self+" bundle deploy",
-		self+" bundle run "+jobKey+" --no-wait",
-	)
+	self := cliInvocation(dir != ".")
+	steps := convertNextSteps(runtime.GOOS, dir, self, jobKey)
 
 	cmdio.LogString(ctx, "")
 	cmdio.LogString(ctx, "To deploy and run this workload as a bundle:")
@@ -943,16 +934,95 @@ func retryDefaultsNote(cfg *runConfig) string {
 	return fmt.Sprintf("Note: the YAML does not set max_retries, so the job uses the `air run` default\n(max_retries: %d, retry_on_timeout: %t). Edit databricks.yml to change it.", defaultMaxRetries, defaultMaxRetries > 0)
 }
 
-// cliInvocation is how the user should spell this binary in a follow-up command.
-// A path-qualified argv[0] (./dbcli, ../dbcli) is kept as typed so copy-paste works
-// from the same cwd; a bare name resolved via PATH is reported as "databricks".
-func cliInvocation() string {
-	arg0 := os.Args[0]
-	if arg0 == "" {
+// convertNextSteps are the commands that deploy and run the bundle in dir, with the CLI spelled
+// self. The bundle is written next to the input YAML by default, so a cd step is only worth
+// printing when the user has to leave the current directory; dir is quoted for goos's shell when
+// it can be.
+func convertNextSteps(goos, dir, self, jobKey string) []string {
+	var steps []string
+	if dir != "." {
+		quoted, ok := shellquote.Arg(goos, dir)
+		if !ok {
+			quoted = dir
+		}
+		steps = append(steps, "cd "+quoted)
+	}
+	return append(steps,
+		self+" bundle validate",
+		self+" bundle deploy",
+		self+" bundle run "+jobKey+" --no-wait",
+	)
+}
+
+// cliArg0 is argv[0]: the path or name the shell ran this binary by, which PowerShell expands to a
+// full path. Tests set it, since the test binary's own path would otherwise show up in every hint.
+var cliArg0 = invokedAs()
+
+// invokedAs is argv[0], or "" for an empty argv, which then spells the CLI "databricks".
+func invokedAs() string {
+	if len(os.Args) == 0 {
+		return ""
+	}
+	return os.Args[0]
+}
+
+// cliInvocation is how the user should spell this binary in a follow-up command, quoted for
+// pasting into this platform's shell. A path the shell can't run as printed is still named as
+// typed: the next steps need this build, not whichever databricks is on PATH. When the steps
+// leave the current directory, a relative path is made absolute, since it no longer resolves. It
+// is joined to the working directory as written, so a ".." after a symlink resolves as the OS
+// resolves it.
+func cliInvocation(leavesCwd bool) string {
+	arg0 := cliArg0
+	if leavesCwd && relativeCLIPath(runtime.GOOS, arg0) {
+		if abs, err := mcpconfig.AbsoluteAsWritten(arg0); err == nil {
+			arg0 = abs
+		}
+	}
+	return spellCLI(runtime.GOOS, arg0, exec.LookPath)
+}
+
+// spellCLI is cliInvocationFor, except that an argv[0] that is the databricks found on PATH is
+// spelled "databricks": a shell such as PowerShell passes a PATH command's full path as argv[0].
+func spellCLI(goos, arg0 string, lookPath func(string) (string, error)) string {
+	if found, err := lookPath("databricks"); err == nil && sameFile(found, arg0) {
 		return "databricks"
 	}
-	if arg0 == filepath.Base(arg0) {
-		return "databricks"
+	spelled, _ := cliInvocationFor(goos, arg0)
+	return spelled
+}
+
+// sameFile reports whether paths a and b name the same file, through any symlinks.
+func sameFile(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
 	}
-	return arg0
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
+// cliPathSeparators are the characters that make argv[0] a path on goos rather than a name the
+// shell looked up on PATH.
+func cliPathSeparators(goos string) string {
+	if goos == "windows" {
+		return `/\:`
+	}
+	return "/"
+}
+
+// cliInvocationFor spells arg0 for a follow-up command on goos, and reports whether the shell runs
+// it as printed. A path-qualified argv[0] (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed; a
+// bare name resolved via PATH is reported as "databricks". A path no quoting keeps literal, or on
+// Windows one that needs quotes, is returned as typed and not runnable: PowerShell runs a quoted
+// program name only after `&`, which cmd.exe reads as a separator.
+func cliInvocationFor(goos, arg0 string) (string, bool) {
+	if !strings.ContainsAny(arg0, cliPathSeparators(goos)) {
+		return "databricks", true
+	}
+	quoted, ok := shellquote.Arg(goos, arg0)
+	if !ok || (goos == "windows" && quoted != arg0) {
+		return arg0, false
+	}
+	return quoted, true
 }

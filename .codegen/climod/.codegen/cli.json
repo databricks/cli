@@ -3889,6 +3889,12 @@
           "go": "UsagePolicyId",
           "pointer": true,
           "type": "string"
+        },
+        "warnings": {
+          "go": "Warnings",
+          "type": "array",
+          "items": "object",
+          "ref": "aisearch/v1.EndpointWarning"
         }
       }
     },
@@ -4071,6 +4077,25 @@
           "go": "RequestedNumReplicas",
           "pointer": true,
           "type": "integer"
+        }
+      }
+    },
+    "aisearch/v1.EndpointWarning": {
+      "fields": {
+        "index_names": {
+          "go": "IndexNames",
+          "type": "array",
+          "items": "string"
+        },
+        "message": {
+          "go": "Message",
+          "pointer": true,
+          "type": "string"
+        },
+        "status_code": {
+          "go": "StatusCode",
+          "type": "string",
+          "enum": "aisearch/v1.WarningStatusCode"
         }
       }
     },
@@ -6731,6 +6756,20 @@
           "go": "Result.Response",
           "oneof_variant": "Operation_Result_Response",
           "type": "any"
+        }
+      }
+    },
+    "apps/v1.RollbackAppDeploymentRequest": {
+      "fields": {
+        "deployment_id": {
+          "go": "DeploymentId",
+          "pointer": true,
+          "type": "string"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -18650,6 +18689,26 @@
         }
       }
     },
+    "features/v1.BackfillDateRangeStatus": {
+      "fields": {
+        "date_range": {
+          "go": "DateRange",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.BackfillRange"
+        },
+        "phase": {
+          "go": "Phase",
+          "type": "string",
+          "enum": "features/v1.BackfillOperationMetadata_Phase"
+        },
+        "state": {
+          "go": "State",
+          "type": "string",
+          "enum": "features/v1.BackfillOperationMetadata_State"
+        }
+      }
+    },
     "features/v1.BackfillFeaturesRequest": {
       "fields": {
         "backfill_ranges": {
@@ -18689,10 +18748,42 @@
           "items": "object",
           "ref": "features/v1.BackfillRange"
         },
+        "estimated_end_time": {
+          "go": "EstimatedEndTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
         "feature_full_names": {
           "go": "FeatureFullNames",
           "type": "array",
           "items": "string"
+        },
+        "feature_statuses": {
+          "go": "FeatureStatuses",
+          "type": "array",
+          "items": "object",
+          "ref": "features/v1.FeatureBackfillStatus"
+        },
+        "last_progress_time": {
+          "go": "LastProgressTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "offline_rows_written": {
+          "go": "OfflineRowsWritten",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "percent_complete": {
+          "go": "PercentComplete",
+          "pointer": true,
+          "type": "number"
+        },
+        "phase": {
+          "go": "Phase",
+          "type": "string",
+          "enum": "features/v1.BackfillOperationMetadata_Phase"
         },
         "state": {
           "go": "State",
@@ -19240,6 +19331,21 @@
           "pointer": true,
           "type": "object",
           "ref": "features/v1.TimeseriesColumn"
+        }
+      }
+    },
+    "features/v1.FeatureBackfillStatus": {
+      "fields": {
+        "date_statuses": {
+          "go": "DateStatuses",
+          "type": "array",
+          "items": "object",
+          "ref": "features/v1.BackfillDateRangeStatus"
+        },
+        "feature_full_name": {
+          "go": "FeatureFullName",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -20760,6 +20866,11 @@
         },
         "effective_step_duration": {
           "go": "EffectiveStepDuration",
+          "pointer": true,
+          "type": "duration"
+        },
+        "refresh_cutoff_offset": {
+          "go": "RefreshCutoffOffset",
           "pointer": true,
           "type": "duration"
         },
@@ -32739,6 +32850,12 @@
           "type": "object",
           "ref": "jobs/v2.ModelTriggerConfiguration"
         },
+        "overrides": {
+          "go": "Overrides",
+          "pointer": true,
+          "type": "object",
+          "ref": "jobs/v2.TriggerConfiguration_Overrides"
+        },
         "pause_status": {
           "go": "PauseStatus",
           "type": "string",
@@ -32767,6 +32884,15 @@
           "pointer": true,
           "type": "object",
           "ref": "jobs/v2.TableTriggerConfiguration"
+        }
+      }
+    },
+    "jobs/v2.TriggerConfiguration_Overrides": {
+      "fields": {
+        "job_parameters": {
+          "go": "JobParameters",
+          "type": "map",
+          "items": "string"
         }
       }
     },
@@ -35218,20 +35344,10 @@
           "type": "array",
           "items": "string"
         },
-        "release_notes": {
-          "go": "ReleaseNotes",
-          "pointer": true,
-          "type": "string"
-        },
         "resource": {
           "go": "Resource",
           "pointer": true,
           "type": "string"
-        },
-        "revision": {
-          "go": "Revision",
-          "pointer": true,
-          "type": "integer"
         },
         "rule_type": {
           "go": "RuleType",
@@ -43198,6 +43314,12 @@
           "pointer": true,
           "type": "string"
         },
+        "cross_workspace_policy": {
+          "go": "CrossWorkspacePolicy",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy"
+        },
         "egress": {
           "go": "Egress",
           "pointer": true,
@@ -43680,6 +43802,110 @@
           "go": "VpcEndpointName",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy": {
+      "fields": {
+        "allow_rules": {
+          "go": "AllowRules",
+          "type": "array",
+          "items": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_CrossWorkspaceRule"
+        },
+        "deny_rules": {
+          "go": "DenyRules",
+          "type": "array",
+          "items": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_CrossWorkspaceRule"
+        },
+        "restriction_mode": {
+          "go": "RestrictionMode",
+          "type": "string",
+          "enum": "networking/v1.CrossWorkspacePolicy_RestrictionMode"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy_CrossWorkspaceRule": {
+      "fields": {
+        "authentication": {
+          "go": "Authentication",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.IngressNetworkPolicy_Authentication"
+        },
+        "destination_scope": {
+          "go": "DestinationScope",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.IngressNetworkPolicy_RequestDestination"
+        },
+        "destination_workspaces": {
+          "go": "DestinationWorkspaces",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_DestinationWorkspaces"
+        },
+        "label": {
+          "go": "Label",
+          "pointer": true,
+          "type": "string"
+        },
+        "source_workspaces": {
+          "go": "SourceWorkspaces",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_SourceWorkspaces"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy_DestinationWorkspaces": {
+      "fields": {
+        "all_workspaces": {
+          "go": "Destination.AllWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_DestinationWorkspaces_Destination_AllWorkspaces",
+          "type": "boolean"
+        },
+        "attached_workspaces": {
+          "go": "Destination.AttachedWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_DestinationWorkspaces_Destination_AttachedWorkspaces",
+          "type": "boolean"
+        },
+        "selected_workspaces": {
+          "go": "Destination.SelectedWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_DestinationWorkspaces_Destination_SelectedWorkspaces",
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_WorkspaceIdList"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy_SourceWorkspaces": {
+      "fields": {
+        "all_workspaces": {
+          "go": "Source.AllWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_SourceWorkspaces_Source_AllWorkspaces",
+          "type": "boolean"
+        },
+        "attached_workspaces": {
+          "go": "Source.AttachedWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_SourceWorkspaces_Source_AttachedWorkspaces",
+          "type": "boolean"
+        },
+        "selected_workspaces": {
+          "go": "Source.SelectedWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_SourceWorkspaces_Source_SelectedWorkspaces",
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_WorkspaceIdList"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy_WorkspaceIdList": {
+      "fields": {
+        "workspace_ids": {
+          "go": "WorkspaceIds",
+          "type": "array",
+          "items": "integer",
+          "int64": true
         }
       }
     },
@@ -78604,6 +78830,19 @@
         }
       ]
     },
+    "aisearch/v1.WarningStatusCode": {
+      "go": "WarningStatusCode",
+      "values": [
+        {
+          "wire": "ENDPOINT_HAS_MANAGED_INDEX",
+          "go": "WarningStatusCode_EndpointHasManagedIndex"
+        },
+        {
+          "wire": "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE",
+          "go": "WarningStatusCode_EndpointHasIndexWithoutOptimizedRoute"
+        }
+      ]
+    },
     "alerts/v1.AlertOperator": {
       "go": "AlertOperator",
       "values": [
@@ -83162,6 +83401,23 @@
         {
           "wire": "ALL",
           "go": "ViewType_All"
+        }
+      ]
+    },
+    "features/v1.BackfillOperationMetadata_Phase": {
+      "go": "BackfillOperationMetadata_Phase",
+      "values": [
+        {
+          "wire": "REFRESHING_UPSTREAM",
+          "go": "BackfillOperationMetadata_Phase_RefreshingUpstream"
+        },
+        {
+          "wire": "WRITING_OFFLINE",
+          "go": "BackfillOperationMetadata_Phase_WritingOffline"
+        },
+        {
+          "wire": "PUBLISHING_ONLINE",
+          "go": "BackfillOperationMetadata_Phase_PublishingOnline"
         }
       ]
     },
@@ -87872,6 +88128,23 @@
         {
           "wire": "BLOCK",
           "go": "AccountIpAccessListType_IpAccessListType_Block"
+        }
+      ]
+    },
+    "networking/v1.CrossWorkspacePolicy_RestrictionMode": {
+      "go": "CrossWorkspacePolicy_RestrictionMode",
+      "values": [
+        {
+          "wire": "FULL_ACCESS",
+          "go": "CrossWorkspacePolicy_RestrictionMode_FullAccess"
+        },
+        {
+          "wire": "RESTRICTED_ACCESS",
+          "go": "CrossWorkspacePolicy_RestrictionMode_RestrictedAccess"
+        },
+        {
+          "wire": "COMPATIBILITY_MODE",
+          "go": "CrossWorkspacePolicy_RestrictionMode_CompatibilityMode"
         }
       ]
     },
@@ -98314,6 +98587,28 @@
         "item": "apps/v1.Space",
         "request_token": "page_token",
         "response_token": "next_page_token"
+      }
+    },
+    "apps/v1.RollbackAppDeployment": {
+      "verb": "POST",
+      "path": "/api/2.0/apps/{name}/rollback",
+      "join_key": "POST /api/2.0/apps/{}/rollback",
+      "path_params": [
+        "name"
+      ],
+      "body": "*",
+      "module": "github.com/databricks/sdk-go/apps",
+      "package": "github.com/databricks/sdk-go/apps/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "RollbackAppDeployment",
+      "request": "apps/v1.RollbackAppDeploymentRequest",
+      "response": "apps/v1.AppDeployment",
+      "request_json": true,
+      "response_json": true,
+      "wait": {
+        "type": "RollbackAppDeploymentWaiter",
+        "result": "apps/v1.AppDeployment"
       }
     },
     "apps/v1.StartApp": {

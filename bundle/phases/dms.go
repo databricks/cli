@@ -163,8 +163,10 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 // the deployment, would report them as changed. A create that was rejected leaves no node, so the
 // lookup runs after any error. Only a deployment with no versions is taken: one with versions
 // existed before this run, and its version chain is not ours to continue.
-func recoverCreatedDeployment(ctx context.Context, b *bundle.Bundle, createErr error) string {
-	id, deployment, err := dms.FetchDeployment(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+//
+// pause is the pause between the attempts of the lookup's reads, the create's own pause.
+func recoverCreatedDeployment(ctx context.Context, b *bundle.Bundle, createErr error, pause time.Duration) string {
+	id, deployment, err := dms.FetchDeploymentWithPause(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath, pause)
 	if err != nil {
 		log.Debugf(ctx, "Could not look up the deployment after a failed create: %s", err)
 		return ""
@@ -257,18 +259,28 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 
 // createDeployment registers the deployment under the bundle's state path and returns its id,
 // which is the workspace node the server makes there. A create whose response was lost may still
-// have created it, so a failed create looks the deployment up before giving up.
+// have created it, so a failed create looks the deployment up, and repeats the create while the
+// lookup finds none and the error was transient.
 func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
 	dep := metadata.Deployment()
 	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
-	created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
-	if err != nil {
-		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
-			return deploymentID, nil
-		}
-		return "", fmt.Errorf("failed to create deployment: %w", err)
+	// When deployment history is not authoritative, a failed create only turns history off for this
+	// command with a warning, so a long pause, in the create's retries or in the lookup after each
+	// failed create, would hold the deploy lock for nothing.
+	pause := retry.DefaultInterval
+	if !b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
+		pause = dms.BestEffortRetryPause
 	}
-	deploymentID, err := dms.DeploymentIDFromName(created.Name)
+	deploymentID, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(context.Context) (string, error) {
+		created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
+		if err != nil {
+			if deploymentID := recoverCreatedDeployment(ctx, b, err, pause); deploymentID != "" {
+				return deploymentID, nil
+			}
+			return "", err
+		}
+		return dms.DeploymentIDFromName(created.Name)
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to create deployment: %w", err)
 	}

@@ -613,6 +613,58 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		return err
 	}
 
+	// Eagerly parse plan entries loaded from JSON:
+	// - NewState.Value contains raw JSON bytes; parse into typed structs and cache.
+	// - RemoteState is decoded as map[string]interface{}; round-trip through the
+	//   adapter's StateType to recover the correct typed struct so that type
+	//   assertions in resource adapters (e.g. entry.RemoteState.(*GrantsState))
+	//   work identically whether the plan came from a file or from memory.
+	// - Change values are decoded JSON too (json.Number, maps); convert each to its field's
+	//   type, so apply compares them with resolved values as it does for a plan in memory.
+	for resourceKey, entry := range plan.Plan {
+		hasNewState := entry.NewState != nil && len(entry.NewState.Value) > 0
+		hasRemoteState := entry.RemoteState != nil
+		if !hasNewState && !hasRemoteState && len(entry.Changes) == 0 {
+			continue
+		}
+
+		adapter, err := b.getAdapterForKey(resourceKey)
+		if err != nil {
+			return fmt.Errorf("converting plan entry %s: %w", resourceKey, err)
+		}
+
+		if hasNewState {
+			sv, err := entry.NewState.ToStructVar(adapter.StateType())
+			if err != nil {
+				return fmt.Errorf("loading plan entry %s: %w", resourceKey, err)
+			}
+			b.StateCache.Store(resourceKey, sv)
+		}
+
+		if hasRemoteState {
+			data, err := json.Marshal(entry.RemoteState)
+			if err != nil {
+				return fmt.Errorf("re-serializing remote state for %s: %w", resourceKey, err)
+			}
+			// RemoteType() returns a pointer type (e.g. *AppRemote); Elem() gives
+			// the struct type so reflect.New produces a single pointer, not double.
+			typed := reflect.New(adapter.RemoteType().Elem()).Interface()
+			if err := json.Unmarshal(data, typed); err != nil {
+				return fmt.Errorf("loading remote state for %s: %w", resourceKey, err)
+			}
+			entry.RemoteState = typed
+		}
+
+		for pathString, ch := range entry.Changes {
+			retypeChange(adapter.StateType(), pathString, ch)
+		}
+	}
+
+	// The states this stores are the plan's own, with the sensitive values still redacted;
+	// restoreSavedPlanStates below replaces them with the states restored from the config, and
+	// a state whose restore fails is reported and stops the deploy before anything is applied.
+	b.Plan = plan
+
 	states, resolve, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
 	if len(errs) > 0 {
 		return errors.Join(errs...)
@@ -620,7 +672,6 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 	for resourceKey, sv := range states {
 		b.StateCache.Store(resourceKey, sv)
 	}
-	b.Plan = plan
 
 	// Planning resolves an unchanged resource from the remote state it read, so the remote states the
 	// plan carries are loaded before the references are resolved.
@@ -642,6 +693,39 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		return errors.Join(errs...)
 	}
 	return nil
+}
+
+// retypeChange converts the values of a change read from a plan file to the type of the field at
+// path in stateType, so apply compares them as it does for a plan in memory. A value it cannot
+// convert stays as decoded, and apply keeps that change's action:
+//   - the root change of a resource with an embedded slice (permissions, grants) holds the state
+//     in old but only the slice in new, and has no remote value, so apply sees the remote differ
+//     from old, as for a fresh plan;
+//   - a plan saved by another CLI version (accepted with a warning) can name a field this
+//     version's state type does not have, such as a permissions path from before __embed__.
+func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.ChangeDesc) {
+	path, err := structpath.ParsePath(pathString)
+	if err != nil {
+		return
+	}
+	fieldType, err := structaccess.TypeAt(stateType, path)
+	if err != nil {
+		return
+	}
+	for _, v := range []*any{&ch.Old, &ch.New, &ch.Remote} {
+		if *v == nil {
+			continue
+		}
+		data, err := json.Marshal(*v)
+		if err != nil {
+			continue
+		}
+		typed := reflect.New(fieldType)
+		if json.Unmarshal(data, typed.Interface()) != nil {
+			continue
+		}
+		*v = typed.Elem().Interface()
+	}
 }
 
 // StampDeploymentIdForFirstVersion fills deploymentID into the plan's jobs and pipelines that still lack one, in
@@ -2254,6 +2338,13 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		inputConfig, err := configRoot.GetResourceConfig(node)
 		if err != nil {
 			return nil, err
+		}
+
+		// node was found by walking the config, but GetResourceConfig parses it back
+		// from a string, so a key containing "." or "[" resolves to a different path.
+		// validate.NoPathSyntaxInResourceKey rejects such keys earlier.
+		if inputConfig == nil {
+			return nil, fmt.Errorf("%s: resource configuration not found; resource keys must not contain \".\" or \"[\"", prefix)
 		}
 
 		adapter, err := b.getAdapterForKey(node)

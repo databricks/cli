@@ -1,0 +1,7 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials"
+Response.Body = '''
+{
+  "credential_info": {"id": "cred-1", "name": "cred", "metastore_id": "metastore-1", "owner": "admins", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc", "external_id": "abc-123"}, "created_at": 1600000000000}
+}
+'''
