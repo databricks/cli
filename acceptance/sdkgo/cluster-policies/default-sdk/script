@@ -1,0 +1,5 @@
+title "the SDK that --debug logs with DATABRICKS_CLI_GO_SDK unset"
+env -u DATABRICKS_CLI_GO_SDK $CLI cluster-policies list --debug 2>&1 | contains.py 'Using the modular Go SDK for cluster-policies commands' > LOG.unset
+
+title "the SDK that --debug logs with DATABRICKS_CLI_GO_SDK=legacy"
+DATABRICKS_CLI_GO_SDK=legacy $CLI cluster-policies list --debug 2>&1 | contains.py 'Using the legacy Go SDK for cluster-policies commands' > LOG.legacy

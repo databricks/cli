@@ -1,0 +1,3 @@
+# Each command sets or unsets DATABRICKS_CLI_GO_SDK itself, so a second variant would repeat
+# the first.
+EnvMatrix.DATABRICKS_CLI_GO_SDK = []
