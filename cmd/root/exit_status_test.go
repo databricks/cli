@@ -130,13 +130,30 @@ func TestRejectedByCobra(t *testing.T) {
 	assert.False(t, rejectedByCobra(root, []string{"run"}, errors.New("canceled")))
 }
 
+func TestExitStatusUsageAfterHintChangedText(t *testing.T) {
+	root := &cobra.Command{Use: "databricks"}
+	sub := &cobra.Command{Use: "run", RunE: func(*cobra.Command, []string) error { return nil }}
+	sub.Flags().String("name", "", "")
+	require.NoError(t, sub.MarkFlagRequired("name"))
+	root.AddCommand(sub)
+
+	// execute appends hints, such as the account-console note, to the text of the error cobra returned.
+	returned := sub.ValidateRequiredFlags()
+	enriched := fmt.Errorf("%w\n\nNote: this is an account console host", returned)
+	assert.Equal(t, exitcode.Usage, ExitStatus(withExitStatus(t.Context(), sub, []string{"run"}, enriched, returned)))
+}
+
+func TestAlreadyPrintedOfNilFails(t *testing.T) {
+	assert.Equal(t, exitcode.Failure, ExitStatus(AlreadyPrinted(nil)))
+}
+
 func TestExitStatusOwnExitStatus(t *testing.T) {
 	ctx := t.Context()
 	cmd := &cobra.Command{Annotations: map[string]string{OwnExitStatus: "true"}}
 	// A command with exit statuses of its own exits 1 for any failure it does not set a status for.
-	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, nil, errors.New("unknown flag"))))
-	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, nil, &apierr.APIError{StatusCode: 503})))
-	assert.Equal(t, 2, ExitStatus(withExitStatus(ctx, cmd, nil, &ExitStatusError{Status: 2, Err: errors.New("x")})))
+	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, nil, errors.New("unknown flag"), nil)))
+	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, nil, &apierr.APIError{StatusCode: 503}, nil)))
+	assert.Equal(t, 2, ExitStatus(withExitStatus(ctx, cmd, nil, &ExitStatusError{Status: 2, Err: errors.New("x")}, nil)))
 }
 
 func TestExitStatusErrorFromPreRunHook(t *testing.T) {

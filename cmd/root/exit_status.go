@@ -41,8 +41,8 @@ func rejectedByCobra(root *cobra.Command, args []string, err error) bool {
 // chose stays; a command annotated with OwnExitStatus exits 1 for any other failure. A command that printed its errors
 // as diagnostics and returned ErrAlreadyPrinted exits with the lowest status among them (logdiag). An InvalidArgsError,
 // and cobra rejecting the command line args, is a usage error; an error from a hook or the body keeps the class of its
-// chain.
-func withExitStatus(ctx context.Context, cmd *cobra.Command, args []string, err error) error {
+// chain. returned is err as cobra returned it, before execute added hints to its text, which the cobra check compares.
+func withExitStatus(ctx context.Context, cmd *cobra.Command, args []string, err, returned error) error {
 	if err == nil {
 		return nil
 	}
@@ -75,7 +75,7 @@ func withExitStatus(ctx context.Context, cmd *cobra.Command, args []string, err 
 	if _, ok := errors.AsType[*InvalidArgsError](err); ok {
 		return exitcode.AsUsage(err)
 	}
-	if classify(err) == exitcode.Failure && rejectedByCobra(cmd.Root(), args, err) {
+	if classify(err) == exitcode.Failure && rejectedByCobra(cmd.Root(), args, returned) {
 		return exitcode.AsUsage(err)
 	}
 	return err

@@ -275,6 +275,7 @@ Stack Trace:
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
 	// The error as the command returned it, before the enrichment below.
+	returned := err
 	failure := suggestsFeedback(err)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
 		err = sdkgo.ReplaceDecodeError(cmd.Context(), err)
@@ -308,7 +309,7 @@ Stack Trace:
 		deferredHint(err != nil)
 	}
 
-	err = withExitStatus(cmd.Context(), cmd, args, err)
+	err = withExitStatus(cmd.Context(), cmd, args, err, returned)
 	exitCode := ExitStatus(err)
 
 	// Log exit status and error

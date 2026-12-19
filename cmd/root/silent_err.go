@@ -26,7 +26,8 @@ func (e *ExitStatusError) Unwrap() error { return e.Err }
 // AlreadyPrinted returns the error for a command that printed its failure, cause, itself: it exits with the status of
 // cause, and root neither prints it again nor reads anything else from it, as for ErrAlreadyPrinted alone.
 func AlreadyPrinted(cause error) error {
-	return &ExitStatusError{Status: ExitStatus(cause), Err: ErrAlreadyPrinted}
+	// A failure exits non-zero even if cause is nil, as ErrAlreadyPrinted always did.
+	return &ExitStatusError{Status: max(ExitStatus(cause), exitcode.Failure), Err: ErrAlreadyPrinted}
 }
 
 // ExitStatus returns the process exit status for err: 0 for nil, the Status of the first *ExitStatusError in its
