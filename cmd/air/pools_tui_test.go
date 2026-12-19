@@ -229,6 +229,24 @@ func TestPoolsTableActions(t *testing.T) {
 	}
 }
 
+func TestPoolsTableEscapesTheReloadError(t *testing.T) {
+	// The error carries the server's message: an escape sequence in it must not reach the
+	// terminal, and a newline must not make the heading taller than the rows leave room for.
+	reload := func(context.Context) ([]poolWorkloadsData, error) {
+		return nil, errors.New("boom\x1b]0;title\x07\x1b[2J\nnext")
+	}
+	m := newPoolsTableModel(t, testPoolsData(t), reload)
+	before := len(m.headingRows())
+	m, cmd := updatePoolsTable(t, m, teainput.Type("r"))
+	require.NotNil(t, cmd)
+	m, _ = updatePoolsTable(t, m, cmd())
+	view := m.render()
+	assert.NotContains(t, view, "\x1b]0;")
+	assert.NotContains(t, view, "\x1b[2J")
+	assert.Len(t, m.headingRows(), before+1)
+	assert.Contains(t, plainViewLines(view), `Could not reload: boom\u001b]0;title\u0007\u001b[2J\nnext`)
+}
+
 func TestPoolsTableReload(t *testing.T) {
 	pools := testPoolsData(t)
 	calls := 0
