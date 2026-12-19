@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/spf13/cobra"
 )
 
@@ -63,6 +64,9 @@ func validForwardPort(port int) bool {
 }
 
 func openServerOutput(output io.Writer) (io.WriteCloser, error) {
+	// The readiness handshake is a byte-exact protocol on a pipe, so it must not
+	// pass through the stdout wrapper, which rewrites escape sequences.
+	output = cmdio.RawWriter(output)
 	if _, ok := output.(*bytes.Buffer); ok || output == io.Discard {
 		return serverOutputWriter{output}, nil
 	}
