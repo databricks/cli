@@ -12,8 +12,9 @@ rm -f "$OUT_REQUESTS"
 title "an entry for a user, a group and a service principal"
 trace $CLI warehouses get-permissions $ID
 
+# A well-formed ID: the API rejects a malformed one with a 400 before it looks it up.
 title "a warehouse that doesn't exist"
-trace musterr $CLI warehouses get-permissions missing-warehouse
+trace musterr $CLI warehouses get-permissions 0123456789abcdef
 
 title "Recorded requests"
 trace print_requests.py --get //permissions/warehouses
