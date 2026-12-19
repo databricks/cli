@@ -1,8 +1,5 @@
 # Device code login
 
-> **Beta:** Device code login is in Beta and may change without notice. See
-> [feature stability](../README.md#feature-stability).
-
 Device code login authenticates the Databricks CLI on machines that cannot open
 a browser, such as headless servers, SSH sessions, and web terminals. You
 approve the login in a browser on another device (for example your laptop or
