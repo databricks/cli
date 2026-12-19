@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -1306,6 +1307,27 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 		assert.Equal(t, sessionCalls{recorded: []string{"scope-1=42"}}, calls)
 	})
+}
+
+// A Ctrl-C at the node picker ends only the prompt, so ctx stays live. Nobody connected, so the run
+// is canceled and its scope deleted as for any interrupt, and the user is told.
+func TestRunSSHSessionInterruptedAtThePicker(t *testing.T) {
+	var calls sessionCalls
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &stdout, &stderr, cmdio.TestOptions{}))
+	w, tunnel := sessionFixture(t, &calls, fmt.Errorf("failed to connect: %w", cmdio.ErrCtrlC), true)
+
+	err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil))
+
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	assert.Equal(t, sessionCalls{
+		submitted:    []string{"42"},
+		canceled:     []string{"42"},
+		deleted:      []string{"scope-1"},
+		deletedLocal: []string{"air-ssh-0123456789abcdef"},
+		recorded:     []string{"scope-1=42"},
+	}, calls)
+	assert.Contains(t, stderr.String(), interruptedBeforeConnect)
 }
 
 func TestPrepareSSHServerOrder(t *testing.T) {

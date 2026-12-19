@@ -34,15 +34,34 @@ func TestChooseNodeWithoutATerminalConnectsToNodeZero(t *testing.T) {
 	node, err := chooseNode(ctx, 3)
 	require.NoError(t, err)
 	assert.Equal(t, 0, node)
-	assert.Contains(t, stdout.String()+stderr.String(), "This session has 3 nodes; connecting to node 0. Pass --node to connect to another.")
+	// On stderr, so `-- cmd > file` captures only the command's output.
+	assert.Contains(t, stderr.String(), "This session has 3 nodes; connecting to node 0. Pass --node to connect to another.")
+	assert.Empty(t, stdout.String())
 }
 
 func TestNodeChooserOnlyWithoutNodeFlag(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.Flags().Int("node", 0, "")
-	assert.NotNil(t, nodeChooser(cmd))
+	assert.NotNil(t, nodeChooser(cmd, nil))
 	require.NoError(t, cmd.Flags().Set("node", "1"))
-	assert.Nil(t, nodeChooser(cmd))
+	assert.Nil(t, nodeChooser(cmd, nil))
+}
+
+// A remote command after -- connects to node 0 without the picker, even on a terminal, so a
+// script that runs in a terminal doesn't stop at it.
+func TestNodeChooserWithARemoteCommandNeverPrompts(t *testing.T) {
+	cmd := &cobra.Command{}
+	cmd.Flags().Int("node", 0, "")
+	choose := nodeChooser(cmd, []string{"nvidia-smi"})
+	require.NotNil(t, choose)
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &stdout, &stderr, cmdio.TestOptions{PromptSupported: true}))
+	node, err := choose(ctx, 3)
+	require.NoError(t, err)
+	assert.Equal(t, 0, node)
+	assert.Contains(t, stderr.String(), "This session has 3 nodes; connecting to node 0. Pass --node to connect to another.")
+	assert.Empty(t, stdout.String())
 }
 
 // A Ctrl-C at the picker ends only the prompt: ctx stays live, and it is still an interrupt.

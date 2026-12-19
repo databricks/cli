@@ -684,19 +684,9 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// The node is picked, or checked against the session's node count, before ssh starts, so a
 	// node out of range fails with the count rather than as a closed connection.
 	if !opts.ProxyMode && (opts.Node > 0 || opts.ChooseNode != nil) {
-		node, err := resolveNode(ctx, client, clusterID, serverPort, opts)
-		if err != nil {
+		if category, err := pickNode(ctx, client, clusterID, serverPort, &opts); err != nil {
+			outcome.errorCategory = category
 			return err
-		}
-		// The IDE settings were checked for the host of opts.Node. A node picked now opens its own
-		// host, whose settings are checked before the IDE opens it.
-		picked := node != opts.Node
-		opts.Node = node
-		if picked {
-			if category, err := checkIDESettings(ctx, opts); err != nil {
-				outcome.errorCategory = category
-				return err
-			}
 		}
 	}
 
@@ -1369,6 +1359,22 @@ func nodeInRange(node, nodeCount int) error {
 	return nil
 }
 
+// pickNode sets opts.Node to the node resolveNode picks or checks. The IDE settings were checked
+// for the host of opts.Node; a node picked now opens its own host, whose settings are checked here,
+// before the IDE opens it. It returns the telemetry category of a failed settings check.
+func pickNode(ctx context.Context, client *databricks.WorkspaceClient, clusterID string, serverPort int, opts *ClientOptions) (protos.SshTunnelErrorCategory, error) {
+	node, err := resolveNode(ctx, client, clusterID, serverPort, *opts)
+	if err != nil {
+		return "", err
+	}
+	picked := node != opts.Node
+	opts.Node = node
+	if !picked {
+		return "", nil
+	}
+	return checkIDESettings(ctx, *opts)
+}
+
 // resolveNode reads the session's node count, asks opts.ChooseNode for the node when there is
 // more than one, and checks the node is in range. A server that doesn't answer leaves the node as
 // it is, and the check to the server, which refuses an unknown node.
@@ -1376,6 +1382,13 @@ func resolveNode(ctx context.Context, client *databricks.WorkspaceClient, cluste
 	caps, err := capabilitiesWhileOffline(ctx, client, clusterID, serverPort, opts)
 	if err != nil {
 		log.Debugf(ctx, "Failed to read the session's node count: %v", err)
+	}
+	if err != nil || caps.NodeCount == 0 {
+		// Without the count there is nothing to pick from: say so, rather than connect to node 0
+		// of a session whose other nodes the user never hears about.
+		if opts.ChooseNode != nil {
+			cmdio.LogString(ctx, "Couldn't read this session's node count; connecting to node 0. Pass --node to connect to another node.")
+		}
 		return opts.Node, nil
 	}
 	node := opts.Node

@@ -286,7 +286,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				AutoApprove:       autoApprove,
 				SkipSettingsCheck: skipSettings,
 				Node:              node,
-				ChooseNode:        nodeChooser(cmd),
+				ChooseNode:        nodeChooser(cmd, args),
 			})
 		}
 		cfg, err := loadSSHRunConfig(ctx, file, overrides)
@@ -314,7 +314,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
 			Node:              node,
-			ChooseNode:        nodeChooser(cmd),
+			ChooseNode:        nodeChooser(cmd, args),
 			// Zero leaves the limit to the server and sends the idle delay, as when unset.
 			TimeLimitSet: timeLimit > 0,
 		}

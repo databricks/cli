@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -367,7 +368,13 @@ func TestResolveNode(t *testing.T) {
 					return 2, tc.chooseErr
 				}
 			}
-			node, err := resolveNode(t.Context(), client, "cluster", 7772, opts)
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
+			node, err := resolveNode(ctx, client, "cluster", 7772, opts)
+			// With a chooser and no node count, the user hears that the session went to node 0.
+			if tc.status != http.StatusOK && !tc.noChoose {
+				assert.Contains(t, stderr.String(), "Couldn't read this session's node count; connecting to node 0.")
+			}
 			assert.Equal(t, tc.asked, asked)
 			if tc.wantErr != "" {
 				assert.EqualError(t, err, tc.wantErr)
