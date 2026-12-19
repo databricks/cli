@@ -1,0 +1,19 @@
+
+>>> [CLI] account published-app-integration create --app-id power-bi --json {"token_access_policy": {"access_token_ttl_in_minutes": 60}}
+{
+  "integration_id": "integration-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/oauth2/published-app-integrations",
+  "body": {
+    "app_id": "power-bi",
+    "token_access_policy": {
+      "access_token_ttl_in_minutes": 60
+    }
+  }
+}

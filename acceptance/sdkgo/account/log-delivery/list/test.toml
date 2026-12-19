@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/log-delivery"
+Response.Body = '''
+{
+  "log_delivery_configurations": [
+    {"config_id": "config-1", "config_name": "audit", "account_id": "abc-123", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON", "status": "ENABLED", "workspace_ids_filter": [1234, 5678], "creation_time": 1600000000000},
+    {"config_id": "config-2", "account_id": "abc-123", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "BILLABLE_USAGE", "output_format": "CSV"}
+  ]
+}
+'''

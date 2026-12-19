@@ -1,0 +1,28 @@
+; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
+[DEFAULT]
+
+[group-a]
+host         = [DATABRICKS_URL]
+workspace_id = [WORKSPACE_ID]
+scopes       = ai-gateway,identity
+auth_type    = databricks-cli
+resources    = https://resource.test/mcp
+
+[__settings__]
+default_profile = group-a
+
+[user]
+host         = [DATABRICKS_URL]
+workspace_id = [WORKSPACE_ID]
+auth_type    = databricks-cli
+
+[group-b]
+host         = [DATABRICKS_URL]
+workspace_id = [WORKSPACE_ID]
+group_id     = 84
+auth_type    = databricks-cli
+
+[converted]
+host         = [DATABRICKS_URL]
+workspace_id = [WORKSPACE_ID]
+auth_type    = databricks-cli

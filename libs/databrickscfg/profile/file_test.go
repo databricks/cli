@@ -88,6 +88,7 @@ func TestLoadProfilesResources(t *testing.T) {
 host = https://workspace.test
 auth_type = databricks-cli
 resources = https://workspace.test/ai-gateway/mcp/system.ai.github,https://workspace.test/ai-gateway/mcp/system.ai.slack
+group_id = saved-group
 `), 0o600)
 	require.NoError(t, err)
 
@@ -96,6 +97,7 @@ resources = https://workspace.test/ai-gateway/mcp/system.ai.github,https://works
 	require.NoError(t, err)
 	require.Len(t, profiles, 1)
 	assert.Equal(t, "https://workspace.test/ai-gateway/mcp/system.ai.github,https://workspace.test/ai-gateway/mcp/system.ai.slack", profiles[0].Resources)
+	assert.Equal(t, "saved-group", profiles[0].GroupID)
 }
 
 func TestLoadProfilesMatchWorkspace(t *testing.T) {
