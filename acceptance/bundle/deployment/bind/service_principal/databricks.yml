@@ -1,0 +1,20 @@
+bundle:
+  name: test-bundle
+
+resources:
+  # The script resolves the principal's application ID from state through this job
+  # after the bind.
+  #ADD_JOB#jobs:
+  #ADD_JOB#  uses-principal:
+  #ADD_JOB#    name: uses-principal
+  #ADD_JOB#    run_as:
+  #ADD_JOB#      service_principal_name: ${resources.service_principals.sp1.application_id}
+  #ADD_JOB#    tasks:
+  #ADD_JOB#      - task_key: t1
+  #ADD_JOB#        notebook_task:
+  #ADD_JOB#          notebook_path: /Shared/notebook
+  service_principals:
+    sp1:
+      display_name: bound-sp
+      entitlements:
+        - value: workspace-access

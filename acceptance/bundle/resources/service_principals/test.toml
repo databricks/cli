@@ -1,0 +1,9 @@
+# Service principals are managed by the direct deployment engine.
+Cloud = false
+
+# Recording is off explicitly: the deployment history service has no "service_principals."
+# resource-key prefix yet, so recording warns on every deploy that creates, updates or
+# deletes a principal, and an empty DMS would ask the workspace, whose cloud test
+# workspaces are enrolled, so local and cloud runs would
+# differ. Both keep history off; bundle/templates/test.toml pins it for the same reason.
+EnvMatrix.DMS = ["false"]

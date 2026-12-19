@@ -292,10 +292,8 @@ func (c *constructor) fromTypeStruct(typ reflect.Type) (Schema, error) {
 			continue
 		}
 
-		// "omitempty" tags in the Go SDK structs represent fields that not are
-		// required to be present in the API payload. Thus its absence in the
-		// tags list indicates that the field is required.
-		if !slices.Contains(jsonTags, "omitempty") {
+		// Both tags allow the field to be omitted from JSON, so it is optional.
+		if !slices.Contains(jsonTags, "omitempty") && !slices.Contains(jsonTags, "omitzero") {
 			res.Required = append(res.Required, fieldName)
 		}
 

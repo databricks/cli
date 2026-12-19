@@ -40,6 +40,7 @@ See `Bundle configuration in Python <https://docs.databricks.com/aws/en/dev-tool
    databricks.bundles.schemas
    databricks.bundles.secret_scopes
    databricks.bundles.secrets
+   databricks.bundles.service_principals
    databricks.bundles.sql_warehouses
    databricks.bundles.synced_database_tables
    databricks.bundles.vector_search_endpoints

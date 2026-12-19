@@ -10,6 +10,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -433,8 +434,10 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 	return update, nil
 }
 
-// aclResponse converts an ACL entry of a request to the entry that the API returns.
+// aclResponse converts an ACL entry of a request to the entry that the API returns. The
+// permissions API returns service principal grants under service_principal_name.
 func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
+	acl.UserName, acl.ServicePrincipalName = iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
 	display := acl.UserName
 	if display == "" {
 		display = acl.ServicePrincipalName
@@ -457,6 +460,21 @@ func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
 	return response
 }
 
+// deletedPrincipalResponse rejects a request that grants permissions to a deleted
+// service principal, which the API answers with 404 and the principal's name.
+func (s *FakeWorkspace) deletedPrincipalResponse(update permissionsUpdate) *Response {
+	for _, acl := range update.request.AccessControlList {
+		_, principal := iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
+		if s.deletedPrincipalApps[principal] {
+			return &Response{StatusCode: 404, Body: map[string]string{
+				"error_code": "RESOURCE_DOES_NOT_EXIST",
+				"message":    fmt.Sprintf("Principal: %s does not exist", principal),
+			}}
+		}
+	}
+	return nil
+}
+
 func (s *FakeWorkspace) SetPermissions(req Request) any {
 	defer s.LockUnlock()()
 
@@ -473,6 +491,10 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	requestObjectType := update.requestObjectType
 	responseObjectID := update.objectKey()
 	existingPermissions := s.permissions(update)
+
+	if errResponse := s.deletedPrincipalResponse(update); errResponse != nil {
+		return *errResponse
+	}
 
 	// Replace the ACL with the request's.
 	existingPermissions.AccessControlList = nil
@@ -548,9 +570,11 @@ func (s *FakeWorkspace) permissionsResponse(update permissionsUpdate, stored iam
 	if update.requestObjectType == "directories" {
 		if owner := s.directoryHomeOwner(update.objectId); owner != "" {
 			response.AccessControlList = slices.Clone(stored.AccessControlList)
+			user, sp := iamutil.NormalizePrincipal(owner, "")
 			upsertACL(&response, iam.AccessControlResponse{
-				UserName:       owner,
-				AllPermissions: []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
+				UserName:             user,
+				ServicePrincipalName: sp,
+				AllPermissions:       []iam.Permission{{PermissionLevel: "CAN_MANAGE", Inherited: true}},
 			})
 		}
 	}
@@ -612,6 +636,9 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		return *errResponse
 	}
 	if errResponse := s.permissionsDenied(update.requestObjectType, update.objectId, req.Token); errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.deletedPrincipalResponse(update); errResponse != nil {
 		return *errResponse
 	}
 	permissions := s.permissions(update)

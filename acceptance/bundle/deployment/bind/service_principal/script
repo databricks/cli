@@ -1,0 +1,29 @@
+cleanup() {
+    $CLI service-principals-v2 delete "$SP_ID" || true
+}
+trap cleanup EXIT
+
+# Create the principal outside the bundle, with the attributes the config declares.
+SP_ID=$($CLI service-principals-v2 create --json '{"displayName":"bound-sp","entitlements":[{"value":"workspace-access"}]}' | jq -r .id)
+add_repl "$SP_ID" SP_ID
+
+trace $CLI bundle deployment bind sp1 "$SP_ID" --auto-approve
+
+# Bind copies the remote principal into state, so the first plan after bind must be clean.
+trace $CLI bundle plan
+
+# The job's run_as reference resolves to the application ID the bind wrote into state;
+# the state print pins it, so a bind that drops the ID fails here.
+trace update_file.py databricks.yml '#ADD_JOB#' ''
+title "The bound principal's application ID resolves from state"
+trace $CLI bundle plan -o json | jq -r '.plan["resources.jobs.uses-principal"].new_state.value.run_as.service_principal_name'
+trace print_state.py --no-dms | jq -c '.state["resources.service_principals.sp1"].state.application_id'
+
+trace $CLI bundle deploy
+
+trace $CLI bundle deployment unbind sp1
+
+trace $CLI bundle destroy --auto-approve
+
+title "Unbound and destroyed: the principal still exists"
+trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName}'

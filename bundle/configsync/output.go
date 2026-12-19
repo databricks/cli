@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/atomicfile"
@@ -41,6 +42,7 @@ const (
 	SkipReasonClusterPolicyReadFailed       = "cluster_policy_read_failed"
 	SkipReasonPermissionsPermissionDenied   = "permissions_permission_denied"
 	SkipReasonPermissionsReadFailed         = "permissions_read_failed"
+	SkipReasonAmbiguousPermissions          = "ambiguous_permissions"
 	SkipReasonConfigOnlyFields              = "config_only_fields"
 	SkipReasonUnappliedChanges              = "unapplied_changes"
 	SkipReasonResourceNotInConfig           = "resource_not_in_config"
@@ -50,10 +52,11 @@ const (
 // could not be classified safely, whose remote permissions could not be read, or
 // with a change left unapplied, such as one that would drop fields only the config sets.
 type SkippedChange struct {
-	ResourceKey string `json:"resourceKey"`
-	Reason      string `json:"reason"`
-	PolicyID    string `json:"policyId,omitempty"`
-	Error       string `json:"error,omitempty"`
+	ResourceKey string   `json:"resourceKey"`
+	Reason      string   `json:"reason"`
+	PolicyID    string   `json:"policyId,omitempty"`
+	Error       string   `json:"error,omitempty"`
+	Entries     []string `json:"entries,omitempty"`
 }
 
 func (s SkippedChange) describe() string {
@@ -66,6 +69,8 @@ func (s SkippedChange) describe() string {
 		return fmt.Sprintf("Left the permissions of %s unchanged: no permission to read them.", s.ResourceKey)
 	case SkipReasonPermissionsReadFailed:
 		return fmt.Sprintf("Left the permissions of %s unchanged: they could not be read: %s", s.ResourceKey, s.Error)
+	case SkipReasonAmbiguousPermissions:
+		return fmt.Sprintf("Left entries of %s unchanged: multiple entries name the same principal: %s. Edit these entries by hand.", s.ResourceKey, strings.Join(s.Entries, ", "))
 	case SkipReasonConfigOnlyFields:
 		return fmt.Sprintf("Left some changes to %s unapplied: replacing them as a whole would drop fields only the config sets.", s.ResourceKey)
 	case SkipReasonUnappliedChanges:

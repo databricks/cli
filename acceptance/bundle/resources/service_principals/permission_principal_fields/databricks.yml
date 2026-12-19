@@ -1,0 +1,29 @@
+bundle:
+  name: test-principal-permission-fields
+
+permissions:
+  - user_name: ${workspace.current_user.userName}
+    level: CAN_MANAGE
+  - user_name: ${resources.service_principals.sp1.application_id}
+    level: CAN_VIEW
+
+resources:
+  service_principals:
+    sp1:
+      display_name: test-principal-permission-fields
+      permissions:
+        - group_name: ${resources.service_principals.sp1.application_id}
+          level: CAN_USE
+    sp2:
+      display_name: test-principal-permission-fields-second
+  jobs:
+    job1:
+      name: test-principal-permission-fields
+      permissions:
+        - user_name: ${resources.service_principals.sp2.application_id}
+          level: CAN_VIEW
+    job2:
+      name: test-principal-permission-fields-second
+  pipelines:
+    p1:
+      name: test-principal-permission-fields-pipeline

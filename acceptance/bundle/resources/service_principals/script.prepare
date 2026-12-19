@@ -1,0 +1,9 @@
+# Project a service principal read to the fields the tests assert. The application
+# ID is left out: the backend generates it, so a real workspace returns another value.
+sp_fields() {
+    jq '{displayName, active, entitlements} | with_entries(select(.value != null))'
+}
+
+folder_acls() {
+    print_requests.py //permissions/directories | jq -c '.body.access_control_list'
+}

@@ -1,0 +1,15 @@
+bundle:
+  name: test-job-sp-user-name
+
+permissions:
+  - user_name: ${workspace.current_user.userName}
+    level: CAN_MANAGE
+
+resources:
+  jobs:
+    job1:
+      name: test-job-sp-user-name
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: /Shared/notebook

@@ -67,9 +67,9 @@ func extractRequiredFields(typ reflect.Type) ([]RequiredPatternInfo, error) {
 			return false
 		}
 
-		// The "omitempty" tag indicates the field is optional in bundle config.
+		// JSON omission options indicate the field is optional in bundle config.
 		jsonTag := structtag.JSONTag(rawTag)
-		if jsonTag.OmitEmpty() {
+		if jsonTag.OmitEmpty() || jsonTag.OmitZero() {
 			return true
 		}
 

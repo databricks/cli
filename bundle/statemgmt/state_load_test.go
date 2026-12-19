@@ -71,6 +71,7 @@ func TestStateToBundleEmptyLocalResources(t *testing.T) {
 		"resources.instance_pools.test_instance_pool":                           {ID: "1"},
 		"resources.secrets.test_secret":                                         {ID: "main.default.test_secret"},
 		"resources.cluster_policies.test_cluster_policy":                        {ID: "cp-1"},
+		"resources.service_principals.test_service_principal":                   {ID: "sp-1"},
 	}
 	err := StateToBundle(t.Context(), state, &config)
 	assert.NoError(t, err)
@@ -177,6 +178,9 @@ func TestStateToBundleEmptyLocalResources(t *testing.T) {
 
 	assert.Equal(t, "cp-1", config.Resources.ClusterPolicies["test_cluster_policy"].ID)
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.ClusterPolicies["test_cluster_policy"].ModifiedStatus)
+
+	assert.Equal(t, "sp-1", config.Resources.ServicePrincipals["test_service_principal"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.ServicePrincipals["test_service_principal"].ModifiedStatus)
 
 	assert.Equal(t, "main.default.test_secret", config.Resources.Secrets["test_secret"].ID)
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.Secrets["test_secret"].ModifiedStatus)
@@ -488,6 +492,11 @@ func TestStateToBundleEmptyRemoteResources(t *testing.T) {
 					},
 				},
 			},
+			ServicePrincipals: map[string]*resources.ServicePrincipal{
+				"test_service_principal": {
+					ServicePrincipalConfig: resources.ServicePrincipalConfig{DisplayName: "test_service_principal"},
+				},
+			},
 			ModelServices: map[string]*resources.ModelService{
 				"test_model_service": {
 					ModelServiceConfig: resources.ModelServiceConfig{
@@ -633,6 +642,9 @@ func TestStateToBundleEmptyRemoteResources(t *testing.T) {
 
 	assert.Empty(t, config.Resources.ClusterPolicies["test_cluster_policy"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.ClusterPolicies["test_cluster_policy"].ModifiedStatus)
+
+	assert.Empty(t, config.Resources.ServicePrincipals["test_service_principal"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.ServicePrincipals["test_service_principal"].ModifiedStatus)
 
 	assert.Empty(t, config.Resources.ModelServices["test_model_service"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.ModelServices["test_model_service"].ModifiedStatus)
@@ -1111,6 +1123,14 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 					},
 				},
 			},
+			ServicePrincipals: map[string]*resources.ServicePrincipal{
+				"test_service_principal": {
+					ServicePrincipalConfig: resources.ServicePrincipalConfig{DisplayName: "test_service_principal"},
+				},
+				"test_service_principal_new": {
+					ServicePrincipalConfig: resources.ServicePrincipalConfig{DisplayName: "test_service_principal_new"},
+				},
+			},
 			ClusterPolicies: map[string]*resources.ClusterPolicy{
 				"test_cluster_policy": {
 					CreatePolicy: compute.CreatePolicy{
@@ -1240,6 +1260,8 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 		"resources.instance_pools.test_instance_pool_old":                   {ID: "2"},
 		"resources.cluster_policies.test_cluster_policy":                    {ID: "cp-1"},
 		"resources.cluster_policies.test_cluster_policy_old":                {ID: "cp-2"},
+		"resources.service_principals.test_service_principal":               {ID: "sp-1"},
+		"resources.service_principals.test_service_principal_old":           {ID: "sp-2"},
 		"resources.model_services.test_model_service":                       {ID: "main.default.test_model_service"},
 		"resources.model_services.test_model_service_old":                   {ID: "main.default.test_model_service_old"},
 		"resources.data_quality_monitors.test_data_quality_monitor":         {ID: "table,uuid-1"},
@@ -1479,6 +1501,13 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.ClusterPolicies["test_cluster_policy_old"].ModifiedStatus)
 	assert.Empty(t, config.Resources.ClusterPolicies["test_cluster_policy_new"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.ClusterPolicies["test_cluster_policy_new"].ModifiedStatus)
+
+	assert.Equal(t, "sp-1", config.Resources.ServicePrincipals["test_service_principal"].ID)
+	assert.Empty(t, config.Resources.ServicePrincipals["test_service_principal"].ModifiedStatus)
+	assert.Equal(t, "sp-2", config.Resources.ServicePrincipals["test_service_principal_old"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.ServicePrincipals["test_service_principal_old"].ModifiedStatus)
+	assert.Empty(t, config.Resources.ServicePrincipals["test_service_principal_new"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.ServicePrincipals["test_service_principal_new"].ModifiedStatus)
 
 	assert.Equal(t, "main.default.test_model_service", config.Resources.ModelServices["test_model_service"].ID)
 	assert.Empty(t, config.Resources.ModelServices["test_model_service"].ModifiedStatus)

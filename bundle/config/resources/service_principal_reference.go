@@ -1,0 +1,12 @@
+package resources
+
+import (
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
+)
+
+// ServicePrincipalApplicationIDReference identifies a bundle principal's application ID reference.
+func ServicePrincipalApplicationIDReference(value string) (dyn.Path, bool) {
+	path, ok := dynvar.PureReferenceToPath(value)
+	return path, ok && len(path) == 4 && path[0].Key() == "resources" && path[1].Key() == "service_principals" && path[3].Key() == "application_id"
+}

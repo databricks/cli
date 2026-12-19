@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  account_id: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee
+
+resources:
+  service_principals:
+    foo:
+      display_name: test-sp-$UNIQUE_NAME
+      permissions:
+        - level: CAN_USE
+          user_name: ${workspace.current_user.userName}

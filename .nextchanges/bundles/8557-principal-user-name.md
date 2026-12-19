@@ -1,0 +1,1 @@
+* Permission entries that name a service principal by its application ID under `user_name` now match the `service_principal_name` the permissions API returns, so deploying a bundle with the direct engine no longer rewrites such an entry on every deploy. ([#8557](https://github.com/databricks/cli/pull/8557))

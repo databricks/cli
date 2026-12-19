@@ -1,0 +1,20 @@
+trace uv run $UV_ARGS -q $CLI bundle validate --output json | \
+  jq "pick(.experimental.python, .resources)"
+
+title "An empty entitlement list suppresses workspace defaults"
+trace uv run $UV_ARGS -q $CLI bundle deploy
+SP_ID=$(read_id.py my_service_principal_3)
+trace print_requests.py //scim/v2/ServicePrincipals --method POST --sort
+trace $CLI service-principals-v2 get "$SP_ID" | jq '[.entitlements[]?.value]'
+
+title "Grant entitlements outside the bundle"
+trace $CLI service-principals-v2 patch "$SP_ID" --json '{"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}'
+rm "$OUT_REQUESTS"
+
+title "An explicit empty Python list clears the entitlements"
+trace uv run $UV_ARGS -q $CLI bundle deploy
+trace print_requests.py //scim/v2/ServicePrincipals --method PATCH
+trace $CLI service-principals-v2 get "$SP_ID" | jq '[.entitlements[]?.value]'
+
+trace uv run $UV_ARGS -q $CLI bundle destroy --auto-approve
+rm -fr .databricks __pycache__

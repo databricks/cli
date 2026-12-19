@@ -17,6 +17,9 @@ model_provider_services: catalog.ModelProviderService
 
 model_services: catalog.ModelService
 
+# The SCIM type the resource calls. The field-overlap heuristic picks a type with other fields.
+service_principals: iam.ServicePrincipal
+
 postgres_branches: postgres.BranchSpec
 
 postgres_databases: postgres.DatabaseDatabaseSpec

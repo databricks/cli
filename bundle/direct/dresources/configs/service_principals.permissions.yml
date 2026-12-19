@@ -1,0 +1,3 @@
+updatable_id_fields:
+  - field: application_id
+    reason: id_changes

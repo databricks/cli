@@ -1,0 +1,8 @@
+title "Report declared permission mistakes without repeating inherited entries"
+trace musterr $CLI bundle validate
+trace musterr $CLI bundle deploy
+
+title "Report the top-level mistake once across jobs and pipelines"
+update_file.py databricks.yml 'group_name: ${resources.service_principals.sp1.application_id}' 'group_name: team'
+update_file.py databricks.yml 'user_name: ${resources.service_principals.sp2.application_id}' 'service_principal_name: ${resources.service_principals.sp2.application_id}'
+trace musterr $CLI bundle validate

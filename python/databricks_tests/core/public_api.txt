@@ -47,6 +47,7 @@ __all__ = [
     schema_mutator,
     secret_mutator,
     secret_scope_mutator,
+    service_principal_mutator,
     sql_warehouse_mutator,
     synced_database_table_mutator,
     variables,
@@ -130,6 +131,7 @@ class Resources:
     def add_schema(self, resource_name: str, schema: SchemaParam, *, location: Union[Location, None] = None) -> None
     def add_secret(self, resource_name: str, secret: SecretParam, *, location: Union[Location, None] = None) -> None
     def add_secret_scope(self, resource_name: str, secret_scope: SecretScopeParam, *, location: Union[Location, None] = None) -> None
+    def add_service_principal(self, resource_name: str, service_principal: ServicePrincipalParam, *, location: Union[Location, None] = None) -> None
     def add_sql_warehouse(self, resource_name: str, sql_warehouse: SqlWarehouseParam, *, location: Union[Location, None] = None) -> None
     def add_synced_database_table(self, resource_name: str, synced_database_table: SyncedDatabaseTableParam, *, location: Union[Location, None] = None) -> None
     def add_vector_search_endpoint(self, resource_name: str, vector_search_endpoint: VectorSearchEndpointParam, *, location: Union[Location, None] = None) -> None
@@ -166,6 +168,7 @@ class Resources:
     @property schemas -> dict[str, Schema]
     @property secret_scopes -> dict[str, SecretScope]
     @property secrets -> dict[str, Secret]
+    @property service_principals -> dict[str, ServicePrincipal]
     @property sql_warehouses -> dict[str, SqlWarehouse]
     @property synced_database_tables -> dict[str, SyncedDatabaseTable]
     @property vector_search_endpoints -> dict[str, VectorSearchEndpoint]
@@ -317,6 +320,10 @@ def secret_mutator(function: Callable) -> ResourceMutator[Secret]
 @overload def secret_scope_mutator(function: Callable[[SecretScope], SecretScope]) -> ResourceMutator[SecretScope]
 def secret_scope_mutator(function: Callable) -> ResourceMutator[SecretScope]
 
+@overload def service_principal_mutator(function: Callable[[Bundle, ServicePrincipal], ServicePrincipal]) -> ResourceMutator[ServicePrincipal]
+@overload def service_principal_mutator(function: Callable[[ServicePrincipal], ServicePrincipal]) -> ResourceMutator[ServicePrincipal]
+def service_principal_mutator(function: Callable) -> ResourceMutator[ServicePrincipal]
+
 @overload def sql_warehouse_mutator(function: Callable[[Bundle, SqlWarehouse], SqlWarehouse]) -> ResourceMutator[SqlWarehouse]
 @overload def sql_warehouse_mutator(function: Callable[[SqlWarehouse], SqlWarehouse]) -> ResourceMutator[SqlWarehouse]
 def sql_warehouse_mutator(function: Callable) -> ResourceMutator[SqlWarehouse]
@@ -370,6 +377,7 @@ singular_name=registered_model plural_name=registered_models resource_type=Regis
 singular_name=schema plural_name=schemas resource_type=Schema
 singular_name=secret plural_name=secrets resource_type=Secret
 singular_name=secret_scope plural_name=secret_scopes resource_type=SecretScope
+singular_name=service_principal plural_name=service_principals resource_type=ServicePrincipal
 singular_name=sql_warehouse plural_name=sql_warehouses resource_type=SqlWarehouse
 singular_name=synced_database_table plural_name=synced_database_tables resource_type=SyncedDatabaseTable
 singular_name=vector_search_endpoint plural_name=vector_search_endpoints resource_type=VectorSearchEndpoint
