@@ -33,6 +33,9 @@ type registerResult struct {
 	// EnvironmentStagingFailed is set when the version's serving environment
 	// couldn't be prepared ahead of time, so an endpoint can be slower to start.
 	EnvironmentStagingFailed bool `json:"environment_staging_failed,omitempty"`
+	// EnvironmentStagingFailureMessage is the server's reason the serving environment
+	// failed, set with EnvironmentStagingFailed when the server gives one.
+	EnvironmentStagingFailureMessage string `json:"environment_staging_failure_message,omitempty"`
 }
 
 // registerPlan is the registration a dry run reports: what serves the checkpoint,
@@ -245,17 +248,22 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 		return err
 	}
 	result := registerResult{
-		Status:                   "READY",
-		UCModel:                  cfg.UCModel,
-		ModelVersion:             resp.ModelVersion,
-		ModelID:                  resp.ModelID,
-		EnvironmentStagingFailed: resp.environmentState() == stagingStateFailed,
+		Status:                           "READY",
+		UCModel:                          cfg.UCModel,
+		ModelVersion:                     resp.ModelVersion,
+		ModelID:                          resp.ModelID,
+		EnvironmentStagingFailed:         resp.environmentState() == stagingStateFailed,
+		EnvironmentStagingFailureMessage: resp.environmentFailureReason(),
 	}
 	if jsonOut {
 		return renderEnvelope(ctx, result)
 	}
 	if result.EnvironmentStagingFailed {
-		cmdio.LogString(ctx, "Warning: the version's serving environment couldn't be prepared ahead of time, so an endpoint can be slower to start, or fail to start.")
+		warning := "Warning: the version's serving environment couldn't be prepared ahead of time, so an endpoint can be slower to start, or fail to start."
+		if result.EnvironmentStagingFailureMessage != "" {
+			warning += " " + result.EnvironmentStagingFailureMessage
+		}
+		cmdio.LogString(ctx, warning)
 	}
 	serve := []string{serveCommandPath, "--" + ucModelFlag, shellquote.BashArg(cfg.UCModel), "--" + endpointNameFlag, "<endpoint>", "--" + modelVersionFlag, shellquote.BashArg(resp.ModelVersion)}
 	if profile := w.Config.Profile; profile != "" {
@@ -332,9 +340,14 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		if cfg.isLoggedModel() {
 			copying, files = "copying the files of "+cfg.ModelSource, "the logged model's files"
 		}
-		// The server doesn't say why a copy failed, and it can fail for reasons that
-		// aren't the files, so the files are what to check once another run failed too.
-		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s into version %s of %s failed. %s If that fails too, check that you can read %s", copying, stripControl(resp.ModelVersion), cfg.UCModel, registerAgain, files))
+		// Without the server's reason, a copy can fail for reasons that aren't the files, so
+		// the files are what to check once another run failed too. With one, the reason says
+		// what to do, so the advice is left out.
+		failed := fmt.Sprintf("%s into version %s of %s failed%s", copying, stripControl(resp.ModelVersion), cfg.UCModel, stagingFailureReasons(resp))
+		if resp.weightsFailureReason() == "" {
+			failed += " " + registerAgain + " If that fails too, check that you can read " + files
+		}
+		return nil, withCode(codeStagingFailed, true, errors.New(failed))
 	}
 	if stopped := stoppedWaiting(ctx, err); stopped != nil {
 		again := registerAgain
@@ -379,6 +392,25 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		return nil, failed
 	}
 	return nil, fmt.Errorf("%w\n\n%s", failed, left)
+}
+
+// stagingFailureReasons returns what follows "failed" in the error of a failed copy:
+// the server's reasons, one sentence each. The environment's is introduced by name,
+// since the server's sentence may not say which part failed. A reason both parts share
+// is given once, after saying that both failed.
+func stagingFailureReasons(resp *registerModelPackageResponse) string {
+	weights, environment := resp.weightsFailureReason(), resp.environmentFailureReason()
+	if weights != "" && weights == environment {
+		return ", and so did preparing the serving environment. " + weights
+	}
+	reasons := "."
+	if weights != "" {
+		reasons += " " + weights
+	}
+	if environment != "" {
+		reasons += " Preparing the serving environment failed too. " + environment
+	}
+	return reasons
 }
 
 // registrationProgress describes a registration response on the spinner.

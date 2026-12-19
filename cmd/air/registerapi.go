@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
@@ -93,6 +94,9 @@ type modelStagingStatus struct {
 
 type artifactStagingStatus struct {
 	State string `json:"state,omitempty"`
+	// FailureMessage is the server's reason the artifact failed, a sentence for the
+	// customer. The server sends it for a FAILED artifact only, and only when it knows one.
+	FailureMessage string `json:"failure_message,omitempty"`
 }
 
 // finalizeModelPackageRequest is the FinalizeModelPackageRequest body.
@@ -135,6 +139,42 @@ func (r *registerModelPackageResponse) environmentState() string {
 		return ""
 	}
 	return r.StagingStatus.EnvironmentArtifact.State
+}
+
+// weightsFailureReason is the server's reason the weights failed to copy, or "" when
+// they didn't fail or the server gives none.
+func (r *registerModelPackageResponse) weightsFailureReason() string {
+	if r.weightsState() != stagingStateFailed {
+		return ""
+	}
+	return cleanFailureMessage(r.StagingStatus.ModelArtifact.FailureMessage)
+}
+
+// environmentFailureReason is the server's reason the serving environment failed to
+// stage, or "" when it didn't fail or the server gives none.
+func (r *registerModelPackageResponse) environmentFailureReason() string {
+	if r.environmentState() != stagingStateFailed {
+		return ""
+	}
+	return cleanFailureMessage(r.StagingStatus.EnvironmentArtifact.FailureMessage)
+}
+
+// cleanFailureMessage makes the server's reason for a failure fit to show. It is text
+// from the server, so control characters are removed, as from any other server string,
+// and a blank reason is no reason. Runs of whitespace, line breaks included, become one
+// space first: removing a line break would glue the words either side of it. The second
+// pass closes a gap that removing a control character left. A reason that doesn't end
+// in punctuation gets a full stop, so it reads as a sentence wherever it is shown.
+func cleanFailureMessage(message string) string {
+	spaced := strings.Join(strings.Fields(message), " ")
+	reason := strings.Join(strings.Fields(stripControl(spaced)), " ")
+	if reason == "" {
+		return reason
+	}
+	if last, _ := utf8.DecodeLastRuneInString(reason); strings.ContainsRune(".!?", last) {
+		return reason
+	}
+	return reason + "."
 }
 
 // errStagingFailed reports that Model Serving couldn't copy a checkpoint's weights
