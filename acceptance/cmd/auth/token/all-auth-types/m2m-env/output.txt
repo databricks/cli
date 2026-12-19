@@ -1,0 +1,18 @@
+
+=== Without the flag, the environment credentials are not used
+
+>>> musterr [CLI] auth token
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== With the flag, the environment credentials get an M2M token
+
+>>> [CLI] auth token --experimental-all-auth-types
+{
+  "access_token": "oauth-token",
+  "token_type": "Bearer",
+  "expiry": "[EXPIRY]"
+}
+=== --force-refresh is accepted: every M2M call gets a new token
+
+>>> [CLI] auth token --experimental-all-auth-types --force-refresh --output text
+oauth-token
