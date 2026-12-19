@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.1/accounts/abc-123/settings-metadata"
+Response.Body = '''
+{
+  "settings_metadata": [
+    {"name": "setting-1", "display_name": "Setting one", "description": "The first setting.", "type": "BooleanMessage", "docs_link": "https://docs.example.test/setting-1"},
+    {"name": "setting-2", "type": "StringMessage"}
+  ]
+}
+'''

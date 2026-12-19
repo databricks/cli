@@ -1,0 +1,10 @@
+
+>>> [CLI] account workspace-assignment delete 1234 5678
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/permissionassignments/principals/5678"
+}
