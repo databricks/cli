@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._resource import Resource
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
+from databricks.bundles.core._unset import UnsetList
 from databricks.bundles.core._variable import (
     VariableOr,
     VariableOrList,
@@ -48,10 +49,10 @@ class ServicePrincipal(Resource):
     """
 
     entitlements: VariableOrList[ServicePrincipalEntitlement] = field(
-        default_factory=list
+        default_factory=UnsetList
     )
     """
-    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them. Python bundles treat `entitlements=[]` as omitted; use YAML to clear entitlements or create a principal without default entitlements.
+    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
     """
 
     lifecycle: VariableOrOptional[Lifecycle] = None
@@ -94,7 +95,7 @@ class ServicePrincipalDict(TypedDict, total=False):
 
     entitlements: VariableOrList[ServicePrincipalEntitlementParam]
     """
-    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them. Python bundles treat `entitlements=[]` as omitted; use YAML to clear entitlements or create a principal without default entitlements.
+    The entitlements of the service principal, such as `workspace-access` or `allow-cluster-create`. In YAML, omit this field to leave entitlements unmanaged or set it to `[]` to manage an empty list. On creation, omitting the field grants workspace defaults, while `[]` suppresses them.
     """
 
     lifecycle: VariableOrOptional[LifecycleParam]
