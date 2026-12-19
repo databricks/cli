@@ -61,3 +61,14 @@ trace $CLI bundle deploy
 trace show_requests | sort
 trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"
+
+title "The response to the publish after an update is cut off: deploy repeats the publish"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-cut"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" truncate 0 1
+trace $CLI bundle deploy
+trace show_requests | sort
+trace $CLI bundle plan
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"

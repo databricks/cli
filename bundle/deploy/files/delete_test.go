@@ -119,3 +119,61 @@ func TestDeleteStopsWhenOnlyTheLockWasDeleted(t *testing.T) {
 	_, err = w.Workspace.GetStatusByPath(ctx, path.Join(statePath, "resources.json"))
 	assert.NoError(t, err, "the other run's state is kept")
 }
+
+// TestDeleteFailsWhenTheRootStatusReadKeepsFailing: the first attempt removes the lock and fails.
+// Without the root's status it is not known whether the tree is gone, so destroy fails with the
+// status error, and the delete is neither repeated nor counted as done.
+func TestDeleteFailsWhenTheRootStatusReadKeepsFailing(t *testing.T) {
+	const root = "/Workspace/Users/u@example.test/.bundle/b/default"
+	statePath := path.Join(root, "state")
+	server := testserver.New(t)
+	rootDeletes := 0
+	rootStatusReads := 0
+	server.Handle("POST", "/api/2.0/workspace/delete", func(req testserver.Request) any {
+		var body struct {
+			Path      string `json:"path"`
+			Recursive bool   `json:"recursive"`
+		}
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		if !body.Recursive {
+			return req.Workspace.WorkspaceDelete(body.Path, false)
+		}
+		rootDeletes++
+		req.Workspace.WorkspaceDelete(path.Join(statePath, locker.LockFileName), false)
+		return testserver.Response{StatusCode: 500, Body: "internal error"}
+	})
+	server.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
+		p := req.URL.Query().Get("path")
+		if p == root {
+			rootStatusReads++
+			return testserver.Response{StatusCode: 500, Body: "internal error"}
+		}
+		return req.Workspace.WorkspaceGetStatus(p, false, false)
+	})
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	l, err := locker.CreateLocker("u@example.test", statePath, w)
+	require.NoError(t, err)
+	require.NoError(t, l.Lock(ctx, false))
+	dir := t.TempDir()
+	b := &bundle.Bundle{
+		BundleRootPath: dir,
+		SyncRootPath:   dir,
+		Config: config.Root{
+			Bundle:    config.Bundle{Target: "default"},
+			Workspace: config.Workspace{RootPath: root, StatePath: statePath},
+		},
+		Locker: l,
+	}
+	b.SetWorkpaceClient(w)
+
+	diags := bundle.Apply(ctx, b, Delete())
+	require.Error(t, diags.Error())
+	assert.Contains(t, diags.Error().Error(), "GET "+server.URL+"/api/2.0/workspace/get-status")
+	assert.Equal(t, 1, rootDeletes, "the delete is not repeated")
+	// Each repeat of the delete first reads the root's status, and that error is transient too.
+	assert.Equal(t, retry.MaxRetries, rootStatusReads)
+}
