@@ -6,12 +6,12 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/convert"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type resolveResourceReferencesForDisplay struct{}
@@ -38,68 +38,98 @@ func (m *resolveResourceReferencesForDisplay) Name() string {
 	return "ResolveResourceReferencesForDisplay"
 }
 
-var resourcesPath = dyn.NewPath(dyn.Key("resources"))
+var resourcesPath = structpath.NewPath(nil, "resources")
 
 func (m *resolveResourceReferencesForDisplay) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		lookup := func(path dyn.Path) (dyn.Value, error) {
-			// A pure reference to a whole resource (len 3) could include its sensitive fields.
-			if len(path) < 4 || !path.HasPrefix(resourcesPath) || dresources.IsSensitiveResourceField(path) {
-				return dyn.InvalidValue, dynvar.ErrSkipResolution
-			}
-			v, err := dyn.GetByPath(root, path)
-			if err != nil || !v.IsValid() || v.Kind() == dyn.KindNil {
-				return dyn.InvalidValue, dynvar.ErrSkipResolution
-			}
-			return v, nil
+	view := b.Config.View()
+	lookup := func(path *structpath.PathNode) (structvar.View, error) {
+		// A pure reference to a whole resource (len 3) could include its sensitive fields.
+		if path.Len() < 4 || !path.HasPrefix(resourcesPath) || dresources.IsSensitiveResourceField(path) {
+			return structvar.View{}, structvar.ErrSkipResolution
 		}
+		v := view.Lookup(path)
+		if !v.IsValid() || v.Kind() == structvar.KindNil {
+			return structvar.View{}, structvar.ErrSkipResolution
+		}
+		return v, nil
+	}
 
-		pattern := dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey())
-		resolved, err := dyn.MapByPattern(root, pattern, func(p dyn.Path, resource dyn.Value) (dyn.Value, error) {
-			// A resolved id is a string; normalize so it gets the field's type (e.g. int job_id).
-			v, err := dynvar.Resolve(resource, lookup)
-			if err != nil {
-				log.Debugf(ctx, "Not resolving references in %s for display: %s", p, err)
-				return resource, nil
+	// Resolve all resources against the configuration before changing it.
+	type update struct {
+		path  *structpath.PathNode
+		value any
+	}
+	var updates []update
+	b.Config.Resources.IterateAllResources(func(group, name string, _ config.ConfigResource) bool {
+		resourcePath := structpath.NewPath(nil, "resources", group, name)
+		templates := map[string]structvar.Template{}
+		paths := map[string]*structpath.PathNode{}
+		add := func(p *structpath.PathNode, s string) {
+			if _, ok := structvar.NewRef(s); ok {
+				key := p.SkipPrefix(3).String()
+				templates[key] = structvar.Template{Value: s}
+				paths[key] = p
 			}
-			normalized, ok := normalizeResource(p[1].Key(), v)
-			if !ok {
-				log.Debugf(ctx, "Not resolving references in %s for display: resolved values do not match the resource type", p)
-				return resource, nil
-			}
-			return normalized, nil
+		}
+		walk.ResourceStringsOf(&b.Config, group, name, walk.WithReferences, func(n *walk.Node, s string) (string, bool) {
+			add(n.Path(), s)
+			return "", false
 		})
-		if err != nil {
-			return dyn.InvalidValue, err
+		for p, ref := range b.Config.ReferencesUnder(resourcePath) {
+			add(p, ref)
+		}
+		if len(templates) == 0 {
+			return true
 		}
 
-		// Mutate leaves the typed config half-written if conversion fails, so check first.
-		var check config.Root
-		if err := convert.ToTyped(&check, resolved); err != nil {
-			return dyn.InvalidValue, err
+		resolved, err := structvar.Resolve(templates, lookup)
+		if err != nil {
+			log.Debugf(ctx, "Not resolving references in %s for display: %s", resourcePath.KeyString(), err)
+			return true
 		}
-		return resolved, nil
+		values := map[string]any{}
+		for key, v := range resolved {
+			values[key] = v.AsAny()
+		}
+		if !fitsResourceType(view.Lookup(resourcePath), group, values) {
+			log.Debugf(ctx, "Not resolving references in %s for display: resolved values do not match the resource type", resourcePath.KeyString())
+			return true
+		}
+		for key, value := range values {
+			updates = append(updates, update{paths[key], value})
+		}
+		return true
 	})
-	if err != nil {
-		log.Debugf(ctx, "Not resolving resource references for display: %s", err)
+
+	for _, u := range updates {
+		if _, err := b.Config.Decode(u.path, structvar.NewView(&u.value, nil, nil)); err != nil {
+			log.Debugf(ctx, "Not resolving %s for display: %s", u.path, err)
+		}
 	}
 	return nil
 }
 
-// normalizeResource normalizes v, a resource of the given group, to the resource's Go type
-// and reports whether it converts to that type without errors.
-func normalizeResource(group string, v dyn.Value) (dyn.Value, bool) {
+// fitsResourceType reports whether the resource (its view) of the given group still
+// converts to the resource's Go type without diagnostics after the values (keyed by
+// path within the resource) are set.
+func fitsResourceType(resource structvar.View, group string, values map[string]any) bool {
 	typ, ok := config.ResourcesTypes()[group]
 	if !ok {
-		return dyn.InvalidValue, false
+		return false
 	}
-	typed := reflect.New(typ).Interface()
-	normalized, diags := convert.Normalize(typed, v)
-	if len(diags) > 0 {
-		return dyn.InvalidValue, false
+	scratch := &structvar.StructVar{Value: reflect.New(typ).Interface()}
+	if diags, err := scratch.Assign(nil, resource); err != nil || len(diags) > 0 {
+		return false
 	}
-	if err := convert.ToTyped(typed, normalized); err != nil {
-		return dyn.InvalidValue, false
+	for key, value := range values {
+		// The keys are path strings, like the keys of Refs.
+		path, ok := structvar.ParseRefKey(key)
+		if !ok {
+			return false
+		}
+		if diags, err := scratch.Assign(path, structvar.NewView(&value, nil, nil)); err != nil || len(diags) > 0 {
+			return false
+		}
 	}
-	return normalized, true
+	return true
 }

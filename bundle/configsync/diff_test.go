@@ -4,15 +4,14 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -1116,7 +1115,7 @@ func TestExtractChangesSkipsPermissionsAndGrants(t *testing.T) {
 }
 
 func TestExtractChangesDeclaredPermissions(t *testing.T) {
-	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 resources:
   jobs:
     my_job:
@@ -1128,15 +1127,11 @@ resources:
         - level: CAN_MANAGE
           user_name: edited@example.com
 `))
-	require.NoError(t, err)
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *root}
 	// FixPermissions adds the current user's entry, with no location.
-	value, err = dyn.Set(value, "resources.jobs.my_job.permissions", dyn.V(append(
-		value.Get("resources").Get("jobs").Get("my_job").Get("permissions").MustSequence(),
-		dyn.V(map[string]dyn.Value{"level": dyn.V("IS_OWNER"), "user_name": dyn.V("me@example.com")}),
-	)))
-	require.NoError(t, err)
-	b := &bundle.Bundle{}
-	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
+	job := b.Config.Resources.Jobs["my_job"]
+	job.Permissions = append(job.Permissions, resources.JobPermission{Level: "IS_OWNER", UserName: "me@example.com"})
 
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.jobs.my_job": {},
@@ -1262,7 +1257,7 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 }
 
 func TestAddUndeployedPermissionsChanges(t *testing.T) {
-	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 resources:
   jobs:
     my_job:
@@ -1274,17 +1269,13 @@ resources:
         - level: CAN_VIEW
           group_name: users
 `))
-	require.NoError(t, err)
-	// FixPermissions adds the current user's entry, with no location.
-	value, err = dyn.Set(value, "resources.jobs.my_job.permissions", dyn.V(append(
-		value.Get("resources").Get("jobs").Get("my_job").Get("permissions").MustSequence(),
-		dyn.V(map[string]dyn.Value{"level": dyn.V("IS_OWNER"), "user_name": dyn.V("me@example.com")}),
-	)))
-	require.NoError(t, err)
+	require.NoError(t, diags.Error())
 	adapters, err := dresources.InitAll(nil)
 	require.NoError(t, err)
-	b := &bundle.Bundle{}
-	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
+	b := &bundle.Bundle{Config: *root}
+	// FixPermissions adds the current user's entry, with no location.
+	job := b.Config.Resources.Jobs["my_job"]
+	job.Permissions = append(job.Permissions, resources.JobPermission{Level: "IS_OWNER", UserName: "me@example.com"})
 	b.DeploymentBundle.Adapters = adapters
 	b.DeploymentBundle.StateCache.Store("resources.jobs.my_job.permissions", &structvar.StructVar{
 		Value: &dresources.PermissionsState{EmbeddedSlice: []dresources.StatePermission{
@@ -1326,7 +1317,7 @@ func TestLookupDeployedFieldReadsRemoteState(t *testing.T) {
 }
 
 func TestExtractChangesEmptyRemotePermissions(t *testing.T) {
-	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 resources:
   apps:
     my_app:
@@ -1334,9 +1325,8 @@ resources:
         - level: CAN_USE
           group_name: users
 `))
-	require.NoError(t, err)
-	b := &bundle.Bundle{}
-	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *root}
 
 	declared := []dresources.StatePermission{{Level: "CAN_USE", GroupName: "users"}}
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{

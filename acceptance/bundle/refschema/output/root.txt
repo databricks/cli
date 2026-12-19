@@ -1,4 +1,4 @@
-__locations	*dynloc.Locations	INPUT
+__locations	*loctable.Locations	INPUT
 __locations.files	[]string	INPUT
 __locations.files[*]	string	INPUT
 __locations.locations	map[string][][]int	INPUT
@@ -6,7 +6,7 @@ __locations.locations.*	[][]int	INPUT
 __locations.locations.*[*]	[]int	INPUT
 __locations.locations.*[*][*]	int	INPUT
 __locations.version	int	INPUT
-__references	*dynref.References	INPUT
+__references	*reftable.References	INPUT
 __references.expressions	map[string]string	INPUT
 __references.expressions.*	string	INPUT
 __references.other	map[string][]string	INPUT

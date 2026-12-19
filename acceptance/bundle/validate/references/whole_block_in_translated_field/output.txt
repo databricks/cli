@@ -1,15 +1,12 @@
 
 >>> [CLI] bundle validate
-Error: failed to normalize paths: expected a map to index "resources.jobs.other.tasks[0].notebook_task.notebook_path", found string
-
 Name: whole-block-reference
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/whole-block-reference/default
 
-Found 1 error
+Validation OK!
 
 >>> [CLI] bundle plan -o json
-Error: failed to normalize paths: expected a map to index "resources.jobs.other.tasks[0].notebook_task.notebook_path", found string
-
+{"notebook_path":"/Workspace/Users/[USERNAME]/.bundle/whole-block-reference/default/files/notebook"}

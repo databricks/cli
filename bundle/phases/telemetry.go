@@ -18,7 +18,6 @@ import (
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
@@ -406,13 +405,10 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 	}
 
 	resourcesCount := int64(0)
-	_, err := dyn.MapByPattern(b.Config.Value(), dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey()), func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+	b.Config.Resources.IterateAllResources(func(string, string, config.ConfigResource) bool {
 		resourcesCount++
-		return v, nil
+		return true
 	})
-	if err != nil {
-		log.Debugf(ctx, "failed to count resources: %s", err)
-	}
 
 	var jobsIds []string
 	for _, job := range b.Config.Resources.Jobs {
