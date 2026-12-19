@@ -154,3 +154,9 @@ func TestMLflowRunLabelEscapesTheRunIDFallback(t *testing.T) {
 	assert.Equal(t, controlEscaped, mlflowRunLabel("", controlPayload, 0))
 	assert.Equal(t, "…u001b[31mz\\rw", mlflowRunLabel("", controlPayload, 14))
 }
+
+func TestOutputLineRemovesColorsAndEscapesTheRest(t *testing.T) {
+	// A model server's colors are dropped; anything else that acts on the terminal is shown escaped.
+	assert.Equal(t, `error: x\u001b]0;pwned\u0007 \u001b[2Jdone`, outputLine("\x1b[31merror:\x1b[0m x\x1b]0;pwned\x07\n\x1b[2Jdone"))
+	assert.Equal(t, `x\u001b[31my`, oneLine("x\x1b[31my"))
+}
