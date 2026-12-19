@@ -152,7 +152,14 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 					req.Workspace.RepoExists(statusPath) {
 					return local(req)
 				}
-				return handler(req)
+				response := handler(req).(testserver.Response)
+				if req.URL.Query().Get("return_git_info") != "true" || response.StatusCode < 200 || response.StatusCode >= 300 {
+					return response
+				}
+				// A folder that mkdirs made inside a Git folder lives in Litebox, which never saw
+				// the repo, so its Git info comes from testserver.
+				// Ask the workspace itself, not the registered handler, which a test can stub.
+				return withTestserverGitInfo(response, req.Workspace.WorkspaceGetStatus(statusPath, true, false))
 			}
 		case "/api/2.0/workspace/delete":
 			local := h
@@ -215,6 +222,55 @@ func otherWorkspaceSpelling(p string) string {
 		return strings.TrimPrefix(p, "/Workspace")
 	}
 	return "/Workspace" + p
+}
+
+// gitInfoFields are the get-status fields testserver adds for an object inside a Git folder.
+var gitInfoFields = []string{"git_info", "directory_info"}
+
+// withTestserverGitInfo returns Litebox's get-status answer with the Git folder fields of
+// testserver's answer for the same path, when testserver also holds the object, as it does for a
+// folder that mkdirs made, and places it in a Git folder. If testserver places the object in a Git
+// folder but Litebox's 2xx body is not a workspace object, the request fails rather than lose the
+// Git info.
+func withTestserverGitInfo(litebox, local testserver.Response) testserver.Response {
+	if local.StatusCode != 0 && local.StatusCode != http.StatusOK {
+		return litebox
+	}
+	localJSON, err := json.Marshal(local.Body)
+	if err != nil {
+		return liteboxFailure(err)
+	}
+	var localFields map[string]json.RawMessage
+	if err := json.Unmarshal(localJSON, &localFields); err != nil {
+		return liteboxFailure(err)
+	}
+	if _, ok := localFields["git_info"]; !ok {
+		return litebox
+	}
+
+	// The Litebox handler returns the body it read, which on a 2xx is a workspace object. Any other
+	// body would drop the Git info without a trace, so it fails the request instead.
+	raw, ok := litebox.Body.([]byte)
+	var fields map[string]json.RawMessage
+	if !ok || json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return testserver.Response{StatusCode: http.StatusBadGateway, Body: map[string]string{
+			"error_code": "LITEBOX_UNEXPECTED_RESPONSE",
+			"message":    "get-status from Litebox returned no workspace object to add the Git info to",
+		}}
+	}
+	for _, key := range gitInfoFields {
+		if value, ok := localFields[key]; ok {
+			fields[key] = value
+		}
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return liteboxFailure(err)
+	}
+	headers := litebox.Headers.Clone()
+	// The body changed length.
+	headers.Del("Content-Length")
+	return testserver.Response{StatusCode: litebox.StatusCode, Headers: headers, Body: body}
 }
 
 func liteboxFailure(err error) testserver.Response {

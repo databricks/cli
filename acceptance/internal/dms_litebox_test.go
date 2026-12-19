@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,6 +23,27 @@ func liteboxTestRequest(t *testing.T, method, url, body string) int {
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	return resp.StatusCode
+}
+
+// liteboxCreateRepo creates a Git folder at path through the repos API, which testserver alone
+// serves, and returns its id.
+func liteboxCreateRepo(t *testing.T, serverURL, path string) int64 {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, serverURL+"/api/2.0/repos",
+		strings.NewReader(`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+path+`"}`))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer test-token")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	var repo struct {
+		ID int64 `json:"id"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&repo)
+	resp.Body.Close()
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.NotZero(t, repo.ID)
+	return repo.ID
 }
 
 // Litebox holds only the folders, so it would accept a non-recursive delete of a folder whose
@@ -118,21 +140,7 @@ func TestRouteLiteboxGetStatusAndDeleteOfRepo(t *testing.T) {
 	})
 
 	createRepo := func(path string) string {
-		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/2.0/repos",
-			strings.NewReader(`{"url":"https://github.com/databricks/cli","provider":"gitHub","path":"`+path+`"}`))
-		require.NoError(t, err)
-		req.Header.Set("Authorization", "Bearer test-token")
-		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
-		var repo struct {
-			ID int64 `json:"id"`
-		}
-		err = json.NewDecoder(resp.Body).Decode(&repo)
-		resp.Body.Close()
-		require.NoError(t, err)
-		require.Equal(t, http.StatusOK, resp.StatusCode)
-		require.NotZero(t, repo.ID)
-		return fmt.Sprintf("%s/api/2.0/repos/%d", server.URL, repo.ID)
+		return fmt.Sprintf("%s/api/2.0/repos/%d", server.URL, liteboxCreateRepo(t, server.URL, path))
 	}
 	repoURL := createRepo("/Repos/me/repo")
 	require.Equal(t, int32(0), forwarded.Load(), "the repos API does not reach Litebox")
@@ -211,6 +219,113 @@ func TestRouteLiteboxGetStatusAndDeleteOfRepo(t *testing.T) {
 		assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"`+tc.repoPath+`","recursive":true}`), tc.repoPath)
 		assert.Equal(t, before+1, forwarded.Load(), "the delete of %s reaches Litebox after mkdirs of %s", tc.repoPath, tc.mkdirsPath)
 		assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, gitURL, ""), "the delete removes the repo at %s", tc.repoPath)
+	}
+}
+
+// mkdirs puts a folder inside a Git folder in Litebox, which never saw the repo, so get-status of
+// it with return_git_info=true must carry testserver's Git info on Litebox's object.
+func TestRouteLiteboxGetStatusGitInfoInsideRepo(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	// The handler runs on the server's goroutine.
+	var forwarded atomic.Int32
+	routeLitebox(server, func(req testserver.Request) any {
+		forwarded.Add(1)
+		switch req.URL.Path {
+		case "/api/2.0/workspace/mkdirs":
+			return testserver.Response{StatusCode: http.StatusOK, Body: map[string]string{}}
+		case "/api/2.0/workspace/get-status":
+			path := req.URL.Query().Get("path")
+			switch path {
+			case "/Repos/me/repo/missing":
+				return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{}}
+			case "/Repos/me/repo/null":
+				return testserver.Response{StatusCode: http.StatusOK, Body: []byte("null")}
+			case "/Repos/me/repo/unread":
+				return testserver.Response{StatusCode: http.StatusOK, Body: map[string]string{"path": path}}
+			}
+			body := []byte(`{"object_type":"DIRECTORY","path":"` + path + `","object_id":777}`)
+			// Litebox's headers declare the length of its own body.
+			return testserver.Response{
+				StatusCode: http.StatusOK,
+				Headers:    http.Header{"Content-Type": {"application/json"}, "Content-Length": {strconv.Itoa(len(body))}},
+				Body:       body,
+			}
+		}
+		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{}}
+	})
+
+	repoID := liteboxCreateRepo(t, server.URL, "/Repos/me/repo")
+	gitCliID := liteboxCreateRepo(t, server.URL, "/Users/me/gitcli")
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me/repo/sub"}`))
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Users/me/gitcli/sub"}`))
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Users/me/plain"}`))
+
+	getStatus := func(query string) (int, map[string]any) {
+		req, err := http.NewRequest(http.MethodGet, server.URL+"/api/2.0/workspace/get-status?"+query, nil)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer test-token")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+		return resp.StatusCode, body
+	}
+
+	before := forwarded.Load()
+	status, body := getStatus("path=/Repos/me/repo/sub&return_git_info=true")
+	assert.Equal(t, http.StatusOK, status)
+	assert.Equal(t, before+1, forwarded.Load(), "the get-status reaches Litebox")
+	gitInfo, _ := body["git_info"].(map[string]any)
+	assert.NotEmpty(t, gitInfo["head_commit_id"])
+	assert.Equal(t, map[string]any{
+		"object_type": "DIRECTORY",
+		"path":        "/Repos/me/repo/sub",
+		"object_id":   float64(777),
+		"git_info": map[string]any{
+			"branch":         "main",
+			"head_commit_id": gitInfo["head_commit_id"],
+			"id":             float64(repoID),
+			"path":           "/Repos/me/repo",
+			"url":            "https://github.com/databricks/cli",
+		},
+	}, body)
+
+	// A Git folder with Git CLI access marks the folder in directory_info and keeps no Git metadata.
+	status, body = getStatus("path=/Users/me/gitcli/sub&return_git_info=true")
+	assert.Equal(t, http.StatusOK, status)
+	assert.Equal(t, map[string]any{
+		"object_type":    "DIRECTORY",
+		"path":           "/Users/me/gitcli/sub",
+		"object_id":      float64(777),
+		"directory_info": map[string]any{"is_git_folder": true},
+		"git_info": map[string]any{
+			"id":   float64(gitCliID),
+			"path": "/Users/me/gitcli",
+		},
+	}, body)
+
+	// Without return_git_info, or outside a Git folder, Litebox's answer passes through as is.
+	for _, query := range []string{"path=/Repos/me/repo/sub", "path=/Users/me/plain&return_git_info=true"} {
+		status, body := getStatus(query)
+		assert.Equal(t, http.StatusOK, status, query)
+		assert.NotContains(t, body, "git_info", query)
+		assert.Equal(t, "777", fmt.Sprint(body["object_id"]), query)
+	}
+
+	// Litebox decides whether the object exists, even where testserver holds it.
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Repos/me/repo/missing"}`))
+	status, _ = getStatus("path=/Repos/me/repo/missing&return_git_info=true")
+	assert.Equal(t, http.StatusNotFound, status)
+
+	// A Litebox answer that is no workspace object, or not the bytes the handler read, can't carry the
+	// Git info, so the request fails rather than lose it.
+	for _, path := range []string{"/Repos/me/repo/null", "/Repos/me/repo/unread"} {
+		require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"`+path+`"}`))
+		status, body = getStatus("path=" + path + "&return_git_info=true")
+		assert.Equal(t, http.StatusBadGateway, status, path)
+		assert.Equal(t, "LITEBOX_UNEXPECTED_RESPONSE", body["error_code"], path)
 	}
 }
 
