@@ -55,7 +55,7 @@ class Environment:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Customer-provided container image to use as the whole environment for this workload, stored in
+    [Beta] Customer-provided container image to use as the whole environment for this workload, stored in
     Databricks Artifact Registry and named by its Unity Catalog name and tag, as
     `catalog.schema.artifact:tag`. Cannot be combined with `environment_version` or
     `base_environment`.
@@ -123,7 +123,7 @@ class EnvironmentDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Customer-provided container image to use as the whole environment for this workload, stored in
+    [Beta] Customer-provided container image to use as the whole environment for this workload, stored in
     Databricks Artifact Registry and named by its Unity Catalog name and tag, as
     `catalog.schema.artifact:tag`. Cannot be combined with `environment_version` or
     `base_environment`.
