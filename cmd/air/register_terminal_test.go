@@ -21,7 +21,7 @@ func TestRegisterWaitSpinnerOnATerminal(t *testing.T) {
 	cfg := writeConfigFile(t, "register.yaml", commandRegisterConfig)
 	prog := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		var stdout bytes.Buffer
-		_ = runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL, "file", cfg, "idempotency-key", "key-1")
+		_ = runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL, "file", cfg)
 		return struct{}{}, nil
 	})
 	prog.WaitForOrExit("Copying the weights")

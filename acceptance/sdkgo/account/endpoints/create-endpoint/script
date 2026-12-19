@@ -1,0 +1,4 @@
+trace $CLI account endpoints create-endpoint accounts/abc-123 endpoint us-west-2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

@@ -61,21 +61,23 @@ func sigtermOn(t *testing.T, next http.Handler, trigger func(*http.Request) bool
 	return srv
 }
 
-func TestRegisterEndsOnSIGTERMWithTheCommandToContinue(t *testing.T) {
+func TestRegisterEndsOnSIGTERMSayingToRegisterAgain(t *testing.T) {
 	fake := newFakeModelServing(t, stagingInProgress)
 	fake.statuses = []string{statusInProgress}
-	srv := sigtermOn(t, fake, func(r *http.Request) bool { return r.URL.Path == registerModelPackagePath })
+	// The signal comes with the first status check, once the version is registered: one
+	// that came with the register request could beat its answer, and then the error
+	// names no version.
+	srv := sigtermOn(t, fake, func(r *http.Request) bool { return r.URL.Path == stagingStatusPath })
 
 	// The copy never ends, so only the signal ends the command before --timeout.
 	var buf bytes.Buffer
-	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1", "timeout", "10s")
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "timeout", "10s")
 	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INTERRUPTED", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
-	assert.Contains(t, got.Error.Message, "air models register was interrupted while registering a version of main.models.qwen.")
-	assert.Contains(t, got.Error.Message, " --idempotency-key key-1 --timeout 10s -o json")
+	assert.Equal(t, "air models register was interrupted while registering version 3 of main.models.qwen, which stays pending and can't be served. Run the command again to register a new version.", got.Error.Message)
 }
 
 func TestServeEndsOnSIGTERMWithTheCommandToContinue(t *testing.T) {

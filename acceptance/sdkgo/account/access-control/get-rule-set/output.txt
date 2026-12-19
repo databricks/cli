@@ -1,0 +1,26 @@
+
+>>> [CLI] account access-control get-rule-set accounts/abc-123/servicePrincipals/1234/ruleSets/default RENUAAABs+M/2w==
+{
+  "etag": "RENUAAABs+M/2w==",
+  "grant_rules": [
+    {
+      "principals": [
+        "users/someone@example.com"
+      ],
+      "role": "roles/servicePrincipal.manager"
+    }
+  ],
+  "name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/accounts/abc-123/access-control/rule-sets",
+  "q": {
+    "etag": "RENUAAABs+M/2w==",
+    "name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default"
+  }
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -844,6 +845,167 @@ func TestServeReportsAFailedUpdateAsPermanent(t *testing.T) {
 		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4", got.Error.Message)
 }
 
+// The JSON error carries the lines of the service log in its logs field, as well as in its
+// message, so a script reads them without parsing the message.
+func TestServeEndpointFailureCarriesTheServiceLogInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.failure = "Model server crashed before it became ready (exit code 3)."
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	logs := "Loading weights\nerror: out of memory\n"
+	endpoints.serviceLog = &logs
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	// One envelope and nothing else on stdout.
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []string{"Loading weights", "error: out of memory"}, got.Error.Logs)
+	assert.Contains(t, got.Error.Message, "Last lines of the service logs:\n  Loading weights\n  error: out of memory\n\nTo read the service logs, run:")
+}
+
+// A dedicated checkpoint's failed update lists its events in the JSON error's events field,
+// newest first, and has no logs field: it has no service log.
+func TestServeReportsTheEventsOfAFailedDedicatedCheckpointInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.events = []fakeEvent{
+		{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed.", timestamp: 1797469535000, configVersion: 3},
+		{eventType: "ENDPOINT_MODEL_SCAN_EVENT", message: "Model preparation attempt failed during scan (EXAMPLE_CODE).", timestamp: 1797469534000, configVersion: 2},
+	}
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	// One envelope and nothing else on stdout.
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
+	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED\n\n"+
+		"Latest events on the endpoint, newest first:\n"+
+		"  2026-12-17T01:05:35Z  config version 3  Configuration deployment failed.\n"+
+		"  2026-12-17T01:05:34Z  config version 2  Model preparation attempt failed during scan (EXAMPLE_CODE).\n"+
+		"To list its events again, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events", got.Error.Message)
+	assert.Equal(t, []errorEvent{
+		{Time: "2026-12-17T01:05:35Z", ConfigVersion: 3, Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."},
+		{Time: "2026-12-17T01:05:34Z", ConfigVersion: 2, Type: "ENDPOINT_MODEL_SCAN_EVENT", Message: "Model preparation attempt failed during scan (EXAMPLE_CODE)."},
+	}, got.Error.Events)
+	assert.Empty(t, got.Error.Logs)
+	assert.NotContains(t, buf.String(), `"logs"`)
+}
+
+// An event with no timestamp has no "time" in the JSON error, where the text says "unknown time".
+func TestServeReportsAnEventWithNoTimeInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.events = []fakeEvent{{eventType: "ENDPOINT_UPDATE_EVENT", message: "Configuration deployment failed."}}
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []errorEvent{{Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."}}, got.Error.Events)
+	var raw struct {
+		Error struct {
+			Events []map[string]any `json:"events"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &raw))
+	require.Len(t, raw.Error.Events, 1)
+	assert.NotContains(t, raw.Error.Events[0], "time")
+	assert.NotContains(t, raw.Error.Events[0], "config_version")
+	assert.Contains(t, got.Error.Message, "\n  unknown time  Configuration deployment failed.\n")
+}
+
+// A quoted config version is shown as the number in the JSON error too.
+func TestServeReportsAQuotedConfigVersionInJSON(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.deployFails = true
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.eventsRaw = `{"events": [{"event_type": "ENDPOINT_UPDATE_EVENT", "message": "Configuration deployment failed.", "timestamp": 1797469535000, "config_version": "3"}]}`
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, dedicatedServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, []errorEvent{{Time: "2026-12-17T01:05:35Z", ConfigVersion: 3, Type: "ENDPOINT_UPDATE_EVENT", Message: "Configuration deployment failed."}}, got.Error.Events)
+}
+
+// A stop during the reads that describe a failed update doesn't replace the failure. A cancel
+// stops the command as an interrupt does, and a timeout as --timeout does; either way the
+// command reports the failure, in text and JSON, as it would have without the stop.
+func TestServeReportsAnUpdateFailureWhenAReadIsStopped(t *testing.T) {
+	const eventsFailed = "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED\n\n" +
+		"To list its events, run:\n  databricks api get /api/2.0/serving-endpoints/qwen-chat/events"
+	const logsFailed = "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n" +
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\n" +
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4"
+	for _, read := range []string{"events", "logs"} {
+		for _, stop := range []string{"cancel", "timeout"} {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(read+" "+stop+" "+string(out), func(t *testing.T) {
+					t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "databrickscfg"))
+					ctx, cancel := context.WithCancel(fastRetries(t.Context()))
+					t.Cleanup(cancel)
+
+					endpoints := newFakeEndpoints(t, nil)
+					endpoints.deployFails = true
+					endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+					config, mlmodel, want := dedicatedServeConfig, dedicatedMLmodel, eventsFailed
+					if read == "logs" {
+						endpoints.failure = "Model server crashed before it became ready (exit code 3)."
+						config, mlmodel, want = minimalServeConfig, commandMLmodel, logsFailed
+					}
+					flagValues := []string{"watch", "true"}
+					switch {
+					case stop == "cancel" && read == "events":
+						endpoints.onEvents = cancel
+					case stop == "cancel":
+						endpoints.onLogs = cancel
+					case read == "events":
+						endpoints.eventsDelay = time.Minute
+						flagValues = append(flagValues, "timeout", "300ms")
+					default:
+						endpoints.logsDelay = time.Minute
+						flagValues = append(flagValues, "timeout", "300ms")
+					}
+					srv, _ := serveServer(t, endpoints, mlmodel)
+
+					var buf bytes.Buffer
+					var stderr io.Writer = &buf
+					if out == flags.OutputJSON {
+						stderr = io.Discard
+					}
+					ctx = cmdio.InContext(ctx, cmdio.NewIO(t.Context(), out, nil, &buf, stderr, "", ""))
+					flagValues = append([]string{"file", writeConfigFile(t, "serve.yaml", config)}, flagValues...)
+					err := runModelCmdIn(t, ctx, newServeCommand(), out, &buf, srv.URL, flagValues...)
+
+					if out == flags.OutputJSON {
+						require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+						var got errorEnvelope
+						require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+						assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
+						assert.Equal(t, "PERMANENT", got.Error.Kind)
+						assert.False(t, got.Error.Retryable)
+						assert.Equal(t, want, got.Error.Message)
+						return
+					}
+					assert.EqualError(t, err, want)
+				})
+			}
+		}
+	}
+}
+
 func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	// The first read of the endpoint fails, and so does every retry of it.
@@ -1015,6 +1177,224 @@ func TestServeRefusesABlankVersionInTheFile(t *testing.T) {
 	assert.Contains(t, got.Error.Message, "model_version is empty")
 }
 
+// minimalDryRunText is the text dry run of minimalServeConfig, as printed.
+const minimalDryRunText = "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat. Without compute in the config:\n" +
+	"  An endpoint that serves one version of main.models.qwen on the same kind of compute keeps its compute.\n" +
+	"  A new endpoint, or one serving nothing, gets the default for the version's kind:\n" +
+	"    GPU_1xA10 with 1 replica for a version registered with a command.\n" +
+	"    600 model units in latency_sensitive mode for a checkpoint registered without engine.\n" +
+	"    CPU with 1 replica for any other version.\n" +
+	"  Serving refuses an endpoint that serves another model, or more than one version of main.models.qwen.\n" +
+	"  Serving also refuses one that serves main.models.qwen on the other kind of compute: dedicated inference or replicas.\n" +
+	"  When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing the endpoint.\n" +
+	"  Serving checks that the version can run on the endpoint's compute.\n" +
+	"Dry run: configuration for endpoint \"qwen-chat\" is valid; nothing was changed.\n"
+
+// defaultComputeJSON is the default_compute of a plan for a config that names no compute.
+const defaultComputeJSON = `"default_compute": {
+	"command": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 1, "max_replicas": 1}},
+	"dedicated": {"mode": "latency_sensitive", "model_units": {"min_units": 600, "max_units": 600}},
+	"other": {"gpu": {"accelerator_type": "CPU", "min_replicas": 1, "max_replicas": 1}}}`
+
+// A model name the server refuses fails the dry run, before anything is sent.
+func TestServeDryRunRefusesAModelNameTheServerRefuses(t *testing.T) {
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "uc-model", "main.models.qwen:v1", "dry-run", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Contains(t, got.Error.Message, `--uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:v1"`)
+}
+
+// The character rule applies to the dry run too: the real run refuses such a name before
+// any request, so a dry run that passed it would say the config is valid.
+func TestServeDryRunRefusesAnEndpointNameWithAPathCharacter(t *testing.T) {
+	for _, name := range []string{"a b", "x/../../jobs", strings.Repeat("é", 32)} {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "endpoint-name", name, "dry-run", "true")
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Equal(t, fmt.Sprintf(`the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`, name), got.Error.Message)
+		})
+	}
+}
+
+// A name set by --override is checked like one in the file, in the dry run too.
+func TestServeDryRunRefusesAnOverriddenEndpointNameWithAPathCharacter(t *testing.T) {
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "override", "endpoint_name=a b", "dry-run", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Equal(t, `the endpoint name "a b" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`, got.Error.Message)
+}
+
+// The dry run doesn't refuse an endpoint name that the server refuses on create. It
+// notes each create rule the name breaks, in the JSON plan's warnings.
+func TestServeDryRunNotesTheCreateRulesAnEndpointNameBreaks(t *testing.T) {
+	long := "air-caj-" + strings.Repeat("x", 60)
+	tests := []struct {
+		name         string
+		config       string
+		flags        []string
+		wantWarnings []string
+	}{
+		{
+			name:  "flag longer than 63 characters",
+			flags: []string{"endpoint-name", long},
+			wantWarnings: []string{
+				`Serving refuses endpoint name "` + long + `" when it creates an endpoint: it's longer than 63 characters.`,
+				`Endpoint name "` + long + `" works only if an endpoint with that name already exists.`,
+			},
+		},
+		{
+			name:  "flag starts with a dash",
+			flags: []string{"endpoint-name", "-air-caj"},
+			wantWarnings: []string{
+				`Serving refuses endpoint name "-air-caj" when it creates an endpoint: it doesn't start with a letter or digit.`,
+				`Endpoint name "-air-caj" works only if an endpoint with that name already exists.`,
+			},
+		},
+		{
+			name:   "file starts with a dash",
+			config: "uc_model: main.models.qwen\nendpoint_name: -air-caj\n",
+			wantWarnings: []string{
+				`Serving refuses endpoint name "-air-caj" when it creates an endpoint: it doesn't start with a letter or digit.`,
+				`Endpoint name "-air-caj" works only if an endpoint with that name already exists.`,
+			},
+		},
+		{
+			name:  "override ends with a dash",
+			flags: []string{"override", "endpoint_name=air-caj-"},
+			wantWarnings: []string{
+				`Serving refuses endpoint name "air-caj-" when it creates an endpoint: it doesn't end with a letter or digit.`,
+				`Endpoint name "air-caj-" works only if an endpoint with that name already exists.`,
+			},
+		},
+		{
+			name:  "flag is the reserved name",
+			flags: []string{"endpoint-name", "New"},
+			wantWarnings: []string{
+				`Serving refuses endpoint name "New" when it creates an endpoint: "new" is a reserved name.`,
+				`Endpoint name "New" works only if an endpoint with that name already exists.`,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := tt.config
+			if config == "" {
+				config = minimalServeConfig
+			}
+			var buf bytes.Buffer
+			require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", config, append(tt.flags, "dry-run", "true")...))
+			got := serveJSON(t, &buf)
+			assert.Equal(t, "DRY_RUN_OK", got.Status)
+			assert.Equal(t, tt.wantWarnings, got.Plan.Warnings)
+		})
+	}
+}
+
+// The server checks an endpoint name's create rules only when it creates the endpoint,
+// so air serve refuses such a name there, after the endpoint lookup and before the
+// create is sent. The dry run accepts it.
+func TestServeRefusesAnEndpointNameOnCreate(t *testing.T) {
+	tests := []struct {
+		name    string
+		wantErr string
+	}{
+		{
+			name:    "New",
+			wantErr: `serving version 4 of main.models.qwen on endpoint New failed: can't create an endpoint named "New": "new" is a reserved name; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "Databricks-Qwen",
+			wantErr: `serving version 4 of main.models.qwen on endpoint Databricks-Qwen failed: can't create an endpoint named "Databricks-Qwen": names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "-air-caj",
+			wantErr: `serving version 4 of main.models.qwen on endpoint -air-caj failed: can't create an endpoint named "-air-caj": it doesn't start with a letter or digit; choose another name with --endpoint-name or endpoint_name`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			endpoints := newFakeEndpoints(t, nil)
+			srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+			var buf bytes.Buffer
+			require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "endpoint-name", tt.name, "dry-run", "true"))
+			assert.Equal(t, "DRY_RUN_OK", serveJSON(t, &buf).Status)
+
+			buf.Reset()
+			err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "endpoint-name", tt.name)
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.False(t, got.Error.Retryable)
+			assert.Equal(t, tt.wantErr, got.Error.Message)
+			assert.Empty(t, endpoints.writes)
+		})
+	}
+}
+
+// An endpoint that exists is updated under its name, whichever create rules the name
+// breaks: the server checks them on create only.
+func TestServeUpdatesAnEndpointWhoseNameBreaksCreateRules(t *testing.T) {
+	for _, name := range []string{"New", "-air-caj"} {
+		t.Run(name, func(t *testing.T) {
+			existing := endpointServing(testEntity("2"), readyState)
+			existing.Name = name
+			endpoints := newFakeEndpoints(t, existing)
+			srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+			var buf bytes.Buffer
+			require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "endpoint-name", name, "watch", "true", "override", "compute.gpu.min_replicas=2"))
+			assert.Equal(t, []string{"update"}, endpoints.writes)
+		})
+	}
+}
+
+// The text dry run notes what serving refuses on create, and says nothing about a name
+// that breaks no create rule.
+func TestServeDryRunSaysWhatServingRefusesOnCreate(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "endpoint-name", "New", "dry-run", "true"))
+	assert.Contains(t, buf.String(), `Serving refuses endpoint name "New" when it creates an endpoint: "new" is a reserved name.`)
+	assert.Contains(t, buf.String(), `Endpoint name "New" works only if an endpoint with that name already exists.`)
+
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "dry-run", "true"))
+	assert.NotContains(t, buf.String(), "Serving refuses endpoint name")
+	assert.NotContains(t, buf.String(), "works only if an endpoint with that name already exists")
+}
+
+// A name with a character its URL path can't carry is refused before any request, so
+// the lookup never sends it to another path.
+func TestServeRefusesAnEndpointNameWithAPathCharacterBeforeAnyRequest(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The SDK's own discovery request is not the command's: only the API's paths count.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "endpoint-name", "x/../../jobs")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Contains(t, got.Error.Message, `the endpoint name "x/../../jobs" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name`)
+}
+
 func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	cmd := newServeCommand()
 	require.NoError(t, cmd.Flags().Set("dry-run", "true"))
@@ -1022,17 +1402,16 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.")
-	assert.Contains(t, buf.String(), `Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.`)
+	assert.Equal(t, minimalDryRunText, buf.String())
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", gpuServeConfig, "dry-run", "true"))
-	assert.Contains(t, buf.String(), "Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat, on the compute in the file. Serving checks that the version can run on it.")
+	assert.Contains(t, buf.String(), "Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat, on the compute in the config. Serving checks that the version can run on it.")
 
 	// A compute block with nothing in it names no compute, as when serving.
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig+"compute: {}\n", "dry-run", "true"))
-	assert.Contains(t, buf.String(), "on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.")
+	assert.Equal(t, minimalDryRunText, buf.String())
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
@@ -1046,10 +1425,40 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "model_version": "3",
 		"compute": {"gpu": {"accelerator_type": "GPU_1xA10", "min_replicas": 0, "max_replicas": 2}}}`, dryRunPlanJSON(t, &buf))
 
-	// A file without compute has none in the plan.
+	// A file without compute has none in the plan, only the default compute serving uses.
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat"}`, dryRunPlanJSON(t, &buf))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", `+defaultComputeJSON+`}`, dryRunPlanJSON(t, &buf))
+}
+
+// A compute block with nothing in it is in the plan as written, next to the default
+// compute serving uses for it.
+func TestServeDryRunPlanWithAnEmptyComputeBlock(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig+"compute: {}\n", "dry-run", "true"))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "compute": {}, `+defaultComputeJSON+`}`, dryRunPlanJSON(t, &buf))
+}
+
+// Compute set by --override is compute in the config even when no file names it, so the
+// plan has no default compute, and the text says the compute is in the config.
+func TestServeDryRunOverridesThatSetComputeHaveNoDefault(t *testing.T) {
+	const wantPlan = `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "compute": {"gpu": {"min_replicas": 2}}}`
+
+	var buf bytes.Buffer
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true", "override", "compute.gpu.min_replicas=2"))
+	assert.JSONEq(t, wantPlan, dryRunPlanJSON(t, &buf))
+
+	buf.Reset()
+	require.NoError(t, runModelCmd(t, newServeCommand(), flags.OutputJSON, &buf, "",
+		"uc-model", "main.models.qwen", "endpoint-name", "qwen-chat", "dry-run", "true", "override", "compute.gpu.min_replicas=2"))
+	assert.JSONEq(t, wantPlan, dryRunPlanJSON(t, &buf))
+
+	buf.Reset()
+	require.NoError(t, runModelCmd(t, newServeCommand(), flags.OutputText, &buf, "",
+		"uc-model", "main.models.qwen", "endpoint-name", "qwen-chat", "dry-run", "true", "override", "compute.gpu.min_replicas=2"))
+	assert.Equal(t, "Override: setting compute.gpu.min_replicas to 2\n"+
+		"Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute in the config. Serving checks that the version can run on it.\n"+
+		"Dry run: configuration for endpoint \"qwen-chat\" is valid; nothing was changed.\n", buf.String())
 }
 
 // dryRunPlanJSON is the plan of a dry run's JSON output, as printed.
