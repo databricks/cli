@@ -1,7 +1,10 @@
 package run
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
+	"net/url"
 	"testing"
 	"time"
 
@@ -9,9 +12,13 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	sdk_config "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -68,9 +75,18 @@ func TestPipelineRunnerRestart(t *testing.T) {
 
 	runner := pipelineRunner{key: "test", bundle: b, pipeline: pipeline}
 
+	// The runner reads the update's events over HTTP, not through the mocked SDK.
+	server := testserver.New(t)
+	var queries []url.Values
+	server.Handle("GET", "/api/2.0/pipelines/123/events", func(req testserver.Request) any {
+		queries = append(queries, req.URL.Query())
+		return pipelines.ListPipelineEventsResponse{}
+	})
+
 	m := mocks.NewMockWorkspaceClient(t)
 	m.WorkspaceClient.Config = &sdk_config.Config{
-		Host: "https://test.test",
+		Host:  server.URL,
+		Token: "token",
 	}
 	b.SetWorkpaceClient(m.WorkspaceClient)
 
@@ -94,13 +110,6 @@ func TestPipelineRunnerRestart(t *testing.T) {
 		UpdateId: "456",
 	}, nil)
 
-	// Mock runner polling for events
-	pipelineApi.EXPECT().ListPipelineEventsAll(mock.Anything, pipelines.ListPipelineEventsRequest{
-		Filter:     `update_id = '456'`,
-		MaxResults: 100,
-		PipelineId: "123",
-	}).Return([]pipelines.PipelineEvent{}, nil)
-
 	// Mock runner polling for update status
 	pipelineApi.EXPECT().GetUpdateByPipelineIdAndUpdateId(mock.Anything, "123", "456").
 		Return(&pipelines.GetUpdateResponse{
@@ -111,6 +120,63 @@ func TestPipelineRunnerRestart(t *testing.T) {
 
 	_, err := runner.Restart(ctx, &Options{})
 	require.NoError(t, err)
+	assert.Equal(t, []url.Values{
+		{"filter": {"update_id = '456'"}, "max_results": {"100"}},
+	}, queries)
+}
+
+func TestLogErrorEventReadsEveryPage(t *testing.T) {
+	server := testserver.New(t)
+	var queries []url.Values
+	server.Handle("GET", "/api/2.0/pipelines/p1/events", func(req testserver.Request) any {
+		queries = append(queries, req.URL.Query())
+		if req.URL.Query().Get("page_token") == "" {
+			return pipelines.ListPipelineEventsResponse{
+				Events: []pipelines.PipelineEvent{
+					{
+						EventType: "update_progress",
+						Message:   "Update u1 failed.",
+						Origin:    &pipelines.Origin{UpdateId: "u1"},
+					},
+				},
+				NextPageToken: "page-2",
+			}
+		}
+		return pipelines.ListPipelineEventsResponse{
+			Events: []pipelines.PipelineEvent{
+				{
+					EventType: "flow_progress",
+					Message:   "A flow of u1 failed.",
+				},
+			},
+		}
+	})
+	cfg := &databricks.Config{Host: server.URL, Token: "token"}
+	w, err := databricks.NewWorkspaceClient(cfg)
+	require.NoError(t, err)
+	var logs bytes.Buffer
+	handler := slog.NewTextHandler(&logs, &slog.HandlerOptions{ReplaceAttr: dropLogTime})
+	ctx := log.NewContext(t.Context(), slog.New(handler))
+
+	err = logErrorEvent(ctx, w, "p1", "u1")
+	require.NoError(t, err)
+
+	// The update's events, oldest first.
+	assert.Equal(t, `level=ERROR msg="[flow_progress]  A flow of u1 failed.\n"`+"\n"+
+		`level=ERROR msg="[update_progress]  Update u1 failed.\n"`+"\n", logs.String())
+	// The API rejects a page_token beside a filter, which the token carries.
+	assert.Equal(t, []url.Values{
+		{"filter": {"update_id = 'u1' AND level='ERROR'"}, "max_results": {"100"}},
+		{"page_token": {"page-2"}, "max_results": {"100"}},
+	}, queries)
+}
+
+// dropLogTime leaves the time out of a test's log lines, so that they compare as text.
+func dropLogTime(groups []string, a slog.Attr) slog.Attr {
+	if len(groups) == 0 && a.Key == slog.TimeKey {
+		return slog.Attr{}
+	}
+	return a
 }
 
 func TestPipelineRunnerQuotedTables(t *testing.T) {

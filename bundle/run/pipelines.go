@@ -15,21 +15,12 @@ import (
 	"github.com/databricks/cli/bundle/run/progress"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/pipelineevents"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
 )
-
-func filterEventsByUpdateId(events []pipelines.PipelineEvent, updateId string) []pipelines.PipelineEvent {
-	var result []pipelines.PipelineEvent
-	for i := range events {
-		if events[i].Origin.UpdateId == updateId {
-			result = append(result, events[i])
-		}
-	}
-	return result
-}
 
 func logEvent(ctx context.Context, event pipelines.PipelineEvent) {
 	var sb strings.Builder
@@ -49,18 +40,12 @@ func logEvent(ctx context.Context, event pipelines.PipelineEvent) {
 }
 
 func logErrorEvent(ctx context.Context, w *databricks.WorkspaceClient, pipelineId, updateId string) error {
-	// Note: For a 100 percent correct and complete solution we should use the
-	// w.Pipelines.ListPipelineEventsAll method to find all relevant events. However the
-	// probablity of the relevant last error event not being present in the most
-	// recent 100 error events is very close to 0 and the first 100 error events
-	// should give us a good picture of the error.
-	//
-	// Otherwise for long lived pipelines, there can be a lot of unnecessary
-	// latency due to multiple pagination API calls needed underneath the hood for
-	// ListPipelineEventsAll
+	// The filter selects the update's errors, since reading every page of the pipeline's
+	// errors would read the errors of all its earlier updates too.
+	filter := fmt.Sprintf(`update_id = '%s' AND level='ERROR'`, updateId)
 	events, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]pipelines.PipelineEvent, error) {
-		return w.Pipelines.ListPipelineEventsAll(ctx, pipelines.ListPipelineEventsRequest{
-			Filter:     `level='ERROR'`,
+		return pipelineevents.List[pipelines.PipelineEvent](ctx, w.Config, pipelines.ListPipelineEventsRequest{
+			Filter:     filter,
 			MaxResults: 100,
 			PipelineId: pipelineId,
 		})
@@ -68,9 +53,8 @@ func logErrorEvent(ctx context.Context, w *databricks.WorkspaceClient, pipelineI
 	if err != nil {
 		return err
 	}
-	updateEvents := filterEventsByUpdateId(events, updateId)
 	// The events API returns most recent events first.
-	for _, event := range slices.Backward(updateEvents) {
+	for _, event := range slices.Backward(events) {
 		logEvent(ctx, event)
 	}
 	return nil

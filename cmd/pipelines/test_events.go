@@ -3,13 +3,11 @@ package pipelines
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/pipelineevents"
 	databricks "github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
 
@@ -89,35 +87,16 @@ const testEventsPageSize = 250
 // sinceTimestamp it returns only the events at or after that timestamp, which must be a timestamp
 // string exactly as the API returned it.
 func readTestEvents(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID, sinceTimestamp string) ([]testPipelineEvent, error) {
-	apiClient, err := client.New(w.Config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create API client: %w", err)
-	}
-	path := fmt.Sprintf("/api/2.0/pipelines/%s/events", pipelineID)
-	request := pipelines.ListPipelineEventsRequest{
+	events, err := pipelineevents.List[testPipelineEvent](ctx, w.Config, pipelines.ListPipelineEventsRequest{
+		PipelineId: pipelineID,
 		Filter:     buildPipelineEventFilter(updateID, nil, nil, sinceTimestamp, ""),
 		OrderBy:    []string{"timestamp asc"},
 		MaxResults: testEventsPageSize,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch pipeline events: %w", err)
 	}
-	var events []testPipelineEvent
-	for {
-		var page struct {
-			Events        []testPipelineEvent `json:"events"`
-			NextPageToken string              `json:"next_page_token"`
-		}
-		err := apiClient.Do(ctx, http.MethodGet, path, auth.WorkspaceIDHeaders(w.Config), nil, request, &page)
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch pipeline events: %w", err)
-		}
-		events = append(events, page.Events...)
-		// A page can be empty and still have a next page, so only the token ends the read.
-		if page.NextPageToken == "" {
-			return events, nil
-		}
-		// A request with page_token must not repeat filter or order_by: the token carries them,
-		// and the service rejects the request otherwise.
-		request = pipelines.ListPipelineEventsRequest{PageToken: page.NextPageToken, MaxResults: testEventsPageSize}
-	}
+	return events, nil
 }
 
 // testCaseResult is what the events report about one test case.

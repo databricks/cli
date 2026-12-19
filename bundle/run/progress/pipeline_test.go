@@ -1,11 +1,68 @@
 package progress
 
 import (
+	"net/url"
 	"testing"
 
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestUpdateTrackerEventsReadsEveryPage(t *testing.T) {
+	server := testserver.New(t)
+	var queries []url.Values
+	server.Handle("GET", "/api/2.0/pipelines/p1/events", func(req testserver.Request) any {
+		queries = append(queries, req.URL.Query())
+		if req.URL.Query().Get("page_token") == "" {
+			return pipelines.ListPipelineEventsResponse{
+				Events: []pipelines.PipelineEvent{
+					{
+						EventType: "update_progress",
+						Timestamp: "2026-01-01T00:00:03.000Z",
+						Message:   "Update is COMPLETED.",
+					},
+					{
+						EventType: "create_update",
+						Timestamp: "2026-01-01T00:00:02.000Z",
+						Message:   "Update u1 started.",
+					},
+				},
+				NextPageToken: "page-2",
+			}
+		}
+		return pipelines.ListPipelineEventsResponse{
+			Events: []pipelines.PipelineEvent{
+				{
+					EventType: "flow_progress",
+					Timestamp: "2026-01-01T00:00:01.000Z",
+					Message:   "Flow is RUNNING.",
+				},
+			},
+		}
+	})
+	cfg := &databricks.Config{Host: server.URL, Token: "token"}
+	w, err := databricks.NewWorkspaceClient(cfg)
+	require.NoError(t, err)
+	tracker := NewUpdateTracker("p1", "u1", w)
+
+	events, err := tracker.Events(t.Context())
+	require.NoError(t, err)
+
+	var messages []string
+	for _, event := range events {
+		messages = append(messages, event.Message)
+	}
+	assert.Equal(t, []string{"Flow is RUNNING.", "Update is COMPLETED."}, messages)
+	assert.Equal(t, "2026-01-01T00:00:03.000Z", tracker.LatestEventTimestamp)
+	// The API rejects a page_token beside a filter, which the token carries.
+	assert.Equal(t, []url.Values{
+		{"filter": {"update_id = 'u1'"}, "max_results": {"100"}},
+		{"page_token": {"page-2"}, "max_results": {"100"}},
+	}, queries)
+}
 
 func TestFlowProgressEventToString(t *testing.T) {
 	event := ProgressEvent{
