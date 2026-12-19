@@ -51,18 +51,3 @@
     "update_mask": "*"
   }
 }
-{
-  "method": "PATCH",
-  "path": "/api/2.0/custom-llms/[UUID]",
-  "body": {
-    "custom_llm": {
-      "guidelines": [
-        "Cite the docs."
-      ],
-      "instructions": "Answer briefly.",
-      "name": "setup"
-    },
-    "id": "[UUID]",
-    "update_mask": "*"
-  }
-}
