@@ -1284,9 +1284,18 @@ func TestNormalizeStatusMessage(t *testing.T) {
 		},
 		{},
 		{
-			// Escape sequences and control characters are dropped.
+			// Surrounding whitespace is trimmed before escaping, so a trailing
+			// newline is not shown as an escape.
+			raw:  "STATUS: Waiting for GPU compute capacity to become available.\n",
+			want: waitingForComputeStatus,
+		},
+		{
+			raw: "STATUS:\n",
+		},
+		{
+			// Control characters are escaped.
 			raw:  "STATUS: \x1b[2JWaiting for GPU\x07 capacity",
-			want: "Waiting for GPU capacity...",
+			want: `\u001b[2JWaiting for GPU\u0007 capacity...`,
 		},
 	}
 	for _, tt := range tests {

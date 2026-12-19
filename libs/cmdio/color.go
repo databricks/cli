@@ -45,7 +45,42 @@ func render(ctx context.Context, code, msg string) string {
 	if !colorEnabled(ctx) {
 		return msg
 	}
-	return code + msg + ansiReset
+	return styleLines(code, msg)
+}
+
+// styleLines wraps each line and each tab-separated cell of msg in the SGR code
+// and a reset.
+func styleLines(code, msg string) string {
+	if !strings.ContainsAny(msg, "\n\t") {
+		return code + msg + ansiReset
+	}
+	// Each line and cell is styled by itself: text written to the terminal has
+	// a style that is still on at a newline or tab reset there (see
+	// textutil.EscapeControlKeepColors), which would leave the rest unstyled.
+	var b strings.Builder
+	for {
+		i := strings.IndexAny(msg, "\n\t")
+		if i < 0 {
+			if msg != "" {
+				b.WriteString(code + msg + ansiReset)
+			}
+			return b.String()
+		}
+		segment, sep := msg[:i], msg[i:i+1]
+		// The carriage return of a CRLF stays next to its newline.
+		cr := false
+		if sep == "\n" {
+			segment, cr = strings.CutSuffix(segment, "\r")
+		}
+		if segment != "" {
+			b.WriteString(code + segment + ansiReset)
+		}
+		if cr {
+			b.WriteString("\r")
+		}
+		b.WriteString(sep)
+		msg = msg[i+1:]
+	}
 }
 
 // Bold renders msg with increased intensity (bold).
