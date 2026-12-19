@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -18,6 +19,55 @@ import (
 // int64 as a JSON number silently loses precision in JavaScript-style
 // consumers. We render those as JSON strings to preserve the original digits.
 const safeIntegerBound = 1<<53 - 1
+
+// decodeJSONAsText makes pgx return json and jsonb values as the text Postgres
+// sent. Its default codecs unmarshal them, which loses the JSON type of a
+// string, the precision of numbers above 2^53, and fails on numbers outside
+// the float64 range; jsonValueWithOID passes the text through as raw JSON.
+func decodeJSONAsText(conn *pgx.Conn) {
+	conn.TypeMap().RegisterType(&pgtype.Type{Name: "json", OID: pgtype.JSONOID, Codec: pgtype.TextCodec{}})
+	conn.TypeMap().RegisterType(&pgtype.Type{Name: "jsonb", OID: pgtype.JSONBOID, Codec: pgtype.TextCodec{}})
+}
+
+// rowValues returns the current row's values for the sinks. pgx decodes the
+// types it has codecs for into Go values that textValue and jsonValue can't
+// print (pgtype.Numeric, [16]byte for uuid, []any for arrays, a rune for
+// "char"), so such a value is replaced by the text Postgres sent for it. The
+// raw bytes are that text because executeOne's QueryExecModeExec gets every
+// column in the text format.
+func rowValues(rows pgx.Rows) ([]any, error) {
+	values, err := rows.Values()
+	if err != nil {
+		return nil, err
+	}
+	raw := rows.RawValues()
+	for i, f := range rows.FieldDescriptions() {
+		switch {
+		case values[i] == nil:
+		case f.DataTypeOID == pgtype.QCharOID || !isRenderedNatively(values[i]):
+			values[i] = string(raw[i])
+		case f.DataTypeOID == pgtype.Float4OID:
+			// A float32 widened to float64 prints digits Postgres didn't send
+			// (1.1 becomes 1.100000023841858); its text parses to the float64
+			// that prints the same. ParseFloat accepts NaN and Infinity.
+			values[i], err = strconv.ParseFloat(string(raw[i]), 64)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return values, nil
+}
+
+// isRenderedNatively reports whether textValue and jsonValue have a case for
+// v's type, so pgx's decoded value is used as is.
+func isRenderedNatively(v any) bool {
+	switch v.(type) {
+	case bool, int16, int32, int64, float32, float64, string, []byte, time.Time:
+		return true
+	}
+	return false
+}
 
 // textValue renders a Go value (as decoded by pgx) to its canonical Postgres
 // text representation. Used by --output text and --output csv.
@@ -155,10 +205,8 @@ func jsonValueWithOID(v any, oid uint32) any {
 
 	switch oid {
 	case pgtype.JSONOID, pgtype.JSONBOID:
-		// pgx returns json/jsonb as already-decoded Go values when no codec
-		// is registered; with the default codec, they decode to map/slice/etc.
-		// In QueryExecModeExec text-mode, pgx returns the raw JSON bytes as
-		// string (since the wire is text). We accept both shapes.
+		// decodeJSONAsText makes pgx return json/jsonb as the text Postgres
+		// sent, which is raw JSON.
 		switch x := v.(type) {
 		case []byte:
 			return json.RawMessage(x)

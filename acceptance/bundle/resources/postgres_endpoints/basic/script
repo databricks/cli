@@ -30,11 +30,11 @@ trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,
 # its retry messages go to stderr, so stderr goes to the LOG too.
 if [ -n "${CLOUD_ENV:-}" ]; then
     $CLI experimental postgres query --project "test-pg-proj-${UNIQUE_NAME}" --branch main --endpoint custom --max-retries 10 -o json "SELECT 1 AS one" 2>&1 | contains.py '{"one":1}' > LOG.query
-    # Types whose pgx Go values textValue and jsonValue print with %v
-    # (see Badness in test.toml).
+    # Types pgx decodes into Go values that have no text form of their own
+    # print the text Postgres sent; jsonb is a JSON value in -o json.
     $CLI experimental postgres query --project "test-pg-proj-${UNIQUE_NAME}" --branch main --endpoint custom --max-retries 10 -o json \
         "SELECT 12.34::numeric AS n, '{\"a\": 1}'::jsonb AS j, interval '1 day' AS i, ARRAY['a', 'b'] AS arr" 2>&1 |
-        contains.py '"n":"{1234 -2 false finite true}"' '"j":"map[a:1]"' '"i":"{0 1 0 true}"' '"arr":"[a b]"' > LOG.query-types
+        contains.py '"n":"12.34"' '"j":{"a":1}' '"i":"1 day"' '"arr":"{a,b}"' > LOG.query-types
     $CLI experimental postgres query --project "test-pg-proj-${UNIQUE_NAME}" --branch main --endpoint custom --max-retries 10 -o csv \
-        "SELECT 12.34::numeric AS n" 2>&1 | contains.py '{1234 -2 false finite true}' > LOG.query-types-csv
+        "SELECT 12.34::numeric AS n" 2>&1 | contains.py '12.34' '!{1234' > LOG.query-types-csv
 fi
