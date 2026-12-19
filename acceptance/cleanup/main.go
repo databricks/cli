@@ -20,10 +20,12 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -56,7 +58,11 @@ func main() {
 func cleanBundles(ctx context.Context, execPath, prefix string) error {
 	start := time.Now()
 
-	w, err := databricks.NewWorkspaceClient()
+	// The transport retries bundle clients have: RetryReads repeats a 500 on /Me after 1s and 2s,
+	// before GetCurrentUser's own retries 15s apart.
+	cfg := &config.Config{}
+	httptransport.RetryReads(cfg)
+	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err != nil {
 		return fmt.Errorf("cannot create workspace client: %w", err)
 	}
