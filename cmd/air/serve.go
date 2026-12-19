@@ -267,8 +267,12 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	ready, err := serveVersion(ctx, w, cfg.Endpoint, entity, opts.watch, !jsonOut)
 	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut, nil)
 	if err != nil {
-		if stopped := stoppedWaiting(ctx, err); stopped != nil {
-			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, serveResumeCommand(w.Config.Profile, opts, version, jsonOut, stopped))
+		// An update the endpoint reports as failed is the result, even when a stop came during the
+		// reads that describe it: those reads can't replace it.
+		if !isUpdateFailure(err) {
+			if stopped := stoppedWaiting(ctx, err); stopped != nil {
+				return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, serveResumeCommand(w.Config.Profile, opts, version, jsonOut, stopped))
+			}
 		}
 		if errors.Is(err, errEndpointNotReady) {
 			return err
