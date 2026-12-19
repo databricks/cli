@@ -284,6 +284,25 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      since Actions echoes each step's script and `env:` and Task echoes each
      command. If the new path prints nothing, ask in the review body how it
      was verified.
+     Go splits `-run` at each `/` outside parentheses and matches each part
+     against one level of the test name, so `TestAccept/(a|c)/(b|d)` works
+     but `TestAccept/(a/b|c/d)` matches `(a/b|c/d)` against `a` alone.
+     That selects nothing, prints `ok ... [no tests to run]` and exits 0, so
+     it looks green.
+     Take the patterns from `go run ./acceptance/internal/selection/cmd`,
+     which anchors every element and prints one per changed test. Under its
+     `Selected N changed tests` header each line is a score and a pattern
+     without the `TestAccept/` prefix, so drop the score, put `TestAccept/`
+     before the pattern and run it with `-v`. `./task local-select` runs the
+     same selection in one go.
+     Before trusting the run, find each changed test's own subtest:
+     `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
+     line for each variant the selection printed, or for each variant under
+     it when the tool printed only the dir: the dir's own line passes even
+     when all of its variants were skipped. A `--- SKIP` line is not a
+     run. A bare `--- PASS: TestAccept` is printed even when every directory
+     was filtered out, and the `Summary (dirs)` line counts skips as runs,
+     so neither proves that a change ran.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
