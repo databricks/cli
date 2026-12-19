@@ -32,5 +32,5 @@ func renderErrorWithDetails(ctx context.Context, cmd *cobra.Command, code, kind 
 }
 
 func renderErrorJSON(ctx context.Context, code, kind string, retryable bool, err error) error {
-	return airio.RenderErrorJSON(ctx, code, kind, retryable, err)
+	return airio.RenderErrorJSON(ctx, code, kind, retryable, err, errorDetails{})
 }
