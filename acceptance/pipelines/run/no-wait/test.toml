@@ -1,0 +1,1 @@
+Badness = "pipelines run --no-wait returns right after starting the update, then prints 'Update for pipeline completed successfully.' and the update summary, though it never waited for the update to finish. With --no-wait it should print only the update URL and ID, as bundle run --no-wait does."

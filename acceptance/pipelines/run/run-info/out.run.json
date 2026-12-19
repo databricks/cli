@@ -1,0 +1,74 @@
+{
+  "update_id": "test-update-123"
+}
+{
+  "PipelineId": "[UUID]",
+  "Update": {
+    "cause": "Manual trigger",
+    "cluster_id": "test-cluster-456",
+    "config": {
+      "catalog": "test_catalog",
+      "channel": "CURRENT",
+      "continuous": true,
+      "development": true,
+      "id": "test-pipeline-789",
+      "name": "test-pipeline",
+      "schema": "test_schema",
+      "serverless": true
+    },
+    "creation_time": 1640995200000,
+    "full_refresh": true,
+    "state": "COMPLETED",
+    "update_id": "test-update-123"
+  },
+  "LastEventTime": "[TIMESTAMP]"
+}
+{
+  "ProgressEvents": [
+    {
+      "Event": {
+        "event_type": "update_progress",
+        "message": "Update test-update-123 is CREATED.",
+        "timestamp": "[TIMESTAMP]"
+      },
+      "Duration": "1.0s",
+      "Phase": "CREATED"
+    },
+    {
+      "Event": {
+        "event_type": "update_progress",
+        "message": "Update test-update-123 is WAITING_FOR_RESOURCES.",
+        "timestamp": "[TIMESTAMP]"
+      },
+      "Duration": "1.0s",
+      "Phase": "WAITING_FOR_RESOURCES"
+    },
+    {
+      "Event": {
+        "event_type": "update_progress",
+        "message": "Update test-update-123 is INITIALIZING.",
+        "timestamp": "[TIMESTAMP]"
+      },
+      "Duration": "1.0s",
+      "Phase": "INITIALIZING"
+    },
+    {
+      "Event": {
+        "event_type": "update_progress",
+        "message": "Update test-update-123 is SETTING_UP_TABLES.",
+        "timestamp": "[TIMESTAMP]"
+      },
+      "Duration": "1.0s",
+      "Phase": "SETTING_UP_TABLES"
+    },
+    {
+      "Event": {
+        "event_type": "update_progress",
+        "message": "Update test-update-123 is RUNNING.",
+        "timestamp": "[TIMESTAMP]"
+      },
+      "Duration": "1m 25s",
+      "Phase": "RUNNING"
+    }
+  ]
+}
