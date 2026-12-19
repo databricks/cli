@@ -24,7 +24,7 @@ add_repl "$($CLI schemas create "test-schema-${UNIQUE_NAME}" main | jq -r .schem
 print_requests.py //unity-catalog &> LOG.oob_requests
 
 # The config still names the schema at its old name.
-title "Destroy sends no delete for the other schema: it warns and only drops the bundle's entry from the state"
+title "Destroy finds the bundle's schema by its schema_id and deletes it at its new name, not the other one"
 trace $CLI bundle destroy --auto-approve
 trace print_requests.py //unity-catalog
 trace $CLI bundle summary --output json | jq '.resources.schemas.schema1 | {id, modified_status}'
@@ -32,5 +32,5 @@ trace $CLI bundle summary --output json | jq '.resources.schemas.schema1 | {id, 
 title "The other schema is left alone"
 trace $CLI schemas get "$SCHEMA" | schema_fields
 
-title "The bundle's renamed schema is left behind"
-trace $CLI schemas get "$MOVED_SCHEMA" | schema_fields
+title "The bundle's renamed schema is gone"
+trace musterr $CLI schemas get "$MOVED_SCHEMA"

@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,8 @@ func (d *DeploymentUnit) withResourceKey(ctx context.Context) context.Context {
 	return dresources.WithResourceKey(ctx, strings.TrimPrefix(d.ResourceKey, "resources."))
 }
 
+// Destroy deletes the resource at its recorded ID, or at entry.ID when the plan found it there (see
+// findByInternalID and findInMovedParents).
 func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState, entry *deployplan.PlanEntry) error {
 	ctx = log.WithPrefix(ctx, "destroying "+d.ResourceKey)
 	ctx = d.withResourceKey(ctx)
@@ -33,7 +36,7 @@ func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState
 		return nil
 	}
 
-	return d.Delete(ctx, db, id, entry)
+	return d.Delete(ctx, db, cmp.Or(entry.ID, id), entry)
 }
 
 func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState, newState any, actionType deployplan.ActionType, planEntry *deployplan.PlanEntry) error {
