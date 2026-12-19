@@ -68,16 +68,15 @@ func keyParams(p *ppath) string {
 	return strings.Join(out, ", ")
 }
 
-// walkStep is one step of the walk from the root: the current config and meta variables, and the
-// code that moves them to the next segment. fail is the statement a missing value returns.
+// walker writes the statements that walk from the root to a lowered path. Each step emits the
+// statements of its obligations, so the accessors share one walk.
 type walker struct {
 	c      *compiler
 	sb     strings.Builder
 	fail   string
 	n      int
 	ci, mi string // current cfg and meta variables; ci is a pointer to the owner struct
-	owner  *Unit
-	// pending map of the last map field, consumed by its key segment
+	// pending map of the last map field, consumed by its key step
 	mapC, mapM string
 	mapField   *Field
 	create     bool // writes: create the meta of value structs, skip missing objects
@@ -92,77 +91,59 @@ func (w *walker) line(format string, args ...any) {
 	fmt.Fprintf(&w.sb, "\t"+format+"\n", args...)
 }
 
-// walkTo writes the steps from the root to the path's last segment (exclusive of the leaf read) and
-// returns the leaf field, or nil when the path ends at an object.
-func (w *walker) walkTo(p *ppath) *Field {
+// walkTo writes the steps from the root to the path's last step and returns the scalar leaf the
+// path ends at, or nil when it ends at an object or a map.
+func (w *walker) walkTo(ir *irPath) *Field {
 	w.ci, w.mi = "c0", "m0"
 	w.line("c0, m0 := s.cfg, s.root")
-	w.owner = w.c.schema.Units["config.Root"]
 	var leaf *Field
 	keyIndex := 0
-	for i, seg := range p.segs {
-		last := i == len(p.segs)-1
-		if seg.isKey {
-			if w.mapField == nil {
-				panic("key segment without a map")
-			}
+	for _, st := range ir.steps {
+		switch st.kind {
+		case stepMapKey:
 			cv, mv := w.next("c"), w.next("m")
 			k := fmt.Sprintf("k%d", keyIndex)
 			keyIndex++
 			w.line("if !%s.Ok {\n\t\t%s\n\t}", k, w.fail)
-			if w.create {
-				w.line("%s, %s := %s[%s.V], %s[%s.V]", cv, mv, w.mapC, k, w.mapM, k)
-				w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", cv, mv, w.fail)
-			} else {
-				w.line("%s, %s := %s[%s.V], %s[%s.V]", cv, mv, w.mapC, k, w.mapM, k)
-				w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", cv, mv, w.fail)
-			}
-			w.ci, w.mi, w.owner = cv, mv, seg.owner
-			if w.owner == nil {
-				w.owner = w.mapField.Elem.Unit
-			}
+			w.line("%s, %s := %s[%s.V], %s[%s.V]", cv, mv, w.mapC, k, w.mapM, k)
+			w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", cv, mv, w.fail)
+			w.ci, w.mi = cv, mv
 			w.mapField = nil
-			continue
-		}
-		f := seg.field
-		if f.Kind == KMap {
-			mc, mm := w.next("mc"), w.next("mm")
-			w.line("%s, %s := %s.%s, %s.%sMeta", mc, mm, w.ci, f.Access, w.mi, f.Name)
-			if !w.create {
-				w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", mc, mm, w.fail)
+		case stepWildcard:
+			// the map is pending: the keys accessor reads its entries
+		case stepField:
+			f := st.field
+			switch f.Kind {
+			case KMap:
+				mc, mm := w.next("mc"), w.next("mm")
+				w.line("%s, %s := %s.%s, %s.%sMeta", mc, mm, w.ci, f.Access, w.mi, f.Name)
+				if st.hasObligation(w.create, obNilMeta) {
+					w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", mc, mm, w.fail)
+				}
+				w.mapC, w.mapM, w.mapField = mc, mm, f
+			case KObj:
+				cv, mv := w.next("c"), w.next("m")
+				if st.hasObligation(w.create, obNilCfg) {
+					w.line("if %s.%s == nil {\n\t\t%s\n\t}", w.ci, f.Access, w.fail)
+					w.line("%s := %s.%s", cv, w.ci, f.Access)
+				} else {
+					w.line("%s := &%s.%s", cv, w.ci, f.Access)
+				}
+				if st.hasObligation(w.create, obAllocMeta) {
+					w.line("if %s.%sMeta == nil {\n\t\t%s.%sMeta = &%sMeta{}\n\t}", w.mi, f.Name, w.mi, f.Name, w.c.ident(f.Unit))
+					w.line("%s := %s.%sMeta", mv, w.mi, f.Name)
+				} else {
+					w.line("%s := %s.%sMeta", mv, w.mi, f.Name)
+					w.line("if %s == nil {\n\t\t%s\n\t}", mv, w.fail)
+				}
+				w.ci, w.mi = cv, mv
+			default:
+				leaf = f
 			}
-			w.mapC, w.mapM, w.mapField = mc, mm, f
-			continue
 		}
-		if f.Kind == KObj {
-			cv, mv := w.next("c"), w.next("m")
-			if f.Ptr {
-				w.line("if %s.%s == nil {\n\t\t%s\n\t}", w.ci, f.Access, w.failOrReturn())
-				w.line("%s := %s.%s", cv, w.ci, f.Access)
-			} else {
-				w.line("%s := &%s.%s", cv, w.ci, f.Access)
-			}
-			if w.create {
-				w.line("if %s.%sMeta == nil {\n\t\t%s.%sMeta = &%sMeta{}\n\t}", w.mi, f.Name, w.mi, f.Name, w.c.ident(f.Unit))
-				w.line("%s := %s.%sMeta", mv, w.mi, f.Name)
-			} else {
-				w.line("%s := %s.%sMeta", mv, w.mi, f.Name)
-				w.line("if %s == nil {\n\t\t%s\n\t}", mv, w.fail)
-			}
-			w.ci, w.mi, w.owner = cv, mv, f.Unit
-			continue
-		}
-		// a scalar field: the leaf
-		if !last {
-			return nil
-		}
-		leaf = f
 	}
 	return leaf
 }
-
-// failOrReturn is the bare return of a write walk, or the failure statement of a read.
-func (w *walker) failOrReturn() string { return w.fail }
 
 // conv is the Go expression of a stored scalar as its base type.
 func (c *compiler) convOut(f *Field, expr string) string {
@@ -178,10 +159,10 @@ func (c *compiler) genGet(p *ppath) string {
 		return name
 	}
 	c.emitted[name] = true
-	w := &walker{c: c, fail: "return rt.Opt[%s]{}"}
+	ir := c.lower(p, false)
 	fail := fmt.Sprintf("return rt.Opt[%s]{}", goBase(p))
-	w.fail = fail
-	leaf := w.walkTo(p)
+	w := &walker{c: c, fail: fail}
+	leaf := w.walkTo(ir)
 	if leaf == nil {
 		panic("get of an object path " + p.shape())
 	}
@@ -192,7 +173,7 @@ func (c *compiler) genGet(p *ppath) string {
 	} else {
 		val = fmt.Sprintf("rt.Some(%s)", c.convOut(leaf, w.ci+"."+leaf.Access))
 	}
-	w.line("if %s.F[%s].Pres != Set {\n\t\t%s\n\t}", w.mi, c.emitterConst(p.segs[len(p.segs)-1].owner, leaf), fail)
+	w.line("if %s.F[%s].Pres != Set {\n\t\t%s\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf), fail)
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[%s] {\n%s\treturn %s\n}\n\n", name, keyParams(p), goBase(p), w.sb.String(), val))
 	return name
 }
@@ -203,20 +184,21 @@ func (c *compiler) genHas(p *ppath) string {
 		return name
 	}
 	c.emitted[name] = true
+	ir := c.lower(p, false)
 	w := &walker{c: c, fail: "return false"}
-	if p.leaf != nil {
-		leaf := w.walkTo(p)
+	if ir.leaf != nil {
+		leaf := w.walkTo(ir)
 		if leaf == nil {
 			panic("has of a leaf")
 		}
-		w.line("if %s.F[%s].Pres != Set {\n\t\treturn false\n\t}", w.mi, c.emitterConst(p.segs[len(p.segs)-1].owner, leaf))
+		w.line("if %s.F[%s].Pres != Set {\n\t\treturn false\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
 		if leaf.Ptr {
 			w.line("return %s.%s != nil", w.ci, leaf.Access)
 		} else {
 			w.line("_ = %s\n\treturn true", w.ci)
 		}
 	} else {
-		w.walkTo(p)
+		w.walkTo(ir)
 		w.line("_ = %s\n\treturn true", w.ci)
 	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
@@ -229,14 +211,15 @@ func (c *compiler) genRef(p *ppath) string {
 		return name
 	}
 	c.emitted[name] = true
-	u := p.segs[len(p.segs)-1].owner
-	if p.segs[len(p.segs)-1].isKey {
-		u = p.segs[len(p.segs)-2].field.Elem.Unit
+	ir := c.lower(p, false)
+	var u *Unit
+	if last := ir.steps[len(ir.steps)-1]; last.kind == stepMapKey {
+		u = ir.steps[len(ir.steps)-2].field.Elem.Unit
 	} else {
-		u = p.segs[len(p.segs)-1].field.Unit
+		u = last.field.Unit
 	}
 	w := &walker{c: c, fail: "return nil, nil", create: true}
-	w.walkTo(p)
+	w.walkTo(ir)
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) (*%s, *%sMeta) {\n%s\treturn %s, %s\n}\n\n", name, keyParams(p), u.GoType, c.ident(u), w.sb.String(), w.ci, w.mi))
 	return name
 }
@@ -248,7 +231,7 @@ func (c *compiler) genKeys(p *ppath) string {
 	}
 	c.emitted[name] = true
 	w := &walker{c: c, fail: "return rt.Opt[[]string]{}"}
-	w.walkTo(p)
+	w.walkTo(c.lower(p, true))
 	// the walk leaves the map vars pending; a wildcard path ends at the map field
 	mc, mm := w.mapC, w.mapM
 	if mc == "" {
@@ -265,13 +248,13 @@ func (c *compiler) genSet(p *ppath) string {
 		return name
 	}
 	c.emitted[name] = true
-	leafField := p.segs[len(p.segs)-1].field
+	ir := c.lower(p, false)
 	w := &walker{c: c, fail: "return", create: true}
-	leaf := w.walkTo(p)
-	if leaf == nil || leaf != leafField {
+	leaf := w.walkTo(ir)
+	if leaf == nil || leaf != ir.steps[len(ir.steps)-1].field {
 		panic("set of an object path")
 	}
-	cn := c.emitterConst(p.segs[len(p.segs)-1].owner, leaf)
+	cn := c.emitterConst(lastOwner(ir), leaf)
 	base := goBase(p)
 	var assign string
 	if leaf.Ptr {
@@ -291,6 +274,9 @@ func (c *compiler) genSet(p *ppath) string {
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sv rt.Opt[%s]) {\n%s}\n\n", name, params, sep, base, w.sb.String()))
 	return name
 }
+
+// lastOwner is the unit that holds the last field of a lowered path.
+func lastOwner(ir *irPath) *Unit { return ir.steps[len(ir.steps)-1].owner }
 
 // zeroOf is the zero value expression of a leaf field's Go type.
 func zeroOf(f *Field) string {
@@ -323,8 +309,9 @@ func (c *compiler) setObjFunc(p *ppath) string {
 		return "s." + name
 	}
 	c.emitted[name] = true
-	last := p.segs[len(p.segs)-1]
-	parent := &ppath{segs: p.segs[:len(p.segs)-1]}
+	ir := c.lower(p, false)
+	parent := c.lower(&ppath{segs: p.segs[:len(p.segs)-1]}, false)
+	last := ir.steps[len(ir.steps)-1]
 	w := &walker{c: c, fail: "return", create: true}
 	w.walkTo(parent)
 	f := last.field
@@ -335,7 +322,7 @@ func (c *compiler) setObjFunc(p *ppath) string {
 	w.line("%s.%s = %s", w.ci, f.Access, ptrOrValue)
 	w.line("%s.%sMeta = mm", w.mi, f.Name)
 	w.line("%s.F[%s] = FieldMeta{Pos: %s.F[%s].Pos, Pres: Set}", w.mi, c.emitterConst(last.owner, f), w.mi, c.emitterConst(last.owner, f))
-	params := keyParams(parent)
+	params := keyParams(&ppath{segs: p.segs[:len(p.segs)-1]})
 	sep := ""
 	if params != "" {
 		sep = ", "
