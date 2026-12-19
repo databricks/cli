@@ -1,0 +1,17 @@
+# On a terminal, air pools get opens the interactive table of every pool's workloads, with the pools' summary above it,
+# which the piped golden in the parent test does not show. The tape picks one pool with tab, then shows all again.
+trace ptytest --svg --size 120x24 -- $CLI air pools get <<'TAPE'
+wait "row 1/8"
+snapshot all-pools
+key Tab
+wait "row 1/5"
+snapshot one-pool
+key Tab
+wait "row 1/3"
+key Tab
+wait "No running or queued workloads in this GPU Pool."
+key Tab
+wait "row 1/8"
+type "q"
+expect-exit 0
+TAPE
