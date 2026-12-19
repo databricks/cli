@@ -116,6 +116,35 @@ func runsSubtestsOnly() bool {
 	return f != nil && strings.Contains(f.Value.String(), "/")
 }
 
+// invariantBashStepsHash pins the bash suite's steps that TestInvariant ports to Go. See
+// TestInvariantBashStepsPorted.
+const invariantBashStepsHash = "6c98a58b0feb24eb4afb798d3221cc9faf65e566458032d0e4a4430c3662e3b3"
+
+// TestInvariantBashStepsPorted fails when a bash step of the invariant suite changes (a suite's
+// script, script.prepare or a config's hook script), so the change is ported to this file too:
+// both suites run until the bash one is retired, and TestInvariant would keep passing on the
+// old steps.
+func TestInvariantBashStepsPorted(t *testing.T) {
+	var paths []string
+	for _, pattern := range []string{"*/script", "script.prepare", "configs/*.sh"} {
+		matches, err := filepath.Glob(filepath.Join(invariantRootDir, pattern))
+		require.NoError(t, err)
+		paths = append(paths, matches...)
+	}
+	slices.Sort(paths)
+	h := sha256.New()
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		// Line endings differ between checkouts, not between steps.
+		data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+		fmt.Fprintf(h, "%s\x00%d\x00", filepath.ToSlash(path), len(data))
+		h.Write(data)
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	assert.Equalf(t, invariantBashStepsHash, got, "The invariant suite's bash steps changed. Port the change to acceptance/invariant_go_test.go, then set invariantBashStepsHash to %q.", got)
+}
+
 // TestInvariantVariantsMatchOldSuite checks that the Go suite finds the same invariant dirs as
 // TestAccept/bundle/invariant and that their matrices expand to variants, with the cloud ones a
 // subset of the local ones. It doesn't compare counts with TestAccept: both expand the matrices
