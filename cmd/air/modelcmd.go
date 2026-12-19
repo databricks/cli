@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,6 +26,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -396,19 +398,66 @@ func jsonOutput(cmd *cobra.Command) bool {
 
 // modelFlagErrorFunc is the flag error func of the model commands. In text mode it is
 // root's, which prints the usage too. In JSON mode it prints the error as the JSON error
-// envelope and no usage, and names the help for the flags, as the config errors do. The
-// output format is the one the flag has by now: the environment's, or the one -o set before
-// the bad flag. pflag stops at the first bad flag, so an -o after it is not read here.
+// envelope and no usage: root's flag error with its "Did you mean" hint if it has one, then
+// the help for the flags.
 func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
-	if !jsonOutput(cmd) {
+	if outputAfterFlagError(cmd) != flags.OutputJSON {
 		// A command run without a parent has no root to defer to, so cobra's error stands.
 		if cmd.Parent() == nil {
 			return err
 		}
 		return cmd.Parent().FlagErrorFunc()(cmd, err)
 	}
-	return renderInvalidArgs(cmd, fmt.Errorf("%w; run %q for the list of flags", err, cmd.CommandPath()+" -h"))
+	hinted := root.SuggestFlagFromError(cmd, err)
+	help := cmd.CommandPath() + " -h"
+	// Without a hint, SuggestFlagFromError returns err itself, so the message keeps the config
+	// errors' form: the help follows after a semicolon.
+	if hinted == err { //nolint:errorlint // identity, as SuggestFlagFromError documents: it returns err itself without a hint
+		return renderInvalidArgs(cmd, fmt.Errorf("%w; run %q for the list of flags", err, help))
+	}
+	return renderInvalidArgs(cmd, fmt.Errorf("%w\n\nRun %q for the list of flags", hinted, help))
 }
+
+// outputAfterFlagError returns the output format of a command whose flags failed to parse.
+// pflag stops at the first bad flag, so an -o after it is not set, and the command line is
+// read again here. The reparse uses a copy of each of the command's flags, with the same
+// name, shorthand and whether it takes a value, so that the arguments that are values of
+// those flags are skipped. A flag the command doesn't have is ignored, and pflag takes the
+// argument after it as that flag's value, which the reparse skips too. The format starts at
+// the flag's value: the environment's, or the one -o set before the bad flag.
+//
+// The args come from root.ArgsFromContext, which only Tree.Execute sets. A caller that runs
+// cobra directly gets none, so an -o after the bad flag is not read, and the format is the
+// flag's own: text, unless the environment says otherwise.
+func outputAfterFlagError(cmd *cobra.Command) flags.Output {
+	// A command built outside root has no output flag, and then there is no format to read.
+	if cmd.Flag("output") == nil {
+		return flags.OutputText
+	}
+	output := root.OutputType(cmd)
+	reparsed := pflag.NewFlagSet(cmd.Name(), pflag.ContinueOnError)
+	reparsed.SetOutput(io.Discard)
+	reparsed.ParseErrorsAllowlist.UnknownFlagsHandling = pflag.IgnoreUnknownFlag
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		var value pflag.Value = discardValue{}
+		if f.Name == "output" {
+			value = &output
+		}
+		reparsed.AddFlag(&pflag.Flag{Name: f.Name, Shorthand: f.Shorthand, NoOptDefVal: f.NoOptDefVal, Value: value})
+	})
+	// The reparse stops at an error, such as an -o value that isn't a format. The format
+	// set before it stays.
+	_ = reparsed.Parse(root.ArgsFromContext(cmd.Context()))
+	return output
+}
+
+// discardValue takes the value of a flag in the reparse of the command line, which keeps
+// only the output format.
+type discardValue struct{}
+
+func (discardValue) String() string   { return "" }
+func (discardValue) Set(string) error { return nil }
+func (discardValue) Type() string     { return "string" }
 
 // noModelArgs is the Args check of the model commands, which take no argument. An extra
 // argument is reported like a flag error: as the JSON error envelope in JSON mode.
@@ -430,7 +479,7 @@ func renderInvalidArgs(cmd *cobra.Command, err error) error {
 	}
 	ctx := cmd.Context()
 	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), "", ""))
-	return renderError(ctx, cmd, codeInvalidArgs, "PERMANENT", false, err)
+	return renderErrorJSON(ctx, codeInvalidArgs, "PERMANENT", false, err)
 }
 
 // registeredModelRe matches <catalog>.<schema>.<model>: three parts, none with
