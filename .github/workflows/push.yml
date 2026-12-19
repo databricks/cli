@@ -145,6 +145,16 @@ jobs:
           # plain objects every other Linux run needs; the nightly run saves it instead.
           save-cache: ${{ !(matrix.os.name == 'linux' && github.event_name == 'push') }}
 
+      # Acceptance tests with JobTaskRuntime run the test server's job tasks under
+      # bubblewrap, which the runner image doesn't ship. Those tests are Linux only.
+      # The image doesn't allow unprivileged user namespaces ("bwrap: setting up uid
+      # map: Permission denied"); setuid bwrap doesn't need them.
+      - name: Install bubblewrap
+        if: ${{ matrix.os.name == 'linux' }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          sudo chmod u+s "$(command -v bwrap)"
+
       # Make origin/main available with enough history for `git diff --merge-base
       # origin/main`, which the acceptance subset selector uses to always run the
       # tests this PR adds/changes on the windows/macOS cells. actions/checkout does

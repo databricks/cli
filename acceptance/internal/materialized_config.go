@@ -44,6 +44,7 @@ func GenerateMaterializedConfig(config *TestConfig) string {
 	writeBool(&buf, "CloudSlow", config.CloudSlow)
 	writeBool(&buf, "Litebox", config.Litebox)
 	writeBool(&buf, "RunsOnDbr", config.RunsOnDbr)
+	writeBool(&buf, "JobTaskRuntime", config.JobTaskRuntime)
 	if config.Phase != 0 {
 		fmt.Fprintf(&buf, "Phase = %d\n", config.Phase)
 	}

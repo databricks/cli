@@ -240,7 +240,11 @@ type snapshotRecord struct {
 type FakeWorkspace struct {
 	mu                 sync.Mutex
 	url                string
+	token              string
 	isServicePrincipal bool
+
+	// jobTaskRuntime runs job tasks as on Databricks compute (see Server.JobTaskRuntime).
+	jobTaskRuntime bool
 
 	// eventualConsistency simulates propagation delays (see EventualConsistencyTokenPrefix).
 	// For synced tables it makes deletion slow: a deleted table stays in DELETING and keeps
@@ -660,6 +664,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 	eventualConsistency := strings.HasPrefix(token, EventualConsistencyTokenPrefix)
 	return &FakeWorkspace{
 		url:                 url,
+		token:               token,
 		isServicePrincipal:  strings.HasPrefix(token, ServicePrincipalTokenPrefix),
 		eventualConsistency: eventualConsistency,
 		directories: map[string]workspace.ObjectInfo{
