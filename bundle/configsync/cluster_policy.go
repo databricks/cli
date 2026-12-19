@@ -298,7 +298,7 @@ func policyFilterForResource(b *bundle.Bundle, resourceKey string, remote any, l
 		// Only jobs and clusters expand policy values into their remote state.
 		return nil, nil
 	}
-	// Skip entries have no NewState; authored values must come from bundle config.
+	// Skip entries are not deployed (a NewState they keep only serves references); authored values must come from bundle config.
 	config, err := b.Config.GetResourceConfig(resourceKey)
 	if err != nil {
 		return nil, fmt.Errorf("reading config for %s: %w", resourceKey, err)
