@@ -47,6 +47,8 @@ func Iterator[T any](
 		return resp.Events
 	}
 	getNextReq := func(resp *page[T]) *pipelines.ListPipelineEventsRequest {
+		// A page can be empty and still have a next page, so only the token ends the
+		// read.
 		if resp.NextPageToken == "" {
 			return nil
 		}

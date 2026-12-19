@@ -201,6 +201,8 @@ func modularEvents(
 					return
 				}
 			}
+			// A page can be empty and still have a next page, so only the token ends
+			// the read.
 			if resp.NextPageToken == nil || *resp.NextPageToken == "" {
 				return
 			}

@@ -1,1 +1,1 @@
-* Fix `pipelines list-pipeline-events --filter`, `pipelines run`, `pipelines start-update --wait` and `bundle run` failing once the pipeline events they read fill more than one page: each next page now sends only the page token and `max_results`, as the API requires. ([#9161](https://github.com/databricks/cli/pull/9161))
+* Fix `pipelines list-pipeline-events --filter`, `pipelines run`, `pipelines start-update --wait` and `bundle run` failing when the pipeline events they read span more than one page. ([#9161](https://github.com/databricks/cli/pull/9161))
