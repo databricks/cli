@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
+	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
@@ -74,6 +75,10 @@ type DeploymentBundle struct {
 	// The plan then sets deployment.deployment_id on a job or pipeline that lacks it only along
 	// with another change to that resource.
 	HistoryAutoEnrolled bool
+
+	// SiblingTargets delivers the lookups of the bundle's other targets, which deploy records on
+	// the deployment. It is nil when the command does not record them.
+	SiblingTargets <-chan []dms.SiblingLookup
 }
 
 // SetRemoteState updates the remote state with type validation and marks as fresh.

@@ -1,0 +1,29 @@
+bundle:
+  name: dms-siblings-$UNIQUE_NAME
+experimental:
+  deployment_history: true
+
+variables:
+  folder:
+    default: shared
+
+resources:
+  schemas:
+    foo:
+      name: dms_siblings_${bundle.target}_$UNIQUE_NAME
+      catalog_name: main
+
+targets:
+  dev:
+    default: true
+  prod: {}
+  # Never deployed, so it is left out.
+  staging: {}
+  # The state path names a variable, which only a deploy of this target resolves, so it is skipped.
+  custom:
+    workspace:
+      state_path: /Workspace/Shared/${var.folder}/state
+  # Another workspace: sent with its host and workspace ID, without looking it up.
+  other:
+    workspace:
+      host: https://Other.cloud.databricks.com/?o=1234567890

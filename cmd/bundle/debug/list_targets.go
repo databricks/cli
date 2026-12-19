@@ -1,7 +1,6 @@
 package debug
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -45,7 +44,7 @@ func collectTargets(cfg *config.Root) []targetInfo {
 	result := make([]targetInfo, 0, len(names))
 	for _, name := range names {
 		t := targets[name]
-		host, workspaceID := targetHostAndWorkspaceID(&cfg.Workspace, t)
+		host, workspaceID := config.TargetHostAndWorkspaceID(&cfg.Workspace, t)
 		info := targetInfo{
 			Name:        name,
 			Host:        host,
@@ -69,24 +68,6 @@ func collectTargets(cfg *config.Root) []targetInfo {
 		result = append(result, info)
 	}
 	return result
-}
-
-// targetHostAndWorkspaceID returns the host and workspace ID of target t, which
-// may be nil, normalized the same way authentication normalizes them. As in
-// MergeTargetOverrides, the target's values take precedence over the top-level
-// ones, except that an explicit empty value cannot be told apart from an unset
-// one, so it does not clear the top-level value.
-func targetHostAndWorkspaceID(rootWorkspace *config.Workspace, t *config.Target) (string, string) {
-	w := config.Workspace{
-		Host:        rootWorkspace.Host,
-		WorkspaceID: rootWorkspace.WorkspaceID,
-	}
-	if t != nil && t.Workspace != nil {
-		w.Host = cmp.Or(t.Workspace.Host, w.Host)
-		w.WorkspaceID = cmp.Or(t.Workspace.WorkspaceID, w.WorkspaceID)
-	}
-	w.NormalizeHostURL()
-	return w.Host, w.WorkspaceID
 }
 
 func terraformOnly(e engine.EngineType) engine.EngineType {

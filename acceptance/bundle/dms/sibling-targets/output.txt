@@ -1,0 +1,197 @@
+
+=== Deploy dev: prod and staging are not deployed and custom's state path is unresolved, so only other is recorded
+
+>>> [CLI] bundle deploy
+Bundle "dms-siblings-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev/files...
+Created schemas.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --dms //api/2.0/bundle/deployments ^//versions
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments",
+  "body": {
+    "display_name": "dms-siblings-[UNIQUE_NAME]",
+    "initial_parent_path": "/Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev/state",
+    "target_name": "dev",
+    "workspace_info": {
+      "file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev/files",
+      "root_path": "/Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev"
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEV_DEPLOYMENT_ID]",
+  "q": {
+    "update_mask": "sibling_targets"
+  },
+  "body": {
+    "sibling_targets": [
+      {
+        "target_name": "other",
+        "workspace_host": "other.cloud.databricks.com",
+        "workspace_id": 1234567890
+      }
+    ]
+  }
+}
+
+>>> sibling_targets [DEV_DEPLOYMENT_ID]
+[
+  {
+    "target_name": "other",
+    "workspace_host": "other.cloud.databricks.com",
+    "workspace_id": 1234567890
+  }
+]
+
+=== Deploy prod: dev is deployed in the same workspace, so prod records dev's deployment
+
+>>> [CLI] bundle deploy -t prod
+Bundle "dms-siblings-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/prod
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/prod/files...
+Created schemas.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --dms //api/2.0/bundle/deployments ^//versions
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments",
+  "body": {
+    "display_name": "dms-siblings-[UNIQUE_NAME]",
+    "initial_parent_path": "/Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/prod/state",
+    "target_name": "prod",
+    "workspace_info": {
+      "file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/prod/files",
+      "root_path": "/Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/prod"
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[PROD_DEPLOYMENT_ID]",
+  "q": {
+    "update_mask": "sibling_targets"
+  },
+  "body": {
+    "sibling_targets": [
+      {
+        "target_name": "dev",
+        "deployment_id": "[DEV_DEPLOYMENT_ID]"
+      },
+      {
+        "target_name": "other",
+        "workspace_host": "other.cloud.databricks.com",
+        "workspace_id": 1234567890
+      }
+    ]
+  }
+}
+
+>>> sibling_targets [PROD_DEPLOYMENT_ID]
+[
+  {
+    "target_name": "dev",
+    "deployment_id": "[DEV_DEPLOYMENT_ID]"
+  },
+  {
+    "target_name": "other",
+    "workspace_host": "other.cloud.databricks.com",
+    "workspace_id": 1234567890
+  }
+]
+
+=== Deploy prod again: the recorded targets are unchanged, so there is no update
+
+>>> [CLI] bundle deploy -t prod
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/prod/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --dms //api/2.0/bundle/deployments ^//versions
+
+=== Deploy dev with the service rejecting the update of its targets: the deploy still succeeds
+
+>>> fault.py --body-contains sibling_targets PATCH /api/2.0/bundle/deployments/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --dms //api/2.0/bundle/deployments ^//versions
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEV_DEPLOYMENT_ID]",
+  "q": {
+    "update_mask": "sibling_targets"
+  },
+  "body": {
+    "sibling_targets": [
+      {
+        "target_name": "other",
+        "workspace_host": "other.cloud.databricks.com",
+        "workspace_id": 1234567890
+      },
+      {
+        "target_name": "prod",
+        "deployment_id": "[PROD_DEPLOYMENT_ID]"
+      }
+    ]
+  }
+}
+
+>>> sibling_targets [DEV_DEPLOYMENT_ID]
+[
+  {
+    "target_name": "other",
+    "workspace_host": "other.cloud.databricks.com",
+    "workspace_id": 1234567890
+  }
+]
+
+=== Deploy dev again: prod's deployment is recorded now
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-siblings-[UNIQUE_NAME]/dev/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --dms //api/2.0/bundle/deployments ^//versions
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEV_DEPLOYMENT_ID]",
+  "q": {
+    "update_mask": "sibling_targets"
+  },
+  "body": {
+    "sibling_targets": [
+      {
+        "target_name": "other",
+        "workspace_host": "other.cloud.databricks.com",
+        "workspace_id": 1234567890
+      },
+      {
+        "target_name": "prod",
+        "deployment_id": "[PROD_DEPLOYMENT_ID]"
+      }
+    ]
+  }
+}
+
+>>> sibling_targets [DEV_DEPLOYMENT_ID]
+[
+  {
+    "target_name": "other",
+    "workspace_host": "other.cloud.databricks.com",
+    "workspace_id": 1234567890
+  },
+  {
+    "target_name": "prod",
+    "deployment_id": "[PROD_DEPLOYMENT_ID]"
+  }
+]
