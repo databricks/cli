@@ -118,10 +118,11 @@ func runsSubtestsOnly() bool {
 
 // invariantBashStepsHash pins the bash suite's steps that TestInvariant ports to Go. See
 // TestInvariantBashStepsPorted.
-const invariantBashStepsHash = "6c98a58b0feb24eb4afb798d3221cc9faf65e566458032d0e4a4430c3662e3b3"
+const invariantBashStepsHash = "cc9467cefaa95b3d1bd3db7f4a4ddfae2f74d97c627ca1247736efd6d570289c"
 
 // TestInvariantBashStepsPorted fails when a bash step of the invariant suite changes (a suite's
-// script, script.prepare or a config's hook script), so the change is ported to this file too:
+// script, script.prepare, a config's hook script or a helper in bin/ that this file ports), so
+// the change is ported to this file too:
 // both suites run until the bash one is retired, and TestInvariant would keep passing on the
 // old steps.
 func TestInvariantBashStepsPorted(t *testing.T) {
@@ -130,6 +131,13 @@ func TestInvariantBashStepsPorted(t *testing.T) {
 		matches, err := filepath.Glob(filepath.Join(invariantRootDir, pattern))
 		require.NoError(t, err)
 		paths = append(paths, matches...)
+	}
+	// The helpers ported here: verifyNoDriftJSON, verifyUpdateJSON, replayTFState, envsubstString
+	// and the feature_spec init hook.
+	for _, name := range []string{"verify_no_drift.py", "verify_update.py", "replay_tfstate.py", "envsubst.py", "create_feature_spec_fixtures.py"} {
+		path := filepath.Join("bin", name)
+		require.FileExists(t, path)
+		paths = append(paths, path)
 	}
 	slices.Sort(paths)
 	h := sha256.New()

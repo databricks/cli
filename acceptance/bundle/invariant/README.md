@@ -6,7 +6,9 @@ test will dump full JSON plan to the output.
 In order to add a new test, add a config to configs/ and include it in test.toml.
 The in-process Go suite (`acceptance/invariant_go_test.go`) ports the bash steps: a config with an
 `-init.sh` or `-cleanup.sh` hook script needs a Go port there, and `TestInvariantBashStepsPorted` fails
-until a change to a hook script, a suite's `script` or `script.prepare` is ported too.
+until a change to a hook script, a suite's `script`, `script.prepare` or a `bin/` helper it ports
+(`verify_no_drift.py`, `verify_update.py`, `replay_tfstate.py`, `envsubst.py`, `create_feature_spec_fixtures.py`)
+is ported too.
 
 The no_drift test additionally exercises removing non-required fields. Tag a field with a
 `# CAN_REMOVE` comment on each of its lines; after the baseline no-drift check the test strips those
