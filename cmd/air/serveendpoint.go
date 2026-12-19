@@ -572,8 +572,8 @@ func (e *endpointAPI) recentEvents(ctx context.Context, name string) []errorEven
 		shown = append(shown, errorEvent{
 			Time:          eventTime(event.Timestamp),
 			ConfigVersion: int(event.ConfigVersion),
-			Type:          cutLine(oneLine(event.EventType)),
-			Message:       cutLine(oneLine(event.Message)),
+			Type:          cutLine(outputLine(event.EventType)),
+			Message:       cutLine(outputLine(event.Message)),
 		})
 	}
 	return shown
@@ -652,6 +652,13 @@ func oneLine(s string) string {
 	return textutil.EscapeControlOneLine(strings.Join(strings.Fields(s), " "))
 }
 
+// outputLine is oneLine for a line of the model server's output (a service log line or
+// an event text), whose colors are its own: they are removed rather than shown as
+// escapes, as cmdio does for a local process's output.
+func outputLine(s string) string {
+	return textutil.EscapeControlStripColors(strings.Join(strings.Fields(s), " "))
+}
+
 // Limits on the service log lines and event texts an update error shows: at most maxLogLines
 // lines of a log, and every line or event text cut to maxLogChars characters.
 const (
@@ -682,7 +689,7 @@ func (e *endpointAPI) serviceLogLines(ctx context.Context, name, served string) 
 	for line := range strings.SplitSeq(logs.Logs, "\n") {
 		// Whitespace becomes single spaces before control characters are stripped, so that
 		// a tab between two words doesn't join them.
-		line = oneLine(line)
+		line = outputLine(line)
 		if line == "" {
 			continue
 		}
