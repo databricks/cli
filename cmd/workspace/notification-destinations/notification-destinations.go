@@ -188,7 +188,7 @@ func newCreateModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -435,7 +435,7 @@ func newGetModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -738,7 +738,7 @@ func newUpdateModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.

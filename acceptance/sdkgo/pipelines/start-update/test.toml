@@ -1,0 +1,4 @@
+# A start response without update_id, for a pipeline that only this stub answers.
+[[Server]]
+Pattern = "POST /api/2.0/pipelines/00000000-0000-0000-0000-0000000000b1/updates"
+Response.Body = '{}'

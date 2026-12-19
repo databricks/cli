@@ -220,7 +220,7 @@ Create a new user.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -490,7 +490,7 @@ Get user details.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -598,7 +598,7 @@ Get password permission levels.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -708,7 +708,7 @@ Get password permissions.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -1183,7 +1183,7 @@ Set password permissions.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -1511,7 +1511,7 @@ Update password permissions.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.

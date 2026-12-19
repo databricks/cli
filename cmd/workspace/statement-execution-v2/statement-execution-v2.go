@@ -185,7 +185,7 @@ Cancel statement execution.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -498,7 +498,7 @@ Execute a SQL statement.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -657,7 +657,7 @@ Get result chunk by index.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -810,7 +810,7 @@ Get status, manifest, and result first chunk.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.

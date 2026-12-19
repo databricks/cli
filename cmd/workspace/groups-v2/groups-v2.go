@@ -208,7 +208,7 @@ Create a new group.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
@@ -461,7 +461,7 @@ Get group details.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 	}
 
 	// Disable completions since they are not applicable.
