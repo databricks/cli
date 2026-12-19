@@ -11,4 +11,4 @@ resources:
             include: ../src/my_pipeline/transformations/**
       environment:
         dependencies:
-          - --editable ${workspace.file_path}
+          - -e ..

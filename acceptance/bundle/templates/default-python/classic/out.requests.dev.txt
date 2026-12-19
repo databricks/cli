@@ -11,7 +11,7 @@
     "edition": "ADVANCED",
     "environment": {
       "dependencies": [
-        "--editable /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files"
+        "-e /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files"
       ]
     },
     "libraries": [

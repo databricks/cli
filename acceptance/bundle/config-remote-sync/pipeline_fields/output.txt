@@ -1,7 +1,7 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created pipelines.my_pipeline
-Files: 3 uploaded, 0 deleted
+Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Modify pipeline fields remotely
@@ -10,7 +10,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Detected changes in 1 resource(s):
 
 Resource: resources.pipelines.my_pipeline
+  configuration['editable_local']: add
+  configuration['editable_remote']: add
   configuration['key2']: add
+  configuration['local_root']: add
+  configuration['requirements_remote']: add
   environment.dependencies: replace
   name: replace
   notifications[0].alerts: replace
@@ -23,10 +27,10 @@ Resource: resources.pipelines.my_pipeline
 
 === Configuration changes
 
->>> diff.py databricks.yml.backup databricks.yml
---- databricks.yml.backup
-+++ databricks.yml
-@@ -5,20 +5,27 @@
+>>> diff.py resources/my_pipeline.pipeline.yml.backup resources/my_pipeline.pipeline.yml
+--- resources/my_pipeline.pipeline.yml.backup
++++ resources/my_pipeline.pipeline.yml
+@@ -2,19 +2,30 @@
    pipelines:
      my_pipeline:
 -      name: test-pipeline-[UNIQUE_NAME]
@@ -36,7 +40,11 @@ Resource: resources.pipelines.my_pipeline
 +      schema: prod
        configuration:
          key1: value1
++        editable_local: -e [TEST_TMP_DIR]
++        editable_remote: -e /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files
 +        key2: value2
++        local_root: [TEST_TMP_DIR]
++        requirements_remote: -r /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/requirements.txt
        notifications:
          - email_recipients:
              - success@example.com
@@ -46,6 +54,7 @@ Resource: resources.pipelines.my_pipeline
 +            - on-update-failure
        environment:
          dependencies:
+           - -e ..
            - --editable /Workspace/foo
 +          - --editable /Workspace/bar
        libraries:
@@ -53,9 +62,7 @@ Resource: resources.pipelines.my_pipeline
              path: /Users/{{workspace_user_name}}/notebook
 +      tags:
 +        foo: bar
-+      root_path: ./pipeline_root
-
- targets:
++      root_path: ../pipeline_root
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

@@ -22,6 +22,9 @@ Choose how you want to work on this project:
 The Databricks workspace and IDE extensions provide a graphical interface for working
 with this project. It's also possible to interact with it directly using the CLI:
 
+Deploying this project's pipelines requires Databricks CLI v1.27.0 or later because
+their editable dependencies use relative paths.
+
 1. Authenticate to your Databricks workspace, if you have not done so already:
     ```
     $ databricks configure

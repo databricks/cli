@@ -9,4 +9,4 @@ resources:
       libraries: []
       environment:
         dependencies:
-          - --editable ${workspace.file_path}
+          - -e ..
