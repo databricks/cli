@@ -52,7 +52,37 @@ flags the conflict too, but not where things went: if files the change
 touches were moved, split or deleted there, or a convention it follows
 changed (changelog location, test matrix variables), say so in the review
 body with the new location, so the author rebases before the next round.
-That is the only use of this check; do not re-review against main.
+This check reports moves and convention changes. It does not re-review
+main's own changes.
+
+A clean `git merge-tree` proves only that there is no text conflict. It does
+not prove the merged tree builds: main can remove or rename a symbol the
+change calls, or the change can delete one that main now calls, and neither
+shows as a conflict. So when main has commits since `$BASE`, check the merged
+tree, whatever files those commits touch. Check out `TARGET` detached in a
+throwaway worktree (`git worktree add --detach <dir> "$TARGET"`) and run
+`git merge --no-commit --no-ff origin/<baseRefName>` there. Grep each symbol
+the PR deletes or renames, and each existing symbol it newly calls, in that
+merged tree: `git -C <dir> grep <symbol>`. Any caller of a deleted symbol
+left there, even in a file the PR edited, or no definition for a called one,
+is a break. Name that caller or the removed symbol in the review body, so the
+author knows what to fix on rebase. Vet and test the merged tree only when
+CI has not already done so: skip them if a `task test` run for the PR's head
+started after main's last commit, because CI builds the PR merged with main
+when it runs. Get the times with `gh run list --branch <headRefName> --json
+headSha,startedAt` and `git log -1 --format=%cI origin/<baseRefName>`. When
+they run, use `go vet ./...` in the root module and in each nested module
+(`tools`, `tools/task`), and the touched packages' tests. Do not use
+`git archive` for this:
+acceptance tests and tools such as `tools/list_embeds.py` need a real
+checkout with `.git`. Unlike `go build ./...`, vet also type-checks
+`_test.go` files, so it catches a caller in any package main changed, tests
+included, which the grep can miss. Only its type errors are breaks; leave
+analyzer warnings to lint. The trial merge and the tests tell a text conflict
+in an edited function, which needs a resolution, from a semantic one, which
+vet and the tests catch.
+Clean up with `git -C <dir> merge --abort`, then `git worktree remove <dir>`.
+Use `git worktree remove --force <dir>` if the abort fails.
 
 Read every changed non-generated file in full at `TARGET`, not just the hunks
 (`git show "$TARGET":path`). Skim generated files (schemas, codegen output,
