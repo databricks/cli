@@ -159,7 +159,8 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 					Path      string `json:"path"`
 					Recursive bool   `json:"recursive"`
 				}
-				if json.Unmarshal(req.Body, &input) == nil && req.Workspace.FileExists(input.Path) {
+				if json.Unmarshal(req.Body, &input) == nil &&
+					(req.Workspace.FileExists(input.Path) || req.Workspace.DashboardExists(input.Path)) {
 					return local(req)
 				}
 				// Litebox holds only the folders, so a folder whose files live in testserver

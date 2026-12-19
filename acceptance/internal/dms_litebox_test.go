@@ -94,3 +94,35 @@ func TestRouteLiteboxGetStatusOfDashboard(t *testing.T) {
 		assert.Equal(t, int32(2+i), forwarded.Load(), "the get-status of %s reaches Litebox", path)
 	}
 }
+
+// Litebox never saw the dashboard, so a delete by its Lakeview path must be answered by testserver.
+func TestRouteLiteboxDeleteOfDashboard(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	// The handler runs on the server's goroutine.
+	var forwarded atomic.Int32
+	routeLitebox(server, func(req testserver.Request) any {
+		forwarded.Add(1)
+		if req.URL.Path == "/api/2.0/workspace/mkdirs" {
+			return testserver.Response{StatusCode: http.StatusOK, Body: map[string]string{}}
+		}
+		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{}}
+	})
+
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/Workspace/Users/me/dir"}`))
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards", `{"display_name":"dash","parent_path":"/Workspace/Users/me/dir","serialized_dashboard":"{}"}`))
+	require.Equal(t, int32(1), forwarded.Load(), "mkdirs reaches Litebox")
+
+	const lakeviewPath = "/Users/me/dir/dash.lvdash.json"
+	getStatusURL := server.URL + "/api/2.0/workspace/get-status?path=" + lakeviewPath
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, getStatusURL, ""))
+	require.Equal(t, int32(1), forwarded.Load(), "the get-status does not reach Litebox")
+
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"`+lakeviewPath+`"}`))
+	assert.Equal(t, int32(1), forwarded.Load(), "the delete does not reach Litebox")
+
+	// testserver no longer holds the dashboard under either spelling, so Litebox answers both.
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, getStatusURL, ""))
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path=/Workspace"+lakeviewPath, ""))
+	assert.Equal(t, int32(3), forwarded.Load(), "the get-status after the delete reaches Litebox")
+}

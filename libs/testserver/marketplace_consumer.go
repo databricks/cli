@@ -126,10 +126,12 @@ var marketplaceListings = []marketplaceListing{
 	},
 }
 
-func findMarketplaceListing(id string) (marketplaceListing, bool) {
+// findMarketplaceListing finds a listing of the catalog, or else a published listing of the
+// caller's provider profiles (marketplace_listings.go).
+func (s *FakeWorkspace) findMarketplaceListing(id string) (marketplaceListing, bool) {
 	i := slices.IndexFunc(marketplaceListings, func(l marketplaceListing) bool { return l.id == id })
 	if i < 0 {
-		return marketplaceListing{}, false
+		return s.publishedMarketplaceListing(id)
 	}
 	return marketplaceListings[i], true
 }
@@ -175,8 +177,8 @@ func MarketplaceProvidersBatchGet(req Request) Response {
 	return Response{Body: response}
 }
 
-func MarketplaceFulfillmentsList(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+func (s *FakeWorkspace) MarketplaceFulfillmentsList(req Request, listingID string) Response {
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -187,8 +189,8 @@ func MarketplaceFulfillmentsList(req Request, listingID string) Response {
 	return Response{Body: marketplace.ListFulfillmentsResponse{Fulfillments: page, NextPageToken: nextPageToken}}
 }
 
-func MarketplaceListingContentGet(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+func (s *FakeWorkspace) MarketplaceListingContentGet(req Request, listingID string) Response {
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -200,7 +202,7 @@ func MarketplaceListingContentGet(req Request, listingID string) Response {
 }
 
 func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -224,20 +226,19 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 		installation.RepoPath = request.RepoDetail.RepoPath
 	}
 
+	defer s.LockUnlock()()
+
 	// A consumer installs a personalized listing only once its provider fulfilled the
-	// consumer's personalization request, and the fake has no provider to fulfill one. The
+	// consumer's personalization request (MarketplacePersonalizationRequestUpdate). The
 	// error's code and text are the fake's own, not checked against the real API.
-	if listing.listingType == marketplace.ListingTypePersonalized {
-		return Response{
-			StatusCode: http.StatusForbidden,
-			Body: map[string]string{
-				"error_code": "PERMISSION_DENIED",
-				"message":    "Listing " + listing.id + " is personalized and has no fulfilled personalization request.",
-			},
-		}
+	fulfilled := slices.ContainsFunc(s.marketplacePersonalizationRequests(req, listing.id), func(request marketplace.PersonalizationRequest) bool {
+		return request.Status == marketplace.PersonalizationRequestStatusFulfilled
+	})
+	if listing.listingType == marketplace.ListingTypePersonalized && !fulfilled {
+		return apiError(http.StatusForbidden, "PERMISSION_DENIED",
+			"Listing "+listing.id+" is personalized and has no fulfilled personalization request.")
 	}
 
-	defer s.LockUnlock()()
 	s.MarketplaceInstallations[installation.Id] = installation
 	return Response{Body: marketplace.Installation{Installation: &installation}}
 }
@@ -245,13 +246,9 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 // marketplaceInstallations returns the installations of the listing that listingID names, or
 // of every listing for an empty listingID, in the order of their IDs.
 func (s *FakeWorkspace) marketplaceInstallations(listingID string) []marketplace.InstallationDetail {
-	var installations []marketplace.InstallationDetail
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceInstallations)) {
-		if installation := s.MarketplaceInstallations[id]; listingID == "" || installation.ListingId == listingID {
-			installations = append(installations, installation)
-		}
-	}
-	return installations
+	return marketplaceWhere(s.MarketplaceInstallations, func(installation marketplace.InstallationDetail) bool {
+		return listingID == "" || installation.ListingId == listingID
+	})
 }
 
 func (s *FakeWorkspace) MarketplaceInstallationsList(req Request) Response {
@@ -264,7 +261,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsList(req Request) Response {
 }
 
 func (s *FakeWorkspace) MarketplaceListingInstallationsList(req Request, listingID string) Response {
-	if _, ok := findMarketplaceListing(listingID); !ok {
+	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
 	defer s.LockUnlock()()
@@ -313,7 +310,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID
 }
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, listingID string) Response {
-	listing, ok := findMarketplaceListing(listingID)
+	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
@@ -322,6 +319,7 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("request parsing error: %s", err)}
 	}
 
+	consumer := s.MeUser(req.Token)
 	now := req.nowMilli()
 	personalizationRequest := marketplace.PersonalizationRequest{
 		Id:               nextUUID(),
@@ -336,27 +334,31 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 			FirstName: request.FirstName,
 			LastName:  request.LastName,
 			Company:   request.Company,
-			Email:     s.MeUser(req.Token).UserName,
+			Email:     consumer.UserName,
 		},
-		// The consumer's metastore, in the region of the metastore summary.
+		// The consumer's metastore, on AWS in the region of the metastore summary.
 		MetastoreId:    TestMetastore.MetastoreId,
-		ConsumerRegion: marketplace.RegionInfo{Region: "us-west-2"},
+		ConsumerRegion: marketplace.RegionInfo{Cloud: "aws", Region: "us-west-2"},
 		Status:         marketplace.PersonalizationRequestStatusNew,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
 
 	defer s.LockUnlock()()
-	// A consumer makes at most one personalization request for a listing. The error's code
-	// and text are the fake's own, not checked against the real API.
-	if len(s.marketplacePersonalizationRequests(req, listing.id)) > 0 {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    "A personalization request for listing " + listing.id + " already exists.",
-			},
+	// The service refuses a second request while the first is new, pending, fulfilled or
+	// denied, which are all the statuses the fake moves a request to. The codes and texts
+	// follow the Marketplace service, which prints the status as a Scala Option.
+	existing := s.marketplacePersonalizationRequests(req, listing.id)
+	if len(existing) > 0 {
+		message := fmt.Sprintf(
+			"User %s has an outstanding request with status Some(%s) for listing %s",
+			consumer.Id, existing[0].Status, listing.id)
+		if existing[0].Status == marketplace.PersonalizationRequestStatusFulfilled {
+			message = fmt.Sprintf(
+				"User %s request for listing %s has already been fulfilled",
+				consumer.Id, listing.id)
 		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", message)
 	}
 	s.MarketplacePersonalizationRequests[personalizationRequest.Id] = personalizationRequest
 	return Response{Body: marketplace.CreatePersonalizationRequestResponse{Id: personalizationRequest.Id}}
@@ -367,18 +369,13 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 // their IDs. A request's contact email is always its consumer's, which create sets.
 func (s *FakeWorkspace) marketplacePersonalizationRequests(req Request, listingID string) []marketplace.PersonalizationRequest {
 	consumer := s.MeUser(req.Token).UserName
-	var requests []marketplace.PersonalizationRequest
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplacePersonalizationRequests)) {
-		request := s.MarketplacePersonalizationRequests[id]
-		if request.ContactInfo.Email == consumer && (listingID == "" || request.ListingId == listingID) {
-			requests = append(requests, request)
-		}
-	}
-	return requests
+	return marketplaceWhere(s.MarketplacePersonalizationRequests, func(request marketplace.PersonalizationRequest) bool {
+		return request.ContactInfo.Email == consumer && (listingID == "" || request.ListingId == listingID)
+	})
 }
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsGet(req Request, listingID string) Response {
-	if _, ok := findMarketplaceListing(listingID); !ok {
+	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
 	defer s.LockUnlock()()

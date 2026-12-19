@@ -109,9 +109,10 @@
   Warn: retrying after 500 Internal Server Error from GET /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: retrying after 500 Internal Server Error from GET /api/2.0/bundle/deployments/[DEPLOYMENT_ID]
   Warn: Could not enable deployment history for this deploy: failed to create deployment: a deployment already exists under /Workspace/Users/[USERNAME]/.bundle/dms-fault-get_deployment-commands-[UNIQUE_NAME]/state
+  Updated jobs.foo
   Updated pipelines.bar
   Files: 6 uploaded, 0 deleted
-  Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+  Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 === deployment_history: false
 

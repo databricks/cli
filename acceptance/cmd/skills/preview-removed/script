@@ -1,0 +1,3 @@
+export DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release
+trace DATABRICKS_SKILLS_PREVIEW=0 $CLI skills list | contains.py "databricks skills read" > LOG.skills
+trace $CLI --help | contains.py "!  skills " > LOG.help

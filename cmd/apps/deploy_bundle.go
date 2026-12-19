@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/bundle/run"
 	"github.com/databricks/cli/cmd/bundle/utils"
@@ -237,15 +238,27 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 }
 
 // deployStepDeployedApp reports whether this run's deploy step deployed the started app.
-// DeployDurations records the app once its create or update returned without error; both
-// deploy it, but a create deploys it in WaitAfterCreate, which a max wait can skip or cut
-// short without an error. The app's active deployment can't tell either: creating an app
+// DeployDurations records the app once its operation returned without error. A create or
+// update deploys it, but a create deploys it in WaitAfterCreate, which a max wait can skip
+// or cut short without an error. A delete is recorded too: a saved plan can delete an app
+// that the current config still defines. So is a state-only entry, which sends no request:
+// an update that only records changed depends_on edges, or one the deploy lowered to a skip
+// once references resolved. The app's active deployment can't tell either: creating an app
 // with compute can deploy it from its source_code_path, without its config (command, env).
 func deployStepDeployedApp(b *bundle.Bundle, appKey string) bool {
 	key := "resources.apps." + appKey
-	_, applied := b.DeploymentBundle.DeployDurations.Load(key)
-	_, notWaited := b.DeploymentBundle.CreatedNotWaited.Load(key)
-	return applied && !notWaited
+	if _, applied := b.DeploymentBundle.DeployDurations.Load(key); !applied {
+		return false
+	}
+	if _, notWaited := b.DeploymentBundle.CreatedNotWaited.Load(key); notWaited {
+		return false
+	}
+	plan := b.DeploymentBundle.Plan
+	if plan == nil {
+		return false
+	}
+	entry := plan.Plan[key]
+	return entry != nil && entry.Action != deployplan.Delete && !entry.IsStateOnly()
 }
 
 // detectBundleApp finds the single app in the project configuration.
