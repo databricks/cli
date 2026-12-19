@@ -1,0 +1,24 @@
+# With dynamic_version the uploaded name changes on every build (it carries the wheel's
+# mtime), so deploy --select breaks the resources it leaves out without any version
+# bump: the usual edit-build-deploy loop on one job is enough.
+trap "rm -fr dist" EXIT
+mkdir dist
+cp $TESTDIR/../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
+INTERNAL="$($CLI bundle validate -o json | jq -r .workspace.artifact_path)/.internal"
+
+title "Deploy everything"
+trace $CLI bundle deploy
+replace_ids.py
+
+title "Touch the wheel, change job a, and deploy only job a"
+touch dist/my_test_code-0.0.1-py3-none-any.whl
+update_file.py databricks.yml "description: first" "description: second"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --select jobs.a
+trace print_requests.py //workspace/delete //.internal/my_test_code | jq -c '[.method, .path, .body.path]'
+
+title "Job b still names the patched wheel of its last deploy, which is gone"
+trace $CLI jobs get "$(read_id.py b)" | jq -r '.settings.tasks[].libraries[].whl'
+trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL" -o json | jq -r '.[].path' | sort
+# Badness: job b was not selected and keeps the first patched wheel, but the deploy
+# deleted .internal and uploaded only the new one. Its next run fails to install it.
