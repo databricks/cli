@@ -1,0 +1,1 @@
+* `bundle validate`, `plan` and `deploy` now fail when a job, pipeline or alert `run_as` names no identity, such as `run_as: {}` or a field set to a variable that resolves to an empty string, before anything is deployed; the APIs rejected it during deploy. ([#8615](https://github.com/databricks/cli/pull/8615))
