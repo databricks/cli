@@ -117,13 +117,16 @@ include[*]
   check     file_of(.) == root_file                                                              W  Include section is defined outside root file
 # L4 R (Go validateSingleResourceDefined, process_include.go): a file named *.<type>.yml|yaml holds only
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
+# It is reported at every resource of the file, in the order of their paths (:111-123).
 include : list
-  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.
+  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.
 L5  tree = merge(root, f1, f2, ...)                                                     (§4)
 L7  ! a key under resources.* ∪ scripts is defined once across types and files  E  (formal below)
 # L7 (Go counts definitions by location before target merge): resources and scripts keys are defined once
+# One diagnostic names every place of the key (unique_resource_keys.go:36-80): the resources in the order of the
+# tree, then the script. A script whose key a resource has too is reported by the rule of the resource (§8).
 scripts.* : map
-  check     defs(field) <= 1                                                                     E  multiple resources or scripts have been defined with the same key: {key}
+  check     defs(field) <= 1 || key_defs(key) > defs(field)                     at key_paths(key)       E  multiple resources or scripts have been defined with the same key: {key}
 # L8: shorthand rewrite of each target variable; null is absent (K2), passes through unchanged (Go)
 # The check reads the value after the rewrite, where a shorthand map and a map written under `default` are the same
 # value, so it reports both. Go root.go:689-691 takes either as the default silently.
@@ -379,6 +382,9 @@ bundle.databricks_cli_version : Str
 # validate/no_variable_reference_in_resource_key.go:42 (mutator.DefaultMutators: the keys of the root and of every target)
 resources.*.* : map
   check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
+# L7, validate/unique_resource_keys.go (a step of the load, before any target is merged): one key across all types
+# and the scripts
+  check     key_defs(key) <= 1                                          at key_paths(key)       E  multiple resources or scripts have been defined with the same key: {key}
 targets.*.resources.*.* : map
   check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
 
@@ -613,7 +619,6 @@ let named_kind = {jobs: "raw", pipelines: "raw", models: "raw", clusters: "raw",
 # Kept: "." and "[" are the path syntax of the engine identity and of references (ref_seg); "*" is --select syntax.
 resources.*.* : map
   check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined
-  check     key_defs(key) <= 1                                                          E  multiple resources or scripts have been defined with the same key: {key}
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["
   check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed
@@ -1150,7 +1155,7 @@ bundle.compute_id : Str
   drop      when is_set(.)
 targets : map
   alias     environments
-  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used
+  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used: {loc(environments@userconfig)}
 # Go apply_sync_mode.go:111-150 warnDeprecatedSyncMode: a deprecated setting names the mode to set, or the setting that
 # overrides it (workspace.sync_mode, then experimental.immutable_folder)
 experimental.immutable_folder
@@ -1512,6 +1517,7 @@ uc_volume_path(p)  = (!starts_with(p, "/Volumes/") || contains(p, "${") || len(s
 #   uc_pair_ok("main.sch") with one catalog and one schema of that pair: true    uc_pair_ok("a.b.c") = true
 # L7 (unique_resource_keys.go): how many places define key k, under any resource type, plus scripts, before target merge
 key_defs(k)        = sum(resource_types.map(t, defs("resources." + t + "." + k))) + defs("scripts." + k)
+key_paths(k)       = keys(resources).filter(t, is_set(resources[t][k])).map(t, "resources." + t + "." + k) + (is_set(scripts[k]) ? ["scripts." + k] : [])
 #   a key defined once in jobs and once in pipelines: key_defs = 2
 
 # a map as a list of {key, value} entries, in key order (models, experiments, sql_warehouses tags); absent gives []

@@ -3,6 +3,7 @@ package interp
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	pathpkg "path"
@@ -286,6 +287,12 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 			}
 		}
 		return out
+	case "loc":
+		// the place a value is written, as Go prints a location (libs/dyn/location.go String)
+		if v := arg(0); v.Loc.File != "" {
+			return Str(fmt.Sprintf("%s:%d:%d", v.Loc.File, v.Loc.Line, v.Loc.Col))
+		}
+		return Abs
 	case "file_of":
 		if v := arg(0); v.Loc.File != "" && !v.Null {
 			return Str(rt.SlashPath(v.Loc.File))

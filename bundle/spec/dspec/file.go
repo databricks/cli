@@ -27,6 +27,7 @@ var (
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)
 	whenRE     = regexp.MustCompile(`\bwhen\b`)
+	atRE       = regexp.MustCompile(`\sat\s`)
 	nonFieldRE = regexp.MustCompile(`^([A-Z]{1,2}\d+|net|fs|proc)\s`)
 	funcHdrRE  = regexp.MustCompile(`^([a-z_][a-z0-9_]*)\s*(\([^)]*\))?\s*(=)?\s*(.*)$`)
 )
@@ -402,6 +403,21 @@ func Statuses(f *File) (ok, known map[string]bool) {
 	return ok, known
 }
 
+// SplitAt splits the at clause off the text of a check (LANG "Rule forms"): the expression after the
+// last " at " gives the paths the check reports at. The builtin at(path) is a call and has no space
+// after its name, so it is no clause. at is "" when the rule has none.
+func SplitAt(kind, body string) (rest, at string) {
+	if kind != "check" {
+		return body, ""
+	}
+	locs := atRE.FindAllStringIndex(body, -1)
+	if len(locs) == 0 {
+		return body, ""
+	}
+	last := locs[len(locs)-1]
+	return strings.TrimSpace(body[:last[0]]), strings.TrimSpace(body[last[1]:])
+}
+
 // isExecutable is check.py is_executable.
 func isExecutable(kind, text string, known map[string]bool) (bool, string) {
 	lines := strings.Split(text, "\n")
@@ -410,6 +426,12 @@ func isExecutable(kind, text string, known map[string]bool) (bool, string) {
 		rest = append(rest, splitTail(l))
 	}
 	body := strings.TrimSpace(strings.Join(append([]string{splitTail(lines[0])}, rest...), " "))
+	body, at := SplitAt(kind, body)
+	if at != "" {
+		if _, err := ParseExpr(at, known); err != nil {
+			return false, "at clause: " + err.Error()
+		}
+	}
 	var guard *string
 	if loc := whenRE.FindStringIndex(body); loc != nil {
 		g := strings.TrimSpace(body[loc[1]:])

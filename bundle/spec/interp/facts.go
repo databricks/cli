@@ -164,6 +164,7 @@ func (in *Interp) fileDefs(file string, p path, v *Value) {
 			r := NewMap()
 			r.Set("type", Str(cp[n-2].Key))
 			r.Set("key", Str(k))
+			r.Set("path", Str(cp.String()))
 			in.fileResources[file] = append(in.fileResources[file], r)
 		}
 		in.fileDefs(file, cp, v.Fields[k])
