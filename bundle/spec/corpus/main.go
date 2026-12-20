@@ -21,6 +21,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,6 +43,7 @@ import (
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
@@ -561,6 +563,15 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Diffs = errorDiffs(oldDiags, newDiags)
 	} else {
 		diags, expected := diagDiffs(oldDiags, newDiags)
+		if len(expected) > 0 {
+			// a config difference may be expected only where its marker was also reported
+			withDiags := map[string]int{}
+			maps.Copy(withDiags, marks)
+			for _, m := range expected {
+				withDiags["diagnostic "+m]++
+			}
+			marks = withDiags
+		}
 		var cfgDiffs []diff
 		if side == sideTyped {
 			cfgDiffs = configDiffs(oldCfg, newCfg.(*config.Root))
@@ -657,7 +668,8 @@ func lookupAt(host string) engine.LookupFunc {
 // cmd/bundle/deploy.go). start is the working directory of a run that finds its bundle root itself,
 // "" for a run that is given dir.
 func runOld(dir, start string, st engine.Stage, in engine.Inputs) (any, diag.Diagnostics, error) {
-	ctx := logdiag.InitContext(context.Background())
+	// a mutator may print a note for the user (override_compute.go); it is not compared
+	ctx := logdiag.InitContext(cmdio.MockDiscard(context.Background()))
 	for k, v := range in.Env {
 		ctx = env.Set(ctx, k, v) //nolint:fatcontext // one value per variable, set once before the run
 	}
@@ -687,12 +699,15 @@ func runOld(dir, start string, st engine.Stage, in engine.Inputs) (any, diag.Dia
 		})
 	}
 	if st == engine.StageInit && !logdiag.HasError(ctx) {
-		b.AllowStarInResourceKey = slices.Contains([]string{"destroy", "summary", "unbind"}, in.Command)
-		for _, name := range []string{"compute-id", "cluster-id"} {
-			if v, ok := in.Flags[name]; ok {
-				b.Config.Bundle.ClusterId = v
+		// the commands set these inside a mutator (ProcessOptions.InitFunc), so the typed value is kept
+		bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+			b.AllowStarInResourceKey = slices.Contains([]string{"destroy", "summary", "unbind"}, in.Command)
+			for _, name := range []string{"compute-id", "cluster-id"} {
+				if v, ok := in.Flags[name]; ok {
+					b.Config.Bundle.ClusterId = v
+				}
 			}
-		}
+		})
 		phases.Initialize(ctx, b)
 	}
 	diags := logdiag.FlushCollected(ctx)

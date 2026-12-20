@@ -1,0 +1,20 @@
+# trampoline/python_dbr_warning.go: a python wheel task with a local library on a runtime below 13.1.
+bundle:
+  name: python-wheel
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      tasks:
+        - task_key: t
+          python_wheel_task:
+            package_name: p
+            entry_point: e
+          new_cluster:
+            spark_version: 12.2.x-scala2.12
+            node_type_id: n
+            num_workers: 1
+          libraries:
+            - whl: ./dist/p-0.1-py3-none-any.whl

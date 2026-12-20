@@ -1,0 +1,5 @@
+# bundle/root.go:25-37: the folder DATABRICKS_BUNDLE_ROOT names does not exist.
+bundle:
+  name: root-env-missing
+workspace:
+  host: https://acme.test

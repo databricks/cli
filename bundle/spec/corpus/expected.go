@@ -18,7 +18,9 @@ type expectedDiff struct {
 	path   string
 	class  string
 	config func(d diff) bool
-	reason string
+	// reported restricts a config entry to a pair in which a diagnostic of the marker was given.
+	reported bool
+	reason   string
 }
 
 // expectedDiffs is the table of deliberate differences that the corpus can see. Each entry names a
@@ -37,6 +39,7 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ11", reason: "the variable overrides file: not an object is an error, an unknown key is a warning"},
 	{marker: "Δ12", reason: "an embedded reference to a map, a list, an absent value or a null is reported"},
 	{marker: "Δ15", reason: "a UC name that matches two bundle catalogs or schemas is an error"},
+	{marker: "Δ15", config: firstOfTwoNames, reported: true, reason: "Go replaces a UC name that two resources have by a reference to the first one in map order; the spec reports the name and keeps it"},
 	{marker: "Δ17", reason: "an alert parent_path outside /Workspace is sent as written, with a warning"},
 	{marker: "Δ18", config: untitledJob, reason: "a job without a name is named Untitled before the name prefix; Go applies the prefix first, so the name is the prefix alone"},
 	{marker: "Δ20", reason: "a permission entry without a level or a principal is dropped, with a warning"},
@@ -84,7 +87,9 @@ func expectedClass(d diff, marks map[string]int) *expectedDiff {
 		switch {
 		case e.class != "" && e.class == d.Class:
 			return e
-		case e.config != nil && marks[e.marker] > 0 && e.config(d):
+		case e.config != nil && e.reported && marks["diagnostic "+e.marker] > 0 && e.config(d):
+			return e
+		case e.config != nil && !e.reported && marks[e.marker] > 0 && e.config(d):
 			return e
 		}
 	}
@@ -101,4 +106,10 @@ func keptReference(d diff) bool {
 // alone) followed by the default name. The values are the JSON strings of the report.
 func untitledJob(d diff) bool {
 	return d.Class == "value at resources.jobs.*.name" && d.New == strings.TrimSuffix(d.Old, `"`)+`Untitled"`
+}
+
+// firstOfTwoNames is the config difference of Δ15: a UC name field where the old side holds a reference
+// to a catalog or a schema of the bundle and the new side the name as written.
+func firstOfTwoNames(d diff) bool {
+	return strings.HasPrefix(d.Class, "value at resources.") && strings.Contains(d.Old, "${resources.") && !strings.Contains(d.New, "${")
 }

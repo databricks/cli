@@ -1,0 +1,5 @@
+# bundle/root.go:50-55: the names are tried in order over all the folders above, so this databricks.yml wins over the bundle.yml in sub.
+bundle:
+  name: root-order-top
+workspace:
+  host: https://acme.test

@@ -879,9 +879,10 @@ type letValues struct {
 	let_root_candidates   letMemo[[]string]
 	let_root_found        letMemo[[]string]
 	let_root_file         letMemo[string]
-	let_dev               letMemo[bool]
 	let_cluster_flag      letMemo[string]
+	let_dev               letMemo[bool]
 	let_legacy_target_env letMemo[string]
+	let_target_env        letMemo[string]
 	let_default_targets   letMemo[[]string]
 	let_implied_target    letMemo[string]
 	let_target_name       letMemo[string]
@@ -901,6 +902,9 @@ type letValues struct {
 	let_cloud             letMemo[string]
 	let_nb_exts           letMemo[[]string]
 	let_remote_root       letMemo[string]
+	let_ref_root          letMemo[string]
+	let_ref_seg           letMemo[string]
+	let_ref_re            letMemo[string]
 	let_pep440_re         letMemo[string]
 	let_package_re        letMemo[string]
 	let_cluster_over      letMemo[string]
@@ -909,7 +913,7 @@ type letValues struct {
 func (s *state) runAliases() {
 	if s.cfg.Environments != nil {
 		if s.cfg.Targets != nil {
-			s.report(Rule{Line: 1016, Marker: ""}, diag.Error, "both 'environments' and 'targets' are specified; only 'targets' should be used", Pos{}, "environments")
+			s.report(Rule{Line: 1057, Marker: ""}, diag.Error, "both 'environments' and 'targets' are specified; only 'targets' should be used", Pos{}, "environments")
 			return
 		}
 		s.cfg.Targets, s.meta.Root.TargetsMeta = s.cfg.Environments, s.meta.Root.EnvironmentsMeta
@@ -920,16 +924,16 @@ func (s *state) runAliases() {
 
 func (s *state) rule_load_include_each(i0 int) {
 	if !(rt.Truthy(rt.Ne(s.fileOf(s.metaIncludeEach(i0)), s.let_root_file())) || !rt.Truthy(rt.IsAbs(s.getIncludeEach(i0)))) {
-		s.report(Rule{Line: 101, Marker: ""}, diag.Error, rt.Text(s.getIncludeEach(i0)).V+": includes must be relative paths", Pos{}, "include", i0)
+		s.report(Rule{Line: 108, Marker: ""}, diag.Error, rt.Text(s.getIncludeEach(i0)).V+": includes must be relative paths", Pos{}, "include", i0)
 	}
 	if !((rt.Truthy(rt.Ne(s.fileOf(s.metaIncludeEach(i0)), s.let_root_file())) || rt.Truthy(s.macroExists1(i0, rt.Some([]string{rt.Some(`*`).V, rt.Some(`?`).V, rt.Some(`[`).V})))) || rt.Truthy(rt.Gt(rt.Len(s.cond2(i0)), rt.Some(int64(0))))) {
-		s.report(Rule{Line: 102, Marker: ""}, diag.Error, rt.Text(s.getIncludeEach(i0)).V+" defined in 'include' section does not match any files", Pos{}, "include", i0)
+		s.report(Rule{Line: 109, Marker: ""}, diag.Error, rt.Text(s.getIncludeEach(i0)).V+" defined in 'include' section does not match any files", Pos{}, "include", i0)
 	}
 	if !(rt.Truthy(rt.Ne(s.fileOf(s.metaIncludeEach(i0)), s.let_root_file())) || rt.Truthy(s.macroAll3(i0, s.cond2(i0)))) {
-		s.report(Rule{Line: 103, Marker: "Δ46"}, diag.Error, "Files in the 'include' configuration section must be YAML or JSON files.", Pos{}, "include", i0)
+		s.report(Rule{Line: 110, Marker: "Δ46"}, diag.Error, "Files in the 'include' configuration section must be YAML or JSON files.", Pos{}, "include", i0)
 	}
 	if !rt.Truthy(rt.Eq(s.fileOf(s.metaIncludeEach(i0)), s.let_root_file())) {
-		s.report(Rule{Line: 105, Marker: ""}, diag.Warning, "Include section is defined outside root file", Pos{}, "include", i0)
+		s.report(Rule{Line: 112, Marker: ""}, diag.Warning, "Include section is defined outside root file", Pos{}, "include", i0)
 	}
 }
 
@@ -985,32 +989,36 @@ func (s *state) rule_select_bundle_mode() {
 func (s *state) rule_select_bundle_cluster_id() {
 	s.setInBundleClusterId(rt.Cond(s.hasUserBundleComputeId(), s.getUserBundleComputeId(), rt.Or(rt.If(s.hasBundleTarget(), s.getTargetsClusterId(s.getBundleTarget())), s.getBundleClusterId())))
 	s.resolveBundleClusterId()
-	if !!((rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``)))) && !rt.Truthy(s.let_dev())) {
-		s.report(Rule{Line: 342, Marker: ""}, diag.Warning, "DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)", Pos{}, "bundle", "cluster_id")
+	if rt.Truthy(rt.IsSet(s.flag(`cluster-id`))) || rt.Truthy(rt.IsSet(s.flag(`compute-id`))) {
+		s.setBundleClusterId(s.let_cluster_flag())
+		s.resolveBundleClusterId()
 	}
-	if !!(rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`production`))) && (rt.Truthy(rt.IsSet(s.let_cluster_flag())) && rt.Truthy(rt.Ne(s.let_cluster_flag(), rt.Some(``))))) {
-		s.report(Rule{Line: 343, Marker: ""}, diag.Warning, "cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)", Pos{}, "bundle", "cluster_id")
+	if !!((rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``)))) && !rt.Truthy(s.let_dev())) {
+		s.report(Rule{Line: 358, Marker: ""}, diag.Warning, "The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'", Pos{}, "bundle", "cluster_id")
+	}
+	if !!((rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`production`))) && (rt.Truthy(rt.IsSet(s.let_cluster_flag())) && rt.Truthy(rt.Ne(s.let_cluster_flag(), rt.Some(``))))) && !(rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``))))) {
+		s.report(Rule{Line: 359, Marker: ""}, diag.Warning, "Setting a cluster override for a target that uses 'mode: production' is not recommended", Pos{}, "bundle", "cluster_id")
 	}
 	if !!(s.hasUserBundleClusterId() && s.hasUserBundleComputeId()) {
-		s.report(Rule{Line: 1014, Marker: "Δ5"}, diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
+		s.report(Rule{Line: 1055, Marker: "Δ5"}, diag.Warning, "both set; compute_id is used (Go compute_id_compat.go)", Pos{}, "bundle", "cluster_id")
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if !(s.hasUserResourcesJobsTasksEachTaskKeyIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getUserResourcesJobsTasksEachTaskKeyIn5(ci0, mi0), rt.Some(``)))) {
-		s.report(Rule{Line: 158, Marker: "Δ2"}, diag.Error, "task has no task_key (the Jobs API rejects it; Go merged all such tasks into one silently)", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0)
+		s.report(Rule{Line: 160, Marker: "Δ2"}, diag.Error, "task has no task_key (the Jobs API rejects it; Go merged all such tasks into one silently)", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0)
 	}
 }
 
 func (s *state) rule_resources_jobs_x_job_clusters_each(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobCluster, mi0 *JobClusterMeta) {
 	if !(s.hasUserResourcesJobsJobClustersEachJobClusterKeyIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getUserResourcesJobsJobClustersEachJobClusterKeyIn5(ci0, mi0), rt.Some(``)))) {
-		s.report(Rule{Line: 160, Marker: "Δ2"}, diag.Error, "job cluster has no job_cluster_key (the Jobs API rejects it; Go merged all such clusters into one silently)", Pos{}, "resources", "jobs", keyText(k0), "job_clusters", i0)
+		s.report(Rule{Line: 162, Marker: "Δ2"}, diag.Error, "job cluster has no job_cluster_key (the Jobs API rejects it; Go merged all such clusters into one silently)", Pos{}, "resources", "jobs", keyText(k0), "job_clusters", i0)
 	}
 }
 
 func (s *state) rule_resources_jobs_x_parameters_each(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobParameterDefinition, mi0 *JobParameterDefinitionMeta) {
 	if !(s.hasUserResourcesJobsParametersEachNameIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getUserResourcesJobsParametersEachNameIn5(ci0, mi0), rt.Some(``)))) {
-		s.report(Rule{Line: 162, Marker: "Δ2"}, diag.Error, "job parameter has no name (the Jobs API rejects it; Go merged all such parameters into one silently)", Pos{}, "resources", "jobs", keyText(k0), "parameters", i0)
+		s.report(Rule{Line: 164, Marker: "Δ2"}, diag.Error, "job parameter has no name (the Jobs API rejects it; Go merged all such parameters into one silently)", Pos{}, "resources", "jobs", keyText(k0), "parameters", i0)
 	}
 }
 
@@ -1037,7 +1045,7 @@ func (s *state) rule_bundle_name() {
 	s.ran[0] = true
 	s.resolveBundleName()
 	if !!rt.HasRefText(s.getUserBundleName().V) {
-		s.report(Rule{Line: 325, Marker: ""}, diag.Warning, "spec line 325", Pos{}, "bundle", "name")
+		s.report(Rule{Line: 335, Marker: ""}, diag.Warning, "Please do not use variable interpolation in the name of your bundle. The name of your bundle\\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\\nruntime can have unexpected consequences like duplicate deployments or resources not being\\ncleaned up during bundle destroy.", Pos{}, "bundle", "name")
 	}
 }
 
@@ -1047,21 +1055,21 @@ func (s *state) rule_select_bundle_target() {
 		s.resolveBundleTarget()
 	}
 	if !rt.Truthy(rt.IsSet(s.let_target_name())) {
-		s.report(Rule{Line: 329, Marker: ""}, diag.Error, "please specify target", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 339, Marker: ""}, diag.Error, "please specify target", Pos{}, "bundle", "target")
 	}
 	if !(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))) || rt.Truthy(rt.Le(rt.Len(s.let_default_targets()), rt.Some(int64(1))))) {
-		s.report(Rule{Line: 330, Marker: ""}, diag.Error, "multiple targets are marked as default ("+rt.Text(rt.Join(rt.Sort(s.let_default_targets()), rt.Some(`, `))).V+")", Pos{}, "bundle", "target")
+		s.report(Rule{Line: 340, Marker: ""}, diag.Error, "multiple targets are marked as default ("+rt.Text(rt.Join(rt.Sort(s.let_default_targets()), rt.Some(`, `))).V+")", Pos{}, "bundle", "target")
 	}
 	if !(!rt.Truthy(rt.IsSet(s.let_target_name())) || rt.Truthy(rt.In(s.let_target_name(), s.keysTargets()))) {
-		s.report(Rule{Line: 331, Marker: ""}, diag.Error, rt.Text(s.let_target_name()).V+": no such target. Available targets: "+rt.Text(rt.Join(rt.Sort(s.keysTargets()), rt.Some(`, `))).V, Pos{}, "bundle", "target")
+		s.report(Rule{Line: 341, Marker: ""}, diag.Error, rt.Text(s.let_target_name()).V+": no such target. Available targets: "+rt.Text(rt.Join(rt.Sort(s.keysTargets()), rt.Some(`, `))).V, Pos{}, "bundle", "target")
 	}
 }
 
 func (s *state) rule_select_bundle_environment() {
 	s.setBundleEnvironment(s.getBundleTarget())
 	s.resolveBundleEnvironment()
-	if !!(rt.Truthy(rt.IsSet(s.let_legacy_target_env())) && rt.Truthy(rt.Ne(s.let_legacy_target_env(), rt.Some(``)))) {
-		s.report(Rule{Line: 1007, Marker: "Δ43"}, diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
+	if !(!rt.Truthy(rt.IsSet(s.let_legacy_target_env())) || rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)))) {
+		s.report(Rule{Line: 1048, Marker: "Δ43"}, diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
 	}
 }
 
@@ -1072,10 +1080,10 @@ func (s *state) rule_bundle_engine() {
 	s.ran[1] = true
 	s.resolveBundleEngine()
 	if !((!s.hasBundleEngine() || rt.Truthy(rt.Eq(s.getBundleEngine(), rt.Some(`direct`)))) || rt.Truthy(rt.Eq(s.getBundleEngine(), rt.Some(`terraform`)))) {
-		s.report(Rule{Line: 337, Marker: ""}, diag.Error, "invalid value \""+rt.Text(s.getBundleEngine()).V+"\" for bundle.engine (expected \"direct\")", Pos{}, "bundle", "engine")
+		s.report(Rule{Line: 347, Marker: ""}, diag.Error, "invalid value \""+rt.Text(s.getBundleEngine()).V+"\" for bundle.engine (expected \"direct\")", Pos{}, "bundle", "engine")
 	}
 	if !rt.Truthy(rt.Ne(s.getBundleEngine(), rt.Some(`terraform`))) {
-		s.report(Rule{Line: 338, Marker: ""}, diag.Error, "the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "engine")
+		s.report(Rule{Line: 348, Marker: ""}, diag.Error, "the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "engine")
 	}
 }
 
@@ -1085,7 +1093,7 @@ func (s *state) rule_bundle_terraform() {
 	}
 	s.ran[2] = true
 	if !!s.hasBundleTerraform() {
-		s.report(Rule{Line: 340, Marker: ""}, diag.Warning, "bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "terraform")
+		s.report(Rule{Line: 350, Marker: ""}, diag.Warning, "bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "terraform")
 	}
 }
 
@@ -1178,20 +1186,20 @@ func (s *state) rule_sync_paths() {
 func (s *state) rule_sync_include() {
 	s.setSyncInclude(s.macroMap10(s.listSyncInclude(), s.metasSyncInclude()))
 	if !(!s.hasSyncInclude() || rt.Truthy(s.macroAll11(s.listSyncInclude(), s.metasSyncInclude()))) {
-		s.report(Rule{Line: 368, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "include")
+		s.report(Rule{Line: 384, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "include")
 	}
 	if !(!s.hasUserSyncInclude() || rt.Truthy(s.macroAll12(s.listUserSyncInclude(), s.metasUserSyncInclude()))) {
-		s.report(Rule{Line: 369, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "include")
+		s.report(Rule{Line: 385, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "include")
 	}
 }
 
 func (s *state) rule_sync_exclude() {
 	s.setSyncExclude(s.macroMap10(s.listSyncExclude(), s.metasSyncExclude()))
 	if !(!s.hasSyncExclude() || rt.Truthy(s.macroAll11(s.listSyncExclude(), s.metasSyncExclude()))) {
-		s.report(Rule{Line: 368, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "exclude")
+		s.report(Rule{Line: 384, Marker: "Δ8"}, diag.Warning, "matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)", Pos{}, "sync", "exclude")
 	}
 	if !(!s.hasUserSyncExclude() || rt.Truthy(s.macroAll12(s.listUserSyncExclude(), s.metasUserSyncExclude()))) {
-		s.report(Rule{Line: 369, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "exclude")
+		s.report(Rule{Line: 385, Marker: "Δ42"}, diag.Warning, "pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)", Pos{}, "sync", "exclude")
 	}
 }
 
@@ -1230,13 +1238,13 @@ func (s *state) rule_workspace_sync_mode() {
 	s.setWorkspaceSyncMode(rt.Cond((rt.Truthy(rt.IsSet(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V))) && rt.Truthy(rt.Ne(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V), rt.Some(``)))), rt.Some(`immutable`), rt.Cond((rt.Truthy(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`))) && !rt.Truthy(s.let_in_ws())), rt.Some(`overwrite`), s.getWorkspaceSyncMode())))
 	s.resolveWorkspaceSyncMode()
 	if !(!(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``)))) || rt.Truthy(rt.In(s.getUserWorkspaceSyncMode(), rt.Some([]string{rt.Some(`overwrite`).V, rt.Some(`in-place`).V, rt.Some(`immutable`).V})))) {
-		s.report(Rule{Line: 387, Marker: ""}, diag.Error, "invalid value "+rt.Text(rt.ToJSON(s.getUserWorkspaceSyncMode())).V+" for workspace.sync_mode (expected one of [overwrite in-place immutable])", Pos{}, "workspace", "sync_mode")
+		s.report(Rule{Line: 403, Marker: ""}, diag.Error, "invalid value "+rt.Text(rt.ToJSON(s.getUserWorkspaceSyncMode())).V+" for workspace.sync_mode (expected one of [overwrite in-place immutable])", Pos{}, "workspace", "sync_mode")
 	}
 	if !!(rt.Truthy(rt.Eq(s.getUserWorkspaceSyncMode(), rt.Some(`in-place`))) && !rt.Truthy(s.let_in_ws())) {
-		s.report(Rule{Line: 388, Marker: ""}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "workspace", "sync_mode")
+		s.report(Rule{Line: 404, Marker: ""}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "workspace", "sync_mode")
 	}
 	if !!((rt.Truthy(rt.Eq(s.getUserWorkspaceSyncMode(), rt.Some(`in-place`))) && rt.Truthy(s.let_in_ws())) && !rt.Truthy(s.let_dev())) {
-		s.report(Rule{Line: 389, Marker: ""}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "workspace", "sync_mode")
+		s.report(Rule{Line: 405, Marker: ""}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "workspace", "sync_mode")
 	}
 }
 
@@ -1259,28 +1267,28 @@ func (s *state) rule_workspace_root_path() {
 	s.setWorkspaceRootPath(s.cond13())
 	s.resolveWorkspaceRootPath()
 	if !rt.Truthy(rt.IsAbs(s.getWorkspaceRootPath())) {
-		s.report(Rule{Line: 404, Marker: "Δ9"}, diag.Error, "spec line 404", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 420, Marker: "Δ9"}, diag.Error, "spec line 420", Pos{}, "workspace", "root_path")
 	}
 	if !!(rt.Truthy(rt.Eq(rt.Lit(s.getUserWorkspaceRootPath()), rt.Some(`/Workspace`))) || rt.Truthy(rt.Eq(rt.Lit(s.getUserWorkspaceRootPath()), rt.Some(`/Volumes`)))) {
-		s.report(Rule{Line: 405, Marker: "Δ27"}, diag.Warning, "an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 421, Marker: "Δ27"}, diag.Warning, "an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)", Pos{}, "workspace", "root_path")
 	}
 	if !(!rt.Truthy(s.let_dev()) || rt.Truthy(s.macroExists14(rt.Split(s.getWorkspaceRootPath(), rt.Some(`/`))))) {
-		s.report(Rule{Line: 406, Marker: "Δ45"}, diag.Warning, "no path segment names the current user; a substring match is accepted (Go)", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 422, Marker: "Δ45"}, diag.Warning, "no path segment names the current user; a substring match is accepted (Go)", Pos{}, "workspace", "root_path")
 	}
 	if !(!rt.Truthy(s.let_dev()) || (s.hasWorkspaceCurrentUserShortName() && rt.Truthy(rt.Ne(s.getWorkspaceCurrentUserShortName(), rt.Some(``))))) {
-		s.report(Rule{Line: 407, Marker: "Δ45"}, diag.Warning, "the user name is empty: the dev user-path check cannot run", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 423, Marker: "Δ45"}, diag.Warning, "the user name is empty: the dev user-path check cannot run", Pos{}, "workspace", "root_path")
 	}
 	if !!rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`/Volumes/`))) {
-		s.report(Rule{Line: 408, Marker: ""}, diag.Error, "workspace.root_path "+rt.Text(s.getWorkspaceRootPath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 424, Marker: ""}, diag.Error, "workspace.root_path "+rt.Text(s.getWorkspaceRootPath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "root_path")
 	}
 	if !(!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName()))))) {
-		s.report(Rule{Line: 409, Marker: ""}, diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 425, Marker: ""}, diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "root_path")
 	}
 	if !((rt.Truthy(rt.Ne(s.getBundleMode(), rt.Some(`production`))) || rt.Truthy(s.let_target_root_set())) || rt.Truthy(s.let_prod_root_soft())) {
-		s.report(Rule{Line: 411, Marker: ""}, diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 427, Marker: ""}, diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed", Pos{}, "workspace", "root_path")
 	}
 	if !((rt.Truthy(rt.Ne(s.getBundleMode(), rt.Some(`production`))) || rt.Truthy(s.let_target_root_set())) || !rt.Truthy(s.let_prod_root_soft())) {
-		s.report(Rule{Line: 412, Marker: ""}, diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed", Pos{}, "workspace", "root_path")
+		s.report(Rule{Line: 428, Marker: ""}, diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed", Pos{}, "workspace", "root_path")
 	}
 }
 
@@ -1303,17 +1311,17 @@ func (s *state) rule_workspace_file_path() {
 	s.setWorkspaceFilePath(s.fnWsPath23(s.cond21()))
 	s.resolveWorkspaceFilePath()
 	if !!(s.hasUserWorkspaceFilePath() && rt.Truthy(rt.Eq(s.let_sync_mode(), rt.Some(`in-place`)))) {
-		s.report(Rule{Line: 416, Marker: ""}, diag.Warning, "workspace.file_path setting will be ignored in source-linked deployment mode", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 432, Marker: ""}, diag.Warning, "workspace.file_path setting will be ignored in source-linked deployment mode", Pos{}, "workspace", "file_path")
 	}
 	if !!(s.hasUserWorkspaceFilePath() && rt.Truthy(rt.Eq(s.let_sync_mode(), rt.Some(`immutable`)))) {
-		s.report(Rule{Line: 417, Marker: ""}, diag.Error, "workspace.file_path cannot be configured when workspace.sync_mode is immutable", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 433, Marker: ""}, diag.Error, "workspace.file_path cannot be configured when workspace.sync_mode is immutable", Pos{}, "workspace", "file_path")
 	}
 	if !!rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), rt.Some(`/Volumes/`))) {
-		s.report(Rule{Line: 418, Marker: ""}, diag.Error, "workspace.file_path "+rt.Text(s.getWorkspaceFilePath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "file_path")
+		s.report(Rule{Line: 434, Marker: ""}, diag.Error, "workspace.file_path "+rt.Text(s.getWorkspaceFilePath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "file_path")
 	}
 	if (!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName()))) {
 		if !(!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName()))))) {
-			s.report(Rule{Line: 419, Marker: ""}, diag.Error, "file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "file_path")
+			s.report(Rule{Line: 435, Marker: ""}, diag.Error, "file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "file_path")
 		}
 	}
 }
@@ -1340,12 +1348,12 @@ func (s *state) rule_workspace_artifact_path() {
 	s.resolveWorkspaceArtifactPath()
 	if (((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) && ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName()))))) && ((!(s.hasWorkspaceResourcePath() && rt.Truthy(rt.Ne(s.getWorkspaceResourcePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName())))) {
 		if !((!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceArtifactPath() && rt.Truthy(rt.Ne(s.getWorkspaceArtifactPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserShortName()))))) || rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), rt.Some(`/Volumes`)))) {
-			s.report(Rule{Line: 423, Marker: ""}, diag.Error, "artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "artifact_path")
+			s.report(Rule{Line: 439, Marker: ""}, diag.Error, "artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "artifact_path")
 		}
 	}
 	if (((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) && ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName()))))) && ((!(s.hasWorkspaceResourcePath() && rt.Truthy(rt.Ne(s.getWorkspaceResourcePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName())))) {
 		if !((!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceArtifactPath() && rt.Truthy(rt.Ne(s.getWorkspaceArtifactPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserShortName()))))) || !rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), rt.Some(`/Volumes`)))) {
-			s.report(Rule{Line: 424, Marker: ""}, diag.Error, "artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "artifact_path")
+			s.report(Rule{Line: 440, Marker: ""}, diag.Error, "artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "artifact_path")
 		}
 	}
 }
@@ -1367,11 +1375,11 @@ func (s *state) rule_workspace_resource_path() {
 	s.setWorkspaceResourcePath(s.fnWsPath31(s.cond30()))
 	s.resolveWorkspaceResourcePath()
 	if !!rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Volumes/`))) {
-		s.report(Rule{Line: 428, Marker: ""}, diag.Error, "workspace.resource_path "+rt.Text(s.getWorkspaceResourcePath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "resource_path")
+		s.report(Rule{Line: 444, Marker: ""}, diag.Error, "workspace.resource_path "+rt.Text(s.getWorkspaceResourcePath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "resource_path")
 	}
 	if ((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) && ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName())))) {
 		if !(!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceResourcePath() && rt.Truthy(rt.Ne(s.getWorkspaceResourcePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName()))))) {
-			s.report(Rule{Line: 429, Marker: ""}, diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "resource_path")
+			s.report(Rule{Line: 445, Marker: ""}, diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "resource_path")
 		}
 	}
 }
@@ -1395,11 +1403,11 @@ func (s *state) rule_workspace_state_path() {
 	s.setWorkspaceStatePath(s.fnWsPath34(s.cond33()))
 	s.resolveWorkspaceStatePath()
 	if !!rt.Truthy(rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Volumes/`))) {
-		s.report(Rule{Line: 433, Marker: ""}, diag.Error, "workspace.state_path "+rt.Text(s.getWorkspaceStatePath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "state_path")
+		s.report(Rule{Line: 449, Marker: ""}, diag.Error, "workspace.state_path "+rt.Text(s.getWorkspaceStatePath()).V+" starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", Pos{}, "workspace", "state_path")
 	}
 	if ((((!(s.hasWorkspaceRootPath() && rt.Truthy(rt.Ne(s.getWorkspaceRootPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) && ((!(s.hasWorkspaceFilePath() && rt.Truthy(rt.Ne(s.getWorkspaceFilePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceFilePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceFilePath(), s.getWorkspaceCurrentUserShortName()))))) && ((!(s.hasWorkspaceResourcePath() && rt.Truthy(rt.Ne(s.getWorkspaceResourcePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceResourcePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName()))))) && ((!(s.hasWorkspaceArtifactPath() && rt.Truthy(rt.Ne(s.getWorkspaceArtifactPath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceArtifactPath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceArtifactPath(), s.getWorkspaceCurrentUserShortName())))) {
 		if !(!rt.Truthy(s.let_dev()) || ((!(s.hasWorkspaceStatePath() && rt.Truthy(rt.Ne(s.getWorkspaceStatePath(), rt.Some(``)))) || rt.Truthy(rt.StartsWith(s.getWorkspaceStatePath(), s.let_snapshot()))) || (rt.Truthy(rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserShortName()))))) {
-			s.report(Rule{Line: 434, Marker: ""}, diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "state_path")
+			s.report(Rule{Line: 450, Marker: ""}, diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", Pos{}, "workspace", "state_path")
 		}
 	}
 }
@@ -1409,21 +1417,21 @@ func (s *state) rule_variables_x_value(k0 rt.Opt[string], ck0 *variable.Variable
 		s.setVariablesValueIn2(ck0, mk0, rt.Or(rt.Or(rt.Or(rt.Or(rt.Or(s.varFlag(k0), rt.ToAny(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V))), s.lookup(k0)), rt.IndexAny(s.overridesFile(), k0)), s.getUserVariablesDefaultIn2(ck0, mk0)), s.getVariablesDefaultIn2(ck0, mk0)))
 	}
 	if !s.hasVariablesValueIn2(ck0, mk0) {
-		s.report(Rule{Line: 442, Marker: ""}, diag.Error, "no value assigned to required variable "+rt.Text(k0).V+". Variables are usually assigned in databricks.yml, and they can be overridden using \"--var\", the BUNDLE_VAR_"+rt.Text(k0).V+" environment variable, or .databricks/bundle/<target>/variable-overrides.json", Pos{}, "variables", keyText(k0), "value")
+		s.report(Rule{Line: 458, Marker: ""}, diag.Error, "no value assigned to required variable "+rt.Text(k0).V+". Variables are usually assigned in databricks.yml, and they can be overridden using \"--var\", the BUNDLE_VAR_"+rt.Text(k0).V+" environment variable, or .databricks/bundle/<target>/variable-overrides.json", Pos{}, "variables", keyText(k0), "value")
 	}
 	if !s.hasUserVariablesValueIn2(ck0, mk0) && !rt.Truthy(rt.IsSet(s.varFlag(k0))) {
 		if !!(rt.Truthy(rt.Eq(s.getVariablesTypeIn2(ck0, mk0), rt.Some(`complex`))) && rt.Truthy(rt.IsSet(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V)))) {
-			s.report(Rule{Line: 446, Marker: ""}, diag.Error, "setting via environment variables (BUNDLE_VAR_"+rt.Text(k0).V+") is not supported for complex variable "+rt.Text(k0).V, Pos{}, "variables", keyText(k0), "value")
+			s.report(Rule{Line: 462, Marker: ""}, diag.Error, "setting via environment variables (BUNDLE_VAR_"+rt.Text(k0).V+") is not supported for complex variable "+rt.Text(k0).V, Pos{}, "variables", keyText(k0), "value")
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.IndexAny(s.overridesFile(), k0))) && !s.hasUserVariablesValueIn2(ck0, mk0)) && !rt.Truthy(rt.IsSet(s.varFlag(k0)))) && !rt.Truthy(rt.IsSet(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V)))) && !s.hasVariablesLookupIn2(ck0, mk0) {
 		if !!(rt.Truthy(rt.Eq(s.getVariablesTypeIn2(ck0, mk0), rt.Some(`complex`))) && !(rt.Truthy(rt.Bool(rt.IsKind(rt.IndexAny(s.overridesFile(), k0), "map"))) || rt.Truthy(rt.Bool(rt.IsKind(rt.IndexAny(s.overridesFile(), k0), "list"))))) {
-			s.report(Rule{Line: 447, Marker: ""}, diag.Error, "variable "+rt.Text(k0).V+" is of type complex, but the value in the variable file is not a complex type", Pos{}, "variables", keyText(k0), "value")
+			s.report(Rule{Line: 463, Marker: ""}, diag.Error, "variable "+rt.Text(k0).V+" is of type complex, but the value in the variable file is not a complex type", Pos{}, "variables", keyText(k0), "value")
 		}
 	}
 	if (((rt.Truthy(rt.IsSet(rt.IndexAny(s.overridesFile(), k0))) && !s.hasUserVariablesValueIn2(ck0, mk0)) && !rt.Truthy(rt.IsSet(s.varFlag(k0)))) && !rt.Truthy(rt.IsSet(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V)))) && !s.hasVariablesLookupIn2(ck0, mk0) {
 		if !!(rt.Truthy(rt.Ne(s.getVariablesTypeIn2(ck0, mk0), rt.Some(`complex`))) && (rt.Truthy(rt.Bool(rt.IsKind(rt.IndexAny(s.overridesFile(), k0), "map"))) || rt.Truthy(rt.Bool(rt.IsKind(rt.IndexAny(s.overridesFile(), k0), "list"))))) {
-			s.report(Rule{Line: 448, Marker: ""}, diag.Error, "variable "+rt.Text(k0).V+" is not of type complex, but the value in the variable file is a complex type", Pos{}, "variables", keyText(k0), "value")
+			s.report(Rule{Line: 464, Marker: ""}, diag.Error, "variable "+rt.Text(k0).V+" is not of type complex, but the value in the variable file is a complex type", Pos{}, "variables", keyText(k0), "value")
 		}
 	}
 }
@@ -1440,7 +1448,7 @@ func (s *state) rule_presets_name_prefix() {
 		s.resolvePresetsNamePrefix()
 	}
 	if !((!rt.Truthy(s.let_dev()) || rt.Truthy(rt.Eq(s.getPresetsNamePrefix(), rt.Some(``)))) || ((rt.Truthy(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserUserName())) || rt.Truthy(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserShortName()))) || ((s.hasWorkspaceCurrentUserDomainFriendlyName() && rt.Truthy(rt.Ne(s.getWorkspaceCurrentUserDomainFriendlyName(), rt.Some(``)))) && rt.Truthy(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserDomainFriendlyName()))))) {
-		s.report(Rule{Line: 471, Marker: ""}, diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", Pos{}, "presets", "name_prefix")
+		s.report(Rule{Line: 494, Marker: ""}, diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'", Pos{}, "presets", "name_prefix")
 	}
 }
 
@@ -1475,7 +1483,7 @@ func (s *state) rule_presets_trigger_pause_status() {
 		s.resolvePresetsTriggerPauseStatus()
 	}
 	if !!(rt.Truthy(s.let_dev()) && rt.Truthy(rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`)))) {
-		s.report(Rule{Line: 480, Marker: ""}, diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default", Pos{}, "presets", "trigger_pause_status")
+		s.report(Rule{Line: 503, Marker: ""}, diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default", Pos{}, "presets", "trigger_pause_status")
 	}
 }
 
@@ -1493,82 +1501,82 @@ func (s *state) rule_resources() {
 	}
 	s.ran[13] = true
 	if !rt.Truthy(rt.Eq(rt.Len(s.keysResourcesInternalImmutableSnapshots()), rt.Some(int64(0)))) {
-		s.report(Rule{Line: 535, Marker: ""}, diag.Error, "Internal resources cannot be set in bundle configuration", Pos{}, "resources")
+		s.report(Rule{Line: 561, Marker: ""}, diag.Error, "Internal resources cannot be set in bundle configuration", Pos{}, "resources")
 	}
 }
 
 func (s *state) rule_resources_apps_x_name(k0 rt.Opt[string], ck0 *resources.App, mk0 *AppMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesAppsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesAppsNameIn3(ck0, mk0, s.cond43(k0, ck0, mk0))
 		s.resolveResourcesAppsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_catalogs_x_name(k0 rt.Opt[string], ck0 *resources.Catalog, mk0 *CatalogMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesCatalogsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesCatalogsNameIn3(ck0, mk0, s.cond45(k0, ck0, mk0))
 		s.resolveResourcesCatalogsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_cluster_policies_x_name(k0 rt.Opt[string], ck0 *resources.ClusterPolicy, mk0 *ClusterPolicyMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesClusterPoliciesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesClusterPoliciesNameIn3(ck0, mk0, s.cond47(k0, ck0, mk0))
 		s.resolveResourcesClusterPoliciesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_database_catalogs_x_name(k0 rt.Opt[string], ck0 *resources.DatabaseCatalog, mk0 *DatabaseCatalogMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesDatabaseCatalogsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesDatabaseCatalogsNameIn3(ck0, mk0, s.cond49(k0, ck0, mk0))
 		s.resolveResourcesDatabaseCatalogsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_database_instances_x_name(k0 rt.Opt[string], ck0 *resources.DatabaseInstance, mk0 *DatabaseInstanceMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesDatabaseInstancesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesDatabaseInstancesNameIn3(ck0, mk0, s.cond51(k0, ck0, mk0))
 		s.resolveResourcesDatabaseInstancesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_experiments_x_name(k0 rt.Opt[string], ck0 *resources.MlflowExperiment, mk0 *MlflowExperimentMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesExperimentsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesExperimentsNameIn3(ck0, mk0, s.cond53(k0, ck0, mk0))
 		s.resolveResourcesExperimentsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_external_locations_x_name(k0 rt.Opt[string], ck0 *resources.ExternalLocation, mk0 *ExternalLocationMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesExternalLocationsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesExternalLocationsNameIn3(ck0, mk0, s.cond55(k0, ck0, mk0))
 		s.resolveResourcesExternalLocationsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_feature_specs_x_name(k0 rt.Opt[string], ck0 *resources.FeatureSpec, mk0 *FeatureSpecMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesFeatureSpecsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesFeatureSpecsNameIn3(ck0, mk0, s.cond57(k0, ck0, mk0))
 		s.resolveResourcesFeatureSpecsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_features_x_name(k0 rt.Opt[string], ck0 *resources.Feature, mk0 *FeatureMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesFeaturesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesFeaturesNameIn3(ck0, mk0, s.cond59(k0, ck0, mk0))
 		s.resolveResourcesFeaturesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_genie_agents_x_name(k0 rt.Opt[string], ck0 *resources.GenieAgent, mk0 *GenieAgentMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`display_name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`display_name`), rt.Some(`name`))) && (s.hasResourcesGenieAgentsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesGenieAgentsNameIn3(ck0, mk0, s.cond61(k0, ck0, mk0))
 		s.resolveResourcesGenieAgentsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_jobs_x_name(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesJobsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesJobsNameIn3(ck0, mk0, s.cond63(k0, ck0, mk0))
 		s.resolveResourcesJobsNameIn3(ck0, mk0)
 	}
@@ -1579,133 +1587,133 @@ func (s *state) rule_resources_jobs_x_name(k0 rt.Opt[string], ck0 *resources.Job
 }
 
 func (s *state) rule_resources_model_serving_endpoints_x_name(k0 rt.Opt[string], ck0 *resources.ModelServingEndpoint, mk0 *ModelServingEndpointMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesModelServingEndpointsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesModelServingEndpointsNameIn3(ck0, mk0, s.cond65(k0, ck0, mk0))
 		s.resolveResourcesModelServingEndpointsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_models_x_name(k0 rt.Opt[string], ck0 *resources.MlflowModel, mk0 *MlflowModelMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesModelsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesModelsNameIn3(ck0, mk0, s.cond67(k0, ck0, mk0))
 		s.resolveResourcesModelsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_name(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesPipelinesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesPipelinesNameIn3(ck0, mk0, s.cond69(k0, ck0, mk0))
 		s.resolveResourcesPipelinesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_registered_models_x_name(k0 rt.Opt[string], ck0 *resources.RegisteredModel, mk0 *RegisteredModelMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesRegisteredModelsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesRegisteredModelsNameIn3(ck0, mk0, s.cond71(k0, ck0, mk0))
 		s.resolveResourcesRegisteredModelsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_schemas_x_name(k0 rt.Opt[string], ck0 *resources.Schema, mk0 *SchemaMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true))) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesSchemasNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true))) {
 		s.setResourcesSchemasNameIn3(ck0, mk0, s.cond73(k0, ck0, mk0))
 		s.resolveResourcesSchemasNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_secret_scopes_x_name(k0 rt.Opt[string], ck0 *resources.SecretScope, mk0 *SecretScopeMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesSecretScopesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesSecretScopesNameIn3(ck0, mk0, s.cond75(k0, ck0, mk0))
 		s.resolveResourcesSecretScopesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_secrets_x_name(k0 rt.Opt[string], ck0 *resources.Secret, mk0 *SecretMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesSecretsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesSecretsNameIn3(ck0, mk0, s.cond77(k0, ck0, mk0))
 		s.resolveResourcesSecretsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_sql_warehouses_x_name(k0 rt.Opt[string], ck0 *resources.SqlWarehouse, mk0 *SqlWarehouseMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`name`), rt.Some(`name`))) && (s.hasResourcesSqlWarehousesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesSqlWarehousesNameIn3(ck0, mk0, s.cond79(k0, ck0, mk0))
 		s.resolveResourcesSqlWarehousesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_synced_database_tables_x_name(k0 rt.Opt[string], ck0 *resources.SyncedDatabaseTable, mk0 *SyncedDatabaseTableMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesSyncedDatabaseTablesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesSyncedDatabaseTablesNameIn3(ck0, mk0, s.cond81(k0, ck0, mk0))
 		s.resolveResourcesSyncedDatabaseTablesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_vector_search_endpoints_x_name(k0 rt.Opt[string], ck0 *resources.VectorSearchEndpoint, mk0 *VectorSearchEndpointMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesVectorSearchEndpointsNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesVectorSearchEndpointsNameIn3(ck0, mk0, s.cond83(k0, ck0, mk0))
 		s.resolveResourcesVectorSearchEndpointsNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_vector_search_indexes_x_name(k0 rt.Opt[string], ck0 *resources.VectorSearchIndex, mk0 *VectorSearchIndexMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesVectorSearchIndexesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesVectorSearchIndexesNameIn3(ck0, mk0, s.cond85(k0, ck0, mk0))
 		s.resolveResourcesVectorSearchIndexesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_volumes_x_name(k0 rt.Opt[string], ck0 *resources.Volume, mk0 *VolumeMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesVolumesNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesVolumesNameIn3(ck0, mk0, s.cond87(k0, ck0, mk0))
 		s.resolveResourcesVolumesNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_alerts_x_display_name(k0 rt.Opt[string], ck0 *resources.Alert, mk0 *AlertMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`))) && (s.hasResourcesAlertsDisplayNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesAlertsDisplayNameIn3(ck0, mk0, s.cond89(k0, ck0, mk0))
 		s.resolveResourcesAlertsDisplayNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_dashboards_x_display_name(k0 rt.Opt[string], ck0 *resources.Dashboard, mk0 *DashboardMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`))) && (s.hasResourcesDashboardsDisplayNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesDashboardsDisplayNameIn3(ck0, mk0, s.cond91(k0, ck0, mk0))
 		s.resolveResourcesDashboardsDisplayNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_genie_agents_x_display_name(k0 rt.Opt[string], ck0 *resources.GenieAgent, mk0 *GenieAgentMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`))) && (s.hasResourcesGenieAgentsDisplayNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesGenieAgentsDisplayNameIn3(ck0, mk0, s.cond93(k0, ck0, mk0))
 		s.resolveResourcesGenieAgentsDisplayNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_postgres_projects_x_display_name(k0 rt.Opt[string], ck0 *resources.PostgresProject, mk0 *PostgresProjectMeta) {
-	if rt.Truthy(rt.Bool(false)) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Bool(false)) && (s.hasResourcesPostgresProjectsDisplayNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesPostgresProjectsDisplayNameIn3(ck0, mk0, s.cond95(k0, ck0, mk0))
 		s.resolveResourcesPostgresProjectsDisplayNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_genie_spaces_x_title(k0 rt.Opt[string], ck0 *resources.GenieSpace, mk0 *GenieSpaceMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`title`), rt.Some(`title`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`title`), rt.Some(`title`))) && (s.hasResourcesGenieSpacesTitleIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesGenieSpacesTitleIn3(ck0, mk0, s.cond97(k0, ck0, mk0))
 		s.resolveResourcesGenieSpacesTitleIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_clusters_x_cluster_name(k0 rt.Opt[string], ck0 *resources.Cluster, mk0 *ClusterMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`cluster_name`), rt.Some(`cluster_name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`cluster_name`), rt.Some(`cluster_name`))) && (s.hasResourcesClustersClusterNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesClustersClusterNameIn3(ck0, mk0, s.cond99(k0, ck0, mk0))
 		s.resolveResourcesClustersClusterNameIn3(ck0, mk0)
 	}
 }
 
 func (s *state) rule_resources_instance_pools_x_instance_pool_name(k0 rt.Opt[string], ck0 *resources.InstancePool, mk0 *InstancePoolMeta) {
-	if rt.Truthy(rt.Eq(rt.Some(`instance_pool_name`), rt.Some(`instance_pool_name`))) && !rt.Truthy(rt.Bool(false)) {
+	if (rt.Truthy(rt.Eq(rt.Some(`instance_pool_name`), rt.Some(`instance_pool_name`))) && (s.hasResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0) || (s.hasPresetsNamePrefix() && rt.Truthy(rt.Ne(s.getPresetsNamePrefix(), rt.Some(``)))))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0, s.cond101(k0, ck0, mk0))
 		s.resolveResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0)
 	}
@@ -1807,27 +1815,27 @@ func (s *state) rule_resources_genie_agents_x_parent_path(k0 rt.Opt[string], ck0
 func (s *state) rule_resources_jobs_x_tasks_each_notebook_task_notebook_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 651, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 678, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !(rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || !rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) {
-			s.report(Rule{Line: 652, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 679, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || !rt.Truthy(rt.IsSet(rt.At(s.macroFilter125(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 653, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter125(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 680, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter125(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || rt.Truthy(rt.IsSet(rt.At(s.macroFilter125(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 654, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 681, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`notebook`).V}))) {
-			s.report(Rule{Line: 655, Marker: ""}, diag.Error, "not a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
+			s.report(Rule{Line: 682, Marker: ""}, diag.Error, "not a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "notebook_task", "notebook_path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -1839,27 +1847,27 @@ func (s *state) rule_resources_jobs_x_tasks_each_notebook_task_notebook_path(k0 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_task_notebook_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 651, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 678, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !(rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || !rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) {
-			s.report(Rule{Line: 652, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 679, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || !rt.Truthy(rt.IsSet(rt.At(s.macroFilter129(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 653, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter129(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 680, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter129(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || rt.Truthy(rt.IsSet(rt.At(s.macroFilter129(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 654, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 681, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`notebook`).V}))) {
-			s.report(Rule{Line: 655, Marker: ""}, diag.Error, "not a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
+			s.report(Rule{Line: 682, Marker: ""}, diag.Error, "not a notebook", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "notebook_task", "notebook_path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -1871,52 +1879,49 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_notebook_tas
 func (s *state) rule_resources_pipelines_x_libraries_each_notebook_path(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineLibrary, mi0 *PipelineLibraryMeta) {
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 651, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 678, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !(rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || !rt.Truthy(rt.Contains(rt.Base(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) {
-			s.report(Rule{Line: 652, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 679, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || !rt.Truthy(rt.IsSet(rt.At(s.macroFilter130(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 653, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter130(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 680, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))).V+" not found. Did you mean "+rt.Text(rt.ToJSON(rt.Concat(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.At(s.macroFilter130(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))).V+"?\nLocal notebook references are expected to contain one of the following\nfile extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !((rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.Some(`absent`))) || rt.Truthy(rt.Contains(rt.Base(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)), rt.Some(`.`)))) || rt.Truthy(rt.IsSet(rt.At(s.macroFilter130(k0, i0, ck0, mk0, ci0, mi0, s.let_nb_exts()), 0)))) {
-			s.report(Rule{Line: 654, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 681, Marker: ""}, diag.Error, "notebook "+rt.Text(rt.ToJSON(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))).V+" not found. Local notebook references are expected\nto contain one of the following file extensions: ["+rt.Text(rt.Join(s.let_nb_exts(), rt.Some(`, `))).V+"]", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`notebook`).V}))) {
-			s.report(Rule{Line: 655, Marker: ""}, diag.Error, "not a notebook", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
+			s.report(Rule{Line: 682, Marker: ""}, diag.Error, "not a notebook", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
 		}
 	}
 	if ((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18()))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0, s.fnRemoteOf133(k0, i0, ck0, mk0, ci0, mi0, s.fnStripExt132(k0, i0, ck0, mk0, ci0, mi0, rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))))))
 		s.resolveResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)
 	}
-	if !rt.HasRefText(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0).V) && !(!rt.Truthy(rt.Contains(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), rt.Some(`**`))) || !((s.hasResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachNotebookPathIn5(ci0, mi0), re18())))) {
-		s.report(Rule{Line: 765, Marker: "Δ44"}, diag.Warning, "** matches one directory level only (Go filepath.Glob)", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "notebook", "path")
-	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_spark_python_task_python_file(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "spark_python_task", "python_file")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -1928,17 +1933,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_spark_python_task_python_file(k
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_spark_python_task_python_file(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "spark_python_task", "python_file")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFileIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -1950,17 +1955,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_spark_python
 func (s *state) rule_resources_jobs_x_tasks_each_sql_task_file_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "sql_task", "file", "path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachSqlTaskFilePathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -1972,17 +1977,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_sql_task_file_path(k0 rt.Opt[st
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_file_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "sql_task", "file", "path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -1994,17 +1999,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_fil
 func (s *state) rule_resources_jobs_x_tasks_each_alert_task_workspace_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "alert_task", "workspace_path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2016,17 +2021,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_alert_task_workspace_path(k0 rt
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_alert_task_workspace_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "alert_task", "workspace_path")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePathIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2038,17 +2043,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_alert_task_w
 func (s *state) rule_resources_jobs_x_tasks_each_libraries_each_requirements(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta, ci1 *compute.Library, mi1 *LibraryMeta) {
 	if (((s.hasResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "libraries", i1, "requirements")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachLibrariesEachRequirementsIn7(ci1, mi1), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2060,17 +2065,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_libraries_each_requirements(k0 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_libraries_each_requirements(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta, ci1 *compute.Library, mi1 *LibraryMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "libraries", i1, "requirements")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirementsIn9(ci1, mi1), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2082,17 +2087,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_libraries_ea
 func (s *state) rule_resources_jobs_x_environments_each_spec_project_environment(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobEnvironment, mi0 *JobEnvironmentMeta) {
 	if (((s.hasResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
 		}
 	}
 	if (((s.hasResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
 		}
 	}
 	if (((s.hasResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "jobs", keyText(k0), "environments", i0, "spec", "project_environment")
 		}
 	}
 	if ((s.hasResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecProjectEnvironmentIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2104,42 +2109,39 @@ func (s *state) rule_resources_jobs_x_environments_each_spec_project_environment
 func (s *state) rule_resources_pipelines_x_libraries_each_file_path(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineLibrary, mi0 *PipelineLibraryMeta) {
 	if (((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 658, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
+			s.report(Rule{Line: 685, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 659, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
+			s.report(Rule{Line: 686, Marker: ""}, diag.Error, "file "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))))).V+" not found", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
 		}
 	}
 	if (((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`file`).V}))) {
-			s.report(Rule{Line: 660, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
+			s.report(Rule{Line: 687, Marker: ""}, diag.Error, "a notebook where a file is expected", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
 		}
 	}
 	if ((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18()))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0, s.fnRemoteOf133(k0, i0, ck0, mk0, ci0, mi0, rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0))))))
 		s.resolveResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)
 	}
-	if !rt.HasRefText(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0).V) && !(!rt.Truthy(rt.Contains(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), rt.Some(`**`))) || !((s.hasResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachFilePathIn5(ci0, mi0), re18())))) {
-		s.report(Rule{Line: 767, Marker: "Δ44"}, diag.Warning, "** matches one directory level only (Go filepath.Glob)", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "file", "path")
-	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_dbt_task_project_directory(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 663, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
+			s.report(Rule{Line: 690, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 664, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))))).V+": no such file or directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
+			s.report(Rule{Line: 691, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))))).V+": no such file or directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 665, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not a directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
+			s.report(Rule{Line: 692, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not a directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "dbt_task", "project_directory")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2151,17 +2153,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_dbt_task_project_directory(k0 r
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_dbt_task_project_directory(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 663, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
+			s.report(Rule{Line: 690, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 664, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))))).V+": no such file or directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
+			s.report(Rule{Line: 691, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))))).V+": no such file or directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
 		}
 	}
 	if (((s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0).V)) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 665, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not a directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
+			s.report(Rule{Line: 692, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))).V+" is not a directory", Pos{}, "resources", "jobs", keyText(k0), "tasks", i0, "for_each_task", "task", "dbt_task", "project_directory")
 		}
 	}
 	if ((s.hasResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectoryIn5(ci0, mi0), re18()))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
@@ -2173,17 +2175,17 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_dbt_task_pro
 func (s *state) rule_resources_pipelines_x_root_path(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) {
 	if (((s.hasResourcesPipelinesRootPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesRootPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesRootPathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesRootPathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 663, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
+			s.report(Rule{Line: 690, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
 		}
 	}
 	if (((s.hasResourcesPipelinesRootPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesRootPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesRootPathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesRootPathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 664, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0))))).V+": no such file or directory", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
+			s.report(Rule{Line: 691, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0))))).V+": no such file or directory", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
 		}
 	}
 	if (((s.hasResourcesPipelinesRootPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesRootPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesRootPathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesRootPathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 665, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))).V+" is not a directory", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
+			s.report(Rule{Line: 692, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesRootPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesPipelinesRootPathIn3(ck0, mk0)))).V+" is not a directory", Pos{}, "resources", "pipelines", keyText(k0), "root_path")
 		}
 	}
 	if ((s.hasResourcesPipelinesRootPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesRootPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesRootPathIn3(ck0, mk0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2195,17 +2197,17 @@ func (s *state) rule_resources_pipelines_x_root_path(k0 rt.Opt[string], ck0 *res
 func (s *state) rule_resources_apps_x_source_code_path(k0 rt.Opt[string], ck0 *resources.App, mk0 *AppMeta) {
 	if (((s.hasResourcesAppsSourceCodePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsSourceCodePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAppsSourceCodePathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 663, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
+			s.report(Rule{Line: 690, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
 		}
 	}
 	if (((s.hasResourcesAppsSourceCodePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsSourceCodePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAppsSourceCodePathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 664, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0))))).V+": no such file or directory", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
+			s.report(Rule{Line: 691, Marker: ""}, diag.Error, "stat "+rt.Text(rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0))))).V+": no such file or directory", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
 		}
 	}
 	if (((s.hasResourcesAppsSourceCodePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsSourceCodePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAppsSourceCodePathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 665, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))).V+" is not a directory", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
+			s.report(Rule{Line: 692, Marker: ""}, diag.Error, rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsSourceCodePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))).V+" is not a directory", Pos{}, "resources", "apps", keyText(k0), "source_code_path")
 		}
 	}
 	if ((s.hasResourcesAppsSourceCodePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsSourceCodePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsSourceCodePathIn3(ck0, mk0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2217,7 +2219,7 @@ func (s *state) rule_resources_apps_x_source_code_path(k0 rt.Opt[string], ck0 *r
 func (s *state) rule_resources_pipelines_x_libraries_each_glob_include(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineLibrary, mi0 *PipelineLibraryMeta) {
 	if (((s.hasResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 668, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "glob", "include")
+			s.report(Rule{Line: 695, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "libraries", i0, "glob", "include")
 		}
 	}
 	if ((s.hasResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesLibrariesEachGlobIncludeIn5(ci0, mi0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2229,7 +2231,7 @@ func (s *state) rule_resources_pipelines_x_libraries_each_glob_include(k0 rt.Opt
 func (s *state) rule_resources_pipelines_x_testing_sources_each_glob_include(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, ci0 *pipelines.PipelineTestSource, mi0 *PipelineTestSourceMeta) {
 	if (((s.hasResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0), re18()))) && !rt.HasRefText(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0))), s.let_sync_root())) {
-			s.report(Rule{Line: 668, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "testing", "sources", i0, "glob", "include")
+			s.report(Rule{Line: 695, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0))), rt.Some(`/`)), s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0)))).V+" is not contained in sync root path", Pos{}, "resources", "pipelines", keyText(k0), "testing", "sources", i0, "glob", "include")
 		}
 	}
 	if ((s.hasResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0) && !rt.Truthy(rt.IsAbs(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0)))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingSourcesEachGlobIncludeIn6(ci0, mi0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2241,7 +2243,7 @@ func (s *state) rule_resources_pipelines_x_testing_sources_each_glob_include(k0 
 func (s *state) rule_resources_dashboards_x_file_path(k0 rt.Opt[string], ck0 *resources.Dashboard, mk0 *DashboardMeta) {
 	if (((s.hasResourcesDashboardsFilePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesDashboardsFilePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesDashboardsFilePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesDashboardsFilePathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 672, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "dashboards", keyText(k0), "file_path")
+			s.report(Rule{Line: 699, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "dashboards", keyText(k0), "file_path")
 		}
 	}
 	if ((s.hasResourcesDashboardsFilePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesDashboardsFilePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesDashboardsFilePathIn3(ck0, mk0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2253,7 +2255,7 @@ func (s *state) rule_resources_dashboards_x_file_path(k0 rt.Opt[string], ck0 *re
 func (s *state) rule_resources_apps_x_thumbnail_path(k0 rt.Opt[string], ck0 *resources.App, mk0 *AppMeta) {
 	if (((s.hasResourcesAppsThumbnailPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsThumbnailPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsThumbnailPathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAppsThumbnailPathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsThumbnailPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsThumbnailPathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 672, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsThumbnailPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsThumbnailPathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "apps", keyText(k0), "thumbnail_path")
+			s.report(Rule{Line: 699, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAppsThumbnailPathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAppsThumbnailPathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "apps", keyText(k0), "thumbnail_path")
 		}
 	}
 	if ((s.hasResourcesAppsThumbnailPathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAppsThumbnailPathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAppsThumbnailPathIn3(ck0, mk0), re18()))) && !rt.Truthy(rt.Bool(false)) {
@@ -2265,12 +2267,17 @@ func (s *state) rule_resources_apps_x_thumbnail_path(k0 rt.Opt[string], ck0 *res
 func (s *state) rule_resources_alerts_x_file_path(k0 rt.Opt[string], ck0 *resources.Alert, mk0 *AlertMeta) {
 	if (((s.hasResourcesAlertsFilePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAlertsFilePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAlertsFilePathIn3(ck0, mk0), re18()))) && !rt.HasRefText(s.getResourcesAlertsFilePathIn3(ck0, mk0).V)) && !rt.Truthy(rt.Bool(false)) {
 		if !rt.Truthy(rt.Under(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAlertsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0))), s.let_sync_root())) {
-			s.report(Rule{Line: 672, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAlertsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "alerts", keyText(k0), "file_path")
+			s.report(Rule{Line: 699, Marker: ""}, diag.Error, "path "+rt.Text(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAlertsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0)))).V+" is not contained in sync root path", Pos{}, "resources", "alerts", keyText(k0), "file_path")
 		}
 	}
 	if ((s.hasResourcesAlertsFilePathIn3(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getResourcesAlertsFilePathIn3(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getResourcesAlertsFilePathIn3(ck0, mk0), re18()))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesAlertsFilePathIn3(ck0, mk0, rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesAlertsFilePathIn3(ck0, mk0))), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0)))))
 		s.resolveResourcesAlertsFilePathIn3(ck0, mk0)
+	}
+	if (s.hasResourcesAlertsFilePathIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesAlertsFilePathIn3(ck0, mk0), rt.Some(``)))) && rt.Truthy(rt.Eq(s.stat(rt.Concat(rt.Concat(s.bundleRoot(), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0))), rt.Some(`file`))) {
+		if !!rt.Truthy(rt.Matches(s.read(rt.Concat(rt.Concat(s.bundleRoot(), rt.Some(`/`)), s.getResourcesAlertsFilePathIn3(ck0, mk0))), re20())) {
+			s.report(Rule{Line: 895, Marker: ""}, diag.Error, ".alert file "+rt.Text(s.getResourcesAlertsFilePathIn3(ck0, mk0)).V+" must not contain variable interpolations.", Pos{}, "resources", "alerts", keyText(k0), "file_path")
+		}
 	}
 }
 
@@ -2303,21 +2310,21 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_libraries_ea
 }
 
 func (s *state) rule_resources_jobs_x_environments_each_spec_dependencies_each(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobEnvironment, mi0 *JobEnvironmentMeta) {
-	if (((s.hasResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1) && (rt.Truthy(rt.StartsWith(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re20()))) && !(rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `)), 0), re21()))) && rt.Truthy(s.fnIsRemoteUri139(k0, i0, i1, ck0, mk0, ci0, mi0, rt.At(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re23(), ``))) && !rt.Truthy(s.fnIsRemoteUri139(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re23(), ``))))))) && !rt.Truthy(s.fnIsPackage140(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re24(), ``), re25(), ``)))) && !rt.Truthy(s.fnIsMaven141(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re24(), ``), re25(), ``)))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
+	if (((s.hasResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1) && (rt.Truthy(rt.StartsWith(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re21()))) && !(rt.Truthy(rt.Matches(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `)), 0), re22()))) && rt.Truthy(s.fnIsRemoteUri139(k0, i0, i1, ck0, mk0, ci0, mi0, rt.At(rt.Split(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri139(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re24(), ``))))))) && !rt.Truthy(s.fnIsPackage140(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re25(), ``), re26(), ``)))) && !rt.Truthy(s.fnIsMaven141(k0, i0, i1, ck0, mk0, ci0, mi0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1), re25(), ``), re26(), ``)))) && !s.hasResourcesJobsGitSourceIn3(ck0, mk0) {
 		s.setResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1, s.fnDotRel142(k0, i0, i1, ck0, mk0, ci0, mi0, rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))), rt.Some(`/`)), s.getResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1))))))
 		s.resolveResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ci0, mi0, i1)
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_environment_dependencies_each(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta) {
-	if (((s.hasResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0) && (rt.Truthy(rt.StartsWith(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re20()))) && !(rt.Truthy(rt.Matches(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 0), re21()))) && rt.Truthy(s.fnIsRemoteUri143(k0, i0, ck0, mk0, rt.At(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re23(), ``))) && !rt.Truthy(s.fnIsRemoteUri143(k0, i0, ck0, mk0, rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re23(), ``))))))) && !rt.Truthy(s.fnIsPackage144(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``), re25(), ``)))) && !rt.Truthy(s.fnIsMaven145(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``), re25(), ``)))) && !rt.Truthy(rt.Bool(false)) {
+	if (((s.hasResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0) && (rt.Truthy(rt.StartsWith(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21()))) && !(rt.Truthy(rt.Matches(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 0), re22()))) && rt.Truthy(s.fnIsRemoteUri143(k0, i0, ck0, mk0, rt.At(rt.Split(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri143(k0, i0, ck0, mk0, rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``))))))) && !rt.Truthy(s.fnIsPackage144(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re25(), ``), re26(), ``)))) && !rt.Truthy(s.fnIsMaven145(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0), re25(), ``), re26(), ``)))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0, s.fnDotRel146(k0, i0, ck0, mk0, rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), s.getResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0))))))
 		s.resolveResourcesPipelinesEnvironmentDependenciesEachIn3(ck0, mk0, i0)
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_testing_environment_dependencies_each(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta) {
-	if (((s.hasResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0) && (rt.Truthy(rt.StartsWith(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re20()))) && !(rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 0), re21()))) && rt.Truthy(s.fnIsRemoteUri143(k0, i0, ck0, mk0, rt.At(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re23(), ``))) && !rt.Truthy(s.fnIsRemoteUri143(k0, i0, ck0, mk0, rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re23(), ``))))))) && !rt.Truthy(s.fnIsPackage144(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``), re25(), ``)))) && !rt.Truthy(s.fnIsMaven145(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``), re25(), ``)))) && !rt.Truthy(rt.Bool(false)) {
+	if (((s.hasResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0) && (rt.Truthy(rt.StartsWith(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(`.`))) || (((rt.Truthy(rt.Ne(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(``))) && !rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re21()))) && !(rt.Truthy(rt.Matches(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 0), re22()))) && rt.Truthy(s.fnIsRemoteUri143(k0, i0, ck0, mk0, rt.At(rt.Split(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), rt.Some(` @ `)), 1)))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri143(k0, i0, ck0, mk0, rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re24(), ``))))))) && !rt.Truthy(s.fnIsPackage144(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re25(), ``), re26(), ``)))) && !rt.Truthy(s.fnIsMaven145(k0, i0, ck0, mk0, rt.ReplaceAll(rt.ReplaceAll(s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0), re25(), ``), re26(), ``)))) && !rt.Truthy(rt.Bool(false)) {
 		s.setResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0, s.fnDotRel146(k0, i0, ck0, mk0, rt.Rel(s.let_sync_root(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))), rt.Some(`/`)), s.getResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0))))))
 		s.resolveResourcesPipelinesTestingEnvironmentDependenciesEachIn3(ck0, mk0, i0)
 	}
@@ -2326,12 +2333,12 @@ func (s *state) rule_resources_pipelines_x_testing_environment_dependencies_each
 func (s *state) rule_artifacts_x_path(k0 rt.Opt[string], ck0 *config.Artifact, mk0 *ArtifactMeta) {
 	if (s.hasArtifactsPathIn2(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getArtifactsPathIn2(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getArtifactsPathIn2(ck0, mk0), re18())) {
 		if !rt.Truthy(rt.Ne(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0)))), rt.Some(`absent`))) {
-			s.report(Rule{Line: 682, Marker: ""}, diag.Error, "directory "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0))))).V+" not found", Pos{}, "artifacts", keyText(k0), "path")
+			s.report(Rule{Line: 709, Marker: ""}, diag.Error, "directory "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0))))).V+" not found", Pos{}, "artifacts", keyText(k0), "path")
 		}
 	}
 	if (s.hasArtifactsPathIn2(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getArtifactsPathIn2(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getArtifactsPathIn2(ck0, mk0), re18())) {
 		if !rt.Truthy(rt.In(s.stat(rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0)))), rt.Some([]string{rt.Some(`absent`).V, rt.Some(`dir`).V}))) {
-			s.report(Rule{Line: 683, Marker: ""}, diag.Error, "expected "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0))))).V+" to be a directory but found a file", Pos{}, "artifacts", keyText(k0), "path")
+			s.report(Rule{Line: 710, Marker: ""}, diag.Error, "expected "+rt.Text(rt.Rel(s.bundleRoot(), rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(s.metaArtifactsPathIn2(ck0, mk0))), rt.Some(`/`)), s.getArtifactsPathIn2(ck0, mk0))))).V+" to be a directory but found a file", Pos{}, "artifacts", keyText(k0), "path")
 		}
 	}
 	if (s.hasArtifactsPathIn2(ck0, mk0) && !rt.Truthy(rt.IsAbs(s.getArtifactsPathIn2(ck0, mk0)))) && !rt.Truthy(rt.Matches(s.getArtifactsPathIn2(ck0, mk0), re18())) {
@@ -2390,51 +2397,51 @@ func (s *state) rule_resources_jobs_x_trigger_pause_status(k0 rt.Opt[string], ck
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_existing_cluster_id(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)) {
+	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0))) && !s.hasResourcesJobsTasksEachForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0, s.let_cluster_over())
 		s.resolveResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_existing_cluster_id(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)) {
+	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0))) && !s.hasResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0, s.let_cluster_over())
 		s.resolveResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_new_cluster(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)) {
+	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0))) && !s.hasResourcesJobsTasksEachForEachTaskIn5(ci0, mi0) {
 		s.dropObjResourcesJobsTasksEachNewClusterIn5(ci0, mi0)
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_new_cluster(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)) {
+	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0))) && !s.hasResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ci0, mi0) {
 		s.dropObjResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0)
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_job_cluster_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)) {
+	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0))) && !s.hasResourcesJobsTasksEachForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0, rt.Opt[string]{})
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_job_cluster_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)) {
+	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0))) && !s.hasResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0, rt.Opt[string]{})
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_environment_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0)) {
+	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0))) && !s.hasResourcesJobsTasksEachForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachEnvironmentKeyIn5(ci0, mi0, rt.Opt[string]{})
 	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_environment_key(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
-	if rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0)) {
+	if (rt.Truthy(rt.IsSet(s.let_cluster_over())) && (((s.hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ci0, mi0) || s.hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskJobClusterKeyIn5(ci0, mi0)) || s.hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0))) && !s.hasResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ci0, mi0) {
 		s.setResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ci0, mi0, rt.Opt[string]{})
 	}
 }
@@ -2531,7 +2538,7 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_fil
 
 func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
 	if s.hasResourcesJobsDeploymentIn3(ck0, mk0) {
-		s.report(Rule{Line: 728, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
+		s.report(Rule{Line: 757, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
 	}
 	if !s.hasResourcesJobsDeploymentIn3(ck0, mk0) {
 		obj := &jobs.JobDeployment{}
@@ -2547,7 +2554,7 @@ func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string], ck0 *resourc
 
 func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
 	if s.hasUserResourcesJobsFormatIn3(ck0, mk0) {
-		s.report(Rule{Line: 730, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
+		s.report(Rule{Line: 759, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
 	}
 	s.setResourcesJobsFormatIn3(ck0, mk0, rt.Some("MULTI_TASK"))
 	s.resolveResourcesJobsFormatIn3(ck0, mk0)
@@ -2555,7 +2562,7 @@ func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string], ck0 *resources.J
 
 func (s *state) rule_resources_jobs_x_edit_mode(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
 	if s.hasUserResourcesJobsEditModeIn3(ck0, mk0) {
-		s.report(Rule{Line: 733, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
+		s.report(Rule{Line: 762, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
 	}
 	s.setResourcesJobsEditModeIn3(ck0, mk0, rt.Cond(((rt.Truthy(s.let_in_ws()) && rt.Truthy(s.let_dev())) && rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
 	s.resolveResourcesJobsEditModeIn3(ck0, mk0)
@@ -2580,7 +2587,7 @@ func (s *state) rule_resources_pipelines_x_continuous(k0 rt.Opt[string], ck0 *re
 		s.setResourcesPipelinesContinuousIn3(ck0, mk0, rt.Opt[bool]{})
 	}
 	if !(!s.hasUserResourcesPipelinesContinuousIn3(ck0, mk0) || rt.Truthy(rt.Eq(s.getUserResourcesPipelinesContinuousIn3(ck0, mk0), s.getResourcesPipelinesContinuousIn3(ck0, mk0)))) {
-		s.report(Rule{Line: 750, Marker: "Δ48"}, diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
+		s.report(Rule{Line: 782, Marker: "Δ48"}, diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
 	}
 }
 
@@ -2589,19 +2596,19 @@ func (s *state) rule_resources_pipelines_x_development(k0 rt.Opt[string], ck0 *r
 		s.setResourcesPipelinesDevelopmentIn3(ck0, mk0, rt.Bool(true))
 	}
 	if !(!s.hasUserResourcesPipelinesDevelopmentIn3(ck0, mk0) || rt.Truthy(rt.Eq(s.getUserResourcesPipelinesDevelopmentIn3(ck0, mk0), s.getResourcesPipelinesDevelopmentIn3(ck0, mk0)))) {
-		s.report(Rule{Line: 753, Marker: "Δ48"}, diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 785, Marker: "Δ48"}, diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 	if !!s.hasUserResourcesPipelinesDevelopmentIn3(ck0, mk0) {
-		s.report(Rule{Line: 754, Marker: ""}, diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 786, Marker: ""}, diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 	if !(rt.Truthy(rt.Ne(s.getBundleMode(), rt.Some(`production`))) || rt.Truthy(rt.Ne(s.getResourcesPipelinesDevelopmentIn3(ck0, mk0), rt.Bool(true)))) {
-		s.report(Rule{Line: 755, Marker: ""}, diag.Error, "spec line 755", Pos{}, "resources", "pipelines", keyText(k0), "development")
+		s.report(Rule{Line: 787, Marker: ""}, diag.Error, "target with 'mode: production' cannot include a pipeline with 'development: true'", Pos{}, "resources", "pipelines", keyText(k0), "development")
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_deployment(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) {
 	if s.hasResourcesPipelinesDeploymentIn3(ck0, mk0) {
-		s.report(Rule{Line: 777, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
+		s.report(Rule{Line: 808, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
 	}
 	if !s.hasResourcesPipelinesDeploymentIn3(ck0, mk0) {
 		obj := &pipelines.PipelineDeployment{}
@@ -2616,28 +2623,38 @@ func (s *state) rule_resources_pipelines_x_deployment(k0 rt.Opt[string], ck0 *re
 }
 
 func (s *state) rule_resources_dashboards_x_serialized_dashboard(k0 rt.Opt[string], ck0 *resources.Dashboard, mk0 *DashboardMeta) {
-	if !s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0).Ok {
-		s.setResourcesDashboardsSerializedDashboardIn3(ck0, mk0, rt.ToAny(s.read(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0)))))
+	if rt.Truthy(rt.Ne(s.stat(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`absent`))) {
+		if !s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0).Ok {
+			s.setResourcesDashboardsSerializedDashboardIn3(ck0, mk0, rt.ToAny(s.read(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0)))))
+		}
+	}
+	if !(((!(s.hasResourcesDashboardsFilePathIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesDashboardsFilePathIn3(ck0, mk0), rt.Some(``)))) || rt.HasRefText(s.getResourcesDashboardsFilePathIn3(ck0, mk0).V)) || s.hasUserResourcesDashboardsSerializedDashboardIn3(ck0, mk0)) || rt.Truthy(rt.Ne(s.stat(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesDashboardsFilePathIn3(ck0, mk0))), rt.Some(`absent`)))) {
+		s.report(Rule{Line: 902, Marker: ""}, diag.Error, "failed to read serialized dashboard from file_path "+rt.Text(s.getResourcesDashboardsFilePathIn3(ck0, mk0)).V+": open "+rt.Text(s.getResourcesDashboardsFilePathIn3(ck0, mk0)).V+": no such file or directory", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
 	}
 	s.setResourcesDashboardsSerializedDashboardIn3(ck0, mk0, rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "map"))), rt.ToAny(rt.ToJSON(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0))), s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0)))
 	if !!(s.hasUserResourcesDashboardsSerializedDashboardIn3(ck0, mk0) && s.hasResourcesDashboardsFilePathIn3(ck0, mk0)) {
-		s.report(Rule{Line: 873, Marker: ""}, diag.Error, "spec line 873", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
+		s.report(Rule{Line: 904, Marker: ""}, diag.Error, "both file_path and serialized_dashboard are set; specify only one", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
 	}
 	if !((!s.hasResourcesDashboardsSerializedDashboardIn3(ck0, mk0) || rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "string")))) || rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "map")))) {
-		s.report(Rule{Line: 874, Marker: ""}, diag.Error, "serialized_dashboard must be a string or map", Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
+		s.report(Rule{Line: 905, Marker: ""}, diag.Error, "serialized_dashboard must be a string or map, got "+rt.Text(rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "list"))), rt.Some(`sequence`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "map"))), rt.Some(`map`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "string"))), rt.Some(`string`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "bool"))), rt.Some(`bool`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesDashboardsSerializedDashboardIn3(ck0, mk0), "int"))), rt.Some(`int`), rt.Some(`float`))))))).V, Pos{}, "resources", "dashboards", keyText(k0), "serialized_dashboard")
 	}
 }
 
 func (s *state) rule_resources_genie_spaces_x_serialized_space(k0 rt.Opt[string], ck0 *resources.GenieSpace, mk0 *GenieSpaceMeta) {
-	if !s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0).Ok {
-		s.setResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0, rt.ToAny(s.read(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesGenieSpacesFilePathIn3(ck0, mk0)))))
+	if rt.Truthy(rt.Ne(s.stat(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesGenieSpacesFilePathIn3(ck0, mk0))), rt.Some(`absent`))) {
+		if !s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0).Ok {
+			s.setResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0, rt.ToAny(s.read(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesGenieSpacesFilePathIn3(ck0, mk0)))))
+		}
+	}
+	if !(((!(s.hasResourcesGenieSpacesFilePathIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0), rt.Some(``)))) || rt.HasRefText(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0).V)) || s.hasUserResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0)) || rt.Truthy(rt.Ne(s.stat(rt.Concat(rt.Concat(s.let_sync_root(), rt.Some(`/`)), s.getResourcesGenieSpacesFilePathIn3(ck0, mk0))), rt.Some(`absent`)))) {
+		s.report(Rule{Line: 908, Marker: ""}, diag.Error, "failed to read serialized genie space from file_path "+rt.Text(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0)).V+": open "+rt.Text(s.getResourcesGenieSpacesFilePathIn3(ck0, mk0)).V+": no such file or directory", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
 	}
 	s.setResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0, rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "map"))), rt.ToAny(rt.ToJSON(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0))), s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0)))
 	if !!(s.hasUserResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0) && s.hasResourcesGenieSpacesFilePathIn3(ck0, mk0)) {
-		s.report(Rule{Line: 873, Marker: ""}, diag.Error, "spec line 873", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
+		s.report(Rule{Line: 910, Marker: ""}, diag.Error, "both file_path and serialized_space are set; specify only one", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
 	}
 	if !((!s.hasResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0) || rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "string")))) || rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "map")))) {
-		s.report(Rule{Line: 874, Marker: ""}, diag.Error, "serialized_dashboard must be a string or map", Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
+		s.report(Rule{Line: 911, Marker: ""}, diag.Error, "serialized_space must be a string or map, got "+rt.Text(rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "list"))), rt.Some(`sequence`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "map"))), rt.Some(`map`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "string"))), rt.Some(`string`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "bool"))), rt.Some(`bool`), rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesGenieSpacesSerializedSpaceIn3(ck0, mk0), "int"))), rt.Some(`int`), rt.Some(`float`))))))).V, Pos{}, "resources", "genie_spaces", keyText(k0), "serialized_space")
 	}
 }
 
@@ -2687,7 +2704,7 @@ func (s *state) rule_resources_volumes_x_volume_type(k0 rt.Opt[string], ck0 *res
 
 func (s *state) rule_resources_volumes_x_volume_path(k0 rt.Opt[string], ck0 *resources.Volume, mk0 *VolumeMeta) {
 	if s.hasUserResourcesVolumesVolumePathIn3(ck0, mk0) {
-		s.report(Rule{Line: 896, Marker: ""}, diag.Error, "resources.volumes."+rt.Text(k0).V+".volume_path is computed and read-only; remove it from the configuration", Pos{}, "resources", "volumes", keyText(k0), "volume_path")
+		s.report(Rule{Line: 933, Marker: ""}, diag.Error, "resources.volumes."+rt.Text(k0).V+".volume_path is computed and read-only; remove it from the configuration", Pos{}, "resources", "volumes", keyText(k0), "volume_path")
 	}
 	s.setResourcesVolumesVolumePathIn3(ck0, mk0, rt.Concat(rt.Concat(rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Volumes/`), s.resRef(s.getResourcesVolumesCatalogNameIn3(ck0, mk0))), rt.Some(`/`)), s.resRef(s.getResourcesVolumesSchemaNameIn3(ck0, mk0))), rt.Some(`/`)), s.resRef(s.getResourcesVolumesNameIn3(ck0, mk0))))
 	s.resolveResourcesVolumesVolumePathIn3(ck0, mk0)
@@ -2706,10 +2723,10 @@ func (s *state) rule_experimental_immutable_folder() {
 	}
 	s.ran[10] = true
 	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1021, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
+		s.report(Rule{Line: 1062, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
 	}
 	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1022, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "experimental", "immutable_folder")
+		s.report(Rule{Line: 1063, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "experimental", "immutable_folder")
 	}
 }
 
@@ -2721,19 +2738,19 @@ func (s *state) rule_presets_source_linked_deployment() {
 	s.rule_experimental_immutable_folder()
 	s.resolveBundleMode()
 	if !((!s.hasPresetsSourceLinkedDeployment() || (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) || rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
-		s.report(Rule{Line: 1024, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated, please set workspace.sync_mode to \""+rt.Text(rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Some(`overwrite`))).V+"\" instead", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1065, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated, please set workspace.sync_mode to \""+rt.Text(rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Some(`overwrite`))).V+"\" instead", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!(s.hasPresetsSourceLinkedDeployment() && (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
-		s.report(Rule{Line: 1025, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1066, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!((s.hasPresetsSourceLinkedDeployment() && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
-		s.report(Rule{Line: 1026, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1067, Marker: ""}, diag.Warning, "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!((rt.Truthy(rt.Eq(s.let_sync_dep(), rt.Some(`in-place`))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && !rt.Truthy(s.let_in_ws())) {
-		s.report(Rule{Line: 1027, Marker: ""}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1068, Marker: ""}, diag.Warning, "source-linked deployment is available only in the Databricks Workspace", Pos{}, "presets", "source_linked_deployment")
 	}
 	if !!(((rt.Truthy(rt.Eq(s.let_sync_dep(), rt.Some(`in-place`))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) && rt.Truthy(s.let_in_ws())) && !rt.Truthy(s.let_dev())) {
-		s.report(Rule{Line: 1028, Marker: ""}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "presets", "source_linked_deployment")
+		s.report(Rule{Line: 1069, Marker: ""}, diag.Warning, "source-linked deployment in non-development mode is deprecated and will not be supported in a future release", Pos{}, "presets", "source_linked_deployment")
 	}
 }
 
@@ -2849,11 +2866,11 @@ func (s *state) rule_step_stepWarehouseTags() {
 }
 
 func (s *state) fn_is_local_dependency(arg0 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re20()))) && !(rt.Truthy(rt.Matches(arg0, re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re21()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re22())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re23(), ``))) && !rt.Truthy(s.fnIsRemoteUri148(arg0, rt.ReplaceAll(arg0, re23(), ``))))))) && !rt.Truthy(s.fnIsPackage149(arg0, rt.ReplaceAll(rt.ReplaceAll(arg0, re24(), ``), re25(), ``)))) && !rt.Truthy(s.fnIsMaven150(arg0, rt.ReplaceAll(rt.ReplaceAll(arg0, re24(), ``), re25(), ``)))))
+	return rt.Bool((((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re21()))) && !(rt.Truthy(rt.Matches(arg0, re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re22()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re23())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri148(arg0, rt.ReplaceAll(arg0, re24(), ``))))))) && !rt.Truthy(s.fnIsPackage149(arg0, rt.ReplaceAll(rt.ReplaceAll(arg0, re25(), ``), re26(), ``)))) && !rt.Truthy(s.fnIsMaven150(arg0, rt.ReplaceAll(rt.ReplaceAll(arg0, re25(), ``), re26(), ``)))))
 }
 
 func (s *state) fn_is_local_library(arg0 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re20()))) && !(rt.Truthy(rt.Matches(arg0, re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re21()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re22())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re23(), ``))) && !rt.Truthy(s.fnIsRemoteUri148(arg0, rt.ReplaceAll(arg0, re23(), ``))))))))
+	return rt.Bool((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re21()))) && !(rt.Truthy(rt.Matches(arg0, re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re22()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re23())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re24(), ``))) && !rt.Truthy(s.fnIsRemoteUri148(arg0, rt.ReplaceAll(arg0, re24(), ``))))))))
 }
 
 func (s *state) fn_tag_key(arg0 rt.Opt[string]) rt.Opt[string] {
@@ -3036,9 +3053,9 @@ var refVariableFields = []string{"default", "description", "lookup", "sensitive"
 
 const (
 	refRuleCycle     = 44
-	refRuleRounds    = 184
-	refRuleUnknown   = 186
-	refRuleNormalize = 192
+	refRuleRounds    = 186
+	refRuleUnknown   = 188
+	refRuleNormalize = 194
 )
 
 var refPendingAppDeployment = [...]string{
@@ -36535,17 +36552,6 @@ func (s *state) resolveBundleClusterId() {
 	}
 }
 
-func (s *state) let_dev() rt.Opt[bool] {
-	stamp := s.epoch + uint64(s.ver[fRoot_Bundle])
-	m := &s.lets.let_dev
-	if m.ok && m.stamp == stamp {
-		return m.v
-	}
-	v := rt.Eq(s.getBundleMode(), rt.Some(`development`))
-	*m = letMemo[bool]{ok: true, stamp: stamp, v: v}
-	return v
-}
-
 func (s *state) let_cluster_flag() rt.Opt[string] {
 	stamp := s.epoch + uint64(s.ver[fRoot_Bundle])
 	m := &s.lets.let_cluster_flag
@@ -36554,6 +36560,38 @@ func (s *state) let_cluster_flag() rt.Opt[string] {
 	}
 	v := rt.Cond((rt.Truthy(rt.IsSet(s.flag(`cluster-id`))) || rt.Truthy(rt.IsSet(s.flag(`compute-id`)))), rt.Or(s.flag(`cluster-id`), s.flag(`compute-id`)), s.getBundleClusterId())
 	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
+	return v
+}
+
+func (s *state) setBundleClusterId(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	if m0.BundleMeta == nil {
+		m0.BundleMeta = &BundleMeta{}
+	}
+	m2 := m0.BundleMeta
+	s.ver[fRoot_Bundle]++
+	fm := &m2.F[fBundle_ClusterId]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c1.ClusterId))
+	}
+	if v.Ok {
+		c1.ClusterId = string(v.V)
+		fm.wrote()
+	} else {
+		c1.ClusterId = ""
+		fm.Pres = Absent
+	}
+}
+
+func (s *state) let_dev() rt.Opt[bool] {
+	stamp := s.epoch + uint64(s.ver[fRoot_Bundle])
+	m := &s.lets.let_dev
+	if m.ok && m.stamp == stamp {
+		return m.v
+	}
+	v := rt.Eq(s.getBundleMode(), rt.Some(`development`))
+	*m = letMemo[bool]{ok: true, stamp: stamp, v: v}
 	return v
 }
 
@@ -36709,6 +36747,17 @@ func (s *state) let_legacy_target_env() rt.Opt[string] {
 	return v
 }
 
+func (s *state) let_target_env() rt.Opt[string] {
+	stamp := s.epoch
+	m := &s.lets.let_target_env
+	if m.ok && m.stamp == stamp {
+		return m.v
+	}
+	v := rt.Or(s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V), s.let_legacy_target_env())
+	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
+	return v
+}
+
 func (s *state) getTargetsDefault(k0 rt.Opt[string]) rt.Opt[bool] {
 	c0, m0 := s.cfg, s.root
 	mc1, mm2 := c0.Targets, m0.TargetsMeta
@@ -36767,7 +36816,7 @@ func (s *state) let_implied_target() rt.Opt[string] {
 }
 
 func (s *state) fnFirstFilled5(arg0 rt.Opt[string]) rt.Opt[string] {
-	return rt.Cond((rt.Truthy(rt.IsSet(arg0)) && rt.Truthy(rt.Ne(arg0, rt.Some(``)))), arg0, rt.Cond((rt.Truthy(rt.IsSet(s.let_legacy_target_env())) && rt.Truthy(rt.Ne(s.let_legacy_target_env(), rt.Some(``)))), s.let_legacy_target_env(), s.let_implied_target()))
+	return rt.Cond((rt.Truthy(rt.IsSet(arg0)) && rt.Truthy(rt.Ne(arg0, rt.Some(``)))), arg0, s.let_implied_target())
 }
 
 func (s *state) let_target_name() rt.Opt[string] {
@@ -36776,7 +36825,7 @@ func (s *state) let_target_name() rt.Opt[string] {
 	if m.ok && m.stamp == stamp {
 		return m.v
 	}
-	v := s.fnFirstFilled5(rt.Cond((rt.Truthy(rt.IsSet(s.flag(`target`))) && rt.Truthy(rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)))
+	v := s.fnFirstFilled5(rt.Cond((rt.Truthy(rt.IsSet(s.flag(`target`))) && rt.Truthy(rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.let_target_env()))
 	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
 	return v
 }
@@ -39535,6 +39584,32 @@ func (s *state) keysResourcesInternalImmutableSnapshots() rt.Opt[[]string] {
 	return rt.Some(keys)
 }
 
+func (s *state) hasResourcesAppsNameIn3(ac *resources.App, am *AppMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fApp_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) hasPresetsNamePrefix() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fPresets_NamePrefix].Pres != Set {
+		return false
+	}
+	_ = c1
+	return true
+}
+
 func (s *state) getResourcesAppsNameIn3(ac *resources.App, am *AppMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -39548,14 +39623,14 @@ func (s *state) getResourcesAppsNameIn3(ac *resources.App, am *AppMeta) rt.Opt[s
 
 func (s *state) cond42(k0 rt.Opt[string], ck0 *resources.App, mk0 *AppMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesAppsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesAppsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesAppsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesAppsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesAppsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesAppsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesAppsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesAppsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesAppsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesAppsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond43(k0 rt.Opt[string], ck0 *resources.App, mk0 *AppMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesAppsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesAppsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond42(k0, ck0, mk0)
 }
@@ -39593,6 +39668,18 @@ func (s *state) resolveResourcesAppsNameIn3(ac *resources.App, am *AppMeta) {
 	}
 }
 
+func (s *state) hasResourcesCatalogsNameIn3(ac *resources.Catalog, am *CatalogMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fCatalog_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesCatalogsNameIn3(ac *resources.Catalog, am *CatalogMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -39606,14 +39693,14 @@ func (s *state) getResourcesCatalogsNameIn3(ac *resources.Catalog, am *CatalogMe
 
 func (s *state) cond44(k0 rt.Opt[string], ck0 *resources.Catalog, mk0 *CatalogMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesCatalogsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesCatalogsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesCatalogsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesCatalogsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesCatalogsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesCatalogsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesCatalogsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesCatalogsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesCatalogsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesCatalogsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond45(k0 rt.Opt[string], ck0 *resources.Catalog, mk0 *CatalogMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesCatalogsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesCatalogsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond44(k0, ck0, mk0)
 }
@@ -39651,6 +39738,18 @@ func (s *state) resolveResourcesCatalogsNameIn3(ac *resources.Catalog, am *Catal
 	}
 }
 
+func (s *state) hasResourcesClusterPoliciesNameIn3(ac *resources.ClusterPolicy, am *ClusterPolicyMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fClusterPolicy_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesClusterPoliciesNameIn3(ac *resources.ClusterPolicy, am *ClusterPolicyMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -39664,14 +39763,14 @@ func (s *state) getResourcesClusterPoliciesNameIn3(ac *resources.ClusterPolicy, 
 
 func (s *state) cond46(k0 rt.Opt[string], ck0 *resources.ClusterPolicy, mk0 *ClusterPolicyMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesClusterPoliciesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesClusterPoliciesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesClusterPoliciesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesClusterPoliciesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesClusterPoliciesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesClusterPoliciesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesClusterPoliciesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesClusterPoliciesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesClusterPoliciesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesClusterPoliciesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond47(k0 rt.Opt[string], ck0 *resources.ClusterPolicy, mk0 *ClusterPolicyMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesClusterPoliciesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesClusterPoliciesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond46(k0, ck0, mk0)
 }
@@ -39709,6 +39808,18 @@ func (s *state) resolveResourcesClusterPoliciesNameIn3(ac *resources.ClusterPoli
 	}
 }
 
+func (s *state) hasResourcesDatabaseCatalogsNameIn3(ac *resources.DatabaseCatalog, am *DatabaseCatalogMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fDatabaseCatalog_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesDatabaseCatalogsNameIn3(ac *resources.DatabaseCatalog, am *DatabaseCatalogMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -39722,14 +39833,14 @@ func (s *state) getResourcesDatabaseCatalogsNameIn3(ac *resources.DatabaseCatalo
 
 func (s *state) cond48(k0 rt.Opt[string], ck0 *resources.DatabaseCatalog, mk0 *DatabaseCatalogMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond49(k0 rt.Opt[string], ck0 *resources.DatabaseCatalog, mk0 *DatabaseCatalogMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesDatabaseCatalogsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond48(k0, ck0, mk0)
 }
@@ -39767,6 +39878,18 @@ func (s *state) resolveResourcesDatabaseCatalogsNameIn3(ac *resources.DatabaseCa
 	}
 }
 
+func (s *state) hasResourcesDatabaseInstancesNameIn3(ac *resources.DatabaseInstance, am *DatabaseInstanceMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fDatabaseInstance_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesDatabaseInstancesNameIn3(ac *resources.DatabaseInstance, am *DatabaseInstanceMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -39780,14 +39903,14 @@ func (s *state) getResourcesDatabaseInstancesNameIn3(ac *resources.DatabaseInsta
 
 func (s *state) cond50(k0 rt.Opt[string], ck0 *resources.DatabaseInstance, mk0 *DatabaseInstanceMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDatabaseInstancesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond51(k0 rt.Opt[string], ck0 *resources.DatabaseInstance, mk0 *DatabaseInstanceMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesDatabaseInstancesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesDatabaseInstancesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond50(k0, ck0, mk0)
 }
@@ -39825,6 +39948,18 @@ func (s *state) resolveResourcesDatabaseInstancesNameIn3(ac *resources.DatabaseI
 	}
 }
 
+func (s *state) hasResourcesExperimentsNameIn3(ac *resources.MlflowExperiment, am *MlflowExperimentMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fMlflowExperiment_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesExperimentsNameIn3(ac *resources.MlflowExperiment, am *MlflowExperimentMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -39838,14 +39973,14 @@ func (s *state) getResourcesExperimentsNameIn3(ac *resources.MlflowExperiment, a
 
 func (s *state) cond52(k0 rt.Opt[string], ck0 *resources.MlflowExperiment, mk0 *MlflowExperimentMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`path`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesExperimentsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesExperimentsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesExperimentsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesExperimentsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesExperimentsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesExperimentsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesExperimentsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesExperimentsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesExperimentsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesExperimentsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond53(k0 rt.Opt[string], ck0 *resources.MlflowExperiment, mk0 *MlflowExperimentMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`path`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesExperimentsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesExperimentsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond52(k0, ck0, mk0)
 }
@@ -39883,6 +40018,18 @@ func (s *state) resolveResourcesExperimentsNameIn3(ac *resources.MlflowExperimen
 	}
 }
 
+func (s *state) hasResourcesExternalLocationsNameIn3(ac *resources.ExternalLocation, am *ExternalLocationMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fExternalLocation_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesExternalLocationsNameIn3(ac *resources.ExternalLocation, am *ExternalLocationMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -39896,14 +40043,14 @@ func (s *state) getResourcesExternalLocationsNameIn3(ac *resources.ExternalLocat
 
 func (s *state) cond54(k0 rt.Opt[string], ck0 *resources.ExternalLocation, mk0 *ExternalLocationMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesExternalLocationsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesExternalLocationsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesExternalLocationsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesExternalLocationsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesExternalLocationsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesExternalLocationsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesExternalLocationsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesExternalLocationsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesExternalLocationsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesExternalLocationsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond55(k0 rt.Opt[string], ck0 *resources.ExternalLocation, mk0 *ExternalLocationMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesExternalLocationsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesExternalLocationsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond54(k0, ck0, mk0)
 }
@@ -39941,6 +40088,18 @@ func (s *state) resolveResourcesExternalLocationsNameIn3(ac *resources.ExternalL
 	}
 }
 
+func (s *state) hasResourcesFeatureSpecsNameIn3(ac *resources.FeatureSpec, am *FeatureSpecMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fFeatureSpec_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesFeatureSpecsNameIn3(ac *resources.FeatureSpec, am *FeatureSpecMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -39954,14 +40113,14 @@ func (s *state) getResourcesFeatureSpecsNameIn3(ac *resources.FeatureSpec, am *F
 
 func (s *state) cond56(k0 rt.Opt[string], ck0 *resources.FeatureSpec, mk0 *FeatureSpecMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesFeatureSpecsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesFeatureSpecsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesFeatureSpecsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesFeatureSpecsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesFeatureSpecsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesFeatureSpecsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesFeatureSpecsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesFeatureSpecsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesFeatureSpecsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesFeatureSpecsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond57(k0 rt.Opt[string], ck0 *resources.FeatureSpec, mk0 *FeatureSpecMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesFeatureSpecsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesFeatureSpecsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond56(k0, ck0, mk0)
 }
@@ -39999,6 +40158,18 @@ func (s *state) resolveResourcesFeatureSpecsNameIn3(ac *resources.FeatureSpec, a
 	}
 }
 
+func (s *state) hasResourcesFeaturesNameIn3(ac *resources.Feature, am *FeatureMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fFeature_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesFeaturesNameIn3(ac *resources.Feature, am *FeatureMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40012,14 +40183,14 @@ func (s *state) getResourcesFeaturesNameIn3(ac *resources.Feature, am *FeatureMe
 
 func (s *state) cond58(k0 rt.Opt[string], ck0 *resources.Feature, mk0 *FeatureMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesFeaturesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesFeaturesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesFeaturesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesFeaturesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesFeaturesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesFeaturesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesFeaturesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesFeaturesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesFeaturesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesFeaturesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond59(k0 rt.Opt[string], ck0 *resources.Feature, mk0 *FeatureMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesFeaturesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesFeaturesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond58(k0, ck0, mk0)
 }
@@ -40057,6 +40228,18 @@ func (s *state) resolveResourcesFeaturesNameIn3(ac *resources.Feature, am *Featu
 	}
 }
 
+func (s *state) hasResourcesGenieAgentsNameIn3(ac *resources.GenieAgent, am *GenieAgentMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fGenieAgent_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesGenieAgentsNameIn3(ac *resources.GenieAgent, am *GenieAgentMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40070,14 +40253,14 @@ func (s *state) getResourcesGenieAgentsNameIn3(ac *resources.GenieAgent, am *Gen
 
 func (s *state) cond60(k0 rt.Opt[string], ck0 *resources.GenieAgent, mk0 *GenieAgentMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieAgentsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesGenieAgentsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesGenieAgentsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesGenieAgentsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieAgentsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesGenieAgentsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesGenieAgentsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesGenieAgentsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesGenieAgentsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesGenieAgentsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond61(k0 rt.Opt[string], ck0 *resources.GenieAgent, mk0 *GenieAgentMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesGenieAgentsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesGenieAgentsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond60(k0, ck0, mk0)
 }
@@ -40115,6 +40298,18 @@ func (s *state) resolveResourcesGenieAgentsNameIn3(ac *resources.GenieAgent, am 
 	}
 }
 
+func (s *state) hasResourcesJobsNameIn3(ac *resources.Job, am *JobMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fJob_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesJobsNameIn3(ac *resources.Job, am *JobMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40128,14 +40323,14 @@ func (s *state) getResourcesJobsNameIn3(ac *resources.Job, am *JobMeta) rt.Opt[s
 
 func (s *state) cond62(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesJobsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesJobsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesJobsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesJobsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesJobsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesJobsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesJobsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesJobsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesJobsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesJobsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond63(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesJobsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesJobsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond62(k0, ck0, mk0)
 }
@@ -40214,6 +40409,18 @@ func (s *state) getUserResourcesJobsNameIn3(ac *resources.Job, am *JobMeta) rt.O
 	return rt.Some(string(c0.JobSettings.Name))
 }
 
+func (s *state) hasResourcesModelServingEndpointsNameIn3(ac *resources.ModelServingEndpoint, am *ModelServingEndpointMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fModelServingEndpoint_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesModelServingEndpointsNameIn3(ac *resources.ModelServingEndpoint, am *ModelServingEndpointMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40227,14 +40434,14 @@ func (s *state) getResourcesModelServingEndpointsNameIn3(ac *resources.ModelServ
 
 func (s *state) cond64(k0 rt.Opt[string], ck0 *resources.ModelServingEndpoint, mk0 *ModelServingEndpointMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesModelServingEndpointsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond65(k0 rt.Opt[string], ck0 *resources.ModelServingEndpoint, mk0 *ModelServingEndpointMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesModelServingEndpointsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesModelServingEndpointsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond64(k0, ck0, mk0)
 }
@@ -40272,6 +40479,18 @@ func (s *state) resolveResourcesModelServingEndpointsNameIn3(ac *resources.Model
 	}
 }
 
+func (s *state) hasResourcesModelsNameIn3(ac *resources.MlflowModel, am *MlflowModelMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fMlflowModel_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesModelsNameIn3(ac *resources.MlflowModel, am *MlflowModelMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40285,14 +40504,14 @@ func (s *state) getResourcesModelsNameIn3(ac *resources.MlflowModel, am *MlflowM
 
 func (s *state) cond66(k0 rt.Opt[string], ck0 *resources.MlflowModel, mk0 *MlflowModelMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesModelsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesModelsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesModelsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesModelsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesModelsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesModelsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesModelsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesModelsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesModelsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesModelsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond67(k0 rt.Opt[string], ck0 *resources.MlflowModel, mk0 *MlflowModelMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesModelsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesModelsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond66(k0, ck0, mk0)
 }
@@ -40330,6 +40549,18 @@ func (s *state) resolveResourcesModelsNameIn3(ac *resources.MlflowModel, am *Mlf
 	}
 }
 
+func (s *state) hasResourcesPipelinesNameIn3(ac *resources.Pipeline, am *PipelineMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fPipeline_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesPipelinesNameIn3(ac *resources.Pipeline, am *PipelineMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40343,14 +40574,14 @@ func (s *state) getResourcesPipelinesNameIn3(ac *resources.Pipeline, am *Pipelin
 
 func (s *state) cond68(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesPipelinesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesPipelinesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesPipelinesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesPipelinesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesPipelinesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesPipelinesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesPipelinesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesPipelinesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesPipelinesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesPipelinesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond69(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesPipelinesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesPipelinesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond68(k0, ck0, mk0)
 }
@@ -40388,6 +40619,18 @@ func (s *state) resolveResourcesPipelinesNameIn3(ac *resources.Pipeline, am *Pip
 	}
 }
 
+func (s *state) hasResourcesRegisteredModelsNameIn3(ac *resources.RegisteredModel, am *RegisteredModelMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fRegisteredModel_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesRegisteredModelsNameIn3(ac *resources.RegisteredModel, am *RegisteredModelMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40401,14 +40644,14 @@ func (s *state) getResourcesRegisteredModelsNameIn3(ac *resources.RegisteredMode
 
 func (s *state) cond70(k0 rt.Opt[string], ck0 *resources.RegisteredModel, mk0 *RegisteredModelMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesRegisteredModelsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesRegisteredModelsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesRegisteredModelsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesRegisteredModelsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesRegisteredModelsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesRegisteredModelsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesRegisteredModelsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesRegisteredModelsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesRegisteredModelsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesRegisteredModelsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond71(k0 rt.Opt[string], ck0 *resources.RegisteredModel, mk0 *RegisteredModelMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesRegisteredModelsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesRegisteredModelsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond70(k0, ck0, mk0)
 }
@@ -40446,6 +40689,18 @@ func (s *state) resolveResourcesRegisteredModelsNameIn3(ac *resources.Registered
 	}
 }
 
+func (s *state) hasResourcesSchemasNameIn3(ac *resources.Schema, am *SchemaMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fSchema_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getExperimentalSkipNamePrefixForSchema() rt.Opt[bool] {
 	c0, m0 := s.cfg, s.root
 	if c0.Experimental == nil {
@@ -40478,14 +40733,14 @@ func (s *state) getResourcesSchemasNameIn3(ac *resources.Schema, am *SchemaMeta)
 
 func (s *state) cond72(k0 rt.Opt[string], ck0 *resources.Schema, mk0 *SchemaMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSchemasNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesSchemasNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSchemasNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSchemasNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSchemasNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesSchemasNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSchemasNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSchemasNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesSchemasNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesSchemasNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond73(k0 rt.Opt[string], ck0 *resources.Schema, mk0 *SchemaMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesSchemasNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesSchemasNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond72(k0, ck0, mk0)
 }
@@ -40523,6 +40778,18 @@ func (s *state) resolveResourcesSchemasNameIn3(ac *resources.Schema, am *SchemaM
 	}
 }
 
+func (s *state) hasResourcesSecretScopesNameIn3(ac *resources.SecretScope, am *SecretScopeMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fSecretScope_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesSecretScopesNameIn3(ac *resources.SecretScope, am *SecretScopeMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40536,14 +40803,14 @@ func (s *state) getResourcesSecretScopesNameIn3(ac *resources.SecretScope, am *S
 
 func (s *state) cond74(k0 rt.Opt[string], ck0 *resources.SecretScope, mk0 *SecretScopeMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSecretScopesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesSecretScopesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSecretScopesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSecretScopesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSecretScopesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesSecretScopesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSecretScopesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSecretScopesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesSecretScopesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesSecretScopesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond75(k0 rt.Opt[string], ck0 *resources.SecretScope, mk0 *SecretScopeMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesSecretScopesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesSecretScopesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond74(k0, ck0, mk0)
 }
@@ -40581,6 +40848,18 @@ func (s *state) resolveResourcesSecretScopesNameIn3(ac *resources.SecretScope, a
 	}
 }
 
+func (s *state) hasResourcesSecretsNameIn3(ac *resources.Secret, am *SecretMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fSecret_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesSecretsNameIn3(ac *resources.Secret, am *SecretMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40594,14 +40873,14 @@ func (s *state) getResourcesSecretsNameIn3(ac *resources.Secret, am *SecretMeta)
 
 func (s *state) cond76(k0 rt.Opt[string], ck0 *resources.Secret, mk0 *SecretMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSecretsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesSecretsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSecretsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSecretsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSecretsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesSecretsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSecretsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSecretsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesSecretsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesSecretsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond77(k0 rt.Opt[string], ck0 *resources.Secret, mk0 *SecretMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesSecretsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesSecretsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond76(k0, ck0, mk0)
 }
@@ -40639,6 +40918,18 @@ func (s *state) resolveResourcesSecretsNameIn3(ac *resources.Secret, am *SecretM
 	}
 }
 
+func (s *state) hasResourcesSqlWarehousesNameIn3(ac *resources.SqlWarehouse, am *SqlWarehouseMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fSqlWarehouse_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesSqlWarehousesNameIn3(ac *resources.SqlWarehouse, am *SqlWarehouseMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40652,14 +40943,14 @@ func (s *state) getResourcesSqlWarehousesNameIn3(ac *resources.SqlWarehouse, am 
 
 func (s *state) cond78(k0 rt.Opt[string], ck0 *resources.SqlWarehouse, mk0 *SqlWarehouseMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSqlWarehousesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSqlWarehousesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSqlWarehousesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSqlWarehousesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesSqlWarehousesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond79(k0 rt.Opt[string], ck0 *resources.SqlWarehouse, mk0 *SqlWarehouseMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesSqlWarehousesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond78(k0, ck0, mk0)
 }
@@ -40697,6 +40988,18 @@ func (s *state) resolveResourcesSqlWarehousesNameIn3(ac *resources.SqlWarehouse,
 	}
 }
 
+func (s *state) hasResourcesSyncedDatabaseTablesNameIn3(ac *resources.SyncedDatabaseTable, am *SyncedDatabaseTableMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fSyncedDatabaseTable_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesSyncedDatabaseTablesNameIn3(ac *resources.SyncedDatabaseTable, am *SyncedDatabaseTableMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40710,14 +41013,14 @@ func (s *state) getResourcesSyncedDatabaseTablesNameIn3(ac *resources.SyncedData
 
 func (s *state) cond80(k0 rt.Opt[string], ck0 *resources.SyncedDatabaseTable, mk0 *SyncedDatabaseTableMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond81(k0 rt.Opt[string], ck0 *resources.SyncedDatabaseTable, mk0 *SyncedDatabaseTableMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesSyncedDatabaseTablesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond80(k0, ck0, mk0)
 }
@@ -40755,6 +41058,18 @@ func (s *state) resolveResourcesSyncedDatabaseTablesNameIn3(ac *resources.Synced
 	}
 }
 
+func (s *state) hasResourcesVectorSearchEndpointsNameIn3(ac *resources.VectorSearchEndpoint, am *VectorSearchEndpointMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fVectorSearchEndpoint_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesVectorSearchEndpointsNameIn3(ac *resources.VectorSearchEndpoint, am *VectorSearchEndpointMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40768,14 +41083,14 @@ func (s *state) getResourcesVectorSearchEndpointsNameIn3(ac *resources.VectorSea
 
 func (s *state) cond82(k0 rt.Opt[string], ck0 *resources.VectorSearchEndpoint, mk0 *VectorSearchEndpointMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond83(k0 rt.Opt[string], ck0 *resources.VectorSearchEndpoint, mk0 *VectorSearchEndpointMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesVectorSearchEndpointsNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond82(k0, ck0, mk0)
 }
@@ -40813,6 +41128,18 @@ func (s *state) resolveResourcesVectorSearchEndpointsNameIn3(ac *resources.Vecto
 	}
 }
 
+func (s *state) hasResourcesVectorSearchIndexesNameIn3(ac *resources.VectorSearchIndex, am *VectorSearchIndexMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fVectorSearchIndex_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesVectorSearchIndexesNameIn3(ac *resources.VectorSearchIndex, am *VectorSearchIndexMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40826,14 +41153,14 @@ func (s *state) getResourcesVectorSearchIndexesNameIn3(ac *resources.VectorSearc
 
 func (s *state) cond84(k0 rt.Opt[string], ck0 *resources.VectorSearchIndex, mk0 *VectorSearchIndexMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond85(k0 rt.Opt[string], ck0 *resources.VectorSearchIndex, mk0 *VectorSearchIndexMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesVectorSearchIndexesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond84(k0, ck0, mk0)
 }
@@ -40871,6 +41198,18 @@ func (s *state) resolveResourcesVectorSearchIndexesNameIn3(ac *resources.VectorS
 	}
 }
 
+func (s *state) hasResourcesVolumesNameIn3(ac *resources.Volume, am *VolumeMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fVolume_Name].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesVolumesNameIn3(ac *resources.Volume, am *VolumeMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40884,14 +41223,14 @@ func (s *state) getResourcesVolumesNameIn3(ac *resources.Volume, am *VolumeMeta)
 
 func (s *state) cond86(k0 rt.Opt[string], ck0 *resources.Volume, mk0 *VolumeMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVolumesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesVolumesNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesVolumesNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesVolumesNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVolumesNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesVolumesNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesVolumesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesVolumesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesVolumesNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesVolumesNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond87(k0 rt.Opt[string], ck0 *resources.Volume, mk0 *VolumeMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesVolumesNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesVolumesNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond86(k0, ck0, mk0)
 }
@@ -40929,6 +41268,18 @@ func (s *state) resolveResourcesVolumesNameIn3(ac *resources.Volume, am *VolumeM
 	}
 }
 
+func (s *state) hasResourcesAlertsDisplayNameIn3(ac *resources.Alert, am *AlertMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fAlert_DisplayName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesAlertsDisplayNameIn3(ac *resources.Alert, am *AlertMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -40942,14 +41293,14 @@ func (s *state) getResourcesAlertsDisplayNameIn3(ac *resources.Alert, am *AlertM
 
 func (s *state) cond88(k0 rt.Opt[string], ck0 *resources.Alert, mk0 *AlertMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesAlertsDisplayNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesAlertsDisplayNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesAlertsDisplayNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesAlertsDisplayNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesAlertsDisplayNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesAlertsDisplayNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesAlertsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesAlertsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesAlertsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesAlertsDisplayNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond89(k0 rt.Opt[string], ck0 *resources.Alert, mk0 *AlertMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesAlertsDisplayNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesAlertsDisplayNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond88(k0, ck0, mk0)
 }
@@ -40987,6 +41338,18 @@ func (s *state) resolveResourcesAlertsDisplayNameIn3(ac *resources.Alert, am *Al
 	}
 }
 
+func (s *state) hasResourcesDashboardsDisplayNameIn3(ac *resources.Dashboard, am *DashboardMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fDashboard_DisplayName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesDashboardsDisplayNameIn3(ac *resources.Dashboard, am *DashboardMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -41000,14 +41363,14 @@ func (s *state) getResourcesDashboardsDisplayNameIn3(ac *resources.Dashboard, am
 
 func (s *state) cond90(k0 rt.Opt[string], ck0 *resources.Dashboard, mk0 *DashboardMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDashboardsDisplayNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond91(k0 rt.Opt[string], ck0 *resources.Dashboard, mk0 *DashboardMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesDashboardsDisplayNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond90(k0, ck0, mk0)
 }
@@ -41045,6 +41408,18 @@ func (s *state) resolveResourcesDashboardsDisplayNameIn3(ac *resources.Dashboard
 	}
 }
 
+func (s *state) hasResourcesGenieAgentsDisplayNameIn3(ac *resources.GenieAgent, am *GenieAgentMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fGenieAgent_DisplayName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesGenieAgentsDisplayNameIn3(ac *resources.GenieAgent, am *GenieAgentMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -41058,14 +41433,14 @@ func (s *state) getResourcesGenieAgentsDisplayNameIn3(ac *resources.GenieAgent, 
 
 func (s *state) cond92(k0 rt.Opt[string], ck0 *resources.GenieAgent, mk0 *GenieAgentMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond93(k0 rt.Opt[string], ck0 *resources.GenieAgent, mk0 *GenieAgentMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesGenieAgentsDisplayNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond92(k0, ck0, mk0)
 }
@@ -41103,6 +41478,18 @@ func (s *state) resolveResourcesGenieAgentsDisplayNameIn3(ac *resources.GenieAge
 	}
 }
 
+func (s *state) hasResourcesPostgresProjectsDisplayNameIn3(ac *resources.PostgresProject, am *PostgresProjectMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fPostgresProject_DisplayName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesPostgresProjectsDisplayNameIn3(ac *resources.PostgresProject, am *PostgresProjectMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -41116,14 +41503,14 @@ func (s *state) getResourcesPostgresProjectsDisplayNameIn3(ac *resources.Postgre
 
 func (s *state) cond94(k0 rt.Opt[string], ck0 *resources.PostgresProject, mk0 *PostgresProjectMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond95(k0 rt.Opt[string], ck0 *resources.PostgresProject, mk0 *PostgresProjectMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Bool(false)) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesPostgresProjectsDisplayNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond94(k0, ck0, mk0)
 }
@@ -41161,6 +41548,18 @@ func (s *state) resolveResourcesPostgresProjectsDisplayNameIn3(ac *resources.Pos
 	}
 }
 
+func (s *state) hasResourcesGenieSpacesTitleIn3(ac *resources.GenieSpace, am *GenieSpaceMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fGenieSpace_Title].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesGenieSpacesTitleIn3(ac *resources.GenieSpace, am *GenieSpaceMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -41174,14 +41573,14 @@ func (s *state) getResourcesGenieSpacesTitleIn3(ac *resources.GenieSpace, am *Ge
 
 func (s *state) cond96(k0 rt.Opt[string], ck0 *resources.GenieSpace, mk0 *GenieSpaceMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieSpacesTitleIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesGenieSpacesTitleIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesGenieSpacesTitleIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesGenieSpacesTitleIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieSpacesTitleIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesGenieSpacesTitleIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesGenieSpacesTitleIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesGenieSpacesTitleIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesGenieSpacesTitleIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesGenieSpacesTitleIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond97(k0 rt.Opt[string], ck0 *resources.GenieSpace, mk0 *GenieSpaceMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesGenieSpacesTitleIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesGenieSpacesTitleIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond96(k0, ck0, mk0)
 }
@@ -41219,6 +41618,18 @@ func (s *state) resolveResourcesGenieSpacesTitleIn3(ac *resources.GenieSpace, am
 	}
 }
 
+func (s *state) hasResourcesClustersClusterNameIn3(ac *resources.Cluster, am *ClusterMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fCluster_ClusterName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesClustersClusterNameIn3(ac *resources.Cluster, am *ClusterMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -41232,14 +41643,14 @@ func (s *state) getResourcesClustersClusterNameIn3(ac *resources.Cluster, am *Cl
 
 func (s *state) cond98(k0 rt.Opt[string], ck0 *resources.Cluster, mk0 *ClusterMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesClustersClusterNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesClustersClusterNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesClustersClusterNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesClustersClusterNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesClustersClusterNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesClustersClusterNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesClustersClusterNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesClustersClusterNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesClustersClusterNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesClustersClusterNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond99(k0 rt.Opt[string], ck0 *resources.Cluster, mk0 *ClusterMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesClustersClusterNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesClustersClusterNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond98(k0, ck0, mk0)
 }
@@ -41277,6 +41688,18 @@ func (s *state) resolveResourcesClustersClusterNameIn3(ac *resources.Cluster, am
 	}
 }
 
+func (s *state) hasResourcesInstancePoolsInstancePoolNameIn3(ac *resources.InstancePool, am *InstancePoolMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fInstancePool_InstancePoolName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
 func (s *state) getResourcesInstancePoolsInstancePoolNameIn3(ac *resources.InstancePool, am *InstancePoolMeta) rt.Opt[string] {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -41290,14 +41713,14 @@ func (s *state) getResourcesInstancePoolsInstancePoolNameIn3(ac *resources.Insta
 
 func (s *state) cond100(k0 rt.Opt[string], ck0 *resources.InstancePool, mk0 *InstancePoolMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))) {
-		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0))
+		return rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `))), re6(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), re16(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), rt.Or(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0), rt.Some(``)))
 	}
-	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0)), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0)), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0)))
+	return rt.Concat(rt.Concat(rt.Cond((rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`.`))) || rt.Truthy(rt.Eq(rt.Dir(rt.Or(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0), rt.Some(``))), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(rt.Or(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0), rt.Some(``))), rt.Some(`/`))), rt.Or(s.getPresetsNamePrefix(), rt.Some(``))), rt.Base(rt.Or(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0), rt.Some(``))))
 }
 
 func (s *state) cond101(k0 rt.Opt[string], ck0 *resources.InstancePool, mk0 *InstancePoolMeta) rt.Opt[string] {
 	if rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))) {
-		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0))
+		return rt.Concat(rt.Or(s.getPresetsNamePrefix(), rt.Some(``)), rt.Or(s.getResourcesInstancePoolsInstancePoolNameIn3(ck0, mk0), rt.Some(``)))
 	}
 	return s.cond100(k0, ck0, mk0)
 }
@@ -44582,6 +45005,39 @@ func (s *state) resolveResourcesAlertsFilePathIn3(ac *resources.Alert, am *Alert
 	}
 }
 
+func (s *state) let_ref_root() rt.Opt[string] {
+	stamp := s.epoch
+	m := &s.lets.let_ref_root
+	if m.ok && m.stamp == stamp {
+		return m.v
+	}
+	v := rt.Some(`_*\p{L}+([-_]*[\p{L}\p{N}]+)*`)
+	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
+	return v
+}
+
+func (s *state) let_ref_seg() rt.Opt[string] {
+	stamp := s.epoch
+	m := &s.lets.let_ref_seg
+	if m.ok && m.stamp == stamp {
+		return m.v
+	}
+	v := rt.Some(`_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*`)
+	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
+	return v
+}
+
+func (s *state) let_ref_re() rt.Opt[string] {
+	stamp := s.epoch
+	m := &s.lets.let_ref_re
+	if m.ok && m.stamp == stamp {
+		return m.v
+	}
+	v := rt.Concat(rt.Concat(rt.Concat(rt.Concat(rt.Some(`\$\{`), s.let_ref_root()), rt.Some(`([.]`)), s.let_ref_seg()), rt.Some(`(\[[0-9]+\])*)*(\[[0-9]+\])*\}`))
+	*m = letMemo[string]{ok: true, stamp: stamp, v: v}
+	return v
+}
+
 func (s *state) hasResourcesJobsTasksEachLibrariesEachWhlIn7(ac *compute.Library, am *LibraryMeta) bool {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -44905,15 +45361,15 @@ func (s *state) let_package_re() rt.Opt[string] {
 }
 
 func (s *state) fnIsRemoteUri139(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobEnvironment, mi0 *JobEnvironmentMeta, arg0 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg0, re22())) && !rt.Truthy(rt.StartsWith(arg0, rt.Some(`file:/`)))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg0, re23())) && !rt.Truthy(rt.StartsWith(arg0, rt.Some(`file:/`)))))
 }
 
 func (s *state) fnIsPackage140(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobEnvironment, mi0 *JobEnvironmentMeta, arg0 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg0, re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re21()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re22())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`)))))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg0, re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re22()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re23())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`)))))))
 }
 
 func (s *state) fnIsMaven141(k0 rt.Opt[string], i0 int, i1 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.JobEnvironment, mi0 *JobEnvironmentMeta, arg0 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg0, re26())) && !rt.Truthy(rt.Matches(rt.Lower(arg0), re27()))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg0, re27())) && !rt.Truthy(rt.Matches(rt.Lower(arg0), re28()))))
 }
 
 func (s *state) metaResourcesJobsEnvironmentsEachSpecDependenciesEachIn5(ac *jobs.JobEnvironment, am *JobEnvironmentMeta, i0 int) FieldMeta {
@@ -45035,15 +45491,15 @@ func (s *state) getResourcesPipelinesEnvironmentDependenciesEachIn3(ac *resource
 }
 
 func (s *state) fnIsRemoteUri143(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, arg0 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg0, re22())) && !rt.Truthy(rt.StartsWith(arg0, rt.Some(`file:/`)))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg0, re23())) && !rt.Truthy(rt.StartsWith(arg0, rt.Some(`file:/`)))))
 }
 
 func (s *state) fnIsPackage144(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, arg0 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg0, re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re21()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re22())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`)))))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg0, re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re22()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re23())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`)))))))
 }
 
 func (s *state) fnIsMaven145(k0 rt.Opt[string], i0 int, ck0 *resources.Pipeline, mk0 *PipelineMeta, arg0 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg0, re26())) && !rt.Truthy(rt.Matches(rt.Lower(arg0), re27()))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg0, re27())) && !rt.Truthy(rt.Matches(rt.Lower(arg0), re28()))))
 }
 
 func (s *state) metaResourcesPipelinesEnvironmentDependenciesEachIn3(ac *resources.Pipeline, am *PipelineMeta, i0 int) FieldMeta {
@@ -45866,6 +46322,23 @@ func (s *state) hasUserResourcesJobsTasksEachEnvironmentKeyIn5(ac *jobs.Task, am
 	return true
 }
 
+func (s *state) hasResourcesJobsTasksEachForEachTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return true
+}
+
 func (s *state) setResourcesJobsTasksEachExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -46001,6 +46474,36 @@ func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskEnvironmentKeyIn5(ac
 		return false
 	}
 	_ = c3
+	return true
+}
+
+func (s *state) hasResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ac *jobs.Task, am *TaskMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.ForEachTask == nil {
+		return false
+	}
+	c1 := c0.ForEachTask
+	m2 := m0.ForEachTaskMeta
+	if m2 == nil {
+		return false
+	}
+	c3 := &c1.Task
+	m4 := m2.TaskMeta
+	if m4 == nil {
+		return false
+	}
+	if c3.ForEachTask == nil {
+		return false
+	}
+	c5 := c3.ForEachTask
+	m6 := m4.ForEachTaskMeta
+	if m6 == nil {
+		return false
+	}
+	_ = c5
 	return true
 }
 
@@ -48642,24 +49145,24 @@ func (s *state) getResourcesGenieSpacesSerializedSpaceIn3(ac *resources.GenieSpa
 	return rt.Some(c0.GenieSpaceConfig.SerializedSpace)
 }
 
-func (s *state) hasUserResourcesGenieSpacesSerializedSpaceIn3(ac *resources.GenieSpace, am *GenieSpaceMeta) bool {
-	c0, m0 := ac, am
-	if c0 == nil || m0 == nil {
-		return false
-	}
-	if !m0.F[fGenieSpace_SerializedSpace].hasInput() {
-		return false
-	}
-	_ = c0
-	return true
-}
-
 func (s *state) hasResourcesGenieSpacesFilePathIn3(ac *resources.GenieSpace, am *GenieSpaceMeta) bool {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
 		return false
 	}
 	if m0.F[fGenieSpace_FilePath].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) hasUserResourcesGenieSpacesSerializedSpaceIn3(ac *resources.GenieSpace, am *GenieSpaceMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if !m0.F[fGenieSpace_SerializedSpace].hasInput() {
 		return false
 	}
 	_ = c0
@@ -50884,15 +51387,15 @@ func (s *state) entryArtifacts(k0 rt.Opt[string]) (*config.Artifact, *ArtifactMe
 }
 
 func (s *state) fnIsRemoteUri148(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg1, re22())) && !rt.Truthy(rt.StartsWith(arg1, rt.Some(`file:/`)))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg1, re23())) && !rt.Truthy(rt.StartsWith(arg1, rt.Some(`file:/`)))))
 }
 
 func (s *state) fnIsPackage149(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg1, re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg1, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg1, rt.Some(` @ `)), 0), re21()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg1, rt.Some(` @ `)), 1), re22())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg1, rt.Some(` @ `)), 1), rt.Some(`file:/`)))))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg1, re22())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg1, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg1, rt.Some(` @ `)), 0), re22()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg1, rt.Some(` @ `)), 1), re23())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg1, rt.Some(` @ `)), 1), rt.Some(`file:/`)))))))
 }
 
 func (s *state) fnIsMaven150(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bool] {
-	return rt.Bool((rt.Truthy(rt.Matches(arg1, re26())) && !rt.Truthy(rt.Matches(rt.Lower(arg1), re27()))))
+	return rt.Bool((rt.Truthy(rt.Matches(arg1, re27())) && !rt.Truthy(rt.Matches(rt.Lower(arg1), re28()))))
 }
 
 func (s *state) cond151(arg0 rt.Opt[string]) rt.Opt[string] {
@@ -51536,22 +52039,26 @@ var re18 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A
 
 var re19 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\.[^./]*$`) })
 
-var re20 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(^|\s+)--?[a-zA-Z0-9-]+([\s|=]+|$)`) })
+var re20 = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`\$\{_*\p{L}+([-_]*[\p{L}\p{N}]+)*([.]_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*(\[[0-9]+\])*)*(\[[0-9]+\])*\}`)
+})
 
-var re21 = sync.OnceValue(func() *regexp.Regexp {
+var re21 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(^|\s+)--?[a-zA-Z0-9-]+([\s|=]+|$)`) })
+
+var re22 = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`^[a-zA-Z0-9\-_]+\s?(\[.*\])?\s?((==|!=|<=|>=|~=|>|<)\s?(\d+!)?\d+(\.\d+)*([-_.]?(a|b|rc)\d+)?([-_.]?post\d+)?([-_.]?dev\d+)?(\+[a-zA-Z0-9]+([-_.][a-zA-Z0-9]+)*)?(\.\*)?,?)*$`)
 })
 
-var re22 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z][a-z0-9+.-]*:/`) })
+var re23 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z][a-z0-9+.-]*:/`) })
 
-var re23 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\x22\x27]+|[\x22\x27]+$`) })
+var re24 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\x22\x27]+|[\x22\x27]+$`) })
 
-var re24 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^\s+`) })
+var re25 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^\s+`) })
 
-var re25 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\s+$`) })
+var re26 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\s+$`) })
 
-var re26 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\w.\-]+:[\w.\-]+(:[\w.\-+\[\](),]+){1,3}$`) })
+var re27 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\w.\-]+:[\w.\-]+(:[\w.\-+\[\](),]+){1,3}$`) })
 
-var re27 = sync.OnceValue(func() *regexp.Regexp {
+var re28 = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`\.(whl|jar|egg|zip|tar|tgz|tbz|txz|tlz|tar\.gz|tar\.bz2|tar\.xz|tar\.lz|tar\.lzma)$`)
 })

@@ -93,7 +93,7 @@ func fromInterp(ds []interp.Diag) engine.Diagnostics {
 		for _, part := range d.Parts() {
 			switch p := part.(type) {
 			case string:
-				node = structpath.NewDotString(node, p)
+				node = structpath.NewStringKey(node, p)
 			case int:
 				node = structpath.NewIndex(node, p)
 			}

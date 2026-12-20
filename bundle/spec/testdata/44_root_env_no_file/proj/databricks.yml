@@ -1,0 +1,5 @@
+# bundle/root.go:29-31: the folder DATABRICKS_BUNDLE_ROOT names holds no root file.
+bundle:
+  name: root-env-no-file
+workspace:
+  host: https://acme.test

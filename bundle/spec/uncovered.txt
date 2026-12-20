@@ -36,7 +36,6 @@ resources.**#check#1
 alerts.*.parent_path#default#1
 alerts.*.parent_path#check#1
 jobs.*.tasks[*].python_wheel_task#check#1
-jobs.*.tasks[*].python_wheel_task#check#2
 pipelines.*.lifecycle.depends_on#xform#1
 cluster_policies.*.definition#xform#1
 apps.*#check#1
@@ -70,7 +69,6 @@ job_runs.*.lifecycle.triggers[*]#check#8
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}#check#1
 alerts.*#fill#1
 alerts.*.*#check#1
-alerts.*.file_path#check#1
 resources.*.*#check#6
 resources.*.*.lifecycle.depends_on[*].resource#check#2
 {jobs,pipelines}.*.deployment.deployment_id#check#1
@@ -86,3 +84,13 @@ apps.*#check#3
 artifacts.*.build#xform#1
 artifacts.*#check#3
 apps.*.thumbnail#check#3
+root_file#check#4
+root_file#check#5
+root_file#check#6
+root_file#check#7
+resources.*.*#check#7
+experimental.python_wheel_wrapper#check#1
+secrets.*.value#check#5
+job_runs.*.lifecycle.triggers[*]#check#9
+variables.*.lookup#check#3
+pipelines.*.libraries#check#1
