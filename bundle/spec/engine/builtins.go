@@ -10,7 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/spec/rt"
 )
 
-// These are the spec functions and lets the generator hands over (see handBuiltins in the
+// These are the spec functions the generator hands over (see handBuiltins in the
 // generator). Each one is a hand-written version of a spec body the skeleton does not compile.
 
 // varFlag is var_flag(key): the value of a --var k=v flag, the text after its first "=".
