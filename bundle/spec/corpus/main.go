@@ -111,6 +111,7 @@ func main() {
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
 	flag.BoolVar(&engine.NodeLoad, "nodes", false, "the engine merges the files as YAML nodes and decodes once (the load design experiment)")
 	flag.BoolVar(&engine.StreamLoad, "stream", false, "the engine decodes the files from event streams (the load design experiment)")
+	flag.BoolVar(&engine.ReflDecode, "refl", false, "the engine decodes by reflection in place of the generated decoder (the load design experiment); combines with -nodes and -stream")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {

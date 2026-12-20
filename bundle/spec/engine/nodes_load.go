@@ -89,7 +89,11 @@ func loadNodes(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, 
 			tree = withTarget(tree, in)
 		}
 		dec := &decoder{meta: meta, packed: true}
-		dec.decodeRoot(tree, cfg, rootMeta)
+		if ReflDecode {
+			dec.reflRoot(tree, cfg, rootMeta)
+		} else {
+			dec.decodeRoot(tree, cfg, rootMeta)
+		}
 	}
 
 	var inc includeList

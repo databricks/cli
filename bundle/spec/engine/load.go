@@ -230,6 +230,10 @@ func decodeDoc(meta *Meta, path string, doc *yaml.Node) (*config.Root, *RootMeta
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		return cfg, m, d
 	}
+	if ReflDecode {
+		d.reflRoot(doc.Content[0], cfg, m)
+		return cfg, m, d
+	}
 	d.decodeRoot(doc.Content[0], cfg, m)
 	return cfg, m, d
 }

@@ -251,6 +251,10 @@ func decodeStream(meta *Meta, path string, f streamFile) (*config.Root, *RootMet
 	if len(d.ev) == 0 || d.ev[0].Kind != streammerge.KindMapStart {
 		return cfg, m, &d.decoder
 	}
+	if ReflDecode {
+		d.sreflRoot(0, cfg, m)
+		return cfg, m, &d.decoder
+	}
 	d.sdecodeRoot(0, cfg, m)
 	return cfg, m, &d.decoder
 }
