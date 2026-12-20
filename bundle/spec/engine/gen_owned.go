@@ -232,8 +232,10 @@ var OwnedRules = map[int]bool{
 	380: true, // workspace.file_path#check#1
 	381: true, // workspace.file_path#check#2
 	382: true, // workspace.file_path#check#3
+	383: true, // workspace.file_path#check#4
 	385: true, // workspace.artifact_path#default#1
 	386: true, // workspace.artifact_path#xform#1
+	387: true, // workspace.artifact_path#check#1
 	389: true, // workspace.resource_path#default#1
 	390: true, // workspace.resource_path#xform#1
 	391: true, // workspace.resource_path#check#1
@@ -288,10 +290,18 @@ var OwnedRules = map[int]bool{
 	570: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1
 	571: true, // clusters.*.workload_type.clients.{notebooks,jobs}#default#1
 	572: true, // jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#default#1
+	580: true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#1
+	581: true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#2
 	582: true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#xform#1
+	584: true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#1
+	585: true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#2
 	586: true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#xform#1
+	588: true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#1
+	589: true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#2
 	590: true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#xform#1
+	592: true, // {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#check#1
 	593: true, // {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#xform#1
+	596: true, // {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
 	597: true, // {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#xform#1
 	600: true, // jobs.*.tasks[*]†.libraries[*].{whl,jar}#xform#1
 	603: true, // {jobs.*.environments[*].spec.dependencies[*], pipelines.*.{environment,testing.environment}.dependencies[*]}#xform#1
@@ -317,6 +327,9 @@ var OwnedRules = map[int]bool{
 	669: true, // pipelines.*.development#xform#1
 	670: true, // pipelines.*.development#check#1
 	671: true, // pipelines.*.development#check#2
+	672: true, // pipelines.*.development#check#3
+	679: true, // pipelines.*.libraries[*].notebook.path#check#1
+	681: true, // pipelines.*.libraries[*].file.path#check#1
 	691: true, // pipelines.*.deployment#managed#1
 	768: true, // alerts.*.run_as#default#1
 	769: true, // alerts.*.schedule.pause_status#default#1
@@ -338,6 +351,8 @@ var OwnedRules = map[int]bool{
 	860: true, // artifacts.*.path#default#1
 	886: true, // bundle.environment#check#1
 	889: true, // bundle.cluster_id#check#3
+	891: true, // targets#alias#1
+	892: true, // targets#check#1
 	905: true, // run_as#check#8
 	906: true, // run_as#check#9
 }

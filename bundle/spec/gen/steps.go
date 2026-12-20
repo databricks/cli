@@ -56,15 +56,51 @@ func ruleIDs(results []dspec.Result) map[int]string {
 		if r.Rule.Kind == "let" || r.Rule.Field == "" {
 			continue
 		}
-		header := r.Rule.Field
-		if loc := headerCutRE.FindStringIndex(header); loc != nil {
-			header = header[:loc[0]]
-		}
-		base := strings.TrimSpace(header) + "#" + r.Rule.Kind
+		base := headerPath(r.Rule.Field) + "#" + r.Rule.Kind
 		seen[base]++
 		ids[r.Rule.Line] = fmt.Sprintf("%s#%d", base, seen[base])
 	}
 	return ids
+}
+
+// headerPath is the path of a field header, without its type and notes.
+func headerPath(header string) string {
+	if loc := headerCutRE.FindStringIndex(header); loc != nil {
+		header = header[:loc[0]]
+	}
+	return strings.TrimSpace(header)
+}
+
+// nearestID is the rule id closest to id by edit distance, as a hint for an id that no longer
+// exists: a header that was rewritten renames the ids of its rules.
+func nearestID(ids map[int]string, id string) string {
+	best, bestDist := "", -1
+	for _, line := range slices.Sorted(maps.Keys(ids)) {
+		if d := editDistance(ids[line], id); bestDist < 0 || d < bestDist {
+			best, bestDist = ids[line], d
+		}
+	}
+	return best
+}
+
+// editDistance is the Levenshtein distance of two strings, by bytes.
+func editDistance(a, b string) int {
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		prev := row[0]
+		row[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			prev, row[j] = row[j], min(row[j]+1, row[j-1]+1, prev+cost)
+		}
+	}
+	return row[len(b)]
 }
 
 // loadSteps reads the step declarations of the hand-written files of the engine.
@@ -288,7 +324,7 @@ func cover(results []dspec.Result, compiled map[int][]string) (*coverage, error)
 			line, ok := lineOf[id]
 			switch {
 			case !ok:
-				errs = append(errs, fmt.Errorf("step %s claims %q, which is not a rule of the spec", st.fn, id))
+				errs = append(errs, fmt.Errorf("step %s claims %q, which is not a rule of the spec; renamed? the nearest id is %q", st.fn, id, nearestID(cov.ids, id)))
 			case partial:
 				key := fmt.Sprintf("%d @ %s", line, field)
 				switch {
@@ -345,6 +381,10 @@ func checkUncovered(cov *coverage, path string, shrink bool) error {
 	for _, line := range cov.uncovered {
 		uncovered[cov.ids[line]] = true
 	}
+	known := map[string]bool{}
+	for _, id := range cov.ids {
+		known[id] = true
+	}
 	listed := map[string]bool{}
 	var kept, stale []string
 	for l := range strings.SplitSeq(strings.TrimRight(string(data), "\n"), "\n") {
@@ -357,7 +397,11 @@ func checkUncovered(cov *coverage, path string, shrink bool) error {
 		if uncovered[id] {
 			kept = append(kept, l)
 		} else {
-			stale = append(stale, id)
+			hint := "covered now"
+			if _, ok := known[id]; !ok {
+				hint = fmt.Sprintf("not a rule of the spec; renamed? the nearest id is %q", nearestID(cov.ids, id))
+			}
+			stale = append(stale, id+"    ("+hint+")")
 		}
 	}
 	var missing []string

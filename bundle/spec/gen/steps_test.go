@@ -175,3 +175,16 @@ func TestStepInACycleIsAnError(t *testing.T) {
 	_, _, err := orderNodes(nodes, nodes)
 	assert.ErrorContains(t, err, "wait for each other")
 }
+
+func TestStaleEntryNamesTheNearestID(t *testing.T) {
+	cov := &coverage{ids: ruleIDs(stepResults()), uncovered: []int{5}}
+	path := filepath.Join(t.TempDir(), "uncovered.txt")
+	require.NoError(t, os.WriteFile(path, []byte("a.b#check#2\na.bb#check#3\n"), 0o644))
+	err := checkUncovered(cov, path, false)
+	// an id that is not in the spec is most likely a renamed one
+	require.ErrorContains(t, err, `a.bb#check#3    (not a rule of the spec; renamed? the nearest id is "a.b#check#3")`)
+
+	withSteps(t, &stepDecl{fn: "stepOne", claims: []string{"a.b#chek#1"}})
+	_, err = cover(stepResults(), nil)
+	require.ErrorContains(t, err, `renamed? the nearest id is "a.b#check#1"`)
+}

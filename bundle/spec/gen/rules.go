@@ -456,8 +456,7 @@ func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeR
 			skipped++
 			continue
 		}
-		if skipReason(r.Rule.Text) != "" || isDeferredSkip(r.Rule.Text) {
-			// deferred: skip queues the check for plan time, when the value is known
+		if skipReason(r.Rule.Text) != "" {
 			skipped++
 			continue
 		}
@@ -682,12 +681,12 @@ func aliasStep(spec *dspec.File, s *Schema) (string, error) {
 		if r.Rule.Kind != "alias" || strings.Contains(r.Rule.Field, ".") {
 			continue
 		}
-		field := strings.TrimSpace(r.Rule.Field)
+		field := headerPath(r.Rule.Field)
 		words := strings.Fields(dspec.SplitTail(r.Rule.Text))
-		if len(words) != 2 {
+		if len(words) != 1 {
 			continue
 		}
-		alias := words[1]
+		alias := words[0]
 		f, a := fieldByJSON(root, field), fieldByJSON(root, alias)
 		if f == nil || a == nil || f.Kind != KMap || a.Kind != KMap || f.Elem == nil || a.Elem == nil || f.Elem.Unit == nil || f.Elem.Unit != a.Elem.Unit {
 			// an alias of another shape (a variable, a field below the root) is not compiled: it is counted as skipped
@@ -698,7 +697,15 @@ func aliasStep(spec *dspec.File, s *Schema) (string, error) {
 		fmt.Fprintf(&sb, "\t\tif s.cfg.%s != nil {\n", f.Access)
 		fmt.Fprintf(&sb, "\t\t\ts.report(%s, diag.Error, \"both '%s' and '%s' are specified; only '%s' should be used\", Pos{}, %q)\n\t\t\treturn\n\t\t}\n", ruleLit(r.Rule), alias, field, field, alias)
 		fmt.Fprintf(&sb, "\t\ts.cfg.%s, s.meta.Root.%sMeta = s.cfg.%s, s.meta.Root.%sMeta\n", f.Access, f.Access, a.Access, a.Access)
-		fmt.Fprintf(&sb, "\t\ts.cfg.%s, s.meta.Root.%sMeta = nil, nil\n\t}\n", a.Access, a.Access)
+		fmt.Fprintf(&sb, "\t\ts.cfg.%s, s.meta.Root.%sMeta = nil, nil\n", a.Access, a.Access)
+		fmt.Fprintf(&sb, "\t\ts.meta.Root.F[fRoot_%s], s.meta.Root.F[fRoot_%s] = s.meta.Root.F[fRoot_%s], FieldMeta{}\n\t}\n", f.Access, a.Access, a.Access)
+		// The fold is this alias rule, and its error is the check that both names are not written.
+		compiledPatterns[r.Rule.Line] = append(compiledPatterns[r.Rule.Line], field)
+		for _, o := range dspec.Classify(spec) {
+			if o.Rule.Kind == "check" && headerPath(o.Rule.Field) == field && strings.Contains(o.Rule.Text, "is_set("+alias+"@userconfig)") {
+				compiledPatterns[o.Rule.Line] = append(compiledPatterns[o.Rule.Line], field)
+			}
+		}
 	}
 	sb.WriteString("}\n\n")
 	return sb.String(), nil

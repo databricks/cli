@@ -387,7 +387,13 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if err != nil {
 			return "", err
 		}
-		fail := fmt.Sprintf("\tif !%s {\n\t\ts.report(%s, %s, %s, Pos{}, %s)\n\t}\n", c.truthy(v), ruleLit(r.Rule), sevName, m, c.pathParts(sc))
+		cond := "!" + c.truthy(v)
+		// deferred: skip: a value that still holds a reference is not known now, so its check is
+		// left to plan time. A value without one is checked here.
+		if isDeferredSkip(r.Rule.Text) && sc.this != nil && sc.this.path != nil && sc.this.path.leaf != nil && sc.this.path.leaf.Kind == KString {
+			cond = fmt.Sprintf("!rt.HasRefText(%s.V) && %s", c.getterCall(sc.this.path), cond)
+		}
+		fail := fmt.Sprintf("\tif %s {\n\t\ts.report(%s, %s, %s, Pos{}, %s)\n\t}\n", cond, ruleLit(r.Rule), sevName, m, c.pathParts(sc))
 		return head + wrap(fail), nil
 	}
 	return "", fmt.Errorf("kind %s is not in the slice", r.Rule.Kind)

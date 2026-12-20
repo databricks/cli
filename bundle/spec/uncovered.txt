@@ -32,8 +32,6 @@ targets.*.resources.*.*#check#1
 bundle.name#check#1
 bundle.engine#check#1
 bundle.terraform#check#1
-workspace.file_path#check#4
-workspace.artifact_path#check#1
 variables.*.value#check#2
 variables.*.value#check#3
 variables.*.lookup#check#1
@@ -64,14 +62,6 @@ pipelines.*.{schema,target}#xform#1
 pipelines.*.{schema,target}#check#1
 quality_monitors.*.output_schema_name#xform#1
 quality_monitors.*.output_schema_name#check#1
-{jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#1
-{jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#2
-{jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#1
-{jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#2
-{jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#1
-{jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#2
-{pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#check#1
-{dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
 jobs.*.tasks[*]†.existing_cluster_id#xform#1
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
 jobs.*.tasks[*]†.dbt_task.source#default#1
@@ -81,9 +71,6 @@ jobs.*.tasks[*]†.spark_python_task.source#default#1
 jobs.*.tasks[*]†.sql_task.file.source#default#1
 jobs.*.tasks[*].python_wheel_task#check#1
 jobs.*.tasks[*].python_wheel_task#check#2
-pipelines.*.development#check#3
-pipelines.*.libraries[*].notebook.path#check#1
-pipelines.*.libraries[*].file.path#check#1
 pipelines.*.lifecycle.depends_on#xform#1
 genie_spaces.*.etag#managed#1
 cluster_policies.*.definition#xform#1
@@ -127,8 +114,6 @@ artifacts.*.files#check#2
 artifacts.*#check#1
 artifacts.*#check#2
 bundle.cluster_id#alias#1
-targets#alias#1
-targets#check#1
 experimental.immutable_folder#check#1
 presets.source_linked_deployment#check#1
 variables.*#default#1

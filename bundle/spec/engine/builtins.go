@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/libs/notebook"
 )
 
 // These are the spec functions the generator hands over (see handBuiltins in the
@@ -47,8 +48,9 @@ func (s *state) overridesFile() rt.Opt[any] {
 	return rt.Some(v)
 }
 
-// stat is stat(p): "absent", "file" or "dir" for the path on this machine. A notebook is not told
-// apart from a file here.
+// stat is stat(p): "absent", "file", "notebook" or "dir" for the path on this machine. A notebook is a
+// file that libs/notebook detects as one (a Jupyter file, or a source file with the notebook header),
+// as the old pipeline tells them apart when it translates a path.
 func (s *state) stat(p rt.Opt[string]) rt.Opt[string] {
 	if !p.Ok {
 		return rt.Opt[string]{}
@@ -59,6 +61,9 @@ func (s *state) stat(p rt.Opt[string]) rt.Opt[string] {
 		return rt.Some("absent")
 	case fi.IsDir():
 		return rt.Some("dir")
+	}
+	if nb, _, err := notebook.Detect(filepath.FromSlash(p.V)); err == nil && nb {
+		return rt.Some("notebook")
 	}
 	return rt.Some("file")
 }
