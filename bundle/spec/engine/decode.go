@@ -95,6 +95,12 @@ func kindName(n *yaml.Node) string {
 var pureRefRE = regexp.MustCompile(`^\$\{[^{}]*\}$`)
 
 // isPureRef reports whether s is one ${...} reference, the case the normalizer keeps verbatim.
+// isNull reports whether a node is a null scalar.
+func isNull(n *yaml.Node) bool {
+	n = deref(n)
+	return n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null"
+}
+
 func isPureRef(s string) bool {
 	return pureRefRE.MatchString(s)
 }

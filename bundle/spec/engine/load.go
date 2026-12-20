@@ -80,13 +80,28 @@ func loadFiles(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, error)
 	meta.Root = accMeta
 	mergeRoot(acc, accMeta, rootCfg, rootMeta)
 
-	for _, f := range includeFiles(bundleRoot, rootCfg.Include) {
+	files := includeFiles(bundleRoot, rootCfg.Include)
+	for _, f := range files {
 		cfg, m, d, err := decodeFile(meta, f)
 		if err != nil {
 			return nil, nil, diags, err
 		}
 		diags = append(diags, d.diags...)
 		mergeRoot(acc, accMeta, cfg, m)
+	}
+	// The include list becomes the expanded files, relative to the root, followed by the include
+	// entries the included files added (as the loader does, see process_root_includes.go).
+	var expanded []string
+	for _, f := range files {
+		rel, err := filepath.Rel(bundleRoot, f)
+		if err != nil {
+			return nil, nil, diags, err
+		}
+		expanded = append(expanded, rel)
+	}
+	acc.Include = append(expanded, acc.Include[len(rootCfg.Include):]...)
+	if len(acc.Include) == 0 {
+		acc.Include = nil
 	}
 	return acc, meta, diags, nil
 }

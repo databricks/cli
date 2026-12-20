@@ -4912,6 +4912,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &JobMeta{}
@@ -4935,6 +4939,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &JobRunMeta{}
@@ -4958,6 +4966,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PipelineMeta{}
@@ -4981,6 +4993,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &FeatureMeta{}
@@ -5004,6 +5020,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &MaterializationSetMeta{}
@@ -5027,6 +5047,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &FeatureSpecMeta{}
@@ -5050,6 +5074,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &MlflowModelMeta{}
@@ -5073,6 +5101,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &MlflowExperimentMeta{}
@@ -5096,6 +5128,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &ModelServingEndpointMeta{}
@@ -5119,6 +5155,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &ModelServiceMeta{}
@@ -5142,6 +5182,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &McpServiceMeta{}
@@ -5165,6 +5209,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &ModelProviderServiceMeta{}
@@ -5188,6 +5236,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &RegisteredModelMeta{}
@@ -5211,6 +5263,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &QualityMonitorMeta{}
@@ -5234,6 +5290,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &DataQualityMonitorMeta{}
@@ -5257,6 +5317,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &CatalogMeta{}
@@ -5280,6 +5344,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &SchemaMeta{}
@@ -5303,6 +5371,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &VolumeMeta{}
@@ -5326,6 +5398,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &ExternalLocationMeta{}
@@ -5349,6 +5425,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &ClusterMeta{}
@@ -5372,6 +5452,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &DashboardMeta{}
@@ -5395,6 +5479,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &GenieSpaceMeta{}
@@ -5418,6 +5506,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &GenieAgentMeta{}
@@ -5441,6 +5533,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &AppMeta{}
@@ -5464,6 +5560,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &SecretScopeMeta{}
@@ -5487,6 +5587,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &AlertMeta{}
@@ -5510,6 +5614,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &SqlWarehouseMeta{}
@@ -5533,6 +5641,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &DatabaseInstanceMeta{}
@@ -5556,6 +5668,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &DatabaseCatalogMeta{}
@@ -5579,6 +5695,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &SyncedDatabaseTableMeta{}
@@ -5602,6 +5722,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresProjectMeta{}
@@ -5625,6 +5749,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresBranchMeta{}
@@ -5648,6 +5776,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresEndpointMeta{}
@@ -5671,6 +5803,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresCatalogMeta{}
@@ -5694,6 +5830,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresDatabaseMeta{}
@@ -5717,6 +5857,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresRoleMeta{}
@@ -5740,6 +5884,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresSyncedTableMeta{}
@@ -5763,6 +5911,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresSnapshotScheduleMeta{}
@@ -5786,6 +5938,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &PostgresDataApiMeta{}
@@ -5809,6 +5965,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &VectorSearchEndpointMeta{}
@@ -5832,6 +5992,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &VectorSearchIndexMeta{}
@@ -5855,6 +6019,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &InstancePoolMeta{}
@@ -5878,6 +6046,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &SecretMeta{}
@@ -5901,6 +6073,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &ClusterPolicyMeta{}
@@ -5924,6 +6100,10 @@ func (d *decoder) decodeResources(n *yaml.Node, dst *config.Resources, m *Resour
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &SnapshotMeta{}
@@ -5958,6 +6138,10 @@ func (d *decoder) decodeRoot(n *yaml.Node, dst *config.Root, m *RootMeta) {
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &VariableMeta{}
@@ -6006,6 +6190,10 @@ func (d *decoder) decodeRoot(n *yaml.Node, dst *config.Root, m *RootMeta) {
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &ArtifactMeta{}
@@ -6038,6 +6226,10 @@ func (d *decoder) decodeRoot(n *yaml.Node, dst *config.Root, m *RootMeta) {
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &TargetMeta{}
@@ -6061,6 +6253,10 @@ func (d *decoder) decodeRoot(n *yaml.Node, dst *config.Root, m *RootMeta) {
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &TargetMeta{}
@@ -6351,6 +6547,10 @@ func (d *decoder) decodeTarget(n *yaml.Node, dst *config.Target, m *TargetMeta) 
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &ArtifactMeta{}
@@ -6385,6 +6585,10 @@ func (d *decoder) decodeTarget(n *yaml.Node, dst *config.Target, m *TargetMeta) 
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					if isNull(vv) {
+						out[kk.Value] = nil
+						continue
+					}
 					d.pushKey(kk.Value)
 					if ev, ok := d.object(vv, &scratch); ok {
 						em := &TargetVariableMeta{}

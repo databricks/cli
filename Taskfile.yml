@@ -879,7 +879,7 @@ tasks:
   # can be invoked standalone.
 
   generate:
-    desc: Run all generators (cligen, refschema, schema, validation, direct, pydabs)
+    desc: Run all generators (cligen, refschema, schema, validation, direct, spec, pydabs)
     cmds:
       # Runs first: regenerates CLI command stubs from the checked-in
       # .codegen/cli.json (no universe checkout needed). Refreshing cli.json
@@ -892,6 +892,7 @@ tasks:
       - task: generate-schema
       - task: generate-validation
       - task: generate-direct
+      - task: generate-spec
       - task: pydabs-codegen
 
   # Generators of `generate` that reproduce byte-for-byte on a clean checkout. The
@@ -911,7 +912,15 @@ tasks:
       - task: generate-schema
       - task: generate-validation
       - task: generate-direct
+      - task: generate-spec
       - task: pydabs-codegen
+
+  # Regenerates the spec engine (bundle/spec/engine/gen_*.go) from initialize.dspec and the bundle
+  # config types. The generator reads the types by reflection at generate time only.
+  generate-spec:
+    desc: Generate the spec engine (bundle/spec/engine) from bundle/spec/initialize.dspec
+    cmds:
+      - go run ./bundle/spec/gen -spec bundle/spec/initialize.dspec -out bundle/spec/engine
 
   # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**),
   # .codegen/sdk-go-coverage.txt and .gitattributes from the checked-in

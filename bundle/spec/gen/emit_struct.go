@@ -280,6 +280,10 @@ func (e *emitter) emitObjectMap(w *strings.Builder, f *Field, acc, mf string) {
 	fmt.Fprintf(w, "\t\t\toutm := make(map[%s]*%sMeta, len(mv.Content)/2)\n", f.KeyType, el)
 	w.WriteString("\t\t\tvar scratch FieldMeta\n")
 	w.WriteString("\t\t\tfor j := 0; j+1 < len(mv.Content); j += 2 {\n\t\t\t\tkk, vv := mv.Content[j], mv.Content[j+1]\n")
+	// a null entry is kept as a nil object, as the loader keeps it
+	if f.Elem.Ptr {
+		fmt.Fprintf(w, "\t\t\t\tif isNull(vv) {\n\t\t\t\t\tout[%s] = nil\n\t\t\t\t\tcontinue\n\t\t\t\t}\n", keyExpr(f, "kk.Value"))
+	}
 	w.WriteString("\t\t\t\td.pushKey(kk.Value)\n")
 	fmt.Fprintf(w, "\t\t\t\tif ev, ok := d.object(vv, &scratch); ok {\n")
 	fmt.Fprintf(w, "\t\t\t\t\tem := &%sMeta{}\n", el)
