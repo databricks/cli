@@ -33,6 +33,7 @@ const (
 	outMatch      = "match (raw merge)"
 	outMatchNorm  = "match after normalization"
 	outErrorPair  = "both report an error"
+	outRuleError  = "oracle error from a rule check"
 	outRuleOnly   = "match except rule-written fields"
 	outDifference = "differ"
 )
@@ -40,8 +41,10 @@ const (
 type pairResult struct {
 	name    string
 	outcome string
-	// diffs are the differences left after normalization and the known rule fields.
+	// diffs are the differences left after normalization and the known rule fields; rules the rule
+	// classes of the fields that differ only by a rule.
 	diffs []string
+	rules []string
 }
 
 // TestOracles compares the merged stream with the reference interpreter and with the old pipeline at
@@ -95,7 +98,10 @@ func comparePair(p pair, oracle string, st engine.Stage, schema *Schema, spec st
 		}
 	}()
 	var want any
-	var oracleErr bool
+	// oracleErr is the oracle's first error; ruleErr says every error of the interpreter is a check
+	// of a spec rule, which the merge does not run.
+	var oracleErr string
+	ruleErr := true
 	switch oracle {
 	case "interp":
 		in := engine.Inputs{Command: "validate", Target: p.target, Env: p.env}
@@ -109,36 +115,45 @@ func comparePair(p pair, oracle string, st engine.Stage, schema *Schema, spec st
 		tree, ds := it.Output()
 		want = tree
 		for _, d := range ds {
-			oracleErr = oracleErr || d.Severity == diag.Error
+			if d.Severity == diag.Error {
+				if oracleErr == "" {
+					oracleErr = d.Summary
+				}
+				ruleErr = ruleErr && d.Rule.Line > 0
+			}
 		}
 	case "old":
 		want, oracleErr = runOld(context.Background(), p, st) //nolint:gocritic // a worker goroutine of the test, which has no test context of its own
+		ruleErr = false
 	}
 	got, err := Load(p.dir, schema, Options{SelectTarget: st == engine.StageTarget, Target: p.target})
-	newErr := err != nil
+	var newErr string
 	var gotTree any
-	if err == nil {
+	if err != nil {
+		newErr = firstLine(err.Error())
+	} else {
 		gotTree = toTree(got.Merged)
 		for _, d := range got.Diags {
-			newErr = newErr || d.Severity == diag.Error
+			if d.Severity == diag.Error && newErr == "" {
+				newErr = d.Summary
+			}
 		}
 	}
 	switch {
-	case oracleErr && newErr:
+	case oracleErr != "" && newErr != "":
 		res.outcome = outErrorPair
 		return res
-	case oracleErr || newErr:
+	case oracleErr != "" && ruleErr:
+		res.outcome = outRuleError
+		res.diffs = []string{"rule check: " + oracleErr}
+		return res
+	case oracleErr != "":
 		res.outcome = outDifference
-		msg := "error only in the oracle"
-		if newErr {
-			msg = "error only in the stream merge"
-			if err != nil {
-				msg += ": " + firstLine(err.Error())
-			} else {
-				msg += ": " + got.Diags[0].Summary
-			}
-		}
-		res.diffs = []string{msg}
+		res.diffs = []string{"error only in the oracle: " + oracleErr}
+		return res
+	case newErr != "":
+		res.outcome = outDifference
+		res.diffs = []string{"error only in the stream merge: " + newErr}
 		return res
 	}
 	if len(treeDiff(want, gotTree)) == 0 {
@@ -146,11 +161,18 @@ func comparePair(p pair, oracle string, st engine.Stage, schema *Schema, spec st
 		return res
 	}
 	diffs := treeDiff(want, normalizeTree(gotTree))
+	diffs = slices.DeleteFunc(diffs, normalizationLeft)
 	if len(diffs) == 0 {
 		res.outcome = outMatchNorm
 		return res
 	}
-	res.diffs = slices.DeleteFunc(diffs, ruleWritten)
+	for _, d := range diffs {
+		if c := ruleWritten(d); c != "" {
+			res.rules = append(res.rules, c)
+		} else {
+			res.diffs = append(res.diffs, d)
+		}
+	}
 	res.outcome = outDifference
 	if len(res.diffs) == 0 {
 		res.outcome = outRuleOnly
@@ -158,29 +180,44 @@ func comparePair(p pair, oracle string, st engine.Stage, schema *Schema, spec st
 	return res
 }
 
+// normalizationLeft reports a difference that the per-file normalization makes and the comparison's
+// one normalization after the merge does not: an explicit null that the oracle reads as absent (a
+// top-level null) or as an empty struct (a variable or a script written with no value), and a zero
+// value that the old pipeline's typed config drops.
+func normalizationLeft(d string) bool {
+	f := strings.Fields(d)
+	switch {
+	case f[0] == "only-new" && (strings.HasSuffix(d, "new=<nil>") || strings.HasSuffix(d, `new=""`) || strings.HasSuffix(d, "new=map[string]interface {}{}")):
+		return true
+	case f[0] == "value" && strings.HasSuffix(d, "oracle=map[string]interface {}{} new=<nil>"):
+		return true
+	}
+	return false
+}
+
 func firstLine(s string) string {
 	s, _, _ = strings.Cut(s, "\n")
 	return s
 }
 
-// ruleWritten reports a difference in a field that a rule of the load or target-selection phase
-// writes, which is outside the merge: the include list replaced by the files it named, the default
-// target of a bundle without targets (DefineDefaultTarget), and the old names folded into new ones
-// (environments, compute_id).
-func ruleWritten(d string) bool {
+// ruleWritten is the rule of the load or target-selection phase that writes the field of a
+// difference, "" for none: the include list replaced by the files it named, the default target of a
+// bundle without targets (DefineDefaultTarget), and the old names folded into new ones (environments,
+// compute_id).
+func ruleWritten(d string) string {
 	f := strings.Fields(d)
 	p := f[1]
 	switch {
 	case p == "include" || strings.HasPrefix(p, "include."):
-		return true
-	case p == "targets" && f[0] == "only-oracle", strings.HasPrefix(p, "targets.*") && f[0] == "only-oracle":
-		return true
+		return "include list replaced by the included files"
+	case (p == "targets" || strings.HasPrefix(p, "targets.*")) && f[0] == "only-oracle":
+		return "default target added"
 	case p == "environments" || strings.HasPrefix(p, "environments."):
-		return true
+		return "environments folded into targets"
 	case strings.HasSuffix(p, "compute_id") || strings.HasSuffix(p, "cluster_id"):
-		return true
+		return "compute_id folded into cluster_id"
 	}
-	return false
+	return ""
 }
 
 // normalizeTree reads a tree against the config schema as the old pipeline reads each file
@@ -238,7 +275,7 @@ func fromDyn(v dyn.Value) any {
 // runOld runs the old pipeline to the stage, as the corpus tool does (corpus main.go runOld): load,
 // DefaultMutators, and at the target stage the selection of the target. The config is returned as
 // its dynamic value, the tree the typed config is read from.
-func runOld(ctx context.Context, p pair, st engine.Stage) (any, bool) {
+func runOld(ctx context.Context, p pair, st engine.Stage) (any, string) {
 	ctx = logdiag.InitContext(cmdio.MockDiscard(ctx))
 	for k, v := range p.env {
 		ctx = env.Set(ctx, k, v) //nolint:fatcontext // one value per variable, set once before the run
@@ -246,7 +283,7 @@ func runOld(ctx context.Context, p pair, st engine.Stage) (any, bool) {
 	logdiag.SetCollect(ctx, true)
 	b, err := bundle.Load(ctx, p.dir)
 	if err != nil {
-		return nil, true
+		return nil, err.Error()
 	}
 	switch {
 	case st == engine.StageLoad:
@@ -256,19 +293,28 @@ func runOld(ctx context.Context, p pair, st engine.Stage) (any, bool) {
 	default:
 		phases.LoadNamedTarget(ctx, b, p.target)
 	}
-	if logdiag.HasError(ctx) {
-		return nil, true
+	for _, d := range logdiag.FlushCollected(ctx) {
+		if d.Severity == diag.Error {
+			return nil, d.Summary
+		}
 	}
-	return fromDyn(b.Config.Value()), false
+	return fromDyn(b.Config.Value()), ""
 }
 
 func summarizeResults(stage string, results []pairResult) string {
 	outcomes := map[string]int{}
+	rules := map[string]int{}
 	classes := map[string]int{}
 	examples := map[string]string{}
 	for _, r := range results {
 		outcomes[r.outcome]++
 		seen := map[string]bool{}
+		for _, c := range r.rules {
+			if !seen["rule "+c] {
+				seen["rule "+c] = true
+				rules[c]++
+			}
+		}
 		for _, d := range r.diffs {
 			c := diffClass(d)
 			if !seen[c] {
@@ -282,8 +328,11 @@ func summarizeResults(stage string, results []pairResult) string {
 	}
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s: %d pairs\n", stage, len(results))
-	for _, o := range []string{outMatch, outMatchNorm, outRuleOnly, outErrorPair, outDifference} {
+	for _, o := range []string{outMatch, outMatchNorm, outRuleOnly, outErrorPair, outRuleError, outDifference} {
 		fmt.Fprintf(&sb, "  %-36s %d\n", o, outcomes[o])
+	}
+	for _, c := range slices.Sorted(maps.Keys(rules)) {
+		fmt.Fprintf(&sb, "    rule-written: %4d %s\n", rules[c], c)
 	}
 	keys := slices.Collect(maps.Keys(classes))
 	slices.SortFunc(keys, func(a, b string) int {
