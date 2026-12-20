@@ -14,23 +14,60 @@ import (
 	jobs "github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
-func (s *state) runTargetRules() {
-	for _, k0 := range s.keysVariables().V {
-		s.rule_variables_x_value(rt.Some(k0))
+func (s *state) runLoadRules() {
+	s.runAliases()
+	if s.failed() {
+		return
 	}
-	s.rule_bundle_target()
-	s.rule_bundle()
-	s.rule_workspace()
-	s.rule_resources()
-	s.rule_sync()
-	s.rule_presets()
+	s.rule_load_targets()
+	if s.failed() {
+		return
+	}
+}
+
+func (s *state) runSelectRules() {
+	s.rule_select_bundle_target()
+	if s.failed() {
+		return
+	}
+	s.rule_select_bundle()
+	if s.failed() {
+		return
+	}
+	s.rule_select_workspace()
+	if s.failed() {
+		return
+	}
+	s.rule_select_resources()
+	if s.failed() {
+		return
+	}
+	s.rule_select_sync()
+	if s.failed() {
+		return
+	}
+	s.rule_select_presets()
+	if s.failed() {
+		return
+	}
+	s.rule_select_bundle_mode()
+	if s.failed() {
+		return
+	}
+	s.rule_select_bundle_cluster_id()
+	if s.failed() {
+		return
+	}
+	s.rule_select_bundle_environment()
+	if s.failed() {
+		return
+	}
 }
 
 func (s *state) runRules() {
-	s.runTargetRules()
-	s.rule_bundle_mode()
-	s.rule_bundle_cluster_id()
-	s.rule_bundle_environment()
+	for _, k0 := range s.keysVariables().V {
+		s.rule_variables_x_value(rt.Some(k0))
+	}
 	s.rule_workspace_sync_mode()
 	s.rule_workspace_root_path()
 	s.rule_workspace_file_path()
@@ -60,47 +97,50 @@ func (s *state) runRules() {
 	}
 }
 
-func (s *state) rule_bundle() {
+func (s *state) runAliases() {
+}
+
+func (s *state) rule_select_bundle() {
 	if st, sm := s.refTargetsBundle(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refBundle()
 		mergeBundle(dt, dm, st, sm)
 	}
 }
 
-func (s *state) rule_workspace() {
+func (s *state) rule_select_workspace() {
 	if st, sm := s.refTargetsWorkspace(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refWorkspace()
 		mergeWorkspace(dt, dm, st, sm)
 	}
 }
 
-func (s *state) rule_resources() {
+func (s *state) rule_select_resources() {
 	if st, sm := s.refTargetsResources(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refResources()
 		mergeResources(dt, dm, st, sm)
 	}
 }
 
-func (s *state) rule_sync() {
+func (s *state) rule_select_sync() {
 	if st, sm := s.refTargetsSync(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refSync()
 		mergeSync(dt, dm, st, sm)
 	}
 }
 
-func (s *state) rule_presets() {
+func (s *state) rule_select_presets() {
 	if st, sm := s.refTargetsPresets(s.getBundleTarget()); st != nil && sm != nil {
 		dt, dm := s.refPresets()
 		mergePresets(dt, dm, st, sm)
 	}
 }
 
-func (s *state) rule_bundle_mode() {
+func (s *state) rule_select_bundle_mode() {
 	s.setBundleMode(rt.Or(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsMode(s.getBundleTarget())), s.getBundleMode()))
 	s.resolveBundleMode()
 }
 
-func (s *state) rule_bundle_cluster_id() {
+func (s *state) rule_select_bundle_cluster_id() {
 	s.setBundleClusterId(rt.Cond(rt.Truthy(rt.Bool(s.hasBundleComputeId())), s.getBundleComputeId(), rt.Or(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsClusterId(s.getBundleTarget())), s.getBundleClusterId())))
 	s.resolveBundleClusterId()
 	if !rt.Truthy(rt.Not(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_CLUSTER_ID`).V), rt.Some(``))), rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`)))))) {
@@ -114,21 +154,38 @@ func (s *state) rule_bundle_cluster_id() {
 	}
 }
 
-func (s *state) rule_bundle_target() {
-	s.setBundleTarget(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter0(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter1(s.keysTargets()), 0), rt.Opt[string]{})))))
-	s.resolveBundleTarget()
-	if !rt.Truthy(rt.Bool(s.hasBundleTarget())) {
+func (s *state) rule_load_targets() {
+	if rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(0)))) {
+		if len(s.keysTargets().V) == 0 {
+			if s.cfg.Targets == nil {
+				s.cfg.Targets = map[string]*config.Target{}
+			}
+			if s.root.TargetsMeta == nil {
+				s.root.TargetsMeta = map[string]*TargetMeta{}
+			}
+			s.cfg.Targets[`default`] = &config.Target{}
+			s.root.TargetsMeta[`default`] = &TargetMeta{Self: FieldMeta{Pres: Set}}
+		}
+	}
+}
+
+func (s *state) rule_select_bundle_target() {
+	if rt.Truthy(rt.In(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter0(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter1(s.keysTargets()), 0), rt.Opt[string]{})))), s.keysTargets())) {
+		s.setBundleTarget(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter2(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter3(s.keysTargets()), 0), rt.Opt[string]{})))))
+		s.resolveBundleTarget()
+	}
+	if !rt.Truthy(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter4(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter5(s.keysTargets()), 0), rt.Opt[string]{})))))) {
 		s.report(diag.Error, "please specify target", Pos{}, "bundle", "target")
 	}
-	if !rt.Truthy(rt.Or2(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1))), rt.Le(rt.Len(s.macroFilter2(s.keysTargets())), rt.Some(int64(1))))) {
+	if !rt.Truthy(rt.Or2(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1))), rt.Le(rt.Len(s.macroFilter6(s.keysTargets())), rt.Some(int64(1))))) {
 		s.report(diag.Error, "multiple targets marked default", Pos{}, "bundle", "target")
 	}
-	if !rt.Truthy(rt.In(s.getBundleTarget(), s.keysTargets())) {
+	if !rt.Truthy(rt.Or2(rt.Not(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter7(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter8(s.keysTargets()), 0), rt.Opt[string]{})))))), rt.In(rt.Cond(rt.Truthy(rt.And(rt.IsSet(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V))), rt.Ne(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Some(``)))), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.flag(`target`)), rt.Ne(s.flag(`target`), rt.Some(``)))), s.flag(`target`), s.env(rt.Some(`DATABRICKS_BUNDLE_TARGET`).V)), rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``)))), s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.keysTargets()), rt.Some(int64(1)))), rt.At(s.keysTargets(), 0), rt.Cond(rt.Truthy(rt.Eq(rt.Len(s.macroFilter9(s.keysTargets())), rt.Some(int64(1)))), rt.At(s.macroFilter10(s.keysTargets()), 0), rt.Opt[string]{})))), s.keysTargets()))) {
 		s.report(diag.Error, "no such target; lists targets", Pos{}, "bundle", "target")
 	}
 }
 
-func (s *state) rule_bundle_environment() {
+func (s *state) rule_select_bundle_environment() {
 	s.setBundleEnvironment(s.getBundleTarget())
 	s.resolveBundleEnvironment()
 	if !rt.Truthy(rt.Not(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``))))) {
@@ -144,7 +201,7 @@ func (s *state) rule_workspace_sync_mode() {
 	s.setWorkspaceSyncMode(rt.Cond(rt.Truthy(rt.And(rt.IsSet(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V)), rt.Ne(s.env(rt.Some(`__TEST_DATABRICKS_IMMUTABLE_FOLDER`).V), rt.Some(``)))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.And(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`)), rt.Not(s.inWorkspace()))), rt.Some(`overwrite`), s.getWorkspaceSyncMode())))
 	s.resolveWorkspaceSyncMode()
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`in-place`)), rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`)))))) {
-		s.report(diag.Warning, "spec line 325", Pos{}, "workspace", "sync_mode")
+		s.report(diag.Warning, "spec line 328", Pos{}, "workspace", "sync_mode")
 	}
 }
 
@@ -156,27 +213,27 @@ func (s *state) rule_workspace_root_path() {
 	s.setWorkspaceRootPath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Workspace/`)), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath())))), rt.StartsWith(rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Some(`${`)))), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()), rt.Concat(rt.Some(`/Workspace`), rt.Cond(rt.Truthy(rt.StartsWith(s.getWorkspaceRootPath(), rt.Some(`~/`))), rt.Concat(rt.Concat(rt.Concat(rt.Some(`/Workspace/Users/`), s.meField("user_name")), rt.Some(`/`)), rt.Rel(rt.Some(`~`), s.getWorkspaceRootPath())), s.getWorkspaceRootPath()))))
 	s.resolveWorkspaceRootPath()
 	if !rt.Truthy(rt.IsAbs(s.getWorkspaceRootPath())) {
-		s.report(diag.Error, "spec line 329", Pos{}, "workspace", "root_path")
+		s.report(diag.Error, "spec line 332", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Or2(rt.Eq(rt.Lit(s.getWorkspaceRootPath()), rt.Some(`/Workspace`)), rt.Eq(rt.Lit(s.getWorkspaceRootPath()), rt.Some(`/Volumes`))))) {
 		s.report(diag.Warning, "an exact /Workspace or /Volumes root is prefixed again (Go prepend_workspace_prefix.go)", Pos{}, "workspace", "root_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), s.macroExists3(rt.Split(s.getWorkspaceRootPath(), rt.Some(`/`))))) {
+	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), s.macroExists11(rt.Split(s.getWorkspaceRootPath(), rt.Some(`/`))))) {
 		s.report(diag.Warning, "no path segment names the current user; a substring match is accepted (Go)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.And(rt.IsSet(s.meField("short_name")), rt.Ne(s.meField("short_name"), rt.Some(``))))) {
 		s.report(diag.Warning, "the user name is empty: the dev user-path check cannot run", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceRootPath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 333", Pos{}, "workspace", "root_path")
+		s.report(diag.Error, "spec line 336", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceRootPath(), s.meField("user_name")), rt.Contains(s.getWorkspaceRootPath(), s.meField("short_name"))))) {
-		s.report(diag.Error, "spec line 334", Pos{}, "workspace", "root_path")
+		s.report(diag.Error, "spec line 337", Pos{}, "workspace", "root_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Or2(rt.Matches(s.meField("user_name"), re1()), s.macroAll4(s.keysResourcesJobs())))) {
+	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Or2(rt.Matches(s.meField("user_name"), re1()), s.macroAll12(s.keysResourcesJobs())))) {
 		s.report(diag.Error, "production: must set root_path on the target", Pos{}, "workspace", "root_path")
 	}
-	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Not(rt.Or2(rt.Matches(s.meField("user_name"), re1()), s.macroAll5(s.keysResourcesJobs()))))) {
+	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Not(rt.Or2(rt.Matches(s.meField("user_name"), re1()), s.macroAll13(s.keysResourcesJobs()))))) {
 		s.report(diag.Warning, "production: should set root_path (run_as or SP)", Pos{}, "workspace", "root_path")
 	}
 }
@@ -192,10 +249,10 @@ func (s *state) rule_workspace_file_path() {
 		s.report(diag.Warning, "ignored", Pos{}, "workspace", "file_path")
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceFilePath()), rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))))) {
-		s.report(diag.Error, "spec line 342", Pos{}, "workspace", "file_path")
+		s.report(diag.Error, "spec line 345", Pos{}, "workspace", "file_path")
 	}
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceFilePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 343", Pos{}, "workspace", "file_path")
+		s.report(diag.Error, "spec line 346", Pos{}, "workspace", "file_path")
 	}
 }
 
@@ -216,10 +273,10 @@ func (s *state) rule_workspace_resource_path() {
 	s.setWorkspaceResourcePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceResourcePath()))), rt.StartsWith(s.getWorkspaceResourcePath(), rt.Some(`${`)))), s.getWorkspaceResourcePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceResourcePath())))
 	s.resolveWorkspaceResourcePath()
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceResourcePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 352", Pos{}, "workspace", "resource_path")
+		s.report(diag.Error, "spec line 355", Pos{}, "workspace", "resource_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceResourcePath(), s.meField("user_name")), rt.Contains(s.getWorkspaceResourcePath(), s.meField("short_name"))))) {
-		s.report(diag.Error, "spec line 353", Pos{}, "workspace", "resource_path")
+		s.report(diag.Error, "spec line 356", Pos{}, "workspace", "resource_path")
 	}
 }
 
@@ -231,10 +288,10 @@ func (s *state) rule_workspace_state_path() {
 	s.setWorkspaceStatePath(rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Or2(rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Workspace/`)), rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`/Volumes/`))), rt.Not(rt.IsAbs(s.getWorkspaceStatePath()))), rt.StartsWith(s.getWorkspaceStatePath(), rt.Some(`${`)))), s.getWorkspaceStatePath(), rt.Concat(rt.Some(`/Workspace`), s.getWorkspaceStatePath())))
 	s.resolveWorkspaceStatePath()
 	if !rt.Truthy(rt.Not(rt.Under(s.getWorkspaceStatePath(), rt.Some(`/Volumes`)))) {
-		s.report(diag.Error, "spec line 357", Pos{}, "workspace", "state_path")
+		s.report(diag.Error, "spec line 360", Pos{}, "workspace", "state_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceStatePath(), s.meField("user_name")), rt.Contains(s.getWorkspaceStatePath(), s.meField("short_name"))))) {
-		s.report(diag.Error, "spec line 358", Pos{}, "workspace", "state_path")
+		s.report(diag.Error, "spec line 361", Pos{}, "workspace", "state_path")
 	}
 }
 
@@ -257,7 +314,7 @@ func (s *state) rule_presets_name_prefix() {
 		s.resolvePresetsNamePrefix()
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Eq(s.getPresetsNamePrefix(), rt.Some(``))), rt.Or2(rt.Or2(rt.Contains(s.getPresetsNamePrefix(), s.meField("user_name")), rt.Contains(s.getPresetsNamePrefix(), s.meField("short_name"))), rt.And(rt.And(rt.IsSet(s.meField("domain_friendly_name")), rt.Ne(s.meField("domain_friendly_name"), rt.Some(``))), rt.Contains(s.getPresetsNamePrefix(), s.meField("domain_friendly_name")))))) {
-		s.report(diag.Error, "spec line 384", Pos{}, "presets", "name_prefix")
+		s.report(diag.Error, "spec line 387", Pos{}, "presets", "name_prefix")
 	}
 }
 
@@ -284,7 +341,7 @@ func (s *state) rule_presets_trigger_pause_status() {
 		s.resolvePresetsTriggerPauseStatus()
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`development`)), rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`))))) {
-		s.report(diag.Error, "spec line 393", Pos{}, "presets", "trigger_pause_status")
+		s.report(diag.Error, "spec line 396", Pos{}, "presets", "trigger_pause_status")
 	}
 }
 
@@ -824,6 +881,32 @@ func (s *state) macroFilter1(xs rt.Opt[[]string]) rt.Opt[[]string] {
 	return rt.Some(out)
 }
 
+func (s *state) macroFilter2(xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Eq(s.getTargetsDefault(rt.Some(kv)), rt.Bool(true))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroFilter3(xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Eq(s.getTargetsDefault(rt.Some(kv)), rt.Bool(true))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
 func (s *state) setBundleTarget(v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -851,7 +934,85 @@ func (s *state) resolveBundleTarget() {
 	}
 }
 
-func (s *state) macroFilter2(xs rt.Opt[[]string]) rt.Opt[[]string] {
+func (s *state) macroFilter4(xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Eq(s.getTargetsDefault(rt.Some(kv)), rt.Bool(true))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroFilter5(xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Eq(s.getTargetsDefault(rt.Some(kv)), rt.Bool(true))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroFilter6(xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Eq(s.getTargetsDefault(rt.Some(kv)), rt.Bool(true))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroFilter7(xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Eq(s.getTargetsDefault(rt.Some(kv)), rt.Bool(true))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroFilter8(xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Eq(s.getTargetsDefault(rt.Some(kv)), rt.Bool(true))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroFilter9(xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.Eq(s.getTargetsDefault(rt.Some(kv)), rt.Bool(true))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroFilter10(xs rt.Opt[[]string]) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
@@ -1019,7 +1180,7 @@ func (s *state) resolveWorkspaceRootPath() {
 	}
 }
 
-func (s *state) macroExists3(xs rt.Opt[[]string]) rt.Opt[bool] {
+func (s *state) macroExists11(xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}
@@ -1137,7 +1298,7 @@ func (s *state) hasResourcesJobsRunAs(k0 rt.Opt[string]) bool {
 	return true
 }
 
-func (s *state) macroAll4(xs rt.Opt[[]string]) rt.Opt[bool] {
+func (s *state) macroAll12(xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}
@@ -1149,7 +1310,7 @@ func (s *state) macroAll4(xs rt.Opt[[]string]) rt.Opt[bool] {
 	return rt.Bool(true)
 }
 
-func (s *state) macroAll5(xs rt.Opt[[]string]) rt.Opt[bool] {
+func (s *state) macroAll13(xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}

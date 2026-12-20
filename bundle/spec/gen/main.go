@@ -66,7 +66,7 @@ func run(specPath, outDir string) error {
 			return err
 		}
 	}
-	rules, err := emitRules(spec, schema, e)
+	rules, err := emitRules(spec, string(src), schema, e)
 	if err != nil {
 		return err
 	}

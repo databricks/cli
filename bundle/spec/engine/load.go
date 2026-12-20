@@ -43,20 +43,22 @@ func LoadAt(bundleRoot, target string, stage Stage, vars []string, env map[strin
 	if err != nil {
 		return nil, nil, diags.Extend(diag.Errorf("%s", err))
 	}
-	if stage == StageLoad {
-		return acc, meta, diags
-	}
 	s := &state{cfg: acc, meta: meta, root: meta.Root, in: Inputs{Target: target, Vars: vars, Env: env, User: currentUser, BundleRoot: bundleRoot}}
-	if stage == StageTarget {
-		s.runTargetRules()
-	} else {
+	s.runLoadRules()
+	if stage != StageLoad && !s.failed() {
+		s.runSelectRules()
+	}
+	if stage == StageInit && !s.failed() {
 		// the old pipeline sets the current user just before Initialize, not during the load
 		s.setCurrentUser()
 		s.runRules()
 	}
 	diags = append(diags, s.diags...)
-	acc.Targets = nil
-	acc.Environments = nil
+	// The targets are removed when one is selected; a failed selection leaves them in the tree.
+	if stage != StageLoad && acc.Bundle.Target != "" {
+		acc.Targets = nil
+		acc.Environments = nil
+	}
 	return acc, meta, diags
 }
 

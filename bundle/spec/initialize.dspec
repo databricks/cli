@@ -183,6 +183,7 @@ proc script(hook)          needs script_ok(hook)  (funcs);  exit status script_e
 ## 7  LETS
 let default_targets = keys(targets).filter(k, targets[k].default == true)
 let implied_target  = len(targets) == 1 ? keys(targets)[0] : (len(default_targets) == 1 ? default_targets[0] : absent)
+let target_name     = first_filled(first_filled(flag("target"), env("DATABRICKS_BUNDLE_TARGET")), first_filled(legacy_target_env, implied_target))
 let tgt             = is_set(bundle.target) ? targets[bundle.target] : absent
 let tgt_vars        = tgt.variables
 let var_def_shapes  = [["default"], ["lookup"], ["default", "description"], ["default", "type"], ["default", "description", "type"], ["description", "lookup"]]
@@ -256,8 +257,9 @@ let target_root_set = is_filled(tgt.workspace.root_path)
 let prod_root_soft  = is_sp_name(me.user_name) || resources.jobs.*.all(j, is_set(j.run_as))
 
 ### input
+# Go define_default_target.go:20: a configuration with no target gets an empty default target
 targets : map
-  default   {default: {}}
+  default   {default: {}}  when len(keys(targets)) == 0
 # verify_cli_version.go: no constraint skips the check; syntax is checked first, for dev builds too
 bundle.databricks_cli_version : Str
   check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint syntax
@@ -272,11 +274,12 @@ targets.*.resources.*.* : map
 bundle.name : Str
   check     is_set(.)                                                                   E
   check     !has_ref(.@userconfig)                                                            W
+# Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
 bundle.target : Str
-  managed   first_filled(first_filled(flag("target"), env("DATABRICKS_BUNDLE_TARGET")), first_filled(legacy_target_env, implied_target))
-  check     is_set(.)                                                                   E  please specify target
+  managed   target_name   when target_name in keys(targets)
+  check     is_set(target_name)                                                         E  please specify target
   check     len(targets) == 1 || len(default_targets) <= 1                              E  multiple targets marked default
-  check     . in keys(targets)                                                          E  no such target; lists targets
+  check     !is_set(target_name) || target_name in keys(targets)                        E  no such target; lists targets
 bundle.environment : Str
   managed   bundle.target
 bundle.mode : enum(development, production)

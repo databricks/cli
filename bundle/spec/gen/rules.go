@@ -13,6 +13,7 @@ import (
 // header that names none of them is skipped and counted. workspace.current_user is not here: the
 // engine sets the current user from its input, and the rules read it through meField.
 var sliceNodes = []string{
+	"targets",
 	"bundle.target",
 	"bundle.environment",
 	"bundle.mode",
@@ -72,8 +73,6 @@ type compiler struct {
 	// the values a reference in the node may name: a soft edge, dropped when it would close a cycle.
 	reads    map[string]bool
 	refReads map[string]bool
-	// sawMerge is set by a compiled target merge, so its node is a stage-target node.
-	sawMerge bool
 }
 
 // val is a compiled expression: a Go expression of type rt.Opt[ty] (scalar), or a path into the
@@ -125,13 +124,21 @@ func (p *ppath) keyArgs() []string {
 	return out
 }
 
+// Phases of a node, in the order the old pipeline runs them: load (DefaultMutators: the files are
+// complete, and the defaults that do not depend on the selected target), select (SelectTarget: the
+// merge of the target and what reads it), and post (Initialize). A pattern has one node per phase.
+const (
+	phaseLoad   = "load"
+	phaseSelect = "select"
+	phasePost   = "post"
+)
+
 // nodeRules groups the executable rules of one node pattern, in file order.
 type nodeRules struct {
 	pattern string
+	phase   string
 	rules   []dspec.Result
-	// merge is true for a node that merges the selected target into the tree (stage target).
-	merge bool
-	reads map[string]bool
+	reads   map[string]bool
 	// refReads are the soft reads of references (see compiler.refReads)
 	refReads map[string]bool
 }
@@ -179,38 +186,102 @@ func expandBraces(h string) []string {
 	return out
 }
 
-// skipLines are executable rules of a slice node that this skeleton does not compile, by spec line,
-// with the reason. They are counted in the generator's output.
-var skipLines = map[int]string{
-	335: "permissions.exists: a macro over the root permissions list (a list of objects) is not compiled",
-	365: "origin(.): the provenance of a variable value (flag, env, file) is not modeled",
-	366: "origin(.): the provenance of a variable value is not modeled",
+// skipTexts are executable rules of a slice node that this skeleton does not compile, by a text the
+// rule contains, with the reason. They are counted in the generator's output. Matching the text
+// keeps the table valid when the spec's line numbers move.
+var skipTexts = []struct{ text, reason string }{
+	{"permissions.exists(p, p.group_name", "permissions.exists: a macro over the root permissions list (a list of objects) is not compiled"},
+	{"origin(.) in [flag, env]", "origin(.): the provenance of a variable value (flag, env, file) is not modeled"},
+	{"origin(.) != overrides", "origin(.): the provenance of a variable value is not modeled"},
+	{"is_set(environments@userconfig)", "both environments and targets set: checked by runAliases, with the alias fold of environments"},
+}
+
+// skipReason is the reason a rule's text is not compiled, or "" when it is.
+func skipReason(text string) string {
+	for _, sk := range skipTexts {
+		if strings.Contains(text, sk.text) {
+			return sk.reason
+		}
+	}
+	return ""
+}
+
+// selectFields are the fields Go sets in SelectTarget, wherever they are written (bundle.target and
+// bundle.environment are set only when the target exists).
+var selectFields = map[string]bool{
+	"bundle.target":      true,
+	"bundle.environment": true,
+	"bundle.mode":        true,
+	"bundle.cluster_id":  true,
+}
+
+// selectText is a rule that reads the selected target, so it runs in the select phase.
+var selectText = []string{"merge(.", "tgt", "target_name", "bundle.target"}
+
+// inputSection is the spec's INPUT section and its "### input" subsection, by line: the rules there
+// run before the target is selected (spec §3 and §8 input).
+func inputSection(src string) func(line int) bool {
+	type span struct{ from, to int }
+	var spans []span
+	open := 0
+	for i, l := range strings.Split(src, "\n") {
+		n := i + 1
+		switch {
+		case strings.HasPrefix(l, "## 3 "):
+			open = n
+		case strings.HasPrefix(l, "## 4 ") && open > 0:
+			spans = append(spans, span{open, n})
+			open = 0
+		case strings.HasPrefix(l, "### input"):
+			open = n
+		case strings.HasPrefix(l, "### ") && open > 0:
+			spans = append(spans, span{open, n})
+			open = 0
+		}
+	}
+	return func(line int) bool {
+		for _, sp := range spans {
+			if line >= sp.from && line < sp.to {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 // selectRules groups the executable rules by slice node. Rules outside the slice and rules of kinds
 // this skeleton does not compile (alias, expand, fill) are counted, not compiled.
-func selectRules(results []dspec.Result) (nodes []*nodeRules, skipped int) {
+func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeRules, skipped int) {
 	byPattern := map[string]*nodeRules{}
 	for _, r := range results {
 		if r.Status != dspec.X || r.Rule.Kind == "let" || r.Rule.Field == "" || r.Rule.Kind == "alias" || r.Rule.Kind == "expand" || r.Rule.Kind == "fill" {
 			skipped++
 			continue
 		}
-		if _, skip := skipLines[r.Rule.Line]; skip || isDeferredSkip(r.Rule.Text) {
+		if skipReason(r.Rule.Text) != "" || isDeferredSkip(r.Rule.Text) {
 			// deferred: skip queues the check for plan time, when the value is known
 			skipped++
 			continue
 		}
+		pre := r.Rule.Kind == "input" || inInput(r.Rule.Line)
 		matched := false
 		for _, pat := range expandHeader(r.Rule.Field) {
 			if !contains(sliceNodes, pat) {
 				continue
 			}
 			matched = true
-			n := byPattern[pat]
+			phase := phasePost
+			switch {
+			case selectFields[pat] || pre && textHasAny(r.Rule.Text, selectText):
+				phase = phaseSelect
+			case pre:
+				phase = phaseLoad
+			}
+			key := pat + "|" + phase
+			n := byPattern[key]
 			if n == nil {
-				n = &nodeRules{pattern: pat}
-				byPattern[pat] = n
+				n = &nodeRules{pattern: pat, phase: phase}
+				byPattern[key] = n
 				nodes = append(nodes, n)
 			}
 			n.rules = append(n.rules, r)
@@ -220,6 +291,15 @@ func selectRules(results []dspec.Result) (nodes []*nodeRules, skipped int) {
 		}
 	}
 	return nodes, skipped
+}
+
+func textHasAny(text string, subs []string) bool {
+	for _, s := range subs {
+		if strings.Contains(text, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(xs []string, s string) bool {
@@ -241,47 +321,60 @@ func newCompiler(spec *dspec.File, s *Schema, e *emitter) *compiler {
 	return c
 }
 
-// emitRules compiles the slice and returns the body of gen_rules.go.
-func emitRules(spec *dspec.File, s *Schema, e *emitter) (string, error) {
+// emitRules compiles the slice and returns the body of gen_rules.go. The pre-target nodes run in
+// runTargetRules (stage target: the state after target selection), the rest in runRules (stage init).
+func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, error) {
 	results := dspec.Classify(spec)
-	nodes, skipped := selectRules(results)
+	nodes, skipped := selectRules(results, inputSection(src))
 	c := newCompiler(spec, s, e)
 	var bodies []string
 	for _, n := range nodes {
 		c.reads = map[string]bool{}
 		c.refReads = map[string]bool{}
-		c.sawMerge = false
 		body, err := c.compileNode(n)
 		if err != nil {
 			return "", fmt.Errorf("node %s: %w", n.pattern, err)
 		}
-		n.merge = c.sawMerge
 		n.reads = c.reads
 		n.refReads = c.refReads
 		bodies = append(bodies, body)
 	}
-	ordered, err := orderNodes(nodes)
+	aliases, err := aliasStep(spec, s)
 	if err != nil {
 		return "", err
 	}
-	fmt.Printf("rules: %d nodes compiled, %d rules skipped (outside the slice, English, alias, expand or fill)\n", len(nodes), skipped)
-	// The target stage is the prefix of the order that ends at the last target merge: the state
-	// after target selection. The init stage runs the rest.
-	cut := -1
-	for i, n := range ordered {
-		if n.merge {
-			cut = i
+	ordered := map[string][]*nodeRules{}
+	for _, phase := range []string{phaseLoad, phaseSelect, phasePost} {
+		var set []*nodeRules
+		for _, n := range nodes {
+			if n.phase == phase {
+				set = append(set, n)
+			}
 		}
+		o, err := orderNodes(set, nodes)
+		if err != nil {
+			return "", err
+		}
+		ordered[phase] = o
 	}
+	fmt.Printf("rules: %d nodes compiled (load %d, select %d, post %d), %d rules skipped (outside the slice, English, alias, expand or fill)\n",
+		len(nodes), len(ordered[phaseLoad]), len(ordered[phaseSelect]), len(ordered[phasePost]), skipped)
 	var sb strings.Builder
-	sb.WriteString("// runTargetRules runs the nodes up to the target merge, in dependency order (stage target).\n")
-	sb.WriteString("func (s *state) runTargetRules() {\n")
-	writeRuleCalls(&sb, c, ordered[:cut+1])
+	sb.WriteString("// runLoadRules runs the load-phase nodes (stage load), after the step that folds the old names. Like\n")
+	sb.WriteString("// the old pipeline it stops at the first error.\n")
+	sb.WriteString("func (s *state) runLoadRules() {\n")
+	sb.WriteString("\ts.runAliases()\n\tif s.failed() {\n\t\treturn\n\t}\n")
+	writeRuleCalls(&sb, c, ordered[phaseLoad], true)
 	sb.WriteString("}\n\n")
-	sb.WriteString("// runRules runs the rest of the nodes, after the target stage (stage init). A node over a map runs once per key.\n")
-	sb.WriteString("func (s *state) runRules() {\n\ts.runTargetRules()\n")
-	writeRuleCalls(&sb, c, ordered[cut+1:])
+	sb.WriteString("// runSelectRules selects the target: the nodes that read it, after the load phase (stage target).\n")
+	sb.WriteString("func (s *state) runSelectRules() {\n")
+	writeRuleCalls(&sb, c, ordered[phaseSelect], true)
 	sb.WriteString("}\n\n")
+	sb.WriteString("// runRules runs the rest of the nodes, after target selection (stage init). A node over a map runs once per key.\n")
+	sb.WriteString("func (s *state) runRules() {\n")
+	writeRuleCalls(&sb, c, ordered[phasePost], false)
+	sb.WriteString("}\n\n")
+	sb.WriteString(aliases)
 	for _, b := range bodies {
 		sb.WriteString(b)
 	}
@@ -295,18 +388,70 @@ func emitRules(spec *dspec.File, s *Schema, e *emitter) (string, error) {
 	return sb.String(), nil
 }
 
+// fnName is the Go function of a node: rule_<phase>_<pattern>, or rule_<pattern> after selection.
+func fnName(n *nodeRules) string {
+	if n.phase == phasePost {
+		return "rule_" + ident(n.pattern)
+	}
+	return "rule_" + n.phase + "_" + ident(n.pattern)
+}
+
 // writeRuleCalls writes one call per node, looping over the keys of a node over a map.
-func writeRuleCalls(sb *strings.Builder, c *compiler, nodes []*nodeRules) {
+// stopOnError makes the calls stop at the first error (the pre-target phase).
+func writeRuleCalls(sb *strings.Builder, c *compiler, nodes []*nodeRules, stopOnError bool) {
+	stop := func(indent string) {
+		if stopOnError {
+			fmt.Fprintf(sb, "%sif s.failed() {\n%s\treturn\n%s}\n", indent, indent, indent)
+		}
+	}
 	for _, n := range nodes {
-		call := "s.rule_" + ident(n.pattern)
+		call := "s." + fnName(n)
 		keys := strings.Count(n.pattern, "*")
 		if keys == 0 {
 			fmt.Fprintf(sb, "\t%s()\n", call)
+			stop("\t")
 			continue
 		}
 		fmt.Fprintf(sb, "\tfor _, k0 := range %s.V {\n", keysCallFor(n, c))
-		fmt.Fprintf(sb, "\t\t%s(rt.Some(k0))\n\t}\n", call)
+		fmt.Fprintf(sb, "\t\t%s(rt.Some(k0))\n", call)
+		stop("\t\t")
+		sb.WriteString("\t}\n")
 	}
+}
+
+// aliasStep writes runAliases: each alias rule of a root map folds its old name into the field, as
+// the first pre-target step (Go EnvironmentsToTargets). The field is set only when it is not, and an
+// alias with the field both set is an error, which stops the pipeline (spec §8 targets, alias).
+func aliasStep(spec *dspec.File, s *Schema) (string, error) {
+	root := s.Units["config.Root"]
+	var sb strings.Builder
+	sb.WriteString("// runAliases folds the old names of the root into their fields (spec §8 alias), before target\n")
+	sb.WriteString("// selection. Only a root map is folded, as a whole.\n")
+	sb.WriteString("func (s *state) runAliases() {\n")
+	for _, r := range dspec.Classify(spec) {
+		if r.Rule.Kind != "alias" || strings.Contains(r.Rule.Field, ".") {
+			continue
+		}
+		field := strings.TrimSpace(r.Rule.Field)
+		words := strings.Fields(dspec.SplitTail(r.Rule.Text))
+		if len(words) != 2 {
+			continue
+		}
+		alias := words[1]
+		f, a := fieldByJSON(root, field), fieldByJSON(root, alias)
+		if f == nil || a == nil || f.Kind != KMap || a.Kind != KMap || f.Elem == nil || a.Elem == nil || f.Elem.Unit == nil || f.Elem.Unit != a.Elem.Unit {
+			// an alias of another shape (a variable, a field below the root) is not compiled: it is counted as skipped
+			continue
+		}
+		fmt.Fprintf(&sb, "\t// spec line %d: alias %s is folded into %s when %s is not set\n", r.Rule.Line, alias, field, field)
+		fmt.Fprintf(&sb, "\tif s.cfg.%s != nil {\n", a.Access)
+		fmt.Fprintf(&sb, "\t\tif s.cfg.%s != nil {\n", f.Access)
+		fmt.Fprintf(&sb, "\t\t\ts.report(diag.Error, \"both '%s' and '%s' are specified; only '%s' should be used\", Pos{}, %q)\n\t\t\treturn\n\t\t}\n", alias, field, field, alias)
+		fmt.Fprintf(&sb, "\t\ts.cfg.%s, s.meta.Root.%sMeta = s.cfg.%s, s.meta.Root.%sMeta\n", f.Access, f.Access, a.Access, a.Access)
+		fmt.Fprintf(&sb, "\t\ts.cfg.%s, s.meta.Root.%sMeta = nil, nil\n\t}\n", a.Access, a.Access)
+	}
+	sb.WriteString("}\n\n")
+	return sb.String(), nil
 }
 
 // keysCallFor is the call that lists the keys a wildcard node loops over: the keys of its map.
@@ -335,10 +480,31 @@ func ident(p string) string {
 
 // orderNodes orders the nodes by what they read: a node runs after the nodes of the paths its rules
 // read. A cycle is a generate-time error.
-func orderNodes(nodes []*nodeRules) ([]*nodeRules, error) {
+//
+// ordering is over the nodes of one phase (set): all holds every node, so a pre-target read of a
+// value that only a later phase writes is an error, not a silent gap.
+func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, error) {
 	byPattern := map[string]*nodeRules{}
 	for _, n := range nodes {
 		byPattern[n.pattern] = n
+	}
+	// A node reads only values of its own phase or an earlier one: the old pipeline has not run the
+	// later phases yet. An owner is any node whose pattern is the read path or one of its parents.
+	if len(nodes) > 0 && nodes[0].phase != phasePost {
+		rank := phaseRank[nodes[0].phase]
+		for _, n := range nodes {
+			for shape := range n.reads {
+				earliest := -1
+				for _, other := range all {
+					if (shape == other.pattern || strings.HasPrefix(shape, other.pattern+".")) && (earliest < 0 || phaseRank[other.phase] < earliest) {
+						earliest = phaseRank[other.phase]
+					}
+				}
+				if earliest > rank {
+					return nil, fmt.Errorf("%s rule %s reads %s, which is set in a later phase", nodes[0].phase, n.pattern, shape)
+				}
+			}
+		}
 	}
 	// A read depends on the most specific node that owns the path it reads: the longest node pattern
 	// that is the path or one of its parents. Less specific nodes would make a cycle with their parts.
@@ -437,6 +603,9 @@ func orderNodes(nodes []*nodeRules) ([]*nodeRules, error) {
 	}
 	return out, nil
 }
+
+// phaseRank orders the phases: a node reads the values of its own phase and of the earlier ones.
+var phaseRank = map[string]int{phaseLoad: 0, phaseSelect: 1, phasePost: 2}
 
 // isDeferredSkip is whether a rule (any of its lines) says deferred: skip.
 func isDeferredSkip(text string) bool {

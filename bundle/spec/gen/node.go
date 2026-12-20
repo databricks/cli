@@ -105,12 +105,12 @@ func (c *compiler) compileNode(n *nodeRules) (out string, err error) {
 		params = append(params, k+" rt.Opt[string]")
 	}
 	var body strings.Builder
-	fmt.Fprintf(&body, "// rule_%s runs the rules of %s (spec lines", ident(n.pattern), n.pattern)
+	fmt.Fprintf(&body, "// %s runs the rules of %s (spec lines", fnName(n), n.pattern)
 	for _, r := range n.rules {
 		fmt.Fprintf(&body, " %d", r.Rule.Line)
 	}
 	body.WriteString(").\n")
-	fmt.Fprintf(&body, "func (s *state) rule_%s(%s) {\n", ident(n.pattern), strings.Join(params, ", "))
+	fmt.Fprintf(&body, "func (s *state) %s(%s) {\n", fnName(n), strings.Join(params, ", "))
 	for _, r := range n.rules {
 		code, err := c.compileRule(sc, r)
 		if err != nil {
@@ -191,6 +191,15 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		e, err := dspec.ParseExpr(body, c.known)
 		if err != nil {
 			return "", err
+		}
+		if ml, isMap := e.(*dspec.MapLit); isMap && sc.this.path.leaf != nil && sc.this.path.leaf.Kind == KMap {
+			// a map of structs: {k: {}} adds each key with an empty struct
+			obj, err := c.objectMapDefault(sc, ml)
+			if err != nil {
+				return "", err
+			}
+			// a map has no presence of its own: the default applies to a map with no keys (the rule's guard)
+			return head + wrap(fmt.Sprintf("if len(%s(%s).V) == 0 {\n%s}\n", c.keysFunc(sc.this.path), strings.Join(sc.this.path.keyArgs(), ", "), indent(obj))), nil
 		}
 		if ml, isMap := e.(*dspec.MapLit); isMap {
 			// a struct default: {k: v} is the struct with those fields set
@@ -300,6 +309,32 @@ func (c *compiler) objectLiteral(sc *scope, ml *dspec.MapLit) (string, error) {
 		p.unit.GoType, strings.Join(fields, ", "), c.ident(p.unit), strings.Join(metaSets, "\n"), c.setObjFunc(p), strings.Join(p.keyArgs(), ", ")), nil
 }
 
+// objectMapDefault writes a default of a root map of structs, {k: {}, ...}: each key is added with an
+// empty struct, and its meta marks the entry as written. Only empty struct literals of a root map
+// are in the slice; the map is written directly, since a setter cannot end at a map entry.
+func (c *compiler) objectMapDefault(sc *scope, ml *dspec.MapLit) (string, error) {
+	p := sc.this.path
+	elem := p.leaf.Elem
+	if len(p.segs) != 1 || elem == nil || elem.Unit == nil || !elem.Ptr {
+		return "", errors.New("a map literal default needs a root map of struct pointers")
+	}
+	f := p.segs[0].field
+	typ := elem.Unit.GoType
+	metaType := c.ident(elem.Unit) + "Meta"
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "if s.cfg.%s == nil {\n\ts.cfg.%s = map[string]*%s{}\n}\n", f.Access, f.Access, typ)
+	fmt.Fprintf(&sb, "if s.root.%sMeta == nil {\n\ts.root.%sMeta = map[string]*%s{}\n}\n", f.Name, f.Name, metaType)
+	for i, k := range ml.Keys {
+		v, ok := ml.Vals[i].(*dspec.MapLit)
+		if !ok || len(v.Keys) > 0 {
+			return "", errors.New("a map literal default takes only empty struct values in the slice")
+		}
+		fmt.Fprintf(&sb, "s.cfg.%s[%s] = &%s{}\ns.root.%sMeta[%s] = &%s{Self: FieldMeta{Pres: Set}}\n",
+			f.Access, goLiteral(k), typ, f.Name, goLiteral(k), metaType)
+	}
+	return sb.String(), nil
+}
+
 // pathParts are the path arguments of a diagnostic: the node's dotted path, with key values.
 func (c *compiler) pathParts(sc *scope) string {
 	var parts []string
@@ -351,7 +386,6 @@ func (c *compiler) clearStmt(sc *scope) string {
 // the root's, with the root's values as the earlier ones (spec §4). The target is found by the
 // selected name, bundle.target, which the rule reads, so the merge runs after that node.
 func (c *compiler) mergeRule(sc *scope, r dspec.Result) (string, error) {
-	c.sawMerge = true
 	dst := sc.this.path
 	if dst.leaf != nil || dst.unit == nil || len(dst.segs) != 1 {
 		return "", errors.New("merge is only compiled for a top-level object")

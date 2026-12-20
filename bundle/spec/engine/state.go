@@ -46,6 +46,16 @@ func (s *state) flag(name string) rt.Opt[string] {
 	return rt.Opt[string]{}
 }
 
+// failed reports whether an error has been reported: the old pipeline stops at the first one.
+func (s *state) failed() bool {
+	for _, d := range s.diags {
+		if d.Severity == diag.Error {
+			return true
+		}
+	}
+	return false
+}
+
 // report adds a diagnostic for a rule. The location is the value's, when it was written.
 func (s *state) report(sev diag.Severity, summary string, pos Pos, parts ...string) {
 	var node *structpath.PathNode
