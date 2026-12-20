@@ -55,7 +55,34 @@ var sliceNodes = []string{
 	"resources.pipelines.*.tags",
 	"resources.models.*.tags",
 
-	// group 2: scalar local paths (translate_paths.go); lists of objects (tasks, libraries) are not compiled yet
+	// group 2: local paths (translate_paths.go). The list elements (tasks, libraries, environments) are
+	// element slots; the † header names the same paths under for_each_task.task.
+	"resources.jobs.*.tasks[*].notebook_task.notebook_path",
+	"resources.jobs.*.tasks[*].for_each_task.task.notebook_task.notebook_path",
+	"resources.pipelines.*.libraries[*].notebook.path",
+	"resources.jobs.*.tasks[*].spark_python_task.python_file",
+	"resources.jobs.*.tasks[*].for_each_task.task.spark_python_task.python_file",
+	"resources.jobs.*.tasks[*].sql_task.file.path",
+	"resources.jobs.*.tasks[*].for_each_task.task.sql_task.file.path",
+	"resources.jobs.*.tasks[*].alert_task.workspace_path",
+	"resources.jobs.*.tasks[*].for_each_task.task.alert_task.workspace_path",
+	"resources.jobs.*.tasks[*].libraries[*].requirements",
+	"resources.jobs.*.tasks[*].for_each_task.task.libraries[*].requirements",
+	"resources.jobs.*.tasks[*].libraries[*].whl",
+	"resources.jobs.*.tasks[*].for_each_task.task.libraries[*].whl",
+	"resources.jobs.*.tasks[*].libraries[*].jar",
+	"resources.jobs.*.tasks[*].for_each_task.task.libraries[*].jar",
+	"resources.jobs.*.tasks[*].dbt_task.project_directory",
+	"resources.jobs.*.tasks[*].for_each_task.task.dbt_task.project_directory",
+	"resources.pipelines.*.libraries[*].file.path",
+	"resources.pipelines.*.libraries[*].glob.include",
+	"resources.pipelines.*.testing.sources[*].glob.include",
+	"resources.jobs.*.environments[*].spec.project_environment",
+	"resources.jobs.*.environments[*].spec.dependencies[*]",
+	"resources.pipelines.*.environment.dependencies[*]",
+	"resources.pipelines.*.testing.environment.dependencies[*]",
+
+	// group 2: scalar local paths (translate_paths.go)
 	"resources.apps.*.source_code_path",
 	"resources.apps.*.thumbnail_path",
 	"resources.pipelines.*.root_path",
@@ -63,6 +90,8 @@ var sliceNodes = []string{
 	"resources.alerts.*.file_path",
 	"artifacts.*.path",
 	"resources.volumes.*.volume_path",
+	"resources.dashboards.*.serialized_dashboard",
+	"resources.genie_spaces.*.serialized_space",
 	"resources.experiments.*.tags",
 	"presets.jobs_max_concurrent_runs",
 	"presets.trigger_pause_status",
@@ -174,31 +203,37 @@ type ppath struct {
 	leaf *Field
 }
 
+// pseg is one segment of a path: a field, a map key, or an element of the list the previous field
+// names (isIdx; its key is the slot's Go name, an int).
 type pseg struct {
 	field *Field
 	owner *Unit
 	key   string
 	isKey bool
+	isIdx bool
 }
 
-// shape is the static part of a path: JSON names, with "*" for each key.
+// shape is the static part of a path: JSON names, with "*" for each key and "[*]" for each element.
 func (p *ppath) shape() string {
 	var parts []string
 	for _, s := range p.segs {
-		if s.isKey {
+		switch {
+		case s.isKey:
 			parts = append(parts, "*")
-		} else {
+		case s.isIdx:
+			parts = append(parts, "[*]")
+		default:
 			parts = append(parts, s.field.JSON)
 		}
 	}
 	return strings.Join(parts, ".")
 }
 
-// keyArgs are the Go key expressions of the path, in order.
+// keyArgs are the Go slot expressions of the path, in order: a map key or an element index.
 func (p *ppath) keyArgs() []string {
 	var out []string
 	for _, s := range p.segs {
-		if s.isKey {
+		if s.isKey || s.isIdx {
 			out = append(out, s.key)
 		}
 	}
@@ -267,7 +302,6 @@ func expandHeader(h string) []string {
 	if i := strings.Index(h, " : "); i >= 0 {
 		h = h[:i]
 	}
-	h = strings.ReplaceAll(h, "†", "")
 	var out []string
 	for _, alt := range expandBraces(h) {
 		for p := range strings.SplitSeq(alt, ",") {
@@ -275,20 +309,35 @@ func expandHeader(h string) []string {
 			if p == "" {
 				continue
 			}
-			// the spec writes a resource group without its "resources." prefix, as the bundle YAML nests it
-			if first, _, _ := strings.Cut(p, "."); resourceGroups[first] {
-				p = "resources." + p
+			// "†" marks a path that also applies under for_each_task.task (a job's task, Go's
+			// for-each task). Both locations are patterns of their own.
+			pats := []string{p}
+			if before, after, ok := strings.Cut(p, "†"); ok {
+				pats = []string{before + after, before + ".for_each_task.task" + after}
 			}
-			if after, ok := strings.CutPrefix(p, "resources.*.*."); ok {
-				for _, g := range slices.Sorted(maps.Keys(groupUnits)) {
-					first, _, _ := strings.Cut(strings.TrimSuffix(after, "[*]"), ".")
-					if fieldByJSON(groupUnits[g], first) != nil {
-						out = append(out, "resources."+g+".*."+after)
-					}
-				}
-				continue
+			for _, q := range pats {
+				out = append(out, expandPattern(q)...)
 			}
-			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// expandPattern is one header alternative with its resource prefix and type wildcard expanded.
+func expandPattern(p string) []string {
+	// the spec writes a resource group without its "resources." prefix, as the bundle YAML nests it
+	if first, _, _ := strings.Cut(p, "."); resourceGroups[first] {
+		p = "resources." + p
+	}
+	after, ok := strings.CutPrefix(p, "resources.*.*.")
+	if !ok {
+		return []string{p}
+	}
+	var out []string
+	for _, g := range slices.Sorted(maps.Keys(groupUnits)) {
+		first, _, _ := strings.Cut(strings.TrimSuffix(after, "[*]"), ".")
+		if fieldByJSON(groupUnits[g], first) != nil {
+			out = append(out, "resources."+g+".*."+after)
 		}
 	}
 	return out
@@ -556,17 +605,16 @@ func writeRuleCalls(sb *strings.Builder, c *compiler, nodes []*nodeRules, stopOn
 	}
 	for _, n := range nodes {
 		call := "s." + fnName(n)
-		// an element node ("x[*]") runs once per element of its list, not per key
-		keys := strings.Count(strings.ReplaceAll(n.pattern, "[*]", ""), "*")
-		if keys == 0 {
+		path, slots, err := c.nodePath(n.pattern)
+		if err != nil {
+			panic(err)
+		}
+		if len(slots) == 0 {
 			fmt.Fprintf(sb, "\t%s()\n", call)
 			stop("\t")
 			continue
 		}
-		fmt.Fprintf(sb, "\tfor _, k0 := range %s.V {\n", keysCallFor(n, c))
-		fmt.Fprintf(sb, "\t\t%s(rt.Some(k0))\n", call)
-		stop("\t\t")
-		sb.WriteString("\t}\n")
+		c.nodeLoops(sb, path, call, stop)
 	}
 }
 
@@ -603,28 +651,6 @@ func aliasStep(spec *dspec.File, s *Schema) (string, error) {
 	}
 	sb.WriteString("}\n\n")
 	return sb.String(), nil
-}
-
-// keysCallFor is the call that lists the keys a wildcard node loops over: the keys of its map.
-func keysCallFor(n *nodeRules, c *compiler) string {
-	if strings.HasSuffix(n.pattern, "[*]") {
-		// an element node has no key slot: it runs once per element of its list
-		return ""
-	}
-	path, _, err := c.nodePath(n.pattern)
-	if err != nil {
-		panic(err)
-	}
-	// the map is the field before the node's key slot: resources.jobs for resources.jobs.*.name
-	keyAt := -1
-	for i, s := range path.segs {
-		if s.isKey {
-			keyAt = i
-			break
-		}
-	}
-	mapPath := &ppath{segs: path.segs[:keyAt]}
-	return c.keysFunc(mapPath) + "(" + strings.Join(mapPath.keyArgs(), ", ") + ")"
 }
 
 // ident makes a Go identifier from a node pattern.

@@ -34,7 +34,11 @@ func (c *compiler) methodName(prefix string, p *ppath) string {
 	}
 	var parts []string
 	for _, s := range p.segs {
-		if !s.isKey {
+		switch {
+		case s.isKey:
+		case s.isIdx:
+			parts = append(parts, "Each")
+		default:
 			parts = append(parts, camel(s.field.JSON))
 		}
 	}
@@ -128,8 +132,18 @@ func (c *compiler) refFunc(p *ppath) string { return "s." + c.genRef(p) }
 // position, so the body never refers to a key expression of a caller.
 func keyParams(p *ppath) string {
 	var out []string
-	for i := range p.keyArgs() {
-		out = append(out, fmt.Sprintf("k%d rt.Opt[string]", i))
+	k, i := 0, 0
+	for _, s := range p.segs {
+		switch {
+		case s.isKey:
+			out = append(out, fmt.Sprintf("k%d rt.Opt[string]", k))
+			k++
+		case s.isIdx:
+			out = append(out, fmt.Sprintf("i%d int", i))
+			i++
+		default:
+			// a field has no slot
+		}
 	}
 	return strings.Join(out, ", ")
 }
@@ -146,7 +160,26 @@ type walker struct {
 	mapC, mapM string
 	mapField   *Field
 	create     bool // writes: create the meta of value structs, skip missing objects
+	// listC and listM are the owner's cfg and meta variables of the list field walked last; its element
+	// step reads them.
+	listC, listM string
+	// elem is set when the path ends at an element of a list of strings (see walkTo).
+	elem *elemLeaf
 }
+
+// elemLeaf is the scalar element of a list of strings that a path ends at: slice[ix] is the value,
+// metaSlice[ix] its FieldMeta (the list's aligned metas).
+type elemLeaf struct {
+	list             *Field
+	slice, metaSlice string
+	ix               string
+}
+
+// val is the element's value, read.
+func (e *elemLeaf) val() string { return e.slice + "[" + e.ix + "]" }
+
+// meta is the element's FieldMeta, read: a missing meta is the zero one, as in metaAt.
+func (e *elemLeaf) meta() string { return fmt.Sprintf("metaAt(%s, %s)", e.metaSlice, e.ix) }
 
 func (w *walker) next(prefix string) string {
 	w.n++
@@ -163,7 +196,7 @@ func (w *walker) walkTo(ir *irPath) *Field {
 	w.ci, w.mi = "c0", "m0"
 	w.line("c0, m0 := s.cfg, s.root")
 	var leaf *Field
-	keyIndex := 0
+	keyIndex, idxIndex := 0, 0
 	for _, st := range ir.steps {
 		switch st.kind {
 		case stepMapKey:
@@ -188,6 +221,10 @@ func (w *walker) walkTo(ir *irPath) *Field {
 					w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", mc, mm, w.fail)
 				}
 				w.mapC, w.mapM, w.mapField = mc, mm, f
+			case KList:
+				// a list is walked by its element step; a list at the end of the path is the leaf
+				w.listC, w.listM = w.ci, w.mi
+				leaf = f
 			case KObj:
 				cv, mv := w.next("c"), w.next("m")
 				if st.hasObligation(w.create, obNilCfg) {
@@ -207,8 +244,30 @@ func (w *walker) walkTo(ir *irPath) *Field {
 			default:
 				leaf = f
 			}
+		case stepListIndex:
+			ix := fmt.Sprintf("i%d", idxIndex)
+			idxIndex++
+			f := st.field
+			lc, lm := w.listC, w.listM
+			w.line("if %s >= len(%s.%s) {\n\t\t%s\n\t}", ix, lc, f.Access, w.fail)
+			if f.Elem.Kind == KString {
+				w.elem = &elemLeaf{list: f, slice: lc + "." + f.Access, metaSlice: lm + "." + f.Name + "Meta", ix: ix}
+				leaf = f.Elem
+				continue
+			}
+			cv, mv := w.next("c"), w.next("m")
+			if f.Elem.Ptr {
+				w.line("if %s.%s[%s] == nil {\n\t\t%s\n\t}", lc, f.Access, ix, w.fail)
+				w.line("%s := %s.%s[%s]", cv, lc, f.Access, ix)
+			} else {
+				w.line("%s := &%s.%s[%s]", cv, lc, f.Access, ix)
+			}
+			w.line("if %s >= len(%s.%sMeta) {\n\t\t%s\n\t}", ix, lm, f.Name, w.fail)
+			w.line("%s := &%s.%sMeta[%s]", mv, lm, f.Name, ix)
+			w.ci, w.mi = cv, mv
+			leaf = nil
 		default:
-			panic("a list index step is not lowered (validate rejects it)")
+			panic("unknown path step")
 		}
 	}
 	return leaf
@@ -232,6 +291,14 @@ func (c *compiler) genGet(p *ppath) string {
 	fail := fmt.Sprintf("return rt.Opt[%s]{}", goBase(p))
 	w := &walker{c: c, fail: fail}
 	leaf := w.walkTo(ir)
+	if w.elem != nil {
+		if p.user {
+			w.line("if %s.Pos.Line == 0 {\n\t\t%s\n\t}", w.elem.meta(), fail)
+		}
+		w.line("_ = %s", w.mi)
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[%s] {\n%s\treturn rt.Some(%s)\n}\n\n", name, keyParams(p), goBase(p), w.sb.String(), c.convOut(leaf, w.elem.val())))
+		return name
+	}
 	if leaf == nil {
 		panic("get of an object path " + p.shape())
 	}
@@ -257,6 +324,14 @@ func (c *compiler) genHas(p *ppath) string {
 	w := &walker{c: c, fail: "return false"}
 	if ir.leaf != nil {
 		leaf := w.walkTo(ir)
+		if w.elem != nil {
+			if p.user {
+				w.line("if %s.Pos.Line == 0 {\n\t\treturn false\n\t}", w.elem.meta())
+			}
+			w.line("_, _ = %s, %s\n\treturn true", w.elem.val(), w.mi)
+			c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
+			return name
+		}
 		if leaf == nil {
 			panic("has of a leaf")
 		}
@@ -282,9 +357,12 @@ func (c *compiler) genRef(p *ppath) string {
 	c.emitted[name] = true
 	ir := c.lower(p, false)
 	var u *Unit
-	if last := ir.steps[len(ir.steps)-1]; last.kind == stepMapKey {
+	switch last := ir.steps[len(ir.steps)-1]; last.kind {
+	case stepMapKey:
 		u = ir.steps[len(ir.steps)-2].field.Elem.Unit
-	} else {
+	case stepListIndex:
+		u = last.field.Elem.Unit
+	default:
 		u = last.field.Unit
 	}
 	w := &walker{c: c, fail: "return nil, nil", create: true}
@@ -320,7 +398,8 @@ func (c *compiler) genKeys(p *ppath) string {
 func (c *compiler) genSet(p *ppath) string {
 	ir := c.lower(p, false)
 	// a default's set of an omitempty leaf lists the field in ForceSendFields when it is empty
-	fs := c.defaultSet && forceSendable(ir.steps[len(ir.steps)-1].field)
+	last := ir.steps[len(ir.steps)-1]
+	fs := c.defaultSet && last.kind == stepField && forceSendable(last.field)
 	prefix := "set"
 	if fs {
 		prefix = "setD"
@@ -332,6 +411,19 @@ func (c *compiler) genSet(p *ppath) string {
 	c.emitted[name] = true
 	w := &walker{c: c, fail: "return", create: true}
 	leaf := w.walkTo(ir)
+	if w.elem != nil {
+		params := keyParams(p)
+		sep := ""
+		if params != "" {
+			sep = ", "
+		}
+		// the metas grow with the list when a rule writes an element of a list it did not decode
+		body := fmt.Sprintf("\t\tfor len(%[1]s) < len(%[2]s) {\n\t\t\t%[1]s = append(%[1]s, FieldMeta{})\n\t\t}\n", w.elem.metaSlice, w.elem.slice)
+		body += fmt.Sprintf("\t\tif v.Ok {\n\t\t\t%s = %s(v.V)\n\t\t\t%s[%s] = FieldMeta{Pres: Set}\n\t\t} else {\n\t\t\t%s = \"\"\n\t\t\t%s[%s] = FieldMeta{}\n\t\t}\n",
+			w.elem.val(), valType(leaf), w.elem.metaSlice, w.elem.ix, w.elem.val(), w.elem.metaSlice, w.elem.ix)
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sv rt.Opt[%s]) {\n%s%s}\n\n", name, params, sep, goBase(p), w.sb.String(), body))
+		return name
+	}
 	if leaf == nil || leaf != ir.steps[len(ir.steps)-1].field {
 		panic("set of an object path")
 	}

@@ -18,29 +18,52 @@ func goLiteral(inner string) string {
 	return strconv.Quote(inner)
 }
 
-// nodePath resolves a node pattern to a path. Each "*" is a key slot named k0, k1, ... in order.
+// nodePath resolves a node pattern to a path. Each "*" is a map key slot and each "[*]" an element
+// slot of the list before it; the slots are named in order, k0, k1, ... for keys and i0, i1, ... for
+// elements, and returned in path order.
 func (c *compiler) nodePath(pattern string) (*ppath, []string, error) {
 	segs := strings.Split(pattern, ".")
 	p := &ppath{}
 	u := c.schema.Units["config.Root"]
-	var keys []string
+	var slots []string
+	nKeys, nElems := 0, 0
 	for i, s := range segs {
 		if s == "*" {
 			if i == 0 || p.segs[len(p.segs)-1].field == nil || p.segs[len(p.segs)-1].field.Kind != KMap {
 				return nil, nil, fmt.Errorf("%s: * is not a map key", pattern)
 			}
-			k := fmt.Sprintf("k%d", len(keys))
-			keys = append(keys, k)
+			k := fmt.Sprintf("k%d", nKeys)
+			nKeys++
+			slots = append(slots, k)
 			p.segs = append(p.segs, pseg{isKey: true, key: k})
 			u = p.segs[len(p.segs)-2].field.Elem.Unit
 			p.unit = u
 			continue
 		}
-		f := fieldByJSON(u, s)
+		name, isElems := strings.CutSuffix(s, "[*]")
+		if u == nil {
+			return nil, nil, fmt.Errorf("%s: %q follows a list of strings, which has no fields", pattern, name)
+		}
+		f := fieldByJSON(u, name)
 		if f == nil {
-			return nil, nil, fmt.Errorf("%s: no field %q in the slice", pattern, s)
+			return nil, nil, fmt.Errorf("%s: no field %q in the slice", pattern, name)
 		}
 		p.segs = append(p.segs, pseg{field: f, owner: u})
+		if isElems {
+			if f.Kind != KList {
+				return nil, nil, fmt.Errorf("%s: [*] is not on a list", pattern)
+			}
+			k := fmt.Sprintf("i%d", nElems)
+			nElems++
+			slots = append(slots, k)
+			p.segs = append(p.segs, pseg{isIdx: true, key: k})
+			u = nil
+			if f.Elem.Kind == KObj {
+				u = f.Elem.Unit
+			}
+			p.unit = u
+			continue
+		}
 		if f.Kind == KObj {
 			u = f.Unit
 			p.unit = u
@@ -48,11 +71,18 @@ func (c *compiler) nodePath(pattern string) (*ppath, []string, error) {
 			p.unit = nil
 		}
 	}
-	p.leaf = p.segs[len(p.segs)-1].field
-	if p.leaf != nil && p.leaf.Kind == KObj {
-		p.leaf = nil
+	last := p.segs[len(p.segs)-1]
+	p.leaf = nil
+	switch {
+	case last.isIdx:
+		// an element of a list of strings is a leaf; an element of a list of objects is an object
+		if list := p.segs[len(p.segs)-2].field; list.Elem.Kind == KString {
+			p.leaf = list.Elem
+		}
+	case last.field != nil && last.field.Kind != KObj:
+		p.leaf = last.field
 	}
-	return p, keys, nil
+	return p, slots, nil
 }
 
 // fieldTy is the Go type of a scalar field, for the rule values: the base type of the field.
@@ -83,9 +113,6 @@ func (c *compiler) compileNode(n *nodeRules) (out string, err error) {
 			err = fmt.Errorf("%v", r)
 		}
 	}()
-	if strings.HasSuffix(n.pattern, "[*]") {
-		return c.compileElemNode(n)
-	}
 	path, keys, err := c.nodePath(n.pattern)
 	if err != nil {
 		return "", err
@@ -95,17 +122,22 @@ func (c *compiler) compileNode(n *nodeRules) (out string, err error) {
 	this := c.pathVal(path)
 	sc := &scope{this: &this, vars: map[string]val{}, fieldName: field}
 	if len(keys) > 0 {
-		sc.key = keys[len(keys)-1]
 		sc.keyArgs = keys
 		sc.typ = resourceTypeOf(n.pattern)
+		for _, s := range path.segs {
+			if s.isKey {
+				sc.key = s.key
+			}
+		}
 		if len(path.segs) > 1 {
 			parentSegs := path.segs[:len(path.segs)-1]
 			sc.parent = &ppath{segs: parentSegs, unit: unitOfSegs(parentSegs)}
 		}
+		sc.res, sc.task = contextPaths(path, n.pattern)
 	}
 	var params []string
 	for _, k := range keys {
-		params = append(params, k+" rt.Opt[string]")
+		params = append(params, slotDecl(k))
 	}
 	var body strings.Builder
 	fmt.Fprintf(&body, "// %s runs the rules of %s (spec lines", fnName(n), n.pattern)
@@ -129,7 +161,7 @@ func (c *compiler) compileNode(n *nodeRules) (out string, err error) {
 // is a key, else the object of the last field.
 func unitOfSegs(segs []pseg) *Unit {
 	last := segs[len(segs)-1]
-	if last.isKey {
+	if last.isKey || last.isIdx {
 		return segs[len(segs)-2].field.Elem.Unit
 	}
 	return last.field.Unit
@@ -383,10 +415,10 @@ func (c *compiler) msgExpr(msg string, sc *scope) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("message hole {%s}: %w", exprs[i], err)
 		}
-		if v.opt == "" {
+		if v.path == nil && v.opt == "" {
 			return "", fmt.Errorf("message hole {%s} is not a scalar", exprs[i])
 		}
-		pieces = append(pieces, fmt.Sprintf("rt.Text(%s).V", v.opt))
+		pieces = append(pieces, fmt.Sprintf("rt.Text(%s).V", c.opt(v)))
 	}
 	return strings.Join(pieces, " + "), nil
 }
@@ -527,14 +559,14 @@ func (c *compiler) objectMapDefault(sc *scope, ml *dspec.MapLit) (string, error)
 
 // pathParts are the path arguments of a diagnostic: the node's dotted path, with key values.
 func (c *compiler) pathParts(sc *scope) string {
-	if sc.elemPath != "" {
-		return sc.elemPath
-	}
 	var parts []string
 	for _, s := range sc.this.path.segs {
-		if s.isKey {
+		switch {
+		case s.isKey:
 			parts = append(parts, fmt.Sprintf("keyText(%s)", s.key))
-		} else {
+		case s.isIdx:
+			parts = append(parts, s.key)
+		default:
 			parts = append(parts, strconv.Quote(s.field.JSON))
 		}
 	}
@@ -557,6 +589,9 @@ func (c *compiler) convFor(p *ppath, v val) string {
 	}
 	if v.ty == "any" && fieldTy(p.leaf) != "any" {
 		return fmt.Sprintf("rt.ToType[%s](%s)", goBase(p), v.opt)
+	}
+	if p.leaf != nil && p.leaf.Kind == KAny && v.ty != "any" {
+		return fmt.Sprintf("rt.ToAny(%s)", v.opt)
 	}
 	return v.opt
 }

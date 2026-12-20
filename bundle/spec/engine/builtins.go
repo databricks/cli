@@ -63,6 +63,18 @@ func (s *state) stat(p rt.Opt[string]) rt.Opt[string] {
 	return rt.Some("file")
 }
 
+// read is read(p): the contents of the file p. A file that cannot be read is absent.
+func (s *state) read(p rt.Opt[string]) rt.Opt[string] {
+	if !p.Ok {
+		return rt.Opt[string]{}
+	}
+	b, err := os.ReadFile(p.V)
+	if err != nil {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(b))
+}
+
 // glob is glob(p): the files that match the pattern p, in the order filepath.Glob gives them (the
 // caller sorts them, as glob_in does). A malformed pattern is absent.
 func (s *state) glob(p rt.Opt[string]) rt.Opt[[]string] {

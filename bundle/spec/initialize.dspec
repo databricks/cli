@@ -723,11 +723,14 @@ alerts.*.run_as : map                 default run_as        when !is_set(run_as.
 alerts.*.schedule.pause_status        default presets.trigger_pause_status    when is_set(..quartz_cron_schedule)
 alerts.* with file_path : body        default read(..file_path)
   check     !is_set(..file_path) || keys(res@userconfig).all(k, k in ["warehouse_id", "display_name", "file_path", "permissions", "lifecycle"])    E
+# The file is read under the sync root: file_path is the translated, sync-root-relative path when the
+# serialized value is set (configure_dashboards_serialized_dashboard.go ReadFile on SyncRoot, after
+# process_static_resources.go:57 translates the path).
 dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space : Str
-  default   read(..file_path)
+  default   read(sync.root + "/" + ..file_path)
   xform     is_map(.) ? to_json(.) : .
   check     !(is_set(.@userconfig) && is_set(..file_path))                                    E
-  check     is_kind(.@resolved, "string") || is_kind(.@resolved, "map")                 E
+  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_dashboard must be a string or map
 dashboards.*.embed_credentials        default false
 dashboards.*.{display_name, warehouse_id}    check is_filled(.)                           E  required (Go required.go: == "")
 # state is not part of config processing (§14): the tree value is absent, the CLI sets it at deploy
@@ -1093,6 +1096,10 @@ is_local(p) = is_set(p) && !is_abs(p) && !matches(p, "^[A-Za-z][A-Za-z0-9+.-]*:"
 
 # "./" prefix ensured on a relative path (translate_paths.go HasPrefix ".")
 dot_rel(p) = starts_with(p, ".") ? p : "./" + p
+# local_abs(p): a local path made absolute from the file that wrote it (Go translate_paths.go, filepath.Join with the file's folder)
+local_abs(p)  = abs(dir(file_of(p)) + "/" + p)
+# strip_ext(p): the workspace name of a notebook (libs/notebook StripExtension): the extension goes, a designer file keeps its suffix
+strip_ext(p)  = ends_with(p, ".designer.ipynb") ? p : replace(p, "\.[^./]*$", "")
 #   dot_rel("src/a.py")      "./src/a.py"
 #   dot_rel("./src/a.py")    "./src/a.py"
 

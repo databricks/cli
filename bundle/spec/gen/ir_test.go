@@ -142,7 +142,12 @@ func TestIRValidateRejects(t *testing.T) {
 			irStep{kind: stepField, field: resources, owner: x.root},
 			irStep{kind: stepField, field: jobs, owner: x.c.schema.Units["config.Resources"]},
 		), "must end at a key or a wildcard"},
-		{"list index", append(bundleObj, irStep{kind: stepListIndex}), "not lowered"},
+		{"element without a list", append(bundleObj, irStep{kind: stepListIndex, field: bundle, owner: x.root, key: "i0"}), "must follow a list field"},
+		{"element of a list of strings is not the last step", steps(
+			irStep{kind: stepField, field: x.field(t, x.root, "include"), owner: x.root},
+			irStep{kind: stepListIndex, field: x.field(t, x.root, "include"), owner: x.root, key: "i0"},
+			irStep{kind: stepField, field: mode, owner: x.c.schema.Units["config.Bundle"]},
+		), "is the last step"},
 		{"wildcard not last", steps(
 			irStep{kind: stepField, field: resources, owner: x.root},
 			irStep{kind: stepField, field: jobs, owner: x.c.schema.Units["config.Resources"]},
@@ -175,3 +180,54 @@ func TestIRValidateAcceptsLoweredShapes(t *testing.T) {
 }
 
 func steps(s ...irStep) []irStep { return s }
+
+// elementPath is a node pattern with element slots, lowered and validated.
+func (x irTest) elementPath(t *testing.T, pattern string) (*irPath, []string) {
+	t.Helper()
+	p, slots, err := x.c.nodePath(pattern)
+	require.NoError(t, err, pattern)
+	return x.c.lower(p, false), slots
+}
+
+func TestIRLowersElementPaths(t *testing.T) {
+	x := newIRTest(t)
+	ir, slots := x.elementPath(t, "resources.jobs.*.tasks[*].libraries[*].whl")
+	assert.Equal(t, "resources.jobs.*.tasks.[*].libraries.[*].whl", ir.shape())
+	assert.Equal(t, []string{"k0", "i0", "i1"}, slots, "map key, then element slots, in path order")
+	assert.Equal(t, []string{"k0", "i0", "i1"}, ir.keyArgs())
+	// an element step needs its index in range on every access
+	var elems int
+	for _, st := range ir.steps {
+		if st.kind == stepListIndex {
+			elems++
+			assert.Equal(t, []obligation{obIdxOK}, st.obligations(false))
+			assert.Equal(t, []obligation{obIdxOK}, st.obligations(true))
+		}
+	}
+	assert.Equal(t, 2, elems)
+	assert.NotNil(t, ir.leaf, "the whl of a library is a scalar")
+}
+
+func TestIRLowersElementOfListOfStrings(t *testing.T) {
+	x := newIRTest(t)
+	ir, slots := x.elementPath(t, "resources.jobs.*.environments[*].spec.dependencies[*]")
+	assert.Equal(t, []string{"k0", "i0", "i1"}, slots)
+	last := ir.steps[len(ir.steps)-1]
+	assert.Equal(t, stepListIndex, last.kind)
+	assert.Equal(t, KString, last.field.Elem.Kind, "the element is the leaf")
+	assert.NotNil(t, ir.leaf)
+}
+
+func TestIRLowersTaskForEachLocation(t *testing.T) {
+	x := newIRTest(t)
+	// the for_each_task.task location of a task is an object under the task element
+	ir, _ := x.elementPath(t, "resources.jobs.*.tasks[*].for_each_task.task.notebook_task.notebook_path")
+	assert.Equal(t, "resources.jobs.*.tasks.[*].for_each_task.task.notebook_task.notebook_path", ir.shape())
+}
+
+func TestNodePathRejectsFieldAfterListOfStrings(t *testing.T) {
+	x := newIRTest(t)
+	_, _, err := x.c.nodePath("resources.jobs.*.environments[*].spec.dependencies[*].x")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "list of strings")
+}

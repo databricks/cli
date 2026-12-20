@@ -22,8 +22,8 @@ const (
 	stepField stepKind = iota
 	// stepMapKey selects the entry of the map the previous step selected, by a key expression.
 	stepMapKey
-	// stepListIndex selects an element of the list the previous step selected. No rule reads a list
-	// of objects by index yet, so validation rejects it.
+	// stepListIndex selects an element of the list the previous step selected. The index is an int
+	// slot of the accessor, so a node over the list runs once per element.
 	stepListIndex
 	// stepWildcard is every key of the map the previous step selected. Only the keys accessor uses
 	// it, and it must be the last step.
@@ -45,14 +45,16 @@ const (
 	obKeyOK
 	// obNilEntry: a key step stops when the config or meta of the map entry is missing.
 	obNilEntry
+	// obIdxOK: an element step stops when its index is past the end of the list.
+	obIdxOK
 )
 
 // irStep is one step of a lowered path.
 type irStep struct {
 	kind  stepKind
-	field *Field // stepField: the field; stepListIndex and stepWildcard: the list or map
+	field *Field // stepField: the field; stepListIndex: the list; stepWildcard: the map
 	owner *Unit  // stepField: the unit that holds field
-	key   string // stepMapKey: Go expression of type rt.Opt[string]
+	key   string // stepMapKey: Go expression of type rt.Opt[string]; stepListIndex: the int slot
 }
 
 // irPath is a lowered path, from the root unit of the config.
@@ -69,9 +71,13 @@ type irPath struct {
 func (c *compiler) lower(p *ppath, keys bool) *irPath {
 	ir := &irPath{root: c.schema.Units["config.Root"], leaf: p.leaf}
 	for _, s := range p.segs {
-		if s.isKey {
+		switch {
+		case s.isKey:
 			ir.steps = append(ir.steps, irStep{kind: stepMapKey, key: s.key})
-		} else {
+		case s.isIdx:
+			list := ir.steps[len(ir.steps)-1]
+			ir.steps = append(ir.steps, irStep{kind: stepListIndex, field: list.field, owner: list.owner, key: s.key})
+		default:
 			ir.steps = append(ir.steps, irStep{kind: stepField, field: s.field, owner: s.owner})
 		}
 	}
@@ -88,24 +94,28 @@ func (c *compiler) lower(p *ppath, keys bool) *irPath {
 	return ir
 }
 
-// shape is the static part of a lowered path: JSON names, with "*" for each key or wildcard.
+// shape is the static part of a lowered path: JSON names, with "*" for each key or wildcard and
+// "[*]" for each element.
 func (ir *irPath) shape() string {
 	var parts []string
 	for _, s := range ir.steps {
-		if s.kind == stepField {
+		switch s.kind {
+		case stepField:
 			parts = append(parts, s.field.JSON)
-		} else {
+		case stepListIndex:
+			parts = append(parts, "[*]")
+		default:
 			parts = append(parts, "*")
 		}
 	}
 	return strings.Join(parts, ".")
 }
 
-// keyArgs are the Go key expressions of the path, in order.
+// keyArgs are the Go slot expressions of the path, in order: each map key and each element index.
 func (ir *irPath) keyArgs() []string {
 	var out []string
 	for _, s := range ir.steps {
-		if s.kind == stepMapKey {
+		if s.kind == stepMapKey || s.kind == stepListIndex {
 			out = append(out, s.key)
 		}
 	}
@@ -123,9 +133,19 @@ func (ir *irPath) validate() error {
 	}
 	for i, st := range ir.steps {
 		last := i == len(ir.steps)-1
+		if i > 0 && ir.steps[i-1].kind == stepField && ir.steps[i-1].field.Kind == KList && st.kind != stepListIndex {
+			return errors.New("a list field must be followed by an element step or end the path")
+		}
 		switch st.kind {
 		case stepListIndex:
-			return errors.New("list index steps are not lowered yet")
+			if i == 0 || ir.steps[i-1].kind != stepField || ir.steps[i-1].field.Kind != KList {
+				return errors.New("an element step must follow a list field")
+			}
+			if el := ir.steps[i-1].field.Elem; el.Kind != KObj && el.Kind != KString {
+				return errors.New("an element step is lowered for lists of strings and objects only")
+			} else if el.Kind == KString && !last {
+				return errors.New("an element of a list of strings is the last step")
+			}
 		case stepWildcard:
 			if !last {
 				return errors.New("a wildcard must be the last step")
@@ -148,6 +168,9 @@ func (ir *irPath) validate() error {
 				if st.owner != ir.steps[i-1].field.Unit {
 					return fmt.Errorf("field %s is not in %s", st.field.JSON, ir.steps[i-1].field.Unit.Name)
 				}
+			}
+			if i > 0 && ir.steps[i-1].kind == stepListIndex && st.owner != ir.steps[i-1].field.Elem.Unit {
+				return fmt.Errorf("field %s is not in the list's element", st.field.JSON)
 			}
 			if i > 0 && ir.steps[i-1].kind == stepMapKey && st.owner != ir.steps[i-2].field.Elem.Unit {
 				return fmt.Errorf("field %s is not in the map's element", st.field.JSON)
@@ -188,6 +211,8 @@ func (st irStep) obligations(create bool) []obligation {
 	switch st.kind {
 	case stepMapKey:
 		return []obligation{obKeyOK, obNilEntry}
+	case stepListIndex:
+		return []obligation{obIdxOK}
 	case stepField:
 		switch st.field.Kind {
 		case KObj:

@@ -64,10 +64,17 @@ func (s *state) failed() bool {
 }
 
 // report adds a diagnostic for a rule. The location is the value's, when it was written.
-func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, parts ...string) {
+func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, parts ...any) {
 	var node *structpath.PathNode
 	for _, p := range parts {
-		node = structpath.NewDotString(node, p)
+		switch p := p.(type) {
+		case string:
+			node = structpath.NewDotString(node, p)
+		case int:
+			node = structpath.NewIndex(node, p)
+		default:
+			panic("a path part is a field name or an element index")
+		}
 	}
 	d := Diagnostic{Severity: sev, Summary: summary, Paths: []*structpath.PathNode{node}, Rule: rule}
 	if pos.Line > 0 {

@@ -21,10 +21,9 @@ type scope struct {
 	vars      map[string]val // macro variables
 	keyArgs   []string       // key slots in scope, passed to helpers
 	fieldName string         // the last name of the node's pattern (tgt[key] of a merge)
-	elemPath  string         // Go expression of the diagnostic path of an element node ("" otherwise)
-	// elem is the element of an element node ("x[*]"), passed to the macros of its rules as e0 and
-	// e0Meta: a macro is a method, so it cannot see the loop of its node.
-	elem *val
+	// res and task are the enclosing resource entry and task, for the names "res" and "task" (nil when
+	// the node has none).
+	res, task *ppath
 }
 
 // eval compiles an expression to a val. Path values stay paths; scalars become Go expressions.
@@ -173,6 +172,16 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 			return val{}, errors.New("type outside a resource")
 		}
 		return val{opt: fmt.Sprintf("rt.Some(%q)", sc.typ), ty: "string"}, nil
+	case "res":
+		if sc.res == nil {
+			return val{}, errors.New("res outside a resource")
+		}
+		return val{path: sc.res}, nil
+	case "task":
+		if sc.task == nil {
+			return val{}, errors.New("task outside a task")
+		}
+		return val{path: sc.task}, nil
 	case "true", "false":
 		return boolVal(fmt.Sprintf("rt.Bool(%s)", n)), nil
 	}
@@ -661,6 +670,27 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		return c.stringBuiltin(x.Name, args)
 	case "abs", "dir", "base", "lower", "is_abs", "strip_marks", "slash", "ancestors":
 		return c.stringBuiltin(x.Name, args)
+	case "is_map", "is_kind":
+		// is_kind(x, kind) with a literal kind; is_map(x) is is_kind(x, "map")
+		kind := "map"
+		if x.Name == "is_kind" {
+			if err := need(2); err != nil {
+				return val{}, err
+			}
+			lit, ok := x.Args[1].(*dspec.Lit)
+			if !ok || lit.Kind != dspec.LitStr {
+				return val{}, errors.New("is_kind needs a literal kind")
+			}
+			kind = lit.Text[1 : len(lit.Text)-1]
+		} else if err := need(1); err != nil {
+			return val{}, err
+		}
+		return boolVal(fmt.Sprintf("rt.Bool(rt.IsKind(%s, %q))", c.opt(args[0]), kind)), nil
+	case "to_json":
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		return val{opt: fmt.Sprintf("rt.ToJSON(%s)", c.opt(args[0])), ty: "string"}, nil
 	case "file_of":
 		// file_of(x): the file a list element was written in (its meta, see listGetterCalls)
 		if err := need(1); err != nil {
@@ -791,7 +821,8 @@ func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
 		// an effect: the files that match a pattern (state.glob)
 		return val{opt: fmt.Sprintf("s.glob(%s)", s[0]), ty: "[]string"}, nil
 	case "read":
-		return val{opt: fmt.Sprintf("rt.ReadFile(%s)", s[0]), ty: "string"}, nil
+		// an effect: the contents of a file, absent when it cannot be read (state.read)
+		return val{opt: fmt.Sprintf("s.read(%s)", s[0]), ty: "string"}, nil
 	}
 	return val{}, fmt.Errorf("%s", name)
 }
@@ -799,20 +830,59 @@ func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
 // regexBuiltin is matches and replace with a literal pattern, compiled once per process by a
 // generated sync.OnceValue (a constant, not state).
 func (c *compiler) regexBuiltin(name string, argExprs []dspec.Expr, args []val, sc *scope) (val, error) {
-	pat, ok := argExprs[1].(*dspec.Lit)
+	pat, ok := c.constString(argExprs[1], 0)
 	if !ok {
-		return val{}, fmt.Errorf("%s needs a literal pattern", name)
+		return val{}, fmt.Errorf("%s needs a constant pattern", name)
 	}
-	re := c.regexpVar(goLiteral(pat.Text[1 : len(pat.Text)-1]))
+	re := c.regexpVar(goLiteral(pat))
 	s := c.opt(args[0])
 	if name == "matches" {
 		return boolVal(fmt.Sprintf("rt.Matches(%s, %s())", s, re)), nil
 	}
-	with, ok := argExprs[2].(*dspec.Lit)
+	with, ok := c.constString(argExprs[2], 0)
 	if !ok {
-		return val{}, errors.New("replace needs a literal replacement")
+		return val{}, errors.New("replace needs a constant replacement")
 	}
-	return val{opt: fmt.Sprintf("rt.ReplaceAll(%s, %s(), %s)", s, re, goLiteral(with.Text[1:len(with.Text)-1])), ty: "string"}, nil
+	return val{opt: fmt.Sprintf("rt.ReplaceAll(%s, %s(), %s)", s, re, goLiteral(with)), ty: "string"}, nil
+}
+
+// constString is the value of a string expression that is known when the rules are generated: a
+// string literal, a "+" of such values, or a let whose body is one. Spec strings have no escapes, so a
+// literal is its text as written.
+func (c *compiler) constString(e dspec.Expr, depth int) (string, bool) {
+	if depth > 16 {
+		return "", false
+	}
+	switch x := e.(type) {
+	case *dspec.Lit:
+		if x.Kind != dspec.LitStr {
+			return "", false
+		}
+		return x.Text[1 : len(x.Text)-1], true
+	case *dspec.Binary:
+		if x.Op != "+" {
+			return "", false
+		}
+		l, ok := c.constString(x.L, depth+1)
+		if !ok {
+			return "", false
+		}
+		r, ok := c.constString(x.R, depth+1)
+		return l + r, ok
+	case *dspec.Name:
+		d, ok := c.lets[x.Name]
+		if !ok {
+			return "", false
+		}
+		body, err := dspec.ParseExpr(d.Expr, c.known)
+		if err != nil {
+			return "", false
+		}
+		return c.constString(body, depth+1)
+	default:
+		// other expressions are not constant strings
+	}
+	return "", false
 }
 
 // regexpVar names the package variable of a literal pattern.
@@ -871,17 +941,10 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	c.nextID++
 	var params []string
 	for _, k := range sc.keyArgs {
-		params = append(params, k+" rt.Opt[string]")
-	}
-	if sc.elem != nil {
-		params = append(params, "e0 rt.Opt[string]", "e0Meta FieldMeta")
+		params = append(params, slotDecl(k))
 	}
 	params = append(params, "xs rt.Opt[[]string]")
-	var outer []string
-	if sc.elem != nil {
-		outer = []string{"e0", "e0Meta"}
-	}
-	args := []string{strings.Join(append(append([]string(nil), sc.keyArgs...), outer...), ", "), srcOpt}
+	args := []string{strings.Join(sc.keyArgs, ", "), srcOpt}
 	if metaOpt != "" {
 		params = append(params, "ms []FieldMeta")
 		args = append(args, metaOpt)
