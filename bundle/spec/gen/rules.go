@@ -147,7 +147,10 @@ type val struct {
 // ppath is a path from the root: field and key segments. leaf is the scalar field it ends at.
 type ppath struct {
 	// pre is set for a path read with @resolved: its value is the one before its field's own xform.
-	pre  bool
+	pre bool
+	// user is set for a path read with @userconfig: the value counts only when a file wrote it, with a
+	// location (Go's Locations() test). A rule write leaves the value without a location.
+	user bool
 	segs []pseg
 	unit *Unit
 	leaf *Field

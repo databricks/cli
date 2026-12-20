@@ -10,7 +10,20 @@ import (
 
 // shapeKey names a path shape. Two paths with the same fields and key slots share the methods.
 func shapeKey(p *ppath) string {
+	if p.user {
+		return p.shape() + "@userconfig"
+	}
 	return p.shape()
+}
+
+// presentCond is the Go condition that a leaf is set: present, and with a location when the path is
+// read with @userconfig.
+func presentCond(p *ppath, m, idx string) string {
+	c := fmt.Sprintf("%s.F[%s].Pres != Set", m, idx)
+	if p.user {
+		c += fmt.Sprintf(" || %s.F[%s].Pos.Line == 0", m, idx)
+	}
+	return c
 }
 
 // methodName is the Go name of a shape's method with a prefix, unique per shape.
@@ -26,6 +39,9 @@ func (c *compiler) methodName(prefix string, p *ppath) string {
 		}
 	}
 	name := prefix + strings.Join(parts, "")
+	if p.user {
+		name = prefix + "User" + strings.Join(parts, "")
+	}
 	if c.used(name) {
 		name = fmt.Sprintf("%s%d", name, len(c.getters))
 	}
@@ -226,7 +242,7 @@ func (c *compiler) genGet(p *ppath) string {
 	} else {
 		val = fmt.Sprintf("rt.Some(%s)", c.convOut(leaf, w.ci+"."+leaf.Access))
 	}
-	w.line("if %s.F[%s].Pres != Set {\n\t\t%s\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf), fail)
+	w.line("if %s {\n\t\t%s\n\t}", presentCond(p, w.mi, c.emitterConst(lastOwner(ir), leaf)), fail)
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[%s] {\n%s\treturn %s\n}\n\n", name, keyParams(p), goBase(p), w.sb.String(), val))
 	return name
 }
@@ -244,7 +260,7 @@ func (c *compiler) genHas(p *ppath) string {
 		if leaf == nil {
 			panic("has of a leaf")
 		}
-		w.line("if %s.F[%s].Pres != Set {\n\t\treturn false\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
+		w.line("if %s {\n\t\treturn false\n\t}", presentCond(p, w.mi, c.emitterConst(lastOwner(ir), leaf)))
 		if leaf.Ptr {
 			w.line("return %s.%s != nil", w.ci, leaf.Access)
 		} else {
@@ -331,7 +347,8 @@ func (c *compiler) genSet(p *ppath) string {
 	} else {
 		assign = fmt.Sprintf("\t\t%s.%s = %s(v.V)\n", w.ci, leaf.Access, valType(leaf))
 	}
-	w.line("if v.Ok {\n%s\t\t%s.F[%s] = FieldMeta{Pos: %s.F[%s].Pos, Pres: Set}\n\t} else {\n%s\t\t%s.F[%s].Pres = Absent\n\t}", assign, w.mi, cn, w.mi, cn, clear, w.mi, cn)
+	// a rule's write leaves the value without a location, as Go's writes do: @userconfig is false for it
+	w.line("if v.Ok {\n%s\t\t%s.F[%s] = FieldMeta{Pres: Set}\n\t} else {\n%s\t\t%s.F[%s].Pres = Absent\n\t}", assign, w.mi, cn, clear, w.mi, cn)
 	params := keyParams(p)
 	sep := ""
 	if params != "" {

@@ -236,6 +236,19 @@ def split_tail(text):
     return text.strip()
 
 
+HOLE_RE = re.compile(r"\$\{[^{}]*\}|\{([^{}]*)\}")  # "${...}" is text, as in Go's messages
+
+
+def message_holes(text):
+    """The {expr} holes of a rule's message: the text after its severity letter, on any line."""
+    holes = []
+    for ln in text.split("\n"):
+        m = SEV_RE.search(DELTA_RE.sub("", ln))
+        if m:
+            holes += [h for h in HOLE_RE.findall(m.group(2)) if h]
+    return holes
+
+
 def is_executable(kind, text, funcs):
     """text is the rule body after the kind keyword, continuation lines joined by newline."""
     body = split_tail(text.split("\n")[0])
@@ -254,6 +267,9 @@ def is_executable(kind, text, funcs):
     ok, why = parses(body, funcs)
     if ok and guard is not None:
         ok, why = parses(guard, funcs)
+    for hole in message_holes(text):
+        if ok and not parses(hole.strip(), funcs)[0]:
+            return False, "message hole {%s} does not parse" % hole.strip()
     return ok, why
 
 

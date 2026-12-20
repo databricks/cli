@@ -6,6 +6,7 @@
 package dspec
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -96,6 +97,38 @@ func Severity(line string) (sev byte, msg string) {
 		return 0, ""
 	}
 	return line[m[2]], strings.TrimSpace(line[m[3]:])
+}
+
+// Template splits a message into its literal parts and the expressions of its {expr} holes. parts has
+// one element more than exprs: the text before each hole and the text after the last one. A "${...}"
+// is text, as Go writes it in its messages, not a hole.
+func Template(msg string) (parts, exprs []string, err error) {
+	var buf strings.Builder
+	for i := 0; i < len(msg); i++ {
+		switch msg[i] {
+		case '$':
+			if j := strings.IndexByte(msg[i:], '}'); i+1 < len(msg) && msg[i+1] == '{' && j > 0 {
+				buf.WriteString(msg[i : i+j+1])
+				i += j
+				continue
+			}
+			buf.WriteByte('$')
+		case '{':
+			j := strings.IndexByte(msg[i:], '}')
+			if j < 0 {
+				return nil, nil, fmt.Errorf("message %q: { without }", msg)
+			}
+			parts = append(parts, buf.String())
+			buf.Reset()
+			exprs = append(exprs, strings.TrimSpace(msg[i+1:i+j]))
+			i += j
+		case '}':
+			return nil, nil, fmt.Errorf("message %q: } without {", msg)
+		default:
+			buf.WriteByte(msg[i])
+		}
+	}
+	return append(parts, buf.String()), exprs, nil
 }
 
 // Marker returns the Δ marker of a rule's text (Δ6a), or "" when it has none.

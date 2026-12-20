@@ -29,7 +29,7 @@
 #
 #   Reading a path in an expression = reading its FINAL value = a graph edge.
 #   ${a.b} in user data is the same edge, found at run time.
-#   Accessors:  F@userconfig  as written (type Raw).   F@resolved  after default and resolve, before xform.
+#   Accessors:  F@userconfig  as written by a file: absent once a rule has written the value (no location, as in Go).   F@resolved  after default and resolve, before xform.
 #   Names in expressions:  .  this value     ..x  sibling field x     res  enclosing resource
 #                          key  enclosing map key      type  resource type      task  enclosing task
 #   Containers: a map or list is final when its children are; its own xform sees final children.

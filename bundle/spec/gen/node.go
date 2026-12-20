@@ -224,7 +224,11 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			if err != nil {
 				return "", err
 			}
-			sets = fmt.Sprintf("if %s {\n\ts.report(%s, %s, %q, Pos{}, %s)\n}\n", c.truthy(userSet), ruleLit(r.Rule), severityGo(sev), msg, c.pathParts(sc)) + sets
+			m, err := c.msgExpr(msg, sc)
+			if err != nil {
+				return "", err
+			}
+			sets = fmt.Sprintf("if %s {\n\ts.report(%s, %s, %s, Pos{}, %s)\n}\n", c.truthy(userSet), ruleLit(r.Rule), severityGo(sev), m, c.pathParts(sc)) + sets
 		}
 		return head + wrap(sets), nil
 	case "fill":
@@ -303,10 +307,44 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if msg == "" {
 			msg = fmt.Sprintf("spec line %d", r.Rule.Line)
 		}
-		fail := fmt.Sprintf("\tif !%s {\n\t\ts.report(%s, %s, %q, Pos{}, %s)\n\t}\n", c.truthy(v), ruleLit(r.Rule), sevName, msg, c.pathParts(sc))
+		m, err := c.msgExpr(msg, sc)
+		if err != nil {
+			return "", err
+		}
+		fail := fmt.Sprintf("\tif !%s {\n\t\ts.report(%s, %s, %s, Pos{}, %s)\n\t}\n", c.truthy(v), ruleLit(r.Rule), sevName, m, c.pathParts(sc))
 		return head + wrap(fail), nil
 	}
 	return "", fmt.Errorf("kind %s is not in the slice", r.Rule.Kind)
+}
+
+// msgExpr is the Go string expression of a message: its literal text, with each {expr} hole replaced by
+// the text of the value of that expression in the rule's scope (Go's fmt text for the same value).
+func (c *compiler) msgExpr(msg string, sc *scope) (string, error) {
+	parts, exprs, err := dspec.Template(msg)
+	if err != nil {
+		return "", err
+	}
+	if len(exprs) == 0 {
+		return fmt.Sprintf("%q", msg), nil
+	}
+	var pieces []string
+	for i, part := range parts {
+		if part != "" {
+			pieces = append(pieces, fmt.Sprintf("%q", part))
+		}
+		if i == len(exprs) {
+			break
+		}
+		v, err := c.parseAndEval(exprs[i], sc)
+		if err != nil {
+			return "", fmt.Errorf("message hole {%s}: %w", exprs[i], err)
+		}
+		if v.opt == "" {
+			return "", fmt.Errorf("message hole {%s} is not a scalar", exprs[i])
+		}
+		pieces = append(pieces, fmt.Sprintf("rt.Text(%s).V", v.opt))
+	}
+	return strings.Join(pieces, " + "), nil
 }
 
 // ruleLit is the engine.Rule of a spec rule: its line and its Δ marker, the id of its diagnostics.

@@ -22,6 +22,12 @@ let <name> = <expr>
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
   `deferred: skip|keep|error`; `Δn`; `(§10 En)`. They are not part of the expression.
+- A message may hold `{expr}` holes. Each hole is an expression in the rule's own context (the field,
+  `.`, the key and the sibling paths of the rule), and its value is written as text, as a reference
+  writes a scalar: a string as it is, a bool or a number as its literal. The hole is evaluated only
+  when the rule fires. A hole that does not parse makes the rule English. Example:
+  `E no such target. Available targets: {keys(targets)}` (a list is not a scalar: write the
+  text with `join`).
 - Several `default` rules on one field need disjoint `when` guards. To express priority, write one
   default with `??` or a nested ternary.
 - A field header may use `*`, `[*]`, `{a,b}`. Expressions may not use `{a,b}`.
@@ -43,6 +49,10 @@ macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e) 
             `.all(v, e)` etc. apply to this value
 ```
 
+- `F@userconfig` is the value as a file wrote it. A value a rule wrote has no location (Go's
+  `Locations()` is empty for it), so the accessor is absent for it. Go's `bundle/config/validate`
+  checks that test a user value (`pipeline_development_deprecated.go:33`) read it this way. An
+  object path keeps the presence test only; its location is not modeled.
 - A path with `*` or `[*]` evaluates to the list of matched values.
 - `a ?? b` is `a` if set, else `b`. `absent` is the missing value (null and missing are the same).
 - Two bare words in a row never parse. That is what makes prose fail.

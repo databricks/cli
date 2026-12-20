@@ -83,9 +83,15 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 			}
 			return v, err
 		}
-		// "@userconfig" is the value as written. No rule writes the fields this skeleton reads with
-		// it, so the current value is the one written (checked in selectRules by the rule list).
-		return c.eval(x.X, sc)
+		// "@userconfig" is the value as written by a file: present, with a location. A leaf is read
+		// through the user accessors; an object keeps its presence (its location is not modeled).
+		v, err := c.eval(x.X, sc)
+		if v.path != nil && v.path.leaf != nil {
+			u := *v.path
+			u.user = true
+			v.path = &u
+		}
+		return v, err
 	case *dspec.Unary:
 		v, err := c.eval(x.X, sc)
 		if err != nil {
