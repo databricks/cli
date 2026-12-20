@@ -1,0 +1,51 @@
+# configure_dashboards_serialized_dashboard.go, configure_genie_space_serialized_space.go: the
+# serialized form is a string or a map, and is not given together with file_path.
+bundle:
+  name: serialized
+workspace:
+  host: https://acme.test
+targets:
+  dashboard_both:
+    resources:
+      dashboards:
+        d:
+          display_name: d
+          warehouse_id: w
+          file_path: ./d.lvdash.json
+          serialized_dashboard: "{}"
+  dashboard_kind:
+    resources:
+      dashboards:
+        d:
+          display_name: d
+          warehouse_id: w
+          serialized_dashboard: [1]
+  genie_kind:
+    resources:
+      genie_spaces:
+        g:
+          title: g
+          warehouse_id: w
+          serialized_space: [1]
+  genie_file_missing:
+    resources:
+      genie_spaces:
+        g:
+          title: g
+          warehouse_id: w
+          file_path: ./none.json
+  dashboard_file_missing:
+    resources:
+      dashboards:
+        d:
+          display_name: d
+          warehouse_id: w
+          file_path: ./none.lvdash.json
+  dashboard_map:
+    resources:
+      dashboards:
+        d:
+          display_name: d
+          warehouse_id: w
+          serialized_dashboard:
+            pages: []

@@ -1,0 +1,26 @@
+# load_dbalert_files.go: an alert takes its definition from its file; the file holds no reference, and
+# beside file_path only a few fields may be written. In development the presets apply to what the
+# file gives (the file is read first: resource_mutator.go:206, 42).
+bundle:
+  name: alert-file
+workspace:
+  host: https://acme.test
+resources:
+  alerts:
+    a:
+      warehouse_id: w
+      file_path: ./ok.dbalert.json
+targets:
+  dev:
+    mode: development
+  plain: {}
+  with_reference:
+    resources:
+      alerts:
+        a:
+          file_path: ./ref.dbalert.json
+  extra_field:
+    resources:
+      alerts:
+        a:
+          query_text: select 2

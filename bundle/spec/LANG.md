@@ -160,9 +160,12 @@ Meaning where not obvious:
   artifact source: a default, a glob match) tests it with `is_os_abs`, never with `is_abs`. `abs(p)`
   never joins such a path to a folder. `abs(p)` is the cleaned
   path of p: a p that is absolute for the OS is only cleaned, any other p is taken from the bundle
-  folder (from the working directory of the run while the bundle folder is being found, L1) (on Windows a path with a leading `/` has no drive and is such a path). A field that holds a path
-  of the machine in the output (`artifacts.*.path`) is written with the separators of the OS, as Go
-  `filepath.Join` writes it (artifacts/prepare.go:94); that is the kernel's last step, not a rule.
+  folder (from the working directory of the run while the bundle folder is being found, L1) (on Windows a path with a leading `/` has no drive and is such a path). The fields that hold a path
+  of the machine in the output (`artifacts.*.path` and `artifacts.*.files[*].source`) are written with
+  the separators of the OS, as Go `filepath.Join` and `filepath.Glob` write them (artifacts/prepare.go:
+  70, 94; expand_globs.go:70); that is the kernel's last step of Initialize, not a rule: every rule
+  and every check reads them as slash paths. `os()` is the OS of the run as Go names it (`windows`,
+  `linux`, `darwin`): a rule that depends on it says so (the default wheel build command).
 - `flag(name)`, `env(name)` command-line flag and environment variable, absent when not given.
 - `stat(p)` one of `absent file notebook dir`. `read(p)` file content. `glob(p)` sorted matches.
 - `is_kind(x, k)` k one of `string bool int float map list`.
@@ -230,7 +233,9 @@ path is the file of the path it came from.
 
 `managed <expr> [when <expr>]  [E|W message]`. The CLI's value replaces any value of the field. A value
 a file wrote is reported: an error, or a warning when the rule says `W`, with the rule's message when
-it has one (the default text names the field). A value written as `""` is no user value. A managed
+it has one (the default text names the field). A value written as `""` is no user value. `F@userconfig` of a
+field below a managed field is still the value the files wrote there (a check on
+`jobs.*.deployment.deployment_id` reads it). A managed
 field is not resolved and has no xform; it does not wait for the layer of its parent, so an input
 rule of the parent may read it.
 

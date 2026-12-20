@@ -1,0 +1,14 @@
+# Δ44: ** in a pipeline library path matches one directory level (filepath.Glob); the spec warns.
+bundle:
+  name: double-star
+workspace:
+  host: https://acme.test
+resources:
+  pipelines:
+    p:
+      name: p
+      libraries:
+        - notebook:
+            path: ./src/**/nb.py
+        - file:
+            path: ./src/**/plain.py
