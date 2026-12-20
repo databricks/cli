@@ -8,16 +8,19 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -243,4 +246,19 @@ func TestIngestUnaryReportsServerRejection(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchRejected}, writeErr.Progress)
 	assert.Contains(t, err.Error(), `(server message: "server says InvalidArgument")`)
+}
+
+func TestIngestUnarySetsApplicationName(t *testing.T) {
+	var userAgent string
+	endpoint := startZerobusServer(t, func(ctx context.Context) error {
+		md, ok := metadata.FromIncomingContext(ctx)
+		require.True(t, ok)
+		userAgent = strings.Join(md.Get("user-agent"), " ")
+		return nil
+	})
+	tokens := startTokenServer(t, false)
+
+	_, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true)
+	require.NoError(t, err)
+	assert.Contains(t, userAgent, "databricks-cli/"+build.GetInfo().Version)
 }
