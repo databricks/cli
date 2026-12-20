@@ -130,8 +130,8 @@ batches of up to about 10 MB and sent one after another. Each batch lands
 completely or not at all, so input up to 10 MB is all-or-nothing.
 
 The SDK retries retryable failures, such as a timeout. A batch that is
-retried after a timeout or a lost connection can be written twice, so delivery
-is at-least-once. Each attempt can take up to 60 seconds, so the command prints
+retried after a timeout or a lost connection can be written more than once, so
+delivery is at-least-once. Each attempt can take up to 60 seconds, so the command prints
 a line on stderr for each retry. 5 attempts is the most; a second auth
 rejection stops the retries.
 
@@ -190,8 +190,8 @@ Ingested 500 records (42310 bytes) into main.default.events in 1 batch in 120 ms
 ```
 
 With `--output json`, it prints the same result as JSON. If a batch may be
-written more than once, the result also has `maybe_duplicated`, a list of `[first, last]`
-record ranges; it is left out when it is empty:
+written more than once, the result also has `maybe_duplicated`, a list of
+`[first, last]` record ranges; it is left out when it is empty:
 
 ```json
 {
