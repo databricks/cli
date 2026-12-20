@@ -1017,7 +1017,7 @@ func TestNormalizeStructDropEmptyStringsKeepsNonEmpty(t *testing.T) {
 	assert.Equal(t, "value", opt.MustString())
 }
 
-func TestNormalizePrefixesDiagnosticPaths(t *testing.T) {
+func TestNormalizeNestedDiagnosticPath(t *testing.T) {
 	type Item struct {
 		Foo int `json:"foo"`
 	}
