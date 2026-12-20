@@ -196,7 +196,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 				return "", err
 			}
 			sets = fmt.Sprintf("if !%s {\n%s}\n", c.presentExpr(sc), indent(alloc))
-			var setsSb199 strings.Builder
+			var setsBuf strings.Builder
 			for i, k := range ml.Keys {
 				child, err := c.childScope(sc, k)
 				if err != nil {
@@ -206,9 +206,9 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 				if err != nil {
 					return "", err
 				}
-				setsSb199.WriteString(c.setStmt(child, v) + c.resolveStmt(child))
+				setsBuf.WriteString(c.setStmt(child, v) + c.resolveStmt(child))
 			}
-			sets += setsSb199.String()
+			sets += setsBuf.String()
 		} else {
 			v, err := c.eval(e, sc)
 			if err != nil {
@@ -239,7 +239,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			return "", errors.New("fill is compiled for a map literal over a struct only")
 		}
 		var sets string
-		var setsSb240 strings.Builder
+		var setsBuf strings.Builder
 		for i, k := range ml.Keys {
 			child, err := c.childScope(sc, k)
 			if err != nil {
@@ -249,9 +249,9 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			if err != nil {
 				return "", err
 			}
-			setsSb240.WriteString(fmt.Sprintf("if !%s {\n%s}\n", c.presentExpr(child), indent(c.setStmt(child, v)+c.resolveStmt(child))))
+			fmt.Fprintf(&setsBuf, "if !%s {\n%s}\n", c.presentExpr(child), indent(c.setStmt(child, v)+c.resolveStmt(child)))
 		}
-		sets += setsSb240.String()
+		sets += setsBuf.String()
 		return head + wrap(fmt.Sprintf("if %s {\n%s}\n", c.presentExpr(sc), indent(sets))), nil
 	case "input", "xform":
 		v, err := c.parseAndEval(body, sc)

@@ -326,7 +326,7 @@ func (e *emitter) elemsHelper(f *Field) string {
 	e.plainFuncs[name] = name
 	fmt.Fprintf(&e.plain, "// %s decodes a %s and the meta of each kept element, aligned with it.\n", name, f.GoType)
 	fmt.Fprintf(&e.plain, "func %s(d *decoder, n *yaml.Node, m *FieldMeta) (%s, []FieldMeta, bool) {\n", name, f.GoType)
-	fmt.Fprintf(&e.plain, "\titems, ok := d.sequence(n, m)\n\tif !ok {\n\t\treturn nil, nil, false\n\t}\n")
+	fmt.Fprintf(&e.plain, "\titems, ok := d.sequence(n, m)\n\tif !ok {\n\t\treturn nil, %s, false\n\t}\n", "nil")
 	fmt.Fprintf(&e.plain, "\tout := make(%s, 0, len(items))\n\tmetas := make([]FieldMeta, 0, len(items))\n", f.GoType)
 	fmt.Fprintf(&e.plain, "\tfor _, it := range items {\n\t\td.pushIndex(len(out))\n\t\tvar em FieldMeta\n")
 	fmt.Fprintf(&e.plain, "\t\tif x, ok := d.str(it, &em); ok {\n\t\t\tout = append(out, string(x))\n\t\t\tmetas = append(metas, em)\n\t\t}\n\t\td.pop()\n\t}\n")
