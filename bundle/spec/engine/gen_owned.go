@@ -23,6 +23,7 @@ var OwnedFields = []string{
 	"bundle.target",
 	"bundle.terraform",
 	"experimental.immutable_folder",
+	"experimental.python_wheel_wrapper",
 	"permissions",
 	"presets.jobs_max_concurrent_runs",
 	"presets.name_prefix",
@@ -32,15 +33,18 @@ var OwnedFields = []string{
 	"presets.trigger_pause_status",
 	"resources.alerts.*.display_name",
 	"resources.alerts.*.file_path",
+	"resources.alerts.*.parent_path",
 	"resources.alerts.*.permissions",
 	"resources.alerts.*.run_as",
 	"resources.alerts.*.schedule.pause_status",
+	"resources.apps.*.config.env[*]",
 	"resources.apps.*.description",
 	"resources.apps.*.name",
 	"resources.apps.*.permissions",
 	"resources.apps.*.source_code_path",
 	"resources.apps.*.thumbnail_path",
 	"resources.catalogs.*.name",
+	"resources.cluster_policies.*.definition",
 	"resources.cluster_policies.*.name",
 	"resources.cluster_policies.*.permissions",
 	"resources.clusters.*.autotermination_minutes",
@@ -56,12 +60,14 @@ var OwnedFields = []string{
 	"resources.clusters.*.permissions",
 	"resources.clusters.*.workload_type.clients.jobs",
 	"resources.clusters.*.workload_type.clients.notebooks",
+	"resources.dashboards.*",
 	"resources.dashboards.*.display_name",
 	"resources.dashboards.*.embed_credentials",
 	"resources.dashboards.*.file_path",
 	"resources.dashboards.*.parent_path",
 	"resources.dashboards.*.permissions",
 	"resources.dashboards.*.serialized_dashboard",
+	"resources.data_quality_monitors.*.data_profiling_config.schedule",
 	"resources.database_catalogs.*.name",
 	"resources.database_instances.*.name",
 	"resources.database_instances.*.permissions",
@@ -75,6 +81,7 @@ var OwnedFields = []string{
 	"resources.genie_agents.*.name",
 	"resources.genie_agents.*.parent_path",
 	"resources.genie_agents.*.permissions",
+	"resources.genie_spaces.*",
 	"resources.genie_spaces.*.parent_path",
 	"resources.genie_spaces.*.permissions",
 	"resources.genie_spaces.*.serialized_space",
@@ -82,8 +89,12 @@ var OwnedFields = []string{
 	"resources.instance_pools.*.custom_tags",
 	"resources.instance_pools.*.instance_pool_name",
 	"resources.instance_pools.*.permissions",
+	"resources.job_runs.*.idempotency_token",
+	"resources.job_runs.*.resolved_job_id",
 	"resources.jobs.*.continuous.pause_status",
 	"resources.jobs.*.deployment",
+	"resources.jobs.*.deployment.deployment_id",
+	"resources.jobs.*.deployment.version_id",
 	"resources.jobs.*.edit_mode",
 	"resources.jobs.*.environments[*].spec.dependencies[*]",
 	"resources.jobs.*.environments[*].spec.project_environment",
@@ -152,6 +163,7 @@ var OwnedFields = []string{
 	"resources.jobs.*.tasks[*].task_key",
 	"resources.jobs.*.trigger.pause_status",
 	"resources.jobs.*.triggers[*].pause_status",
+	"resources.model_serving_endpoints.*.config.served_entities",
 	"resources.model_serving_endpoints.*.name",
 	"resources.model_serving_endpoints.*.permissions",
 	"resources.models.*.name",
@@ -161,6 +173,8 @@ var OwnedFields = []string{
 	"resources.pipelines.*.channel",
 	"resources.pipelines.*.continuous",
 	"resources.pipelines.*.deployment",
+	"resources.pipelines.*.deployment.deployment_id",
+	"resources.pipelines.*.deployment.version_id",
 	"resources.pipelines.*.development",
 	"resources.pipelines.*.edition",
 	"resources.pipelines.*.environment.dependencies[*]",
@@ -179,6 +193,7 @@ var OwnedFields = []string{
 	"resources.postgres_projects.*.display_name",
 	"resources.postgres_projects.*.permissions",
 	"resources.quality_monitors.*.output_schema_name",
+	"resources.quality_monitors.*.schedule",
 	"resources.registered_models.*.catalog_name",
 	"resources.registered_models.*.name",
 	"resources.registered_models.*.schema_name",
@@ -186,9 +201,11 @@ var OwnedFields = []string{
 	"resources.schemas.*.name",
 	"resources.secret_scopes.*.name",
 	"resources.secret_scopes.*.permissions",
+	"resources.secret_scopes.*.permissions[*]",
 	"resources.secrets.*.catalog_name",
 	"resources.secrets.*.name",
 	"resources.secrets.*.schema_name",
+	"resources.sql_warehouses.*",
 	"resources.sql_warehouses.*.auto_stop_mins",
 	"resources.sql_warehouses.*.enable_photon",
 	"resources.sql_warehouses.*.max_num_clusters",
@@ -212,14 +229,27 @@ var OwnedFields = []string{
 	"variables.*.default",
 	"variables.*.lookup",
 	"variables.*.value",
+	"workspace.account_id",
 	"workspace.artifact_path",
+	"workspace.auth_type",
+	"workspace.azure_client_id",
+	"workspace.azure_environment",
+	"workspace.azure_login_app_id",
+	"workspace.azure_tenant_id",
+	"workspace.azure_workspace_resource_id",
+	"workspace.client_id",
 	"workspace.current_user.domain_friendly_name",
 	"workspace.current_user.short_name",
 	"workspace.file_path",
+	"workspace.google_service_account",
+	"workspace.host",
+	"workspace.metadata_service_url",
+	"workspace.profile",
 	"workspace.resource_path",
 	"workspace.root_path",
 	"workspace.state_path",
 	"workspace.sync_mode",
+	"workspace.workspace_id",
 }
 
 // OwnedRules are the spec lines of the rules that are compiled or claimed by a step.
@@ -269,6 +299,7 @@ var OwnedRules = map[int]bool{
 	383:  true, // sync.{include, exclude}#xform#1
 	384:  true, // sync.{include, exclude}#check#1
 	385:  true, // sync.{include, exclude}#check#2
+	391:  true, // workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}#check#1
 	394:  true, // workspace.current_user.short_name#managed#1
 	396:  true, // workspace.current_user.domain_friendly_name#managed#1
 	401:  true, // workspace.sync_mode#default#1
@@ -360,6 +391,8 @@ var OwnedRules = map[int]bool{
 	611:  true, // resources.sql_warehouses.*.tags.custom_tags#fill#1
 	615:  true, // {dashboards,genie_spaces,genie_agents}.*.parent_path#default#1
 	616:  true, // {dashboards,genie_spaces,genie_agents}.*.parent_path#xform#1
+	618:  true, // alerts.*.parent_path#default#1
+	619:  true, // alerts.*.parent_path#check#1
 	626:  true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1
 	627:  true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1
 	629:  true, // {volumes,secrets,registered_models}.*.schema_name#xform#1
@@ -418,9 +451,12 @@ var OwnedRules = map[int]bool{
 	746:  true, // jobs.*.tasks[*]†.notebook_task.source#default#1
 	748:  true, // jobs.*.tasks[*]†.spark_python_task.source#default#1
 	750:  true, // jobs.*.tasks[*]†.sql_task.file.source#default#1
+	753:  true, // {jobs,pipelines}.*.deployment.deployment_id#check#1
+	755:  true, // {jobs,pipelines}.*.deployment.version_id#check#1
 	757:  true, // jobs.*.deployment#managed#1
 	759:  true, // jobs.*.format#managed#1
 	762:  true, // jobs.*.edit_mode#managed#1
+	772:  true, // experimental.python_wheel_wrapper#check#1
 	775:  true, // pipelines.*.edition#default#1
 	776:  true, // pipelines.*.channel#default#1
 	777:  true, // pipelines.*.run_as#default#1
@@ -445,14 +481,27 @@ var OwnedRules = map[int]bool{
 	910:  true, // genie_spaces.*.serialized_space#check#2
 	911:  true, // genie_spaces.*.serialized_space#check#3
 	912:  true, // dashboards.*.embed_credentials#default#1
+	916:  true, // dashboards.*#check#1
+	917:  true, // dashboards.*#check#2
+	918:  true, // dashboards.*#check#3
+	920:  true, // genie_spaces.*#check#1
+	923:  true, // cluster_policies.*.definition#xform#1
 	924:  true, // sql_warehouses.*.auto_stop_mins#default#1
 	925:  true, // sql_warehouses.*.enable_photon#default#1
 	926:  true, // sql_warehouses.*.max_num_clusters#default#1
 	927:  true, // sql_warehouses.*.spot_instance_policy#default#1
+	928:  true, // sql_warehouses.*#check#1
 	929:  true, // clusters.*.autotermination_minutes#default#1
 	930:  true, // volumes.*.volume_type#default#1
 	933:  true, // volumes.*.volume_path#managed#1
 	936:  true, // apps.*.description#default#1
+	945:  true, // apps.*.config.env[*]#check#1
+	957:  true, // model_serving_endpoints.*.config.served_entities#check#1
+	959:  true, // quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#drop#1
+	960:  true, // quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule#check#1
+	970:  true, // secret_scopes.*.permissions[*]#check#1
+	974:  true, // job_runs.*.idempotency_token#managed#1
+	975:  true, // job_runs.*.resolved_job_id#managed#1
 	1006: true, // artifacts#default#1
 	1012: true, // artifacts.*.path#default#1
 	1017: true, // artifacts.*.dynamic_version#xform#1

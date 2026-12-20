@@ -156,6 +156,7 @@ func (s *state) runRules() {
 	s.rule_resources()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_current_user_domain_friendly_name()
+	s.rule_experimental_python_wheel_wrapper()
 	s.rule_step_stepLookupVariables()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -164,6 +165,19 @@ func (s *state) runRules() {
 	s.epoch++
 	s.rule_workspace_root_path()
 	s.rule_workspace_file_path()
+	s.rule_workspace_host()
+	s.rule_workspace_profile()
+	s.rule_workspace_auth_type()
+	s.rule_workspace_metadata_service_url()
+	s.rule_workspace_client_id()
+	s.rule_workspace_google_service_account()
+	s.rule_workspace_azure_workspace_resource_id()
+	s.rule_workspace_azure_client_id()
+	s.rule_workspace_azure_tenant_id()
+	s.rule_workspace_azure_environment()
+	s.rule_workspace_azure_login_app_id()
+	s.rule_workspace_account_id()
+	s.rule_workspace_workspace_id()
 	s.rule_workspace_resource_path()
 	s.rule_workspace_artifact_path()
 	s.rule_workspace_state_path()
@@ -412,6 +426,10 @@ func (s *state) runRules() {
 	}
 	for _, k0 := range s.keysResourcesGenieSpaces().V {
 		ck0, mk0 := s.entryResourcesGenieSpaces(rt.Some(k0))
+		s.rule_resources_genie_spaces_x(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesGenieSpaces().V {
+		ck0, mk0 := s.entryResourcesGenieSpaces(rt.Some(k0))
 		s.rule_resources_genie_spaces_x_serialized_space(rt.Some(k0), ck0, mk0)
 	}
 	s.rule_sync_paths()
@@ -579,6 +597,10 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesGenieAgents(rt.Some(k0))
 		s.rule_resources_genie_agents_x_parent_path(rt.Some(k0), ck0, mk0)
 	}
+	for _, k0 := range s.keysResourcesAlerts().V {
+		ck0, mk0 := s.entryResourcesAlerts(rt.Some(k0))
+		s.rule_resources_alerts_x_parent_path(rt.Some(k0), ck0, mk0)
+	}
 	s.rule_step_stepPythonArtifact()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -734,6 +756,22 @@ func (s *state) runRules() {
 	}
 	for _, k0 := range s.keysResourcesJobs().V {
 		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		s.rule_resources_jobs_x_deployment_deployment_id(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
+		s.rule_resources_pipelines_x_deployment_deployment_id(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
+		s.rule_resources_jobs_x_deployment_version_id(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		ck0, mk0 := s.entryResourcesPipelines(rt.Some(k0))
+		s.rule_resources_pipelines_x_deployment_version_id(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
 		s.rule_resources_jobs_x_deployment(rt.Some(k0), ck0, mk0)
 	}
 	for _, k0 := range s.keysResourcesJobs().V {
@@ -764,6 +802,14 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
 		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0), ck0, mk0)
 	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		ck0, mk0 := s.entryResourcesDashboards(rt.Some(k0))
+		s.rule_resources_dashboards_x(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesClusterPolicies().V {
+		ck0, mk0 := s.entryResourcesClusterPolicies(rt.Some(k0))
+		s.rule_resources_cluster_policies_x_definition(rt.Some(k0), ck0, mk0)
+	}
 	for _, k0 := range s.keysResourcesSqlWarehouses().V {
 		ck0, mk0 := s.entryResourcesSqlWarehouses(rt.Some(k0))
 		s.rule_resources_sql_warehouses_x_auto_stop_mins(rt.Some(k0), ck0, mk0)
@@ -780,6 +826,10 @@ func (s *state) runRules() {
 		ck0, mk0 := s.entryResourcesSqlWarehouses(rt.Some(k0))
 		s.rule_resources_sql_warehouses_x_spot_instance_policy(rt.Some(k0), ck0, mk0)
 	}
+	for _, k0 := range s.keysResourcesSqlWarehouses().V {
+		ck0, mk0 := s.entryResourcesSqlWarehouses(rt.Some(k0))
+		s.rule_resources_sql_warehouses_x(rt.Some(k0), ck0, mk0)
+	}
 	for _, k0 := range s.keysResourcesClusters().V {
 		ck0, mk0 := s.entryResourcesClusters(rt.Some(k0))
 		s.rule_resources_clusters_x_autotermination_minutes(rt.Some(k0), ck0, mk0)
@@ -795,6 +845,40 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesApps().V {
 		ck0, mk0 := s.entryResourcesApps(rt.Some(k0))
 		s.rule_resources_apps_x_description(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesApps().V {
+		ck0, mk0 := s.entryResourcesApps(rt.Some(k0))
+		for i0 := range s.countResourcesAppsConfigEnvIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesAppsConfigEnvEachIn3(ck0, mk0, i0)
+			s.rule_resources_apps_x_config_env_each(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesModelServingEndpoints().V {
+		ck0, mk0 := s.entryResourcesModelServingEndpoints(rt.Some(k0))
+		s.rule_resources_model_serving_endpoints_x_config_served_entities(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesQualityMonitors().V {
+		ck0, mk0 := s.entryResourcesQualityMonitors(rt.Some(k0))
+		s.rule_resources_quality_monitors_x_schedule(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesDataQualityMonitors().V {
+		ck0, mk0 := s.entryResourcesDataQualityMonitors(rt.Some(k0))
+		s.rule_resources_data_quality_monitors_x_data_profiling_config_schedule(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesSecretScopes().V {
+		ck0, mk0 := s.entryResourcesSecretScopes(rt.Some(k0))
+		for i0 := range s.countResourcesSecretScopesPermissionsIn3(ck0, mk0) {
+			ci0, mi0 := s.entryResourcesSecretScopesPermissionsEachIn3(ck0, mk0, i0)
+			s.rule_resources_secret_scopes_x_permissions_each(rt.Some(k0), i0, ck0, mk0, ci0, mi0)
+		}
+	}
+	for _, k0 := range s.keysResourcesJobRuns().V {
+		ck0, mk0 := s.entryResourcesJobRuns(rt.Some(k0))
+		s.rule_resources_job_runs_x_idempotency_token(rt.Some(k0), ck0, mk0)
+	}
+	for _, k0 := range s.keysResourcesJobRuns().V {
+		ck0, mk0 := s.entryResourcesJobRuns(rt.Some(k0))
+		s.rule_resources_job_runs_x_resolved_job_id(rt.Some(k0), ck0, mk0)
 	}
 	s.rule_step_stepArtifacts()
 	s.keys = [keyCaches]keyCache{}
@@ -828,9 +912,9 @@ func (s *state) runRules() {
 	s.epoch++
 }
 
-const onceNodes = 23
+const onceNodes = 37
 
-const keyCaches = 34
+const keyCaches = 37
 
 func (s *state) ensureRef(path string) {
 	switch path {
@@ -862,6 +946,32 @@ func (s *state) ensureRef(path string) {
 		s.rule_workspace_root_path()
 	case "workspace.file_path":
 		s.rule_workspace_file_path()
+	case "workspace.host":
+		s.rule_workspace_host()
+	case "workspace.profile":
+		s.rule_workspace_profile()
+	case "workspace.auth_type":
+		s.rule_workspace_auth_type()
+	case "workspace.metadata_service_url":
+		s.rule_workspace_metadata_service_url()
+	case "workspace.client_id":
+		s.rule_workspace_client_id()
+	case "workspace.google_service_account":
+		s.rule_workspace_google_service_account()
+	case "workspace.azure_workspace_resource_id":
+		s.rule_workspace_azure_workspace_resource_id()
+	case "workspace.azure_client_id":
+		s.rule_workspace_azure_client_id()
+	case "workspace.azure_tenant_id":
+		s.rule_workspace_azure_tenant_id()
+	case "workspace.azure_environment":
+		s.rule_workspace_azure_environment()
+	case "workspace.azure_login_app_id":
+		s.rule_workspace_azure_login_app_id()
+	case "workspace.account_id":
+		s.rule_workspace_account_id()
+	case "workspace.workspace_id":
+		s.rule_workspace_workspace_id()
 	case "workspace.resource_path":
 		s.rule_workspace_resource_path()
 	case "workspace.artifact_path":
@@ -1203,6 +1313,149 @@ func (s *state) rule_sync_exclude() {
 	}
 }
 
+func (s *state) rule_workspace_host() {
+	if s.ran[21] {
+		return
+	}
+	s.ran[21] = true
+	s.resolveWorkspaceHost()
+	if !!rt.HasRefText(s.getUserWorkspaceHost().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "host")
+	}
+}
+
+func (s *state) rule_workspace_profile() {
+	if s.ran[22] {
+		return
+	}
+	s.ran[22] = true
+	s.resolveWorkspaceProfile()
+	if !!rt.HasRefText(s.getUserWorkspaceProfile().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "profile")
+	}
+}
+
+func (s *state) rule_workspace_auth_type() {
+	if s.ran[23] {
+		return
+	}
+	s.ran[23] = true
+	s.resolveWorkspaceAuthType()
+	if !!rt.HasRefText(s.getUserWorkspaceAuthType().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "auth_type")
+	}
+}
+
+func (s *state) rule_workspace_metadata_service_url() {
+	if s.ran[24] {
+		return
+	}
+	s.ran[24] = true
+	s.resolveWorkspaceMetadataServiceUrl()
+	if !!rt.HasRefText(s.getUserWorkspaceMetadataServiceUrl().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "metadata_service_url")
+	}
+}
+
+func (s *state) rule_workspace_client_id() {
+	if s.ran[25] {
+		return
+	}
+	s.ran[25] = true
+	s.resolveWorkspaceClientId()
+	if !!rt.HasRefText(s.getUserWorkspaceClientId().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "client_id")
+	}
+}
+
+func (s *state) rule_workspace_google_service_account() {
+	if s.ran[26] {
+		return
+	}
+	s.ran[26] = true
+	s.resolveWorkspaceGoogleServiceAccount()
+	if !!rt.HasRefText(s.getUserWorkspaceGoogleServiceAccount().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "google_service_account")
+	}
+}
+
+func (s *state) rule_workspace_azure_workspace_resource_id() {
+	if s.ran[27] {
+		return
+	}
+	s.ran[27] = true
+	s.resolveWorkspaceAzureWorkspaceResourceId()
+	if !!rt.HasRefText(s.getUserWorkspaceAzureWorkspaceResourceId().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_workspace_resource_id")
+	}
+}
+
+func (s *state) rule_workspace_azure_client_id() {
+	if s.ran[28] {
+		return
+	}
+	s.ran[28] = true
+	s.resolveWorkspaceAzureClientId()
+	if !!rt.HasRefText(s.getUserWorkspaceAzureClientId().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_client_id")
+	}
+}
+
+func (s *state) rule_workspace_azure_tenant_id() {
+	if s.ran[29] {
+		return
+	}
+	s.ran[29] = true
+	s.resolveWorkspaceAzureTenantId()
+	if !!rt.HasRefText(s.getUserWorkspaceAzureTenantId().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_tenant_id")
+	}
+}
+
+func (s *state) rule_workspace_azure_environment() {
+	if s.ran[30] {
+		return
+	}
+	s.ran[30] = true
+	s.resolveWorkspaceAzureEnvironment()
+	if !!rt.HasRefText(s.getUserWorkspaceAzureEnvironment().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_environment")
+	}
+}
+
+func (s *state) rule_workspace_azure_login_app_id() {
+	if s.ran[31] {
+		return
+	}
+	s.ran[31] = true
+	s.resolveWorkspaceAzureLoginAppId()
+	if !!rt.HasRefText(s.getUserWorkspaceAzureLoginAppId().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "azure_login_app_id")
+	}
+}
+
+func (s *state) rule_workspace_account_id() {
+	if s.ran[32] {
+		return
+	}
+	s.ran[32] = true
+	s.resolveWorkspaceAccountId()
+	if !!rt.HasRefText(s.getUserWorkspaceAccountId().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "account_id")
+	}
+}
+
+func (s *state) rule_workspace_workspace_id() {
+	if s.ran[33] {
+		return
+	}
+	s.ran[33] = true
+	s.resolveWorkspaceWorkspaceId()
+	if !!rt.HasRefText(s.getUserWorkspaceWorkspaceId().V) {
+		s.report(Rule{Line: 391, Marker: ""}, diag.Warning, "Variable interpolation is not supported for fields that configure authentication", Pos{}, "workspace", "workspace_id")
+	}
+}
+
 func (s *state) rule_workspace_current_user_short_name() {
 	if s.ran[14] {
 		return
@@ -1249,10 +1502,10 @@ func (s *state) rule_workspace_sync_mode() {
 }
 
 func (s *state) rule_workspace_root_path() {
-	if s.ran[18] {
+	if s.ran[19] {
 		return
 	}
-	s.ran[18] = true
+	s.ran[19] = true
 	s.rule_bundle_name()
 	s.rule_resources()
 	s.rule_step_stepRunAsJobs()
@@ -1293,10 +1546,10 @@ func (s *state) rule_workspace_root_path() {
 }
 
 func (s *state) rule_workspace_file_path() {
-	if s.ran[19] {
+	if s.ran[20] {
 		return
 	}
-	s.ran[19] = true
+	s.ran[20] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_current_user_short_name()
@@ -1327,10 +1580,10 @@ func (s *state) rule_workspace_file_path() {
 }
 
 func (s *state) rule_workspace_artifact_path() {
-	if s.ran[21] {
+	if s.ran[35] {
 		return
 	}
-	s.ran[21] = true
+	s.ran[35] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_current_user_short_name()
@@ -1359,10 +1612,10 @@ func (s *state) rule_workspace_artifact_path() {
 }
 
 func (s *state) rule_workspace_resource_path() {
-	if s.ran[20] {
+	if s.ran[34] {
 		return
 	}
-	s.ran[20] = true
+	s.ran[34] = true
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
 	s.rule_workspace_root_path()
@@ -1385,10 +1638,10 @@ func (s *state) rule_workspace_resource_path() {
 }
 
 func (s *state) rule_workspace_state_path() {
-	if s.ran[22] {
+	if s.ran[36] {
 		return
 	}
-	s.ran[22] = true
+	s.ran[36] = true
 	s.rule_workspace_artifact_path()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
@@ -1810,6 +2063,16 @@ func (s *state) rule_resources_genie_agents_x_parent_path(k0 rt.Opt[string], ck0
 	}
 	s.setResourcesGenieAgentsParentPathIn3(ck0, mk0, s.cond124(k0, ck0, mk0))
 	s.resolveResourcesGenieAgentsParentPathIn3(ck0, mk0)
+}
+
+func (s *state) rule_resources_alerts_x_parent_path(k0 rt.Opt[string], ck0 *resources.Alert, mk0 *AlertMeta) {
+	if !s.getResourcesAlertsParentPathIn3(ck0, mk0).Ok || (s.getResourcesAlertsParentPathIn3(ck0, mk0).V == "" && !s.getUserResourcesAlertsParentPathIn3(ck0, mk0).Ok) {
+		s.setDResourcesAlertsParentPathIn3(ck0, mk0, s.getWorkspaceResourcePath())
+		s.resolveResourcesAlertsParentPathIn3(ck0, mk0)
+	}
+	if !rt.Truthy(rt.Under(s.getResourcesAlertsParentPathIn3(ck0, mk0), rt.Some(`/Workspace`))) {
+		s.report(Rule{Line: 619, Marker: "Δ17"}, diag.Warning, "alert parent_path is sent without /Workspace (Go has no prefix for alerts)", Pos{}, "resources", "alerts", keyText(k0), "parent_path")
+	}
 }
 
 func (s *state) rule_resources_jobs_x_tasks_each_notebook_task_notebook_path(k0 rt.Opt[string], i0 int, ck0 *resources.Job, mk0 *JobMeta, ci0 *jobs.Task, mi0 *TaskMeta) {
@@ -2536,6 +2799,30 @@ func (s *state) rule_resources_jobs_x_tasks_each_for_each_task_task_sql_task_fil
 	}
 }
 
+func (s *state) rule_resources_jobs_x_deployment_deployment_id(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
+	if !!s.hasUserResourcesJobsDeploymentDeploymentIdIn3(ck0, mk0) {
+		s.report(Rule{Line: 753, Marker: ""}, diag.Error, "deployment_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles", Pos{}, "resources", "jobs", keyText(k0), "deployment", "deployment_id")
+	}
+}
+
+func (s *state) rule_resources_pipelines_x_deployment_deployment_id(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) {
+	if !!s.hasUserResourcesPipelinesDeploymentDeploymentIdIn3(ck0, mk0) {
+		s.report(Rule{Line: 753, Marker: ""}, diag.Error, "deployment_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles", Pos{}, "resources", "pipelines", keyText(k0), "deployment", "deployment_id")
+	}
+}
+
+func (s *state) rule_resources_jobs_x_deployment_version_id(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
+	if !!s.hasUserResourcesJobsDeploymentVersionIdIn3(ck0, mk0) {
+		s.report(Rule{Line: 755, Marker: ""}, diag.Error, "version_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles", Pos{}, "resources", "jobs", keyText(k0), "deployment", "version_id")
+	}
+}
+
+func (s *state) rule_resources_pipelines_x_deployment_version_id(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) {
+	if !!s.hasUserResourcesPipelinesDeploymentVersionIdIn3(ck0, mk0) {
+		s.report(Rule{Line: 755, Marker: ""}, diag.Error, "version_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles", Pos{}, "resources", "pipelines", keyText(k0), "deployment", "version_id")
+	}
+}
+
 func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
 	if s.hasResourcesJobsDeploymentIn3(ck0, mk0) {
 		s.report(Rule{Line: 757, Marker: "Δ6a"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
@@ -2566,6 +2853,19 @@ func (s *state) rule_resources_jobs_x_edit_mode(k0 rt.Opt[string], ck0 *resource
 	}
 	s.setResourcesJobsEditModeIn3(ck0, mk0, rt.Cond(((rt.Truthy(s.let_in_ws()) && rt.Truthy(s.let_dev())) && rt.Truthy(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
 	s.resolveResourcesJobsEditModeIn3(ck0, mk0)
+}
+
+func (s *state) rule_experimental_python_wheel_wrapper() {
+	if s.ran[16] {
+		return
+	}
+	s.ran[16] = true
+	s.rule_experimental_immutable_folder()
+	s.rule_presets_source_linked_deployment()
+	s.rule_workspace_sync_mode()
+	if !!(rt.Truthy(rt.Eq(s.getExperimentalPythonWheelWrapper(), rt.Bool(true))) && rt.Truthy(rt.Eq(s.let_sync_mode(), rt.Some(`in-place`)))) {
+		s.report(Rule{Line: 772, Marker: ""}, diag.Warning, "Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'", Pos{}, "experimental", "python_wheel_wrapper")
+	}
 }
 
 func (s *state) rule_resources_pipelines_x_edition(k0 rt.Opt[string], ck0 *resources.Pipeline, mk0 *PipelineMeta) {
@@ -2664,6 +2964,28 @@ func (s *state) rule_resources_dashboards_x_embed_credentials(k0 rt.Opt[string],
 	}
 }
 
+func (s *state) rule_resources_dashboards_x(k0 rt.Opt[string], ck0 *resources.Dashboard, mk0 *DashboardMeta) {
+	if !(s.hasResourcesDashboardsDisplayNameIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesDashboardsDisplayNameIn3(ck0, mk0), rt.Some(``)))) {
+		s.report(Rule{Line: 916, Marker: ""}, diag.Error, "dashboard display_name is required", Pos{}, "resources", "dashboards", keyText(k0))
+	}
+	if !(s.hasResourcesDashboardsWarehouseIdIn3(ck0, mk0) && rt.Truthy(rt.Ne(s.getResourcesDashboardsWarehouseIdIn3(ck0, mk0), rt.Some(``)))) {
+		s.report(Rule{Line: 917, Marker: ""}, diag.Error, "dashboard warehouse_id is required", Pos{}, "resources", "dashboards", keyText(k0))
+	}
+	if !!s.hasUserResourcesDashboardsEtagIn3(ck0, mk0) {
+		s.report(Rule{Line: 918, Marker: ""}, diag.Error, "dashboard \""+rt.Text(k0).V+"\" has an etag set. Etags must not be set in bundle configuration", Pos{}, "resources", "dashboards", keyText(k0))
+	}
+}
+
+func (s *state) rule_resources_genie_spaces_x(k0 rt.Opt[string], ck0 *resources.GenieSpace, mk0 *GenieSpaceMeta) {
+	if !!s.hasUserResourcesGenieSpacesEtagIn3(ck0, mk0) {
+		s.report(Rule{Line: 920, Marker: ""}, diag.Error, "genie space \""+rt.Text(k0).V+"\" has an etag set. Etags must not be set in bundle configuration", Pos{}, "resources", "genie_spaces", keyText(k0))
+	}
+}
+
+func (s *state) rule_resources_cluster_policies_x_definition(k0 rt.Opt[string], ck0 *resources.ClusterPolicy, mk0 *ClusterPolicyMeta) {
+	s.setResourcesClusterPoliciesDefinitionIn3(ck0, mk0, rt.Cond(rt.Truthy(rt.Bool(rt.IsKind(s.getResourcesClusterPoliciesDefinitionIn3(ck0, mk0), "map"))), rt.ToAny(rt.ToJSON(s.getResourcesClusterPoliciesDefinitionIn3(ck0, mk0))), s.getResourcesClusterPoliciesDefinitionIn3(ck0, mk0)))
+}
+
 func (s *state) rule_resources_sql_warehouses_x_auto_stop_mins(k0 rt.Opt[string], ck0 *resources.SqlWarehouse, mk0 *SqlWarehouseMeta) {
 	if !s.getResourcesSqlWarehousesAutoStopMinsIn3(ck0, mk0).Ok {
 		s.setDResourcesSqlWarehousesAutoStopMinsIn3(ck0, mk0, rt.Some(int64(120)))
@@ -2686,6 +3008,12 @@ func (s *state) rule_resources_sql_warehouses_x_spot_instance_policy(k0 rt.Opt[s
 	if !s.getResourcesSqlWarehousesSpotInstancePolicyIn3(ck0, mk0).Ok || (s.getResourcesSqlWarehousesSpotInstancePolicyIn3(ck0, mk0).V == "" && !s.getUserResourcesSqlWarehousesSpotInstancePolicyIn3(ck0, mk0).Ok) {
 		s.setDResourcesSqlWarehousesSpotInstancePolicyIn3(ck0, mk0, rt.Some("COST_OPTIMIZED"))
 		s.resolveResourcesSqlWarehousesSpotInstancePolicyIn3(ck0, mk0)
+	}
+}
+
+func (s *state) rule_resources_sql_warehouses_x(k0 rt.Opt[string], ck0 *resources.SqlWarehouse, mk0 *SqlWarehouseMeta) {
+	if !!rt.Truthy(rt.Matches(rt.Or(s.getResourcesSqlWarehousesNameIn3(ck0, mk0), rt.Some(``)), re29())) {
+		s.report(Rule{Line: 928, Marker: ""}, diag.Error, "sql_warehouse name is required", Pos{}, "resources", "sql_warehouses", keyText(k0))
 	}
 }
 
@@ -2715,6 +3043,54 @@ func (s *state) rule_resources_apps_x_description(k0 rt.Opt[string], ck0 *resour
 		s.setDResourcesAppsDescriptionIn3(ck0, mk0, rt.Some(``))
 		s.resolveResourcesAppsDescriptionIn3(ck0, mk0)
 	}
+}
+
+func (s *state) rule_resources_apps_x_config_env_each(k0 rt.Opt[string], i0 int, ck0 *resources.App, mk0 *AppMeta, ci0 *resources.AppEnvVar, mi0 *AppEnvVarMeta) {
+	if !(s.hasResourcesAppsConfigEnvEachValueIn6(ci0, mi0) || s.hasResourcesAppsConfigEnvEachValueFromIn6(ci0, mi0)) {
+		s.report(Rule{Line: 945, Marker: ""}, diag.Error, "app environment variable "+rt.Text(rt.ToJSON(s.getResourcesAppsConfigEnvEachNameIn6(ci0, mi0))).V+" must set value or value_from", Pos{}, "resources", "apps", keyText(k0), "config", "env", i0)
+	}
+}
+
+func (s *state) rule_resources_model_serving_endpoints_x_config_served_entities(k0 rt.Opt[string], ck0 *resources.ModelServingEndpoint, mk0 *ModelServingEndpointMeta) {
+	if !!(s.hasUserResourcesModelServingEndpointsConfigServedEntitiesIn3(ck0, mk0) && s.hasResourcesModelServingEndpointsConfigServedModelsIn3(ck0, mk0)) {
+		s.report(Rule{Line: 957, Marker: ""}, diag.Error, "Cannot use both served_models and served_entities", Pos{}, "resources", "model_serving_endpoints", keyText(k0), "config", "served_entities")
+	}
+}
+
+func (s *state) rule_resources_quality_monitors_x_schedule(k0 rt.Opt[string], ck0 *resources.QualityMonitor, mk0 *QualityMonitorMeta) {
+	if rt.Truthy(rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`PAUSED`))) && rt.Truthy(rt.Ne(s.getResourcesQualityMonitorsSchedulePauseStatusIn3(ck0, mk0), rt.Some(`UNPAUSED`))) {
+		s.dropObjResourcesQualityMonitorsScheduleIn3(ck0, mk0)
+	}
+	if !!((rt.Truthy(rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`PAUSED`))) && s.hasResourcesQualityMonitorsScheduleIn3(ck0, mk0)) && rt.Truthy(rt.Ne(s.getResourcesQualityMonitorsSchedulePauseStatusIn3(ck0, mk0), rt.Some(`UNPAUSED`)))) {
+		s.report(Rule{Line: 960, Marker: "Δ50"}, diag.Warning, "schedule dropped by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "quality_monitors", keyText(k0), "schedule")
+	}
+}
+
+func (s *state) rule_resources_data_quality_monitors_x_data_profiling_config_schedule(k0 rt.Opt[string], ck0 *resources.DataQualityMonitor, mk0 *DataQualityMonitorMeta) {
+	if rt.Truthy(rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`PAUSED`))) && rt.Truthy(rt.Ne(s.getResourcesDataQualityMonitorsDataProfilingConfigSchedulePauseStatusIn3(ck0, mk0), rt.Some(`UNPAUSED`))) {
+		s.dropObjResourcesDataQualityMonitorsDataProfilingConfigScheduleIn3(ck0, mk0)
+	}
+	if !!((rt.Truthy(rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`PAUSED`))) && s.hasResourcesDataQualityMonitorsDataProfilingConfigScheduleIn3(ck0, mk0)) && rt.Truthy(rt.Ne(s.getResourcesDataQualityMonitorsDataProfilingConfigSchedulePauseStatusIn3(ck0, mk0), rt.Some(`UNPAUSED`)))) {
+		s.report(Rule{Line: 960, Marker: "Δ50"}, diag.Warning, "schedule dropped by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "data_quality_monitors", keyText(k0), "data_profiling_config", "schedule")
+	}
+}
+
+func (s *state) rule_resources_secret_scopes_x_permissions_each(k0 rt.Opt[string], i0 int, ck0 *resources.SecretScope, mk0 *SecretScopeMeta, ci0 *resources.SecretScopePermission, mi0 *SecretScopePermissionMeta) {
+	if !(((s.hasResourcesSecretScopesPermissionsEachUserNameIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesSecretScopesPermissionsEachUserNameIn5(ci0, mi0), rt.Some(``)))) || (s.hasResourcesSecretScopesPermissionsEachGroupNameIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesSecretScopesPermissionsEachGroupNameIn5(ci0, mi0), rt.Some(``))))) || (s.hasResourcesSecretScopesPermissionsEachServicePrincipalNameIn5(ci0, mi0) && rt.Truthy(rt.Ne(s.getResourcesSecretScopesPermissionsEachServicePrincipalNameIn5(ci0, mi0), rt.Some(``))))) {
+		s.report(Rule{Line: 970, Marker: ""}, diag.Error, "secret scope permission principal is required", Pos{}, "resources", "secret_scopes", keyText(k0), "permissions", i0)
+	}
+}
+
+func (s *state) rule_resources_job_runs_x_idempotency_token(k0 rt.Opt[string], ck0 *resources.JobRun, mk0 *JobRunMeta) {
+	if s.hasUserResourcesJobRunsIdempotencyTokenIn3(ck0, mk0) {
+		s.report(Rule{Line: 974, Marker: ""}, diag.Error, "idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request", Pos{}, "resources", "job_runs", keyText(k0), "idempotency_token")
+	}
+	s.setResourcesJobRunsIdempotencyTokenIn3(ck0, mk0, rt.Opt[string]{})
+	s.resolveResourcesJobRunsIdempotencyTokenIn3(ck0, mk0)
+}
+
+func (s *state) rule_resources_job_runs_x_resolved_job_id(k0 rt.Opt[string], ck0 *resources.JobRun, mk0 *JobRunMeta) {
+	s.setResourcesJobRunsResolvedJobIdIn3(ck0, mk0, rt.Opt[int64]{})
 }
 
 func (s *state) rule_experimental_immutable_folder() {
@@ -2795,10 +3171,10 @@ func (s *state) rule_step_stepDropEmptyStrings() {
 }
 
 func (s *state) rule_step_stepRunAsJobs() {
-	if s.ran[17] {
+	if s.ran[18] {
 		return
 	}
-	s.ran[17] = true
+	s.ran[18] = true
 	s.rule_bundle_deployment_lock_enabled()
 	s.rule_bundle_engine()
 	s.rule_bundle_git_actual_branch()
@@ -2809,6 +3185,7 @@ func (s *state) rule_step_stepRunAsJobs() {
 	s.rule_bundle_name()
 	s.rule_bundle_terraform()
 	s.rule_experimental_immutable_folder()
+	s.rule_experimental_python_wheel_wrapper()
 	s.rule_resources()
 	s.rule_step_stepLookupVariables()
 	s.rule_workspace_current_user_domain_friendly_name()
@@ -2853,10 +3230,10 @@ func (s *state) rule_step_stepVariableInputs() {
 }
 
 func (s *state) rule_step_stepLookupVariables() {
-	if s.ran[16] {
+	if s.ran[17] {
 		return
 	}
-	s.ran[16] = true
+	s.ran[17] = true
 	s.rule_step_stepVariableInputs()
 	s.stepLookupVariables()
 }
@@ -37791,6 +38168,253 @@ func (s *state) metasUserSyncExclude() []FieldMeta {
 	return m2.ExcludeMeta
 }
 
+func (s *state) getUserWorkspaceHost() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_Host]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_Host].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_Host].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.Host))
+}
+
+func (s *state) getUserWorkspaceProfile() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_Profile]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_Profile].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_Profile].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.Profile))
+}
+
+func (s *state) getUserWorkspaceAuthType() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_AuthType]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_AuthType].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_AuthType].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.AuthType))
+}
+
+func (s *state) getUserWorkspaceMetadataServiceUrl() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_MetadataServiceUrl]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_MetadataServiceUrl].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_MetadataServiceUrl].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.MetadataServiceURL))
+}
+
+func (s *state) getUserWorkspaceClientId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_ClientId]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_ClientId].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_ClientId].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.ClientID))
+}
+
+func (s *state) getUserWorkspaceGoogleServiceAccount() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_GoogleServiceAccount]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_GoogleServiceAccount].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_GoogleServiceAccount].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.GoogleServiceAccount))
+}
+
+func (s *state) getUserWorkspaceAzureWorkspaceResourceId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_AzureWorkspaceResourceId]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_AzureWorkspaceResourceId].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_AzureWorkspaceResourceId].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.AzureResourceID))
+}
+
+func (s *state) getUserWorkspaceAzureClientId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_AzureClientId]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_AzureClientId].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_AzureClientId].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.AzureClientID))
+}
+
+func (s *state) getUserWorkspaceAzureTenantId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_AzureTenantId]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_AzureTenantId].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_AzureTenantId].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.AzureTenantID))
+}
+
+func (s *state) getUserWorkspaceAzureEnvironment() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_AzureEnvironment]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_AzureEnvironment].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_AzureEnvironment].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.AzureEnvironment))
+}
+
+func (s *state) getUserWorkspaceAzureLoginAppId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_AzureLoginAppId]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_AzureLoginAppId].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_AzureLoginAppId].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.AzureLoginAppID))
+}
+
+func (s *state) getUserWorkspaceAccountId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_AccountId]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_AccountId].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_AccountId].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.AccountID))
+}
+
+func (s *state) getUserWorkspaceWorkspaceId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fWorkspace_WorkspaceId]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fWorkspace_WorkspaceId].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fWorkspace_WorkspaceId].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.WorkspaceID))
+}
+
 func (s *state) setWorkspaceCurrentUserShortName(v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -42440,6 +43064,72 @@ func (s *state) setResourcesGenieAgentsParentPathIn3(ac *resources.GenieAgent, a
 		c0.GenieAgentConfig.GenieAgent.ParentPath = ""
 		fm.Pres = Absent
 	}
+}
+
+func (s *state) setDResourcesAlertsParentPathIn3(ac *resources.Alert, am *AlertMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	fm := &m0.F[fAlert_ParentPath]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.AlertV2.ParentPath))
+	}
+	if v.Ok {
+		fsv := string(v.V)
+		c0.AlertV2.ParentPath = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c0.AlertV2.ForceSendFields, "ParentPath")
+		}
+		fm.wrote()
+	} else {
+		c0.AlertV2.ParentPath = ""
+		rt.RemoveForceSend(&c0.AlertV2.ForceSendFields, "ParentPath")
+		fm.Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesAlertsParentPathIn3(ac *resources.Alert, am *AlertMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if m0.F[fAlert_ParentPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c0.AlertV2.ParentPath))); r.V != string(c0.AlertV2.ParentPath) {
+		c0.AlertV2.ParentPath = string(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) getResourcesAlertsParentPathIn3(ac *resources.Alert, am *AlertMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if m0.F[fAlert_ParentPath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c0.AlertV2.ParentPath))
+}
+
+func (s *state) getUserResourcesAlertsParentPathIn3(ac *resources.Alert, am *AlertMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m0.F[fAlert_ParentPath]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m0.F[fAlert_ParentPath].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m0.F[fAlert_ParentPath].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c0.AlertV2.ParentPath))
 }
 
 func (s *state) hasResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ac *jobs.Task, am *TaskMeta) bool {
@@ -48456,6 +49146,86 @@ func (s *state) getUserResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5
 	return rt.Some(string(c7.Source))
 }
 
+func (s *state) hasUserResourcesJobsDeploymentDeploymentIdIn3(ac *resources.Job, am *JobMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.JobSettings.Deployment == nil {
+		return false
+	}
+	c1 := c0.JobSettings.Deployment
+	m2 := m0.DeploymentMeta
+	if m2 == nil {
+		return false
+	}
+	if !m2.F[fJobDeployment_DeploymentId].hasInput() {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasUserResourcesPipelinesDeploymentDeploymentIdIn3(ac *resources.Pipeline, am *PipelineMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.CreatePipeline.Deployment == nil {
+		return false
+	}
+	c1 := c0.CreatePipeline.Deployment
+	m2 := m0.DeploymentMeta
+	if m2 == nil {
+		return false
+	}
+	if !m2.F[fPipelineDeployment_DeploymentId].hasInput() {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasUserResourcesJobsDeploymentVersionIdIn3(ac *resources.Job, am *JobMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.JobSettings.Deployment == nil {
+		return false
+	}
+	c1 := c0.JobSettings.Deployment
+	m2 := m0.DeploymentMeta
+	if m2 == nil {
+		return false
+	}
+	if !m2.F[fJobDeployment_VersionId].hasInput() {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasUserResourcesPipelinesDeploymentVersionIdIn3(ac *resources.Pipeline, am *PipelineMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.CreatePipeline.Deployment == nil {
+		return false
+	}
+	c1 := c0.CreatePipeline.Deployment
+	m2 := m0.DeploymentMeta
+	if m2 == nil {
+		return false
+	}
+	if !m2.F[fPipelineDeployment_VersionId].hasInput() {
+		return false
+	}
+	_ = c1
+	return true
+}
+
 func (s *state) setObjResourcesJobsDeploymentIn3(ac *resources.Job, am *JobMeta, obj *jobs.JobDeployment, mm *JobDeploymentMeta) {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -48670,6 +49440,25 @@ func (s *state) hasUserResourcesJobsEditModeIn3(ac *resources.Job, am *JobMeta) 
 	}
 	_ = c0
 	return true
+}
+
+func (s *state) getExperimentalPythonWheelWrapper() rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	if c0.Experimental == nil {
+		return rt.Opt[bool]{}
+	}
+	c1 := c0.Experimental
+	m2 := m0.ExperimentalMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	if c1.PythonWheelWrapper == nil {
+		return rt.Opt[bool]{}
+	}
+	if m2.F[fExperimental_PythonWheelWrapper].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(*c1.PythonWheelWrapper))
 }
 
 func (s *state) setDResourcesPipelinesEditionIn3(ac *resources.Pipeline, am *PipelineMeta, v rt.Opt[string]) {
@@ -49216,6 +50005,87 @@ func (s *state) getResourcesDashboardsEmbedCredentialsIn3(ac *resources.Dashboar
 	return rt.Some(bool(c0.DashboardConfig.EmbedCredentials))
 }
 
+func (s *state) hasResourcesDashboardsWarehouseIdIn3(ac *resources.Dashboard, am *DashboardMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fDashboard_WarehouseId].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) getResourcesDashboardsWarehouseIdIn3(ac *resources.Dashboard, am *DashboardMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if m0.F[fDashboard_WarehouseId].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c0.DashboardConfig.WarehouseId))
+}
+
+func (s *state) hasUserResourcesDashboardsEtagIn3(ac *resources.Dashboard, am *DashboardMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if !m0.F[fDashboard_Etag].hasInput() {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) hasUserResourcesGenieSpacesEtagIn3(ac *resources.GenieSpace, am *GenieSpaceMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if !m0.F[fGenieSpace_Etag].hasInput() {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) getResourcesClusterPoliciesDefinitionIn3(ac *resources.ClusterPolicy, am *ClusterPolicyMeta) rt.Opt[any] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[any]{}
+	}
+	if m0.F[fClusterPolicy_Definition].Pres != Set {
+		return rt.Opt[any]{}
+	}
+	return rt.Some(c0.Definition)
+}
+
+func (s *state) setResourcesClusterPoliciesDefinitionIn3(ac *resources.ClusterPolicy, am *ClusterPolicyMeta, v rt.Opt[any]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	fm := &m0.F[fClusterPolicy_Definition]
+	if fm.keeps() {
+		if fm.Ref != 0 {
+			fm.In = inText
+		} else {
+			s.meta.keepValue(fm, c0.Definition)
+		}
+	}
+	if v.Ok {
+		c0.Definition = v.V
+		fm.wrote()
+	} else {
+		c0.Definition = nil
+		fm.Pres = Absent
+	}
+}
+
 func (s *state) setDResourcesSqlWarehousesAutoStopMinsIn3(ac *resources.SqlWarehouse, am *SqlWarehouseMeta, v rt.Opt[int64]) {
 	c0, m0 := ac, am
 	if c0 == nil || m0 == nil {
@@ -49599,6 +50469,332 @@ func (s *state) getUserResourcesAppsDescriptionIn3(ac *resources.App, am *AppMet
 	return rt.Some(string(c0.App.Description))
 }
 
+func (s *state) hasResourcesAppsConfigEnvEachValueIn6(ac *resources.AppEnvVar, am *AppEnvVarMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fAppEnvVar_Value].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) hasResourcesAppsConfigEnvEachValueFromIn6(ac *resources.AppEnvVar, am *AppEnvVarMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fAppEnvVar_ValueFrom].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) getResourcesAppsConfigEnvEachNameIn6(ac *resources.AppEnvVar, am *AppEnvVarMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if m0.F[fAppEnvVar_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c0.Name))
+}
+
+func (s *state) hasUserResourcesModelServingEndpointsConfigServedEntitiesIn3(ac *resources.ModelServingEndpoint, am *ModelServingEndpointMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.CreateServingEndpoint.Config == nil {
+		return false
+	}
+	c1 := c0.CreateServingEndpoint.Config
+	m2 := m0.ConfigMeta
+	if m2 == nil {
+		return false
+	}
+	if !m2.F[fEndpointCoreConfigInput_ServedEntities].hasInput() {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) hasResourcesModelServingEndpointsConfigServedModelsIn3(ac *resources.ModelServingEndpoint, am *ModelServingEndpointMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.CreateServingEndpoint.Config == nil {
+		return false
+	}
+	c1 := c0.CreateServingEndpoint.Config
+	m2 := m0.ConfigMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fEndpointCoreConfigInput_ServedModels].Pres != Set {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) getResourcesQualityMonitorsSchedulePauseStatusIn3(ac *resources.QualityMonitor, am *QualityMonitorMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.CreateMonitor.Schedule == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.CreateMonitor.Schedule
+	m2 := m0.ScheduleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fMonitorCronSchedule_PauseStatus].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.PauseStatus))
+}
+
+func (s *state) dropObjResourcesQualityMonitorsScheduleIn3(ac *resources.QualityMonitor, am *QualityMonitorMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	c0.CreateMonitor.Schedule = nil
+	m0.ScheduleMeta = nil
+	m0.F[fQualityMonitor_Schedule] = FieldMeta{}
+}
+
+func (s *state) hasResourcesQualityMonitorsScheduleIn3(ac *resources.QualityMonitor, am *QualityMonitorMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.CreateMonitor.Schedule == nil {
+		return false
+	}
+	c1 := c0.CreateMonitor.Schedule
+	m2 := m0.ScheduleMeta
+	if m2 == nil {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) getResourcesDataQualityMonitorsDataProfilingConfigSchedulePauseStatusIn3(ac *resources.DataQualityMonitor, am *DataQualityMonitorMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if c0.Monitor.DataProfilingConfig == nil {
+		return rt.Opt[string]{}
+	}
+	c1 := c0.Monitor.DataProfilingConfig
+	m2 := m0.DataProfilingConfigMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.Schedule == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.Schedule
+	m4 := m2.ScheduleMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fCronSchedule_PauseStatus].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.PauseStatus))
+}
+
+func (s *state) dropObjResourcesDataQualityMonitorsDataProfilingConfigScheduleIn3(ac *resources.DataQualityMonitor, am *DataQualityMonitorMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if c0.Monitor.DataProfilingConfig == nil {
+		return
+	}
+	c1 := c0.Monitor.DataProfilingConfig
+	m2 := m0.DataProfilingConfigMeta
+	if m2 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	c1.Schedule = nil
+	m2.ScheduleMeta = nil
+	m2.F[fDataProfilingConfig_Schedule] = FieldMeta{}
+}
+
+func (s *state) hasResourcesDataQualityMonitorsDataProfilingConfigScheduleIn3(ac *resources.DataQualityMonitor, am *DataQualityMonitorMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if c0.Monitor.DataProfilingConfig == nil {
+		return false
+	}
+	c1 := c0.Monitor.DataProfilingConfig
+	m2 := m0.DataProfilingConfigMeta
+	if m2 == nil {
+		return false
+	}
+	if c1.Schedule == nil {
+		return false
+	}
+	c3 := c1.Schedule
+	m4 := m2.ScheduleMeta
+	if m4 == nil {
+		return false
+	}
+	_ = c3
+	return true
+}
+
+func (s *state) hasResourcesSecretScopesPermissionsEachUserNameIn5(ac *resources.SecretScopePermission, am *SecretScopePermissionMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fSecretScopePermission_UserName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) getResourcesSecretScopesPermissionsEachUserNameIn5(ac *resources.SecretScopePermission, am *SecretScopePermissionMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if m0.F[fSecretScopePermission_UserName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c0.UserName))
+}
+
+func (s *state) hasResourcesSecretScopesPermissionsEachGroupNameIn5(ac *resources.SecretScopePermission, am *SecretScopePermissionMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fSecretScopePermission_GroupName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) getResourcesSecretScopesPermissionsEachGroupNameIn5(ac *resources.SecretScopePermission, am *SecretScopePermissionMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if m0.F[fSecretScopePermission_GroupName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c0.GroupName))
+}
+
+func (s *state) hasResourcesSecretScopesPermissionsEachServicePrincipalNameIn5(ac *resources.SecretScopePermission, am *SecretScopePermissionMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if m0.F[fSecretScopePermission_ServicePrincipalName].Pres != Set {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) getResourcesSecretScopesPermissionsEachServicePrincipalNameIn5(ac *resources.SecretScopePermission, am *SecretScopePermissionMeta) rt.Opt[string] {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return rt.Opt[string]{}
+	}
+	if m0.F[fSecretScopePermission_ServicePrincipalName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c0.ServicePrincipalName))
+}
+
+func (s *state) setResourcesJobRunsIdempotencyTokenIn3(ac *resources.JobRun, am *JobRunMeta, v rt.Opt[string]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	fm := &m0.F[fJobRun_IdempotencyToken]
+	if fm.keeps() {
+		s.meta.keepText(fm, string(c0.RunNow.IdempotencyToken))
+	}
+	if v.Ok {
+		c0.RunNow.IdempotencyToken = string(v.V)
+		fm.wrote()
+	} else {
+		c0.RunNow.IdempotencyToken = ""
+		fm.Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesJobRunsIdempotencyTokenIn3(ac *resources.JobRun, am *JobRunMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	if m0.F[fJobRun_IdempotencyToken].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c0.RunNow.IdempotencyToken))); r.V != string(c0.RunNow.IdempotencyToken) {
+		c0.RunNow.IdempotencyToken = string(r.V)
+		s.ver[fRoot_Resources]++
+	}
+}
+
+func (s *state) hasUserResourcesJobRunsIdempotencyTokenIn3(ac *resources.JobRun, am *JobRunMeta) bool {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return false
+	}
+	if !m0.F[fJobRun_IdempotencyToken].hasInput() {
+		return false
+	}
+	_ = c0
+	return true
+}
+
+func (s *state) setResourcesJobRunsResolvedJobIdIn3(ac *resources.JobRun, am *JobRunMeta, v rt.Opt[int64]) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return
+	}
+	s.ver[fRoot_Resources]++
+	fm := &m0.F[fJobRun_ResolvedJobId]
+	if fm.keeps() {
+		s.meta.keepValue(fm, int64(c0.ResolvedJobID))
+	}
+	if v.Ok {
+		c0.ResolvedJobID = int64(v.V)
+		fm.wrote()
+	} else {
+		c0.ResolvedJobID = 0
+		fm.Pres = Absent
+	}
+}
+
 func (s *state) hasPresetsSourceLinkedDeployment() bool {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Presets
@@ -49641,6 +50837,214 @@ func (s *state) resolveBundleEngine() {
 	if r := s.resolveText(rt.Some(string(c1.Engine))); r.V != string(c1.Engine) {
 		c1.Engine = engine.EngineType(r.V)
 		s.ver[fRoot_Bundle]++
+	}
+}
+
+func (s *state) resolveWorkspaceHost() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_Host].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Host))); r.V != string(c1.Host) {
+		c1.Host = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceProfile() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_Profile].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Profile))); r.V != string(c1.Profile) {
+		c1.Profile = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceAuthType() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_AuthType].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.AuthType))); r.V != string(c1.AuthType) {
+		c1.AuthType = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceMetadataServiceUrl() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_MetadataServiceUrl].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.MetadataServiceURL))); r.V != string(c1.MetadataServiceURL) {
+		c1.MetadataServiceURL = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceClientId() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_ClientId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.ClientID))); r.V != string(c1.ClientID) {
+		c1.ClientID = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceGoogleServiceAccount() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_GoogleServiceAccount].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.GoogleServiceAccount))); r.V != string(c1.GoogleServiceAccount) {
+		c1.GoogleServiceAccount = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceAzureWorkspaceResourceId() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_AzureWorkspaceResourceId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.AzureResourceID))); r.V != string(c1.AzureResourceID) {
+		c1.AzureResourceID = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceAzureClientId() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_AzureClientId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.AzureClientID))); r.V != string(c1.AzureClientID) {
+		c1.AzureClientID = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceAzureTenantId() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_AzureTenantId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.AzureTenantID))); r.V != string(c1.AzureTenantID) {
+		c1.AzureTenantID = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceAzureEnvironment() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_AzureEnvironment].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.AzureEnvironment))); r.V != string(c1.AzureEnvironment) {
+		c1.AzureEnvironment = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceAzureLoginAppId() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_AzureLoginAppId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.AzureLoginAppID))); r.V != string(c1.AzureLoginAppID) {
+		c1.AzureLoginAppID = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceAccountId() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_AccountId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.AccountID))); r.V != string(c1.AccountID) {
+		c1.AccountID = string(r.V)
+		s.ver[fRoot_Workspace]++
+	}
+}
+
+func (s *state) resolveWorkspaceWorkspaceId() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_WorkspaceId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.WorkspaceID))); r.V != string(c1.WorkspaceID) {
+		c1.WorkspaceID = string(r.V)
+		s.ver[fRoot_Workspace]++
 	}
 }
 
@@ -51386,6 +52790,213 @@ func (s *state) entryArtifacts(k0 rt.Opt[string]) (*config.Artifact, *ArtifactMe
 	return c3, m4
 }
 
+func (s *state) countResourcesAppsConfigEnvIn3(ac *resources.App, am *AppMeta) int {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return 0
+	}
+	if c0.Config == nil {
+		return 0
+	}
+	c1 := c0.Config
+	m2 := m0.ConfigMeta
+	if m2 == nil {
+		return 0
+	}
+	_ = m2
+	return len(c1.Env)
+}
+
+func (s *state) entryResourcesAppsConfigEnvEachIn3(ac *resources.App, am *AppMeta, i0 int) (*resources.AppEnvVar, *AppEnvVarMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return nil, nil
+	}
+	if c0.Config == nil {
+		return nil, nil
+	}
+	c1 := c0.Config
+	m2 := m0.ConfigMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	if i0 >= len(c1.Env) {
+		return nil, nil
+	}
+	c3 := &c1.Env[i0]
+	if i0 >= len(m2.EnvMeta) {
+		return nil, nil
+	}
+	m4 := &m2.EnvMeta[i0]
+	return c3, m4
+}
+
+func (s *state) keysResourcesQualityMonitors() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.QualityMonitors, m2.QualityMonitorsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[34]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesQualityMonitors(k0 rt.Opt[string]) (*resources.QualityMonitor, *QualityMonitorMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.QualityMonitors, m2.QualityMonitorsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) keysResourcesDataQualityMonitors() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.DataQualityMonitors, m2.DataQualityMonitorsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[35]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesDataQualityMonitors(k0 rt.Opt[string]) (*resources.DataQualityMonitor, *DataQualityMonitorMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.DataQualityMonitors, m2.DataQualityMonitorsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
+func (s *state) countResourcesSecretScopesPermissionsIn3(ac *resources.SecretScope, am *SecretScopeMeta) int {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return 0
+	}
+	_ = m0
+	return len(c0.Permissions)
+}
+
+func (s *state) entryResourcesSecretScopesPermissionsEachIn3(ac *resources.SecretScope, am *SecretScopeMeta, i0 int) (*resources.SecretScopePermission, *SecretScopePermissionMeta) {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return nil, nil
+	}
+	if i0 >= len(c0.Permissions) {
+		return nil, nil
+	}
+	c1 := &c0.Permissions[i0]
+	if i0 >= len(m0.PermissionsMeta) {
+		return nil, nil
+	}
+	m2 := &m0.PermissionsMeta[i0]
+	return c1, m2
+}
+
+func (s *state) keysResourcesJobRuns() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.JobRuns, m2.JobRunsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	kc := &s.keys[36]
+	if kc.keys != nil && kc.n == len(mc3) && kc.nm == len(mm4) {
+		return rt.Some(kc.keys)
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	kc.keys, kc.n, kc.nm = keys, len(mc3), len(mm4)
+	return rt.Some(keys)
+}
+
+func (s *state) entryResourcesJobRuns(k0 rt.Opt[string]) (*resources.JobRun, *JobRunMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return nil, nil
+	}
+	mc3, mm4 := c1.JobRuns, m2.JobRunsMeta
+	if mc3 == nil || mm4 == nil {
+		return nil, nil
+	}
+	if !k0.Ok {
+		return nil, nil
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return nil, nil
+	}
+	return c5, m6
+}
+
 func (s *state) fnIsRemoteUri148(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bool] {
 	return rt.Bool((rt.Truthy(rt.Matches(arg1, re23())) && !rt.Truthy(rt.StartsWith(arg1, rt.Some(`file:/`)))))
 }
@@ -52062,3 +53673,5 @@ var re27 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\
 var re28 = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`\.(whl|jar|egg|zip|tar|tgz|tbz|txz|tlz|tar\.gz|tar\.bz2|tar\.xz|tar\.lz|tar\.lzma)$`)
 })
+
+var re29 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\t\n\x0b\f\r\x{85}\p{Z}]*$`) })

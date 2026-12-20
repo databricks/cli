@@ -582,6 +582,11 @@ func (c *compiler) genHas(p *ppath) string {
 		}
 	} else {
 		w.walkTo(ir)
+		// A list of objects or a map is there when its field is set: the walk ends at the struct that
+		// holds it, which may exist without the field.
+		if last := ir.steps[len(ir.steps)-1]; last.kind == stepField && (last.field.Kind == KList || last.field.Kind == KMap) {
+			w.line("if %s {\n\t\treturn false\n\t}", presentCond(p, w.mi, c.emitterConst(last.owner, last.field)))
+		}
 		w.line("_ = %s\n\treturn true", w.ci)
 	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s}\n\n", name, keyParams(p), w.sb.String()))
