@@ -132,17 +132,19 @@ completely or not at all, so input up to 10 MB is all-or-nothing.
 The SDK retries retryable failures, such as a timeout. A batch that is
 retried after a timeout or a lost connection can be written twice, so delivery
 is at-least-once. Each attempt can take up to 60 seconds, so the command prints
-a line on stderr for each retry:
+a line on stderr for each retry. 5 attempts is the most; a second auth
+rejection stops the retries.
 
 ```
 batch 2 of 3: attempt 2 of 5
 ```
 
 If a batch succeeds after a retry, and an earlier attempt of it may have been
-written, the batch may be in the table twice. The command then warns on stderr:
+written, the batch may be in the table more than once. The command then warns
+on stderr:
 
 ```
-Warning: records 1001-2000 (batch 2) were sent more than once and may be in the table two times. Check the table for duplicates.
+Warning: records 1001-2000 (batch 2) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.
 ```
 
 If a batch fails, the command stops. It reports which records were written,
@@ -188,7 +190,7 @@ Ingested 500 records (42310 bytes) into main.default.events in 1 batch in 120 ms
 ```
 
 With `--output json`, it prints the same result as JSON. If a batch may be
-written twice, the result also has `maybe_duplicated`, a list of `[first, last]`
+written more than once, the result also has `maybe_duplicated`, a list of `[first, last]`
 record ranges; it is left out when it is empty:
 
 ```json
@@ -223,7 +225,7 @@ failed batch:
   call), so it may have been written.
 
 `records.maybe_duplicated` lists the batches written before the failure that
-may be written twice, as for a success.
+may be written more than once, as for a success.
 
 Example for exit 16, a batch with an unknown outcome after an earlier batch was
 written (the message is the first one in the Delivery section):
