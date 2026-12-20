@@ -365,13 +365,13 @@ var OwnedRules = map[int]bool{
 	833: true, // volumes.*.volume_type#default#1
 	836: true, // volumes.*.volume_path#managed#1
 	839: true, // apps.*.description#default#1
-	899: true, // artifacts.*.path#default#1
-	925: true, // bundle.environment#check#1
-	932: true, // bundle.cluster_id#check#3
-	934: true, // targets#alias#1
-	935: true, // targets#check#1
-	948: true, // run_as#check#11
-	951: true, // experimental.use_legacy_run_as#check#1
+	900: true, // artifacts.*.path#default#1
+	926: true, // bundle.environment#check#1
+	933: true, // bundle.cluster_id#check#3
+	935: true, // targets#alias#1
+	936: true, // targets#check#1
+	949: true, // run_as#check#11
+	952: true, // experimental.use_legacy_run_as#check#1
 }
 
 // stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.
@@ -417,6 +417,6 @@ var stepRules = map[string]Rule{
 	"pipelines.*.libraries#expand#1":           {Line: 711, Marker: ""},
 	"alerts.*.run_as#default#1":                {Line: 802, Marker: ""},
 	"alerts.*.schedule.pause_status#default#1": {Line: 803, Marker: ""},
-	"run_as#check#11":                          {Line: 948, Marker: ""},
-	"experimental.use_legacy_run_as#check#1":   {Line: 951, Marker: ""},
+	"run_as#check#11":                          {Line: 949, Marker: ""},
+	"experimental.use_legacy_run_as#check#1":   {Line: 952, Marker: ""},
 }

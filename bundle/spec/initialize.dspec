@@ -867,9 +867,10 @@ postgres_data_apis.*                         check keys(.@userconfig).all(k, k i
 # set at run (§14: not part of config processing), same reading as the dashboards etag
 job_runs.*.idempotency_token, .resolved_job_id     managed absent
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
-# value is text(resolved). Duplicate expressions in one job get an extra self key in Go (not modeled, see report).
-job_runs.*.lifecycle.triggers_state.on_value_change : map
-  managed   len(value_triggers(res)) == 0 ? absent : to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))
+# value is text(resolved). The rule is on triggers_state, which the CLI creates (a rule never creates its parent).
+# Duplicate expressions in one job get an extra self key in Go (not modeled, see report).
+job_runs.*.lifecycle.triggers_state : map
+  managed   len(value_triggers(res)) == 0 ? absent : {on_value_change: to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))}
 # Δ36: Go also warns when no synced file matches a file trigger (needs the sync file list; not modeled)
 job_runs.*.lifecycle.triggers[*]
   check     (is_set(.on_bundle_deploy) ? 1 : 0) + (is_set(.on_file_change) ? 1 : 0) + (is_set(.on_value_change) ? 1 : 0) == 1    E

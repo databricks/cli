@@ -87,7 +87,7 @@ secrets.*.value#check#4
 secret_scopes.*.permissions[*]#check#1
 postgres_data_apis.*#check#1
 job_runs.*.idempotency_token, .resolved_job_id#managed#1
-job_runs.*.lifecycle.triggers_state.on_value_change#managed#1
+job_runs.*.lifecycle.triggers_state#managed#1
 job_runs.*.lifecycle.triggers[*]#check#1
 job_runs.*.lifecycle.triggers[*]#check#2
 job_runs.*.lifecycle.triggers[*]#check#3

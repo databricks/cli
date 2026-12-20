@@ -398,6 +398,12 @@ func (c *ctx) accessor(e *dspec.Accessor) *Value {
 	if v.IsFail() || v.K == absent || v.Loc.File == "" || v.Null {
 		return v.absentOrFail()
 	}
+	// as written: a string whose references were resolved is its text before that
+	if v.K == scalar && v.Raw != "" && v.V != v.Raw {
+		c := *v
+		c.V = v.Raw
+		return &c
+	}
 	return v
 }
 
