@@ -574,6 +574,13 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		return nil
 	}
 	switch x.Name {
+	case "fail":
+		// a failure value is not modeled: fail(msg) is absent here, so the value it makes is not set.
+		// The error Go raises is not reported (LANG: failure values; see the spec-language notes).
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		return val{opt: "rt.Opt[string]{}", ty: "string"}, nil
 	case "is_set":
 		if err := need(1); err != nil {
 			return val{}, err

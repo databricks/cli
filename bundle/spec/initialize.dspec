@@ -225,7 +225,7 @@ let cluster_over = (dev && is_filled(env("DATABRICKS_CLUSTER_ID"))) ? env("DATAB
 # query or trailing slash), as host_name; the raw host is not what the SDK matches.
 let host_name    = replace(replace(workspace.host, "^[A-Za-z][A-Za-z0-9+.-]*://", ""), "[/?#].*$", "")
 # Δ34: the SDK may read the cloud from host metadata (a network call) before this table; not modeled (offline).
-let cloud        = is_filled(workspace.azure_resource_id) ? "azure" : !is_filled(workspace.host) ? absent : [".dev.azuredatabricks.net", ".staging.azuredatabricks.net", ".azuredatabricks.net", ".databricks.azure.us", ".databricks.azure.cn"].exists(z, ends_with(host_name, z)) ? "azure" : [".dev.gcp.databricks.com", ".staging.gcp.databricks.com", ".gcp.databricks.com"].exists(z, ends_with(host_name, z)) ? "gcp" : "aws"
+let cloud        = is_filled(workspace.azure_workspace_resource_id) ? "azure" : !is_filled(workspace.host) ? absent : [".dev.azuredatabricks.net", ".staging.azuredatabricks.net", ".azuredatabricks.net", ".databricks.azure.us", ".databricks.azure.cn"].exists(z, ends_with(host_name, z)) ? "azure" : [".dev.gcp.databricks.com", ".staging.gcp.databricks.com", ".gcp.databricks.com"].exists(z, ends_with(host_name, z)) ? "gcp" : "aws"
 # the as-written resources, for reads that must not see this run's own writes (lifecycle.depends_on, §8)
 let res_user     = resources@userconfig
 # resource groups with a grants or permissions node: ResourcesTypes has "<group>.grants" for a Grants field and
@@ -318,7 +318,7 @@ sync.{include, exclude} : list(Str)
 
 ### workspace
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account,
-           azure_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment,
+           azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment,
            azure_login_app_id, account_id, workspace_id}
   check     !has_ref(.@userconfig)                                                            W
 # Go populate_current_user.go:40-43: the user itself is the effect value (copied at init); its short names are derived from it

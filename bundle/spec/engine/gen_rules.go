@@ -95,6 +95,7 @@ func (s *state) runRules() {
 	s.rule_workspace_resource_path()
 	s.rule_workspace_state_path()
 	s.rule_presets_name_prefix()
+	s.rule_presets_tags()
 	s.rule_presets_jobs_max_concurrent_runs()
 	s.rule_presets_trigger_pause_status()
 	s.rule_presets_pipelines_development()
@@ -572,6 +573,14 @@ func (s *state) rule_presets_name_prefix() {
 	}
 }
 
+func (s *state) rule_presets_tags() {
+	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
+		if !s.entryHasPresetsTags(rt.Some(`dev`)) {
+			s.entrySetPresetsTags(rt.Some(`dev`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceHost()), rt.Ne(s.getWorkspaceHost(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists69(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists70(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`azure`))), rt.ReplaceAll(s.getWorkspaceCurrentUserShortName(), re8(), `_`), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceHost()), rt.Ne(s.getWorkspaceHost(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists71(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists72(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`gcp`))), rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.getWorkspaceCurrentUserShortName()), re8(), `_`), re9(), `_`), rt.Some(`-._`)), rt.Cond(rt.Truthy(rt.Eq(rt.Cond(rt.Truthy(rt.And(rt.Bool(s.hasWorkspaceAzureWorkspaceResourceId()), rt.Ne(s.getWorkspaceAzureWorkspaceResourceId(), rt.Some(``)))), rt.Some(`azure`), rt.Cond(rt.Truthy(rt.Not(rt.And(rt.Bool(s.hasWorkspaceHost()), rt.Ne(s.getWorkspaceHost(), rt.Some(``))))), rt.Opt[string]{}, rt.Cond(rt.Truthy(s.macroExists73(rt.Some([]string{rt.Some(`.dev.azuredatabricks.net`).V, rt.Some(`.staging.azuredatabricks.net`).V, rt.Some(`.azuredatabricks.net`).V, rt.Some(`.databricks.azure.us`).V, rt.Some(`.databricks.azure.cn`).V}))), rt.Some(`azure`), rt.Cond(rt.Truthy(s.macroExists74(rt.Some([]string{rt.Some(`.dev.gcp.databricks.com`).V, rt.Some(`.staging.gcp.databricks.com`).V, rt.Some(`.gcp.databricks.com`).V}))), rt.Some(`gcp`), rt.Some(`aws`))))), rt.Some(`aws`))), rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(s.getWorkspaceCurrentUserShortName()), re8(), `_`), re10(), `_`), rt.Opt[string]{}))))
+		}
+	}
+}
+
 func (s *state) rule_presets_jobs_max_concurrent_runs() {
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
 		if !s.getPresetsJobsMaxConcurrentRuns().Ok {
@@ -609,77 +618,77 @@ func (s *state) rule_presets_pipelines_development() {
 
 func (s *state) rule_resources_apps_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("apps"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesAppsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesAppsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesAppsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesAppsName(k0))))))
+		s.setResourcesAppsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesAppsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesAppsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesAppsName(k0))))))
 		s.resolveResourcesAppsName(k0)
 	}
 }
 
 func (s *state) rule_resources_catalogs_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("catalogs"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesCatalogsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesCatalogsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesCatalogsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesCatalogsName(k0))))))
+		s.setResourcesCatalogsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesCatalogsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesCatalogsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesCatalogsName(k0))))))
 		s.resolveResourcesCatalogsName(k0)
 	}
 }
 
 func (s *state) rule_resources_cluster_policies_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("cluster_policies"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesClusterPoliciesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesClusterPoliciesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesClusterPoliciesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesClusterPoliciesName(k0))))))
+		s.setResourcesClusterPoliciesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesClusterPoliciesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesClusterPoliciesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesClusterPoliciesName(k0))))))
 		s.resolveResourcesClusterPoliciesName(k0)
 	}
 }
 
 func (s *state) rule_resources_database_catalogs_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("database_catalogs"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesDatabaseCatalogsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDatabaseCatalogsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDatabaseCatalogsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDatabaseCatalogsName(k0))))))
+		s.setResourcesDatabaseCatalogsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDatabaseCatalogsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDatabaseCatalogsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDatabaseCatalogsName(k0))))))
 		s.resolveResourcesDatabaseCatalogsName(k0)
 	}
 }
 
 func (s *state) rule_resources_database_instances_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("database_instances"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesDatabaseInstancesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDatabaseInstancesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDatabaseInstancesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDatabaseInstancesName(k0))))))
+		s.setResourcesDatabaseInstancesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDatabaseInstancesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDatabaseInstancesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDatabaseInstancesName(k0))))))
 		s.resolveResourcesDatabaseInstancesName(k0)
 	}
 }
 
 func (s *state) rule_resources_experiments_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("experiments"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesExperimentsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`path`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesExperimentsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`path`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesExperimentsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesExperimentsName(k0))))))
+		s.setResourcesExperimentsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`path`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesExperimentsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`path`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesExperimentsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesExperimentsName(k0))))))
 		s.resolveResourcesExperimentsName(k0)
 	}
 }
 
 func (s *state) rule_resources_external_locations_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("external_locations"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesExternalLocationsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesExternalLocationsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesExternalLocationsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesExternalLocationsName(k0))))))
+		s.setResourcesExternalLocationsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesExternalLocationsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesExternalLocationsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesExternalLocationsName(k0))))))
 		s.resolveResourcesExternalLocationsName(k0)
 	}
 }
 
 func (s *state) rule_resources_feature_specs_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("feature_specs"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesFeatureSpecsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesFeatureSpecsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesFeatureSpecsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesFeatureSpecsName(k0))))))
+		s.setResourcesFeatureSpecsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesFeatureSpecsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesFeatureSpecsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesFeatureSpecsName(k0))))))
 		s.resolveResourcesFeatureSpecsName(k0)
 	}
 }
 
 func (s *state) rule_resources_features_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("features"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesFeaturesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesFeaturesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesFeaturesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesFeaturesName(k0))))))
+		s.setResourcesFeaturesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesFeaturesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesFeaturesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesFeaturesName(k0))))))
 		s.resolveResourcesFeaturesName(k0)
 	}
 }
 
 func (s *state) rule_resources_genie_agents_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`display_name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("genie_agents"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesGenieAgentsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieAgentsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieAgentsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieAgentsName(k0))))))
+		s.setResourcesGenieAgentsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieAgentsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieAgentsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieAgentsName(k0))))))
 		s.resolveResourcesGenieAgentsName(k0)
 	}
 }
 
 func (s *state) rule_resources_jobs_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("jobs"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesJobsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesJobsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesJobsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesJobsName(k0))))))
+		s.setResourcesJobsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesJobsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesJobsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesJobsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesJobsName(k0))))))
 		s.resolveResourcesJobsName(k0)
 	}
 	if !s.getResourcesJobsName(k0).Ok {
@@ -690,101 +699,101 @@ func (s *state) rule_resources_jobs_x_name(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_model_serving_endpoints_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("model_serving_endpoints"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesModelServingEndpointsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesModelServingEndpointsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesModelServingEndpointsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesModelServingEndpointsName(k0))))))
+		s.setResourcesModelServingEndpointsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesModelServingEndpointsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesModelServingEndpointsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesModelServingEndpointsName(k0))))))
 		s.resolveResourcesModelServingEndpointsName(k0)
 	}
 }
 
 func (s *state) rule_resources_models_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("models"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesModelsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesModelsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesModelsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesModelsName(k0))))))
+		s.setResourcesModelsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesModelsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesModelsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesModelsName(k0))))))
 		s.resolveResourcesModelsName(k0)
 	}
 }
 
 func (s *state) rule_resources_pipelines_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("pipelines"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesPipelinesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesPipelinesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesPipelinesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesPipelinesName(k0))))))
+		s.setResourcesPipelinesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesPipelinesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesPipelinesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesPipelinesName(k0))))))
 		s.resolveResourcesPipelinesName(k0)
 	}
 }
 
 func (s *state) rule_resources_registered_models_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("registered_models"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesRegisteredModelsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesRegisteredModelsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesRegisteredModelsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesRegisteredModelsName(k0))))))
+		s.setResourcesRegisteredModelsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesRegisteredModelsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesRegisteredModelsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesRegisteredModelsName(k0))))))
 		s.resolveResourcesRegisteredModelsName(k0)
 	}
 }
 
 func (s *state) rule_resources_schemas_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("schemas"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesSchemasName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSchemasName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSchemasName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSchemasName(k0))))))
+		s.setResourcesSchemasName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSchemasName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSchemasName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSchemasName(k0))))))
 		s.resolveResourcesSchemasName(k0)
 	}
 }
 
 func (s *state) rule_resources_secret_scopes_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("secret_scopes"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesSecretScopesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSecretScopesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSecretScopesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSecretScopesName(k0))))))
+		s.setResourcesSecretScopesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSecretScopesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSecretScopesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSecretScopesName(k0))))))
 		s.resolveResourcesSecretScopesName(k0)
 	}
 }
 
 func (s *state) rule_resources_secrets_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("secrets"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesSecretsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSecretsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSecretsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSecretsName(k0))))))
+		s.setResourcesSecretsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSecretsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSecretsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSecretsName(k0))))))
 		s.resolveResourcesSecretsName(k0)
 	}
 }
 
 func (s *state) rule_resources_sql_warehouses_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("sql_warehouses"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesSqlWarehousesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSqlWarehousesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSqlWarehousesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSqlWarehousesName(k0))))))
+		s.setResourcesSqlWarehousesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSqlWarehousesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSqlWarehousesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSqlWarehousesName(k0))))))
 		s.resolveResourcesSqlWarehousesName(k0)
 	}
-	if !rt.Truthy(rt.Not(rt.Matches(s.getResourcesSqlWarehousesName(k0), re7()))) {
+	if !rt.Truthy(rt.Not(rt.Matches(s.getResourcesSqlWarehousesName(k0), re12()))) {
 		s.report(Rule{Line: 738, Marker: ""}, diag.Error, "spec line 738", Pos{}, "resources", "sql_warehouses", keyText(k0), "name")
 	}
 }
 
 func (s *state) rule_resources_synced_database_tables_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("synced_database_tables"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesSyncedDatabaseTablesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSyncedDatabaseTablesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSyncedDatabaseTablesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSyncedDatabaseTablesName(k0))))))
+		s.setResourcesSyncedDatabaseTablesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSyncedDatabaseTablesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSyncedDatabaseTablesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSyncedDatabaseTablesName(k0))))))
 		s.resolveResourcesSyncedDatabaseTablesName(k0)
 	}
 }
 
 func (s *state) rule_resources_vector_search_endpoints_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("vector_search_endpoints"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesVectorSearchEndpointsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVectorSearchEndpointsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVectorSearchEndpointsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVectorSearchEndpointsName(k0))))))
+		s.setResourcesVectorSearchEndpointsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVectorSearchEndpointsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVectorSearchEndpointsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVectorSearchEndpointsName(k0))))))
 		s.resolveResourcesVectorSearchEndpointsName(k0)
 	}
 }
 
 func (s *state) rule_resources_vector_search_indexes_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("vector_search_indexes"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesVectorSearchIndexesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVectorSearchIndexesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVectorSearchIndexesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVectorSearchIndexesName(k0))))))
+		s.setResourcesVectorSearchIndexesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVectorSearchIndexesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVectorSearchIndexesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVectorSearchIndexesName(k0))))))
 		s.resolveResourcesVectorSearchIndexesName(k0)
 	}
 }
 
 func (s *state) rule_resources_volumes_x_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("volumes"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesVolumesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVolumesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVolumesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVolumesName(k0))))))
+		s.setResourcesVolumesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVolumesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVolumesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVolumesName(k0))))))
 		s.resolveResourcesVolumesName(k0)
 	}
 }
 
 func (s *state) rule_resources_alerts_x_display_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`)), rt.Not(rt.And(rt.Eq(rt.Some("alerts"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesAlertsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesAlertsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesAlertsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesAlertsDisplayName(k0))))))
+		s.setResourcesAlertsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesAlertsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesAlertsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesAlertsDisplayName(k0))))))
 		s.resolveResourcesAlertsDisplayName(k0)
 	}
 }
 
 func (s *state) rule_resources_dashboards_x_display_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`)), rt.Not(rt.And(rt.Eq(rt.Some("dashboards"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesDashboardsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDashboardsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDashboardsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDashboardsDisplayName(k0))))))
+		s.setResourcesDashboardsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDashboardsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDashboardsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDashboardsDisplayName(k0))))))
 		s.resolveResourcesDashboardsDisplayName(k0)
 	}
 	if !rt.Truthy(rt.And(rt.Bool(s.hasResourcesDashboardsDisplayName(k0)), rt.Ne(s.getResourcesDashboardsDisplayName(k0), rt.Some(``)))) {
@@ -794,35 +803,35 @@ func (s *state) rule_resources_dashboards_x_display_name(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_genie_agents_x_display_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`)), rt.Not(rt.And(rt.Eq(rt.Some("genie_agents"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesGenieAgentsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieAgentsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieAgentsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieAgentsDisplayName(k0))))))
+		s.setResourcesGenieAgentsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieAgentsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieAgentsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieAgentsDisplayName(k0))))))
 		s.resolveResourcesGenieAgentsDisplayName(k0)
 	}
 }
 
 func (s *state) rule_resources_postgres_projects_x_display_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("postgres_projects"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesPostgresProjectsDisplayName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesPostgresProjectsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesPostgresProjectsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesPostgresProjectsDisplayName(k0))))))
+		s.setResourcesPostgresProjectsDisplayName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesPostgresProjectsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesPostgresProjectsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesPostgresProjectsDisplayName(k0))))))
 		s.resolveResourcesPostgresProjectsDisplayName(k0)
 	}
 }
 
 func (s *state) rule_resources_genie_spaces_x_title(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`title`), rt.Some(`title`)), rt.Not(rt.And(rt.Eq(rt.Some("genie_spaces"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesGenieSpacesTitle(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieSpacesTitle(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieSpacesTitle(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieSpacesTitle(k0))))))
+		s.setResourcesGenieSpacesTitle(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieSpacesTitle(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieSpacesTitle(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieSpacesTitle(k0))))))
 		s.resolveResourcesGenieSpacesTitle(k0)
 	}
 }
 
 func (s *state) rule_resources_clusters_x_cluster_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`cluster_name`), rt.Some(`cluster_name`)), rt.Not(rt.And(rt.Eq(rt.Some("clusters"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesClustersClusterName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesClustersClusterName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesClustersClusterName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesClustersClusterName(k0))))))
+		s.setResourcesClustersClusterName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesClustersClusterName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesClustersClusterName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesClustersClusterName(k0))))))
 		s.resolveResourcesClustersClusterName(k0)
 	}
 }
 
 func (s *state) rule_resources_instance_pools_x_instance_pool_name(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.And(rt.Eq(rt.Some(`instance_pool_name`), rt.Some(`instance_pool_name`)), rt.Not(rt.And(rt.Eq(rt.Some("instance_pools"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
-		s.setResourcesInstancePoolsInstancePoolName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesInstancePoolsInstancePoolName(k0))))))
+		s.setResourcesInstancePoolsInstancePoolName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re11(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesInstancePoolsInstancePoolName(k0))))))
 		s.resolveResourcesInstancePoolsInstancePoolName(k0)
 	}
 }
@@ -942,7 +951,7 @@ func (s *state) rule_resources_jobs_x_edit_mode(k0 rt.Opt[string]) {
 	if rt.Truthy(rt.Bool(s.hasUserResourcesJobsEditMode(k0))) {
 		s.report(Rule{Line: 603, Marker: "Δ29"}, diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
 	}
-	s.setResourcesJobsEditMode(k0, rt.Cond(rt.Truthy(rt.And(rt.And(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter71(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter74(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`))), rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
+	s.setResourcesJobsEditMode(k0, rt.Cond(rt.Truthy(rt.And(rt.And(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter77(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter80(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`))), rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
 	s.resolveResourcesJobsEditMode(k0)
 }
 
@@ -3852,6 +3861,171 @@ func (s *state) hasWorkspaceCurrentUserDomainFriendlyName() bool {
 	}
 	_ = c3
 	return true
+}
+
+func (s *state) entryHasPresetsTags(k rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return false
+	}
+	if !k.Ok {
+		return false
+	}
+	_, ok := c1.Tags[k.V]
+	return ok && m2.TagsMeta[k.V].Pres == Set
+}
+
+func (s *state) entrySetPresetsTags(k rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	if m0.PresetsMeta == nil {
+		m0.PresetsMeta = &PresetsMeta{}
+	}
+	m2 := m0.PresetsMeta
+	if !k.Ok {
+		return
+	}
+	if c1.Tags == nil {
+		c1.Tags = map[string]string{}
+	}
+	if m2.TagsMeta == nil {
+		m2.TagsMeta = map[string]FieldMeta{}
+	}
+	if !v.Ok {
+		delete(c1.Tags, k.V)
+		delete(m2.TagsMeta, k.V)
+		return
+	}
+	c1.Tags[k.V] = string(v.V)
+	m2.TagsMeta[k.V] = FieldMeta{Pres: Set}
+}
+
+func (s *state) hasWorkspaceAzureWorkspaceResourceId() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fWorkspace_AzureWorkspaceResourceId].Pres != Set {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) getWorkspaceAzureWorkspaceResourceId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_AzureWorkspaceResourceId].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.AzureResourceID))
+}
+
+func (s *state) hasWorkspaceHost() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fWorkspace_Host].Pres != Set {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) getWorkspaceHost() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fWorkspace_Host].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.Host))
+}
+
+func (s *state) macroExists69(xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists70(xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists71(xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists72(xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists73(xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
+}
+
+func (s *state) macroExists74(xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if rt.Truthy(rt.EndsWith(rt.ReplaceAll(rt.ReplaceAll(s.getWorkspaceHost(), re6(), ``), re7(), ``), rt.Some(kv))) {
+			return rt.Bool(true)
+		}
+	}
+	return rt.Bool(false)
 }
 
 func (s *state) setDPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
@@ -6958,7 +7132,7 @@ func (s *state) hasUserResourcesJobsFormat(k0 rt.Opt[string]) bool {
 	return true
 }
 
-func (s *state) macroMap69(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
+func (s *state) macroMap75(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
@@ -6974,7 +7148,7 @@ func (s *state) macroMap69(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMet
 	return rt.Some(out)
 }
 
-func (s *state) macroAll70(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+func (s *state) macroAll76(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}
@@ -6986,20 +7160,20 @@ func (s *state) macroAll70(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] 
 	return rt.Bool(true)
 }
 
-func (s *state) macroFilter71(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
+func (s *state) macroFilter77(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
 	out := []string{}
 	for _, kv := range xs.V {
-		if rt.Truthy(s.macroAll70(k0, s.macroMap69(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
+		if rt.Truthy(s.macroAll76(k0, s.macroMap75(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
 			out = append(out, kv)
 		}
 	}
 	return rt.Some(out)
 }
 
-func (s *state) macroMap72(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
+func (s *state) macroMap78(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
@@ -7015,7 +7189,7 @@ func (s *state) macroMap72(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMet
 	return rt.Some(out)
 }
 
-func (s *state) macroAll73(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+func (s *state) macroAll79(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
 	if !xs.Ok {
 		return rt.Opt[bool]{}
 	}
@@ -7027,13 +7201,13 @@ func (s *state) macroAll73(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] 
 	return rt.Bool(true)
 }
 
-func (s *state) macroFilter74(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
+func (s *state) macroFilter80(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
 	if !xs.Ok {
 		return rt.Opt[[]string]{}
 	}
 	out := []string{}
 	for _, kv := range xs.V {
-		if rt.Truthy(s.macroAll73(k0, s.macroMap72(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
+		if rt.Truthy(s.macroAll79(k0, s.macroMap78(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
 			out = append(out, kv)
 		}
 	}
@@ -8799,19 +8973,6 @@ func (s *state) getBundleUuid() rt.Opt[string] {
 	return rt.Some(string(c1.Uuid))
 }
 
-func (s *state) getWorkspaceHost() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_Host].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.Host))
-}
-
 func (s *state) getWorkspaceProfile() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -8875,19 +9036,6 @@ func (s *state) getWorkspaceGoogleServiceAccount() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.GoogleServiceAccount))
-}
-
-func (s *state) getWorkspaceAzureWorkspaceResourceId() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Workspace
-	m2 := m0.WorkspaceMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fWorkspace_AzureWorkspaceResourceId].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.AzureResourceID))
 }
 
 func (s *state) getWorkspaceAzureUseMsi() rt.Opt[bool] {
@@ -9025,6 +9173,16 @@ var re4 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`/+`)
 
 var re5 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(.)/$`) })
 
-var re6 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\x5b`) })
+var re6 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`) })
 
-var re7 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\t\n\x0b\f\r\x{85}\p{Z}]*$`) })
+var re7 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[/?#].*$`) })
+
+var re8 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^\x{00}-\x{FF}]`) })
+
+var re9 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^-.0-9A-Z_a-z]`) })
+
+var re10 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`[^0-9\p{L}\t\n\x0b\f\r \x{85}\x{a0}+\-=.:/@]`) })
+
+var re11 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\x5b`) })
+
+var re12 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\t\n\x0b\f\r\x{85}\p{Z}]*$`) })

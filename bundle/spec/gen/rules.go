@@ -46,6 +46,7 @@ var sliceNodes = []string{
 	"workspace.resource_path",
 	"workspace.state_path",
 	"presets.name_prefix",
+	"presets.tags",
 	"presets.jobs_max_concurrent_runs",
 	"presets.trigger_pause_status",
 	"variables.*.value",

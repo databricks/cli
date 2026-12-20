@@ -239,6 +239,14 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 			return "", err
 		}
 		ml, isMap := e.(*dspec.MapLit)
+		if isMap && sc.this.path.leaf != nil && sc.this.path.leaf.Kind == KMap {
+			// a map of scalars: the literal keys that are absent are added (map_scalar.go)
+			fill, err := c.fillScalarMap(sc, ml)
+			if err != nil {
+				return "", err
+			}
+			return head + wrap(fill), nil
+		}
 		if !isMap || sc.this.path.unit == nil {
 			return "", errors.New("fill is compiled for a map literal over a struct only")
 		}
