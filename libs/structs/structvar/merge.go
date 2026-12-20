@@ -264,7 +264,7 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 // key, like merge.ElementsByKey: elements are merged into the first one with the same
 // key (in order), the key field of every element is set to its key, and the keys are
 // sorted if sortKeys is set. An empty key set in an omitempty field of a struct without
-// ForceSendFields stays unset.
+// ForceSendFields stays unset; in a field without omitempty it is set.
 func (sv *StructVar) MergeElementsByKey(path *structpath.PathNode, keyField string, keyFn func(View) string, sortKeys bool) error {
 	seq := sv.View().Written().Lookup(path)
 	if seq.Kind() != KindSequence {
@@ -308,8 +308,15 @@ func (sv *StructVar) MergeElementsByKey(path *structpath.PathNode, keyField stri
 			}
 		}
 		// The key field holds the key (e.g. a normalized one), keeping its location.
-		if err := tmp.Set(structpath.NewStringKey(elem, keyField), k); err != nil {
+		keyPath := structpath.NewStringKey(elem, keyField)
+		if err := tmp.Set(keyPath, k); err != nil {
 			return err
+		}
+		// An empty key in a field without omitempty of a struct without ForceSendFields
+		// (the name of a job parameter) is sent, so it is set like a written zero: it
+		// takes the location of its element.
+		if !tmp.View().Written().Lookup(keyPath).IsValid() {
+			tmp.Locations = tmp.Locations.With(keyPath, (*Locations)(nil).WithLocations(tmp.Locations.Exact(elem)))
 		}
 	}
 	tmp.Locations = tmp.Locations.WithLocations(seq.loc.Get())
