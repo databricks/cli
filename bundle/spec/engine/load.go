@@ -46,10 +46,11 @@ func LoadAt(bundleRoot, target string, stage Stage, vars []string, env map[strin
 		return acc, meta, diags
 	}
 	s := &state{cfg: acc, meta: meta, root: meta.Root, in: Inputs{Target: target, Vars: vars, Env: env, User: currentUser, BundleRoot: bundleRoot}}
-	s.setCurrentUser()
 	if stage == StageTarget {
 		s.runTargetRules()
 	} else {
+		// the old pipeline sets the current user just before Initialize, not during the load
+		s.setCurrentUser()
 		s.runRules()
 	}
 	diags = append(diags, s.diags...)
@@ -119,6 +120,9 @@ func decodeFile(meta *Meta, path string) (*config.Root, *RootMeta, *decoder, err
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to load %s: %w", path, err)
 	}
+	if err := checkAliases(&doc, map[*yaml.Node]bool{}); err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to load %s: %w", path, err)
+	}
 	meta.Files = append(meta.Files, path)
 	d := &decoder{meta: meta, file: int32(len(meta.Files) - 1)}
 	cfg := &config.Root{}
@@ -128,6 +132,25 @@ func decodeFile(meta *Meta, path string) (*config.Root, *RootMeta, *decoder, err
 	}
 	d.decodeRoot(doc.Content[0], cfg, m)
 	return cfg, m, d, nil
+}
+
+// checkAliases fails on an alias that refers to itself through the anchors it expands, which the
+// old loader reports too ("cyclic reference to anchor"). Expanding such an alias would never end.
+func checkAliases(n *yaml.Node, active map[*yaml.Node]bool) error {
+	if n.Kind == yaml.AliasNode && n.Alias != nil {
+		if active[n] {
+			return fmt.Errorf("cyclic reference to anchor %q", n.Value)
+		}
+		active[n] = true
+		defer delete(active, n)
+		return checkAliases(n.Alias, active)
+	}
+	for _, c := range n.Content {
+		if err := checkAliases(c, active); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // includeFiles are the files the include patterns name, sorted per pattern, each file once, in
