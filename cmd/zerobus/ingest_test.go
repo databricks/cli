@@ -513,7 +513,7 @@ func TestResolveClientMakesNoRequests(t *testing.T) {
 	assert.Empty(t, seen)
 	cfg := cmdctx.ConfigUsed(cmd.Context())
 	assert.Empty(t, cfg.AccountID)
-	_, _, err := profileCredentials(cfg)
+	_, _, err := profileCredentials(t.Context(), cfg)
 	require.NoError(t, err)
 }
 
@@ -533,7 +533,7 @@ func TestProfileWithAccountIDIsNotRefused(t *testing.T) {
 				ClientID:     "id",
 				ClientSecret: "secret",
 			}
-			creds, _, err := profileCredentials(cfg)
+			creds, _, err := profileCredentials(t.Context(), cfg)
 			require.NoError(t, err)
 			assert.Equal(t, zb.Credentials{ClientID: "id", ClientSecret: "secret"}, creds)
 		})
@@ -555,7 +555,7 @@ func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
 				ClientID:     "id",
 				ClientSecret: "secret",
 			}
-			_, _, err := profileCredentials(cfg)
+			_, _, err := profileCredentials(t.Context(), cfg)
 			exitErr, ok := errors.AsType[*zb.ExitError](err)
 			require.True(t, ok, "error %v has no exit code", err)
 			assert.Equal(t, zb.ExitConfig, exitErr.Code)
