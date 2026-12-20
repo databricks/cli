@@ -540,6 +540,9 @@ func (in *Interp) userValue(p path) *Value {
 	if !ok {
 		v = in.written(p)
 	}
+	if u, ok := in.underManaged(p); ok {
+		v = u
+	}
 	if v.IsFail() {
 		return v
 	}
@@ -547,6 +550,31 @@ func (in *Interp) userValue(p path) *Value {
 		return Abs
 	}
 	return v
+}
+
+// underManaged is the value a file wrote at p when p is below a managed field: the CLI's value has
+// replaced that field, and what the files wrote below it is still its input (LANG "Managed").
+func (in *Interp) underManaged(p path) (*Value, bool) {
+	for n := len(p) - 1; n > 0; n-- {
+		l, ok := in.layers[p[:n].String()]
+		if !ok || !l.managed {
+			continue
+		}
+		in.layerOf(p[:n-1])
+		v := in.inputOf(p[:n])
+		for _, s := range p[n:] {
+			if s.IsIdx {
+				if v.K != list || s.Idx >= len(v.Elems) {
+					return Abs, true
+				}
+				v = v.Elems[s.Idx]
+				continue
+			}
+			v = v.Get(s.Key)
+		}
+		return v, true
+	}
+	return nil, false
 }
 
 // final is the final value of a path (spec §0). A cycle is reported and the value is a failure.

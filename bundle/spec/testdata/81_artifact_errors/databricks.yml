@@ -1,0 +1,27 @@
+# artifacts/prepare.go:38-63, 100-102: an artifact with nothing to build from, and a tgz that DABs
+# builds itself with a build command or without a files entry.
+bundle:
+  name: artifact-errors
+workspace:
+  host: https://acme.test
+targets:
+  nothing:
+    artifacts:
+      a:
+        type: jar
+  tgz_build:
+    artifacts:
+      a:
+        type: tgz
+        include: [src]
+        build: make
+        files:
+          - source: out.tgz
+  tgz_no_files:
+    artifacts:
+      a:
+        type: tgz
+        include: [src]
+  null_artifact:
+    artifacts:
+      a:

@@ -1,0 +1,23 @@
+# validate_target_mode.go:62-71, 103-133: in development the first workspace path that does not name
+# the user is reported; an artifact path under /Volumes has its own text.
+bundle:
+  name: dev-paths
+  mode: development
+workspace:
+  host: https://acme.test
+targets:
+  artifact:
+    workspace:
+      artifact_path: /Workspace/Shared/art
+  artifact_volume:
+    workspace:
+      artifact_path: /Volumes/main/s/v/art
+  resource:
+    workspace:
+      resource_path: /Workspace/Shared/res
+  state:
+    workspace:
+      state_path: /Workspace/Shared/state
+  file:
+    workspace:
+      file_path: /Workspace/Shared/files

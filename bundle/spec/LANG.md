@@ -230,7 +230,9 @@ path is the file of the path it came from.
 
 `managed <expr> [when <expr>]  [E|W message]`. The CLI's value replaces any value of the field. A value
 a file wrote is reported: an error, or a warning when the rule says `W`, with the rule's message when
-it has one (the default text names the field). A value written as `""` is no user value. A managed
+it has one (the default text names the field). A value written as `""` is no user value. `F@userconfig` of a
+field below a managed field is still the value the files wrote there (a check on
+`jobs.*.deployment.deployment_id` reads it). A managed
 field is not resolved and has no xform; it does not wait for the layer of its parent, so an input
 rule of the parent may read it.
 

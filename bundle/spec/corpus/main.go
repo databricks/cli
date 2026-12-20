@@ -21,6 +21,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -560,6 +561,15 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Diffs = errorDiffs(oldDiags, newDiags)
 	} else {
 		diags, expected := diagDiffs(oldDiags, newDiags)
+		if len(expected) > 0 {
+			// a config difference may be expected only where its marker was also reported
+			withDiags := map[string]int{}
+			maps.Copy(withDiags, marks)
+			for _, m := range expected {
+				withDiags["diagnostic "+m]++
+			}
+			marks = withDiags
+		}
 		var cfgDiffs []diff
 		if side == sideTyped {
 			cfgDiffs = configDiffs(oldCfg, newCfg.(*config.Root))

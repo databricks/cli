@@ -204,7 +204,7 @@ net  current_user          needs workspace auth fields        gives user.{user_n
 net  lookup(l)             needs variables.*.lookup           gives the id, via lookup(l) (§11). 0 or >1 match → failure
                            except service_principal: the first match (resolve_service_principal.go reads one item)
 net  cluster_get(id)       needs id                           gives spark_version.   Failure is tested by failed(...)
-                           where it must be skipped (existing_dbr_below, §8); not caught by ??
+                           where it must be skipped (existing_dbr, §8); not caught by ??
 fs   git                   needs git_ok (§7)                  gives git.{branch, commit, origin_url, worktree}
 in   host                  no effect: the caller gives the resolved host (Inputs.Host, as it gives the user)   gives host (absent when none)
 fs   stat, read, glob      needs local path                   gives kind | bytes | matches
@@ -250,6 +250,7 @@ let merge_class     = [
 # Go libs/dbr/detect.go: DATABRICKS_RUNTIME_VERSION non-empty and a /databricks directory (Linux only, implied)
 let in_ws        = is_filled(env("DATABRICKS_RUNTIME_VERSION")) && stat("/databricks") == "dir" && starts_with(sync.root, "/Workspace/")
 let dev          = bundle.mode == "development"
+let has_resources = resource_types.exists(t, len(resources[t] ?? {}) > 0)
 let me           = workspace.current_user
 # the workspace root as written (the default text when none is written); root_shape is that text with a home folder
 # written out, read only for its prefix; root_base is the resolved root without the /Workspace prefix the rule added
@@ -501,9 +502,11 @@ presets.pipelines_development : bool
   default   true                                           when dev
 
 ### top level
-# Go apply_bundle_permissions.go:171-176 validatePermissions
+# Go apply_bundle_permissions.go:108-112, 171-176 validatePermissions. It is a step of the resources: a bundle without
+# any resource does not run those steps (resource_mutator.go:269-271 applyToSelectedResources), so the level is then
+# not checked
 permissions[*].level
-  check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
+  check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        when has_resources   E  invalid permission level: {.}, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
 permissions
   check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
   check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t] ?? {}) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
@@ -547,7 +550,8 @@ resources.*.* : map
   check     key_defs(key) <= 1                                                          E  L7 key defined in more than one place (any type, or a script)
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["
-  check     !(contains(key, "*") || contains(key, ".") || contains(key, "["))  when command() in ["destroy", "summary", "unbind"]      W
+  check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed
+  check     !(contains(key, ".") || contains(key, "["))        when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" must not contain "." or "["
 # Go reject_internal_resources.go (the first step of Initialize): the snapshot resources are the CLI's own; a file may
 # not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
 resources : map
@@ -616,16 +620,16 @@ alerts.*.parent_path : Tmpl
 # Ambiguity is an error (Δ15). Dotted UC names (vector_search_indexes, features, feature_specs) are not converted here (Δ33).
 {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name : Tmpl
   xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
-  check     len(catalog_hits(.@resolved)) <= 1                            E two K match    Δ15
+  check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
 {volumes,secrets,registered_models}.*.schema_name : Tmpl
   xform     uc_ref(schema_hits(., ..catalog_name@resolved), .)            deferred: keep   Δ15   (§10 E12)
-  check     len(schema_hits(.@resolved, ..catalog_name@resolved)) <= 1    E two K match    Δ15
+  check     len(schema_hits(.@resolved, ..catalog_name@resolved)) <= 1    E  {.@resolved} is the name of more than one schema of the bundle in catalog {..catalog_name@resolved}: {join(schema_hits(.@resolved, ..catalog_name@resolved), ", ")}   Δ15
 pipelines.*.{schema,target} : Tmpl
   xform     uc_ref(schema_hits(., ..catalog@resolved), .)                 deferred: keep   Δ15   (§10 E12)
-  check     len(schema_hits(.@resolved, ..catalog@resolved)) <= 1         E two K match    Δ15
+  check     len(schema_hits(.@resolved, ..catalog@resolved)) <= 1         E  {.@resolved} is the name of more than one schema of the bundle in catalog {..catalog@resolved}: {join(schema_hits(.@resolved, ..catalog@resolved), ", ")}   Δ15
 quality_monitors.*.output_schema_name : Tmpl
   xform     uc_pair(.)                                                    deferred: keep   Δ15   (§10 E12)
-  check     uc_pair_ok(.@resolved)                                        E two K match    Δ15
+  check     uc_pair_ok(.@resolved)                                        E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
 
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}
@@ -752,13 +756,16 @@ jobs.*.format : enum
 # Go annotate_jobs.go: EDITABLE only on a Databricks runtime, in /Workspace, in development, with the experimental YAML sync env var set
 jobs.*.edit_mode : enum
   managed   (in_ws && dev && is_set(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED  W  user value replaced by the CLI value (Go annotate_jobs.go)   Δ29
+# Go trampoline/python_dbr_warning.go:25-121 (WrapperWarning, initialize.go:268, after the cluster override): without
+# the wheel wrapper, a task with a local library must run on a runtime of 13.1 or later: its new cluster, the job
+# cluster it names, or its existing cluster (funcs dbr_below, existing_dbr). Go scopes this to the tasks with a local
+# library (libraries.FindTasksWithLocalLibrariesByJob) of any kind, reports each offender ("task <key> uses cluster
+# with incompatible DBR version <v>", "job cluster <key> uses incompatible DBR version <v>") and then this advice
+# once; here the header is python_wheel_task only and the advice is the one error (not yet as Go: see the report).
 jobs.*.tasks[*].python_wheel_task
-  check     !experimental.python_wheel_wrapper || sync_mode != "in-place"     W
-  check     experimental.python_wheel_wrapper || !(dbr_below(task.new_cluster.spark_version) || res.job_clusters.exists(c, c.job_cluster_key == task.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || existing_dbr_below(task.existing_cluster_id))     E     deferred: skip
-# Go trampoline/python_dbr_warning.go checks each of: new_cluster, the task's job cluster, existing_cluster_id (funcs dbr_below, existing_dbr_below).
-# All three are final values: OverrideCompute (ProcessStaticResources) runs before WrapperWarning (initialize.go:268).
-# Go scopes this to tasks with local libraries (libraries.FindTasksWithLocalLibrariesByJob); this header is python_wheel_task only.
-#   † also under for_each_task.task
+  check     experimental.python_wheel_wrapper == true || !(dbr_below(task.new_cluster.spark_version) || res.job_clusters.exists(c, c.job_cluster_key == task.job_cluster_key && dbr_below(c.new_cluster.spark_version)) || dbr_below(existing_dbr(task.existing_cluster_id)))     E  Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.   deferred: skip
+experimental.python_wheel_wrapper : bool
+  check     !(. == true && sync_mode == "in-place")                                     W  Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'
 
 ### resources.pipelines
 pipelines.*.edition : enum?           default ADVANCED
@@ -773,7 +780,7 @@ pipelines.*.development : bool?
   xform     true                    when presets.pipelines_development == true           (§10 E2)
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  development set by the presets (Go apply_presets.go)   Δ48
   check     !is_set(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
-  check     bundle.mode != "production" || . != true                 E      deferred: skip
+  check     bundle.mode != "production" || . != true                 E  target with 'mode: production' cannot include a pipeline with 'development: true'   deferred: skip
 # Go expand_pipeline_glob_paths.go:22-73: a library with a local notebook or file path (the notebook first) is replaced
 # by one library per file its path matches as a pattern, in the order of the matches, wheels of one distribution
 # reduced to the latest; the path of each is the match relative to the folder the path was written in. No match, a
@@ -886,11 +893,19 @@ alerts.*.file_path : Tmpl
 # The file is read under the sync root: file_path is the translated, sync-root-relative path when the
 # serialized value is set (configure_dashboards_serialized_dashboard.go ReadFile on SyncRoot, after
 # process_static_resources.go:57 translates the path).
-dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space : Str
-  default   read(sync.root + "/" + ..file_path)
+# configure_dashboards_serialized_dashboard.go:45-83, configure_genie_space_serialized_space.go:40-82
+dashboards.*.serialized_dashboard : Str
+  default   read(sync.root + "/" + ..file_path)                                               when stat(sync.root + "/" + ..file_path) != "absent"
+  check     !is_filled(..file_path) || has_ref(..file_path) || is_set(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized dashboard from file_path {..file_path}: open {..file_path}: no such file or directory
   xform     is_map(.) ? to_json(.) : .
-  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E
-  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_dashboard must be a string or map
+  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_dashboard are set; specify only one
+  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_dashboard must be a string or map, got {kind_name(.@resolved)}
+genie_spaces.*.serialized_space : Str
+  default   read(sync.root + "/" + ..file_path)                                               when stat(sync.root + "/" + ..file_path) != "absent"
+  check     !is_filled(..file_path) || has_ref(..file_path) || is_set(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized genie space from file_path {..file_path}: open {..file_path}: no such file or directory
+  xform     is_map(.) ? to_json(.) : .
+  check     !(is_set(.@userconfig) && is_set(..file_path))                                    E  both file_path and serialized_space are set; specify only one
+  check     !is_set(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_space must be a string or map, got {kind_name(.@resolved)}
 dashboards.*.embed_credentials        default false
 # Go validate/required.go:125-150 (the two dashboard fields) and validate_dashboard_etags.go, validate_genie_space_etags.go:
 # reported at the resource
@@ -940,11 +955,13 @@ model_serving_endpoints.*.config.served_entities
 quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule
   drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"
   check     !(presets.trigger_pause_status == "PAUSED" && is_set(.@userconfig) && .@userconfig.pause_status != "UNPAUSED")   W  schedule dropped by trigger_pause_status (Go apply_presets.go)   Δ50
+# validate_secret_value_is_variable.go:25-104: the checks read the value as written (the field resolves to the secret)
 secrets.*.value : Raw
-  check     is_pure_ref(.)                                                              E  Secret value must be a variable reference
-  check     !is_pure_ref(.) || segments(.)[0] != "var" || !is_set(variables[segments(.)[1]].default)    E  Variable used for secret value must not have a default value
-  check     !(is_pure_ref(.) && segments(.)[0] == "variables" && len(segments(.)) == 2)          W  variables.X is the variable definition, not its value: empty (Go: expected string, found map)   Δ7
-  check     !(is_pure_ref(.) && segments(.)[0] == "variables" && len(segments(.)) >= 3 && segments(.)[2] == "value" && is_set(variables[segments(.)[1]].default))   W  secret comes from a variable that has a default, so it is written in the config; Go rejects this only for the ${var.X} spelling   Δ7
+  check     !is_set(.@userconfig) || is_kind(.@userconfig, "string")                    E  Secret value must be a string
+  check     !is_kind(.@userconfig, "string") || is_pure_ref(.@userconfig)               E  Secret value must be a variable reference
+  check     !is_pure_ref(.@userconfig) || segments(.@userconfig)[0] != "var" || !is_set(variables[segments(.@userconfig)[1]].default)    E  Variable used for secret value must not have a default value
+  check     !(is_pure_ref(.@userconfig) && segments(.@userconfig)[0] == "variables" && len(segments(.@userconfig)) == 2)          W  variables.X is the variable definition, not its value: empty (Go: expected string, found map)   Δ7
+  check     !(is_pure_ref(.@userconfig) && segments(.@userconfig)[0] == "variables" && len(segments(.@userconfig)) >= 3 && segments(.@userconfig)[2] == "value" && is_set(variables[segments(.@userconfig)[1]].default))   W  secret comes from a variable that has a default, so it is written in the config; Go rejects this only for the ${var.X} spelling   Δ7
 # Go validate/required.go:213-231 errorForInvalidSecretScopePermissions; the level is checked in the plan phase
 secret_scopes.*.permissions[*]
   check     is_filled(.user_name) || is_filled(.group_name) || is_filled(.service_principal_name)    E  secret scope permission principal is required
@@ -959,15 +976,17 @@ job_runs.*.resolved_job_id                         managed absent
 job_runs.*.lifecycle.triggers_state : map
   managed   len(value_triggers(res)) == 0 ? absent : {on_value_change: to_map(value_triggers(res).map(t, [is_kind(t.on_value_change@userconfig, "string") ? t.on_value_change@userconfig : text(t.on_value_change), text(t.on_value_change)]))}
 # Δ36: Go also warns when no synced file matches a file trigger (needs the sync file list; not modeled)
+# validate_job_run_triggers.go:36-70, 104-126; resolve_job_run_file_triggers.go:150-190
 job_runs.*.lifecycle.triggers[*]
-  check     (is_set(.on_bundle_deploy) ? 1 : 0) + (is_set(.on_file_change) ? 1 : 0) + (is_set(.on_value_change) ? 1 : 0) == 1    E  lifecycle.triggers entry must set only one of on_bundle_deploy, on_file_change, or on_value_change
-  check     !is_set(.on_bundle_deploy) || .on_bundle_deploy == true                     E
-  check     !is_set(.on_file_change) || !is_blank(.on_file_change)                      E on_file_change is blank
-  check     !is_set(.on_file_change) || !contains(.on_file_change, "**")                E ** is not supported in a file trigger pattern
-  check     !is_set(.on_file_change) || !is_abs(.on_file_change)                        E pattern must be relative to its file
-  check     !is_set(.on_file_change) || valid_glob(.on_file_change)                     E invalid file trigger pattern
-  check     !is_set(.on_file_change) || under(local_abs(.on_file_change), sync.root)    E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} is not under the sync root
-  check     !is_kind(.on_value_change@userconfig, "string") || refs(.on_value_change@userconfig).filter(r, starts_with(r, "resources.") && len(split(r, ".")) >= 3).all(r, !(schema(r).type in ["map", "list", "object"]))    E  on_value_change watches a map, list or object
+  check     trigger_kinds(.) > 0                                                        E  lifecycle.triggers entry must set on_bundle_deploy, on_file_change, or on_value_change
+  check     trigger_kinds(.) < 2                                                        E  lifecycle.triggers entry must set only one of on_bundle_deploy, on_file_change, or on_value_change
+  check     !is_set(.on_bundle_deploy) || .on_bundle_deploy == true                     E  lifecycle.triggers.on_bundle_deploy must be true when set
+  check     !is_set(.on_file_change) || !is_blank(.on_file_change)                      E  lifecycle.triggers.on_file_change must be non-empty when set
+  check     !is_set(.on_file_change) || !contains(.on_file_change, "**")                E  lifecycle.triggers.on_file_change: ** in {to_json(.on_file_change)} is not supported; use * for a single directory level
+  check     !is_set(.on_file_change) || !is_abs(.on_file_change)                        E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} must be relative to the defining YAML file
+  check     !is_set(.on_file_change) || valid_glob(.on_file_change)                     E  lifecycle.triggers.on_file_change: invalid pattern {to_json(.on_file_change)}: syntax error in pattern
+  check     !is_set(.on_file_change) || is_blank(.on_file_change) || is_abs(.on_file_change) || under(local_abs(.on_file_change), sync.root)    E  lifecycle.triggers.on_file_change: pattern {to_json(.on_file_change)} is not under the sync root
+  check     is_kind(.on_value_change@userconfig, "string") ? refs(.on_value_change@userconfig).filter(r, starts_with(r, "resources.") && len(split(r, ".")) >= 3 && schema(r).type in ["map", "list", "object"]) : []    E  lifecycle.triggers.on_value_change cannot watch {ref_text(each)}: it is {schema(each).type == "map" ? "a map" : schema(each).type == "list" ? "a list" : "an object"}; watch one of its fields instead
 
 ### schema-wide
 # Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
@@ -1033,7 +1052,7 @@ bundle.cluster_id : Str
   check     !(is_set(.@userconfig) && is_set(bundle.compute_id@userconfig))                         W  both set; compute_id is used (Go compute_id_compat.go)   Δ5
 targets : map
   alias     environments
-  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both set
+  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used
 # Go apply_sync_mode.go:111-150 warnDeprecatedSyncMode: a deprecated setting names the mode to set, or the setting that
 # overrides it (workspace.sync_mode, then experimental.immutable_folder)
 experimental.immutable_folder
@@ -1191,6 +1210,10 @@ is_sp_name(s)       = matches(s, "^(\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{
 #   is_sp_name("3f2504e0-4f89-11d3-9a0c-0305e82c3301") = true    is_sp_name("3f2504e04f8911d39a0c0305e82c3301") = true
 #   is_sp_name("{3f2504e0-4f89-11d3-9a0c-0305e82c3301}") = true   is_sp_name("steve@example.com") = false
 
+# the kind of a value as Go's messages name it (libs/dyn Kind.String)
+kind_name(v)        = is_kind(v, "list") ? "sequence" : is_kind(v, "map") ? "map" : is_kind(v, "string") ? "string" : is_kind(v, "bool") ? "bool" : is_kind(v, "int") ? "int" : "float"
+# a reference as it is written
+ref_text(r)         = "${" + r + "}"
 exactly_one(bs)     = len(bs.filter(b, b == true)) == 1
 #   exactly_one([true, false, false]) = true    exactly_one([true, true]) = false    exactly_one([false]) = false
 
@@ -1404,9 +1427,9 @@ dbr_below(s) = is_set(s) && len(version(replace(s, "[.]x.*", ".99"))) >= 2 && ve
 
 # the DBR of a cluster named by an existing_cluster_id as written: a bundle cluster reference
 # (resources.clusters.K, read from the bundle) or a cluster id (cluster_get effect; a failure is skipped)
-existing_dbr_below(x) = !is_set(x) ? false : is_pure_ref(x) ? (len(segments(x)) >= 3 && segments(x)[0] == "resources" && segments(x)[1] == "clusters" && is_set(resources.clusters[segments(x)[2]]) && dbr_below(resources.clusters[segments(x)[2]].spark_version)) : has_ref(x) ? false : failed(cluster_get(x)) ? false : dbr_below(cluster_get(x))
-#   existing_dbr_below("${resources.clusters.c.id}") with clusters.c.spark_version "12.2.x-scala2.12"   true
-#   existing_dbr_below(absent)                                                                          false
+existing_dbr(x) = !is_filled(x) ? absent : is_pure_ref(x) ? ((len(segments(x)) >= 3 && segments(x)[0] == "resources" && segments(x)[1] == "clusters") ? resources.clusters[segments(x)[2]].spark_version : absent) : has_ref(x) ? absent : failed(cluster_get(x)) ? absent : cluster_get(x)
+#   existing_dbr("${resources.clusters.c.id}") with clusters.c.spark_version "12.2.x-scala2.12"   "12.2.x-scala2.12"
+#   existing_dbr(absent)                                                                          absent
 
 # round 3. Lookups, sensitivity, file kinds, and the pipeline and app helpers. Reads of resources in these
 # functions use res_user (as written) unless they are the final value a rule writes.
@@ -1529,6 +1552,8 @@ thumb_image(f)     = thumb_type(f) in ["image/png", "image/jpeg"]
 thumb_set(p)       = is_filled(p) && !has_ref(p)
 thumb_ok(p)        = thumb_set(p) && stat(sync.root + "/" + p) != "absent" && thumb_image(sync.root + "/" + p) && thumb_size(sync.root + "/" + p) <= 250000
 
+# the number of trigger kinds an entry of lifecycle.triggers sets
+trigger_kinds(t)   = (is_set(t.on_bundle_deploy) ? 1 : 0) + (is_set(t.on_file_change) ? 1 : 0) + (is_set(t.on_value_change) ? 1 : 0)
 # managed triggers_state key/value pairs: the resource's value triggers
 value_triggers(r)  = (r.lifecycle.triggers ?? []).filter(t, is_set(t.on_value_change))
 
