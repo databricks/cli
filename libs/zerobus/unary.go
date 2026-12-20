@@ -17,10 +17,12 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// maxBatchBytes is the payload limit the CLI sets on the SDK unary client, just
-// under the 10 MiB service limit. It counts the JSON array brackets and commas.
 const (
-	maxBatchBytes        = 10*1024*1024 - 64*1024
+	// maxBatchBytes is the payload limit the CLI sets on the SDK unary client, just
+	// under the 10 MiB service limit. It counts the JSON array brackets and commas.
+	maxBatchBytes = 10*1024*1024 - 64*1024
+	// unaryRecoveryRetries is the SDK default, set explicitly so the retry lines
+	// can name the maximum number of attempts.
 	unaryRecoveryRetries = 4
 )
 
