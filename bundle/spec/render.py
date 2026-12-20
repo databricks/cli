@@ -548,7 +548,7 @@ document.querySelectorAll('nav a').forEach(function (a) {
 
 def main():
     here = Path(__file__).resolve().parent
-    src = (here / "initialize-orderfree.dspec").read_text()
+    src = (here / "initialize-orderfree.dspec").read_text(encoding="utf-8")
     ok, known = check.statuses(src)
     body, nav, counts = render(parse(src), ok, known)
     page = (
@@ -562,7 +562,7 @@ def main():
         .replace("__C__", str(counts["c"]))
     )
     out = here / "initialize-orderfree.html"
-    out.write_text(page)
+    out.write_text(page, encoding="utf-8")
     print(
         f"{out}: executable={counts['x']} rests={counts['r']} english={counts['e']} contract={counts['c']}",
         file=sys.stderr,

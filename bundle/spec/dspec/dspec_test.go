@@ -118,6 +118,8 @@ func TestClassifyAgreesWithCheckPy(t *testing.T) {
 
 	var stdout bytes.Buffer
 	cmd := exec.Command(py, checker, spec)
+	// the checker reads and prints UTF-8 (Δ, §, →) on every platform, whatever its locale
+	cmd.Env = append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
 	cmd.Stdout = &stdout
 	cmd.Stderr = os.Stderr
 	require.NoError(t, cmd.Run())

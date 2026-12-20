@@ -412,12 +412,12 @@ def main():
     files = args[1:] if summary else args
     here = Path(__file__).resolve().parent
     for f in files:
-        src = Path(f).read_text()
+        src = Path(f).read_text(encoding="utf-8")
         # a part file is checked against the definitions of all parts
         ctx = (
             src
             if "## 11" in src and "## 7" in src
-            else "\n".join(p.read_text() for p in sorted(here.glob("parts/*.dspec")))
+            else "\n".join(p.read_text(encoding="utf-8") for p in sorted(here.glob("parts/*.dspec")))
         )
         ok, known = statuses(ctx)
         n = {"X": 0, "R": 0, "E": 0}
