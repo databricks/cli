@@ -472,8 +472,8 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesApps().V {
 		s.rule_resources_apps_x_description(rt.Some(k0))
 	}
-	s.rule_step_stepClusterFixups()
 	s.rule_step_stepJobTasks()
+	s.rule_step_stepClusterFixups()
 	s.rule_step_stepTriggerPause()
 	s.rule_step_stepPermissions()
 	s.rule_step_stepPermissionAdvice()

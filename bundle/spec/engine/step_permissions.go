@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -582,23 +583,12 @@ func (s *state) runAsSupported(runAs *jobs.JobRunAs, pos Pos) bool {
 			s.report(stepRules["run_as#check#2"], diag.Error, s.runAsNotSupported(u.typ, identity), pos, "run_as")
 		}
 	}
-	for _, k := range slices.Sorted(mapKeys(res.Dashboards)) {
+	for _, k := range slices.Sorted(maps.Keys(res.Dashboards)) {
 		if res.Dashboards[k].EmbedCredentials {
 			s.report(stepRules["run_as#check#3"], diag.Error, s.runAsNotSupported("dashboards with embed_credentials set to true", identity), pos, "run_as")
 		}
 	}
 	return len(s.diags) == n
-}
-
-// mapKeys are the keys of a map, for slices.Sorted.
-func mapKeys[V any](m map[string]V) func(yield func(string) bool) {
-	return func(yield func(string) bool) {
-		for k := range m {
-			if !yield(k) {
-				return
-			}
-		}
-	}
 }
 
 func (s *state) runAsNotSupported(what, identity string) string {

@@ -115,10 +115,13 @@ func TestSendNumWorkers(t *testing.T) {
 	autoscale := compute.ClusterSpec{Autoscale: &compute.AutoScale{MaxWorkers: 2}}
 	sendNumWorkers(&autoscale, &FieldMeta{})
 	assert.Empty(t, autoscale.ForceSendFields)
-	// a number a file wrote may be a reference that is not resolved yet
+	// a 0 a file wrote is sent; a reference that is not resolved is not a 0
 	written := compute.ClusterSpec{}
 	sendNumWorkers(&written, &FieldMeta{Pres: Set})
-	assert.Empty(t, written.ForceSendFields)
+	assert.Equal(t, []string{"NumWorkers"}, written.ForceSendFields)
+	pending := compute.ClusterSpec{}
+	sendNumWorkers(&pending, &FieldMeta{Pres: Set, Ref: 1})
+	assert.Empty(t, pending.ForceSendFields)
 }
 
 func TestStepTriggerPause(t *testing.T) {

@@ -15,10 +15,12 @@ import (
 // once, written by hand (see step_permissions.go for how a step is checked).
 
 // stepJobTasks orders the tasks of each job by their key, as Go does after it merges them
-// (merge_job_tasks.go). Tasks with the same key keep their order.
+// (merge_job_tasks.go). Tasks with the same key keep their order. A task moves with its meta, so
+// the rules of the fields of a task run before or after this step with the same result: the step
+// writes which key is at which position, and nothing else of a task.
 //
 //spec:claims jobs.*.tasks#xform#1
-//spec:writes resources.jobs.*.tasks
+//spec:writes resources.jobs.*.tasks[*].task_key
 func (s *state) stepJobTasks() {
 	rm := s.root.ResourcesMeta
 	if rm == nil {
@@ -243,10 +245,10 @@ func workloadClients(c *compute.ClusterSpec, wm *WorkloadTypeMeta) {
 }
 
 // sendNumWorkers makes a job cluster without autoscaling send its number of workers when it is 0:
-// the Jobs API needs the field (Go initializeNumWorkers). The spec has no rule for it. A number a
-// file wrote is left alone: it may be a reference that is not resolved, which is not a 0.
+// the Jobs API needs the field (Go initializeNumWorkers). The spec has no rule for it. A number that
+// is still a reference is left alone: its field holds 0 until the reference resolves.
 func sendNumWorkers(c *compute.ClusterSpec, fm *FieldMeta) {
-	if fm.Pres != Absent || c.Autoscale != nil || c.NumWorkers != 0 || slices.Contains(c.ForceSendFields, "NumWorkers") {
+	if fm.Ref != 0 || c.Autoscale != nil || c.NumWorkers != 0 || slices.Contains(c.ForceSendFields, "NumWorkers") {
 		return
 	}
 	c.ForceSendFields = append(c.ForceSendFields, "NumWorkers")
