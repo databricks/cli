@@ -1,0 +1,250 @@
+package engine
+
+import (
+	"context"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/databricks-sdk-go/service/iam"
+)
+
+// A Session is a load in stages, for a caller that learns its inputs as it goes: a command knows the
+// workspace host, the profile and the current user only after the target is selected, since the
+// target may set them.
+//
+//	se, diags := engine.Open(ctx, root, engine.OpenInputs{Env: env})
+//	diags = se.Select(engine.SelectInputs{Target: target})
+//	// read se.Config().Workspace, make the client, ask it for the user
+//	diags = se.Init(engine.InitInputs{Command: "deploy", Host: host, User: user, Git: git})
+//	res := se.Result()
+//
+// Each stage continues on the tree of the one before; nothing is loaded or merged twice. A stage
+// returns the diagnostics it added. After an error the later stages do nothing and return nil, as
+// the old phases stop at the first failing mutator; Config and Result still give what was
+// loaded, which is all a command that only needs the workspace of a bundle reads.
+//
+// A Session is not safe for concurrent use. The caller may write fields of Config between the
+// stages (the profile of a flag, the host without its query). The rules find a field through its
+// meta, so they do not see such a write; the JSON encoder does, since a value that is not zero is
+// written whatever its meta says.
+type Session struct {
+	s *state
+	// done is the number of stages that ran: 1 after Open, 2 after Select, 3 after Init.
+	done int
+	// loadErr is set when the files could not be read: there are no rules to run on the tree.
+	loadErr bool
+	inc     includeList
+	res     Result
+	// targets and environments are the sections Select took out of the tree. The rules of Init read
+	// what the selected target wrote, so Init puts them back while it runs.
+	targets      map[string]*config.Target
+	environments map[string]*config.Target
+}
+
+// OpenInputs are the inputs of the load of the files.
+type OpenInputs struct {
+	// Env is the process environment the engine reads (DATABRICKS_*, BUNDLE_VAR_*), for every stage.
+	Env map[string]string
+}
+
+// SelectInputs are the inputs of the target selection.
+type SelectInputs struct {
+	// Target is --target, or "" when not given: the environment or the default target decides.
+	Target string
+}
+
+// InitInputs are the inputs of the rules that run once the target is selected. See Inputs for
+// each of them.
+type InitInputs struct {
+	Command string
+	Vars    []string
+	Flags   map[string]string
+	Host    string
+	User    *iam.User
+	Git     *GitInfo
+}
+
+// Result is what a load gives besides its diagnostics: the tree, its meta, and the values the old
+// phases keep on bundle.Bundle for the code that runs after them. A field is filled by the stage
+// named in its comment and is zero before it.
+type Result struct {
+	// Config is the typed tree, and Meta the presence and the location of its values.
+	Config *config.Root
+	Meta   *Meta
+
+	// IncludePatterns are the include patterns as the root file wrote them, before the tree's list
+	// is replaced by the files they matched (Open; bundle.Bundle.SetIncludePatterns).
+	IncludePatterns []string
+	// ConfigurationFileCount is the number of files read, the root file included (Open;
+	// bundle.Metrics.ConfigurationFileCount).
+	ConfigurationFileCount int
+	// ComputeIdWrittenIn and ClusterIdWrittenIn name where bundle.compute_id and bundle.cluster_id
+	// were written: "" for the top level, else the target, in the order of the target names (Open;
+	// the fields of the same names on bundle.Bundle).
+	ComputeIdWrittenIn []string
+	ClusterIdWrittenIn []string
+
+	// Target is the selected target as its files wrote it, and TargetMeta its meta; nil when the
+	// selection failed (Select; bundle.Bundle.Target). The tree itself has no targets by then.
+	Target     *config.Target
+	TargetMeta *TargetMeta
+	// TargetCount is the number of targets the bundle defines (Select; bundle.Metrics.TargetCount).
+	TargetCount int
+
+	// SyncRootPath is the folder the sync paths are relative to, with the separators of this
+	// machine; "" when the sync paths have no common root (Init; bundle.Bundle.SyncRootPath).
+	SyncRootPath string
+	// RootPathIsNameTargetScoped is whether workspace.root_path is the default one or was written
+	// ending in the references to the bundle name and target (Init; the field of the same name on
+	// bundle.Bundle).
+	RootPathIsNameTargetScoped bool
+}
+
+// nameTargetSuffix is the end of a workspace.root_path that is scoped to the bundle and the target
+// (bundle/config/mutator/default_workspace_root.go).
+const nameTargetSuffix = "${bundle.name}/${bundle.target}"
+
+// Open reads the root file of the bundle at bundleRoot and its includes, merges them and runs the
+// rules of the load. The tree it leaves has every target in it. The session is never nil: when the
+// files cannot be read it holds what was merged before the error.
+func Open(ctx context.Context, bundleRoot string, in OpenInputs) (*Session, Diagnostics) {
+	l, err := loadFiles(bundleRoot)
+	s := &state{ctx: ctx, cfg: l.cfg, meta: l.meta, root: l.meta.Root, in: Inputs{Env: in.Env}, dir: bundleRoot}
+	se := &Session{s: s, done: 1, inc: l.inc}
+	for _, d := range l.diags {
+		s.diags = append(s.diags, Diagnostic{Diagnostic: d})
+	}
+	se.res = Result{
+		Config:                 l.cfg,
+		Meta:                   l.meta,
+		IncludePatterns:        l.patterns,
+		ConfigurationFileCount: len(l.meta.Files) - 1,
+	}
+	if err != nil {
+		se.loadErr = true
+		s.diags = append(s.diags, Diagnostic{Diagnostic: diag.Errorf("%s", err)[0]})
+		return se, se.since(0)
+	}
+	s.runLoadRules()
+	se.computeIdFacts()
+	// The include list is replaced by the files it named only when its checks passed: the checks read
+	// the entries as written, and the old loader keeps them when it fails.
+	if !s.failed() {
+		l.cfg.Include = l.inc.expanded(l.cfg.Include)
+	}
+	return se, se.since(0)
+}
+
+// since are the diagnostics reported from mark on. The slice has no spare capacity, so a caller that
+// appends to it does not write into the session's list.
+func (se *Session) since(mark int) Diagnostics {
+	d := se.s.diags
+	return d[mark:len(d):len(d)]
+}
+
+// computeIdFacts records where the cluster of the bundle was written, under its name and under the
+// deprecated one (bundle/config/mutator/compute_id_compat.go). A key written with a null counts.
+func (se *Session) computeIdFacts() {
+	root := se.s.root
+	if bm := root.BundleMeta; bm != nil {
+		if bm.F[fBundle_ComputeId].Pres != Absent {
+			se.res.ComputeIdWrittenIn = append(se.res.ComputeIdWrittenIn, "")
+		}
+		if bm.F[fBundle_ClusterId].Pres != Absent {
+			se.res.ClusterIdWrittenIn = append(se.res.ClusterIdWrittenIn, "")
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(root.TargetsMeta)) {
+		tm := root.TargetsMeta[name]
+		if tm == nil {
+			continue
+		}
+		if tm.F[fTarget_ComputeId].Pres != Absent {
+			se.res.ComputeIdWrittenIn = append(se.res.ComputeIdWrittenIn, name)
+		}
+		if tm.F[fTarget_ClusterId].Pres != Absent {
+			se.res.ClusterIdWrittenIn = append(se.res.ClusterIdWrittenIn, name)
+		}
+	}
+}
+
+// Select selects the target and merges it into the tree. The targets are removed from the tree
+// when one is selected; a failed selection leaves them. After it the caller reads the workspace of
+// the tree (host, profile, the auth fields) to make its client: no later rule writes them.
+func (se *Session) Select(in SelectInputs) Diagnostics {
+	if se.done != 1 {
+		panic("engine: Select runs once, after Open")
+	}
+	s := se.s
+	if s.failed() {
+		return nil
+	}
+	se.done = 2
+	mark := len(s.diags)
+	s.in.Target = in.Target
+	se.res.TargetCount = len(s.cfg.Targets)
+	s.runSelectRules()
+	if name := s.cfg.Bundle.Target; name != "" {
+		se.res.Target, se.res.TargetMeta = s.cfg.Targets[name], s.root.TargetsMeta[name]
+		se.dropTargets()
+	}
+	return se.since(mark)
+}
+
+// dropTargets takes the targets out of the tree, as the old loader does once one is selected: they
+// are not part of the configuration a command prints.
+func (se *Session) dropTargets() {
+	cfg := se.s.cfg
+	se.targets, se.environments = cfg.Targets, cfg.Environments
+	cfg.Targets, cfg.Environments = nil, nil
+}
+
+// Init runs the rules of the initialize phase on the tree of the selected target.
+func (se *Session) Init(in InitInputs) Diagnostics {
+	if se.done == 3 {
+		panic("engine: Init runs once")
+	}
+	s := se.s
+	if s.failed() {
+		return nil
+	}
+	if se.done != 2 {
+		panic("engine: Init runs after Select")
+	}
+	se.done = 3
+	mark := len(s.diags)
+	s.in.Command, s.in.Vars, s.in.Flags = in.Command, in.Vars, in.Flags
+	s.in.Host, s.in.User, s.in.Git = in.Host, in.User, in.Git
+	// The reference to the name and the target is looked for in the text as written: the rules
+	// resolve it.
+	written := s.cfg.Workspace.RootPath
+	se.res.RootPathIsNameTargetScoped = written == "" || strings.HasSuffix(strings.TrimSuffix(written, "/"), nameTargetSuffix)
+	// the old pipeline sets the current user just before Initialize, not during the load
+	s.setCurrentUser()
+	s.cfg.Targets, s.cfg.Environments = se.targets, se.environments
+	s.runRules()
+	se.dropTargets()
+	s.nativePaths()
+	if !s.failed() {
+		if root := s.let_sync_root(); root.Ok {
+			se.res.SyncRootPath = filepath.FromSlash(root.V)
+		}
+	}
+	return se.since(mark)
+}
+
+// Config is the typed tree as the last stage left it.
+func (se *Session) Config() *config.Root { return se.s.cfg }
+
+// Diagnostics are the diagnostics of every stage so far, in the order they were reported.
+func (se *Session) Diagnostics() Diagnostics { return se.since(0) }
+
+// Failed reports whether a stage reported an error. The later stages do nothing then.
+func (se *Session) Failed() bool { return se.s.failed() }
+
+// Result is the outcome of the stages that ran.
+func (se *Session) Result() Result { return se.res }
