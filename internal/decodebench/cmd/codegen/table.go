@@ -164,12 +164,13 @@ func genTable(g *schema.Graph) []byte {
 	}
 	w("}\npanic(t)\n}\n\n")
 
-	// reflect.Type per type id for the reflect variant; built at init.
-	w("var rtypes = [%d]reflect.Type{\n", len(g.Types))
+	// reflect.Type per type id for the reflect variant, built on its first
+	// use so the other variants neither link nor initialize it.
+	w("func buildRTypes() []reflect.Type {\nreturn []reflect.Type{\n")
 	for _, t := range g.Types {
 		w("reflect.TypeFor[%s](),\n", im.expr(t.RT))
 	}
-	w("}\n")
+	w("}\n}\n")
 
 	head := im.header("table", `"reflect"`, `"unsafe"`)
 	return append([]byte(head), body.Bytes()...)

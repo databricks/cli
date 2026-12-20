@@ -11,10 +11,10 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-func parse(t testing.TB, data []byte) *yaml.Node {
+func parse(_ testing.TB, data []byte) *yaml.Node {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		t.Fatal(err)
+		panic(err)
 	}
 	return &doc
 }
