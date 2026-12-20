@@ -105,7 +105,8 @@ func (w *walker) walkTo(ir *irPath) *Field {
 			k := fmt.Sprintf("k%d", keyIndex)
 			keyIndex++
 			w.line("if !%s.Ok {\n\t\t%s\n\t}", k, w.fail)
-			w.line("%s, %s := %s[%s.V], %s[%s.V]", cv, mv, w.mapC, k, w.mapM, k)
+			kv := keyExpr(w.mapField, k+".V")
+			w.line("%s, %s := %s[%s], %s[%s]", cv, mv, w.mapC, kv, w.mapM, kv)
 			w.line("if %s == nil || %s == nil {\n\t\t%s\n\t}", cv, mv, w.fail)
 			w.ci, w.mi = cv, mv
 			w.mapField = nil
@@ -237,7 +238,7 @@ func (c *compiler) genKeys(p *ppath) string {
 	if mc == "" {
 		panic("keys of a path that is not a map")
 	}
-	body := fmt.Sprintf("\tkeys := make([]string, 0, len(%s))\n\tfor k := range %s {\n\t\tif %s[k] != nil {\n\t\t\tkeys = append(keys, k)\n\t\t}\n\t}\n\tslices.Sort(keys)\n\treturn rt.Some(keys)\n", mc, mc, mm)
+	body := fmt.Sprintf("\tkeys := make([]string, 0, len(%s))\n\tfor k := range %s {\n\t\tif %s[k] != nil {\n\t\t\tkeys = append(keys, %s)\n\t\t}\n\t}\n\tslices.Sort(keys)\n\treturn rt.Some(keys)\n", mc, mc, mm, keyExpr(w.mapField, "k"))
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n%s%s}\n\n", name, keyParams(p), w.sb.String(), body))
 	return name
 }

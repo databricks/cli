@@ -31,11 +31,25 @@ type Field struct {
 	Ptr    bool   // pointer to a scalar or a struct
 	GoType string // the Go type of the field, e.g. "*jobs.QueueSettings"
 	Elem   *Field // for KList and KMap: the element
+	// KeyType is the Go type of a map's keys: "string", or a named string type of the package.
+	KeyType string
 	Unit   *Unit  // for KObj, and for an element of KList or KMap that is an object
 	Class  string // merge class of a KList: "", "set" or "keyed(k)" (k is a Go field name in Key)
 	Key    string // for keyed(k): the Go field name of the key
 	Num    int    // index in the unit's F array
 	Base   string // Go type of the scalar before any named type, e.g. "string" for Mode
+}
+
+// plain reports whether a value holds no object: a scalar, or a list or map of plain values. Plain
+// values are decoded by helpers that record the meta of the field only, not of each element.
+func (f *Field) plain() bool {
+	switch f.Kind {
+	case KString, KBool, KInt, KFloat, KAny:
+		return true
+	case KList, KMap:
+		return f.Elem.plain()
+	}
+	return false
 }
 
 // Unit is a struct type the generator emits a decoder, merge and meta for.
@@ -45,7 +59,6 @@ type Unit struct {
 	GoType  string // the type expression, e.g. "resources.Job"
 	Fields  []*Field
 	Known   map[string]bool // every JSON key of the struct, flattened, decoded or not
-	Ignored []string        // known keys outside the slice: accepted without a warning
 	typ     reflect.Type
 	path    string
 }
@@ -56,29 +69,7 @@ type Schema struct {
 	Order   []*Unit
 	Aliases map[string]string // package path -> import alias
 	used    map[string]string // alias -> package path
-	auto    []string          // units added by the "*" default, for the log
 }
-
-// sliceAllow lists, per struct, the JSON keys in the slice. "*" is every key, "-k" removes one.
-// A struct reached through a decoded field without an entry gets "*" and is logged.
-var sliceAllow = map[string][]string{
-	"config.Root":         {"bundle", "workspace", "variables", "presets", "sync", "permissions", "run_as", "targets", "resources", "include", "experimental"},
-	"config.Bundle":       {"*"},
-	"config.Workspace":    {"*", "-current_user"},
-	"config.Experimental": {"immutable_folder", "python_wheel_wrapper", "skip_name_prefix_for_schema", "use_legacy_run_as"},
-	"config.Target":       {"bundle", "workspace", "variables", "presets", "sync", "permissions", "run_as", "mode", "compute_id", "cluster_id", "default", "resources", "git"},
-	"config.Resources":    {"jobs"},
-	"config.Deployment":   {"deployment_id", "fail_on_active_runs"},
-	"resources.Job": {
-		"name", "max_concurrent_runs", "queue", "tags", "schedule", "continuous", "trigger",
-		"permissions", "run_as", "job_clusters", "tasks", "format", "edit_mode",
-	},
-	"jobs.Task":       {"task_key", "existing_cluster_id", "job_cluster_key", "environment_key", "new_cluster"},
-	"jobs.JobCluster": {"job_cluster_key", "new_cluster"},
-}
-
-// SDK and config types that are not generated: a decoded field of one of them is a generate-time error.
-var sdkNative = map[string]bool{"duration.Duration": true, "time.Time": true, "fieldmask.FieldMask": true}
 
 // NewSchema builds the model from the root type.
 func NewSchema(root reflect.Type) (*Schema, error) {
@@ -124,8 +115,12 @@ func (s *Schema) goType(t reflect.Type) (string, error) {
 		e, err := s.goType(t.Elem())
 		return "[]" + e, err
 	case reflect.Map:
+		k, err := s.goType(t.Key())
+		if err != nil {
+			return "", err
+		}
 		e, err := s.goType(t.Elem())
-		return "map[string]" + e, err
+		return "map[" + k + "]" + e, err
 	case reflect.Interface:
 		return "any", nil
 	}
@@ -144,20 +139,12 @@ func (s *Schema) unit(t reflect.Type, from string) (*Unit, error) {
 	if u, ok := s.Units[name]; ok {
 		return u, nil
 	}
-	allow, explicit := sliceAllow[name]
-	if !explicit {
-		allow = []string{"*"}
-		s.auto = append(s.auto, name+" (from "+from+")")
-	}
 	u := &Unit{Name: name, Ident: t.Name(), GoType: name, Known: map[string]bool{}, typ: t, path: from}
 	if strings.Contains(name, ".") {
 		u.Ident = name[strings.Index(name, ".")+1:]
 	}
 	s.Units[name] = u
-	if err := s.flatten(u, t, "", allow, from); err != nil {
-		return nil, err
-	}
-	if err := u.checkAllow(allow); err != nil {
+	if err := s.flatten(u, t, "", 0, jsonDepths(t, 0, map[string]int{}), from); err != nil {
 		return nil, err
 	}
 	for _, f := range u.Fields {
@@ -170,11 +157,11 @@ func (s *Schema) unit(t reflect.Type, from string) (*Unit, error) {
 }
 
 // flatten adds the JSON keys of t to u, promoting the keys of embedded structs as encoding/json does.
-func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, allow []string, from string) error {
+func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, depth int, depths map[string]int, from string) error {
 	for sf := range t.Fields() {
 		sf := sf
 		if sf.Anonymous && sf.Type.Kind() == reflect.Struct {
-			if err := s.flatten(u, sf.Type, prefix+sf.Name+".", allow, from); err != nil {
+			if err := s.flatten(u, sf.Type, prefix+sf.Name+".", depth+1, depths, from); err != nil {
 				return err
 			}
 			continue
@@ -182,21 +169,18 @@ func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, allow []string,
 		if !sf.IsExported() {
 			continue
 		}
-		key := sf.Name
-		if tag, ok := sf.Tag.Lookup("json"); ok {
-			name, _, _ := strings.Cut(tag, ",")
-			if name == "-" {
-				continue
-			}
-			if name != "" {
-				key = name
-			}
-		}
-		u.Known[key] = true
-		if !inSlice(allow, key) {
-			u.Ignored = append(u.Ignored, key)
+		key := jsonKey(sf)
+		if key == "" {
 			continue
 		}
+		// encoding/json keeps the shallowest field of a key; a deeper one is shadowed
+		if depths[key] != depth {
+			continue
+		}
+		if u.Known[key] {
+			continue
+		}
+		u.Known[key] = true
 		f, err := s.field(sf.Type, key, prefix+sf.Name, from+"."+key)
 		if err != nil {
 			return fmt.Errorf("%s.%s: %w", u.Name, key, err)
@@ -209,53 +193,41 @@ func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, allow []string,
 	return nil
 }
 
-// checkAllow fails on an allowlist entry that names no key of the struct, so a typo is an error.
-func (u *Unit) checkAllow(allow []string) error {
-	keys := u.allKeys(u.typ)
-	for _, a := range allow {
-		if a == "*" || strings.HasPrefix(a, "-") {
-			continue
+// jsonKey is the JSON key of a field, or "" when the field is not encoded.
+func jsonKey(sf reflect.StructField) string {
+	key := sf.Name
+	if tag, ok := sf.Tag.Lookup("json"); ok {
+		name, _, _ := strings.Cut(tag, ",")
+		if name == "-" {
+			return ""
 		}
-		if !slices.Contains(keys, a) {
-			return fmt.Errorf("%s: allowed key %q does not exist", u.Name, a)
+		if name != "" {
+			key = name
 		}
 	}
-	return nil
+	return key
 }
 
-// allKeys lists the JSON keys of t including promoted keys (used to check allowlists).
-func (u *Unit) allKeys(t reflect.Type) []string {
-	var out []string
+// jsonDepths maps every JSON key of t, promoted from embedded structs, to the depth of the field
+// that encoding/json uses for it: the shallowest one.
+func jsonDepths(t reflect.Type, depth int, out map[string]int) map[string]int {
 	for sf := range t.Fields() {
-		sf := sf
 		if sf.Anonymous && sf.Type.Kind() == reflect.Struct {
-			out = append(out, u.allKeys(sf.Type)...)
+			jsonDepths(sf.Type, depth+1, out)
 			continue
 		}
-		key := sf.Name
-		if tag, ok := sf.Tag.Lookup("json"); ok {
-			if name, _, _ := strings.Cut(tag, ","); name != "" {
-				key = name
-			}
+		if !sf.IsExported() {
+			continue
 		}
-		out = append(out, key)
+		key := jsonKey(sf)
+		if key == "" {
+			continue
+		}
+		if d, ok := out[key]; !ok || depth < d {
+			out[key] = depth
+		}
 	}
 	return out
-}
-
-func inSlice(allow []string, key string) bool {
-	in := false
-	for _, a := range allow {
-		switch a {
-		case "*":
-			in = true
-		case "-" + key:
-			return false
-		case key:
-			in = true
-		}
-	}
-	return in
 }
 
 // field describes a decoded field of type t. Pointers and named types are unwrapped; the element
@@ -287,12 +259,8 @@ func (s *Schema) field(t reflect.Type, key, goName, from string) (*Field, error)
 	case reflect.Interface:
 		f.Kind, f.Base = KAny, "any"
 	case reflect.Struct:
-		name, err := s.qualName(t)
-		if err != nil {
+		if _, err := s.qualName(t); err != nil {
 			return nil, err
-		}
-		if sdkNative[name] {
-			return nil, fmt.Errorf("SDK native type %s is not generated", name)
 		}
 		u, err := s.unit(t, from)
 		if err != nil {
@@ -304,7 +272,7 @@ func (s *Schema) field(t reflect.Type, key, goName, from string) (*Field, error)
 		if err != nil {
 			return nil, err
 		}
-		if e.Kind != KString && e.Kind != KObj {
+		if e.Kind != KObj && !e.plain() {
 			return nil, fmt.Errorf("list of %v is not supported", e.Kind)
 		}
 		f.Kind, f.Elem = KList, e
@@ -313,14 +281,18 @@ func (s *Schema) field(t reflect.Type, key, goName, from string) (*Field, error)
 		if t.Key().Kind() != reflect.String {
 			return nil, fmt.Errorf("map key %s is not a string", t.Key())
 		}
+		kt, err := s.goType(t.Key())
+		if err != nil {
+			return nil, err
+		}
 		e, err := s.field(t.Elem(), key, goName, from)
 		if err != nil {
 			return nil, err
 		}
-		if e.Kind != KString && e.Kind != KObj {
+		if e.Kind != KObj && !e.plain() {
 			return nil, fmt.Errorf("map of %v is not supported", e.Kind)
 		}
-		f.Kind, f.Elem = KMap, e
+		f.Kind, f.Elem, f.KeyType = KMap, e, kt
 	default:
 		return nil, fmt.Errorf("kind %s is not supported", t.Kind())
 	}

@@ -8,83 +8,1724 @@ import (
 	config "github.com/databricks/cli/bundle/config"
 	resources "github.com/databricks/cli/bundle/config/resources"
 	variable "github.com/databricks/cli/bundle/config/variable"
+	dynloc "github.com/databricks/cli/libs/dyn/dynloc"
+	dynref "github.com/databricks/cli/libs/dyn/dynref"
+	snapshot "github.com/databricks/cli/libs/snapshot"
+	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
+	time "github.com/databricks/databricks-sdk-go/common/types/time"
+	apps "github.com/databricks/databricks-sdk-go/service/apps"
+	catalog "github.com/databricks/databricks-sdk-go/service/catalog"
 	compute "github.com/databricks/databricks-sdk-go/service/compute"
+	database "github.com/databricks/databricks-sdk-go/service/database"
+	dataquality "github.com/databricks/databricks-sdk-go/service/dataquality"
+	genieagents "github.com/databricks/databricks-sdk-go/service/genieagents"
+	iam "github.com/databricks/databricks-sdk-go/service/iam"
 	jobs "github.com/databricks/databricks-sdk-go/service/jobs"
+	ml "github.com/databricks/databricks-sdk-go/service/ml"
+	pipelines "github.com/databricks/databricks-sdk-go/service/pipelines"
+	postgres "github.com/databricks/databricks-sdk-go/service/postgres"
+	serving "github.com/databricks/databricks-sdk-go/service/serving"
+	sql "github.com/databricks/databricks-sdk-go/service/sql"
+	vectorsearch "github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	workspace "github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
+func mergeAppDeployment(dst *apps.AppDeployment, dm *AppDeploymentMeta, src *apps.AppDeployment, sm *AppDeploymentMeta) {
+	if sm.F[fAppDeployment_Command].Pres == Set {
+		dst.Command = append(dst.Command, src.Command...)
+		if dm.F[fAppDeployment_Command].Pres == Absent {
+			dm.F[fAppDeployment_Command] = sm.F[fAppDeployment_Command]
+		}
+	}
+	if sm.F[fAppDeployment_CreateTime].Pres == Set {
+		dst.CreateTime = src.CreateTime
+		dm.F[fAppDeployment_CreateTime] = sm.F[fAppDeployment_CreateTime]
+	}
+	if sm.F[fAppDeployment_Creator].Pres == Set {
+		dst.Creator = src.Creator
+		dm.F[fAppDeployment_Creator] = sm.F[fAppDeployment_Creator]
+	}
+	if sm.DeploymentArtifactsMeta != nil {
+		if dm.DeploymentArtifactsMeta == nil {
+			dm.DeploymentArtifactsMeta = &AppDeploymentArtifactsMeta{}
+		}
+		if dst.DeploymentArtifacts == nil {
+			dst.DeploymentArtifacts = new(apps.AppDeploymentArtifacts)
+		}
+		mergeAppDeploymentArtifacts(dst.DeploymentArtifacts, dm.DeploymentArtifactsMeta, src.DeploymentArtifacts, sm.DeploymentArtifactsMeta)
+		dm.F[fAppDeployment_DeploymentArtifacts] = sm.F[fAppDeployment_DeploymentArtifacts]
+	}
+	if sm.F[fAppDeployment_DeploymentId].Pres == Set {
+		dst.DeploymentId = src.DeploymentId
+		dm.F[fAppDeployment_DeploymentId] = sm.F[fAppDeployment_DeploymentId]
+	}
+	if sm.F[fAppDeployment_EnvVars].Pres == Set {
+		dst.EnvVars = append(dst.EnvVars, src.EnvVars...)
+		dm.EnvVarsMeta = append(dm.EnvVarsMeta, sm.EnvVarsMeta...)
+		if dm.F[fAppDeployment_EnvVars].Pres == Absent {
+			dm.F[fAppDeployment_EnvVars] = sm.F[fAppDeployment_EnvVars]
+		}
+	}
+	if sm.GitSourceMeta != nil {
+		if dm.GitSourceMeta == nil {
+			dm.GitSourceMeta = &GitSourceMeta{}
+		}
+		if dst.GitSource == nil {
+			dst.GitSource = new(apps.GitSource)
+		}
+		mergeGitSource(dst.GitSource, dm.GitSourceMeta, src.GitSource, sm.GitSourceMeta)
+		dm.F[fAppDeployment_GitSource] = sm.F[fAppDeployment_GitSource]
+	}
+	if sm.HealthCheckMeta != nil {
+		if dm.HealthCheckMeta == nil {
+			dm.HealthCheckMeta = &AppHealthCheckMeta{}
+		}
+		if dst.HealthCheck == nil {
+			dst.HealthCheck = new(apps.AppHealthCheck)
+		}
+		mergeAppHealthCheck(dst.HealthCheck, dm.HealthCheckMeta, src.HealthCheck, sm.HealthCheckMeta)
+		dm.F[fAppDeployment_HealthCheck] = sm.F[fAppDeployment_HealthCheck]
+	}
+	if sm.F[fAppDeployment_Mode].Pres == Set {
+		dst.Mode = src.Mode
+		dm.F[fAppDeployment_Mode] = sm.F[fAppDeployment_Mode]
+	}
+	if sm.F[fAppDeployment_ScanOmittedCountIsLowerBound].Pres == Set {
+		dst.ScanOmittedCountIsLowerBound = src.ScanOmittedCountIsLowerBound
+		dm.F[fAppDeployment_ScanOmittedCountIsLowerBound] = sm.F[fAppDeployment_ScanOmittedCountIsLowerBound]
+	}
+	if sm.F[fAppDeployment_ScanOmittedFindingsCount].Pres == Set {
+		dst.ScanOmittedFindingsCount = src.ScanOmittedFindingsCount
+		dm.F[fAppDeployment_ScanOmittedFindingsCount] = sm.F[fAppDeployment_ScanOmittedFindingsCount]
+	}
+	if sm.F[fAppDeployment_ScanStatus].Pres == Set {
+		dst.ScanStatus = src.ScanStatus
+		dm.F[fAppDeployment_ScanStatus] = sm.F[fAppDeployment_ScanStatus]
+	}
+	if sm.F[fAppDeployment_SourceCodePath].Pres == Set {
+		dst.SourceCodePath = src.SourceCodePath
+		dm.F[fAppDeployment_SourceCodePath] = sm.F[fAppDeployment_SourceCodePath]
+	}
+	if sm.StatusMeta != nil {
+		if dm.StatusMeta == nil {
+			dm.StatusMeta = &AppDeploymentStatusMeta{}
+		}
+		if dst.Status == nil {
+			dst.Status = new(apps.AppDeploymentStatus)
+		}
+		mergeAppDeploymentStatus(dst.Status, dm.StatusMeta, src.Status, sm.StatusMeta)
+		dm.F[fAppDeployment_Status] = sm.F[fAppDeployment_Status]
+	}
+	if sm.F[fAppDeployment_UpdateTime].Pres == Set {
+		dst.UpdateTime = src.UpdateTime
+		dm.F[fAppDeployment_UpdateTime] = sm.F[fAppDeployment_UpdateTime]
+	}
+}
+
+func mergeAppDeploymentArtifacts(dst *apps.AppDeploymentArtifacts, dm *AppDeploymentArtifactsMeta, src *apps.AppDeploymentArtifacts, sm *AppDeploymentArtifactsMeta) {
+	if sm.F[fAppDeploymentArtifacts_SourceCodePath].Pres == Set {
+		dst.SourceCodePath = src.SourceCodePath
+		dm.F[fAppDeploymentArtifacts_SourceCodePath] = sm.F[fAppDeploymentArtifacts_SourceCodePath]
+	}
+}
+
+func mergeAppDeploymentStatus(dst *apps.AppDeploymentStatus, dm *AppDeploymentStatusMeta, src *apps.AppDeploymentStatus, sm *AppDeploymentStatusMeta) {
+	if sm.F[fAppDeploymentStatus_Message].Pres == Set {
+		dst.Message = src.Message
+		dm.F[fAppDeploymentStatus_Message] = sm.F[fAppDeploymentStatus_Message]
+	}
+	if sm.F[fAppDeploymentStatus_State].Pres == Set {
+		dst.State = src.State
+		dm.F[fAppDeploymentStatus_State] = sm.F[fAppDeploymentStatus_State]
+	}
+}
+
+func mergeAppHealthCheck(dst *apps.AppHealthCheck, dm *AppHealthCheckMeta, src *apps.AppHealthCheck, sm *AppHealthCheckMeta) {
+	if sm.F[fAppHealthCheck_Path].Pres == Set {
+		dst.Path = src.Path
+		dm.F[fAppHealthCheck_Path] = sm.F[fAppHealthCheck_Path]
+	}
+	if sm.TimeoutMeta != nil {
+		if dm.TimeoutMeta == nil {
+			dm.TimeoutMeta = &DurationMeta{}
+		}
+		if dst.Timeout == nil {
+			dst.Timeout = new(duration.Duration)
+		}
+		mergeDuration(dst.Timeout, dm.TimeoutMeta, src.Timeout, sm.TimeoutMeta)
+		dm.F[fAppHealthCheck_Timeout] = sm.F[fAppHealthCheck_Timeout]
+	}
+}
+
+func mergeAppResource(dst *apps.AppResource, dm *AppResourceMeta, src *apps.AppResource, sm *AppResourceMeta) {
+	if sm.AppMeta != nil {
+		if dm.AppMeta == nil {
+			dm.AppMeta = &AppResourceAppMeta{}
+		}
+		if dst.App == nil {
+			dst.App = new(apps.AppResourceApp)
+		}
+		mergeAppResourceApp(dst.App, dm.AppMeta, src.App, sm.AppMeta)
+		dm.F[fAppResource_App] = sm.F[fAppResource_App]
+	}
+	if sm.DatabaseMeta != nil {
+		if dm.DatabaseMeta == nil {
+			dm.DatabaseMeta = &AppResourceDatabaseMeta{}
+		}
+		if dst.Database == nil {
+			dst.Database = new(apps.AppResourceDatabase)
+		}
+		mergeAppResourceDatabase(dst.Database, dm.DatabaseMeta, src.Database, sm.DatabaseMeta)
+		dm.F[fAppResource_Database] = sm.F[fAppResource_Database]
+	}
+	if sm.F[fAppResource_Description].Pres == Set {
+		dst.Description = src.Description
+		dm.F[fAppResource_Description] = sm.F[fAppResource_Description]
+	}
+	if sm.ExperimentMeta != nil {
+		if dm.ExperimentMeta == nil {
+			dm.ExperimentMeta = &AppResourceExperimentMeta{}
+		}
+		if dst.Experiment == nil {
+			dst.Experiment = new(apps.AppResourceExperiment)
+		}
+		mergeAppResourceExperiment(dst.Experiment, dm.ExperimentMeta, src.Experiment, sm.ExperimentMeta)
+		dm.F[fAppResource_Experiment] = sm.F[fAppResource_Experiment]
+	}
+	if sm.GenieSpaceMeta != nil {
+		if dm.GenieSpaceMeta == nil {
+			dm.GenieSpaceMeta = &AppResourceGenieSpaceMeta{}
+		}
+		if dst.GenieSpace == nil {
+			dst.GenieSpace = new(apps.AppResourceGenieSpace)
+		}
+		mergeAppResourceGenieSpace(dst.GenieSpace, dm.GenieSpaceMeta, src.GenieSpace, sm.GenieSpaceMeta)
+		dm.F[fAppResource_GenieSpace] = sm.F[fAppResource_GenieSpace]
+	}
+	if sm.JobMeta != nil {
+		if dm.JobMeta == nil {
+			dm.JobMeta = &AppResourceJobMeta{}
+		}
+		if dst.Job == nil {
+			dst.Job = new(apps.AppResourceJob)
+		}
+		mergeAppResourceJob(dst.Job, dm.JobMeta, src.Job, sm.JobMeta)
+		dm.F[fAppResource_Job] = sm.F[fAppResource_Job]
+	}
+	if sm.F[fAppResource_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fAppResource_Name] = sm.F[fAppResource_Name]
+	}
+	if sm.PostgresMeta != nil {
+		if dm.PostgresMeta == nil {
+			dm.PostgresMeta = &AppResourcePostgresMeta{}
+		}
+		if dst.Postgres == nil {
+			dst.Postgres = new(apps.AppResourcePostgres)
+		}
+		mergeAppResourcePostgres(dst.Postgres, dm.PostgresMeta, src.Postgres, sm.PostgresMeta)
+		dm.F[fAppResource_Postgres] = sm.F[fAppResource_Postgres]
+	}
+	if sm.SecretMeta != nil {
+		if dm.SecretMeta == nil {
+			dm.SecretMeta = &AppResourceSecretMeta{}
+		}
+		if dst.Secret == nil {
+			dst.Secret = new(apps.AppResourceSecret)
+		}
+		mergeAppResourceSecret(dst.Secret, dm.SecretMeta, src.Secret, sm.SecretMeta)
+		dm.F[fAppResource_Secret] = sm.F[fAppResource_Secret]
+	}
+	if sm.ServingEndpointMeta != nil {
+		if dm.ServingEndpointMeta == nil {
+			dm.ServingEndpointMeta = &AppResourceServingEndpointMeta{}
+		}
+		if dst.ServingEndpoint == nil {
+			dst.ServingEndpoint = new(apps.AppResourceServingEndpoint)
+		}
+		mergeAppResourceServingEndpoint(dst.ServingEndpoint, dm.ServingEndpointMeta, src.ServingEndpoint, sm.ServingEndpointMeta)
+		dm.F[fAppResource_ServingEndpoint] = sm.F[fAppResource_ServingEndpoint]
+	}
+	if sm.SqlWarehouseMeta != nil {
+		if dm.SqlWarehouseMeta == nil {
+			dm.SqlWarehouseMeta = &AppResourceSqlWarehouseMeta{}
+		}
+		if dst.SqlWarehouse == nil {
+			dst.SqlWarehouse = new(apps.AppResourceSqlWarehouse)
+		}
+		mergeAppResourceSqlWarehouse(dst.SqlWarehouse, dm.SqlWarehouseMeta, src.SqlWarehouse, sm.SqlWarehouseMeta)
+		dm.F[fAppResource_SqlWarehouse] = sm.F[fAppResource_SqlWarehouse]
+	}
+	if sm.UcSecurableMeta != nil {
+		if dm.UcSecurableMeta == nil {
+			dm.UcSecurableMeta = &AppResourceUcSecurableMeta{}
+		}
+		if dst.UcSecurable == nil {
+			dst.UcSecurable = new(apps.AppResourceUcSecurable)
+		}
+		mergeAppResourceUcSecurable(dst.UcSecurable, dm.UcSecurableMeta, src.UcSecurable, sm.UcSecurableMeta)
+		dm.F[fAppResource_UcSecurable] = sm.F[fAppResource_UcSecurable]
+	}
+}
+
+func mergeAppResourceApp(dst *apps.AppResourceApp, dm *AppResourceAppMeta, src *apps.AppResourceApp, sm *AppResourceAppMeta) {
+	if sm.F[fAppResourceApp_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fAppResourceApp_Name] = sm.F[fAppResourceApp_Name]
+	}
+	if sm.F[fAppResourceApp_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceApp_Permission] = sm.F[fAppResourceApp_Permission]
+	}
+}
+
+func mergeAppResourceDatabase(dst *apps.AppResourceDatabase, dm *AppResourceDatabaseMeta, src *apps.AppResourceDatabase, sm *AppResourceDatabaseMeta) {
+	if sm.F[fAppResourceDatabase_DatabaseName].Pres == Set {
+		dst.DatabaseName = src.DatabaseName
+		dm.F[fAppResourceDatabase_DatabaseName] = sm.F[fAppResourceDatabase_DatabaseName]
+	}
+	if sm.F[fAppResourceDatabase_InstanceName].Pres == Set {
+		dst.InstanceName = src.InstanceName
+		dm.F[fAppResourceDatabase_InstanceName] = sm.F[fAppResourceDatabase_InstanceName]
+	}
+	if sm.F[fAppResourceDatabase_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceDatabase_Permission] = sm.F[fAppResourceDatabase_Permission]
+	}
+}
+
+func mergeAppResourceExperiment(dst *apps.AppResourceExperiment, dm *AppResourceExperimentMeta, src *apps.AppResourceExperiment, sm *AppResourceExperimentMeta) {
+	if sm.F[fAppResourceExperiment_ExperimentId].Pres == Set {
+		dst.ExperimentId = src.ExperimentId
+		dm.F[fAppResourceExperiment_ExperimentId] = sm.F[fAppResourceExperiment_ExperimentId]
+	}
+	if sm.F[fAppResourceExperiment_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceExperiment_Permission] = sm.F[fAppResourceExperiment_Permission]
+	}
+}
+
+func mergeAppResourceGenieSpace(dst *apps.AppResourceGenieSpace, dm *AppResourceGenieSpaceMeta, src *apps.AppResourceGenieSpace, sm *AppResourceGenieSpaceMeta) {
+	if sm.F[fAppResourceGenieSpace_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fAppResourceGenieSpace_Name] = sm.F[fAppResourceGenieSpace_Name]
+	}
+	if sm.F[fAppResourceGenieSpace_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceGenieSpace_Permission] = sm.F[fAppResourceGenieSpace_Permission]
+	}
+	if sm.F[fAppResourceGenieSpace_SpaceId].Pres == Set {
+		dst.SpaceId = src.SpaceId
+		dm.F[fAppResourceGenieSpace_SpaceId] = sm.F[fAppResourceGenieSpace_SpaceId]
+	}
+}
+
+func mergeAppResourceJob(dst *apps.AppResourceJob, dm *AppResourceJobMeta, src *apps.AppResourceJob, sm *AppResourceJobMeta) {
+	if sm.F[fAppResourceJob_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fAppResourceJob_Id] = sm.F[fAppResourceJob_Id]
+	}
+	if sm.F[fAppResourceJob_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceJob_Permission] = sm.F[fAppResourceJob_Permission]
+	}
+}
+
+func mergeAppResourcePostgres(dst *apps.AppResourcePostgres, dm *AppResourcePostgresMeta, src *apps.AppResourcePostgres, sm *AppResourcePostgresMeta) {
+	if sm.F[fAppResourcePostgres_Branch].Pres == Set {
+		dst.Branch = src.Branch
+		dm.F[fAppResourcePostgres_Branch] = sm.F[fAppResourcePostgres_Branch]
+	}
+	if sm.F[fAppResourcePostgres_Database].Pres == Set {
+		dst.Database = src.Database
+		dm.F[fAppResourcePostgres_Database] = sm.F[fAppResourcePostgres_Database]
+	}
+	if sm.F[fAppResourcePostgres_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourcePostgres_Permission] = sm.F[fAppResourcePostgres_Permission]
+	}
+}
+
+func mergeAppResourceSecret(dst *apps.AppResourceSecret, dm *AppResourceSecretMeta, src *apps.AppResourceSecret, sm *AppResourceSecretMeta) {
+	if sm.F[fAppResourceSecret_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fAppResourceSecret_Key] = sm.F[fAppResourceSecret_Key]
+	}
+	if sm.F[fAppResourceSecret_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceSecret_Permission] = sm.F[fAppResourceSecret_Permission]
+	}
+	if sm.F[fAppResourceSecret_Scope].Pres == Set {
+		dst.Scope = src.Scope
+		dm.F[fAppResourceSecret_Scope] = sm.F[fAppResourceSecret_Scope]
+	}
+}
+
+func mergeAppResourceServingEndpoint(dst *apps.AppResourceServingEndpoint, dm *AppResourceServingEndpointMeta, src *apps.AppResourceServingEndpoint, sm *AppResourceServingEndpointMeta) {
+	if sm.F[fAppResourceServingEndpoint_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fAppResourceServingEndpoint_Name] = sm.F[fAppResourceServingEndpoint_Name]
+	}
+	if sm.F[fAppResourceServingEndpoint_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceServingEndpoint_Permission] = sm.F[fAppResourceServingEndpoint_Permission]
+	}
+}
+
+func mergeAppResourceSqlWarehouse(dst *apps.AppResourceSqlWarehouse, dm *AppResourceSqlWarehouseMeta, src *apps.AppResourceSqlWarehouse, sm *AppResourceSqlWarehouseMeta) {
+	if sm.F[fAppResourceSqlWarehouse_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fAppResourceSqlWarehouse_Id] = sm.F[fAppResourceSqlWarehouse_Id]
+	}
+	if sm.F[fAppResourceSqlWarehouse_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceSqlWarehouse_Permission] = sm.F[fAppResourceSqlWarehouse_Permission]
+	}
+}
+
+func mergeAppResourceUcSecurable(dst *apps.AppResourceUcSecurable, dm *AppResourceUcSecurableMeta, src *apps.AppResourceUcSecurable, sm *AppResourceUcSecurableMeta) {
+	if sm.F[fAppResourceUcSecurable_Permission].Pres == Set {
+		dst.Permission = src.Permission
+		dm.F[fAppResourceUcSecurable_Permission] = sm.F[fAppResourceUcSecurable_Permission]
+	}
+	if sm.F[fAppResourceUcSecurable_SecurableFullName].Pres == Set {
+		dst.SecurableFullName = src.SecurableFullName
+		dm.F[fAppResourceUcSecurable_SecurableFullName] = sm.F[fAppResourceUcSecurable_SecurableFullName]
+	}
+	if sm.F[fAppResourceUcSecurable_SecurableKind].Pres == Set {
+		dst.SecurableKind = src.SecurableKind
+		dm.F[fAppResourceUcSecurable_SecurableKind] = sm.F[fAppResourceUcSecurable_SecurableKind]
+	}
+	if sm.F[fAppResourceUcSecurable_SecurableType].Pres == Set {
+		dst.SecurableType = src.SecurableType
+		dm.F[fAppResourceUcSecurable_SecurableType] = sm.F[fAppResourceUcSecurable_SecurableType]
+	}
+}
+
+func mergeApplicationStatus(dst *apps.ApplicationStatus, dm *ApplicationStatusMeta, src *apps.ApplicationStatus, sm *ApplicationStatusMeta) {
+	if sm.F[fApplicationStatus_Message].Pres == Set {
+		dst.Message = src.Message
+		dm.F[fApplicationStatus_Message] = sm.F[fApplicationStatus_Message]
+	}
+	if sm.F[fApplicationStatus_RunningInstances].Pres == Set {
+		dst.RunningInstances = src.RunningInstances
+		dm.F[fApplicationStatus_RunningInstances] = sm.F[fApplicationStatus_RunningInstances]
+	}
+	if sm.F[fApplicationStatus_State].Pres == Set {
+		dst.State = src.State
+		dm.F[fApplicationStatus_State] = sm.F[fApplicationStatus_State]
+	}
+}
+
+func mergeComputeStatus(dst *apps.ComputeStatus, dm *ComputeStatusMeta, src *apps.ComputeStatus, sm *ComputeStatusMeta) {
+	if sm.F[fComputeStatus_ActiveInstances].Pres == Set {
+		dst.ActiveInstances = src.ActiveInstances
+		dm.F[fComputeStatus_ActiveInstances] = sm.F[fComputeStatus_ActiveInstances]
+	}
+	if sm.F[fComputeStatus_Message].Pres == Set {
+		dst.Message = src.Message
+		dm.F[fComputeStatus_Message] = sm.F[fComputeStatus_Message]
+	}
+	if sm.F[fComputeStatus_State].Pres == Set {
+		dst.State = src.State
+		dm.F[fComputeStatus_State] = sm.F[fComputeStatus_State]
+	}
+}
+
+func mergeEnvVar(dst *apps.EnvVar, dm *EnvVarMeta, src *apps.EnvVar, sm *EnvVarMeta) {
+	if sm.F[fEnvVar_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fEnvVar_Name] = sm.F[fEnvVar_Name]
+	}
+	if sm.F[fEnvVar_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fEnvVar_Value] = sm.F[fEnvVar_Value]
+	}
+	if sm.F[fEnvVar_ValueFrom].Pres == Set {
+		dst.ValueFrom = src.ValueFrom
+		dm.F[fEnvVar_ValueFrom] = sm.F[fEnvVar_ValueFrom]
+	}
+}
+
+func mergeGitRepository(dst *apps.GitRepository, dm *GitRepositoryMeta, src *apps.GitRepository, sm *GitRepositoryMeta) {
+	if sm.F[fGitRepository_AutoDeploy].Pres == Set {
+		dst.AutoDeploy = src.AutoDeploy
+		dm.F[fGitRepository_AutoDeploy] = sm.F[fGitRepository_AutoDeploy]
+	}
+	if sm.F[fGitRepository_CallerCredentialId].Pres == Set {
+		dst.CallerCredentialId = src.CallerCredentialId
+		dm.F[fGitRepository_CallerCredentialId] = sm.F[fGitRepository_CallerCredentialId]
+	}
+	if sm.F[fGitRepository_Provider].Pres == Set {
+		dst.Provider = src.Provider
+		dm.F[fGitRepository_Provider] = sm.F[fGitRepository_Provider]
+	}
+	if sm.F[fGitRepository_Url].Pres == Set {
+		dst.Url = src.Url
+		dm.F[fGitRepository_Url] = sm.F[fGitRepository_Url]
+	}
+}
+
+func mergeGitSource(dst *apps.GitSource, dm *GitSourceMeta, src *apps.GitSource, sm *GitSourceMeta) {
+	if sm.F[fGitSource_Branch].Pres == Set {
+		dst.Branch = src.Branch
+		dm.F[fGitSource_Branch] = sm.F[fGitSource_Branch]
+	}
+	if sm.F[fGitSource_Commit].Pres == Set {
+		dst.Commit = src.Commit
+		dm.F[fGitSource_Commit] = sm.F[fGitSource_Commit]
+	}
+	if sm.GitRepositoryMeta != nil {
+		if dm.GitRepositoryMeta == nil {
+			dm.GitRepositoryMeta = &GitRepositoryMeta{}
+		}
+		if dst.GitRepository == nil {
+			dst.GitRepository = new(apps.GitRepository)
+		}
+		mergeGitRepository(dst.GitRepository, dm.GitRepositoryMeta, src.GitRepository, sm.GitRepositoryMeta)
+		dm.F[fGitSource_GitRepository] = sm.F[fGitSource_GitRepository]
+	}
+	if sm.F[fGitSource_ResolvedCommit].Pres == Set {
+		dst.ResolvedCommit = src.ResolvedCommit
+		dm.F[fGitSource_ResolvedCommit] = sm.F[fGitSource_ResolvedCommit]
+	}
+	if sm.F[fGitSource_SourceCodePath].Pres == Set {
+		dst.SourceCodePath = src.SourceCodePath
+		dm.F[fGitSource_SourceCodePath] = sm.F[fGitSource_SourceCodePath]
+	}
+	if sm.F[fGitSource_Tag].Pres == Set {
+		dst.Tag = src.Tag
+		dm.F[fGitSource_Tag] = sm.F[fGitSource_Tag]
+	}
+}
+
+func mergeTelemetryExportDestination(dst *apps.TelemetryExportDestination, dm *TelemetryExportDestinationMeta, src *apps.TelemetryExportDestination, sm *TelemetryExportDestinationMeta) {
+	if sm.UnityCatalogMeta != nil {
+		if dm.UnityCatalogMeta == nil {
+			dm.UnityCatalogMeta = &UnityCatalogMeta{}
+		}
+		if dst.UnityCatalog == nil {
+			dst.UnityCatalog = new(apps.UnityCatalog)
+		}
+		mergeUnityCatalog(dst.UnityCatalog, dm.UnityCatalogMeta, src.UnityCatalog, sm.UnityCatalogMeta)
+		dm.F[fTelemetryExportDestination_UnityCatalog] = sm.F[fTelemetryExportDestination_UnityCatalog]
+	}
+}
+
+func mergeUnityCatalog(dst *apps.UnityCatalog, dm *UnityCatalogMeta, src *apps.UnityCatalog, sm *UnityCatalogMeta) {
+	if sm.F[fUnityCatalog_LogsTable].Pres == Set {
+		dst.LogsTable = src.LogsTable
+		dm.F[fUnityCatalog_LogsTable] = sm.F[fUnityCatalog_LogsTable]
+	}
+	if sm.F[fUnityCatalog_MetricsTable].Pres == Set {
+		dst.MetricsTable = src.MetricsTable
+		dm.F[fUnityCatalog_MetricsTable] = sm.F[fUnityCatalog_MetricsTable]
+	}
+	if sm.F[fUnityCatalog_TracesTable].Pres == Set {
+		dst.TracesTable = src.TracesTable
+		dm.F[fUnityCatalog_TracesTable] = sm.F[fUnityCatalog_TracesTable]
+	}
+}
+
+func mergeAwsSqsQueue(dst *catalog.AwsSqsQueue, dm *AwsSqsQueueMeta, src *catalog.AwsSqsQueue, sm *AwsSqsQueueMeta) {
+	if sm.F[fAwsSqsQueue_ManagedResourceId].Pres == Set {
+		dst.ManagedResourceId = src.ManagedResourceId
+		dm.F[fAwsSqsQueue_ManagedResourceId] = sm.F[fAwsSqsQueue_ManagedResourceId]
+	}
+	if sm.F[fAwsSqsQueue_QueueUrl].Pres == Set {
+		dst.QueueUrl = src.QueueUrl
+		dm.F[fAwsSqsQueue_QueueUrl] = sm.F[fAwsSqsQueue_QueueUrl]
+	}
+}
+
+func mergeAzureEncryptionSettings(dst *catalog.AzureEncryptionSettings, dm *AzureEncryptionSettingsMeta, src *catalog.AzureEncryptionSettings, sm *AzureEncryptionSettingsMeta) {
+	if sm.F[fAzureEncryptionSettings_AzureCmkAccessConnectorId].Pres == Set {
+		dst.AzureCmkAccessConnectorId = src.AzureCmkAccessConnectorId
+		dm.F[fAzureEncryptionSettings_AzureCmkAccessConnectorId] = sm.F[fAzureEncryptionSettings_AzureCmkAccessConnectorId]
+	}
+	if sm.F[fAzureEncryptionSettings_AzureCmkManagedIdentityId].Pres == Set {
+		dst.AzureCmkManagedIdentityId = src.AzureCmkManagedIdentityId
+		dm.F[fAzureEncryptionSettings_AzureCmkManagedIdentityId] = sm.F[fAzureEncryptionSettings_AzureCmkManagedIdentityId]
+	}
+	if sm.F[fAzureEncryptionSettings_AzureTenantId].Pres == Set {
+		dst.AzureTenantId = src.AzureTenantId
+		dm.F[fAzureEncryptionSettings_AzureTenantId] = sm.F[fAzureEncryptionSettings_AzureTenantId]
+	}
+}
+
+func mergeAzureQueueStorage(dst *catalog.AzureQueueStorage, dm *AzureQueueStorageMeta, src *catalog.AzureQueueStorage, sm *AzureQueueStorageMeta) {
+	if sm.F[fAzureQueueStorage_ManagedResourceId].Pres == Set {
+		dst.ManagedResourceId = src.ManagedResourceId
+		dm.F[fAzureQueueStorage_ManagedResourceId] = sm.F[fAzureQueueStorage_ManagedResourceId]
+	}
+	if sm.F[fAzureQueueStorage_QueueUrl].Pres == Set {
+		dst.QueueUrl = src.QueueUrl
+		dm.F[fAzureQueueStorage_QueueUrl] = sm.F[fAzureQueueStorage_QueueUrl]
+	}
+	if sm.F[fAzureQueueStorage_ResourceGroup].Pres == Set {
+		dst.ResourceGroup = src.ResourceGroup
+		dm.F[fAzureQueueStorage_ResourceGroup] = sm.F[fAzureQueueStorage_ResourceGroup]
+	}
+	if sm.F[fAzureQueueStorage_SubscriptionId].Pres == Set {
+		dst.SubscriptionId = src.SubscriptionId
+		dm.F[fAzureQueueStorage_SubscriptionId] = sm.F[fAzureQueueStorage_SubscriptionId]
+	}
+}
+
+func mergeEncryptionDetails(dst *catalog.EncryptionDetails, dm *EncryptionDetailsMeta, src *catalog.EncryptionDetails, sm *EncryptionDetailsMeta) {
+	if sm.SseEncryptionDetailsMeta != nil {
+		if dm.SseEncryptionDetailsMeta == nil {
+			dm.SseEncryptionDetailsMeta = &SseEncryptionDetailsMeta{}
+		}
+		if dst.SseEncryptionDetails == nil {
+			dst.SseEncryptionDetails = new(catalog.SseEncryptionDetails)
+		}
+		mergeSseEncryptionDetails(dst.SseEncryptionDetails, dm.SseEncryptionDetailsMeta, src.SseEncryptionDetails, sm.SseEncryptionDetailsMeta)
+		dm.F[fEncryptionDetails_SseEncryptionDetails] = sm.F[fEncryptionDetails_SseEncryptionDetails]
+	}
+}
+
+func mergeEncryptionSettings(dst *catalog.EncryptionSettings, dm *EncryptionSettingsMeta, src *catalog.EncryptionSettings, sm *EncryptionSettingsMeta) {
+	if sm.AzureEncryptionSettingsMeta != nil {
+		if dm.AzureEncryptionSettingsMeta == nil {
+			dm.AzureEncryptionSettingsMeta = &AzureEncryptionSettingsMeta{}
+		}
+		if dst.AzureEncryptionSettings == nil {
+			dst.AzureEncryptionSettings = new(catalog.AzureEncryptionSettings)
+		}
+		mergeAzureEncryptionSettings(dst.AzureEncryptionSettings, dm.AzureEncryptionSettingsMeta, src.AzureEncryptionSettings, sm.AzureEncryptionSettingsMeta)
+		dm.F[fEncryptionSettings_AzureEncryptionSettings] = sm.F[fEncryptionSettings_AzureEncryptionSettings]
+	}
+	if sm.F[fEncryptionSettings_AzureKeyVaultKeyId].Pres == Set {
+		dst.AzureKeyVaultKeyId = src.AzureKeyVaultKeyId
+		dm.F[fEncryptionSettings_AzureKeyVaultKeyId] = sm.F[fEncryptionSettings_AzureKeyVaultKeyId]
+	}
+	if sm.F[fEncryptionSettings_CustomerManagedKeyId].Pres == Set {
+		dst.CustomerManagedKeyId = src.CustomerManagedKeyId
+		dm.F[fEncryptionSettings_CustomerManagedKeyId] = sm.F[fEncryptionSettings_CustomerManagedKeyId]
+	}
+}
+
+func mergeFileEventQueue(dst *catalog.FileEventQueue, dm *FileEventQueueMeta, src *catalog.FileEventQueue, sm *FileEventQueueMeta) {
+	if sm.ManagedAqsMeta != nil {
+		if dm.ManagedAqsMeta == nil {
+			dm.ManagedAqsMeta = &AzureQueueStorageMeta{}
+		}
+		if dst.ManagedAqs == nil {
+			dst.ManagedAqs = new(catalog.AzureQueueStorage)
+		}
+		mergeAzureQueueStorage(dst.ManagedAqs, dm.ManagedAqsMeta, src.ManagedAqs, sm.ManagedAqsMeta)
+		dm.F[fFileEventQueue_ManagedAqs] = sm.F[fFileEventQueue_ManagedAqs]
+	}
+	if sm.ManagedPubsubMeta != nil {
+		if dm.ManagedPubsubMeta == nil {
+			dm.ManagedPubsubMeta = &GcpPubsubMeta{}
+		}
+		if dst.ManagedPubsub == nil {
+			dst.ManagedPubsub = new(catalog.GcpPubsub)
+		}
+		mergeGcpPubsub(dst.ManagedPubsub, dm.ManagedPubsubMeta, src.ManagedPubsub, sm.ManagedPubsubMeta)
+		dm.F[fFileEventQueue_ManagedPubsub] = sm.F[fFileEventQueue_ManagedPubsub]
+	}
+	if sm.ManagedSqsMeta != nil {
+		if dm.ManagedSqsMeta == nil {
+			dm.ManagedSqsMeta = &AwsSqsQueueMeta{}
+		}
+		if dst.ManagedSqs == nil {
+			dst.ManagedSqs = new(catalog.AwsSqsQueue)
+		}
+		mergeAwsSqsQueue(dst.ManagedSqs, dm.ManagedSqsMeta, src.ManagedSqs, sm.ManagedSqsMeta)
+		dm.F[fFileEventQueue_ManagedSqs] = sm.F[fFileEventQueue_ManagedSqs]
+	}
+	if sm.ProvidedAqsMeta != nil {
+		if dm.ProvidedAqsMeta == nil {
+			dm.ProvidedAqsMeta = &AzureQueueStorageMeta{}
+		}
+		if dst.ProvidedAqs == nil {
+			dst.ProvidedAqs = new(catalog.AzureQueueStorage)
+		}
+		mergeAzureQueueStorage(dst.ProvidedAqs, dm.ProvidedAqsMeta, src.ProvidedAqs, sm.ProvidedAqsMeta)
+		dm.F[fFileEventQueue_ProvidedAqs] = sm.F[fFileEventQueue_ProvidedAqs]
+	}
+	if sm.ProvidedPubsubMeta != nil {
+		if dm.ProvidedPubsubMeta == nil {
+			dm.ProvidedPubsubMeta = &GcpPubsubMeta{}
+		}
+		if dst.ProvidedPubsub == nil {
+			dst.ProvidedPubsub = new(catalog.GcpPubsub)
+		}
+		mergeGcpPubsub(dst.ProvidedPubsub, dm.ProvidedPubsubMeta, src.ProvidedPubsub, sm.ProvidedPubsubMeta)
+		dm.F[fFileEventQueue_ProvidedPubsub] = sm.F[fFileEventQueue_ProvidedPubsub]
+	}
+	if sm.ProvidedSqsMeta != nil {
+		if dm.ProvidedSqsMeta == nil {
+			dm.ProvidedSqsMeta = &AwsSqsQueueMeta{}
+		}
+		if dst.ProvidedSqs == nil {
+			dst.ProvidedSqs = new(catalog.AwsSqsQueue)
+		}
+		mergeAwsSqsQueue(dst.ProvidedSqs, dm.ProvidedSqsMeta, src.ProvidedSqs, sm.ProvidedSqsMeta)
+		dm.F[fFileEventQueue_ProvidedSqs] = sm.F[fFileEventQueue_ProvidedSqs]
+	}
+}
+
+func mergeGcpPubsub(dst *catalog.GcpPubsub, dm *GcpPubsubMeta, src *catalog.GcpPubsub, sm *GcpPubsubMeta) {
+	if sm.F[fGcpPubsub_ManagedResourceId].Pres == Set {
+		dst.ManagedResourceId = src.ManagedResourceId
+		dm.F[fGcpPubsub_ManagedResourceId] = sm.F[fGcpPubsub_ManagedResourceId]
+	}
+	if sm.F[fGcpPubsub_SubscriptionName].Pres == Set {
+		dst.SubscriptionName = src.SubscriptionName
+		dm.F[fGcpPubsub_SubscriptionName] = sm.F[fGcpPubsub_SubscriptionName]
+	}
+}
+
+func mergeInferenceTableConfig(dst *catalog.InferenceTableConfig, dm *InferenceTableConfigMeta, src *catalog.InferenceTableConfig, sm *InferenceTableConfigMeta) {
+	if sm.F[fInferenceTableConfig_Disabled].Pres == Set {
+		dst.Disabled = src.Disabled
+		dm.F[fInferenceTableConfig_Disabled] = sm.F[fInferenceTableConfig_Disabled]
+	}
+	if sm.F[fInferenceTableConfig_IsDeleted].Pres == Set {
+		dst.IsDeleted = src.IsDeleted
+		dm.F[fInferenceTableConfig_IsDeleted] = sm.F[fInferenceTableConfig_IsDeleted]
+	}
+	if sm.F[fInferenceTableConfig_Parent].Pres == Set {
+		dst.Parent = src.Parent
+		dm.F[fInferenceTableConfig_Parent] = sm.F[fInferenceTableConfig_Parent]
+	}
+	if sm.F[fInferenceTableConfig_Table].Pres == Set {
+		dst.Table = src.Table
+		dm.F[fInferenceTableConfig_Table] = sm.F[fInferenceTableConfig_Table]
+	}
+	if sm.F[fInferenceTableConfig_TableNamePrefix].Pres == Set {
+		dst.TableNamePrefix = src.TableNamePrefix
+		dm.F[fInferenceTableConfig_TableNamePrefix] = sm.F[fInferenceTableConfig_TableNamePrefix]
+	}
+}
+
+func mergeMcpServiceConfig(dst *catalog.McpServiceConfig, dm *McpServiceConfigMeta, src *catalog.McpServiceConfig, sm *McpServiceConfigMeta) {
+	if sm.F[fMcpServiceConfig_IncludeToolSelectors].Pres == Set {
+		dst.IncludeToolSelectors = append(dst.IncludeToolSelectors, src.IncludeToolSelectors...)
+		if dm.F[fMcpServiceConfig_IncludeToolSelectors].Pres == Absent {
+			dm.F[fMcpServiceConfig_IncludeToolSelectors] = sm.F[fMcpServiceConfig_IncludeToolSelectors]
+		}
+	}
+	if sm.F[fMcpServiceConfig_RateLimits].Pres == Set {
+		dst.RateLimits = append(dst.RateLimits, src.RateLimits...)
+		dm.RateLimitsMeta = append(dm.RateLimitsMeta, sm.RateLimitsMeta...)
+		if dm.F[fMcpServiceConfig_RateLimits].Pres == Absent {
+			dm.F[fMcpServiceConfig_RateLimits] = sm.F[fMcpServiceConfig_RateLimits]
+		}
+	}
+	if sm.SourceConnectionMeta != nil {
+		if dm.SourceConnectionMeta == nil {
+			dm.SourceConnectionMeta = &McpServiceConfigSourceConnectionMeta{}
+		}
+		if dst.SourceConnection == nil {
+			dst.SourceConnection = new(catalog.McpServiceConfigSourceConnection)
+		}
+		mergeMcpServiceConfigSourceConnection(dst.SourceConnection, dm.SourceConnectionMeta, src.SourceConnection, sm.SourceConnectionMeta)
+		dm.F[fMcpServiceConfig_SourceConnection] = sm.F[fMcpServiceConfig_SourceConnection]
+	}
+}
+
+func mergeMcpServiceConfigSourceConnection(dst *catalog.McpServiceConfigSourceConnection, dm *McpServiceConfigSourceConnectionMeta, src *catalog.McpServiceConfigSourceConnection, sm *McpServiceConfigSourceConnectionMeta) {
+	if sm.F[fMcpServiceConfigSourceConnection_IsDeleted].Pres == Set {
+		dst.IsDeleted = src.IsDeleted
+		dm.F[fMcpServiceConfigSourceConnection_IsDeleted] = sm.F[fMcpServiceConfigSourceConnection_IsDeleted]
+	}
+	if sm.F[fMcpServiceConfigSourceConnection_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fMcpServiceConfigSourceConnection_Name] = sm.F[fMcpServiceConfigSourceConnection_Name]
+	}
+	if sm.F[fMcpServiceConfigSourceConnection_Options].Pres == Set {
+		if dst.Options == nil {
+			dst.Options = make(map[string]string, len(src.Options))
+		}
+		if dm.OptionsMeta == nil {
+			dm.OptionsMeta = make(map[string]FieldMeta, len(src.Options))
+		}
+		for k, v := range src.Options {
+			dst.Options[k] = v
+			dm.OptionsMeta[k] = sm.OptionsMeta[k]
+		}
+		if dm.F[fMcpServiceConfigSourceConnection_Options].Pres == Absent {
+			dm.F[fMcpServiceConfigSourceConnection_Options] = sm.F[fMcpServiceConfigSourceConnection_Options]
+		}
+	}
+}
+
+func mergeModelProviderServiceConfig(dst *catalog.ModelProviderServiceConfig, dm *ModelProviderServiceConfigMeta, src *catalog.ModelProviderServiceConfig, sm *ModelProviderServiceConfigMeta) {
+	if sm.F[fModelProviderServiceConfig_AllowAllTargets].Pres == Set {
+		dst.AllowAllTargets = src.AllowAllTargets
+		dm.F[fModelProviderServiceConfig_AllowAllTargets] = sm.F[fModelProviderServiceConfig_AllowAllTargets]
+	}
+	if sm.AmazonBedrockMeta != nil {
+		if dm.AmazonBedrockMeta == nil {
+			dm.AmazonBedrockMeta = &ModelProviderServiceConfigAmazonBedrockProviderConfigMeta{}
+		}
+		if dst.AmazonBedrock == nil {
+			dst.AmazonBedrock = new(catalog.ModelProviderServiceConfigAmazonBedrockProviderConfig)
+		}
+		mergeModelProviderServiceConfigAmazonBedrockProviderConfig(dst.AmazonBedrock, dm.AmazonBedrockMeta, src.AmazonBedrock, sm.AmazonBedrockMeta)
+		dm.F[fModelProviderServiceConfig_AmazonBedrock] = sm.F[fModelProviderServiceConfig_AmazonBedrock]
+	}
+	if sm.AnthropicMeta != nil {
+		if dm.AnthropicMeta == nil {
+			dm.AnthropicMeta = &ModelProviderServiceConfigAnthropicProviderConfigMeta{}
+		}
+		if dst.Anthropic == nil {
+			dst.Anthropic = new(catalog.ModelProviderServiceConfigAnthropicProviderConfig)
+		}
+		mergeModelProviderServiceConfigAnthropicProviderConfig(dst.Anthropic, dm.AnthropicMeta, src.Anthropic, sm.AnthropicMeta)
+		dm.F[fModelProviderServiceConfig_Anthropic] = sm.F[fModelProviderServiceConfig_Anthropic]
+	}
+	if sm.AzureOpenaiMeta != nil {
+		if dm.AzureOpenaiMeta == nil {
+			dm.AzureOpenaiMeta = &ModelProviderServiceConfigAzureOpenAiProviderConfigMeta{}
+		}
+		if dst.AzureOpenai == nil {
+			dst.AzureOpenai = new(catalog.ModelProviderServiceConfigAzureOpenAiProviderConfig)
+		}
+		mergeModelProviderServiceConfigAzureOpenAiProviderConfig(dst.AzureOpenai, dm.AzureOpenaiMeta, src.AzureOpenai, sm.AzureOpenaiMeta)
+		dm.F[fModelProviderServiceConfig_AzureOpenai] = sm.F[fModelProviderServiceConfig_AzureOpenai]
+	}
+	if sm.BedrockMantleMeta != nil {
+		if dm.BedrockMantleMeta == nil {
+			dm.BedrockMantleMeta = &ModelProviderServiceConfigAmazonBedrockProviderConfigMeta{}
+		}
+		if dst.BedrockMantle == nil {
+			dst.BedrockMantle = new(catalog.ModelProviderServiceConfigAmazonBedrockProviderConfig)
+		}
+		mergeModelProviderServiceConfigAmazonBedrockProviderConfig(dst.BedrockMantle, dm.BedrockMantleMeta, src.BedrockMantle, sm.BedrockMantleMeta)
+		dm.F[fModelProviderServiceConfig_BedrockMantle] = sm.F[fModelProviderServiceConfig_BedrockMantle]
+	}
+	if sm.CustomMeta != nil {
+		if dm.CustomMeta == nil {
+			dm.CustomMeta = &ModelProviderServiceConfigCustomProviderConfigMeta{}
+		}
+		if dst.Custom == nil {
+			dst.Custom = new(catalog.ModelProviderServiceConfigCustomProviderConfig)
+		}
+		mergeModelProviderServiceConfigCustomProviderConfig(dst.Custom, dm.CustomMeta, src.Custom, sm.CustomMeta)
+		dm.F[fModelProviderServiceConfig_Custom] = sm.F[fModelProviderServiceConfig_Custom]
+	}
+	if sm.F[fModelProviderServiceConfig_ForwardHeaders].Pres == Set {
+		dst.ForwardHeaders = src.ForwardHeaders
+		dm.F[fModelProviderServiceConfig_ForwardHeaders] = sm.F[fModelProviderServiceConfig_ForwardHeaders]
+	}
+	if sm.F[fModelProviderServiceConfig_ForwardQueryParameters].Pres == Set {
+		dst.ForwardQueryParameters = src.ForwardQueryParameters
+		dm.F[fModelProviderServiceConfig_ForwardQueryParameters] = sm.F[fModelProviderServiceConfig_ForwardQueryParameters]
+	}
+	if sm.F[fModelProviderServiceConfig_ForwardUnmanagedPaths].Pres == Set {
+		dst.ForwardUnmanagedPaths = src.ForwardUnmanagedPaths
+		dm.F[fModelProviderServiceConfig_ForwardUnmanagedPaths] = sm.F[fModelProviderServiceConfig_ForwardUnmanagedPaths]
+	}
+	if sm.GeminiEnterpriseMeta != nil {
+		if dm.GeminiEnterpriseMeta == nil {
+			dm.GeminiEnterpriseMeta = &ModelProviderServiceConfigGeminiEnterpriseProviderConfigMeta{}
+		}
+		if dst.GeminiEnterprise == nil {
+			dst.GeminiEnterprise = new(catalog.ModelProviderServiceConfigGeminiEnterpriseProviderConfig)
+		}
+		mergeModelProviderServiceConfigGeminiEnterpriseProviderConfig(dst.GeminiEnterprise, dm.GeminiEnterpriseMeta, src.GeminiEnterprise, sm.GeminiEnterpriseMeta)
+		dm.F[fModelProviderServiceConfig_GeminiEnterprise] = sm.F[fModelProviderServiceConfig_GeminiEnterprise]
+	}
+	if sm.InferenceTableMeta != nil {
+		if dm.InferenceTableMeta == nil {
+			dm.InferenceTableMeta = &InferenceTableConfigMeta{}
+		}
+		if dst.InferenceTable == nil {
+			dst.InferenceTable = new(catalog.InferenceTableConfig)
+		}
+		mergeInferenceTableConfig(dst.InferenceTable, dm.InferenceTableMeta, src.InferenceTable, sm.InferenceTableMeta)
+		dm.F[fModelProviderServiceConfig_InferenceTable] = sm.F[fModelProviderServiceConfig_InferenceTable]
+	}
+	if sm.MicrosoftFoundryMeta != nil {
+		if dm.MicrosoftFoundryMeta == nil {
+			dm.MicrosoftFoundryMeta = &ModelProviderServiceConfigMicrosoftFoundryProviderConfigMeta{}
+		}
+		if dst.MicrosoftFoundry == nil {
+			dst.MicrosoftFoundry = new(catalog.ModelProviderServiceConfigMicrosoftFoundryProviderConfig)
+		}
+		mergeModelProviderServiceConfigMicrosoftFoundryProviderConfig(dst.MicrosoftFoundry, dm.MicrosoftFoundryMeta, src.MicrosoftFoundry, sm.MicrosoftFoundryMeta)
+		dm.F[fModelProviderServiceConfig_MicrosoftFoundry] = sm.F[fModelProviderServiceConfig_MicrosoftFoundry]
+	}
+	if sm.OpenaiMeta != nil {
+		if dm.OpenaiMeta == nil {
+			dm.OpenaiMeta = &ModelProviderServiceConfigOpenAiProviderConfigMeta{}
+		}
+		if dst.Openai == nil {
+			dst.Openai = new(catalog.ModelProviderServiceConfigOpenAiProviderConfig)
+		}
+		mergeModelProviderServiceConfigOpenAiProviderConfig(dst.Openai, dm.OpenaiMeta, src.Openai, sm.OpenaiMeta)
+		dm.F[fModelProviderServiceConfig_Openai] = sm.F[fModelProviderServiceConfig_Openai]
+	}
+	if sm.PricingMeta != nil {
+		if dm.PricingMeta == nil {
+			dm.PricingMeta = &ModelProviderServiceConfigProviderPricingConfigMeta{}
+		}
+		if dst.Pricing == nil {
+			dst.Pricing = new(catalog.ModelProviderServiceConfigProviderPricingConfig)
+		}
+		mergeModelProviderServiceConfigProviderPricingConfig(dst.Pricing, dm.PricingMeta, src.Pricing, sm.PricingMeta)
+		dm.F[fModelProviderServiceConfig_Pricing] = sm.F[fModelProviderServiceConfig_Pricing]
+	}
+	if sm.F[fModelProviderServiceConfig_ProviderType].Pres == Set {
+		dst.ProviderType = src.ProviderType
+		dm.F[fModelProviderServiceConfig_ProviderType] = sm.F[fModelProviderServiceConfig_ProviderType]
+	}
+	if sm.F[fModelProviderServiceConfig_RateLimits].Pres == Set {
+		dst.RateLimits = append(dst.RateLimits, src.RateLimits...)
+		dm.RateLimitsMeta = append(dm.RateLimitsMeta, sm.RateLimitsMeta...)
+		if dm.F[fModelProviderServiceConfig_RateLimits].Pres == Absent {
+			dm.F[fModelProviderServiceConfig_RateLimits] = sm.F[fModelProviderServiceConfig_RateLimits]
+		}
+	}
+	if sm.F[fModelProviderServiceConfig_Targets].Pres == Set {
+		dst.Targets = append(dst.Targets, src.Targets...)
+		dm.TargetsMeta = append(dm.TargetsMeta, sm.TargetsMeta...)
+		if dm.F[fModelProviderServiceConfig_Targets].Pres == Absent {
+			dm.F[fModelProviderServiceConfig_Targets] = sm.F[fModelProviderServiceConfig_Targets]
+		}
+	}
+}
+
+func mergeModelProviderServiceConfigAmazonBedrockProviderConfig(dst *catalog.ModelProviderServiceConfigAmazonBedrockProviderConfig, dm *ModelProviderServiceConfigAmazonBedrockProviderConfigMeta, src *catalog.ModelProviderServiceConfigAmazonBedrockProviderConfig, sm *ModelProviderServiceConfigAmazonBedrockProviderConfigMeta) {
+	if sm.DirectMeta != nil {
+		if dm.DirectMeta == nil {
+			dm.DirectMeta = &ModelProviderServiceConfigAmazonBedrockProviderDirectConfigMeta{}
+		}
+		if dst.Direct == nil {
+			dst.Direct = new(catalog.ModelProviderServiceConfigAmazonBedrockProviderDirectConfig)
+		}
+		mergeModelProviderServiceConfigAmazonBedrockProviderDirectConfig(dst.Direct, dm.DirectMeta, src.Direct, sm.DirectMeta)
+		dm.F[fModelProviderServiceConfigAmazonBedrockProviderConfig_Direct] = sm.F[fModelProviderServiceConfigAmazonBedrockProviderConfig_Direct]
+	}
+}
+
+func mergeModelProviderServiceConfigAmazonBedrockProviderDirectConfig(dst *catalog.ModelProviderServiceConfigAmazonBedrockProviderDirectConfig, dm *ModelProviderServiceConfigAmazonBedrockProviderDirectConfigMeta, src *catalog.ModelProviderServiceConfigAmazonBedrockProviderDirectConfig, sm *ModelProviderServiceConfigAmazonBedrockProviderDirectConfigMeta) {
+	if sm.AwsAccessKeyMeta != nil {
+		if dm.AwsAccessKeyMeta == nil {
+			dm.AwsAccessKeyMeta = &ModelProviderServiceConfigAwsAccessKeyMeta{}
+		}
+		if dst.AwsAccessKey == nil {
+			dst.AwsAccessKey = new(catalog.ModelProviderServiceConfigAwsAccessKey)
+		}
+		mergeModelProviderServiceConfigAwsAccessKey(dst.AwsAccessKey, dm.AwsAccessKeyMeta, src.AwsAccessKey, sm.AwsAccessKeyMeta)
+		dm.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_AwsAccessKey] = sm.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_AwsAccessKey]
+	}
+	if sm.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_Region].Pres == Set {
+		dst.Region = src.Region
+		dm.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_Region] = sm.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_Region]
+	}
+	if sm.ServiceCredentialMeta != nil {
+		if dm.ServiceCredentialMeta == nil {
+			dm.ServiceCredentialMeta = &ModelProviderServiceConfigServiceCredentialMeta{}
+		}
+		if dst.ServiceCredential == nil {
+			dst.ServiceCredential = new(catalog.ModelProviderServiceConfigServiceCredential)
+		}
+		mergeModelProviderServiceConfigServiceCredential(dst.ServiceCredential, dm.ServiceCredentialMeta, src.ServiceCredential, sm.ServiceCredentialMeta)
+		dm.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_ServiceCredential] = sm.F[fModelProviderServiceConfigAmazonBedrockProviderDirectConfig_ServiceCredential]
+	}
+}
+
+func mergeModelProviderServiceConfigAnthropicProviderConfig(dst *catalog.ModelProviderServiceConfigAnthropicProviderConfig, dm *ModelProviderServiceConfigAnthropicProviderConfigMeta, src *catalog.ModelProviderServiceConfigAnthropicProviderConfig, sm *ModelProviderServiceConfigAnthropicProviderConfigMeta) {
+	if sm.DirectMeta != nil {
+		if dm.DirectMeta == nil {
+			dm.DirectMeta = &ModelProviderServiceConfigAnthropicProviderDirectConfigMeta{}
+		}
+		if dst.Direct == nil {
+			dst.Direct = new(catalog.ModelProviderServiceConfigAnthropicProviderDirectConfig)
+		}
+		mergeModelProviderServiceConfigAnthropicProviderDirectConfig(dst.Direct, dm.DirectMeta, src.Direct, sm.DirectMeta)
+		dm.F[fModelProviderServiceConfigAnthropicProviderConfig_Direct] = sm.F[fModelProviderServiceConfigAnthropicProviderConfig_Direct]
+	}
+	if sm.RelayedMeta != nil {
+		if dm.RelayedMeta == nil {
+			dm.RelayedMeta = &ModelProviderServiceConfigAnthropicProviderRelayedConfigMeta{}
+		}
+		if dst.Relayed == nil {
+			dst.Relayed = new(catalog.ModelProviderServiceConfigAnthropicProviderRelayedConfig)
+		}
+		mergeModelProviderServiceConfigAnthropicProviderRelayedConfig(dst.Relayed, dm.RelayedMeta, src.Relayed, sm.RelayedMeta)
+		dm.F[fModelProviderServiceConfigAnthropicProviderConfig_Relayed] = sm.F[fModelProviderServiceConfigAnthropicProviderConfig_Relayed]
+	}
+}
+
+func mergeModelProviderServiceConfigAnthropicProviderDirectConfig(dst *catalog.ModelProviderServiceConfigAnthropicProviderDirectConfig, dm *ModelProviderServiceConfigAnthropicProviderDirectConfigMeta, src *catalog.ModelProviderServiceConfigAnthropicProviderDirectConfig, sm *ModelProviderServiceConfigAnthropicProviderDirectConfigMeta) {
+	if sm.ApiKeyMeta != nil {
+		if dm.ApiKeyMeta == nil {
+			dm.ApiKeyMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.ApiKey == nil {
+			dst.ApiKey = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.ApiKey, dm.ApiKeyMeta, src.ApiKey, sm.ApiKeyMeta)
+		dm.F[fModelProviderServiceConfigAnthropicProviderDirectConfig_ApiKey] = sm.F[fModelProviderServiceConfigAnthropicProviderDirectConfig_ApiKey]
+	}
+}
+
+func mergeModelProviderServiceConfigAnthropicProviderRelayedConfig(dst *catalog.ModelProviderServiceConfigAnthropicProviderRelayedConfig, dm *ModelProviderServiceConfigAnthropicProviderRelayedConfigMeta, src *catalog.ModelProviderServiceConfigAnthropicProviderRelayedConfig, sm *ModelProviderServiceConfigAnthropicProviderRelayedConfigMeta) {
+}
+
+func mergeModelProviderServiceConfigAwsAccessKey(dst *catalog.ModelProviderServiceConfigAwsAccessKey, dm *ModelProviderServiceConfigAwsAccessKeyMeta, src *catalog.ModelProviderServiceConfigAwsAccessKey, sm *ModelProviderServiceConfigAwsAccessKeyMeta) {
+	if sm.F[fModelProviderServiceConfigAwsAccessKey_AccessKeyId].Pres == Set {
+		dst.AccessKeyId = src.AccessKeyId
+		dm.F[fModelProviderServiceConfigAwsAccessKey_AccessKeyId] = sm.F[fModelProviderServiceConfigAwsAccessKey_AccessKeyId]
+	}
+	if sm.SecretAccessKeyMeta != nil {
+		if dm.SecretAccessKeyMeta == nil {
+			dm.SecretAccessKeyMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.SecretAccessKey == nil {
+			dst.SecretAccessKey = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.SecretAccessKey, dm.SecretAccessKeyMeta, src.SecretAccessKey, sm.SecretAccessKeyMeta)
+		dm.F[fModelProviderServiceConfigAwsAccessKey_SecretAccessKey] = sm.F[fModelProviderServiceConfigAwsAccessKey_SecretAccessKey]
+	}
+}
+
+func mergeModelProviderServiceConfigAzureOpenAiProviderConfig(dst *catalog.ModelProviderServiceConfigAzureOpenAiProviderConfig, dm *ModelProviderServiceConfigAzureOpenAiProviderConfigMeta, src *catalog.ModelProviderServiceConfigAzureOpenAiProviderConfig, sm *ModelProviderServiceConfigAzureOpenAiProviderConfigMeta) {
+	if sm.DirectMeta != nil {
+		if dm.DirectMeta == nil {
+			dm.DirectMeta = &ModelProviderServiceConfigAzureOpenAiProviderDirectConfigMeta{}
+		}
+		if dst.Direct == nil {
+			dst.Direct = new(catalog.ModelProviderServiceConfigAzureOpenAiProviderDirectConfig)
+		}
+		mergeModelProviderServiceConfigAzureOpenAiProviderDirectConfig(dst.Direct, dm.DirectMeta, src.Direct, sm.DirectMeta)
+		dm.F[fModelProviderServiceConfigAzureOpenAiProviderConfig_Direct] = sm.F[fModelProviderServiceConfigAzureOpenAiProviderConfig_Direct]
+	}
+}
+
+func mergeModelProviderServiceConfigAzureOpenAiProviderDirectConfig(dst *catalog.ModelProviderServiceConfigAzureOpenAiProviderDirectConfig, dm *ModelProviderServiceConfigAzureOpenAiProviderDirectConfigMeta, src *catalog.ModelProviderServiceConfigAzureOpenAiProviderDirectConfig, sm *ModelProviderServiceConfigAzureOpenAiProviderDirectConfigMeta) {
+	if sm.ApiKeyMeta != nil {
+		if dm.ApiKeyMeta == nil {
+			dm.ApiKeyMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.ApiKey == nil {
+			dst.ApiKey = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.ApiKey, dm.ApiKeyMeta, src.ApiKey, sm.ApiKeyMeta)
+		dm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_ApiKey] = sm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_ApiKey]
+	}
+	if sm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_BaseUrl].Pres == Set {
+		dst.BaseUrl = src.BaseUrl
+		dm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_BaseUrl] = sm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_BaseUrl]
+	}
+	if sm.EntraServicePrincipalMeta != nil {
+		if dm.EntraServicePrincipalMeta == nil {
+			dm.EntraServicePrincipalMeta = &ModelProviderServiceConfigEntraServicePrincipalMeta{}
+		}
+		if dst.EntraServicePrincipal == nil {
+			dst.EntraServicePrincipal = new(catalog.ModelProviderServiceConfigEntraServicePrincipal)
+		}
+		mergeModelProviderServiceConfigEntraServicePrincipal(dst.EntraServicePrincipal, dm.EntraServicePrincipalMeta, src.EntraServicePrincipal, sm.EntraServicePrincipalMeta)
+		dm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_EntraServicePrincipal] = sm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_EntraServicePrincipal]
+	}
+	if sm.ServiceCredentialMeta != nil {
+		if dm.ServiceCredentialMeta == nil {
+			dm.ServiceCredentialMeta = &ModelProviderServiceConfigServiceCredentialMeta{}
+		}
+		if dst.ServiceCredential == nil {
+			dst.ServiceCredential = new(catalog.ModelProviderServiceConfigServiceCredential)
+		}
+		mergeModelProviderServiceConfigServiceCredential(dst.ServiceCredential, dm.ServiceCredentialMeta, src.ServiceCredential, sm.ServiceCredentialMeta)
+		dm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_ServiceCredential] = sm.F[fModelProviderServiceConfigAzureOpenAiProviderDirectConfig_ServiceCredential]
+	}
+}
+
+func mergeModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(dst *catalog.ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth, dm *ModelProviderServiceConfigCustomProviderApiKeyHeaderAuthMeta, src *catalog.ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth, sm *ModelProviderServiceConfigCustomProviderApiKeyHeaderAuthMeta) {
+	if sm.F[fModelProviderServiceConfigCustomProviderApiKeyHeaderAuth_ApiKeyName].Pres == Set {
+		dst.ApiKeyName = src.ApiKeyName
+		dm.F[fModelProviderServiceConfigCustomProviderApiKeyHeaderAuth_ApiKeyName] = sm.F[fModelProviderServiceConfigCustomProviderApiKeyHeaderAuth_ApiKeyName]
+	}
+	if sm.ApiKeyValueMeta != nil {
+		if dm.ApiKeyValueMeta == nil {
+			dm.ApiKeyValueMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.ApiKeyValue == nil {
+			dst.ApiKeyValue = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.ApiKeyValue, dm.ApiKeyValueMeta, src.ApiKeyValue, sm.ApiKeyValueMeta)
+		dm.F[fModelProviderServiceConfigCustomProviderApiKeyHeaderAuth_ApiKeyValue] = sm.F[fModelProviderServiceConfigCustomProviderApiKeyHeaderAuth_ApiKeyValue]
+	}
+}
+
+func mergeModelProviderServiceConfigCustomProviderConfig(dst *catalog.ModelProviderServiceConfigCustomProviderConfig, dm *ModelProviderServiceConfigCustomProviderConfigMeta, src *catalog.ModelProviderServiceConfigCustomProviderConfig, sm *ModelProviderServiceConfigCustomProviderConfigMeta) {
+	if sm.DirectMeta != nil {
+		if dm.DirectMeta == nil {
+			dm.DirectMeta = &ModelProviderServiceConfigCustomProviderDirectConfigMeta{}
+		}
+		if dst.Direct == nil {
+			dst.Direct = new(catalog.ModelProviderServiceConfigCustomProviderDirectConfig)
+		}
+		mergeModelProviderServiceConfigCustomProviderDirectConfig(dst.Direct, dm.DirectMeta, src.Direct, sm.DirectMeta)
+		dm.F[fModelProviderServiceConfigCustomProviderConfig_Direct] = sm.F[fModelProviderServiceConfigCustomProviderConfig_Direct]
+	}
+}
+
+func mergeModelProviderServiceConfigCustomProviderDirectConfig(dst *catalog.ModelProviderServiceConfigCustomProviderDirectConfig, dm *ModelProviderServiceConfigCustomProviderDirectConfigMeta, src *catalog.ModelProviderServiceConfigCustomProviderDirectConfig, sm *ModelProviderServiceConfigCustomProviderDirectConfigMeta) {
+	if sm.ApiKeyMeta != nil {
+		if dm.ApiKeyMeta == nil {
+			dm.ApiKeyMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.ApiKey == nil {
+			dst.ApiKey = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.ApiKey, dm.ApiKeyMeta, src.ApiKey, sm.ApiKeyMeta)
+		dm.F[fModelProviderServiceConfigCustomProviderDirectConfig_ApiKey] = sm.F[fModelProviderServiceConfigCustomProviderDirectConfig_ApiKey]
+	}
+	if sm.F[fModelProviderServiceConfigCustomProviderDirectConfig_BaseUrl].Pres == Set {
+		dst.BaseUrl = src.BaseUrl
+		dm.F[fModelProviderServiceConfigCustomProviderDirectConfig_BaseUrl] = sm.F[fModelProviderServiceConfigCustomProviderDirectConfig_BaseUrl]
+	}
+	if sm.HeaderAuthMeta != nil {
+		if dm.HeaderAuthMeta == nil {
+			dm.HeaderAuthMeta = &ModelProviderServiceConfigCustomProviderApiKeyHeaderAuthMeta{}
+		}
+		if dst.HeaderAuth == nil {
+			dst.HeaderAuth = new(catalog.ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth)
+		}
+		mergeModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(dst.HeaderAuth, dm.HeaderAuthMeta, src.HeaderAuth, sm.HeaderAuthMeta)
+		dm.F[fModelProviderServiceConfigCustomProviderDirectConfig_HeaderAuth] = sm.F[fModelProviderServiceConfigCustomProviderDirectConfig_HeaderAuth]
+	}
+}
+
+func mergeModelProviderServiceConfigEntraServicePrincipal(dst *catalog.ModelProviderServiceConfigEntraServicePrincipal, dm *ModelProviderServiceConfigEntraServicePrincipalMeta, src *catalog.ModelProviderServiceConfigEntraServicePrincipal, sm *ModelProviderServiceConfigEntraServicePrincipalMeta) {
+	if sm.F[fModelProviderServiceConfigEntraServicePrincipal_ClientId].Pres == Set {
+		dst.ClientId = src.ClientId
+		dm.F[fModelProviderServiceConfigEntraServicePrincipal_ClientId] = sm.F[fModelProviderServiceConfigEntraServicePrincipal_ClientId]
+	}
+	if sm.ClientSecretMeta != nil {
+		if dm.ClientSecretMeta == nil {
+			dm.ClientSecretMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.ClientSecret == nil {
+			dst.ClientSecret = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.ClientSecret, dm.ClientSecretMeta, src.ClientSecret, sm.ClientSecretMeta)
+		dm.F[fModelProviderServiceConfigEntraServicePrincipal_ClientSecret] = sm.F[fModelProviderServiceConfigEntraServicePrincipal_ClientSecret]
+	}
+	if sm.F[fModelProviderServiceConfigEntraServicePrincipal_TenantId].Pres == Set {
+		dst.TenantId = src.TenantId
+		dm.F[fModelProviderServiceConfigEntraServicePrincipal_TenantId] = sm.F[fModelProviderServiceConfigEntraServicePrincipal_TenantId]
+	}
+}
+
+func mergeModelProviderServiceConfigGeminiEnterpriseProviderConfig(dst *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderConfig, dm *ModelProviderServiceConfigGeminiEnterpriseProviderConfigMeta, src *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderConfig, sm *ModelProviderServiceConfigGeminiEnterpriseProviderConfigMeta) {
+	if sm.DirectMeta != nil {
+		if dm.DirectMeta == nil {
+			dm.DirectMeta = &ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfigMeta{}
+		}
+		if dst.Direct == nil {
+			dst.Direct = new(catalog.ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig)
+		}
+		mergeModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig(dst.Direct, dm.DirectMeta, src.Direct, sm.DirectMeta)
+		dm.F[fModelProviderServiceConfigGeminiEnterpriseProviderConfig_Direct] = sm.F[fModelProviderServiceConfigGeminiEnterpriseProviderConfig_Direct]
+	}
+}
+
+func mergeModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig(dst *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig, dm *ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfigMeta, src *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig, sm *ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfigMeta) {
+	if sm.ApiKeyMeta != nil {
+		if dm.ApiKeyMeta == nil {
+			dm.ApiKeyMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.ApiKey == nil {
+			dst.ApiKey = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.ApiKey, dm.ApiKeyMeta, src.ApiKey, sm.ApiKeyMeta)
+		dm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ApiKey] = sm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ApiKey]
+	}
+	if sm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ProjectId].Pres == Set {
+		dst.ProjectId = src.ProjectId
+		dm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ProjectId] = sm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ProjectId]
+	}
+	if sm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_Region].Pres == Set {
+		dst.Region = src.Region
+		dm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_Region] = sm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_Region]
+	}
+	if sm.ServiceCredentialMeta != nil {
+		if dm.ServiceCredentialMeta == nil {
+			dm.ServiceCredentialMeta = &ModelProviderServiceConfigServiceCredentialMeta{}
+		}
+		if dst.ServiceCredential == nil {
+			dst.ServiceCredential = new(catalog.ModelProviderServiceConfigServiceCredential)
+		}
+		mergeModelProviderServiceConfigServiceCredential(dst.ServiceCredential, dm.ServiceCredentialMeta, src.ServiceCredential, sm.ServiceCredentialMeta)
+		dm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ServiceCredential] = sm.F[fModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig_ServiceCredential]
+	}
+}
+
+func mergeModelProviderServiceConfigMicrosoftFoundryProviderConfig(dst *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderConfig, dm *ModelProviderServiceConfigMicrosoftFoundryProviderConfigMeta, src *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderConfig, sm *ModelProviderServiceConfigMicrosoftFoundryProviderConfigMeta) {
+	if sm.DirectMeta != nil {
+		if dm.DirectMeta == nil {
+			dm.DirectMeta = &ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfigMeta{}
+		}
+		if dst.Direct == nil {
+			dst.Direct = new(catalog.ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig)
+		}
+		mergeModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig(dst.Direct, dm.DirectMeta, src.Direct, sm.DirectMeta)
+		dm.F[fModelProviderServiceConfigMicrosoftFoundryProviderConfig_Direct] = sm.F[fModelProviderServiceConfigMicrosoftFoundryProviderConfig_Direct]
+	}
+}
+
+func mergeModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig(dst *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig, dm *ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfigMeta, src *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig, sm *ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfigMeta) {
+	if sm.ApiKeyMeta != nil {
+		if dm.ApiKeyMeta == nil {
+			dm.ApiKeyMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.ApiKey == nil {
+			dst.ApiKey = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.ApiKey, dm.ApiKeyMeta, src.ApiKey, sm.ApiKeyMeta)
+		dm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_ApiKey] = sm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_ApiKey]
+	}
+	if sm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_BaseUrl].Pres == Set {
+		dst.BaseUrl = src.BaseUrl
+		dm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_BaseUrl] = sm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_BaseUrl]
+	}
+	if sm.EntraServicePrincipalMeta != nil {
+		if dm.EntraServicePrincipalMeta == nil {
+			dm.EntraServicePrincipalMeta = &ModelProviderServiceConfigEntraServicePrincipalMeta{}
+		}
+		if dst.EntraServicePrincipal == nil {
+			dst.EntraServicePrincipal = new(catalog.ModelProviderServiceConfigEntraServicePrincipal)
+		}
+		mergeModelProviderServiceConfigEntraServicePrincipal(dst.EntraServicePrincipal, dm.EntraServicePrincipalMeta, src.EntraServicePrincipal, sm.EntraServicePrincipalMeta)
+		dm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_EntraServicePrincipal] = sm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_EntraServicePrincipal]
+	}
+	if sm.ServiceCredentialMeta != nil {
+		if dm.ServiceCredentialMeta == nil {
+			dm.ServiceCredentialMeta = &ModelProviderServiceConfigServiceCredentialMeta{}
+		}
+		if dst.ServiceCredential == nil {
+			dst.ServiceCredential = new(catalog.ModelProviderServiceConfigServiceCredential)
+		}
+		mergeModelProviderServiceConfigServiceCredential(dst.ServiceCredential, dm.ServiceCredentialMeta, src.ServiceCredential, sm.ServiceCredentialMeta)
+		dm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_ServiceCredential] = sm.F[fModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig_ServiceCredential]
+	}
+}
+
+func mergeModelProviderServiceConfigModelTargetConfig(dst *catalog.ModelProviderServiceConfigModelTargetConfig, dm *ModelProviderServiceConfigModelTargetConfigMeta, src *catalog.ModelProviderServiceConfigModelTargetConfig, sm *ModelProviderServiceConfigModelTargetConfigMeta) {
+	if sm.F[fModelProviderServiceConfigModelTargetConfig_EndpointRoute].Pres == Set {
+		dst.EndpointRoute = src.EndpointRoute
+		dm.F[fModelProviderServiceConfigModelTargetConfig_EndpointRoute] = sm.F[fModelProviderServiceConfigModelTargetConfig_EndpointRoute]
+	}
+	if sm.F[fModelProviderServiceConfigModelTargetConfig_Model].Pres == Set {
+		dst.Model = src.Model
+		dm.F[fModelProviderServiceConfigModelTargetConfig_Model] = sm.F[fModelProviderServiceConfigModelTargetConfig_Model]
+	}
+	if sm.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes].Pres == Set {
+		dst.NativeApiTypes = append(dst.NativeApiTypes, src.NativeApiTypes...)
+		if dm.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes].Pres == Absent {
+			dm.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes] = sm.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes]
+		}
+	}
+}
+
+func mergeModelProviderServiceConfigOpenAiProviderConfig(dst *catalog.ModelProviderServiceConfigOpenAiProviderConfig, dm *ModelProviderServiceConfigOpenAiProviderConfigMeta, src *catalog.ModelProviderServiceConfigOpenAiProviderConfig, sm *ModelProviderServiceConfigOpenAiProviderConfigMeta) {
+	if sm.DirectMeta != nil {
+		if dm.DirectMeta == nil {
+			dm.DirectMeta = &ModelProviderServiceConfigOpenAiProviderDirectConfigMeta{}
+		}
+		if dst.Direct == nil {
+			dst.Direct = new(catalog.ModelProviderServiceConfigOpenAiProviderDirectConfig)
+		}
+		mergeModelProviderServiceConfigOpenAiProviderDirectConfig(dst.Direct, dm.DirectMeta, src.Direct, sm.DirectMeta)
+		dm.F[fModelProviderServiceConfigOpenAiProviderConfig_Direct] = sm.F[fModelProviderServiceConfigOpenAiProviderConfig_Direct]
+	}
+}
+
+func mergeModelProviderServiceConfigOpenAiProviderDirectConfig(dst *catalog.ModelProviderServiceConfigOpenAiProviderDirectConfig, dm *ModelProviderServiceConfigOpenAiProviderDirectConfigMeta, src *catalog.ModelProviderServiceConfigOpenAiProviderDirectConfig, sm *ModelProviderServiceConfigOpenAiProviderDirectConfigMeta) {
+	if sm.ApiKeyMeta != nil {
+		if dm.ApiKeyMeta == nil {
+			dm.ApiKeyMeta = &ModelProviderServiceConfigProviderSecretMeta{}
+		}
+		if dst.ApiKey == nil {
+			dst.ApiKey = new(catalog.ModelProviderServiceConfigProviderSecret)
+		}
+		mergeModelProviderServiceConfigProviderSecret(dst.ApiKey, dm.ApiKeyMeta, src.ApiKey, sm.ApiKeyMeta)
+		dm.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_ApiKey] = sm.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_ApiKey]
+	}
+	if sm.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_BaseUrl].Pres == Set {
+		dst.BaseUrl = src.BaseUrl
+		dm.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_BaseUrl] = sm.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_BaseUrl]
+	}
+	if sm.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_Organization].Pres == Set {
+		dst.Organization = src.Organization
+		dm.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_Organization] = sm.F[fModelProviderServiceConfigOpenAiProviderDirectConfig_Organization]
+	}
+}
+
+func mergeModelProviderServiceConfigProviderPricingConfig(dst *catalog.ModelProviderServiceConfigProviderPricingConfig, dm *ModelProviderServiceConfigProviderPricingConfigMeta, src *catalog.ModelProviderServiceConfigProviderPricingConfig, sm *ModelProviderServiceConfigProviderPricingConfigMeta) {
+	if sm.F[fModelProviderServiceConfigProviderPricingConfig_DefaultDiscountBasisPoints].Pres == Set {
+		dst.DefaultDiscountBasisPoints = src.DefaultDiscountBasisPoints
+		dm.F[fModelProviderServiceConfigProviderPricingConfig_DefaultDiscountBasisPoints] = sm.F[fModelProviderServiceConfigProviderPricingConfig_DefaultDiscountBasisPoints]
+	}
+}
+
+func mergeModelProviderServiceConfigProviderSecret(dst *catalog.ModelProviderServiceConfigProviderSecret, dm *ModelProviderServiceConfigProviderSecretMeta, src *catalog.ModelProviderServiceConfigProviderSecret, sm *ModelProviderServiceConfigProviderSecretMeta) {
+	if sm.F[fModelProviderServiceConfigProviderSecret_Plaintext].Pres == Set {
+		dst.Plaintext = src.Plaintext
+		dm.F[fModelProviderServiceConfigProviderSecret_Plaintext] = sm.F[fModelProviderServiceConfigProviderSecret_Plaintext]
+	}
+	if sm.SecretReferenceMeta != nil {
+		if dm.SecretReferenceMeta == nil {
+			dm.SecretReferenceMeta = &ModelProviderServiceConfigSecretReferenceMeta{}
+		}
+		if dst.SecretReference == nil {
+			dst.SecretReference = new(catalog.ModelProviderServiceConfigSecretReference)
+		}
+		mergeModelProviderServiceConfigSecretReference(dst.SecretReference, dm.SecretReferenceMeta, src.SecretReference, sm.SecretReferenceMeta)
+		dm.F[fModelProviderServiceConfigProviderSecret_SecretReference] = sm.F[fModelProviderServiceConfigProviderSecret_SecretReference]
+	}
+}
+
+func mergeModelProviderServiceConfigSecretReference(dst *catalog.ModelProviderServiceConfigSecretReference, dm *ModelProviderServiceConfigSecretReferenceMeta, src *catalog.ModelProviderServiceConfigSecretReference, sm *ModelProviderServiceConfigSecretReferenceMeta) {
+	if sm.F[fModelProviderServiceConfigSecretReference_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fModelProviderServiceConfigSecretReference_Name] = sm.F[fModelProviderServiceConfigSecretReference_Name]
+	}
+}
+
+func mergeModelProviderServiceConfigServiceCredential(dst *catalog.ModelProviderServiceConfigServiceCredential, dm *ModelProviderServiceConfigServiceCredentialMeta, src *catalog.ModelProviderServiceConfigServiceCredential, sm *ModelProviderServiceConfigServiceCredentialMeta) {
+	if sm.F[fModelProviderServiceConfigServiceCredential_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fModelProviderServiceConfigServiceCredential_Name] = sm.F[fModelProviderServiceConfigServiceCredential_Name]
+	}
+}
+
+func mergeModelServiceConfig(dst *catalog.ModelServiceConfig, dm *ModelServiceConfigMeta, src *catalog.ModelServiceConfig, sm *ModelServiceConfigMeta) {
+	if sm.InferenceTableMeta != nil {
+		if dm.InferenceTableMeta == nil {
+			dm.InferenceTableMeta = &InferenceTableConfigMeta{}
+		}
+		if dst.InferenceTable == nil {
+			dst.InferenceTable = new(catalog.InferenceTableConfig)
+		}
+		mergeInferenceTableConfig(dst.InferenceTable, dm.InferenceTableMeta, src.InferenceTable, sm.InferenceTableMeta)
+		dm.F[fModelServiceConfig_InferenceTable] = sm.F[fModelServiceConfig_InferenceTable]
+	}
+	if sm.F[fModelServiceConfig_RateLimits].Pres == Set {
+		dst.RateLimits = append(dst.RateLimits, src.RateLimits...)
+		dm.RateLimitsMeta = append(dm.RateLimitsMeta, sm.RateLimitsMeta...)
+		if dm.F[fModelServiceConfig_RateLimits].Pres == Absent {
+			dm.F[fModelServiceConfig_RateLimits] = sm.F[fModelServiceConfig_RateLimits]
+		}
+	}
+	if sm.RoutingMeta != nil {
+		if dm.RoutingMeta == nil {
+			dm.RoutingMeta = &ModelServiceConfigRoutingConfigMeta{}
+		}
+		if dst.Routing == nil {
+			dst.Routing = new(catalog.ModelServiceConfigRoutingConfig)
+		}
+		mergeModelServiceConfigRoutingConfig(dst.Routing, dm.RoutingMeta, src.Routing, sm.RoutingMeta)
+		dm.F[fModelServiceConfig_Routing] = sm.F[fModelServiceConfig_Routing]
+	}
+}
+
+func mergeModelServiceConfigDestinationConfig(dst *catalog.ModelServiceConfigDestinationConfig, dm *ModelServiceConfigDestinationConfigMeta, src *catalog.ModelServiceConfigDestinationConfig, sm *ModelServiceConfigDestinationConfigMeta) {
+	if sm.F[fModelServiceConfigDestinationConfig_DestinationType].Pres == Set {
+		dst.DestinationType = src.DestinationType
+		dm.F[fModelServiceConfigDestinationConfig_DestinationType] = sm.F[fModelServiceConfigDestinationConfig_DestinationType]
+	}
+	if sm.ExternalModelConfigMeta != nil {
+		if dm.ExternalModelConfigMeta == nil {
+			dm.ExternalModelConfigMeta = &ModelServiceConfigExternalModelConfigMeta{}
+		}
+		if dst.ExternalModelConfig == nil {
+			dst.ExternalModelConfig = new(catalog.ModelServiceConfigExternalModelConfig)
+		}
+		mergeModelServiceConfigExternalModelConfig(dst.ExternalModelConfig, dm.ExternalModelConfigMeta, src.ExternalModelConfig, sm.ExternalModelConfigMeta)
+		dm.F[fModelServiceConfigDestinationConfig_ExternalModelConfig] = sm.F[fModelServiceConfigDestinationConfig_ExternalModelConfig]
+	}
+	if sm.F[fModelServiceConfigDestinationConfig_IsDeleted].Pres == Set {
+		dst.IsDeleted = src.IsDeleted
+		dm.F[fModelServiceConfigDestinationConfig_IsDeleted] = sm.F[fModelServiceConfigDestinationConfig_IsDeleted]
+	}
+	if sm.F[fModelServiceConfigDestinationConfig_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fModelServiceConfigDestinationConfig_Name] = sm.F[fModelServiceConfigDestinationConfig_Name]
+	}
+	if sm.PayPerTokenConfigMeta != nil {
+		if dm.PayPerTokenConfigMeta == nil {
+			dm.PayPerTokenConfigMeta = &ModelServiceConfigPayPerTokenConfigMeta{}
+		}
+		if dst.PayPerTokenConfig == nil {
+			dst.PayPerTokenConfig = new(catalog.ModelServiceConfigPayPerTokenConfig)
+		}
+		mergeModelServiceConfigPayPerTokenConfig(dst.PayPerTokenConfig, dm.PayPerTokenConfigMeta, src.PayPerTokenConfig, sm.PayPerTokenConfigMeta)
+		dm.F[fModelServiceConfigDestinationConfig_PayPerTokenConfig] = sm.F[fModelServiceConfigDestinationConfig_PayPerTokenConfig]
+	}
+	if sm.ProvisionedThroughputConfigMeta != nil {
+		if dm.ProvisionedThroughputConfigMeta == nil {
+			dm.ProvisionedThroughputConfigMeta = &ModelServiceConfigProvisionedThroughputConfigMeta{}
+		}
+		if dst.ProvisionedThroughputConfig == nil {
+			dst.ProvisionedThroughputConfig = new(catalog.ModelServiceConfigProvisionedThroughputConfig)
+		}
+		mergeModelServiceConfigProvisionedThroughputConfig(dst.ProvisionedThroughputConfig, dm.ProvisionedThroughputConfigMeta, src.ProvisionedThroughputConfig, sm.ProvisionedThroughputConfigMeta)
+		dm.F[fModelServiceConfigDestinationConfig_ProvisionedThroughputConfig] = sm.F[fModelServiceConfigDestinationConfig_ProvisionedThroughputConfig]
+	}
+	if sm.F[fModelServiceConfigDestinationConfig_TrafficPercentage].Pres == Set {
+		dst.TrafficPercentage = src.TrafficPercentage
+		dm.F[fModelServiceConfigDestinationConfig_TrafficPercentage] = sm.F[fModelServiceConfigDestinationConfig_TrafficPercentage]
+	}
+}
+
+func mergeModelServiceConfigExternalModelConfig(dst *catalog.ModelServiceConfigExternalModelConfig, dm *ModelServiceConfigExternalModelConfigMeta, src *catalog.ModelServiceConfigExternalModelConfig, sm *ModelServiceConfigExternalModelConfigMeta) {
+	if sm.F[fModelServiceConfigExternalModelConfig_ModelProviderService].Pres == Set {
+		dst.ModelProviderService = src.ModelProviderService
+		dm.F[fModelServiceConfigExternalModelConfig_ModelProviderService] = sm.F[fModelServiceConfigExternalModelConfig_ModelProviderService]
+	}
+	if sm.TargetMeta != nil {
+		if dm.TargetMeta == nil {
+			dm.TargetMeta = &ModelProviderServiceConfigModelTargetConfigMeta{}
+		}
+		mergeModelProviderServiceConfigModelTargetConfig(&dst.Target, dm.TargetMeta, &src.Target, sm.TargetMeta)
+		dm.F[fModelServiceConfigExternalModelConfig_Target] = sm.F[fModelServiceConfigExternalModelConfig_Target]
+	}
+}
+
+func mergeModelServiceConfigFallbackConfig(dst *catalog.ModelServiceConfigFallbackConfig, dm *ModelServiceConfigFallbackConfigMeta, src *catalog.ModelServiceConfigFallbackConfig, sm *ModelServiceConfigFallbackConfigMeta) {
+	if sm.F[fModelServiceConfigFallbackConfig_Destinations].Pres == Set {
+		dst.Destinations = append(dst.Destinations, src.Destinations...)
+		dm.DestinationsMeta = append(dm.DestinationsMeta, sm.DestinationsMeta...)
+		if dm.F[fModelServiceConfigFallbackConfig_Destinations].Pres == Absent {
+			dm.F[fModelServiceConfigFallbackConfig_Destinations] = sm.F[fModelServiceConfigFallbackConfig_Destinations]
+		}
+	}
+}
+
+func mergeModelServiceConfigPayPerTokenConfig(dst *catalog.ModelServiceConfigPayPerTokenConfig, dm *ModelServiceConfigPayPerTokenConfigMeta, src *catalog.ModelServiceConfigPayPerTokenConfig, sm *ModelServiceConfigPayPerTokenConfigMeta) {
+	if sm.F[fModelServiceConfigPayPerTokenConfig_Model].Pres == Set {
+		dst.Model = src.Model
+		dm.F[fModelServiceConfigPayPerTokenConfig_Model] = sm.F[fModelServiceConfigPayPerTokenConfig_Model]
+	}
+}
+
+func mergeModelServiceConfigProvisionedThroughputConfig(dst *catalog.ModelServiceConfigProvisionedThroughputConfig, dm *ModelServiceConfigProvisionedThroughputConfigMeta, src *catalog.ModelServiceConfigProvisionedThroughputConfig, sm *ModelServiceConfigProvisionedThroughputConfigMeta) {
+	if sm.F[fModelServiceConfigProvisionedThroughputConfig_Model].Pres == Set {
+		dst.Model = src.Model
+		dm.F[fModelServiceConfigProvisionedThroughputConfig_Model] = sm.F[fModelServiceConfigProvisionedThroughputConfig_Model]
+	}
+	if sm.F[fModelServiceConfigProvisionedThroughputConfig_ModelServingEndpoint].Pres == Set {
+		dst.ModelServingEndpoint = src.ModelServingEndpoint
+		dm.F[fModelServiceConfigProvisionedThroughputConfig_ModelServingEndpoint] = sm.F[fModelServiceConfigProvisionedThroughputConfig_ModelServingEndpoint]
+	}
+}
+
+func mergeModelServiceConfigRoutingConfig(dst *catalog.ModelServiceConfigRoutingConfig, dm *ModelServiceConfigRoutingConfigMeta, src *catalog.ModelServiceConfigRoutingConfig, sm *ModelServiceConfigRoutingConfigMeta) {
+	if sm.F[fModelServiceConfigRoutingConfig_Destinations].Pres == Set {
+		dst.Destinations = append(dst.Destinations, src.Destinations...)
+		dm.DestinationsMeta = append(dm.DestinationsMeta, sm.DestinationsMeta...)
+		if dm.F[fModelServiceConfigRoutingConfig_Destinations].Pres == Absent {
+			dm.F[fModelServiceConfigRoutingConfig_Destinations] = sm.F[fModelServiceConfigRoutingConfig_Destinations]
+		}
+	}
+	if sm.FallbackMeta != nil {
+		if dm.FallbackMeta == nil {
+			dm.FallbackMeta = &ModelServiceConfigFallbackConfigMeta{}
+		}
+		if dst.Fallback == nil {
+			dst.Fallback = new(catalog.ModelServiceConfigFallbackConfig)
+		}
+		mergeModelServiceConfigFallbackConfig(dst.Fallback, dm.FallbackMeta, src.Fallback, sm.FallbackMeta)
+		dm.F[fModelServiceConfigRoutingConfig_Fallback] = sm.F[fModelServiceConfigRoutingConfig_Fallback]
+	}
+}
+
+func mergeMonitorCronSchedule(dst *catalog.MonitorCronSchedule, dm *MonitorCronScheduleMeta, src *catalog.MonitorCronSchedule, sm *MonitorCronScheduleMeta) {
+	if sm.F[fMonitorCronSchedule_PauseStatus].Pres == Set {
+		dst.PauseStatus = src.PauseStatus
+		dm.F[fMonitorCronSchedule_PauseStatus] = sm.F[fMonitorCronSchedule_PauseStatus]
+	}
+	if sm.F[fMonitorCronSchedule_QuartzCronExpression].Pres == Set {
+		dst.QuartzCronExpression = src.QuartzCronExpression
+		dm.F[fMonitorCronSchedule_QuartzCronExpression] = sm.F[fMonitorCronSchedule_QuartzCronExpression]
+	}
+	if sm.F[fMonitorCronSchedule_TimezoneId].Pres == Set {
+		dst.TimezoneId = src.TimezoneId
+		dm.F[fMonitorCronSchedule_TimezoneId] = sm.F[fMonitorCronSchedule_TimezoneId]
+	}
+}
+
+func mergeMonitorDataClassificationConfig(dst *catalog.MonitorDataClassificationConfig, dm *MonitorDataClassificationConfigMeta, src *catalog.MonitorDataClassificationConfig, sm *MonitorDataClassificationConfigMeta) {
+	if sm.F[fMonitorDataClassificationConfig_Enabled].Pres == Set {
+		dst.Enabled = src.Enabled
+		dm.F[fMonitorDataClassificationConfig_Enabled] = sm.F[fMonitorDataClassificationConfig_Enabled]
+	}
+}
+
+func mergeMonitorDestination(dst *catalog.MonitorDestination, dm *MonitorDestinationMeta, src *catalog.MonitorDestination, sm *MonitorDestinationMeta) {
+	if sm.F[fMonitorDestination_EmailAddresses].Pres == Set {
+		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		if dm.F[fMonitorDestination_EmailAddresses].Pres == Absent {
+			dm.F[fMonitorDestination_EmailAddresses] = sm.F[fMonitorDestination_EmailAddresses]
+		}
+	}
+}
+
+func mergeMonitorInferenceLog(dst *catalog.MonitorInferenceLog, dm *MonitorInferenceLogMeta, src *catalog.MonitorInferenceLog, sm *MonitorInferenceLogMeta) {
+	if sm.F[fMonitorInferenceLog_Granularities].Pres == Set {
+		dst.Granularities = append(dst.Granularities, src.Granularities...)
+		if dm.F[fMonitorInferenceLog_Granularities].Pres == Absent {
+			dm.F[fMonitorInferenceLog_Granularities] = sm.F[fMonitorInferenceLog_Granularities]
+		}
+	}
+	if sm.F[fMonitorInferenceLog_LabelCol].Pres == Set {
+		dst.LabelCol = src.LabelCol
+		dm.F[fMonitorInferenceLog_LabelCol] = sm.F[fMonitorInferenceLog_LabelCol]
+	}
+	if sm.F[fMonitorInferenceLog_ModelIdCol].Pres == Set {
+		dst.ModelIdCol = src.ModelIdCol
+		dm.F[fMonitorInferenceLog_ModelIdCol] = sm.F[fMonitorInferenceLog_ModelIdCol]
+	}
+	if sm.F[fMonitorInferenceLog_PredictionCol].Pres == Set {
+		dst.PredictionCol = src.PredictionCol
+		dm.F[fMonitorInferenceLog_PredictionCol] = sm.F[fMonitorInferenceLog_PredictionCol]
+	}
+	if sm.F[fMonitorInferenceLog_PredictionProbaCol].Pres == Set {
+		dst.PredictionProbaCol = src.PredictionProbaCol
+		dm.F[fMonitorInferenceLog_PredictionProbaCol] = sm.F[fMonitorInferenceLog_PredictionProbaCol]
+	}
+	if sm.F[fMonitorInferenceLog_ProblemType].Pres == Set {
+		dst.ProblemType = src.ProblemType
+		dm.F[fMonitorInferenceLog_ProblemType] = sm.F[fMonitorInferenceLog_ProblemType]
+	}
+	if sm.F[fMonitorInferenceLog_TimestampCol].Pres == Set {
+		dst.TimestampCol = src.TimestampCol
+		dm.F[fMonitorInferenceLog_TimestampCol] = sm.F[fMonitorInferenceLog_TimestampCol]
+	}
+}
+
+func mergeMonitorMetric(dst *catalog.MonitorMetric, dm *MonitorMetricMeta, src *catalog.MonitorMetric, sm *MonitorMetricMeta) {
+	if sm.F[fMonitorMetric_Definition].Pres == Set {
+		dst.Definition = src.Definition
+		dm.F[fMonitorMetric_Definition] = sm.F[fMonitorMetric_Definition]
+	}
+	if sm.F[fMonitorMetric_InputColumns].Pres == Set {
+		dst.InputColumns = append(dst.InputColumns, src.InputColumns...)
+		if dm.F[fMonitorMetric_InputColumns].Pres == Absent {
+			dm.F[fMonitorMetric_InputColumns] = sm.F[fMonitorMetric_InputColumns]
+		}
+	}
+	if sm.F[fMonitorMetric_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fMonitorMetric_Name] = sm.F[fMonitorMetric_Name]
+	}
+	if sm.F[fMonitorMetric_OutputDataType].Pres == Set {
+		dst.OutputDataType = src.OutputDataType
+		dm.F[fMonitorMetric_OutputDataType] = sm.F[fMonitorMetric_OutputDataType]
+	}
+	if sm.F[fMonitorMetric_Type].Pres == Set {
+		dst.Type = src.Type
+		dm.F[fMonitorMetric_Type] = sm.F[fMonitorMetric_Type]
+	}
+}
+
+func mergeMonitorNotifications(dst *catalog.MonitorNotifications, dm *MonitorNotificationsMeta, src *catalog.MonitorNotifications, sm *MonitorNotificationsMeta) {
+	if sm.OnFailureMeta != nil {
+		if dm.OnFailureMeta == nil {
+			dm.OnFailureMeta = &MonitorDestinationMeta{}
+		}
+		if dst.OnFailure == nil {
+			dst.OnFailure = new(catalog.MonitorDestination)
+		}
+		mergeMonitorDestination(dst.OnFailure, dm.OnFailureMeta, src.OnFailure, sm.OnFailureMeta)
+		dm.F[fMonitorNotifications_OnFailure] = sm.F[fMonitorNotifications_OnFailure]
+	}
+	if sm.OnNewClassificationTagDetectedMeta != nil {
+		if dm.OnNewClassificationTagDetectedMeta == nil {
+			dm.OnNewClassificationTagDetectedMeta = &MonitorDestinationMeta{}
+		}
+		if dst.OnNewClassificationTagDetected == nil {
+			dst.OnNewClassificationTagDetected = new(catalog.MonitorDestination)
+		}
+		mergeMonitorDestination(dst.OnNewClassificationTagDetected, dm.OnNewClassificationTagDetectedMeta, src.OnNewClassificationTagDetected, sm.OnNewClassificationTagDetectedMeta)
+		dm.F[fMonitorNotifications_OnNewClassificationTagDetected] = sm.F[fMonitorNotifications_OnNewClassificationTagDetected]
+	}
+}
+
+func mergeMonitorSnapshot(dst *catalog.MonitorSnapshot, dm *MonitorSnapshotMeta, src *catalog.MonitorSnapshot, sm *MonitorSnapshotMeta) {
+}
+
+func mergeMonitorTimeSeries(dst *catalog.MonitorTimeSeries, dm *MonitorTimeSeriesMeta, src *catalog.MonitorTimeSeries, sm *MonitorTimeSeriesMeta) {
+	if sm.F[fMonitorTimeSeries_Granularities].Pres == Set {
+		dst.Granularities = append(dst.Granularities, src.Granularities...)
+		if dm.F[fMonitorTimeSeries_Granularities].Pres == Absent {
+			dm.F[fMonitorTimeSeries_Granularities] = sm.F[fMonitorTimeSeries_Granularities]
+		}
+	}
+	if sm.F[fMonitorTimeSeries_TimestampCol].Pres == Set {
+		dst.TimestampCol = src.TimestampCol
+		dm.F[fMonitorTimeSeries_TimestampCol] = sm.F[fMonitorTimeSeries_TimestampCol]
+	}
+}
+
+func mergePrivilegeAssignment(dst *catalog.PrivilegeAssignment, dm *PrivilegeAssignmentMeta, src *catalog.PrivilegeAssignment, sm *PrivilegeAssignmentMeta) {
+	if sm.F[fPrivilegeAssignment_Principal].Pres == Set {
+		dst.Principal = src.Principal
+		dm.F[fPrivilegeAssignment_Principal] = sm.F[fPrivilegeAssignment_Principal]
+	}
+	if sm.F[fPrivilegeAssignment_Privileges].Pres == Set {
+		dst.Privileges = append(dst.Privileges, src.Privileges...)
+		if dm.F[fPrivilegeAssignment_Privileges].Pres == Absent {
+			dm.F[fPrivilegeAssignment_Privileges] = sm.F[fPrivilegeAssignment_Privileges]
+		}
+	}
+}
+
+func mergeRateLimit(dst *catalog.RateLimit, dm *RateLimitMeta, src *catalog.RateLimit, sm *RateLimitMeta) {
+	if sm.F[fRateLimit_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fRateLimit_Key] = sm.F[fRateLimit_Key]
+	}
+	if sm.F[fRateLimit_Principal].Pres == Set {
+		dst.Principal = src.Principal
+		dm.F[fRateLimit_Principal] = sm.F[fRateLimit_Principal]
+	}
+	if sm.F[fRateLimit_RenewalPeriod].Pres == Set {
+		dst.RenewalPeriod = src.RenewalPeriod
+		dm.F[fRateLimit_RenewalPeriod] = sm.F[fRateLimit_RenewalPeriod]
+	}
+	if sm.F[fRateLimit_Requests].Pres == Set {
+		dst.Requests = src.Requests
+		dm.F[fRateLimit_Requests] = sm.F[fRateLimit_Requests]
+	}
+	if sm.F[fRateLimit_Tokens].Pres == Set {
+		dst.Tokens = src.Tokens
+		dm.F[fRateLimit_Tokens] = sm.F[fRateLimit_Tokens]
+	}
+}
+
+func mergeRegisteredModelAlias(dst *catalog.RegisteredModelAlias, dm *RegisteredModelAliasMeta, src *catalog.RegisteredModelAlias, sm *RegisteredModelAliasMeta) {
+	if sm.F[fRegisteredModelAlias_AliasName].Pres == Set {
+		dst.AliasName = src.AliasName
+		dm.F[fRegisteredModelAlias_AliasName] = sm.F[fRegisteredModelAlias_AliasName]
+	}
+	if sm.F[fRegisteredModelAlias_CatalogName].Pres == Set {
+		dst.CatalogName = src.CatalogName
+		dm.F[fRegisteredModelAlias_CatalogName] = sm.F[fRegisteredModelAlias_CatalogName]
+	}
+	if sm.F[fRegisteredModelAlias_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fRegisteredModelAlias_Id] = sm.F[fRegisteredModelAlias_Id]
+	}
+	if sm.F[fRegisteredModelAlias_ModelName].Pres == Set {
+		dst.ModelName = src.ModelName
+		dm.F[fRegisteredModelAlias_ModelName] = sm.F[fRegisteredModelAlias_ModelName]
+	}
+	if sm.F[fRegisteredModelAlias_SchemaName].Pres == Set {
+		dst.SchemaName = src.SchemaName
+		dm.F[fRegisteredModelAlias_SchemaName] = sm.F[fRegisteredModelAlias_SchemaName]
+	}
+	if sm.F[fRegisteredModelAlias_VersionNum].Pres == Set {
+		dst.VersionNum = src.VersionNum
+		dm.F[fRegisteredModelAlias_VersionNum] = sm.F[fRegisteredModelAlias_VersionNum]
+	}
+}
+
+func mergeSchemaInfoSchemaSecretStorage(dst *catalog.SchemaInfoSchemaSecretStorage, dm *SchemaInfoSchemaSecretStorageMeta, src *catalog.SchemaInfoSchemaSecretStorage, sm *SchemaInfoSchemaSecretStorageMeta) {
+	if sm.F[fSchemaInfoSchemaSecretStorage_ConnectionName].Pres == Set {
+		dst.ConnectionName = src.ConnectionName
+		dm.F[fSchemaInfoSchemaSecretStorage_ConnectionName] = sm.F[fSchemaInfoSchemaSecretStorage_ConnectionName]
+	}
+	if sm.F[fSchemaInfoSchemaSecretStorage_StorageType].Pres == Set {
+		dst.StorageType = src.StorageType
+		dm.F[fSchemaInfoSchemaSecretStorage_StorageType] = sm.F[fSchemaInfoSchemaSecretStorage_StorageType]
+	}
+}
+
+func mergeSseEncryptionDetails(dst *catalog.SseEncryptionDetails, dm *SseEncryptionDetailsMeta, src *catalog.SseEncryptionDetails, sm *SseEncryptionDetailsMeta) {
+	if sm.F[fSseEncryptionDetails_Algorithm].Pres == Set {
+		dst.Algorithm = src.Algorithm
+		dm.F[fSseEncryptionDetails_Algorithm] = sm.F[fSseEncryptionDetails_Algorithm]
+	}
+	if sm.F[fSseEncryptionDetails_AwsKmsKeyArn].Pres == Set {
+		dst.AwsKmsKeyArn = src.AwsKmsKeyArn
+		dm.F[fSseEncryptionDetails_AwsKmsKeyArn] = sm.F[fSseEncryptionDetails_AwsKmsKeyArn]
+	}
+}
+
 func mergeAdlsgen2Info(dst *compute.Adlsgen2Info, dm *Adlsgen2InfoMeta, src *compute.Adlsgen2Info, sm *Adlsgen2InfoMeta) {
-	if sm.F[fAdlsgen2InfoDestination].Pres == Set {
+	if sm.F[fAdlsgen2Info_Destination].Pres == Set {
 		dst.Destination = src.Destination
-		dm.F[fAdlsgen2InfoDestination] = sm.F[fAdlsgen2InfoDestination]
+		dm.F[fAdlsgen2Info_Destination] = sm.F[fAdlsgen2Info_Destination]
 	}
 }
 
 func mergeAutoScale(dst *compute.AutoScale, dm *AutoScaleMeta, src *compute.AutoScale, sm *AutoScaleMeta) {
-	if sm.F[fAutoScaleMaxWorkers].Pres == Set {
+	if sm.F[fAutoScale_MaxWorkers].Pres == Set {
 		dst.MaxWorkers = src.MaxWorkers
-		dm.F[fAutoScaleMaxWorkers] = sm.F[fAutoScaleMaxWorkers]
+		dm.F[fAutoScale_MaxWorkers] = sm.F[fAutoScale_MaxWorkers]
 	}
-	if sm.F[fAutoScaleMinWorkers].Pres == Set {
+	if sm.F[fAutoScale_MinWorkers].Pres == Set {
 		dst.MinWorkers = src.MinWorkers
-		dm.F[fAutoScaleMinWorkers] = sm.F[fAutoScaleMinWorkers]
+		dm.F[fAutoScale_MinWorkers] = sm.F[fAutoScale_MinWorkers]
 	}
 }
 
 func mergeAwsAttributes(dst *compute.AwsAttributes, dm *AwsAttributesMeta, src *compute.AwsAttributes, sm *AwsAttributesMeta) {
-	if sm.F[fAwsAttributesAvailability].Pres == Set {
+	if sm.F[fAwsAttributes_Availability].Pres == Set {
 		dst.Availability = src.Availability
-		dm.F[fAwsAttributesAvailability] = sm.F[fAwsAttributesAvailability]
+		dm.F[fAwsAttributes_Availability] = sm.F[fAwsAttributes_Availability]
 	}
-	if sm.F[fAwsAttributesEbsVolumeCount].Pres == Set {
+	if sm.F[fAwsAttributes_EbsVolumeCount].Pres == Set {
 		dst.EbsVolumeCount = src.EbsVolumeCount
-		dm.F[fAwsAttributesEbsVolumeCount] = sm.F[fAwsAttributesEbsVolumeCount]
+		dm.F[fAwsAttributes_EbsVolumeCount] = sm.F[fAwsAttributes_EbsVolumeCount]
 	}
-	if sm.F[fAwsAttributesEbsVolumeIops].Pres == Set {
+	if sm.F[fAwsAttributes_EbsVolumeIops].Pres == Set {
 		dst.EbsVolumeIops = src.EbsVolumeIops
-		dm.F[fAwsAttributesEbsVolumeIops] = sm.F[fAwsAttributesEbsVolumeIops]
+		dm.F[fAwsAttributes_EbsVolumeIops] = sm.F[fAwsAttributes_EbsVolumeIops]
 	}
-	if sm.F[fAwsAttributesEbsVolumeSize].Pres == Set {
+	if sm.F[fAwsAttributes_EbsVolumeSize].Pres == Set {
 		dst.EbsVolumeSize = src.EbsVolumeSize
-		dm.F[fAwsAttributesEbsVolumeSize] = sm.F[fAwsAttributesEbsVolumeSize]
+		dm.F[fAwsAttributes_EbsVolumeSize] = sm.F[fAwsAttributes_EbsVolumeSize]
 	}
-	if sm.F[fAwsAttributesEbsVolumeThroughput].Pres == Set {
+	if sm.F[fAwsAttributes_EbsVolumeThroughput].Pres == Set {
 		dst.EbsVolumeThroughput = src.EbsVolumeThroughput
-		dm.F[fAwsAttributesEbsVolumeThroughput] = sm.F[fAwsAttributesEbsVolumeThroughput]
+		dm.F[fAwsAttributes_EbsVolumeThroughput] = sm.F[fAwsAttributes_EbsVolumeThroughput]
 	}
-	if sm.F[fAwsAttributesEbsVolumeType].Pres == Set {
+	if sm.F[fAwsAttributes_EbsVolumeType].Pres == Set {
 		dst.EbsVolumeType = src.EbsVolumeType
-		dm.F[fAwsAttributesEbsVolumeType] = sm.F[fAwsAttributesEbsVolumeType]
+		dm.F[fAwsAttributes_EbsVolumeType] = sm.F[fAwsAttributes_EbsVolumeType]
 	}
-	if sm.F[fAwsAttributesFirstOnDemand].Pres == Set {
+	if sm.F[fAwsAttributes_FirstOnDemand].Pres == Set {
 		dst.FirstOnDemand = src.FirstOnDemand
-		dm.F[fAwsAttributesFirstOnDemand] = sm.F[fAwsAttributesFirstOnDemand]
+		dm.F[fAwsAttributes_FirstOnDemand] = sm.F[fAwsAttributes_FirstOnDemand]
 	}
-	if sm.F[fAwsAttributesInstanceProfileArn].Pres == Set {
+	if sm.F[fAwsAttributes_InstanceProfileArn].Pres == Set {
 		dst.InstanceProfileArn = src.InstanceProfileArn
-		dm.F[fAwsAttributesInstanceProfileArn] = sm.F[fAwsAttributesInstanceProfileArn]
+		dm.F[fAwsAttributes_InstanceProfileArn] = sm.F[fAwsAttributes_InstanceProfileArn]
 	}
-	if sm.F[fAwsAttributesSpotBidPricePercent].Pres == Set {
+	if sm.F[fAwsAttributes_SpotBidPricePercent].Pres == Set {
 		dst.SpotBidPricePercent = src.SpotBidPricePercent
-		dm.F[fAwsAttributesSpotBidPricePercent] = sm.F[fAwsAttributesSpotBidPricePercent]
+		dm.F[fAwsAttributes_SpotBidPricePercent] = sm.F[fAwsAttributes_SpotBidPricePercent]
 	}
-	if sm.F[fAwsAttributesZoneId].Pres == Set {
+	if sm.F[fAwsAttributes_ZoneId].Pres == Set {
 		dst.ZoneId = src.ZoneId
-		dm.F[fAwsAttributesZoneId] = sm.F[fAwsAttributesZoneId]
+		dm.F[fAwsAttributes_ZoneId] = sm.F[fAwsAttributes_ZoneId]
 	}
 }
 
 func mergeAzureAttributes(dst *compute.AzureAttributes, dm *AzureAttributesMeta, src *compute.AzureAttributes, sm *AzureAttributesMeta) {
-	if sm.F[fAzureAttributesAvailability].Pres == Set {
+	if sm.F[fAzureAttributes_Availability].Pres == Set {
 		dst.Availability = src.Availability
-		dm.F[fAzureAttributesAvailability] = sm.F[fAzureAttributesAvailability]
+		dm.F[fAzureAttributes_Availability] = sm.F[fAzureAttributes_Availability]
 	}
-	if sm.F[fAzureAttributesCapacityReservationGroup].Pres == Set {
+	if sm.F[fAzureAttributes_CapacityReservationGroup].Pres == Set {
 		dst.CapacityReservationGroup = src.CapacityReservationGroup
-		dm.F[fAzureAttributesCapacityReservationGroup] = sm.F[fAzureAttributesCapacityReservationGroup]
+		dm.F[fAzureAttributes_CapacityReservationGroup] = sm.F[fAzureAttributes_CapacityReservationGroup]
 	}
-	if sm.F[fAzureAttributesFirstOnDemand].Pres == Set {
+	if sm.F[fAzureAttributes_FirstOnDemand].Pres == Set {
 		dst.FirstOnDemand = src.FirstOnDemand
-		dm.F[fAzureAttributesFirstOnDemand] = sm.F[fAzureAttributesFirstOnDemand]
+		dm.F[fAzureAttributes_FirstOnDemand] = sm.F[fAzureAttributes_FirstOnDemand]
 	}
 	if sm.LogAnalyticsInfoMeta != nil {
 		if dm.LogAnalyticsInfoMeta == nil {
@@ -94,22 +1735,22 @@ func mergeAzureAttributes(dst *compute.AzureAttributes, dm *AzureAttributesMeta,
 			dst.LogAnalyticsInfo = new(compute.LogAnalyticsInfo)
 		}
 		mergeLogAnalyticsInfo(dst.LogAnalyticsInfo, dm.LogAnalyticsInfoMeta, src.LogAnalyticsInfo, sm.LogAnalyticsInfoMeta)
-		dm.F[fAzureAttributesLogAnalyticsInfo] = sm.F[fAzureAttributesLogAnalyticsInfo]
+		dm.F[fAzureAttributes_LogAnalyticsInfo] = sm.F[fAzureAttributes_LogAnalyticsInfo]
 	}
-	if sm.F[fAzureAttributesSpotBidMaxPrice].Pres == Set {
+	if sm.F[fAzureAttributes_SpotBidMaxPrice].Pres == Set {
 		dst.SpotBidMaxPrice = src.SpotBidMaxPrice
-		dm.F[fAzureAttributesSpotBidMaxPrice] = sm.F[fAzureAttributesSpotBidMaxPrice]
+		dm.F[fAzureAttributes_SpotBidMaxPrice] = sm.F[fAzureAttributes_SpotBidMaxPrice]
 	}
 }
 
 func mergeClientsTypes(dst *compute.ClientsTypes, dm *ClientsTypesMeta, src *compute.ClientsTypes, sm *ClientsTypesMeta) {
-	if sm.F[fClientsTypesJobs].Pres == Set {
+	if sm.F[fClientsTypes_Jobs].Pres == Set {
 		dst.Jobs = src.Jobs
-		dm.F[fClientsTypesJobs] = sm.F[fClientsTypesJobs]
+		dm.F[fClientsTypes_Jobs] = sm.F[fClientsTypes_Jobs]
 	}
-	if sm.F[fClientsTypesNotebooks].Pres == Set {
+	if sm.F[fClientsTypes_Notebooks].Pres == Set {
 		dst.Notebooks = src.Notebooks
-		dm.F[fClientsTypesNotebooks] = sm.F[fClientsTypesNotebooks]
+		dm.F[fClientsTypes_Notebooks] = sm.F[fClientsTypes_Notebooks]
 	}
 }
 
@@ -122,7 +1763,7 @@ func mergeClusterLogConf(dst *compute.ClusterLogConf, dm *ClusterLogConfMeta, sr
 			dst.Dbfs = new(compute.DbfsStorageInfo)
 		}
 		mergeDbfsStorageInfo(dst.Dbfs, dm.DbfsMeta, src.Dbfs, sm.DbfsMeta)
-		dm.F[fClusterLogConfDbfs] = sm.F[fClusterLogConfDbfs]
+		dm.F[fClusterLogConf_Dbfs] = sm.F[fClusterLogConf_Dbfs]
 	}
 	if sm.S3Meta != nil {
 		if dm.S3Meta == nil {
@@ -132,7 +1773,7 @@ func mergeClusterLogConf(dst *compute.ClusterLogConf, dm *ClusterLogConfMeta, sr
 			dst.S3 = new(compute.S3StorageInfo)
 		}
 		mergeS3StorageInfo(dst.S3, dm.S3Meta, src.S3, sm.S3Meta)
-		dm.F[fClusterLogConfS3] = sm.F[fClusterLogConfS3]
+		dm.F[fClusterLogConf_S3] = sm.F[fClusterLogConf_S3]
 	}
 	if sm.VolumesMeta != nil {
 		if dm.VolumesMeta == nil {
@@ -142,14 +1783,14 @@ func mergeClusterLogConf(dst *compute.ClusterLogConf, dm *ClusterLogConfMeta, sr
 			dst.Volumes = new(compute.VolumesStorageInfo)
 		}
 		mergeVolumesStorageInfo(dst.Volumes, dm.VolumesMeta, src.Volumes, sm.VolumesMeta)
-		dm.F[fClusterLogConfVolumes] = sm.F[fClusterLogConfVolumes]
+		dm.F[fClusterLogConf_Volumes] = sm.F[fClusterLogConf_Volumes]
 	}
 }
 
 func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *compute.ClusterSpec, sm *ClusterSpecMeta) {
-	if sm.F[fClusterSpecApplyPolicyDefaultValues].Pres == Set {
+	if sm.F[fClusterSpec_ApplyPolicyDefaultValues].Pres == Set {
 		dst.ApplyPolicyDefaultValues = src.ApplyPolicyDefaultValues
-		dm.F[fClusterSpecApplyPolicyDefaultValues] = sm.F[fClusterSpecApplyPolicyDefaultValues]
+		dm.F[fClusterSpec_ApplyPolicyDefaultValues] = sm.F[fClusterSpec_ApplyPolicyDefaultValues]
 	}
 	if sm.AutoscaleMeta != nil {
 		if dm.AutoscaleMeta == nil {
@@ -159,11 +1800,11 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.Autoscale = new(compute.AutoScale)
 		}
 		mergeAutoScale(dst.Autoscale, dm.AutoscaleMeta, src.Autoscale, sm.AutoscaleMeta)
-		dm.F[fClusterSpecAutoscale] = sm.F[fClusterSpecAutoscale]
+		dm.F[fClusterSpec_Autoscale] = sm.F[fClusterSpec_Autoscale]
 	}
-	if sm.F[fClusterSpecAutoterminationMinutes].Pres == Set {
+	if sm.F[fClusterSpec_AutoterminationMinutes].Pres == Set {
 		dst.AutoterminationMinutes = src.AutoterminationMinutes
-		dm.F[fClusterSpecAutoterminationMinutes] = sm.F[fClusterSpecAutoterminationMinutes]
+		dm.F[fClusterSpec_AutoterminationMinutes] = sm.F[fClusterSpec_AutoterminationMinutes]
 	}
 	if sm.AwsAttributesMeta != nil {
 		if dm.AwsAttributesMeta == nil {
@@ -173,7 +1814,7 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.AwsAttributes = new(compute.AwsAttributes)
 		}
 		mergeAwsAttributes(dst.AwsAttributes, dm.AwsAttributesMeta, src.AwsAttributes, sm.AwsAttributesMeta)
-		dm.F[fClusterSpecAwsAttributes] = sm.F[fClusterSpecAwsAttributes]
+		dm.F[fClusterSpec_AwsAttributes] = sm.F[fClusterSpec_AwsAttributes]
 	}
 	if sm.AzureAttributesMeta != nil {
 		if dm.AzureAttributesMeta == nil {
@@ -183,7 +1824,7 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.AzureAttributes = new(compute.AzureAttributes)
 		}
 		mergeAzureAttributes(dst.AzureAttributes, dm.AzureAttributesMeta, src.AzureAttributes, sm.AzureAttributesMeta)
-		dm.F[fClusterSpecAzureAttributes] = sm.F[fClusterSpecAzureAttributes]
+		dm.F[fClusterSpec_AzureAttributes] = sm.F[fClusterSpec_AzureAttributes]
 	}
 	if sm.ClusterLogConfMeta != nil {
 		if dm.ClusterLogConfMeta == nil {
@@ -193,13 +1834,13 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.ClusterLogConf = new(compute.ClusterLogConf)
 		}
 		mergeClusterLogConf(dst.ClusterLogConf, dm.ClusterLogConfMeta, src.ClusterLogConf, sm.ClusterLogConfMeta)
-		dm.F[fClusterSpecClusterLogConf] = sm.F[fClusterSpecClusterLogConf]
+		dm.F[fClusterSpec_ClusterLogConf] = sm.F[fClusterSpec_ClusterLogConf]
 	}
-	if sm.F[fClusterSpecClusterName].Pres == Set {
+	if sm.F[fClusterSpec_ClusterName].Pres == Set {
 		dst.ClusterName = src.ClusterName
-		dm.F[fClusterSpecClusterName] = sm.F[fClusterSpecClusterName]
+		dm.F[fClusterSpec_ClusterName] = sm.F[fClusterSpec_ClusterName]
 	}
-	if sm.F[fClusterSpecCustomTags].Pres == Set {
+	if sm.F[fClusterSpec_CustomTags].Pres == Set {
 		if dst.CustomTags == nil {
 			dst.CustomTags = make(map[string]string, len(src.CustomTags))
 		}
@@ -210,17 +1851,17 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.CustomTags[k] = v
 			dm.CustomTagsMeta[k] = sm.CustomTagsMeta[k]
 		}
-		if dm.F[fClusterSpecCustomTags].Pres == Absent {
-			dm.F[fClusterSpecCustomTags] = sm.F[fClusterSpecCustomTags]
+		if dm.F[fClusterSpec_CustomTags].Pres == Absent {
+			dm.F[fClusterSpec_CustomTags] = sm.F[fClusterSpec_CustomTags]
 		}
 	}
-	if sm.F[fClusterSpecDataSecurityMode].Pres == Set {
+	if sm.F[fClusterSpec_DataSecurityMode].Pres == Set {
 		dst.DataSecurityMode = src.DataSecurityMode
-		dm.F[fClusterSpecDataSecurityMode] = sm.F[fClusterSpecDataSecurityMode]
+		dm.F[fClusterSpec_DataSecurityMode] = sm.F[fClusterSpec_DataSecurityMode]
 	}
-	if sm.F[fClusterSpecDependencyMode].Pres == Set {
+	if sm.F[fClusterSpec_DependencyMode].Pres == Set {
 		dst.DependencyMode = src.DependencyMode
-		dm.F[fClusterSpecDependencyMode] = sm.F[fClusterSpecDependencyMode]
+		dm.F[fClusterSpec_DependencyMode] = sm.F[fClusterSpec_DependencyMode]
 	}
 	if sm.DockerImageMeta != nil {
 		if dm.DockerImageMeta == nil {
@@ -230,11 +1871,11 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.DockerImage = new(compute.DockerImage)
 		}
 		mergeDockerImage(dst.DockerImage, dm.DockerImageMeta, src.DockerImage, sm.DockerImageMeta)
-		dm.F[fClusterSpecDockerImage] = sm.F[fClusterSpecDockerImage]
+		dm.F[fClusterSpec_DockerImage] = sm.F[fClusterSpec_DockerImage]
 	}
-	if sm.F[fClusterSpecDriverInstancePoolId].Pres == Set {
+	if sm.F[fClusterSpec_DriverInstancePoolId].Pres == Set {
 		dst.DriverInstancePoolId = src.DriverInstancePoolId
-		dm.F[fClusterSpecDriverInstancePoolId] = sm.F[fClusterSpecDriverInstancePoolId]
+		dm.F[fClusterSpec_DriverInstancePoolId] = sm.F[fClusterSpec_DriverInstancePoolId]
 	}
 	if sm.DriverNodeTypeFlexibilityMeta != nil {
 		if dm.DriverNodeTypeFlexibilityMeta == nil {
@@ -244,19 +1885,19 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.DriverNodeTypeFlexibility = new(compute.NodeTypeFlexibility)
 		}
 		mergeNodeTypeFlexibility(dst.DriverNodeTypeFlexibility, dm.DriverNodeTypeFlexibilityMeta, src.DriverNodeTypeFlexibility, sm.DriverNodeTypeFlexibilityMeta)
-		dm.F[fClusterSpecDriverNodeTypeFlexibility] = sm.F[fClusterSpecDriverNodeTypeFlexibility]
+		dm.F[fClusterSpec_DriverNodeTypeFlexibility] = sm.F[fClusterSpec_DriverNodeTypeFlexibility]
 	}
-	if sm.F[fClusterSpecDriverNodeTypeId].Pres == Set {
+	if sm.F[fClusterSpec_DriverNodeTypeId].Pres == Set {
 		dst.DriverNodeTypeId = src.DriverNodeTypeId
-		dm.F[fClusterSpecDriverNodeTypeId] = sm.F[fClusterSpecDriverNodeTypeId]
+		dm.F[fClusterSpec_DriverNodeTypeId] = sm.F[fClusterSpec_DriverNodeTypeId]
 	}
-	if sm.F[fClusterSpecEnableElasticDisk].Pres == Set {
+	if sm.F[fClusterSpec_EnableElasticDisk].Pres == Set {
 		dst.EnableElasticDisk = src.EnableElasticDisk
-		dm.F[fClusterSpecEnableElasticDisk] = sm.F[fClusterSpecEnableElasticDisk]
+		dm.F[fClusterSpec_EnableElasticDisk] = sm.F[fClusterSpec_EnableElasticDisk]
 	}
-	if sm.F[fClusterSpecEnableLocalDiskEncryption].Pres == Set {
+	if sm.F[fClusterSpec_EnableLocalDiskEncryption].Pres == Set {
 		dst.EnableLocalDiskEncryption = src.EnableLocalDiskEncryption
-		dm.F[fClusterSpecEnableLocalDiskEncryption] = sm.F[fClusterSpecEnableLocalDiskEncryption]
+		dm.F[fClusterSpec_EnableLocalDiskEncryption] = sm.F[fClusterSpec_EnableLocalDiskEncryption]
 	}
 	if sm.GcpAttributesMeta != nil {
 		if dm.GcpAttributesMeta == nil {
@@ -266,52 +1907,52 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.GcpAttributes = new(compute.GcpAttributes)
 		}
 		mergeGcpAttributes(dst.GcpAttributes, dm.GcpAttributesMeta, src.GcpAttributes, sm.GcpAttributesMeta)
-		dm.F[fClusterSpecGcpAttributes] = sm.F[fClusterSpecGcpAttributes]
+		dm.F[fClusterSpec_GcpAttributes] = sm.F[fClusterSpec_GcpAttributes]
 	}
-	if sm.F[fClusterSpecInitScripts].Pres == Set {
+	if sm.F[fClusterSpec_InitScripts].Pres == Set {
 		dst.InitScripts = append(dst.InitScripts, src.InitScripts...)
 		dm.InitScriptsMeta = append(dm.InitScriptsMeta, sm.InitScriptsMeta...)
-		if dm.F[fClusterSpecInitScripts].Pres == Absent {
-			dm.F[fClusterSpecInitScripts] = sm.F[fClusterSpecInitScripts]
+		if dm.F[fClusterSpec_InitScripts].Pres == Absent {
+			dm.F[fClusterSpec_InitScripts] = sm.F[fClusterSpec_InitScripts]
 		}
 	}
-	if sm.F[fClusterSpecInstancePoolId].Pres == Set {
+	if sm.F[fClusterSpec_InstancePoolId].Pres == Set {
 		dst.InstancePoolId = src.InstancePoolId
-		dm.F[fClusterSpecInstancePoolId] = sm.F[fClusterSpecInstancePoolId]
+		dm.F[fClusterSpec_InstancePoolId] = sm.F[fClusterSpec_InstancePoolId]
 	}
-	if sm.F[fClusterSpecIsSingleNode].Pres == Set {
+	if sm.F[fClusterSpec_IsSingleNode].Pres == Set {
 		dst.IsSingleNode = src.IsSingleNode
-		dm.F[fClusterSpecIsSingleNode] = sm.F[fClusterSpecIsSingleNode]
+		dm.F[fClusterSpec_IsSingleNode] = sm.F[fClusterSpec_IsSingleNode]
 	}
-	if sm.F[fClusterSpecKind].Pres == Set {
+	if sm.F[fClusterSpec_Kind].Pres == Set {
 		dst.Kind = src.Kind
-		dm.F[fClusterSpecKind] = sm.F[fClusterSpecKind]
+		dm.F[fClusterSpec_Kind] = sm.F[fClusterSpec_Kind]
 	}
-	if sm.F[fClusterSpecNodeTypeId].Pres == Set {
+	if sm.F[fClusterSpec_NodeTypeId].Pres == Set {
 		dst.NodeTypeId = src.NodeTypeId
-		dm.F[fClusterSpecNodeTypeId] = sm.F[fClusterSpecNodeTypeId]
+		dm.F[fClusterSpec_NodeTypeId] = sm.F[fClusterSpec_NodeTypeId]
 	}
-	if sm.F[fClusterSpecNumWorkers].Pres == Set {
+	if sm.F[fClusterSpec_NumWorkers].Pres == Set {
 		dst.NumWorkers = src.NumWorkers
-		dm.F[fClusterSpecNumWorkers] = sm.F[fClusterSpecNumWorkers]
+		dm.F[fClusterSpec_NumWorkers] = sm.F[fClusterSpec_NumWorkers]
 	}
-	if sm.F[fClusterSpecPolicyId].Pres == Set {
+	if sm.F[fClusterSpec_PolicyId].Pres == Set {
 		dst.PolicyId = src.PolicyId
-		dm.F[fClusterSpecPolicyId] = sm.F[fClusterSpecPolicyId]
+		dm.F[fClusterSpec_PolicyId] = sm.F[fClusterSpec_PolicyId]
 	}
-	if sm.F[fClusterSpecRemoteDiskThroughput].Pres == Set {
+	if sm.F[fClusterSpec_RemoteDiskThroughput].Pres == Set {
 		dst.RemoteDiskThroughput = src.RemoteDiskThroughput
-		dm.F[fClusterSpecRemoteDiskThroughput] = sm.F[fClusterSpecRemoteDiskThroughput]
+		dm.F[fClusterSpec_RemoteDiskThroughput] = sm.F[fClusterSpec_RemoteDiskThroughput]
 	}
-	if sm.F[fClusterSpecRuntimeEngine].Pres == Set {
+	if sm.F[fClusterSpec_RuntimeEngine].Pres == Set {
 		dst.RuntimeEngine = src.RuntimeEngine
-		dm.F[fClusterSpecRuntimeEngine] = sm.F[fClusterSpecRuntimeEngine]
+		dm.F[fClusterSpec_RuntimeEngine] = sm.F[fClusterSpec_RuntimeEngine]
 	}
-	if sm.F[fClusterSpecSingleUserName].Pres == Set {
+	if sm.F[fClusterSpec_SingleUserName].Pres == Set {
 		dst.SingleUserName = src.SingleUserName
-		dm.F[fClusterSpecSingleUserName] = sm.F[fClusterSpecSingleUserName]
+		dm.F[fClusterSpec_SingleUserName] = sm.F[fClusterSpec_SingleUserName]
 	}
-	if sm.F[fClusterSpecSparkConf].Pres == Set {
+	if sm.F[fClusterSpec_SparkConf].Pres == Set {
 		if dst.SparkConf == nil {
 			dst.SparkConf = make(map[string]string, len(src.SparkConf))
 		}
@@ -322,11 +1963,11 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.SparkConf[k] = v
 			dm.SparkConfMeta[k] = sm.SparkConfMeta[k]
 		}
-		if dm.F[fClusterSpecSparkConf].Pres == Absent {
-			dm.F[fClusterSpecSparkConf] = sm.F[fClusterSpecSparkConf]
+		if dm.F[fClusterSpec_SparkConf].Pres == Absent {
+			dm.F[fClusterSpec_SparkConf] = sm.F[fClusterSpec_SparkConf]
 		}
 	}
-	if sm.F[fClusterSpecSparkEnvVars].Pres == Set {
+	if sm.F[fClusterSpec_SparkEnvVars].Pres == Set {
 		if dst.SparkEnvVars == nil {
 			dst.SparkEnvVars = make(map[string]string, len(src.SparkEnvVars))
 		}
@@ -337,27 +1978,27 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.SparkEnvVars[k] = v
 			dm.SparkEnvVarsMeta[k] = sm.SparkEnvVarsMeta[k]
 		}
-		if dm.F[fClusterSpecSparkEnvVars].Pres == Absent {
-			dm.F[fClusterSpecSparkEnvVars] = sm.F[fClusterSpecSparkEnvVars]
+		if dm.F[fClusterSpec_SparkEnvVars].Pres == Absent {
+			dm.F[fClusterSpec_SparkEnvVars] = sm.F[fClusterSpec_SparkEnvVars]
 		}
 	}
-	if sm.F[fClusterSpecSparkVersion].Pres == Set {
+	if sm.F[fClusterSpec_SparkVersion].Pres == Set {
 		dst.SparkVersion = src.SparkVersion
-		dm.F[fClusterSpecSparkVersion] = sm.F[fClusterSpecSparkVersion]
+		dm.F[fClusterSpec_SparkVersion] = sm.F[fClusterSpec_SparkVersion]
 	}
-	if sm.F[fClusterSpecSshPublicKeys].Pres == Set {
+	if sm.F[fClusterSpec_SshPublicKeys].Pres == Set {
 		dst.SshPublicKeys = append(dst.SshPublicKeys, src.SshPublicKeys...)
-		if dm.F[fClusterSpecSshPublicKeys].Pres == Absent {
-			dm.F[fClusterSpecSshPublicKeys] = sm.F[fClusterSpecSshPublicKeys]
+		if dm.F[fClusterSpec_SshPublicKeys].Pres == Absent {
+			dm.F[fClusterSpec_SshPublicKeys] = sm.F[fClusterSpec_SshPublicKeys]
 		}
 	}
-	if sm.F[fClusterSpecTotalInitialRemoteDiskSize].Pres == Set {
+	if sm.F[fClusterSpec_TotalInitialRemoteDiskSize].Pres == Set {
 		dst.TotalInitialRemoteDiskSize = src.TotalInitialRemoteDiskSize
-		dm.F[fClusterSpecTotalInitialRemoteDiskSize] = sm.F[fClusterSpecTotalInitialRemoteDiskSize]
+		dm.F[fClusterSpec_TotalInitialRemoteDiskSize] = sm.F[fClusterSpec_TotalInitialRemoteDiskSize]
 	}
-	if sm.F[fClusterSpecUseMlRuntime].Pres == Set {
+	if sm.F[fClusterSpec_UseMlRuntime].Pres == Set {
 		dst.UseMlRuntime = src.UseMlRuntime
-		dm.F[fClusterSpecUseMlRuntime] = sm.F[fClusterSpecUseMlRuntime]
+		dm.F[fClusterSpec_UseMlRuntime] = sm.F[fClusterSpec_UseMlRuntime]
 	}
 	if sm.WorkerNodeTypeFlexibilityMeta != nil {
 		if dm.WorkerNodeTypeFlexibilityMeta == nil {
@@ -367,7 +2008,7 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.WorkerNodeTypeFlexibility = new(compute.NodeTypeFlexibility)
 		}
 		mergeNodeTypeFlexibility(dst.WorkerNodeTypeFlexibility, dm.WorkerNodeTypeFlexibilityMeta, src.WorkerNodeTypeFlexibility, sm.WorkerNodeTypeFlexibilityMeta)
-		dm.F[fClusterSpecWorkerNodeTypeFlexibility] = sm.F[fClusterSpecWorkerNodeTypeFlexibility]
+		dm.F[fClusterSpec_WorkerNodeTypeFlexibility] = sm.F[fClusterSpec_WorkerNodeTypeFlexibility]
 	}
 	if sm.WorkloadTypeMeta != nil {
 		if dm.WorkloadTypeMeta == nil {
@@ -377,25 +2018,65 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 			dst.WorkloadType = new(compute.WorkloadType)
 		}
 		mergeWorkloadType(dst.WorkloadType, dm.WorkloadTypeMeta, src.WorkloadType, sm.WorkloadTypeMeta)
-		dm.F[fClusterSpecWorkloadType] = sm.F[fClusterSpecWorkloadType]
+		dm.F[fClusterSpec_WorkloadType] = sm.F[fClusterSpec_WorkloadType]
 	}
 }
 
 func mergeDbfsStorageInfo(dst *compute.DbfsStorageInfo, dm *DbfsStorageInfoMeta, src *compute.DbfsStorageInfo, sm *DbfsStorageInfoMeta) {
-	if sm.F[fDbfsStorageInfoDestination].Pres == Set {
+	if sm.F[fDbfsStorageInfo_Destination].Pres == Set {
 		dst.Destination = src.Destination
-		dm.F[fDbfsStorageInfoDestination] = sm.F[fDbfsStorageInfoDestination]
+		dm.F[fDbfsStorageInfo_Destination] = sm.F[fDbfsStorageInfo_Destination]
+	}
+}
+
+func mergeDiskSpec(dst *compute.DiskSpec, dm *DiskSpecMeta, src *compute.DiskSpec, sm *DiskSpecMeta) {
+	if sm.F[fDiskSpec_DiskCount].Pres == Set {
+		dst.DiskCount = src.DiskCount
+		dm.F[fDiskSpec_DiskCount] = sm.F[fDiskSpec_DiskCount]
+	}
+	if sm.F[fDiskSpec_DiskIops].Pres == Set {
+		dst.DiskIops = src.DiskIops
+		dm.F[fDiskSpec_DiskIops] = sm.F[fDiskSpec_DiskIops]
+	}
+	if sm.F[fDiskSpec_DiskSize].Pres == Set {
+		dst.DiskSize = src.DiskSize
+		dm.F[fDiskSpec_DiskSize] = sm.F[fDiskSpec_DiskSize]
+	}
+	if sm.F[fDiskSpec_DiskThroughput].Pres == Set {
+		dst.DiskThroughput = src.DiskThroughput
+		dm.F[fDiskSpec_DiskThroughput] = sm.F[fDiskSpec_DiskThroughput]
+	}
+	if sm.DiskTypeMeta != nil {
+		if dm.DiskTypeMeta == nil {
+			dm.DiskTypeMeta = &DiskTypeMeta{}
+		}
+		if dst.DiskType == nil {
+			dst.DiskType = new(compute.DiskType)
+		}
+		mergeDiskType(dst.DiskType, dm.DiskTypeMeta, src.DiskType, sm.DiskTypeMeta)
+		dm.F[fDiskSpec_DiskType] = sm.F[fDiskSpec_DiskType]
+	}
+}
+
+func mergeDiskType(dst *compute.DiskType, dm *DiskTypeMeta, src *compute.DiskType, sm *DiskTypeMeta) {
+	if sm.F[fDiskType_AzureDiskVolumeType].Pres == Set {
+		dst.AzureDiskVolumeType = src.AzureDiskVolumeType
+		dm.F[fDiskType_AzureDiskVolumeType] = sm.F[fDiskType_AzureDiskVolumeType]
+	}
+	if sm.F[fDiskType_EbsVolumeType].Pres == Set {
+		dst.EbsVolumeType = src.EbsVolumeType
+		dm.F[fDiskType_EbsVolumeType] = sm.F[fDiskType_EbsVolumeType]
 	}
 }
 
 func mergeDockerBasicAuth(dst *compute.DockerBasicAuth, dm *DockerBasicAuthMeta, src *compute.DockerBasicAuth, sm *DockerBasicAuthMeta) {
-	if sm.F[fDockerBasicAuthPassword].Pres == Set {
+	if sm.F[fDockerBasicAuth_Password].Pres == Set {
 		dst.Password = src.Password
-		dm.F[fDockerBasicAuthPassword] = sm.F[fDockerBasicAuthPassword]
+		dm.F[fDockerBasicAuth_Password] = sm.F[fDockerBasicAuth_Password]
 	}
-	if sm.F[fDockerBasicAuthUsername].Pres == Set {
+	if sm.F[fDockerBasicAuth_Username].Pres == Set {
 		dst.Username = src.Username
-		dm.F[fDockerBasicAuthUsername] = sm.F[fDockerBasicAuthUsername]
+		dm.F[fDockerBasicAuth_Username] = sm.F[fDockerBasicAuth_Username]
 	}
 }
 
@@ -408,53 +2089,88 @@ func mergeDockerImage(dst *compute.DockerImage, dm *DockerImageMeta, src *comput
 			dst.BasicAuth = new(compute.DockerBasicAuth)
 		}
 		mergeDockerBasicAuth(dst.BasicAuth, dm.BasicAuthMeta, src.BasicAuth, sm.BasicAuthMeta)
-		dm.F[fDockerImageBasicAuth] = sm.F[fDockerImageBasicAuth]
+		dm.F[fDockerImage_BasicAuth] = sm.F[fDockerImage_BasicAuth]
 	}
-	if sm.F[fDockerImageUrl].Pres == Set {
+	if sm.F[fDockerImage_Url].Pres == Set {
 		dst.Url = src.Url
-		dm.F[fDockerImageUrl] = sm.F[fDockerImageUrl]
+		dm.F[fDockerImage_Url] = sm.F[fDockerImage_Url]
+	}
+}
+
+func mergeEnvironment(dst *compute.Environment, dm *EnvironmentMeta, src *compute.Environment, sm *EnvironmentMeta) {
+	if sm.F[fEnvironment_BaseEnvironment].Pres == Set {
+		dst.BaseEnvironment = src.BaseEnvironment
+		dm.F[fEnvironment_BaseEnvironment] = sm.F[fEnvironment_BaseEnvironment]
+	}
+	if sm.F[fEnvironment_Client].Pres == Set {
+		dst.Client = src.Client
+		dm.F[fEnvironment_Client] = sm.F[fEnvironment_Client]
+	}
+	if sm.F[fEnvironment_Dependencies].Pres == Set {
+		dst.Dependencies = append(dst.Dependencies, src.Dependencies...)
+		if dm.F[fEnvironment_Dependencies].Pres == Absent {
+			dm.F[fEnvironment_Dependencies] = sm.F[fEnvironment_Dependencies]
+		}
+	}
+	if sm.F[fEnvironment_EnvironmentVersion].Pres == Set {
+		dst.EnvironmentVersion = src.EnvironmentVersion
+		dm.F[fEnvironment_EnvironmentVersion] = sm.F[fEnvironment_EnvironmentVersion]
+	}
+	if sm.F[fEnvironment_ImageUri].Pres == Set {
+		dst.ImageUri = src.ImageUri
+		dm.F[fEnvironment_ImageUri] = sm.F[fEnvironment_ImageUri]
+	}
+	if sm.F[fEnvironment_JavaDependencies].Pres == Set {
+		dst.JavaDependencies = append(dst.JavaDependencies, src.JavaDependencies...)
+		if dm.F[fEnvironment_JavaDependencies].Pres == Absent {
+			dm.F[fEnvironment_JavaDependencies] = sm.F[fEnvironment_JavaDependencies]
+		}
+	}
+	if sm.F[fEnvironment_ProjectEnvironment].Pres == Set {
+		dst.ProjectEnvironment = src.ProjectEnvironment
+		dm.F[fEnvironment_ProjectEnvironment] = sm.F[fEnvironment_ProjectEnvironment]
 	}
 }
 
 func mergeGcpAttributes(dst *compute.GcpAttributes, dm *GcpAttributesMeta, src *compute.GcpAttributes, sm *GcpAttributesMeta) {
-	if sm.F[fGcpAttributesAvailability].Pres == Set {
+	if sm.F[fGcpAttributes_Availability].Pres == Set {
 		dst.Availability = src.Availability
-		dm.F[fGcpAttributesAvailability] = sm.F[fGcpAttributesAvailability]
+		dm.F[fGcpAttributes_Availability] = sm.F[fGcpAttributes_Availability]
 	}
-	if sm.F[fGcpAttributesBootDiskSize].Pres == Set {
+	if sm.F[fGcpAttributes_BootDiskSize].Pres == Set {
 		dst.BootDiskSize = src.BootDiskSize
-		dm.F[fGcpAttributesBootDiskSize] = sm.F[fGcpAttributesBootDiskSize]
+		dm.F[fGcpAttributes_BootDiskSize] = sm.F[fGcpAttributes_BootDiskSize]
 	}
-	if sm.F[fGcpAttributesConfidentialComputeType].Pres == Set {
+	if sm.F[fGcpAttributes_ConfidentialComputeType].Pres == Set {
 		dst.ConfidentialComputeType = src.ConfidentialComputeType
-		dm.F[fGcpAttributesConfidentialComputeType] = sm.F[fGcpAttributesConfidentialComputeType]
+		dm.F[fGcpAttributes_ConfidentialComputeType] = sm.F[fGcpAttributes_ConfidentialComputeType]
 	}
-	if sm.F[fGcpAttributesFirstOnDemand].Pres == Set {
+	if sm.F[fGcpAttributes_FirstOnDemand].Pres == Set {
 		dst.FirstOnDemand = src.FirstOnDemand
-		dm.F[fGcpAttributesFirstOnDemand] = sm.F[fGcpAttributesFirstOnDemand]
+		dm.F[fGcpAttributes_FirstOnDemand] = sm.F[fGcpAttributes_FirstOnDemand]
 	}
-	if sm.F[fGcpAttributesGoogleServiceAccount].Pres == Set {
+	if sm.F[fGcpAttributes_GoogleServiceAccount].Pres == Set {
 		dst.GoogleServiceAccount = src.GoogleServiceAccount
-		dm.F[fGcpAttributesGoogleServiceAccount] = sm.F[fGcpAttributesGoogleServiceAccount]
+		dm.F[fGcpAttributes_GoogleServiceAccount] = sm.F[fGcpAttributes_GoogleServiceAccount]
 	}
-	if sm.F[fGcpAttributesLocalSsdCount].Pres == Set {
+	if sm.F[fGcpAttributes_LocalSsdCount].Pres == Set {
 		dst.LocalSsdCount = src.LocalSsdCount
-		dm.F[fGcpAttributesLocalSsdCount] = sm.F[fGcpAttributesLocalSsdCount]
+		dm.F[fGcpAttributes_LocalSsdCount] = sm.F[fGcpAttributes_LocalSsdCount]
 	}
-	if sm.F[fGcpAttributesUsePreemptibleExecutors].Pres == Set {
+	if sm.F[fGcpAttributes_UsePreemptibleExecutors].Pres == Set {
 		dst.UsePreemptibleExecutors = src.UsePreemptibleExecutors
-		dm.F[fGcpAttributesUsePreemptibleExecutors] = sm.F[fGcpAttributesUsePreemptibleExecutors]
+		dm.F[fGcpAttributes_UsePreemptibleExecutors] = sm.F[fGcpAttributes_UsePreemptibleExecutors]
 	}
-	if sm.F[fGcpAttributesZoneId].Pres == Set {
+	if sm.F[fGcpAttributes_ZoneId].Pres == Set {
 		dst.ZoneId = src.ZoneId
-		dm.F[fGcpAttributesZoneId] = sm.F[fGcpAttributesZoneId]
+		dm.F[fGcpAttributes_ZoneId] = sm.F[fGcpAttributes_ZoneId]
 	}
 }
 
 func mergeGcsStorageInfo(dst *compute.GcsStorageInfo, dm *GcsStorageInfoMeta, src *compute.GcsStorageInfo, sm *GcsStorageInfoMeta) {
-	if sm.F[fGcsStorageInfoDestination].Pres == Set {
+	if sm.F[fGcsStorageInfo_Destination].Pres == Set {
 		dst.Destination = src.Destination
-		dm.F[fGcsStorageInfoDestination] = sm.F[fGcsStorageInfoDestination]
+		dm.F[fGcsStorageInfo_Destination] = sm.F[fGcsStorageInfo_Destination]
 	}
 }
 
@@ -467,7 +2183,7 @@ func mergeInitScriptInfo(dst *compute.InitScriptInfo, dm *InitScriptInfoMeta, sr
 			dst.Abfss = new(compute.Adlsgen2Info)
 		}
 		mergeAdlsgen2Info(dst.Abfss, dm.AbfssMeta, src.Abfss, sm.AbfssMeta)
-		dm.F[fInitScriptInfoAbfss] = sm.F[fInitScriptInfoAbfss]
+		dm.F[fInitScriptInfo_Abfss] = sm.F[fInitScriptInfo_Abfss]
 	}
 	if sm.DbfsMeta != nil {
 		if dm.DbfsMeta == nil {
@@ -477,7 +2193,7 @@ func mergeInitScriptInfo(dst *compute.InitScriptInfo, dm *InitScriptInfoMeta, sr
 			dst.Dbfs = new(compute.DbfsStorageInfo)
 		}
 		mergeDbfsStorageInfo(dst.Dbfs, dm.DbfsMeta, src.Dbfs, sm.DbfsMeta)
-		dm.F[fInitScriptInfoDbfs] = sm.F[fInitScriptInfoDbfs]
+		dm.F[fInitScriptInfo_Dbfs] = sm.F[fInitScriptInfo_Dbfs]
 	}
 	if sm.FileMeta != nil {
 		if dm.FileMeta == nil {
@@ -487,7 +2203,7 @@ func mergeInitScriptInfo(dst *compute.InitScriptInfo, dm *InitScriptInfoMeta, sr
 			dst.File = new(compute.LocalFileInfo)
 		}
 		mergeLocalFileInfo(dst.File, dm.FileMeta, src.File, sm.FileMeta)
-		dm.F[fInitScriptInfoFile] = sm.F[fInitScriptInfoFile]
+		dm.F[fInitScriptInfo_File] = sm.F[fInitScriptInfo_File]
 	}
 	if sm.GcsMeta != nil {
 		if dm.GcsMeta == nil {
@@ -497,7 +2213,7 @@ func mergeInitScriptInfo(dst *compute.InitScriptInfo, dm *InitScriptInfoMeta, sr
 			dst.Gcs = new(compute.GcsStorageInfo)
 		}
 		mergeGcsStorageInfo(dst.Gcs, dm.GcsMeta, src.Gcs, sm.GcsMeta)
-		dm.F[fInitScriptInfoGcs] = sm.F[fInitScriptInfoGcs]
+		dm.F[fInitScriptInfo_Gcs] = sm.F[fInitScriptInfo_Gcs]
 	}
 	if sm.S3Meta != nil {
 		if dm.S3Meta == nil {
@@ -507,7 +2223,7 @@ func mergeInitScriptInfo(dst *compute.InitScriptInfo, dm *InitScriptInfoMeta, sr
 			dst.S3 = new(compute.S3StorageInfo)
 		}
 		mergeS3StorageInfo(dst.S3, dm.S3Meta, src.S3, sm.S3Meta)
-		dm.F[fInitScriptInfoS3] = sm.F[fInitScriptInfoS3]
+		dm.F[fInitScriptInfo_S3] = sm.F[fInitScriptInfo_S3]
 	}
 	if sm.VolumesMeta != nil {
 		if dm.VolumesMeta == nil {
@@ -517,7 +2233,7 @@ func mergeInitScriptInfo(dst *compute.InitScriptInfo, dm *InitScriptInfoMeta, sr
 			dst.Volumes = new(compute.VolumesStorageInfo)
 		}
 		mergeVolumesStorageInfo(dst.Volumes, dm.VolumesMeta, src.Volumes, sm.VolumesMeta)
-		dm.F[fInitScriptInfoVolumes] = sm.F[fInitScriptInfoVolumes]
+		dm.F[fInitScriptInfo_Volumes] = sm.F[fInitScriptInfo_Volumes]
 	}
 	if sm.WorkspaceMeta != nil {
 		if dm.WorkspaceMeta == nil {
@@ -527,76 +2243,213 @@ func mergeInitScriptInfo(dst *compute.InitScriptInfo, dm *InitScriptInfoMeta, sr
 			dst.Workspace = new(compute.WorkspaceStorageInfo)
 		}
 		mergeWorkspaceStorageInfo(dst.Workspace, dm.WorkspaceMeta, src.Workspace, sm.WorkspaceMeta)
-		dm.F[fInitScriptInfoWorkspace] = sm.F[fInitScriptInfoWorkspace]
+		dm.F[fInitScriptInfo_Workspace] = sm.F[fInitScriptInfo_Workspace]
+	}
+}
+
+func mergeInstancePoolAwsAttributes(dst *compute.InstancePoolAwsAttributes, dm *InstancePoolAwsAttributesMeta, src *compute.InstancePoolAwsAttributes, sm *InstancePoolAwsAttributesMeta) {
+	if sm.F[fInstancePoolAwsAttributes_Availability].Pres == Set {
+		dst.Availability = src.Availability
+		dm.F[fInstancePoolAwsAttributes_Availability] = sm.F[fInstancePoolAwsAttributes_Availability]
+	}
+	if sm.F[fInstancePoolAwsAttributes_InstanceProfileArn].Pres == Set {
+		dst.InstanceProfileArn = src.InstanceProfileArn
+		dm.F[fInstancePoolAwsAttributes_InstanceProfileArn] = sm.F[fInstancePoolAwsAttributes_InstanceProfileArn]
+	}
+	if sm.F[fInstancePoolAwsAttributes_SpotBidPricePercent].Pres == Set {
+		dst.SpotBidPricePercent = src.SpotBidPricePercent
+		dm.F[fInstancePoolAwsAttributes_SpotBidPricePercent] = sm.F[fInstancePoolAwsAttributes_SpotBidPricePercent]
+	}
+	if sm.F[fInstancePoolAwsAttributes_ZoneId].Pres == Set {
+		dst.ZoneId = src.ZoneId
+		dm.F[fInstancePoolAwsAttributes_ZoneId] = sm.F[fInstancePoolAwsAttributes_ZoneId]
+	}
+}
+
+func mergeInstancePoolAzureAttributes(dst *compute.InstancePoolAzureAttributes, dm *InstancePoolAzureAttributesMeta, src *compute.InstancePoolAzureAttributes, sm *InstancePoolAzureAttributesMeta) {
+	if sm.F[fInstancePoolAzureAttributes_Availability].Pres == Set {
+		dst.Availability = src.Availability
+		dm.F[fInstancePoolAzureAttributes_Availability] = sm.F[fInstancePoolAzureAttributes_Availability]
+	}
+	if sm.F[fInstancePoolAzureAttributes_CapacityReservationGroup].Pres == Set {
+		dst.CapacityReservationGroup = src.CapacityReservationGroup
+		dm.F[fInstancePoolAzureAttributes_CapacityReservationGroup] = sm.F[fInstancePoolAzureAttributes_CapacityReservationGroup]
+	}
+	if sm.F[fInstancePoolAzureAttributes_SpotBidMaxPrice].Pres == Set {
+		dst.SpotBidMaxPrice = src.SpotBidMaxPrice
+		dm.F[fInstancePoolAzureAttributes_SpotBidMaxPrice] = sm.F[fInstancePoolAzureAttributes_SpotBidMaxPrice]
+	}
+}
+
+func mergeInstancePoolGcpAttributes(dst *compute.InstancePoolGcpAttributes, dm *InstancePoolGcpAttributesMeta, src *compute.InstancePoolGcpAttributes, sm *InstancePoolGcpAttributesMeta) {
+	if sm.F[fInstancePoolGcpAttributes_GcpAvailability].Pres == Set {
+		dst.GcpAvailability = src.GcpAvailability
+		dm.F[fInstancePoolGcpAttributes_GcpAvailability] = sm.F[fInstancePoolGcpAttributes_GcpAvailability]
+	}
+	if sm.F[fInstancePoolGcpAttributes_LocalSsdCount].Pres == Set {
+		dst.LocalSsdCount = src.LocalSsdCount
+		dm.F[fInstancePoolGcpAttributes_LocalSsdCount] = sm.F[fInstancePoolGcpAttributes_LocalSsdCount]
+	}
+	if sm.F[fInstancePoolGcpAttributes_ZoneId].Pres == Set {
+		dst.ZoneId = src.ZoneId
+		dm.F[fInstancePoolGcpAttributes_ZoneId] = sm.F[fInstancePoolGcpAttributes_ZoneId]
+	}
+}
+
+func mergeLibrary(dst *compute.Library, dm *LibraryMeta, src *compute.Library, sm *LibraryMeta) {
+	if sm.CranMeta != nil {
+		if dm.CranMeta == nil {
+			dm.CranMeta = &RCranLibraryMeta{}
+		}
+		if dst.Cran == nil {
+			dst.Cran = new(compute.RCranLibrary)
+		}
+		mergeRCranLibrary(dst.Cran, dm.CranMeta, src.Cran, sm.CranMeta)
+		dm.F[fLibrary_Cran] = sm.F[fLibrary_Cran]
+	}
+	if sm.F[fLibrary_Egg].Pres == Set {
+		dst.Egg = src.Egg
+		dm.F[fLibrary_Egg] = sm.F[fLibrary_Egg]
+	}
+	if sm.F[fLibrary_Jar].Pres == Set {
+		dst.Jar = src.Jar
+		dm.F[fLibrary_Jar] = sm.F[fLibrary_Jar]
+	}
+	if sm.MavenMeta != nil {
+		if dm.MavenMeta == nil {
+			dm.MavenMeta = &MavenLibraryMeta{}
+		}
+		if dst.Maven == nil {
+			dst.Maven = new(compute.MavenLibrary)
+		}
+		mergeMavenLibrary(dst.Maven, dm.MavenMeta, src.Maven, sm.MavenMeta)
+		dm.F[fLibrary_Maven] = sm.F[fLibrary_Maven]
+	}
+	if sm.PypiMeta != nil {
+		if dm.PypiMeta == nil {
+			dm.PypiMeta = &PythonPyPiLibraryMeta{}
+		}
+		if dst.Pypi == nil {
+			dst.Pypi = new(compute.PythonPyPiLibrary)
+		}
+		mergePythonPyPiLibrary(dst.Pypi, dm.PypiMeta, src.Pypi, sm.PypiMeta)
+		dm.F[fLibrary_Pypi] = sm.F[fLibrary_Pypi]
+	}
+	if sm.F[fLibrary_Requirements].Pres == Set {
+		dst.Requirements = src.Requirements
+		dm.F[fLibrary_Requirements] = sm.F[fLibrary_Requirements]
+	}
+	if sm.F[fLibrary_Whl].Pres == Set {
+		dst.Whl = src.Whl
+		dm.F[fLibrary_Whl] = sm.F[fLibrary_Whl]
 	}
 }
 
 func mergeLocalFileInfo(dst *compute.LocalFileInfo, dm *LocalFileInfoMeta, src *compute.LocalFileInfo, sm *LocalFileInfoMeta) {
-	if sm.F[fLocalFileInfoDestination].Pres == Set {
+	if sm.F[fLocalFileInfo_Destination].Pres == Set {
 		dst.Destination = src.Destination
-		dm.F[fLocalFileInfoDestination] = sm.F[fLocalFileInfoDestination]
+		dm.F[fLocalFileInfo_Destination] = sm.F[fLocalFileInfo_Destination]
 	}
 }
 
 func mergeLogAnalyticsInfo(dst *compute.LogAnalyticsInfo, dm *LogAnalyticsInfoMeta, src *compute.LogAnalyticsInfo, sm *LogAnalyticsInfoMeta) {
-	if sm.F[fLogAnalyticsInfoLogAnalyticsPrimaryKey].Pres == Set {
+	if sm.F[fLogAnalyticsInfo_LogAnalyticsPrimaryKey].Pres == Set {
 		dst.LogAnalyticsPrimaryKey = src.LogAnalyticsPrimaryKey
-		dm.F[fLogAnalyticsInfoLogAnalyticsPrimaryKey] = sm.F[fLogAnalyticsInfoLogAnalyticsPrimaryKey]
+		dm.F[fLogAnalyticsInfo_LogAnalyticsPrimaryKey] = sm.F[fLogAnalyticsInfo_LogAnalyticsPrimaryKey]
 	}
-	if sm.F[fLogAnalyticsInfoLogAnalyticsWorkspaceId].Pres == Set {
+	if sm.F[fLogAnalyticsInfo_LogAnalyticsWorkspaceId].Pres == Set {
 		dst.LogAnalyticsWorkspaceId = src.LogAnalyticsWorkspaceId
-		dm.F[fLogAnalyticsInfoLogAnalyticsWorkspaceId] = sm.F[fLogAnalyticsInfoLogAnalyticsWorkspaceId]
+		dm.F[fLogAnalyticsInfo_LogAnalyticsWorkspaceId] = sm.F[fLogAnalyticsInfo_LogAnalyticsWorkspaceId]
+	}
+}
+
+func mergeMavenLibrary(dst *compute.MavenLibrary, dm *MavenLibraryMeta, src *compute.MavenLibrary, sm *MavenLibraryMeta) {
+	if sm.F[fMavenLibrary_Coordinates].Pres == Set {
+		dst.Coordinates = src.Coordinates
+		dm.F[fMavenLibrary_Coordinates] = sm.F[fMavenLibrary_Coordinates]
+	}
+	if sm.F[fMavenLibrary_Exclusions].Pres == Set {
+		dst.Exclusions = append(dst.Exclusions, src.Exclusions...)
+		if dm.F[fMavenLibrary_Exclusions].Pres == Absent {
+			dm.F[fMavenLibrary_Exclusions] = sm.F[fMavenLibrary_Exclusions]
+		}
+	}
+	if sm.F[fMavenLibrary_Repo].Pres == Set {
+		dst.Repo = src.Repo
+		dm.F[fMavenLibrary_Repo] = sm.F[fMavenLibrary_Repo]
 	}
 }
 
 func mergeNodeTypeFlexibility(dst *compute.NodeTypeFlexibility, dm *NodeTypeFlexibilityMeta, src *compute.NodeTypeFlexibility, sm *NodeTypeFlexibilityMeta) {
-	if sm.F[fNodeTypeFlexibilityAlternateNodeTypeIds].Pres == Set {
+	if sm.F[fNodeTypeFlexibility_AlternateNodeTypeIds].Pres == Set {
 		dst.AlternateNodeTypeIds = append(dst.AlternateNodeTypeIds, src.AlternateNodeTypeIds...)
-		if dm.F[fNodeTypeFlexibilityAlternateNodeTypeIds].Pres == Absent {
-			dm.F[fNodeTypeFlexibilityAlternateNodeTypeIds] = sm.F[fNodeTypeFlexibilityAlternateNodeTypeIds]
+		if dm.F[fNodeTypeFlexibility_AlternateNodeTypeIds].Pres == Absent {
+			dm.F[fNodeTypeFlexibility_AlternateNodeTypeIds] = sm.F[fNodeTypeFlexibility_AlternateNodeTypeIds]
 		}
 	}
-	if sm.F[fNodeTypeFlexibilityAwsContextId].Pres == Set {
+	if sm.F[fNodeTypeFlexibility_AwsContextId].Pres == Set {
 		dst.AwsContextId = src.AwsContextId
-		dm.F[fNodeTypeFlexibilityAwsContextId] = sm.F[fNodeTypeFlexibilityAwsContextId]
+		dm.F[fNodeTypeFlexibility_AwsContextId] = sm.F[fNodeTypeFlexibility_AwsContextId]
+	}
+}
+
+func mergePythonPyPiLibrary(dst *compute.PythonPyPiLibrary, dm *PythonPyPiLibraryMeta, src *compute.PythonPyPiLibrary, sm *PythonPyPiLibraryMeta) {
+	if sm.F[fPythonPyPiLibrary_Package].Pres == Set {
+		dst.Package = src.Package
+		dm.F[fPythonPyPiLibrary_Package] = sm.F[fPythonPyPiLibrary_Package]
+	}
+	if sm.F[fPythonPyPiLibrary_Repo].Pres == Set {
+		dst.Repo = src.Repo
+		dm.F[fPythonPyPiLibrary_Repo] = sm.F[fPythonPyPiLibrary_Repo]
+	}
+}
+
+func mergeRCranLibrary(dst *compute.RCranLibrary, dm *RCranLibraryMeta, src *compute.RCranLibrary, sm *RCranLibraryMeta) {
+	if sm.F[fRCranLibrary_Package].Pres == Set {
+		dst.Package = src.Package
+		dm.F[fRCranLibrary_Package] = sm.F[fRCranLibrary_Package]
+	}
+	if sm.F[fRCranLibrary_Repo].Pres == Set {
+		dst.Repo = src.Repo
+		dm.F[fRCranLibrary_Repo] = sm.F[fRCranLibrary_Repo]
 	}
 }
 
 func mergeS3StorageInfo(dst *compute.S3StorageInfo, dm *S3StorageInfoMeta, src *compute.S3StorageInfo, sm *S3StorageInfoMeta) {
-	if sm.F[fS3StorageInfoCannedAcl].Pres == Set {
+	if sm.F[fS3StorageInfo_CannedAcl].Pres == Set {
 		dst.CannedAcl = src.CannedAcl
-		dm.F[fS3StorageInfoCannedAcl] = sm.F[fS3StorageInfoCannedAcl]
+		dm.F[fS3StorageInfo_CannedAcl] = sm.F[fS3StorageInfo_CannedAcl]
 	}
-	if sm.F[fS3StorageInfoDestination].Pres == Set {
+	if sm.F[fS3StorageInfo_Destination].Pres == Set {
 		dst.Destination = src.Destination
-		dm.F[fS3StorageInfoDestination] = sm.F[fS3StorageInfoDestination]
+		dm.F[fS3StorageInfo_Destination] = sm.F[fS3StorageInfo_Destination]
 	}
-	if sm.F[fS3StorageInfoEnableEncryption].Pres == Set {
+	if sm.F[fS3StorageInfo_EnableEncryption].Pres == Set {
 		dst.EnableEncryption = src.EnableEncryption
-		dm.F[fS3StorageInfoEnableEncryption] = sm.F[fS3StorageInfoEnableEncryption]
+		dm.F[fS3StorageInfo_EnableEncryption] = sm.F[fS3StorageInfo_EnableEncryption]
 	}
-	if sm.F[fS3StorageInfoEncryptionType].Pres == Set {
+	if sm.F[fS3StorageInfo_EncryptionType].Pres == Set {
 		dst.EncryptionType = src.EncryptionType
-		dm.F[fS3StorageInfoEncryptionType] = sm.F[fS3StorageInfoEncryptionType]
+		dm.F[fS3StorageInfo_EncryptionType] = sm.F[fS3StorageInfo_EncryptionType]
 	}
-	if sm.F[fS3StorageInfoEndpoint].Pres == Set {
+	if sm.F[fS3StorageInfo_Endpoint].Pres == Set {
 		dst.Endpoint = src.Endpoint
-		dm.F[fS3StorageInfoEndpoint] = sm.F[fS3StorageInfoEndpoint]
+		dm.F[fS3StorageInfo_Endpoint] = sm.F[fS3StorageInfo_Endpoint]
 	}
-	if sm.F[fS3StorageInfoKmsKey].Pres == Set {
+	if sm.F[fS3StorageInfo_KmsKey].Pres == Set {
 		dst.KmsKey = src.KmsKey
-		dm.F[fS3StorageInfoKmsKey] = sm.F[fS3StorageInfoKmsKey]
+		dm.F[fS3StorageInfo_KmsKey] = sm.F[fS3StorageInfo_KmsKey]
 	}
-	if sm.F[fS3StorageInfoRegion].Pres == Set {
+	if sm.F[fS3StorageInfo_Region].Pres == Set {
 		dst.Region = src.Region
-		dm.F[fS3StorageInfoRegion] = sm.F[fS3StorageInfoRegion]
+		dm.F[fS3StorageInfo_Region] = sm.F[fS3StorageInfo_Region]
 	}
 }
 
 func mergeVolumesStorageInfo(dst *compute.VolumesStorageInfo, dm *VolumesStorageInfoMeta, src *compute.VolumesStorageInfo, sm *VolumesStorageInfoMeta) {
-	if sm.F[fVolumesStorageInfoDestination].Pres == Set {
+	if sm.F[fVolumesStorageInfo_Destination].Pres == Set {
 		dst.Destination = src.Destination
-		dm.F[fVolumesStorageInfoDestination] = sm.F[fVolumesStorageInfoDestination]
+		dm.F[fVolumesStorageInfo_Destination] = sm.F[fVolumesStorageInfo_Destination]
 	}
 }
 
@@ -606,29 +2459,101 @@ func mergeWorkloadType(dst *compute.WorkloadType, dm *WorkloadTypeMeta, src *com
 			dm.ClientsMeta = &ClientsTypesMeta{}
 		}
 		mergeClientsTypes(&dst.Clients, dm.ClientsMeta, &src.Clients, sm.ClientsMeta)
-		dm.F[fWorkloadTypeClients] = sm.F[fWorkloadTypeClients]
+		dm.F[fWorkloadType_Clients] = sm.F[fWorkloadType_Clients]
 	}
 }
 
 func mergeWorkspaceStorageInfo(dst *compute.WorkspaceStorageInfo, dm *WorkspaceStorageInfoMeta, src *compute.WorkspaceStorageInfo, sm *WorkspaceStorageInfoMeta) {
-	if sm.F[fWorkspaceStorageInfoDestination].Pres == Set {
+	if sm.F[fWorkspaceStorageInfo_Destination].Pres == Set {
 		dst.Destination = src.Destination
-		dm.F[fWorkspaceStorageInfoDestination] = sm.F[fWorkspaceStorageInfoDestination]
+		dm.F[fWorkspaceStorageInfo_Destination] = sm.F[fWorkspaceStorageInfo_Destination]
+	}
+}
+
+func mergeArtifact(dst *config.Artifact, dm *ArtifactMeta, src *config.Artifact, sm *ArtifactMeta) {
+	if sm.F[fArtifact_Type].Pres == Set {
+		dst.Type = src.Type
+		dm.F[fArtifact_Type] = sm.F[fArtifact_Type]
+	}
+	if sm.F[fArtifact_Path].Pres == Set {
+		dst.Path = src.Path
+		dm.F[fArtifact_Path] = sm.F[fArtifact_Path]
+	}
+	if sm.F[fArtifact_Files].Pres == Set {
+		dst.Files = append(dst.Files, src.Files...)
+		dm.FilesMeta = append(dm.FilesMeta, sm.FilesMeta...)
+		if dm.F[fArtifact_Files].Pres == Absent {
+			dm.F[fArtifact_Files] = sm.F[fArtifact_Files]
+		}
+	}
+	if sm.F[fArtifact_Build].Pres == Set {
+		dst.BuildCommand = src.BuildCommand
+		dm.F[fArtifact_Build] = sm.F[fArtifact_Build]
+	}
+	if sm.F[fArtifact_Executable].Pres == Set {
+		dst.Executable = src.Executable
+		dm.F[fArtifact_Executable] = sm.F[fArtifact_Executable]
+	}
+	if sm.F[fArtifact_DynamicVersion].Pres == Set {
+		dst.DynamicVersion = src.DynamicVersion
+		dm.F[fArtifact_DynamicVersion] = sm.F[fArtifact_DynamicVersion]
+	}
+	if sm.F[fArtifact_Include].Pres == Set {
+		dst.Include = append(dst.Include, src.Include...)
+		if dm.F[fArtifact_Include].Pres == Absent {
+			dm.F[fArtifact_Include] = sm.F[fArtifact_Include]
+		}
+	}
+	if sm.GitMeta != nil {
+		if dm.GitMeta == nil {
+			dm.GitMeta = &ArtifactGitMeta{}
+		}
+		if dst.Git == nil {
+			dst.Git = new(config.ArtifactGit)
+		}
+		mergeArtifactGit(dst.Git, dm.GitMeta, src.Git, sm.GitMeta)
+		dm.F[fArtifact_Git] = sm.F[fArtifact_Git]
+	}
+}
+
+func mergeArtifactFile(dst *config.ArtifactFile, dm *ArtifactFileMeta, src *config.ArtifactFile, sm *ArtifactFileMeta) {
+	if sm.F[fArtifactFile_Source].Pres == Set {
+		dst.Source = src.Source
+		dm.F[fArtifactFile_Source] = sm.F[fArtifactFile_Source]
+	}
+	if sm.F[fArtifactFile_Patched].Pres == Set {
+		dst.Patched = src.Patched
+		dm.F[fArtifactFile_Patched] = sm.F[fArtifactFile_Patched]
+	}
+	if sm.F[fArtifactFile_RemotePath].Pres == Set {
+		dst.RemotePath = src.RemotePath
+		dm.F[fArtifactFile_RemotePath] = sm.F[fArtifactFile_RemotePath]
+	}
+}
+
+func mergeArtifactGit(dst *config.ArtifactGit, dm *ArtifactGitMeta, src *config.ArtifactGit, sm *ArtifactGitMeta) {
+	if sm.F[fArtifactGit_Branch].Pres == Set {
+		dst.Branch = src.Branch
+		dm.F[fArtifactGit_Branch] = sm.F[fArtifactGit_Branch]
+	}
+	if sm.F[fArtifactGit_Commit].Pres == Set {
+		dst.Commit = src.Commit
+		dm.F[fArtifactGit_Commit] = sm.F[fArtifactGit_Commit]
 	}
 }
 
 func mergeBundle(dst *config.Bundle, dm *BundleMeta, src *config.Bundle, sm *BundleMeta) {
-	if sm.F[fBundleName].Pres == Set {
+	if sm.F[fBundle_Name].Pres == Set {
 		dst.Name = src.Name
-		dm.F[fBundleName] = sm.F[fBundleName]
+		dm.F[fBundle_Name] = sm.F[fBundle_Name]
 	}
-	if sm.F[fBundleTarget].Pres == Set {
+	if sm.F[fBundle_Target].Pres == Set {
 		dst.Target = src.Target
-		dm.F[fBundleTarget] = sm.F[fBundleTarget]
+		dm.F[fBundle_Target] = sm.F[fBundle_Target]
 	}
-	if sm.F[fBundleEnvironment].Pres == Set {
+	if sm.F[fBundle_Environment].Pres == Set {
 		dst.Environment = src.Environment
-		dm.F[fBundleEnvironment] = sm.F[fBundleEnvironment]
+		dm.F[fBundle_Environment] = sm.F[fBundle_Environment]
 	}
 	if sm.TerraformMeta != nil {
 		if dm.TerraformMeta == nil {
@@ -638,131 +2563,190 @@ func mergeBundle(dst *config.Bundle, dm *BundleMeta, src *config.Bundle, sm *Bun
 			dst.Terraform = new(config.Terraform)
 		}
 		mergeTerraform(dst.Terraform, dm.TerraformMeta, src.Terraform, sm.TerraformMeta)
-		dm.F[fBundleTerraform] = sm.F[fBundleTerraform]
+		dm.F[fBundle_Terraform] = sm.F[fBundle_Terraform]
 	}
-	if sm.F[fBundleForce].Pres == Set {
+	if sm.F[fBundle_Force].Pres == Set {
 		dst.Force = src.Force
-		dm.F[fBundleForce] = sm.F[fBundleForce]
+		dm.F[fBundle_Force] = sm.F[fBundle_Force]
 	}
 	if sm.GitMeta != nil {
 		if dm.GitMeta == nil {
 			dm.GitMeta = &GitMeta{}
 		}
 		mergeGit(&dst.Git, dm.GitMeta, &src.Git, sm.GitMeta)
-		dm.F[fBundleGit] = sm.F[fBundleGit]
+		dm.F[fBundle_Git] = sm.F[fBundle_Git]
 	}
-	if sm.F[fBundleMode].Pres == Set {
+	if sm.F[fBundle_Mode].Pres == Set {
 		dst.Mode = src.Mode
-		dm.F[fBundleMode] = sm.F[fBundleMode]
+		dm.F[fBundle_Mode] = sm.F[fBundle_Mode]
 	}
-	if sm.F[fBundleComputeId].Pres == Set {
+	if sm.F[fBundle_ComputeId].Pres == Set {
 		dst.ComputeId = src.ComputeId
-		dm.F[fBundleComputeId] = sm.F[fBundleComputeId]
+		dm.F[fBundle_ComputeId] = sm.F[fBundle_ComputeId]
 	}
-	if sm.F[fBundleClusterId].Pres == Set {
+	if sm.F[fBundle_ClusterId].Pres == Set {
 		dst.ClusterId = src.ClusterId
-		dm.F[fBundleClusterId] = sm.F[fBundleClusterId]
+		dm.F[fBundle_ClusterId] = sm.F[fBundle_ClusterId]
 	}
-	if sm.F[fBundleEngine].Pres == Set {
+	if sm.F[fBundle_Engine].Pres == Set {
 		dst.Engine = src.Engine
-		dm.F[fBundleEngine] = sm.F[fBundleEngine]
+		dm.F[fBundle_Engine] = sm.F[fBundle_Engine]
 	}
 	if sm.DeploymentMeta != nil {
 		if dm.DeploymentMeta == nil {
 			dm.DeploymentMeta = &DeploymentMeta{}
 		}
 		mergeDeployment(&dst.Deployment, dm.DeploymentMeta, &src.Deployment, sm.DeploymentMeta)
-		dm.F[fBundleDeployment] = sm.F[fBundleDeployment]
+		dm.F[fBundle_Deployment] = sm.F[fBundle_Deployment]
 	}
-	if sm.F[fBundleDatabricksCliVersion].Pres == Set {
+	if sm.F[fBundle_DatabricksCliVersion].Pres == Set {
 		dst.DatabricksCliVersion = src.DatabricksCliVersion
-		dm.F[fBundleDatabricksCliVersion] = sm.F[fBundleDatabricksCliVersion]
+		dm.F[fBundle_DatabricksCliVersion] = sm.F[fBundle_DatabricksCliVersion]
 	}
-	if sm.F[fBundleUuid].Pres == Set {
+	if sm.F[fBundle_Uuid].Pres == Set {
 		dst.Uuid = src.Uuid
-		dm.F[fBundleUuid] = sm.F[fBundleUuid]
+		dm.F[fBundle_Uuid] = sm.F[fBundle_Uuid]
 	}
 }
 
 func mergeDeployment(dst *config.Deployment, dm *DeploymentMeta, src *config.Deployment, sm *DeploymentMeta) {
-	if sm.F[fDeploymentFailOnActiveRuns].Pres == Set {
+	if sm.F[fDeployment_FailOnActiveRuns].Pres == Set {
 		dst.FailOnActiveRuns = src.FailOnActiveRuns
-		dm.F[fDeploymentFailOnActiveRuns] = sm.F[fDeploymentFailOnActiveRuns]
+		dm.F[fDeployment_FailOnActiveRuns] = sm.F[fDeployment_FailOnActiveRuns]
 	}
-	if sm.F[fDeploymentDeploymentId].Pres == Set {
+	if sm.LockMeta != nil {
+		if dm.LockMeta == nil {
+			dm.LockMeta = &LockMeta{}
+		}
+		mergeLock(&dst.Lock, dm.LockMeta, &src.Lock, sm.LockMeta)
+		dm.F[fDeployment_Lock] = sm.F[fDeployment_Lock]
+	}
+	if sm.F[fDeployment_DeploymentId].Pres == Set {
 		dst.DeploymentID = src.DeploymentID
-		dm.F[fDeploymentDeploymentId] = sm.F[fDeploymentDeploymentId]
+		dm.F[fDeployment_DeploymentId] = sm.F[fDeployment_DeploymentId]
+	}
+	if sm.F[fDeployment_LatestVersionId].Pres == Set {
+		dst.LatestVersionID = src.LatestVersionID
+		dm.F[fDeployment_LatestVersionId] = sm.F[fDeployment_LatestVersionId]
 	}
 }
 
 func mergeExperimental(dst *config.Experimental, dm *ExperimentalMeta, src *config.Experimental, sm *ExperimentalMeta) {
-	if sm.F[fExperimentalImmutableFolder].Pres == Set {
+	if sm.F[fExperimental_Scripts].Pres == Set {
+		if dst.Scripts == nil {
+			dst.Scripts = make(map[config.ScriptHook]config.Command, len(src.Scripts))
+		}
+		if dm.ScriptsMeta == nil {
+			dm.ScriptsMeta = make(map[config.ScriptHook]FieldMeta, len(src.Scripts))
+		}
+		for k, v := range src.Scripts {
+			dst.Scripts[k] = v
+			dm.ScriptsMeta[k] = sm.ScriptsMeta[k]
+		}
+		if dm.F[fExperimental_Scripts].Pres == Absent {
+			dm.F[fExperimental_Scripts] = sm.F[fExperimental_Scripts]
+		}
+	}
+	if sm.F[fExperimental_ImmutableFolder].Pres == Set {
 		dst.ImmutableFolder = src.ImmutableFolder
-		dm.F[fExperimentalImmutableFolder] = sm.F[fExperimentalImmutableFolder]
+		dm.F[fExperimental_ImmutableFolder] = sm.F[fExperimental_ImmutableFolder]
 	}
-	if sm.F[fExperimentalPythonWheelWrapper].Pres == Set {
+	if sm.F[fExperimental_PythonWheelWrapper].Pres == Set {
 		dst.PythonWheelWrapper = src.PythonWheelWrapper
-		dm.F[fExperimentalPythonWheelWrapper] = sm.F[fExperimentalPythonWheelWrapper]
+		dm.F[fExperimental_PythonWheelWrapper] = sm.F[fExperimental_PythonWheelWrapper]
 	}
-	if sm.F[fExperimentalUseLegacyRunAs].Pres == Set {
+	if sm.F[fExperimental_UseLegacyRunAs].Pres == Set {
 		dst.UseLegacyRunAs = src.UseLegacyRunAs
-		dm.F[fExperimentalUseLegacyRunAs] = sm.F[fExperimentalUseLegacyRunAs]
+		dm.F[fExperimental_UseLegacyRunAs] = sm.F[fExperimental_UseLegacyRunAs]
 	}
-	if sm.F[fExperimentalSkipNamePrefixForSchema].Pres == Set {
+	if sm.PyDABsMeta != nil {
+		if dm.PyDABsMeta == nil {
+			dm.PyDABsMeta = &PyDABsMeta{}
+		}
+		mergePyDABs(&dst.PyDABs, dm.PyDABsMeta, &src.PyDABs, sm.PyDABsMeta)
+		dm.F[fExperimental_Pydabs] = sm.F[fExperimental_Pydabs]
+	}
+	if sm.PythonMeta != nil {
+		if dm.PythonMeta == nil {
+			dm.PythonMeta = &PythonMeta{}
+		}
+		mergePython(&dst.Python, dm.PythonMeta, &src.Python, sm.PythonMeta)
+		dm.F[fExperimental_Python] = sm.F[fExperimental_Python]
+	}
+	if sm.F[fExperimental_SkipArtifactCleanup].Pres == Set {
+		dst.SkipArtifactCleanup = src.SkipArtifactCleanup
+		dm.F[fExperimental_SkipArtifactCleanup] = sm.F[fExperimental_SkipArtifactCleanup]
+	}
+	if sm.F[fExperimental_SkipNamePrefixForSchema].Pres == Set {
 		dst.SkipNamePrefixForSchema = src.SkipNamePrefixForSchema
-		dm.F[fExperimentalSkipNamePrefixForSchema] = sm.F[fExperimentalSkipNamePrefixForSchema]
+		dm.F[fExperimental_SkipNamePrefixForSchema] = sm.F[fExperimental_SkipNamePrefixForSchema]
+	}
+	if sm.F[fExperimental_DeploymentHistory].Pres == Set {
+		dst.DeploymentHistory = src.DeploymentHistory
+		dm.F[fExperimental_DeploymentHistory] = sm.F[fExperimental_DeploymentHistory]
 	}
 }
 
 func mergeGit(dst *config.Git, dm *GitMeta, src *config.Git, sm *GitMeta) {
-	if sm.F[fGitBranch].Pres == Set {
+	if sm.F[fGit_Branch].Pres == Set {
 		dst.Branch = src.Branch
-		dm.F[fGitBranch] = sm.F[fGitBranch]
+		dm.F[fGit_Branch] = sm.F[fGit_Branch]
 	}
-	if sm.F[fGitOriginUrl].Pres == Set {
+	if sm.F[fGit_OriginUrl].Pres == Set {
 		dst.OriginURL = src.OriginURL
-		dm.F[fGitOriginUrl] = sm.F[fGitOriginUrl]
+		dm.F[fGit_OriginUrl] = sm.F[fGit_OriginUrl]
 	}
-	if sm.F[fGitCommit].Pres == Set {
+	if sm.F[fGit_Commit].Pres == Set {
 		dst.Commit = src.Commit
-		dm.F[fGitCommit] = sm.F[fGitCommit]
+		dm.F[fGit_Commit] = sm.F[fGit_Commit]
 	}
-	if sm.F[fGitBundleRootPath].Pres == Set {
+	if sm.F[fGit_BundleRootPath].Pres == Set {
 		dst.BundleRootPath = src.BundleRootPath
-		dm.F[fGitBundleRootPath] = sm.F[fGitBundleRootPath]
+		dm.F[fGit_BundleRootPath] = sm.F[fGit_BundleRootPath]
 	}
-	if sm.F[fGitActualBranch].Pres == Set {
+	if sm.F[fGit_ActualBranch].Pres == Set {
 		dst.ActualBranch = src.ActualBranch
-		dm.F[fGitActualBranch] = sm.F[fGitActualBranch]
+		dm.F[fGit_ActualBranch] = sm.F[fGit_ActualBranch]
+	}
+}
+
+func mergeLock(dst *config.Lock, dm *LockMeta, src *config.Lock, sm *LockMeta) {
+	if sm.F[fLock_Enabled].Pres == Set {
+		dst.Enabled = src.Enabled
+		dm.F[fLock_Enabled] = sm.F[fLock_Enabled]
+	}
+	if sm.F[fLock_Force].Pres == Set {
+		dst.Force = src.Force
+		dm.F[fLock_Force] = sm.F[fLock_Force]
 	}
 }
 
 func mergePresets(dst *config.Presets, dm *PresetsMeta, src *config.Presets, sm *PresetsMeta) {
-	if sm.F[fPresetsNamePrefix].Pres == Set {
+	if sm.F[fPresets_NamePrefix].Pres == Set {
 		dst.NamePrefix = src.NamePrefix
-		dm.F[fPresetsNamePrefix] = sm.F[fPresetsNamePrefix]
+		dm.F[fPresets_NamePrefix] = sm.F[fPresets_NamePrefix]
 	}
-	if sm.F[fPresetsPipelinesDevelopment].Pres == Set {
+	if sm.F[fPresets_PipelinesDevelopment].Pres == Set {
 		dst.PipelinesDevelopment = src.PipelinesDevelopment
-		dm.F[fPresetsPipelinesDevelopment] = sm.F[fPresetsPipelinesDevelopment]
+		dm.F[fPresets_PipelinesDevelopment] = sm.F[fPresets_PipelinesDevelopment]
 	}
-	if sm.F[fPresetsTriggerPauseStatus].Pres == Set {
+	if sm.F[fPresets_TriggerPauseStatus].Pres == Set {
 		dst.TriggerPauseStatus = src.TriggerPauseStatus
-		dm.F[fPresetsTriggerPauseStatus] = sm.F[fPresetsTriggerPauseStatus]
+		dm.F[fPresets_TriggerPauseStatus] = sm.F[fPresets_TriggerPauseStatus]
 	}
-	if sm.F[fPresetsJobsMaxConcurrentRuns].Pres == Set {
+	if sm.F[fPresets_JobsMaxConcurrentRuns].Pres == Set {
 		dst.JobsMaxConcurrentRuns = src.JobsMaxConcurrentRuns
-		dm.F[fPresetsJobsMaxConcurrentRuns] = sm.F[fPresetsJobsMaxConcurrentRuns]
+		dm.F[fPresets_JobsMaxConcurrentRuns] = sm.F[fPresets_JobsMaxConcurrentRuns]
 	}
-	if sm.F[fPresetsSourceLinkedDeployment].Pres == Set {
+	if sm.F[fPresets_SourceLinkedDeployment].Pres == Set {
 		dst.SourceLinkedDeployment = src.SourceLinkedDeployment
-		dm.F[fPresetsSourceLinkedDeployment] = sm.F[fPresetsSourceLinkedDeployment]
+		dm.F[fPresets_SourceLinkedDeployment] = sm.F[fPresets_SourceLinkedDeployment]
 	}
-	if sm.F[fPresetsArtifactsDynamicVersion].Pres == Set {
+	if sm.F[fPresets_ArtifactsDynamicVersion].Pres == Set {
 		dst.ArtifactsDynamicVersion = src.ArtifactsDynamicVersion
-		dm.F[fPresetsArtifactsDynamicVersion] = sm.F[fPresetsArtifactsDynamicVersion]
+		dm.F[fPresets_ArtifactsDynamicVersion] = sm.F[fPresets_ArtifactsDynamicVersion]
 	}
-	if sm.F[fPresetsTags].Pres == Set {
+	if sm.F[fPresets_Tags].Pres == Set {
 		if dst.Tags == nil {
 			dst.Tags = make(map[string]string, len(src.Tags))
 		}
@@ -773,14 +2757,40 @@ func mergePresets(dst *config.Presets, dm *PresetsMeta, src *config.Presets, sm 
 			dst.Tags[k] = v
 			dm.TagsMeta[k] = sm.TagsMeta[k]
 		}
-		if dm.F[fPresetsTags].Pres == Absent {
-			dm.F[fPresetsTags] = sm.F[fPresetsTags]
+		if dm.F[fPresets_Tags].Pres == Absent {
+			dm.F[fPresets_Tags] = sm.F[fPresets_Tags]
 		}
 	}
 }
 
+func mergePyDABs(dst *config.PyDABs, dm *PyDABsMeta, src *config.PyDABs, sm *PyDABsMeta) {
+	if sm.F[fPyDABs_Enabled].Pres == Set {
+		dst.Enabled = src.Enabled
+		dm.F[fPyDABs_Enabled] = sm.F[fPyDABs_Enabled]
+	}
+}
+
+func mergePython(dst *config.Python, dm *PythonMeta, src *config.Python, sm *PythonMeta) {
+	if sm.F[fPython_Resources].Pres == Set {
+		dst.Resources = append(dst.Resources, src.Resources...)
+		if dm.F[fPython_Resources].Pres == Absent {
+			dm.F[fPython_Resources] = sm.F[fPython_Resources]
+		}
+	}
+	if sm.F[fPython_Mutators].Pres == Set {
+		dst.Mutators = append(dst.Mutators, src.Mutators...)
+		if dm.F[fPython_Mutators].Pres == Absent {
+			dm.F[fPython_Mutators] = sm.F[fPython_Mutators]
+		}
+	}
+	if sm.F[fPython_VenvPath].Pres == Set {
+		dst.VEnvPath = src.VEnvPath
+		dm.F[fPython_VenvPath] = sm.F[fPython_VenvPath]
+	}
+}
+
 func mergeResources(dst *config.Resources, dm *ResourcesMeta, src *config.Resources, sm *ResourcesMeta) {
-	if sm.F[fResourcesJobs].Pres == Set {
+	if sm.F[fResources_Jobs].Pres == Set {
 		if dst.Jobs == nil {
 			dst.Jobs = make(map[string]*resources.Job, len(src.Jobs))
 		}
@@ -801,14 +2811,1114 @@ func mergeResources(dst *config.Resources, dm *ResourcesMeta, src *config.Resour
 				dm.JobsMeta[k] = sm.JobsMeta[k]
 			}
 		}
-		if dm.F[fResourcesJobs].Pres == Absent {
-			dm.F[fResourcesJobs] = sm.F[fResourcesJobs]
+		if dm.F[fResources_Jobs].Pres == Absent {
+			dm.F[fResources_Jobs] = sm.F[fResources_Jobs]
+		}
+	}
+	if sm.F[fResources_JobRuns].Pres == Set {
+		if dst.JobRuns == nil {
+			dst.JobRuns = make(map[string]*resources.JobRun, len(src.JobRuns))
+		}
+		if dm.JobRunsMeta == nil {
+			dm.JobRunsMeta = make(map[string]*JobRunMeta, len(src.JobRuns))
+		}
+		for k, sv := range src.JobRuns {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.JobRuns[k]; ok && dv != nil {
+				if dm.JobRunsMeta[k] == nil {
+					dm.JobRunsMeta[k] = &JobRunMeta{}
+				}
+				mergeJobRun(dv, dm.JobRunsMeta[k], sv, sm.JobRunsMeta[k])
+			} else {
+				dst.JobRuns[k] = sv
+				dm.JobRunsMeta[k] = sm.JobRunsMeta[k]
+			}
+		}
+		if dm.F[fResources_JobRuns].Pres == Absent {
+			dm.F[fResources_JobRuns] = sm.F[fResources_JobRuns]
+		}
+	}
+	if sm.F[fResources_Pipelines].Pres == Set {
+		if dst.Pipelines == nil {
+			dst.Pipelines = make(map[string]*resources.Pipeline, len(src.Pipelines))
+		}
+		if dm.PipelinesMeta == nil {
+			dm.PipelinesMeta = make(map[string]*PipelineMeta, len(src.Pipelines))
+		}
+		for k, sv := range src.Pipelines {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Pipelines[k]; ok && dv != nil {
+				if dm.PipelinesMeta[k] == nil {
+					dm.PipelinesMeta[k] = &PipelineMeta{}
+				}
+				mergePipeline(dv, dm.PipelinesMeta[k], sv, sm.PipelinesMeta[k])
+			} else {
+				dst.Pipelines[k] = sv
+				dm.PipelinesMeta[k] = sm.PipelinesMeta[k]
+			}
+		}
+		if dm.F[fResources_Pipelines].Pres == Absent {
+			dm.F[fResources_Pipelines] = sm.F[fResources_Pipelines]
+		}
+	}
+	if sm.F[fResources_Features].Pres == Set {
+		if dst.Features == nil {
+			dst.Features = make(map[string]*resources.Feature, len(src.Features))
+		}
+		if dm.FeaturesMeta == nil {
+			dm.FeaturesMeta = make(map[string]*FeatureMeta, len(src.Features))
+		}
+		for k, sv := range src.Features {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Features[k]; ok && dv != nil {
+				if dm.FeaturesMeta[k] == nil {
+					dm.FeaturesMeta[k] = &FeatureMeta{}
+				}
+				mergeFeature(dv, dm.FeaturesMeta[k], sv, sm.FeaturesMeta[k])
+			} else {
+				dst.Features[k] = sv
+				dm.FeaturesMeta[k] = sm.FeaturesMeta[k]
+			}
+		}
+		if dm.F[fResources_Features].Pres == Absent {
+			dm.F[fResources_Features] = sm.F[fResources_Features]
+		}
+	}
+	if sm.F[fResources_MaterializationSets].Pres == Set {
+		if dst.MaterializationSets == nil {
+			dst.MaterializationSets = make(map[string]*resources.MaterializationSet, len(src.MaterializationSets))
+		}
+		if dm.MaterializationSetsMeta == nil {
+			dm.MaterializationSetsMeta = make(map[string]*MaterializationSetMeta, len(src.MaterializationSets))
+		}
+		for k, sv := range src.MaterializationSets {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.MaterializationSets[k]; ok && dv != nil {
+				if dm.MaterializationSetsMeta[k] == nil {
+					dm.MaterializationSetsMeta[k] = &MaterializationSetMeta{}
+				}
+				mergeMaterializationSet(dv, dm.MaterializationSetsMeta[k], sv, sm.MaterializationSetsMeta[k])
+			} else {
+				dst.MaterializationSets[k] = sv
+				dm.MaterializationSetsMeta[k] = sm.MaterializationSetsMeta[k]
+			}
+		}
+		if dm.F[fResources_MaterializationSets].Pres == Absent {
+			dm.F[fResources_MaterializationSets] = sm.F[fResources_MaterializationSets]
+		}
+	}
+	if sm.F[fResources_FeatureSpecs].Pres == Set {
+		if dst.FeatureSpecs == nil {
+			dst.FeatureSpecs = make(map[string]*resources.FeatureSpec, len(src.FeatureSpecs))
+		}
+		if dm.FeatureSpecsMeta == nil {
+			dm.FeatureSpecsMeta = make(map[string]*FeatureSpecMeta, len(src.FeatureSpecs))
+		}
+		for k, sv := range src.FeatureSpecs {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.FeatureSpecs[k]; ok && dv != nil {
+				if dm.FeatureSpecsMeta[k] == nil {
+					dm.FeatureSpecsMeta[k] = &FeatureSpecMeta{}
+				}
+				mergeFeatureSpec(dv, dm.FeatureSpecsMeta[k], sv, sm.FeatureSpecsMeta[k])
+			} else {
+				dst.FeatureSpecs[k] = sv
+				dm.FeatureSpecsMeta[k] = sm.FeatureSpecsMeta[k]
+			}
+		}
+		if dm.F[fResources_FeatureSpecs].Pres == Absent {
+			dm.F[fResources_FeatureSpecs] = sm.F[fResources_FeatureSpecs]
+		}
+	}
+	if sm.F[fResources_Models].Pres == Set {
+		if dst.Models == nil {
+			dst.Models = make(map[string]*resources.MlflowModel, len(src.Models))
+		}
+		if dm.ModelsMeta == nil {
+			dm.ModelsMeta = make(map[string]*MlflowModelMeta, len(src.Models))
+		}
+		for k, sv := range src.Models {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Models[k]; ok && dv != nil {
+				if dm.ModelsMeta[k] == nil {
+					dm.ModelsMeta[k] = &MlflowModelMeta{}
+				}
+				mergeMlflowModel(dv, dm.ModelsMeta[k], sv, sm.ModelsMeta[k])
+			} else {
+				dst.Models[k] = sv
+				dm.ModelsMeta[k] = sm.ModelsMeta[k]
+			}
+		}
+		if dm.F[fResources_Models].Pres == Absent {
+			dm.F[fResources_Models] = sm.F[fResources_Models]
+		}
+	}
+	if sm.F[fResources_Experiments].Pres == Set {
+		if dst.Experiments == nil {
+			dst.Experiments = make(map[string]*resources.MlflowExperiment, len(src.Experiments))
+		}
+		if dm.ExperimentsMeta == nil {
+			dm.ExperimentsMeta = make(map[string]*MlflowExperimentMeta, len(src.Experiments))
+		}
+		for k, sv := range src.Experiments {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Experiments[k]; ok && dv != nil {
+				if dm.ExperimentsMeta[k] == nil {
+					dm.ExperimentsMeta[k] = &MlflowExperimentMeta{}
+				}
+				mergeMlflowExperiment(dv, dm.ExperimentsMeta[k], sv, sm.ExperimentsMeta[k])
+			} else {
+				dst.Experiments[k] = sv
+				dm.ExperimentsMeta[k] = sm.ExperimentsMeta[k]
+			}
+		}
+		if dm.F[fResources_Experiments].Pres == Absent {
+			dm.F[fResources_Experiments] = sm.F[fResources_Experiments]
+		}
+	}
+	if sm.F[fResources_ModelServingEndpoints].Pres == Set {
+		if dst.ModelServingEndpoints == nil {
+			dst.ModelServingEndpoints = make(map[string]*resources.ModelServingEndpoint, len(src.ModelServingEndpoints))
+		}
+		if dm.ModelServingEndpointsMeta == nil {
+			dm.ModelServingEndpointsMeta = make(map[string]*ModelServingEndpointMeta, len(src.ModelServingEndpoints))
+		}
+		for k, sv := range src.ModelServingEndpoints {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.ModelServingEndpoints[k]; ok && dv != nil {
+				if dm.ModelServingEndpointsMeta[k] == nil {
+					dm.ModelServingEndpointsMeta[k] = &ModelServingEndpointMeta{}
+				}
+				mergeModelServingEndpoint(dv, dm.ModelServingEndpointsMeta[k], sv, sm.ModelServingEndpointsMeta[k])
+			} else {
+				dst.ModelServingEndpoints[k] = sv
+				dm.ModelServingEndpointsMeta[k] = sm.ModelServingEndpointsMeta[k]
+			}
+		}
+		if dm.F[fResources_ModelServingEndpoints].Pres == Absent {
+			dm.F[fResources_ModelServingEndpoints] = sm.F[fResources_ModelServingEndpoints]
+		}
+	}
+	if sm.F[fResources_ModelServices].Pres == Set {
+		if dst.ModelServices == nil {
+			dst.ModelServices = make(map[string]*resources.ModelService, len(src.ModelServices))
+		}
+		if dm.ModelServicesMeta == nil {
+			dm.ModelServicesMeta = make(map[string]*ModelServiceMeta, len(src.ModelServices))
+		}
+		for k, sv := range src.ModelServices {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.ModelServices[k]; ok && dv != nil {
+				if dm.ModelServicesMeta[k] == nil {
+					dm.ModelServicesMeta[k] = &ModelServiceMeta{}
+				}
+				mergeModelService(dv, dm.ModelServicesMeta[k], sv, sm.ModelServicesMeta[k])
+			} else {
+				dst.ModelServices[k] = sv
+				dm.ModelServicesMeta[k] = sm.ModelServicesMeta[k]
+			}
+		}
+		if dm.F[fResources_ModelServices].Pres == Absent {
+			dm.F[fResources_ModelServices] = sm.F[fResources_ModelServices]
+		}
+	}
+	if sm.F[fResources_McpServices].Pres == Set {
+		if dst.McpServices == nil {
+			dst.McpServices = make(map[string]*resources.McpService, len(src.McpServices))
+		}
+		if dm.McpServicesMeta == nil {
+			dm.McpServicesMeta = make(map[string]*McpServiceMeta, len(src.McpServices))
+		}
+		for k, sv := range src.McpServices {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.McpServices[k]; ok && dv != nil {
+				if dm.McpServicesMeta[k] == nil {
+					dm.McpServicesMeta[k] = &McpServiceMeta{}
+				}
+				mergeMcpService(dv, dm.McpServicesMeta[k], sv, sm.McpServicesMeta[k])
+			} else {
+				dst.McpServices[k] = sv
+				dm.McpServicesMeta[k] = sm.McpServicesMeta[k]
+			}
+		}
+		if dm.F[fResources_McpServices].Pres == Absent {
+			dm.F[fResources_McpServices] = sm.F[fResources_McpServices]
+		}
+	}
+	if sm.F[fResources_ModelProviderServices].Pres == Set {
+		if dst.ModelProviderServices == nil {
+			dst.ModelProviderServices = make(map[string]*resources.ModelProviderService, len(src.ModelProviderServices))
+		}
+		if dm.ModelProviderServicesMeta == nil {
+			dm.ModelProviderServicesMeta = make(map[string]*ModelProviderServiceMeta, len(src.ModelProviderServices))
+		}
+		for k, sv := range src.ModelProviderServices {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.ModelProviderServices[k]; ok && dv != nil {
+				if dm.ModelProviderServicesMeta[k] == nil {
+					dm.ModelProviderServicesMeta[k] = &ModelProviderServiceMeta{}
+				}
+				mergeModelProviderService(dv, dm.ModelProviderServicesMeta[k], sv, sm.ModelProviderServicesMeta[k])
+			} else {
+				dst.ModelProviderServices[k] = sv
+				dm.ModelProviderServicesMeta[k] = sm.ModelProviderServicesMeta[k]
+			}
+		}
+		if dm.F[fResources_ModelProviderServices].Pres == Absent {
+			dm.F[fResources_ModelProviderServices] = sm.F[fResources_ModelProviderServices]
+		}
+	}
+	if sm.F[fResources_RegisteredModels].Pres == Set {
+		if dst.RegisteredModels == nil {
+			dst.RegisteredModels = make(map[string]*resources.RegisteredModel, len(src.RegisteredModels))
+		}
+		if dm.RegisteredModelsMeta == nil {
+			dm.RegisteredModelsMeta = make(map[string]*RegisteredModelMeta, len(src.RegisteredModels))
+		}
+		for k, sv := range src.RegisteredModels {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.RegisteredModels[k]; ok && dv != nil {
+				if dm.RegisteredModelsMeta[k] == nil {
+					dm.RegisteredModelsMeta[k] = &RegisteredModelMeta{}
+				}
+				mergeRegisteredModel(dv, dm.RegisteredModelsMeta[k], sv, sm.RegisteredModelsMeta[k])
+			} else {
+				dst.RegisteredModels[k] = sv
+				dm.RegisteredModelsMeta[k] = sm.RegisteredModelsMeta[k]
+			}
+		}
+		if dm.F[fResources_RegisteredModels].Pres == Absent {
+			dm.F[fResources_RegisteredModels] = sm.F[fResources_RegisteredModels]
+		}
+	}
+	if sm.F[fResources_QualityMonitors].Pres == Set {
+		if dst.QualityMonitors == nil {
+			dst.QualityMonitors = make(map[string]*resources.QualityMonitor, len(src.QualityMonitors))
+		}
+		if dm.QualityMonitorsMeta == nil {
+			dm.QualityMonitorsMeta = make(map[string]*QualityMonitorMeta, len(src.QualityMonitors))
+		}
+		for k, sv := range src.QualityMonitors {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.QualityMonitors[k]; ok && dv != nil {
+				if dm.QualityMonitorsMeta[k] == nil {
+					dm.QualityMonitorsMeta[k] = &QualityMonitorMeta{}
+				}
+				mergeQualityMonitor(dv, dm.QualityMonitorsMeta[k], sv, sm.QualityMonitorsMeta[k])
+			} else {
+				dst.QualityMonitors[k] = sv
+				dm.QualityMonitorsMeta[k] = sm.QualityMonitorsMeta[k]
+			}
+		}
+		if dm.F[fResources_QualityMonitors].Pres == Absent {
+			dm.F[fResources_QualityMonitors] = sm.F[fResources_QualityMonitors]
+		}
+	}
+	if sm.F[fResources_DataQualityMonitors].Pres == Set {
+		if dst.DataQualityMonitors == nil {
+			dst.DataQualityMonitors = make(map[string]*resources.DataQualityMonitor, len(src.DataQualityMonitors))
+		}
+		if dm.DataQualityMonitorsMeta == nil {
+			dm.DataQualityMonitorsMeta = make(map[string]*DataQualityMonitorMeta, len(src.DataQualityMonitors))
+		}
+		for k, sv := range src.DataQualityMonitors {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.DataQualityMonitors[k]; ok && dv != nil {
+				if dm.DataQualityMonitorsMeta[k] == nil {
+					dm.DataQualityMonitorsMeta[k] = &DataQualityMonitorMeta{}
+				}
+				mergeDataQualityMonitor(dv, dm.DataQualityMonitorsMeta[k], sv, sm.DataQualityMonitorsMeta[k])
+			} else {
+				dst.DataQualityMonitors[k] = sv
+				dm.DataQualityMonitorsMeta[k] = sm.DataQualityMonitorsMeta[k]
+			}
+		}
+		if dm.F[fResources_DataQualityMonitors].Pres == Absent {
+			dm.F[fResources_DataQualityMonitors] = sm.F[fResources_DataQualityMonitors]
+		}
+	}
+	if sm.F[fResources_Catalogs].Pres == Set {
+		if dst.Catalogs == nil {
+			dst.Catalogs = make(map[string]*resources.Catalog, len(src.Catalogs))
+		}
+		if dm.CatalogsMeta == nil {
+			dm.CatalogsMeta = make(map[string]*CatalogMeta, len(src.Catalogs))
+		}
+		for k, sv := range src.Catalogs {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Catalogs[k]; ok && dv != nil {
+				if dm.CatalogsMeta[k] == nil {
+					dm.CatalogsMeta[k] = &CatalogMeta{}
+				}
+				mergeCatalog(dv, dm.CatalogsMeta[k], sv, sm.CatalogsMeta[k])
+			} else {
+				dst.Catalogs[k] = sv
+				dm.CatalogsMeta[k] = sm.CatalogsMeta[k]
+			}
+		}
+		if dm.F[fResources_Catalogs].Pres == Absent {
+			dm.F[fResources_Catalogs] = sm.F[fResources_Catalogs]
+		}
+	}
+	if sm.F[fResources_Schemas].Pres == Set {
+		if dst.Schemas == nil {
+			dst.Schemas = make(map[string]*resources.Schema, len(src.Schemas))
+		}
+		if dm.SchemasMeta == nil {
+			dm.SchemasMeta = make(map[string]*SchemaMeta, len(src.Schemas))
+		}
+		for k, sv := range src.Schemas {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Schemas[k]; ok && dv != nil {
+				if dm.SchemasMeta[k] == nil {
+					dm.SchemasMeta[k] = &SchemaMeta{}
+				}
+				mergeSchema(dv, dm.SchemasMeta[k], sv, sm.SchemasMeta[k])
+			} else {
+				dst.Schemas[k] = sv
+				dm.SchemasMeta[k] = sm.SchemasMeta[k]
+			}
+		}
+		if dm.F[fResources_Schemas].Pres == Absent {
+			dm.F[fResources_Schemas] = sm.F[fResources_Schemas]
+		}
+	}
+	if sm.F[fResources_Volumes].Pres == Set {
+		if dst.Volumes == nil {
+			dst.Volumes = make(map[string]*resources.Volume, len(src.Volumes))
+		}
+		if dm.VolumesMeta == nil {
+			dm.VolumesMeta = make(map[string]*VolumeMeta, len(src.Volumes))
+		}
+		for k, sv := range src.Volumes {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Volumes[k]; ok && dv != nil {
+				if dm.VolumesMeta[k] == nil {
+					dm.VolumesMeta[k] = &VolumeMeta{}
+				}
+				mergeVolume(dv, dm.VolumesMeta[k], sv, sm.VolumesMeta[k])
+			} else {
+				dst.Volumes[k] = sv
+				dm.VolumesMeta[k] = sm.VolumesMeta[k]
+			}
+		}
+		if dm.F[fResources_Volumes].Pres == Absent {
+			dm.F[fResources_Volumes] = sm.F[fResources_Volumes]
+		}
+	}
+	if sm.F[fResources_ExternalLocations].Pres == Set {
+		if dst.ExternalLocations == nil {
+			dst.ExternalLocations = make(map[string]*resources.ExternalLocation, len(src.ExternalLocations))
+		}
+		if dm.ExternalLocationsMeta == nil {
+			dm.ExternalLocationsMeta = make(map[string]*ExternalLocationMeta, len(src.ExternalLocations))
+		}
+		for k, sv := range src.ExternalLocations {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.ExternalLocations[k]; ok && dv != nil {
+				if dm.ExternalLocationsMeta[k] == nil {
+					dm.ExternalLocationsMeta[k] = &ExternalLocationMeta{}
+				}
+				mergeExternalLocation(dv, dm.ExternalLocationsMeta[k], sv, sm.ExternalLocationsMeta[k])
+			} else {
+				dst.ExternalLocations[k] = sv
+				dm.ExternalLocationsMeta[k] = sm.ExternalLocationsMeta[k]
+			}
+		}
+		if dm.F[fResources_ExternalLocations].Pres == Absent {
+			dm.F[fResources_ExternalLocations] = sm.F[fResources_ExternalLocations]
+		}
+	}
+	if sm.F[fResources_Clusters].Pres == Set {
+		if dst.Clusters == nil {
+			dst.Clusters = make(map[string]*resources.Cluster, len(src.Clusters))
+		}
+		if dm.ClustersMeta == nil {
+			dm.ClustersMeta = make(map[string]*ClusterMeta, len(src.Clusters))
+		}
+		for k, sv := range src.Clusters {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Clusters[k]; ok && dv != nil {
+				if dm.ClustersMeta[k] == nil {
+					dm.ClustersMeta[k] = &ClusterMeta{}
+				}
+				mergeCluster(dv, dm.ClustersMeta[k], sv, sm.ClustersMeta[k])
+			} else {
+				dst.Clusters[k] = sv
+				dm.ClustersMeta[k] = sm.ClustersMeta[k]
+			}
+		}
+		if dm.F[fResources_Clusters].Pres == Absent {
+			dm.F[fResources_Clusters] = sm.F[fResources_Clusters]
+		}
+	}
+	if sm.F[fResources_Dashboards].Pres == Set {
+		if dst.Dashboards == nil {
+			dst.Dashboards = make(map[string]*resources.Dashboard, len(src.Dashboards))
+		}
+		if dm.DashboardsMeta == nil {
+			dm.DashboardsMeta = make(map[string]*DashboardMeta, len(src.Dashboards))
+		}
+		for k, sv := range src.Dashboards {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Dashboards[k]; ok && dv != nil {
+				if dm.DashboardsMeta[k] == nil {
+					dm.DashboardsMeta[k] = &DashboardMeta{}
+				}
+				mergeDashboard(dv, dm.DashboardsMeta[k], sv, sm.DashboardsMeta[k])
+			} else {
+				dst.Dashboards[k] = sv
+				dm.DashboardsMeta[k] = sm.DashboardsMeta[k]
+			}
+		}
+		if dm.F[fResources_Dashboards].Pres == Absent {
+			dm.F[fResources_Dashboards] = sm.F[fResources_Dashboards]
+		}
+	}
+	if sm.F[fResources_GenieSpaces].Pres == Set {
+		if dst.GenieSpaces == nil {
+			dst.GenieSpaces = make(map[string]*resources.GenieSpace, len(src.GenieSpaces))
+		}
+		if dm.GenieSpacesMeta == nil {
+			dm.GenieSpacesMeta = make(map[string]*GenieSpaceMeta, len(src.GenieSpaces))
+		}
+		for k, sv := range src.GenieSpaces {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.GenieSpaces[k]; ok && dv != nil {
+				if dm.GenieSpacesMeta[k] == nil {
+					dm.GenieSpacesMeta[k] = &GenieSpaceMeta{}
+				}
+				mergeGenieSpace(dv, dm.GenieSpacesMeta[k], sv, sm.GenieSpacesMeta[k])
+			} else {
+				dst.GenieSpaces[k] = sv
+				dm.GenieSpacesMeta[k] = sm.GenieSpacesMeta[k]
+			}
+		}
+		if dm.F[fResources_GenieSpaces].Pres == Absent {
+			dm.F[fResources_GenieSpaces] = sm.F[fResources_GenieSpaces]
+		}
+	}
+	if sm.F[fResources_GenieAgents].Pres == Set {
+		if dst.GenieAgents == nil {
+			dst.GenieAgents = make(map[string]*resources.GenieAgent, len(src.GenieAgents))
+		}
+		if dm.GenieAgentsMeta == nil {
+			dm.GenieAgentsMeta = make(map[string]*GenieAgentMeta, len(src.GenieAgents))
+		}
+		for k, sv := range src.GenieAgents {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.GenieAgents[k]; ok && dv != nil {
+				if dm.GenieAgentsMeta[k] == nil {
+					dm.GenieAgentsMeta[k] = &GenieAgentMeta{}
+				}
+				mergeGenieAgent(dv, dm.GenieAgentsMeta[k], sv, sm.GenieAgentsMeta[k])
+			} else {
+				dst.GenieAgents[k] = sv
+				dm.GenieAgentsMeta[k] = sm.GenieAgentsMeta[k]
+			}
+		}
+		if dm.F[fResources_GenieAgents].Pres == Absent {
+			dm.F[fResources_GenieAgents] = sm.F[fResources_GenieAgents]
+		}
+	}
+	if sm.F[fResources_Apps].Pres == Set {
+		if dst.Apps == nil {
+			dst.Apps = make(map[string]*resources.App, len(src.Apps))
+		}
+		if dm.AppsMeta == nil {
+			dm.AppsMeta = make(map[string]*AppMeta, len(src.Apps))
+		}
+		for k, sv := range src.Apps {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Apps[k]; ok && dv != nil {
+				if dm.AppsMeta[k] == nil {
+					dm.AppsMeta[k] = &AppMeta{}
+				}
+				mergeApp(dv, dm.AppsMeta[k], sv, sm.AppsMeta[k])
+			} else {
+				dst.Apps[k] = sv
+				dm.AppsMeta[k] = sm.AppsMeta[k]
+			}
+		}
+		if dm.F[fResources_Apps].Pres == Absent {
+			dm.F[fResources_Apps] = sm.F[fResources_Apps]
+		}
+	}
+	if sm.F[fResources_SecretScopes].Pres == Set {
+		if dst.SecretScopes == nil {
+			dst.SecretScopes = make(map[string]*resources.SecretScope, len(src.SecretScopes))
+		}
+		if dm.SecretScopesMeta == nil {
+			dm.SecretScopesMeta = make(map[string]*SecretScopeMeta, len(src.SecretScopes))
+		}
+		for k, sv := range src.SecretScopes {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.SecretScopes[k]; ok && dv != nil {
+				if dm.SecretScopesMeta[k] == nil {
+					dm.SecretScopesMeta[k] = &SecretScopeMeta{}
+				}
+				mergeSecretScope(dv, dm.SecretScopesMeta[k], sv, sm.SecretScopesMeta[k])
+			} else {
+				dst.SecretScopes[k] = sv
+				dm.SecretScopesMeta[k] = sm.SecretScopesMeta[k]
+			}
+		}
+		if dm.F[fResources_SecretScopes].Pres == Absent {
+			dm.F[fResources_SecretScopes] = sm.F[fResources_SecretScopes]
+		}
+	}
+	if sm.F[fResources_Alerts].Pres == Set {
+		if dst.Alerts == nil {
+			dst.Alerts = make(map[string]*resources.Alert, len(src.Alerts))
+		}
+		if dm.AlertsMeta == nil {
+			dm.AlertsMeta = make(map[string]*AlertMeta, len(src.Alerts))
+		}
+		for k, sv := range src.Alerts {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Alerts[k]; ok && dv != nil {
+				if dm.AlertsMeta[k] == nil {
+					dm.AlertsMeta[k] = &AlertMeta{}
+				}
+				mergeAlert(dv, dm.AlertsMeta[k], sv, sm.AlertsMeta[k])
+			} else {
+				dst.Alerts[k] = sv
+				dm.AlertsMeta[k] = sm.AlertsMeta[k]
+			}
+		}
+		if dm.F[fResources_Alerts].Pres == Absent {
+			dm.F[fResources_Alerts] = sm.F[fResources_Alerts]
+		}
+	}
+	if sm.F[fResources_SqlWarehouses].Pres == Set {
+		if dst.SqlWarehouses == nil {
+			dst.SqlWarehouses = make(map[string]*resources.SqlWarehouse, len(src.SqlWarehouses))
+		}
+		if dm.SqlWarehousesMeta == nil {
+			dm.SqlWarehousesMeta = make(map[string]*SqlWarehouseMeta, len(src.SqlWarehouses))
+		}
+		for k, sv := range src.SqlWarehouses {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.SqlWarehouses[k]; ok && dv != nil {
+				if dm.SqlWarehousesMeta[k] == nil {
+					dm.SqlWarehousesMeta[k] = &SqlWarehouseMeta{}
+				}
+				mergeSqlWarehouse(dv, dm.SqlWarehousesMeta[k], sv, sm.SqlWarehousesMeta[k])
+			} else {
+				dst.SqlWarehouses[k] = sv
+				dm.SqlWarehousesMeta[k] = sm.SqlWarehousesMeta[k]
+			}
+		}
+		if dm.F[fResources_SqlWarehouses].Pres == Absent {
+			dm.F[fResources_SqlWarehouses] = sm.F[fResources_SqlWarehouses]
+		}
+	}
+	if sm.F[fResources_DatabaseInstances].Pres == Set {
+		if dst.DatabaseInstances == nil {
+			dst.DatabaseInstances = make(map[string]*resources.DatabaseInstance, len(src.DatabaseInstances))
+		}
+		if dm.DatabaseInstancesMeta == nil {
+			dm.DatabaseInstancesMeta = make(map[string]*DatabaseInstanceMeta, len(src.DatabaseInstances))
+		}
+		for k, sv := range src.DatabaseInstances {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.DatabaseInstances[k]; ok && dv != nil {
+				if dm.DatabaseInstancesMeta[k] == nil {
+					dm.DatabaseInstancesMeta[k] = &DatabaseInstanceMeta{}
+				}
+				mergeDatabaseInstance(dv, dm.DatabaseInstancesMeta[k], sv, sm.DatabaseInstancesMeta[k])
+			} else {
+				dst.DatabaseInstances[k] = sv
+				dm.DatabaseInstancesMeta[k] = sm.DatabaseInstancesMeta[k]
+			}
+		}
+		if dm.F[fResources_DatabaseInstances].Pres == Absent {
+			dm.F[fResources_DatabaseInstances] = sm.F[fResources_DatabaseInstances]
+		}
+	}
+	if sm.F[fResources_DatabaseCatalogs].Pres == Set {
+		if dst.DatabaseCatalogs == nil {
+			dst.DatabaseCatalogs = make(map[string]*resources.DatabaseCatalog, len(src.DatabaseCatalogs))
+		}
+		if dm.DatabaseCatalogsMeta == nil {
+			dm.DatabaseCatalogsMeta = make(map[string]*DatabaseCatalogMeta, len(src.DatabaseCatalogs))
+		}
+		for k, sv := range src.DatabaseCatalogs {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.DatabaseCatalogs[k]; ok && dv != nil {
+				if dm.DatabaseCatalogsMeta[k] == nil {
+					dm.DatabaseCatalogsMeta[k] = &DatabaseCatalogMeta{}
+				}
+				mergeDatabaseCatalog(dv, dm.DatabaseCatalogsMeta[k], sv, sm.DatabaseCatalogsMeta[k])
+			} else {
+				dst.DatabaseCatalogs[k] = sv
+				dm.DatabaseCatalogsMeta[k] = sm.DatabaseCatalogsMeta[k]
+			}
+		}
+		if dm.F[fResources_DatabaseCatalogs].Pres == Absent {
+			dm.F[fResources_DatabaseCatalogs] = sm.F[fResources_DatabaseCatalogs]
+		}
+	}
+	if sm.F[fResources_SyncedDatabaseTables].Pres == Set {
+		if dst.SyncedDatabaseTables == nil {
+			dst.SyncedDatabaseTables = make(map[string]*resources.SyncedDatabaseTable, len(src.SyncedDatabaseTables))
+		}
+		if dm.SyncedDatabaseTablesMeta == nil {
+			dm.SyncedDatabaseTablesMeta = make(map[string]*SyncedDatabaseTableMeta, len(src.SyncedDatabaseTables))
+		}
+		for k, sv := range src.SyncedDatabaseTables {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.SyncedDatabaseTables[k]; ok && dv != nil {
+				if dm.SyncedDatabaseTablesMeta[k] == nil {
+					dm.SyncedDatabaseTablesMeta[k] = &SyncedDatabaseTableMeta{}
+				}
+				mergeSyncedDatabaseTable(dv, dm.SyncedDatabaseTablesMeta[k], sv, sm.SyncedDatabaseTablesMeta[k])
+			} else {
+				dst.SyncedDatabaseTables[k] = sv
+				dm.SyncedDatabaseTablesMeta[k] = sm.SyncedDatabaseTablesMeta[k]
+			}
+		}
+		if dm.F[fResources_SyncedDatabaseTables].Pres == Absent {
+			dm.F[fResources_SyncedDatabaseTables] = sm.F[fResources_SyncedDatabaseTables]
+		}
+	}
+	if sm.F[fResources_PostgresProjects].Pres == Set {
+		if dst.PostgresProjects == nil {
+			dst.PostgresProjects = make(map[string]*resources.PostgresProject, len(src.PostgresProjects))
+		}
+		if dm.PostgresProjectsMeta == nil {
+			dm.PostgresProjectsMeta = make(map[string]*PostgresProjectMeta, len(src.PostgresProjects))
+		}
+		for k, sv := range src.PostgresProjects {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresProjects[k]; ok && dv != nil {
+				if dm.PostgresProjectsMeta[k] == nil {
+					dm.PostgresProjectsMeta[k] = &PostgresProjectMeta{}
+				}
+				mergePostgresProject(dv, dm.PostgresProjectsMeta[k], sv, sm.PostgresProjectsMeta[k])
+			} else {
+				dst.PostgresProjects[k] = sv
+				dm.PostgresProjectsMeta[k] = sm.PostgresProjectsMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresProjects].Pres == Absent {
+			dm.F[fResources_PostgresProjects] = sm.F[fResources_PostgresProjects]
+		}
+	}
+	if sm.F[fResources_PostgresBranches].Pres == Set {
+		if dst.PostgresBranches == nil {
+			dst.PostgresBranches = make(map[string]*resources.PostgresBranch, len(src.PostgresBranches))
+		}
+		if dm.PostgresBranchesMeta == nil {
+			dm.PostgresBranchesMeta = make(map[string]*PostgresBranchMeta, len(src.PostgresBranches))
+		}
+		for k, sv := range src.PostgresBranches {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresBranches[k]; ok && dv != nil {
+				if dm.PostgresBranchesMeta[k] == nil {
+					dm.PostgresBranchesMeta[k] = &PostgresBranchMeta{}
+				}
+				mergePostgresBranch(dv, dm.PostgresBranchesMeta[k], sv, sm.PostgresBranchesMeta[k])
+			} else {
+				dst.PostgresBranches[k] = sv
+				dm.PostgresBranchesMeta[k] = sm.PostgresBranchesMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresBranches].Pres == Absent {
+			dm.F[fResources_PostgresBranches] = sm.F[fResources_PostgresBranches]
+		}
+	}
+	if sm.F[fResources_PostgresEndpoints].Pres == Set {
+		if dst.PostgresEndpoints == nil {
+			dst.PostgresEndpoints = make(map[string]*resources.PostgresEndpoint, len(src.PostgresEndpoints))
+		}
+		if dm.PostgresEndpointsMeta == nil {
+			dm.PostgresEndpointsMeta = make(map[string]*PostgresEndpointMeta, len(src.PostgresEndpoints))
+		}
+		for k, sv := range src.PostgresEndpoints {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresEndpoints[k]; ok && dv != nil {
+				if dm.PostgresEndpointsMeta[k] == nil {
+					dm.PostgresEndpointsMeta[k] = &PostgresEndpointMeta{}
+				}
+				mergePostgresEndpoint(dv, dm.PostgresEndpointsMeta[k], sv, sm.PostgresEndpointsMeta[k])
+			} else {
+				dst.PostgresEndpoints[k] = sv
+				dm.PostgresEndpointsMeta[k] = sm.PostgresEndpointsMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresEndpoints].Pres == Absent {
+			dm.F[fResources_PostgresEndpoints] = sm.F[fResources_PostgresEndpoints]
+		}
+	}
+	if sm.F[fResources_PostgresCatalogs].Pres == Set {
+		if dst.PostgresCatalogs == nil {
+			dst.PostgresCatalogs = make(map[string]*resources.PostgresCatalog, len(src.PostgresCatalogs))
+		}
+		if dm.PostgresCatalogsMeta == nil {
+			dm.PostgresCatalogsMeta = make(map[string]*PostgresCatalogMeta, len(src.PostgresCatalogs))
+		}
+		for k, sv := range src.PostgresCatalogs {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresCatalogs[k]; ok && dv != nil {
+				if dm.PostgresCatalogsMeta[k] == nil {
+					dm.PostgresCatalogsMeta[k] = &PostgresCatalogMeta{}
+				}
+				mergePostgresCatalog(dv, dm.PostgresCatalogsMeta[k], sv, sm.PostgresCatalogsMeta[k])
+			} else {
+				dst.PostgresCatalogs[k] = sv
+				dm.PostgresCatalogsMeta[k] = sm.PostgresCatalogsMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresCatalogs].Pres == Absent {
+			dm.F[fResources_PostgresCatalogs] = sm.F[fResources_PostgresCatalogs]
+		}
+	}
+	if sm.F[fResources_PostgresDatabases].Pres == Set {
+		if dst.PostgresDatabases == nil {
+			dst.PostgresDatabases = make(map[string]*resources.PostgresDatabase, len(src.PostgresDatabases))
+		}
+		if dm.PostgresDatabasesMeta == nil {
+			dm.PostgresDatabasesMeta = make(map[string]*PostgresDatabaseMeta, len(src.PostgresDatabases))
+		}
+		for k, sv := range src.PostgresDatabases {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresDatabases[k]; ok && dv != nil {
+				if dm.PostgresDatabasesMeta[k] == nil {
+					dm.PostgresDatabasesMeta[k] = &PostgresDatabaseMeta{}
+				}
+				mergePostgresDatabase(dv, dm.PostgresDatabasesMeta[k], sv, sm.PostgresDatabasesMeta[k])
+			} else {
+				dst.PostgresDatabases[k] = sv
+				dm.PostgresDatabasesMeta[k] = sm.PostgresDatabasesMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresDatabases].Pres == Absent {
+			dm.F[fResources_PostgresDatabases] = sm.F[fResources_PostgresDatabases]
+		}
+	}
+	if sm.F[fResources_PostgresRoles].Pres == Set {
+		if dst.PostgresRoles == nil {
+			dst.PostgresRoles = make(map[string]*resources.PostgresRole, len(src.PostgresRoles))
+		}
+		if dm.PostgresRolesMeta == nil {
+			dm.PostgresRolesMeta = make(map[string]*PostgresRoleMeta, len(src.PostgresRoles))
+		}
+		for k, sv := range src.PostgresRoles {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresRoles[k]; ok && dv != nil {
+				if dm.PostgresRolesMeta[k] == nil {
+					dm.PostgresRolesMeta[k] = &PostgresRoleMeta{}
+				}
+				mergePostgresRole(dv, dm.PostgresRolesMeta[k], sv, sm.PostgresRolesMeta[k])
+			} else {
+				dst.PostgresRoles[k] = sv
+				dm.PostgresRolesMeta[k] = sm.PostgresRolesMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresRoles].Pres == Absent {
+			dm.F[fResources_PostgresRoles] = sm.F[fResources_PostgresRoles]
+		}
+	}
+	if sm.F[fResources_PostgresSyncedTables].Pres == Set {
+		if dst.PostgresSyncedTables == nil {
+			dst.PostgresSyncedTables = make(map[string]*resources.PostgresSyncedTable, len(src.PostgresSyncedTables))
+		}
+		if dm.PostgresSyncedTablesMeta == nil {
+			dm.PostgresSyncedTablesMeta = make(map[string]*PostgresSyncedTableMeta, len(src.PostgresSyncedTables))
+		}
+		for k, sv := range src.PostgresSyncedTables {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresSyncedTables[k]; ok && dv != nil {
+				if dm.PostgresSyncedTablesMeta[k] == nil {
+					dm.PostgresSyncedTablesMeta[k] = &PostgresSyncedTableMeta{}
+				}
+				mergePostgresSyncedTable(dv, dm.PostgresSyncedTablesMeta[k], sv, sm.PostgresSyncedTablesMeta[k])
+			} else {
+				dst.PostgresSyncedTables[k] = sv
+				dm.PostgresSyncedTablesMeta[k] = sm.PostgresSyncedTablesMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresSyncedTables].Pres == Absent {
+			dm.F[fResources_PostgresSyncedTables] = sm.F[fResources_PostgresSyncedTables]
+		}
+	}
+	if sm.F[fResources_PostgresSnapshotSchedules].Pres == Set {
+		if dst.PostgresSnapshotSchedules == nil {
+			dst.PostgresSnapshotSchedules = make(map[string]*resources.PostgresSnapshotSchedule, len(src.PostgresSnapshotSchedules))
+		}
+		if dm.PostgresSnapshotSchedulesMeta == nil {
+			dm.PostgresSnapshotSchedulesMeta = make(map[string]*PostgresSnapshotScheduleMeta, len(src.PostgresSnapshotSchedules))
+		}
+		for k, sv := range src.PostgresSnapshotSchedules {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresSnapshotSchedules[k]; ok && dv != nil {
+				if dm.PostgresSnapshotSchedulesMeta[k] == nil {
+					dm.PostgresSnapshotSchedulesMeta[k] = &PostgresSnapshotScheduleMeta{}
+				}
+				mergePostgresSnapshotSchedule(dv, dm.PostgresSnapshotSchedulesMeta[k], sv, sm.PostgresSnapshotSchedulesMeta[k])
+			} else {
+				dst.PostgresSnapshotSchedules[k] = sv
+				dm.PostgresSnapshotSchedulesMeta[k] = sm.PostgresSnapshotSchedulesMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresSnapshotSchedules].Pres == Absent {
+			dm.F[fResources_PostgresSnapshotSchedules] = sm.F[fResources_PostgresSnapshotSchedules]
+		}
+	}
+	if sm.F[fResources_PostgresDataApis].Pres == Set {
+		if dst.PostgresDataApis == nil {
+			dst.PostgresDataApis = make(map[string]*resources.PostgresDataApi, len(src.PostgresDataApis))
+		}
+		if dm.PostgresDataApisMeta == nil {
+			dm.PostgresDataApisMeta = make(map[string]*PostgresDataApiMeta, len(src.PostgresDataApis))
+		}
+		for k, sv := range src.PostgresDataApis {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.PostgresDataApis[k]; ok && dv != nil {
+				if dm.PostgresDataApisMeta[k] == nil {
+					dm.PostgresDataApisMeta[k] = &PostgresDataApiMeta{}
+				}
+				mergePostgresDataApi(dv, dm.PostgresDataApisMeta[k], sv, sm.PostgresDataApisMeta[k])
+			} else {
+				dst.PostgresDataApis[k] = sv
+				dm.PostgresDataApisMeta[k] = sm.PostgresDataApisMeta[k]
+			}
+		}
+		if dm.F[fResources_PostgresDataApis].Pres == Absent {
+			dm.F[fResources_PostgresDataApis] = sm.F[fResources_PostgresDataApis]
+		}
+	}
+	if sm.F[fResources_VectorSearchEndpoints].Pres == Set {
+		if dst.VectorSearchEndpoints == nil {
+			dst.VectorSearchEndpoints = make(map[string]*resources.VectorSearchEndpoint, len(src.VectorSearchEndpoints))
+		}
+		if dm.VectorSearchEndpointsMeta == nil {
+			dm.VectorSearchEndpointsMeta = make(map[string]*VectorSearchEndpointMeta, len(src.VectorSearchEndpoints))
+		}
+		for k, sv := range src.VectorSearchEndpoints {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.VectorSearchEndpoints[k]; ok && dv != nil {
+				if dm.VectorSearchEndpointsMeta[k] == nil {
+					dm.VectorSearchEndpointsMeta[k] = &VectorSearchEndpointMeta{}
+				}
+				mergeVectorSearchEndpoint(dv, dm.VectorSearchEndpointsMeta[k], sv, sm.VectorSearchEndpointsMeta[k])
+			} else {
+				dst.VectorSearchEndpoints[k] = sv
+				dm.VectorSearchEndpointsMeta[k] = sm.VectorSearchEndpointsMeta[k]
+			}
+		}
+		if dm.F[fResources_VectorSearchEndpoints].Pres == Absent {
+			dm.F[fResources_VectorSearchEndpoints] = sm.F[fResources_VectorSearchEndpoints]
+		}
+	}
+	if sm.F[fResources_VectorSearchIndexes].Pres == Set {
+		if dst.VectorSearchIndexes == nil {
+			dst.VectorSearchIndexes = make(map[string]*resources.VectorSearchIndex, len(src.VectorSearchIndexes))
+		}
+		if dm.VectorSearchIndexesMeta == nil {
+			dm.VectorSearchIndexesMeta = make(map[string]*VectorSearchIndexMeta, len(src.VectorSearchIndexes))
+		}
+		for k, sv := range src.VectorSearchIndexes {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.VectorSearchIndexes[k]; ok && dv != nil {
+				if dm.VectorSearchIndexesMeta[k] == nil {
+					dm.VectorSearchIndexesMeta[k] = &VectorSearchIndexMeta{}
+				}
+				mergeVectorSearchIndex(dv, dm.VectorSearchIndexesMeta[k], sv, sm.VectorSearchIndexesMeta[k])
+			} else {
+				dst.VectorSearchIndexes[k] = sv
+				dm.VectorSearchIndexesMeta[k] = sm.VectorSearchIndexesMeta[k]
+			}
+		}
+		if dm.F[fResources_VectorSearchIndexes].Pres == Absent {
+			dm.F[fResources_VectorSearchIndexes] = sm.F[fResources_VectorSearchIndexes]
+		}
+	}
+	if sm.F[fResources_InstancePools].Pres == Set {
+		if dst.InstancePools == nil {
+			dst.InstancePools = make(map[string]*resources.InstancePool, len(src.InstancePools))
+		}
+		if dm.InstancePoolsMeta == nil {
+			dm.InstancePoolsMeta = make(map[string]*InstancePoolMeta, len(src.InstancePools))
+		}
+		for k, sv := range src.InstancePools {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.InstancePools[k]; ok && dv != nil {
+				if dm.InstancePoolsMeta[k] == nil {
+					dm.InstancePoolsMeta[k] = &InstancePoolMeta{}
+				}
+				mergeInstancePool(dv, dm.InstancePoolsMeta[k], sv, sm.InstancePoolsMeta[k])
+			} else {
+				dst.InstancePools[k] = sv
+				dm.InstancePoolsMeta[k] = sm.InstancePoolsMeta[k]
+			}
+		}
+		if dm.F[fResources_InstancePools].Pres == Absent {
+			dm.F[fResources_InstancePools] = sm.F[fResources_InstancePools]
+		}
+	}
+	if sm.F[fResources_Secrets].Pres == Set {
+		if dst.Secrets == nil {
+			dst.Secrets = make(map[string]*resources.Secret, len(src.Secrets))
+		}
+		if dm.SecretsMeta == nil {
+			dm.SecretsMeta = make(map[string]*SecretMeta, len(src.Secrets))
+		}
+		for k, sv := range src.Secrets {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Secrets[k]; ok && dv != nil {
+				if dm.SecretsMeta[k] == nil {
+					dm.SecretsMeta[k] = &SecretMeta{}
+				}
+				mergeSecret(dv, dm.SecretsMeta[k], sv, sm.SecretsMeta[k])
+			} else {
+				dst.Secrets[k] = sv
+				dm.SecretsMeta[k] = sm.SecretsMeta[k]
+			}
+		}
+		if dm.F[fResources_Secrets].Pres == Absent {
+			dm.F[fResources_Secrets] = sm.F[fResources_Secrets]
+		}
+	}
+	if sm.F[fResources_ClusterPolicies].Pres == Set {
+		if dst.ClusterPolicies == nil {
+			dst.ClusterPolicies = make(map[string]*resources.ClusterPolicy, len(src.ClusterPolicies))
+		}
+		if dm.ClusterPoliciesMeta == nil {
+			dm.ClusterPoliciesMeta = make(map[string]*ClusterPolicyMeta, len(src.ClusterPolicies))
+		}
+		for k, sv := range src.ClusterPolicies {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.ClusterPolicies[k]; ok && dv != nil {
+				if dm.ClusterPoliciesMeta[k] == nil {
+					dm.ClusterPoliciesMeta[k] = &ClusterPolicyMeta{}
+				}
+				mergeClusterPolicy(dv, dm.ClusterPoliciesMeta[k], sv, sm.ClusterPoliciesMeta[k])
+			} else {
+				dst.ClusterPolicies[k] = sv
+				dm.ClusterPoliciesMeta[k] = sm.ClusterPoliciesMeta[k]
+			}
+		}
+		if dm.F[fResources_ClusterPolicies].Pres == Absent {
+			dm.F[fResources_ClusterPolicies] = sm.F[fResources_ClusterPolicies]
+		}
+	}
+	if sm.F[fResources_InternalImmutableSnapshots].Pres == Set {
+		if dst.Snapshots == nil {
+			dst.Snapshots = make(map[string]*resources.Snapshot, len(src.Snapshots))
+		}
+		if dm.SnapshotsMeta == nil {
+			dm.SnapshotsMeta = make(map[string]*SnapshotMeta, len(src.Snapshots))
+		}
+		for k, sv := range src.Snapshots {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Snapshots[k]; ok && dv != nil {
+				if dm.SnapshotsMeta[k] == nil {
+					dm.SnapshotsMeta[k] = &SnapshotMeta{}
+				}
+				mergeSnapshot(dv, dm.SnapshotsMeta[k], sv, sm.SnapshotsMeta[k])
+			} else {
+				dst.Snapshots[k] = sv
+				dm.SnapshotsMeta[k] = sm.SnapshotsMeta[k]
+			}
+		}
+		if dm.F[fResources_InternalImmutableSnapshots].Pres == Absent {
+			dm.F[fResources_InternalImmutableSnapshots] = sm.F[fResources_InternalImmutableSnapshots]
 		}
 	}
 }
 
 func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
-	if sm.F[fRootVariables].Pres == Set {
+	if sm.F[fRoot_Variables].Pres == Set {
 		if dst.Variables == nil {
 			dst.Variables = make(map[string]*variable.Variable, len(src.Variables))
 		}
@@ -829,8 +3939,8 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 				dm.VariablesMeta[k] = sm.VariablesMeta[k]
 			}
 		}
-		if dm.F[fRootVariables].Pres == Absent {
-			dm.F[fRootVariables] = sm.F[fRootVariables]
+		if dm.F[fRoot_Variables].Pres == Absent {
+			dm.F[fRoot_Variables] = sm.F[fRoot_Variables]
 		}
 	}
 	if sm.BundleMeta != nil {
@@ -838,12 +3948,12 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 			dm.BundleMeta = &BundleMeta{}
 		}
 		mergeBundle(&dst.Bundle, dm.BundleMeta, &src.Bundle, sm.BundleMeta)
-		dm.F[fRootBundle] = sm.F[fRootBundle]
+		dm.F[fRoot_Bundle] = sm.F[fRoot_Bundle]
 	}
-	if sm.F[fRootInclude].Pres == Set {
+	if sm.F[fRoot_Include].Pres == Set {
 		dst.Include = append(dst.Include, src.Include...)
-		if dm.F[fRootInclude].Pres == Absent {
-			dm.F[fRootInclude] = sm.F[fRootInclude]
+		if dm.F[fRoot_Include].Pres == Absent {
+			dm.F[fRoot_Include] = sm.F[fRoot_Include]
 		}
 	}
 	if sm.WorkspaceMeta != nil {
@@ -851,16 +3961,41 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 			dm.WorkspaceMeta = &WorkspaceMeta{}
 		}
 		mergeWorkspace(&dst.Workspace, dm.WorkspaceMeta, &src.Workspace, sm.WorkspaceMeta)
-		dm.F[fRootWorkspace] = sm.F[fRootWorkspace]
+		dm.F[fRoot_Workspace] = sm.F[fRoot_Workspace]
+	}
+	if sm.F[fRoot_Artifacts].Pres == Set {
+		if dst.Artifacts == nil {
+			dst.Artifacts = make(map[string]*config.Artifact, len(src.Artifacts))
+		}
+		if dm.ArtifactsMeta == nil {
+			dm.ArtifactsMeta = make(map[string]*ArtifactMeta, len(src.Artifacts))
+		}
+		for k, sv := range src.Artifacts {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Artifacts[k]; ok && dv != nil {
+				if dm.ArtifactsMeta[k] == nil {
+					dm.ArtifactsMeta[k] = &ArtifactMeta{}
+				}
+				mergeArtifact(dv, dm.ArtifactsMeta[k], sv, sm.ArtifactsMeta[k])
+			} else {
+				dst.Artifacts[k] = sv
+				dm.ArtifactsMeta[k] = sm.ArtifactsMeta[k]
+			}
+		}
+		if dm.F[fRoot_Artifacts].Pres == Absent {
+			dm.F[fRoot_Artifacts] = sm.F[fRoot_Artifacts]
+		}
 	}
 	if sm.ResourcesMeta != nil {
 		if dm.ResourcesMeta == nil {
 			dm.ResourcesMeta = &ResourcesMeta{}
 		}
 		mergeResources(&dst.Resources, dm.ResourcesMeta, &src.Resources, sm.ResourcesMeta)
-		dm.F[fRootResources] = sm.F[fRootResources]
+		dm.F[fRoot_Resources] = sm.F[fRoot_Resources]
 	}
-	if sm.F[fRootTargets].Pres == Set {
+	if sm.F[fRoot_Targets].Pres == Set {
 		if dst.Targets == nil {
 			dst.Targets = make(map[string]*config.Target, len(src.Targets))
 		}
@@ -881,8 +4016,33 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 				dm.TargetsMeta[k] = sm.TargetsMeta[k]
 			}
 		}
-		if dm.F[fRootTargets].Pres == Absent {
-			dm.F[fRootTargets] = sm.F[fRootTargets]
+		if dm.F[fRoot_Targets].Pres == Absent {
+			dm.F[fRoot_Targets] = sm.F[fRoot_Targets]
+		}
+	}
+	if sm.F[fRoot_Environments].Pres == Set {
+		if dst.Environments == nil {
+			dst.Environments = make(map[string]*config.Target, len(src.Environments))
+		}
+		if dm.EnvironmentsMeta == nil {
+			dm.EnvironmentsMeta = make(map[string]*TargetMeta, len(src.Environments))
+		}
+		for k, sv := range src.Environments {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Environments[k]; ok && dv != nil {
+				if dm.EnvironmentsMeta[k] == nil {
+					dm.EnvironmentsMeta[k] = &TargetMeta{}
+				}
+				mergeTarget(dv, dm.EnvironmentsMeta[k], sv, sm.EnvironmentsMeta[k])
+			} else {
+				dst.Environments[k] = sv
+				dm.EnvironmentsMeta[k] = sm.EnvironmentsMeta[k]
+			}
+		}
+		if dm.F[fRoot_Environments].Pres == Absent {
+			dm.F[fRoot_Environments] = sm.F[fRoot_Environments]
 		}
 	}
 	if sm.SyncMeta != nil {
@@ -890,7 +4050,7 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 			dm.SyncMeta = &SyncMeta{}
 		}
 		mergeSync(&dst.Sync, dm.SyncMeta, &src.Sync, sm.SyncMeta)
-		dm.F[fRootSync] = sm.F[fRootSync]
+		dm.F[fRoot_Sync] = sm.F[fRoot_Sync]
 	}
 	if sm.RunAsMeta != nil {
 		if dm.RunAsMeta == nil {
@@ -900,14 +4060,14 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 			dst.RunAs = new(jobs.JobRunAs)
 		}
 		mergeJobRunAs(dst.RunAs, dm.RunAsMeta, src.RunAs, sm.RunAsMeta)
-		dm.F[fRootRunAs] = sm.F[fRootRunAs]
+		dm.F[fRoot_RunAs] = sm.F[fRoot_RunAs]
 	}
 	if sm.PresetsMeta != nil {
 		if dm.PresetsMeta == nil {
 			dm.PresetsMeta = &PresetsMeta{}
 		}
 		mergePresets(&dst.Presets, dm.PresetsMeta, &src.Presets, sm.PresetsMeta)
-		dm.F[fRootPresets] = sm.F[fRootPresets]
+		dm.F[fRoot_Presets] = sm.F[fRoot_Presets]
 	}
 	if sm.ExperimentalMeta != nil {
 		if dm.ExperimentalMeta == nil {
@@ -917,9 +4077,9 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 			dst.Experimental = new(config.Experimental)
 		}
 		mergeExperimental(dst.Experimental, dm.ExperimentalMeta, src.Experimental, sm.ExperimentalMeta)
-		dm.F[fRootExperimental] = sm.F[fRootExperimental]
+		dm.F[fRoot_Experimental] = sm.F[fRoot_Experimental]
 	}
-	if sm.F[fRootPermissions].Pres == Set {
+	if sm.F[fRoot_Permissions].Pres == Set {
 		for j := range src.Permissions {
 			found := false
 			for q := range dst.Permissions {
@@ -933,68 +4093,144 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
 			}
 		}
-		if dm.F[fRootPermissions].Pres == Absent {
-			dm.F[fRootPermissions] = sm.F[fRootPermissions]
+		if dm.F[fRoot_Permissions].Pres == Absent {
+			dm.F[fRoot_Permissions] = sm.F[fRoot_Permissions]
+		}
+	}
+	if sm.LocationsMeta != nil {
+		if dm.LocationsMeta == nil {
+			dm.LocationsMeta = &LocationsMeta{}
+		}
+		if dst.Locations == nil {
+			dst.Locations = new(dynloc.Locations)
+		}
+		mergeLocations(dst.Locations, dm.LocationsMeta, src.Locations, sm.LocationsMeta)
+		dm.F[fRoot_Locations] = sm.F[fRoot_Locations]
+	}
+	if sm.ReferencesMeta != nil {
+		if dm.ReferencesMeta == nil {
+			dm.ReferencesMeta = &ReferencesMeta{}
+		}
+		if dst.References == nil {
+			dst.References = new(dynref.References)
+		}
+		mergeReferences(dst.References, dm.ReferencesMeta, src.References, sm.ReferencesMeta)
+		dm.F[fRoot_References] = sm.F[fRoot_References]
+	}
+	if sm.F[fRoot_Scripts].Pres == Set {
+		if dst.Scripts == nil {
+			dst.Scripts = make(map[string]config.Script, len(src.Scripts))
+		}
+		if dm.ScriptsMeta == nil {
+			dm.ScriptsMeta = make(map[string]*ScriptMeta, len(src.Scripts))
+		}
+		for k, sv := range src.Scripts {
+			if dv, ok := dst.Scripts[k]; ok {
+				if dm.ScriptsMeta[k] == nil {
+					dm.ScriptsMeta[k] = &ScriptMeta{}
+				}
+				mergeScript(&dv, dm.ScriptsMeta[k], &sv, sm.ScriptsMeta[k])
+				dst.Scripts[k] = dv
+			} else {
+				dst.Scripts[k] = sv
+				dm.ScriptsMeta[k] = sm.ScriptsMeta[k]
+			}
+		}
+		if dm.F[fRoot_Scripts].Pres == Absent {
+			dm.F[fRoot_Scripts] = sm.F[fRoot_Scripts]
+		}
+	}
+	if sm.PythonMeta != nil {
+		if dm.PythonMeta == nil {
+			dm.PythonMeta = &PythonMeta{}
+		}
+		mergePython(&dst.Python, dm.PythonMeta, &src.Python, sm.PythonMeta)
+		dm.F[fRoot_Python] = sm.F[fRoot_Python]
+	}
+	if sm.F[fRoot_Definitions].Pres == Set {
+		dst.Definitions = src.Definitions
+		dm.F[fRoot_Definitions] = sm.F[fRoot_Definitions]
+	}
+}
+
+func mergeScript(dst *config.Script, dm *ScriptMeta, src *config.Script, sm *ScriptMeta) {
+	if sm.F[fScript_Content].Pres == Set {
+		dst.Content = src.Content
+		dm.F[fScript_Content] = sm.F[fScript_Content]
+	}
+	if sm.F[fScript_Env].Pres == Set {
+		if dst.Env == nil {
+			dst.Env = make(map[string]string, len(src.Env))
+		}
+		if dm.EnvMeta == nil {
+			dm.EnvMeta = make(map[string]FieldMeta, len(src.Env))
+		}
+		for k, v := range src.Env {
+			dst.Env[k] = v
+			dm.EnvMeta[k] = sm.EnvMeta[k]
+		}
+		if dm.F[fScript_Env].Pres == Absent {
+			dm.F[fScript_Env] = sm.F[fScript_Env]
 		}
 	}
 }
 
 func mergeSync(dst *config.Sync, dm *SyncMeta, src *config.Sync, sm *SyncMeta) {
-	if sm.F[fSyncPaths].Pres == Set {
+	if sm.F[fSync_Paths].Pres == Set {
 		for _, x := range src.Paths {
 			if !slices.Contains(dst.Paths, x) {
 				dst.Paths = append(dst.Paths, x)
 			}
 		}
-		if dm.F[fSyncPaths].Pres == Absent {
-			dm.F[fSyncPaths] = sm.F[fSyncPaths]
+		if dm.F[fSync_Paths].Pres == Absent {
+			dm.F[fSync_Paths] = sm.F[fSync_Paths]
 		}
 	}
-	if sm.F[fSyncInclude].Pres == Set {
+	if sm.F[fSync_Include].Pres == Set {
 		for _, x := range src.Include {
 			if !slices.Contains(dst.Include, x) {
 				dst.Include = append(dst.Include, x)
 			}
 		}
-		if dm.F[fSyncInclude].Pres == Absent {
-			dm.F[fSyncInclude] = sm.F[fSyncInclude]
+		if dm.F[fSync_Include].Pres == Absent {
+			dm.F[fSync_Include] = sm.F[fSync_Include]
 		}
 	}
-	if sm.F[fSyncExclude].Pres == Set {
+	if sm.F[fSync_Exclude].Pres == Set {
 		for _, x := range src.Exclude {
 			if !slices.Contains(dst.Exclude, x) {
 				dst.Exclude = append(dst.Exclude, x)
 			}
 		}
-		if dm.F[fSyncExclude].Pres == Absent {
-			dm.F[fSyncExclude] = sm.F[fSyncExclude]
+		if dm.F[fSync_Exclude].Pres == Absent {
+			dm.F[fSync_Exclude] = sm.F[fSync_Exclude]
 		}
 	}
 }
 
 func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *TargetMeta) {
-	if sm.F[fTargetDefault].Pres == Set {
+	if sm.F[fTarget_Default].Pres == Set {
 		dst.Default = src.Default
-		dm.F[fTargetDefault] = sm.F[fTargetDefault]
+		dm.F[fTarget_Default] = sm.F[fTarget_Default]
 	}
-	if sm.F[fTargetMode].Pres == Set {
+	if sm.F[fTarget_Mode].Pres == Set {
 		dst.Mode = src.Mode
-		dm.F[fTargetMode] = sm.F[fTargetMode]
+		dm.F[fTarget_Mode] = sm.F[fTarget_Mode]
 	}
 	if sm.PresetsMeta != nil {
 		if dm.PresetsMeta == nil {
 			dm.PresetsMeta = &PresetsMeta{}
 		}
 		mergePresets(&dst.Presets, dm.PresetsMeta, &src.Presets, sm.PresetsMeta)
-		dm.F[fTargetPresets] = sm.F[fTargetPresets]
+		dm.F[fTarget_Presets] = sm.F[fTarget_Presets]
 	}
-	if sm.F[fTargetComputeId].Pres == Set {
+	if sm.F[fTarget_ComputeId].Pres == Set {
 		dst.ComputeId = src.ComputeId
-		dm.F[fTargetComputeId] = sm.F[fTargetComputeId]
+		dm.F[fTarget_ComputeId] = sm.F[fTarget_ComputeId]
 	}
-	if sm.F[fTargetClusterId].Pres == Set {
+	if sm.F[fTarget_ClusterId].Pres == Set {
 		dst.ClusterId = src.ClusterId
-		dm.F[fTargetClusterId] = sm.F[fTargetClusterId]
+		dm.F[fTarget_ClusterId] = sm.F[fTarget_ClusterId]
 	}
 	if sm.BundleMeta != nil {
 		if dm.BundleMeta == nil {
@@ -1004,7 +4240,7 @@ func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *Tar
 			dst.Bundle = new(config.Bundle)
 		}
 		mergeBundle(dst.Bundle, dm.BundleMeta, src.Bundle, sm.BundleMeta)
-		dm.F[fTargetBundle] = sm.F[fTargetBundle]
+		dm.F[fTarget_Bundle] = sm.F[fTarget_Bundle]
 	}
 	if sm.WorkspaceMeta != nil {
 		if dm.WorkspaceMeta == nil {
@@ -1014,7 +4250,32 @@ func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *Tar
 			dst.Workspace = new(config.Workspace)
 		}
 		mergeWorkspace(dst.Workspace, dm.WorkspaceMeta, src.Workspace, sm.WorkspaceMeta)
-		dm.F[fTargetWorkspace] = sm.F[fTargetWorkspace]
+		dm.F[fTarget_Workspace] = sm.F[fTarget_Workspace]
+	}
+	if sm.F[fTarget_Artifacts].Pres == Set {
+		if dst.Artifacts == nil {
+			dst.Artifacts = make(map[string]*config.Artifact, len(src.Artifacts))
+		}
+		if dm.ArtifactsMeta == nil {
+			dm.ArtifactsMeta = make(map[string]*ArtifactMeta, len(src.Artifacts))
+		}
+		for k, sv := range src.Artifacts {
+			if sv == nil {
+				continue
+			}
+			if dv, ok := dst.Artifacts[k]; ok && dv != nil {
+				if dm.ArtifactsMeta[k] == nil {
+					dm.ArtifactsMeta[k] = &ArtifactMeta{}
+				}
+				mergeArtifact(dv, dm.ArtifactsMeta[k], sv, sm.ArtifactsMeta[k])
+			} else {
+				dst.Artifacts[k] = sv
+				dm.ArtifactsMeta[k] = sm.ArtifactsMeta[k]
+			}
+		}
+		if dm.F[fTarget_Artifacts].Pres == Absent {
+			dm.F[fTarget_Artifacts] = sm.F[fTarget_Artifacts]
+		}
 	}
 	if sm.ResourcesMeta != nil {
 		if dm.ResourcesMeta == nil {
@@ -1024,9 +4285,9 @@ func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *Tar
 			dst.Resources = new(config.Resources)
 		}
 		mergeResources(dst.Resources, dm.ResourcesMeta, src.Resources, sm.ResourcesMeta)
-		dm.F[fTargetResources] = sm.F[fTargetResources]
+		dm.F[fTarget_Resources] = sm.F[fTarget_Resources]
 	}
-	if sm.F[fTargetVariables].Pres == Set {
+	if sm.F[fTarget_Variables].Pres == Set {
 		if dst.Variables == nil {
 			dst.Variables = make(map[string]*variable.TargetVariable, len(src.Variables))
 		}
@@ -1047,8 +4308,8 @@ func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *Tar
 				dm.VariablesMeta[k] = sm.VariablesMeta[k]
 			}
 		}
-		if dm.F[fTargetVariables].Pres == Absent {
-			dm.F[fTargetVariables] = sm.F[fTargetVariables]
+		if dm.F[fTarget_Variables].Pres == Absent {
+			dm.F[fTarget_Variables] = sm.F[fTarget_Variables]
 		}
 	}
 	if sm.GitMeta != nil {
@@ -1056,7 +4317,7 @@ func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *Tar
 			dm.GitMeta = &GitMeta{}
 		}
 		mergeGit(&dst.Git, dm.GitMeta, &src.Git, sm.GitMeta)
-		dm.F[fTargetGit] = sm.F[fTargetGit]
+		dm.F[fTarget_Git] = sm.F[fTarget_Git]
 	}
 	if sm.RunAsMeta != nil {
 		if dm.RunAsMeta == nil {
@@ -1066,7 +4327,7 @@ func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *Tar
 			dst.RunAs = new(jobs.JobRunAs)
 		}
 		mergeJobRunAs(dst.RunAs, dm.RunAsMeta, src.RunAs, sm.RunAsMeta)
-		dm.F[fTargetRunAs] = sm.F[fTargetRunAs]
+		dm.F[fTarget_RunAs] = sm.F[fTarget_RunAs]
 	}
 	if sm.SyncMeta != nil {
 		if dm.SyncMeta == nil {
@@ -1076,9 +4337,9 @@ func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *Tar
 			dst.Sync = new(config.Sync)
 		}
 		mergeSync(dst.Sync, dm.SyncMeta, src.Sync, sm.SyncMeta)
-		dm.F[fTargetSync] = sm.F[fTargetSync]
+		dm.F[fTarget_Sync] = sm.F[fTarget_Sync]
 	}
-	if sm.F[fTargetPermissions].Pres == Set {
+	if sm.F[fTarget_Permissions].Pres == Set {
 		for j := range src.Permissions {
 			found := false
 			for q := range dst.Permissions {
@@ -1092,103 +4353,1727 @@ func mergeTarget(dst *config.Target, dm *TargetMeta, src *config.Target, sm *Tar
 				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
 			}
 		}
-		if dm.F[fTargetPermissions].Pres == Absent {
-			dm.F[fTargetPermissions] = sm.F[fTargetPermissions]
+		if dm.F[fTarget_Permissions].Pres == Absent {
+			dm.F[fTarget_Permissions] = sm.F[fTarget_Permissions]
 		}
 	}
 }
 
 func mergeTerraform(dst *config.Terraform, dm *TerraformMeta, src *config.Terraform, sm *TerraformMeta) {
-	if sm.F[fTerraformExecPath].Pres == Set {
+	if sm.F[fTerraform_ExecPath].Pres == Set {
 		dst.ExecPath = src.ExecPath
-		dm.F[fTerraformExecPath] = sm.F[fTerraformExecPath]
+		dm.F[fTerraform_ExecPath] = sm.F[fTerraform_ExecPath]
+	}
+}
+
+func mergeUser(dst *config.User, dm *UserMeta, src *config.User, sm *UserMeta) {
+	if sm.F[fUser_ShortName].Pres == Set {
+		dst.ShortName = src.ShortName
+		dm.F[fUser_ShortName] = sm.F[fUser_ShortName]
+	}
+	if sm.F[fUser_DomainFriendlyName].Pres == Set {
+		dst.DomainFriendlyName = src.DomainFriendlyName
+		dm.F[fUser_DomainFriendlyName] = sm.F[fUser_DomainFriendlyName]
+	}
+	if sm.UserMeta != nil {
+		if dm.UserMeta == nil {
+			dm.UserMeta = &iam_UserMeta{}
+		}
+		if dst.User == nil {
+			dst.User = new(iam.User)
+		}
+		mergeiam_User(dst.User, dm.UserMeta, src.User, sm.UserMeta)
+		dm.F[fUser_User] = sm.F[fUser_User]
 	}
 }
 
 func mergeWorkspace(dst *config.Workspace, dm *WorkspaceMeta, src *config.Workspace, sm *WorkspaceMeta) {
-	if sm.F[fWorkspaceHost].Pres == Set {
+	if sm.F[fWorkspace_Host].Pres == Set {
 		dst.Host = src.Host
-		dm.F[fWorkspaceHost] = sm.F[fWorkspaceHost]
+		dm.F[fWorkspace_Host] = sm.F[fWorkspace_Host]
 	}
-	if sm.F[fWorkspaceProfile].Pres == Set {
+	if sm.F[fWorkspace_Profile].Pres == Set {
 		dst.Profile = src.Profile
-		dm.F[fWorkspaceProfile] = sm.F[fWorkspaceProfile]
+		dm.F[fWorkspace_Profile] = sm.F[fWorkspace_Profile]
 	}
-	if sm.F[fWorkspaceAuthType].Pres == Set {
+	if sm.F[fWorkspace_AuthType].Pres == Set {
 		dst.AuthType = src.AuthType
-		dm.F[fWorkspaceAuthType] = sm.F[fWorkspaceAuthType]
+		dm.F[fWorkspace_AuthType] = sm.F[fWorkspace_AuthType]
 	}
-	if sm.F[fWorkspaceMetadataServiceUrl].Pres == Set {
+	if sm.F[fWorkspace_MetadataServiceUrl].Pres == Set {
 		dst.MetadataServiceURL = src.MetadataServiceURL
-		dm.F[fWorkspaceMetadataServiceUrl] = sm.F[fWorkspaceMetadataServiceUrl]
+		dm.F[fWorkspace_MetadataServiceUrl] = sm.F[fWorkspace_MetadataServiceUrl]
 	}
-	if sm.F[fWorkspaceClientId].Pres == Set {
+	if sm.F[fWorkspace_ClientId].Pres == Set {
 		dst.ClientID = src.ClientID
-		dm.F[fWorkspaceClientId] = sm.F[fWorkspaceClientId]
+		dm.F[fWorkspace_ClientId] = sm.F[fWorkspace_ClientId]
 	}
-	if sm.F[fWorkspaceGoogleServiceAccount].Pres == Set {
+	if sm.F[fWorkspace_GoogleServiceAccount].Pres == Set {
 		dst.GoogleServiceAccount = src.GoogleServiceAccount
-		dm.F[fWorkspaceGoogleServiceAccount] = sm.F[fWorkspaceGoogleServiceAccount]
+		dm.F[fWorkspace_GoogleServiceAccount] = sm.F[fWorkspace_GoogleServiceAccount]
 	}
-	if sm.F[fWorkspaceAzureWorkspaceResourceId].Pres == Set {
+	if sm.F[fWorkspace_AzureWorkspaceResourceId].Pres == Set {
 		dst.AzureResourceID = src.AzureResourceID
-		dm.F[fWorkspaceAzureWorkspaceResourceId] = sm.F[fWorkspaceAzureWorkspaceResourceId]
+		dm.F[fWorkspace_AzureWorkspaceResourceId] = sm.F[fWorkspace_AzureWorkspaceResourceId]
 	}
-	if sm.F[fWorkspaceAzureUseMsi].Pres == Set {
+	if sm.F[fWorkspace_AzureUseMsi].Pres == Set {
 		dst.AzureUseMSI = src.AzureUseMSI
-		dm.F[fWorkspaceAzureUseMsi] = sm.F[fWorkspaceAzureUseMsi]
+		dm.F[fWorkspace_AzureUseMsi] = sm.F[fWorkspace_AzureUseMsi]
 	}
-	if sm.F[fWorkspaceAzureClientId].Pres == Set {
+	if sm.F[fWorkspace_AzureClientId].Pres == Set {
 		dst.AzureClientID = src.AzureClientID
-		dm.F[fWorkspaceAzureClientId] = sm.F[fWorkspaceAzureClientId]
+		dm.F[fWorkspace_AzureClientId] = sm.F[fWorkspace_AzureClientId]
 	}
-	if sm.F[fWorkspaceAzureTenantId].Pres == Set {
+	if sm.F[fWorkspace_AzureTenantId].Pres == Set {
 		dst.AzureTenantID = src.AzureTenantID
-		dm.F[fWorkspaceAzureTenantId] = sm.F[fWorkspaceAzureTenantId]
+		dm.F[fWorkspace_AzureTenantId] = sm.F[fWorkspace_AzureTenantId]
 	}
-	if sm.F[fWorkspaceAzureEnvironment].Pres == Set {
+	if sm.F[fWorkspace_AzureEnvironment].Pres == Set {
 		dst.AzureEnvironment = src.AzureEnvironment
-		dm.F[fWorkspaceAzureEnvironment] = sm.F[fWorkspaceAzureEnvironment]
+		dm.F[fWorkspace_AzureEnvironment] = sm.F[fWorkspace_AzureEnvironment]
 	}
-	if sm.F[fWorkspaceAzureLoginAppId].Pres == Set {
+	if sm.F[fWorkspace_AzureLoginAppId].Pres == Set {
 		dst.AzureLoginAppID = src.AzureLoginAppID
-		dm.F[fWorkspaceAzureLoginAppId] = sm.F[fWorkspaceAzureLoginAppId]
+		dm.F[fWorkspace_AzureLoginAppId] = sm.F[fWorkspace_AzureLoginAppId]
 	}
-	if sm.F[fWorkspaceExperimentalIsUnifiedHost].Pres == Set {
+	if sm.F[fWorkspace_ExperimentalIsUnifiedHost].Pres == Set {
 		dst.ExperimentalIsUnifiedHost = src.ExperimentalIsUnifiedHost
-		dm.F[fWorkspaceExperimentalIsUnifiedHost] = sm.F[fWorkspaceExperimentalIsUnifiedHost]
+		dm.F[fWorkspace_ExperimentalIsUnifiedHost] = sm.F[fWorkspace_ExperimentalIsUnifiedHost]
 	}
-	if sm.F[fWorkspaceAccountId].Pres == Set {
+	if sm.F[fWorkspace_AccountId].Pres == Set {
 		dst.AccountID = src.AccountID
-		dm.F[fWorkspaceAccountId] = sm.F[fWorkspaceAccountId]
+		dm.F[fWorkspace_AccountId] = sm.F[fWorkspace_AccountId]
 	}
-	if sm.F[fWorkspaceWorkspaceId].Pres == Set {
+	if sm.F[fWorkspace_WorkspaceId].Pres == Set {
 		dst.WorkspaceID = src.WorkspaceID
-		dm.F[fWorkspaceWorkspaceId] = sm.F[fWorkspaceWorkspaceId]
+		dm.F[fWorkspace_WorkspaceId] = sm.F[fWorkspace_WorkspaceId]
 	}
-	if sm.F[fWorkspaceRootPath].Pres == Set {
+	if sm.CurrentUserMeta != nil {
+		if dm.CurrentUserMeta == nil {
+			dm.CurrentUserMeta = &UserMeta{}
+		}
+		if dst.CurrentUser == nil {
+			dst.CurrentUser = new(config.User)
+		}
+		mergeUser(dst.CurrentUser, dm.CurrentUserMeta, src.CurrentUser, sm.CurrentUserMeta)
+		dm.F[fWorkspace_CurrentUser] = sm.F[fWorkspace_CurrentUser]
+	}
+	if sm.F[fWorkspace_RootPath].Pres == Set {
 		dst.RootPath = src.RootPath
-		dm.F[fWorkspaceRootPath] = sm.F[fWorkspaceRootPath]
+		dm.F[fWorkspace_RootPath] = sm.F[fWorkspace_RootPath]
 	}
-	if sm.F[fWorkspaceFilePath].Pres == Set {
+	if sm.F[fWorkspace_FilePath].Pres == Set {
 		dst.FilePath = src.FilePath
-		dm.F[fWorkspaceFilePath] = sm.F[fWorkspaceFilePath]
+		dm.F[fWorkspace_FilePath] = sm.F[fWorkspace_FilePath]
 	}
-	if sm.F[fWorkspaceResourcePath].Pres == Set {
+	if sm.F[fWorkspace_ResourcePath].Pres == Set {
 		dst.ResourcePath = src.ResourcePath
-		dm.F[fWorkspaceResourcePath] = sm.F[fWorkspaceResourcePath]
+		dm.F[fWorkspace_ResourcePath] = sm.F[fWorkspace_ResourcePath]
 	}
-	if sm.F[fWorkspaceArtifactPath].Pres == Set {
+	if sm.F[fWorkspace_ArtifactPath].Pres == Set {
 		dst.ArtifactPath = src.ArtifactPath
-		dm.F[fWorkspaceArtifactPath] = sm.F[fWorkspaceArtifactPath]
+		dm.F[fWorkspace_ArtifactPath] = sm.F[fWorkspace_ArtifactPath]
 	}
-	if sm.F[fWorkspaceStatePath].Pres == Set {
+	if sm.F[fWorkspace_StatePath].Pres == Set {
 		dst.StatePath = src.StatePath
-		dm.F[fWorkspaceStatePath] = sm.F[fWorkspaceStatePath]
+		dm.F[fWorkspace_StatePath] = sm.F[fWorkspace_StatePath]
 	}
-	if sm.F[fWorkspaceSyncMode].Pres == Set {
+	if sm.F[fWorkspace_SyncMode].Pres == Set {
 		dst.SyncMode = src.SyncMode
-		dm.F[fWorkspaceSyncMode] = sm.F[fWorkspaceSyncMode]
+		dm.F[fWorkspace_SyncMode] = sm.F[fWorkspace_SyncMode]
+	}
+}
+
+func mergeCustomTag(dst *database.CustomTag, dm *CustomTagMeta, src *database.CustomTag, sm *CustomTagMeta) {
+	if sm.F[fCustomTag_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fCustomTag_Key] = sm.F[fCustomTag_Key]
+	}
+	if sm.F[fCustomTag_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fCustomTag_Value] = sm.F[fCustomTag_Value]
+	}
+}
+
+func mergeDatabaseInstanceRef(dst *database.DatabaseInstanceRef, dm *DatabaseInstanceRefMeta, src *database.DatabaseInstanceRef, sm *DatabaseInstanceRefMeta) {
+	if sm.F[fDatabaseInstanceRef_BranchTime].Pres == Set {
+		dst.BranchTime = src.BranchTime
+		dm.F[fDatabaseInstanceRef_BranchTime] = sm.F[fDatabaseInstanceRef_BranchTime]
+	}
+	if sm.F[fDatabaseInstanceRef_EffectiveLsn].Pres == Set {
+		dst.EffectiveLsn = src.EffectiveLsn
+		dm.F[fDatabaseInstanceRef_EffectiveLsn] = sm.F[fDatabaseInstanceRef_EffectiveLsn]
+	}
+	if sm.F[fDatabaseInstanceRef_Lsn].Pres == Set {
+		dst.Lsn = src.Lsn
+		dm.F[fDatabaseInstanceRef_Lsn] = sm.F[fDatabaseInstanceRef_Lsn]
+	}
+	if sm.F[fDatabaseInstanceRef_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fDatabaseInstanceRef_Name] = sm.F[fDatabaseInstanceRef_Name]
+	}
+	if sm.F[fDatabaseInstanceRef_Uid].Pres == Set {
+		dst.Uid = src.Uid
+		dm.F[fDatabaseInstanceRef_Uid] = sm.F[fDatabaseInstanceRef_Uid]
+	}
+}
+
+func mergeDeltaTableSyncInfo(dst *database.DeltaTableSyncInfo, dm *DeltaTableSyncInfoMeta, src *database.DeltaTableSyncInfo, sm *DeltaTableSyncInfoMeta) {
+	if sm.F[fDeltaTableSyncInfo_DeltaCommitTimestamp].Pres == Set {
+		dst.DeltaCommitTimestamp = src.DeltaCommitTimestamp
+		dm.F[fDeltaTableSyncInfo_DeltaCommitTimestamp] = sm.F[fDeltaTableSyncInfo_DeltaCommitTimestamp]
+	}
+	if sm.F[fDeltaTableSyncInfo_DeltaCommitVersion].Pres == Set {
+		dst.DeltaCommitVersion = src.DeltaCommitVersion
+		dm.F[fDeltaTableSyncInfo_DeltaCommitVersion] = sm.F[fDeltaTableSyncInfo_DeltaCommitVersion]
+	}
+}
+
+func mergeNewPipelineSpec(dst *database.NewPipelineSpec, dm *NewPipelineSpecMeta, src *database.NewPipelineSpec, sm *NewPipelineSpecMeta) {
+	if sm.F[fNewPipelineSpec_BudgetPolicyId].Pres == Set {
+		dst.BudgetPolicyId = src.BudgetPolicyId
+		dm.F[fNewPipelineSpec_BudgetPolicyId] = sm.F[fNewPipelineSpec_BudgetPolicyId]
+	}
+	if sm.F[fNewPipelineSpec_StorageCatalog].Pres == Set {
+		dst.StorageCatalog = src.StorageCatalog
+		dm.F[fNewPipelineSpec_StorageCatalog] = sm.F[fNewPipelineSpec_StorageCatalog]
+	}
+	if sm.F[fNewPipelineSpec_StorageSchema].Pres == Set {
+		dst.StorageSchema = src.StorageSchema
+		dm.F[fNewPipelineSpec_StorageSchema] = sm.F[fNewPipelineSpec_StorageSchema]
+	}
+}
+
+func mergeSyncedTableContinuousUpdateStatus(dst *database.SyncedTableContinuousUpdateStatus, dm *SyncedTableContinuousUpdateStatusMeta, src *database.SyncedTableContinuousUpdateStatus, sm *SyncedTableContinuousUpdateStatusMeta) {
+	if sm.InitialPipelineSyncProgressMeta != nil {
+		if dm.InitialPipelineSyncProgressMeta == nil {
+			dm.InitialPipelineSyncProgressMeta = &SyncedTablePipelineProgressMeta{}
+		}
+		if dst.InitialPipelineSyncProgress == nil {
+			dst.InitialPipelineSyncProgress = new(database.SyncedTablePipelineProgress)
+		}
+		mergeSyncedTablePipelineProgress(dst.InitialPipelineSyncProgress, dm.InitialPipelineSyncProgressMeta, src.InitialPipelineSyncProgress, sm.InitialPipelineSyncProgressMeta)
+		dm.F[fSyncedTableContinuousUpdateStatus_InitialPipelineSyncProgress] = sm.F[fSyncedTableContinuousUpdateStatus_InitialPipelineSyncProgress]
+	}
+	if sm.F[fSyncedTableContinuousUpdateStatus_LastProcessedCommitVersion].Pres == Set {
+		dst.LastProcessedCommitVersion = src.LastProcessedCommitVersion
+		dm.F[fSyncedTableContinuousUpdateStatus_LastProcessedCommitVersion] = sm.F[fSyncedTableContinuousUpdateStatus_LastProcessedCommitVersion]
+	}
+	if sm.F[fSyncedTableContinuousUpdateStatus_Timestamp].Pres == Set {
+		dst.Timestamp = src.Timestamp
+		dm.F[fSyncedTableContinuousUpdateStatus_Timestamp] = sm.F[fSyncedTableContinuousUpdateStatus_Timestamp]
+	}
+}
+
+func mergeSyncedTableFailedStatus(dst *database.SyncedTableFailedStatus, dm *SyncedTableFailedStatusMeta, src *database.SyncedTableFailedStatus, sm *SyncedTableFailedStatusMeta) {
+	if sm.F[fSyncedTableFailedStatus_LastProcessedCommitVersion].Pres == Set {
+		dst.LastProcessedCommitVersion = src.LastProcessedCommitVersion
+		dm.F[fSyncedTableFailedStatus_LastProcessedCommitVersion] = sm.F[fSyncedTableFailedStatus_LastProcessedCommitVersion]
+	}
+	if sm.F[fSyncedTableFailedStatus_Timestamp].Pres == Set {
+		dst.Timestamp = src.Timestamp
+		dm.F[fSyncedTableFailedStatus_Timestamp] = sm.F[fSyncedTableFailedStatus_Timestamp]
+	}
+}
+
+func mergeSyncedTablePipelineProgress(dst *database.SyncedTablePipelineProgress, dm *SyncedTablePipelineProgressMeta, src *database.SyncedTablePipelineProgress, sm *SyncedTablePipelineProgressMeta) {
+	if sm.F[fSyncedTablePipelineProgress_EstimatedCompletionTimeSeconds].Pres == Set {
+		dst.EstimatedCompletionTimeSeconds = src.EstimatedCompletionTimeSeconds
+		dm.F[fSyncedTablePipelineProgress_EstimatedCompletionTimeSeconds] = sm.F[fSyncedTablePipelineProgress_EstimatedCompletionTimeSeconds]
+	}
+	if sm.F[fSyncedTablePipelineProgress_LatestVersionCurrentlyProcessing].Pres == Set {
+		dst.LatestVersionCurrentlyProcessing = src.LatestVersionCurrentlyProcessing
+		dm.F[fSyncedTablePipelineProgress_LatestVersionCurrentlyProcessing] = sm.F[fSyncedTablePipelineProgress_LatestVersionCurrentlyProcessing]
+	}
+	if sm.F[fSyncedTablePipelineProgress_ProvisioningPhase].Pres == Set {
+		dst.ProvisioningPhase = src.ProvisioningPhase
+		dm.F[fSyncedTablePipelineProgress_ProvisioningPhase] = sm.F[fSyncedTablePipelineProgress_ProvisioningPhase]
+	}
+	if sm.F[fSyncedTablePipelineProgress_SyncProgressCompletion].Pres == Set {
+		dst.SyncProgressCompletion = src.SyncProgressCompletion
+		dm.F[fSyncedTablePipelineProgress_SyncProgressCompletion] = sm.F[fSyncedTablePipelineProgress_SyncProgressCompletion]
+	}
+	if sm.F[fSyncedTablePipelineProgress_SyncedRowCount].Pres == Set {
+		dst.SyncedRowCount = src.SyncedRowCount
+		dm.F[fSyncedTablePipelineProgress_SyncedRowCount] = sm.F[fSyncedTablePipelineProgress_SyncedRowCount]
+	}
+	if sm.F[fSyncedTablePipelineProgress_TotalRowCount].Pres == Set {
+		dst.TotalRowCount = src.TotalRowCount
+		dm.F[fSyncedTablePipelineProgress_TotalRowCount] = sm.F[fSyncedTablePipelineProgress_TotalRowCount]
+	}
+}
+
+func mergeSyncedTablePosition(dst *database.SyncedTablePosition, dm *SyncedTablePositionMeta, src *database.SyncedTablePosition, sm *SyncedTablePositionMeta) {
+	if sm.DeltaTableSyncInfoMeta != nil {
+		if dm.DeltaTableSyncInfoMeta == nil {
+			dm.DeltaTableSyncInfoMeta = &DeltaTableSyncInfoMeta{}
+		}
+		if dst.DeltaTableSyncInfo == nil {
+			dst.DeltaTableSyncInfo = new(database.DeltaTableSyncInfo)
+		}
+		mergeDeltaTableSyncInfo(dst.DeltaTableSyncInfo, dm.DeltaTableSyncInfoMeta, src.DeltaTableSyncInfo, sm.DeltaTableSyncInfoMeta)
+		dm.F[fSyncedTablePosition_DeltaTableSyncInfo] = sm.F[fSyncedTablePosition_DeltaTableSyncInfo]
+	}
+	if sm.F[fSyncedTablePosition_SyncEndTimestamp].Pres == Set {
+		dst.SyncEndTimestamp = src.SyncEndTimestamp
+		dm.F[fSyncedTablePosition_SyncEndTimestamp] = sm.F[fSyncedTablePosition_SyncEndTimestamp]
+	}
+	if sm.F[fSyncedTablePosition_SyncStartTimestamp].Pres == Set {
+		dst.SyncStartTimestamp = src.SyncStartTimestamp
+		dm.F[fSyncedTablePosition_SyncStartTimestamp] = sm.F[fSyncedTablePosition_SyncStartTimestamp]
+	}
+}
+
+func mergeSyncedTableProvisioningStatus(dst *database.SyncedTableProvisioningStatus, dm *SyncedTableProvisioningStatusMeta, src *database.SyncedTableProvisioningStatus, sm *SyncedTableProvisioningStatusMeta) {
+	if sm.InitialPipelineSyncProgressMeta != nil {
+		if dm.InitialPipelineSyncProgressMeta == nil {
+			dm.InitialPipelineSyncProgressMeta = &SyncedTablePipelineProgressMeta{}
+		}
+		if dst.InitialPipelineSyncProgress == nil {
+			dst.InitialPipelineSyncProgress = new(database.SyncedTablePipelineProgress)
+		}
+		mergeSyncedTablePipelineProgress(dst.InitialPipelineSyncProgress, dm.InitialPipelineSyncProgressMeta, src.InitialPipelineSyncProgress, sm.InitialPipelineSyncProgressMeta)
+		dm.F[fSyncedTableProvisioningStatus_InitialPipelineSyncProgress] = sm.F[fSyncedTableProvisioningStatus_InitialPipelineSyncProgress]
+	}
+}
+
+func mergeSyncedTableSpec(dst *database.SyncedTableSpec, dm *SyncedTableSpecMeta, src *database.SyncedTableSpec, sm *SyncedTableSpecMeta) {
+	if sm.F[fSyncedTableSpec_AcceleratedSync].Pres == Set {
+		dst.AcceleratedSync = src.AcceleratedSync
+		dm.F[fSyncedTableSpec_AcceleratedSync] = sm.F[fSyncedTableSpec_AcceleratedSync]
+	}
+	if sm.F[fSyncedTableSpec_CreateDatabaseObjectsIfMissing].Pres == Set {
+		dst.CreateDatabaseObjectsIfMissing = src.CreateDatabaseObjectsIfMissing
+		dm.F[fSyncedTableSpec_CreateDatabaseObjectsIfMissing] = sm.F[fSyncedTableSpec_CreateDatabaseObjectsIfMissing]
+	}
+	if sm.F[fSyncedTableSpec_ExistingPipelineId].Pres == Set {
+		dst.ExistingPipelineId = src.ExistingPipelineId
+		dm.F[fSyncedTableSpec_ExistingPipelineId] = sm.F[fSyncedTableSpec_ExistingPipelineId]
+	}
+	if sm.NewPipelineSpecMeta != nil {
+		if dm.NewPipelineSpecMeta == nil {
+			dm.NewPipelineSpecMeta = &NewPipelineSpecMeta{}
+		}
+		if dst.NewPipelineSpec == nil {
+			dst.NewPipelineSpec = new(database.NewPipelineSpec)
+		}
+		mergeNewPipelineSpec(dst.NewPipelineSpec, dm.NewPipelineSpecMeta, src.NewPipelineSpec, sm.NewPipelineSpecMeta)
+		dm.F[fSyncedTableSpec_NewPipelineSpec] = sm.F[fSyncedTableSpec_NewPipelineSpec]
+	}
+	if sm.F[fSyncedTableSpec_PrimaryKeyColumns].Pres == Set {
+		dst.PrimaryKeyColumns = append(dst.PrimaryKeyColumns, src.PrimaryKeyColumns...)
+		if dm.F[fSyncedTableSpec_PrimaryKeyColumns].Pres == Absent {
+			dm.F[fSyncedTableSpec_PrimaryKeyColumns] = sm.F[fSyncedTableSpec_PrimaryKeyColumns]
+		}
+	}
+	if sm.F[fSyncedTableSpec_SchedulingPolicy].Pres == Set {
+		dst.SchedulingPolicy = src.SchedulingPolicy
+		dm.F[fSyncedTableSpec_SchedulingPolicy] = sm.F[fSyncedTableSpec_SchedulingPolicy]
+	}
+	if sm.F[fSyncedTableSpec_SourceTableFullName].Pres == Set {
+		dst.SourceTableFullName = src.SourceTableFullName
+		dm.F[fSyncedTableSpec_SourceTableFullName] = sm.F[fSyncedTableSpec_SourceTableFullName]
+	}
+	if sm.F[fSyncedTableSpec_TimeseriesKey].Pres == Set {
+		dst.TimeseriesKey = src.TimeseriesKey
+		dm.F[fSyncedTableSpec_TimeseriesKey] = sm.F[fSyncedTableSpec_TimeseriesKey]
+	}
+	if sm.F[fSyncedTableSpec_TypeOverrides].Pres == Set {
+		dst.TypeOverrides = append(dst.TypeOverrides, src.TypeOverrides...)
+		dm.TypeOverridesMeta = append(dm.TypeOverridesMeta, sm.TypeOverridesMeta...)
+		if dm.F[fSyncedTableSpec_TypeOverrides].Pres == Absent {
+			dm.F[fSyncedTableSpec_TypeOverrides] = sm.F[fSyncedTableSpec_TypeOverrides]
+		}
+	}
+}
+
+func mergeSyncedTableSpecTypeOverride(dst *database.SyncedTableSpecTypeOverride, dm *SyncedTableSpecTypeOverrideMeta, src *database.SyncedTableSpecTypeOverride, sm *SyncedTableSpecTypeOverrideMeta) {
+	if sm.F[fSyncedTableSpecTypeOverride_ColumnName].Pres == Set {
+		dst.ColumnName = src.ColumnName
+		dm.F[fSyncedTableSpecTypeOverride_ColumnName] = sm.F[fSyncedTableSpecTypeOverride_ColumnName]
+	}
+	if sm.F[fSyncedTableSpecTypeOverride_PgType].Pres == Set {
+		dst.PgType = src.PgType
+		dm.F[fSyncedTableSpecTypeOverride_PgType] = sm.F[fSyncedTableSpecTypeOverride_PgType]
+	}
+	if sm.F[fSyncedTableSpecTypeOverride_Size].Pres == Set {
+		dst.Size = src.Size
+		dm.F[fSyncedTableSpecTypeOverride_Size] = sm.F[fSyncedTableSpecTypeOverride_Size]
+	}
+}
+
+func mergeSyncedTableStatus(dst *database.SyncedTableStatus, dm *SyncedTableStatusMeta, src *database.SyncedTableStatus, sm *SyncedTableStatusMeta) {
+	if sm.ContinuousUpdateStatusMeta != nil {
+		if dm.ContinuousUpdateStatusMeta == nil {
+			dm.ContinuousUpdateStatusMeta = &SyncedTableContinuousUpdateStatusMeta{}
+		}
+		if dst.ContinuousUpdateStatus == nil {
+			dst.ContinuousUpdateStatus = new(database.SyncedTableContinuousUpdateStatus)
+		}
+		mergeSyncedTableContinuousUpdateStatus(dst.ContinuousUpdateStatus, dm.ContinuousUpdateStatusMeta, src.ContinuousUpdateStatus, sm.ContinuousUpdateStatusMeta)
+		dm.F[fSyncedTableStatus_ContinuousUpdateStatus] = sm.F[fSyncedTableStatus_ContinuousUpdateStatus]
+	}
+	if sm.F[fSyncedTableStatus_DetailedState].Pres == Set {
+		dst.DetailedState = src.DetailedState
+		dm.F[fSyncedTableStatus_DetailedState] = sm.F[fSyncedTableStatus_DetailedState]
+	}
+	if sm.FailedStatusMeta != nil {
+		if dm.FailedStatusMeta == nil {
+			dm.FailedStatusMeta = &SyncedTableFailedStatusMeta{}
+		}
+		if dst.FailedStatus == nil {
+			dst.FailedStatus = new(database.SyncedTableFailedStatus)
+		}
+		mergeSyncedTableFailedStatus(dst.FailedStatus, dm.FailedStatusMeta, src.FailedStatus, sm.FailedStatusMeta)
+		dm.F[fSyncedTableStatus_FailedStatus] = sm.F[fSyncedTableStatus_FailedStatus]
+	}
+	if sm.LastSyncMeta != nil {
+		if dm.LastSyncMeta == nil {
+			dm.LastSyncMeta = &SyncedTablePositionMeta{}
+		}
+		if dst.LastSync == nil {
+			dst.LastSync = new(database.SyncedTablePosition)
+		}
+		mergeSyncedTablePosition(dst.LastSync, dm.LastSyncMeta, src.LastSync, sm.LastSyncMeta)
+		dm.F[fSyncedTableStatus_LastSync] = sm.F[fSyncedTableStatus_LastSync]
+	}
+	if sm.F[fSyncedTableStatus_Message].Pres == Set {
+		dst.Message = src.Message
+		dm.F[fSyncedTableStatus_Message] = sm.F[fSyncedTableStatus_Message]
+	}
+	if sm.F[fSyncedTableStatus_PipelineId].Pres == Set {
+		dst.PipelineId = src.PipelineId
+		dm.F[fSyncedTableStatus_PipelineId] = sm.F[fSyncedTableStatus_PipelineId]
+	}
+	if sm.ProvisioningStatusMeta != nil {
+		if dm.ProvisioningStatusMeta == nil {
+			dm.ProvisioningStatusMeta = &SyncedTableProvisioningStatusMeta{}
+		}
+		if dst.ProvisioningStatus == nil {
+			dst.ProvisioningStatus = new(database.SyncedTableProvisioningStatus)
+		}
+		mergeSyncedTableProvisioningStatus(dst.ProvisioningStatus, dm.ProvisioningStatusMeta, src.ProvisioningStatus, sm.ProvisioningStatusMeta)
+		dm.F[fSyncedTableStatus_ProvisioningStatus] = sm.F[fSyncedTableStatus_ProvisioningStatus]
+	}
+	if sm.TriggeredUpdateStatusMeta != nil {
+		if dm.TriggeredUpdateStatusMeta == nil {
+			dm.TriggeredUpdateStatusMeta = &SyncedTableTriggeredUpdateStatusMeta{}
+		}
+		if dst.TriggeredUpdateStatus == nil {
+			dst.TriggeredUpdateStatus = new(database.SyncedTableTriggeredUpdateStatus)
+		}
+		mergeSyncedTableTriggeredUpdateStatus(dst.TriggeredUpdateStatus, dm.TriggeredUpdateStatusMeta, src.TriggeredUpdateStatus, sm.TriggeredUpdateStatusMeta)
+		dm.F[fSyncedTableStatus_TriggeredUpdateStatus] = sm.F[fSyncedTableStatus_TriggeredUpdateStatus]
+	}
+}
+
+func mergeSyncedTableTriggeredUpdateStatus(dst *database.SyncedTableTriggeredUpdateStatus, dm *SyncedTableTriggeredUpdateStatusMeta, src *database.SyncedTableTriggeredUpdateStatus, sm *SyncedTableTriggeredUpdateStatusMeta) {
+	if sm.F[fSyncedTableTriggeredUpdateStatus_LastProcessedCommitVersion].Pres == Set {
+		dst.LastProcessedCommitVersion = src.LastProcessedCommitVersion
+		dm.F[fSyncedTableTriggeredUpdateStatus_LastProcessedCommitVersion] = sm.F[fSyncedTableTriggeredUpdateStatus_LastProcessedCommitVersion]
+	}
+	if sm.F[fSyncedTableTriggeredUpdateStatus_Timestamp].Pres == Set {
+		dst.Timestamp = src.Timestamp
+		dm.F[fSyncedTableTriggeredUpdateStatus_Timestamp] = sm.F[fSyncedTableTriggeredUpdateStatus_Timestamp]
+	}
+	if sm.TriggeredUpdateProgressMeta != nil {
+		if dm.TriggeredUpdateProgressMeta == nil {
+			dm.TriggeredUpdateProgressMeta = &SyncedTablePipelineProgressMeta{}
+		}
+		if dst.TriggeredUpdateProgress == nil {
+			dst.TriggeredUpdateProgress = new(database.SyncedTablePipelineProgress)
+		}
+		mergeSyncedTablePipelineProgress(dst.TriggeredUpdateProgress, dm.TriggeredUpdateProgressMeta, src.TriggeredUpdateProgress, sm.TriggeredUpdateProgressMeta)
+		dm.F[fSyncedTableTriggeredUpdateStatus_TriggeredUpdateProgress] = sm.F[fSyncedTableTriggeredUpdateStatus_TriggeredUpdateProgress]
+	}
+}
+
+func mergeAnomalyDetectionConfig(dst *dataquality.AnomalyDetectionConfig, dm *AnomalyDetectionConfigMeta, src *dataquality.AnomalyDetectionConfig, sm *AnomalyDetectionConfigMeta) {
+	if sm.F[fAnomalyDetectionConfig_ExcludedTableFullNames].Pres == Set {
+		dst.ExcludedTableFullNames = append(dst.ExcludedTableFullNames, src.ExcludedTableFullNames...)
+		if dm.F[fAnomalyDetectionConfig_ExcludedTableFullNames].Pres == Absent {
+			dm.F[fAnomalyDetectionConfig_ExcludedTableFullNames] = sm.F[fAnomalyDetectionConfig_ExcludedTableFullNames]
+		}
+	}
+	if sm.NotificationSettingsMeta != nil {
+		if dm.NotificationSettingsMeta == nil {
+			dm.NotificationSettingsMeta = &NotificationSettingsMeta{}
+		}
+		if dst.NotificationSettings == nil {
+			dst.NotificationSettings = new(dataquality.NotificationSettings)
+		}
+		mergeNotificationSettings(dst.NotificationSettings, dm.NotificationSettingsMeta, src.NotificationSettings, sm.NotificationSettingsMeta)
+		dm.F[fAnomalyDetectionConfig_NotificationSettings] = sm.F[fAnomalyDetectionConfig_NotificationSettings]
+	}
+}
+
+func mergeCronSchedule(dst *dataquality.CronSchedule, dm *CronScheduleMeta, src *dataquality.CronSchedule, sm *CronScheduleMeta) {
+	if sm.F[fCronSchedule_PauseStatus].Pres == Set {
+		dst.PauseStatus = src.PauseStatus
+		dm.F[fCronSchedule_PauseStatus] = sm.F[fCronSchedule_PauseStatus]
+	}
+	if sm.F[fCronSchedule_QuartzCronExpression].Pres == Set {
+		dst.QuartzCronExpression = src.QuartzCronExpression
+		dm.F[fCronSchedule_QuartzCronExpression] = sm.F[fCronSchedule_QuartzCronExpression]
+	}
+	if sm.F[fCronSchedule_TimezoneId].Pres == Set {
+		dst.TimezoneId = src.TimezoneId
+		dm.F[fCronSchedule_TimezoneId] = sm.F[fCronSchedule_TimezoneId]
+	}
+}
+
+func mergeDataProfilingConfig(dst *dataquality.DataProfilingConfig, dm *DataProfilingConfigMeta, src *dataquality.DataProfilingConfig, sm *DataProfilingConfigMeta) {
+	if sm.F[fDataProfilingConfig_AssetsDir].Pres == Set {
+		dst.AssetsDir = src.AssetsDir
+		dm.F[fDataProfilingConfig_AssetsDir] = sm.F[fDataProfilingConfig_AssetsDir]
+	}
+	if sm.F[fDataProfilingConfig_BaselineTableName].Pres == Set {
+		dst.BaselineTableName = src.BaselineTableName
+		dm.F[fDataProfilingConfig_BaselineTableName] = sm.F[fDataProfilingConfig_BaselineTableName]
+	}
+	if sm.F[fDataProfilingConfig_CustomMetrics].Pres == Set {
+		dst.CustomMetrics = append(dst.CustomMetrics, src.CustomMetrics...)
+		dm.CustomMetricsMeta = append(dm.CustomMetricsMeta, sm.CustomMetricsMeta...)
+		if dm.F[fDataProfilingConfig_CustomMetrics].Pres == Absent {
+			dm.F[fDataProfilingConfig_CustomMetrics] = sm.F[fDataProfilingConfig_CustomMetrics]
+		}
+	}
+	if sm.F[fDataProfilingConfig_DashboardId].Pres == Set {
+		dst.DashboardId = src.DashboardId
+		dm.F[fDataProfilingConfig_DashboardId] = sm.F[fDataProfilingConfig_DashboardId]
+	}
+	if sm.F[fDataProfilingConfig_DriftMetricsTableName].Pres == Set {
+		dst.DriftMetricsTableName = src.DriftMetricsTableName
+		dm.F[fDataProfilingConfig_DriftMetricsTableName] = sm.F[fDataProfilingConfig_DriftMetricsTableName]
+	}
+	if sm.F[fDataProfilingConfig_EffectiveWarehouseId].Pres == Set {
+		dst.EffectiveWarehouseId = src.EffectiveWarehouseId
+		dm.F[fDataProfilingConfig_EffectiveWarehouseId] = sm.F[fDataProfilingConfig_EffectiveWarehouseId]
+	}
+	if sm.InferenceLogMeta != nil {
+		if dm.InferenceLogMeta == nil {
+			dm.InferenceLogMeta = &InferenceLogConfigMeta{}
+		}
+		if dst.InferenceLog == nil {
+			dst.InferenceLog = new(dataquality.InferenceLogConfig)
+		}
+		mergeInferenceLogConfig(dst.InferenceLog, dm.InferenceLogMeta, src.InferenceLog, sm.InferenceLogMeta)
+		dm.F[fDataProfilingConfig_InferenceLog] = sm.F[fDataProfilingConfig_InferenceLog]
+	}
+	if sm.F[fDataProfilingConfig_LatestMonitorFailureMessage].Pres == Set {
+		dst.LatestMonitorFailureMessage = src.LatestMonitorFailureMessage
+		dm.F[fDataProfilingConfig_LatestMonitorFailureMessage] = sm.F[fDataProfilingConfig_LatestMonitorFailureMessage]
+	}
+	if sm.F[fDataProfilingConfig_MonitorVersion].Pres == Set {
+		dst.MonitorVersion = src.MonitorVersion
+		dm.F[fDataProfilingConfig_MonitorVersion] = sm.F[fDataProfilingConfig_MonitorVersion]
+	}
+	if sm.F[fDataProfilingConfig_MonitoredTableName].Pres == Set {
+		dst.MonitoredTableName = src.MonitoredTableName
+		dm.F[fDataProfilingConfig_MonitoredTableName] = sm.F[fDataProfilingConfig_MonitoredTableName]
+	}
+	if sm.NotificationSettingsMeta != nil {
+		if dm.NotificationSettingsMeta == nil {
+			dm.NotificationSettingsMeta = &NotificationSettingsMeta{}
+		}
+		if dst.NotificationSettings == nil {
+			dst.NotificationSettings = new(dataquality.NotificationSettings)
+		}
+		mergeNotificationSettings(dst.NotificationSettings, dm.NotificationSettingsMeta, src.NotificationSettings, sm.NotificationSettingsMeta)
+		dm.F[fDataProfilingConfig_NotificationSettings] = sm.F[fDataProfilingConfig_NotificationSettings]
+	}
+	if sm.F[fDataProfilingConfig_OutputSchemaId].Pres == Set {
+		dst.OutputSchemaId = src.OutputSchemaId
+		dm.F[fDataProfilingConfig_OutputSchemaId] = sm.F[fDataProfilingConfig_OutputSchemaId]
+	}
+	if sm.F[fDataProfilingConfig_ProfileMetricsTableName].Pres == Set {
+		dst.ProfileMetricsTableName = src.ProfileMetricsTableName
+		dm.F[fDataProfilingConfig_ProfileMetricsTableName] = sm.F[fDataProfilingConfig_ProfileMetricsTableName]
+	}
+	if sm.ScheduleMeta != nil {
+		if dm.ScheduleMeta == nil {
+			dm.ScheduleMeta = &CronScheduleMeta{}
+		}
+		if dst.Schedule == nil {
+			dst.Schedule = new(dataquality.CronSchedule)
+		}
+		mergeCronSchedule(dst.Schedule, dm.ScheduleMeta, src.Schedule, sm.ScheduleMeta)
+		dm.F[fDataProfilingConfig_Schedule] = sm.F[fDataProfilingConfig_Schedule]
+	}
+	if sm.F[fDataProfilingConfig_SkipBuiltinDashboard].Pres == Set {
+		dst.SkipBuiltinDashboard = src.SkipBuiltinDashboard
+		dm.F[fDataProfilingConfig_SkipBuiltinDashboard] = sm.F[fDataProfilingConfig_SkipBuiltinDashboard]
+	}
+	if sm.F[fDataProfilingConfig_SlicingExprs].Pres == Set {
+		dst.SlicingExprs = append(dst.SlicingExprs, src.SlicingExprs...)
+		if dm.F[fDataProfilingConfig_SlicingExprs].Pres == Absent {
+			dm.F[fDataProfilingConfig_SlicingExprs] = sm.F[fDataProfilingConfig_SlicingExprs]
+		}
+	}
+	if sm.SnapshotMeta != nil {
+		if dm.SnapshotMeta == nil {
+			dm.SnapshotMeta = &SnapshotConfigMeta{}
+		}
+		if dst.Snapshot == nil {
+			dst.Snapshot = new(dataquality.SnapshotConfig)
+		}
+		mergeSnapshotConfig(dst.Snapshot, dm.SnapshotMeta, src.Snapshot, sm.SnapshotMeta)
+		dm.F[fDataProfilingConfig_Snapshot] = sm.F[fDataProfilingConfig_Snapshot]
+	}
+	if sm.F[fDataProfilingConfig_Status].Pres == Set {
+		dst.Status = src.Status
+		dm.F[fDataProfilingConfig_Status] = sm.F[fDataProfilingConfig_Status]
+	}
+	if sm.TimeSeriesMeta != nil {
+		if dm.TimeSeriesMeta == nil {
+			dm.TimeSeriesMeta = &TimeSeriesConfigMeta{}
+		}
+		if dst.TimeSeries == nil {
+			dst.TimeSeries = new(dataquality.TimeSeriesConfig)
+		}
+		mergeTimeSeriesConfig(dst.TimeSeries, dm.TimeSeriesMeta, src.TimeSeries, sm.TimeSeriesMeta)
+		dm.F[fDataProfilingConfig_TimeSeries] = sm.F[fDataProfilingConfig_TimeSeries]
+	}
+	if sm.F[fDataProfilingConfig_WarehouseId].Pres == Set {
+		dst.WarehouseId = src.WarehouseId
+		dm.F[fDataProfilingConfig_WarehouseId] = sm.F[fDataProfilingConfig_WarehouseId]
+	}
+}
+
+func mergeDataProfilingCustomMetric(dst *dataquality.DataProfilingCustomMetric, dm *DataProfilingCustomMetricMeta, src *dataquality.DataProfilingCustomMetric, sm *DataProfilingCustomMetricMeta) {
+	if sm.F[fDataProfilingCustomMetric_Definition].Pres == Set {
+		dst.Definition = src.Definition
+		dm.F[fDataProfilingCustomMetric_Definition] = sm.F[fDataProfilingCustomMetric_Definition]
+	}
+	if sm.F[fDataProfilingCustomMetric_InputColumns].Pres == Set {
+		dst.InputColumns = append(dst.InputColumns, src.InputColumns...)
+		if dm.F[fDataProfilingCustomMetric_InputColumns].Pres == Absent {
+			dm.F[fDataProfilingCustomMetric_InputColumns] = sm.F[fDataProfilingCustomMetric_InputColumns]
+		}
+	}
+	if sm.F[fDataProfilingCustomMetric_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fDataProfilingCustomMetric_Name] = sm.F[fDataProfilingCustomMetric_Name]
+	}
+	if sm.F[fDataProfilingCustomMetric_OutputDataType].Pres == Set {
+		dst.OutputDataType = src.OutputDataType
+		dm.F[fDataProfilingCustomMetric_OutputDataType] = sm.F[fDataProfilingCustomMetric_OutputDataType]
+	}
+	if sm.F[fDataProfilingCustomMetric_Type].Pres == Set {
+		dst.Type = src.Type
+		dm.F[fDataProfilingCustomMetric_Type] = sm.F[fDataProfilingCustomMetric_Type]
+	}
+}
+
+func mergeInferenceLogConfig(dst *dataquality.InferenceLogConfig, dm *InferenceLogConfigMeta, src *dataquality.InferenceLogConfig, sm *InferenceLogConfigMeta) {
+	if sm.F[fInferenceLogConfig_Granularities].Pres == Set {
+		dst.Granularities = append(dst.Granularities, src.Granularities...)
+		if dm.F[fInferenceLogConfig_Granularities].Pres == Absent {
+			dm.F[fInferenceLogConfig_Granularities] = sm.F[fInferenceLogConfig_Granularities]
+		}
+	}
+	if sm.F[fInferenceLogConfig_LabelColumn].Pres == Set {
+		dst.LabelColumn = src.LabelColumn
+		dm.F[fInferenceLogConfig_LabelColumn] = sm.F[fInferenceLogConfig_LabelColumn]
+	}
+	if sm.F[fInferenceLogConfig_ModelIdColumn].Pres == Set {
+		dst.ModelIdColumn = src.ModelIdColumn
+		dm.F[fInferenceLogConfig_ModelIdColumn] = sm.F[fInferenceLogConfig_ModelIdColumn]
+	}
+	if sm.F[fInferenceLogConfig_PredictionColumn].Pres == Set {
+		dst.PredictionColumn = src.PredictionColumn
+		dm.F[fInferenceLogConfig_PredictionColumn] = sm.F[fInferenceLogConfig_PredictionColumn]
+	}
+	if sm.F[fInferenceLogConfig_ProblemType].Pres == Set {
+		dst.ProblemType = src.ProblemType
+		dm.F[fInferenceLogConfig_ProblemType] = sm.F[fInferenceLogConfig_ProblemType]
+	}
+	if sm.F[fInferenceLogConfig_TimestampColumn].Pres == Set {
+		dst.TimestampColumn = src.TimestampColumn
+		dm.F[fInferenceLogConfig_TimestampColumn] = sm.F[fInferenceLogConfig_TimestampColumn]
+	}
+}
+
+func mergeNotificationDestination(dst *dataquality.NotificationDestination, dm *NotificationDestinationMeta, src *dataquality.NotificationDestination, sm *NotificationDestinationMeta) {
+	if sm.F[fNotificationDestination_DestinationIds].Pres == Set {
+		dst.DestinationIds = append(dst.DestinationIds, src.DestinationIds...)
+		if dm.F[fNotificationDestination_DestinationIds].Pres == Absent {
+			dm.F[fNotificationDestination_DestinationIds] = sm.F[fNotificationDestination_DestinationIds]
+		}
+	}
+	if sm.F[fNotificationDestination_DestinationUserIds].Pres == Set {
+		dst.DestinationUserIds = append(dst.DestinationUserIds, src.DestinationUserIds...)
+		if dm.F[fNotificationDestination_DestinationUserIds].Pres == Absent {
+			dm.F[fNotificationDestination_DestinationUserIds] = sm.F[fNotificationDestination_DestinationUserIds]
+		}
+	}
+	if sm.F[fNotificationDestination_EmailAddresses].Pres == Set {
+		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		if dm.F[fNotificationDestination_EmailAddresses].Pres == Absent {
+			dm.F[fNotificationDestination_EmailAddresses] = sm.F[fNotificationDestination_EmailAddresses]
+		}
+	}
+}
+
+func mergeNotificationSettings(dst *dataquality.NotificationSettings, dm *NotificationSettingsMeta, src *dataquality.NotificationSettings, sm *NotificationSettingsMeta) {
+	if sm.OnFailureMeta != nil {
+		if dm.OnFailureMeta == nil {
+			dm.OnFailureMeta = &NotificationDestinationMeta{}
+		}
+		if dst.OnFailure == nil {
+			dst.OnFailure = new(dataquality.NotificationDestination)
+		}
+		mergeNotificationDestination(dst.OnFailure, dm.OnFailureMeta, src.OnFailure, sm.OnFailureMeta)
+		dm.F[fNotificationSettings_OnFailure] = sm.F[fNotificationSettings_OnFailure]
+	}
+	if sm.OnUnhealthyTableMeta != nil {
+		if dm.OnUnhealthyTableMeta == nil {
+			dm.OnUnhealthyTableMeta = &NotificationDestinationMeta{}
+		}
+		if dst.OnUnhealthyTable == nil {
+			dst.OnUnhealthyTable = new(dataquality.NotificationDestination)
+		}
+		mergeNotificationDestination(dst.OnUnhealthyTable, dm.OnUnhealthyTableMeta, src.OnUnhealthyTable, sm.OnUnhealthyTableMeta)
+		dm.F[fNotificationSettings_OnUnhealthyTable] = sm.F[fNotificationSettings_OnUnhealthyTable]
+	}
+}
+
+func mergeSnapshotConfig(dst *dataquality.SnapshotConfig, dm *SnapshotConfigMeta, src *dataquality.SnapshotConfig, sm *SnapshotConfigMeta) {
+}
+
+func mergeTimeSeriesConfig(dst *dataquality.TimeSeriesConfig, dm *TimeSeriesConfigMeta, src *dataquality.TimeSeriesConfig, sm *TimeSeriesConfigMeta) {
+	if sm.F[fTimeSeriesConfig_Granularities].Pres == Set {
+		dst.Granularities = append(dst.Granularities, src.Granularities...)
+		if dm.F[fTimeSeriesConfig_Granularities].Pres == Absent {
+			dm.F[fTimeSeriesConfig_Granularities] = sm.F[fTimeSeriesConfig_Granularities]
+		}
+	}
+	if sm.F[fTimeSeriesConfig_TimestampColumn].Pres == Set {
+		dst.TimestampColumn = src.TimestampColumn
+		dm.F[fTimeSeriesConfig_TimestampColumn] = sm.F[fTimeSeriesConfig_TimestampColumn]
+	}
+}
+
+func mergeDuration(dst *duration.Duration, dm *DurationMeta, src *duration.Duration, sm *DurationMeta) {
+}
+
+func mergeLocations(dst *dynloc.Locations, dm *LocationsMeta, src *dynloc.Locations, sm *LocationsMeta) {
+	if sm.F[fLocations_Version].Pres == Set {
+		dst.Version = src.Version
+		dm.F[fLocations_Version] = sm.F[fLocations_Version]
+	}
+	if sm.F[fLocations_Files].Pres == Set {
+		dst.Files = append(dst.Files, src.Files...)
+		if dm.F[fLocations_Files].Pres == Absent {
+			dm.F[fLocations_Files] = sm.F[fLocations_Files]
+		}
+	}
+	if sm.F[fLocations_Locations].Pres == Set {
+		if dst.Locations == nil {
+			dst.Locations = make(map[string][][]int, len(src.Locations))
+		}
+		for k, v := range src.Locations {
+			dst.Locations[k] = v
+		}
+		if dm.F[fLocations_Locations].Pres == Absent {
+			dm.F[fLocations_Locations] = sm.F[fLocations_Locations]
+		}
+	}
+}
+
+func mergeReferences(dst *dynref.References, dm *ReferencesMeta, src *dynref.References, sm *ReferencesMeta) {
+	if sm.F[fReferences_Version].Pres == Set {
+		dst.Version = src.Version
+		dm.F[fReferences_Version] = sm.F[fReferences_Version]
+	}
+	if sm.F[fReferences_Expressions].Pres == Set {
+		if dst.Expressions == nil {
+			dst.Expressions = make(map[string]string, len(src.Expressions))
+		}
+		if dm.ExpressionsMeta == nil {
+			dm.ExpressionsMeta = make(map[string]FieldMeta, len(src.Expressions))
+		}
+		for k, v := range src.Expressions {
+			dst.Expressions[k] = v
+			dm.ExpressionsMeta[k] = sm.ExpressionsMeta[k]
+		}
+		if dm.F[fReferences_Expressions].Pres == Absent {
+			dm.F[fReferences_Expressions] = sm.F[fReferences_Expressions]
+		}
+	}
+	if sm.F[fReferences_Variables].Pres == Set {
+		if dst.Variables == nil {
+			dst.Variables = make(map[string][]string, len(src.Variables))
+		}
+		for k, v := range src.Variables {
+			dst.Variables[k] = v
+		}
+		if dm.F[fReferences_Variables].Pres == Absent {
+			dm.F[fReferences_Variables] = sm.F[fReferences_Variables]
+		}
+	}
+	if sm.F[fReferences_Resources].Pres == Set {
+		if dst.Resources == nil {
+			dst.Resources = make(map[string][]string, len(src.Resources))
+		}
+		for k, v := range src.Resources {
+			dst.Resources[k] = v
+		}
+		if dm.F[fReferences_Resources].Pres == Absent {
+			dm.F[fReferences_Resources] = sm.F[fReferences_Resources]
+		}
+	}
+	if sm.F[fReferences_Other].Pres == Set {
+		if dst.Other == nil {
+			dst.Other = make(map[string][]string, len(src.Other))
+		}
+		for k, v := range src.Other {
+			dst.Other[k] = v
+		}
+		if dm.F[fReferences_Other].Pres == Absent {
+			dm.F[fReferences_Other] = sm.F[fReferences_Other]
+		}
+	}
+}
+
+func mergeGenieAgentBenchmarkAnswer(dst *genieagents.GenieAgentBenchmarkAnswer, dm *GenieAgentBenchmarkAnswerMeta, src *genieagents.GenieAgentBenchmarkAnswer, sm *GenieAgentBenchmarkAnswerMeta) {
+	if sm.F[fGenieAgentBenchmarkAnswer_Content].Pres == Set {
+		dst.Content = src.Content
+		dm.F[fGenieAgentBenchmarkAnswer_Content] = sm.F[fGenieAgentBenchmarkAnswer_Content]
+	}
+	if sm.F[fGenieAgentBenchmarkAnswer_Format].Pres == Set {
+		dst.Format = src.Format
+		dm.F[fGenieAgentBenchmarkAnswer_Format] = sm.F[fGenieAgentBenchmarkAnswer_Format]
+	}
+}
+
+func mergeGenieAgentBenchmarkQuestion(dst *genieagents.GenieAgentBenchmarkQuestion, dm *GenieAgentBenchmarkQuestionMeta, src *genieagents.GenieAgentBenchmarkQuestion, sm *GenieAgentBenchmarkQuestionMeta) {
+	if sm.F[fGenieAgentBenchmarkQuestion_Answer].Pres == Set {
+		dst.Answer = append(dst.Answer, src.Answer...)
+		dm.AnswerMeta = append(dm.AnswerMeta, sm.AnswerMeta...)
+		if dm.F[fGenieAgentBenchmarkQuestion_Answer].Pres == Absent {
+			dm.F[fGenieAgentBenchmarkQuestion_Answer] = sm.F[fGenieAgentBenchmarkQuestion_Answer]
+		}
+	}
+	if sm.F[fGenieAgentBenchmarkQuestion_EvaluationNote].Pres == Set {
+		dst.EvaluationNote = src.EvaluationNote
+		dm.F[fGenieAgentBenchmarkQuestion_EvaluationNote] = sm.F[fGenieAgentBenchmarkQuestion_EvaluationNote]
+	}
+	if sm.F[fGenieAgentBenchmarkQuestion_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentBenchmarkQuestion_Id] = sm.F[fGenieAgentBenchmarkQuestion_Id]
+	}
+	if sm.F[fGenieAgentBenchmarkQuestion_Question].Pres == Set {
+		dst.Question = src.Question
+		dm.F[fGenieAgentBenchmarkQuestion_Question] = sm.F[fGenieAgentBenchmarkQuestion_Question]
+	}
+}
+
+func mergeGenieAgentBenchmarks(dst *genieagents.GenieAgentBenchmarks, dm *GenieAgentBenchmarksMeta, src *genieagents.GenieAgentBenchmarks, sm *GenieAgentBenchmarksMeta) {
+	if sm.F[fGenieAgentBenchmarks_Questions].Pres == Set {
+		dst.Questions = append(dst.Questions, src.Questions...)
+		dm.QuestionsMeta = append(dm.QuestionsMeta, sm.QuestionsMeta...)
+		if dm.F[fGenieAgentBenchmarks_Questions].Pres == Absent {
+			dm.F[fGenieAgentBenchmarks_Questions] = sm.F[fGenieAgentBenchmarks_Questions]
+		}
+	}
+}
+
+func mergeGenieAgentColumnConfig(dst *genieagents.GenieAgentColumnConfig, dm *GenieAgentColumnConfigMeta, src *genieagents.GenieAgentColumnConfig, sm *GenieAgentColumnConfigMeta) {
+	if sm.F[fGenieAgentColumnConfig_Column].Pres == Set {
+		dst.Column = src.Column
+		dm.F[fGenieAgentColumnConfig_Column] = sm.F[fGenieAgentColumnConfig_Column]
+	}
+	if sm.F[fGenieAgentColumnConfig_Description].Pres == Set {
+		dst.Description = src.Description
+		dm.F[fGenieAgentColumnConfig_Description] = sm.F[fGenieAgentColumnConfig_Description]
+	}
+	if sm.F[fGenieAgentColumnConfig_DisplayName].Pres == Set {
+		dst.DisplayName = src.DisplayName
+		dm.F[fGenieAgentColumnConfig_DisplayName] = sm.F[fGenieAgentColumnConfig_DisplayName]
+	}
+	if sm.F[fGenieAgentColumnConfig_EnableEntityMatching].Pres == Set {
+		dst.EnableEntityMatching = src.EnableEntityMatching
+		dm.F[fGenieAgentColumnConfig_EnableEntityMatching] = sm.F[fGenieAgentColumnConfig_EnableEntityMatching]
+	}
+	if sm.F[fGenieAgentColumnConfig_EnableFormatAssistance].Pres == Set {
+		dst.EnableFormatAssistance = src.EnableFormatAssistance
+		dm.F[fGenieAgentColumnConfig_EnableFormatAssistance] = sm.F[fGenieAgentColumnConfig_EnableFormatAssistance]
+	}
+	if sm.F[fGenieAgentColumnConfig_Exclude].Pres == Set {
+		dst.Exclude = src.Exclude
+		dm.F[fGenieAgentColumnConfig_Exclude] = sm.F[fGenieAgentColumnConfig_Exclude]
+	}
+	if sm.F[fGenieAgentColumnConfig_Synonyms].Pres == Set {
+		dst.Synonyms = append(dst.Synonyms, src.Synonyms...)
+		if dm.F[fGenieAgentColumnConfig_Synonyms].Pres == Absent {
+			dm.F[fGenieAgentColumnConfig_Synonyms] = sm.F[fGenieAgentColumnConfig_Synonyms]
+		}
+	}
+}
+
+func mergeGenieAgentConfig(dst *genieagents.GenieAgentConfig, dm *GenieAgentConfigMeta, src *genieagents.GenieAgentConfig, sm *GenieAgentConfigMeta) {
+	if sm.F[fGenieAgentConfig_SampleQuestions].Pres == Set {
+		dst.SampleQuestions = append(dst.SampleQuestions, src.SampleQuestions...)
+		dm.SampleQuestionsMeta = append(dm.SampleQuestionsMeta, sm.SampleQuestionsMeta...)
+		if dm.F[fGenieAgentConfig_SampleQuestions].Pres == Absent {
+			dm.F[fGenieAgentConfig_SampleQuestions] = sm.F[fGenieAgentConfig_SampleQuestions]
+		}
+	}
+}
+
+func mergeGenieAgentDefinition(dst *genieagents.GenieAgentDefinition, dm *GenieAgentDefinitionMeta, src *genieagents.GenieAgentDefinition, sm *GenieAgentDefinitionMeta) {
+	if sm.BenchmarksMeta != nil {
+		if dm.BenchmarksMeta == nil {
+			dm.BenchmarksMeta = &GenieAgentBenchmarksMeta{}
+		}
+		if dst.Benchmarks == nil {
+			dst.Benchmarks = new(genieagents.GenieAgentBenchmarks)
+		}
+		mergeGenieAgentBenchmarks(dst.Benchmarks, dm.BenchmarksMeta, src.Benchmarks, sm.BenchmarksMeta)
+		dm.F[fGenieAgentDefinition_Benchmarks] = sm.F[fGenieAgentDefinition_Benchmarks]
+	}
+	if sm.ConfigMeta != nil {
+		if dm.ConfigMeta == nil {
+			dm.ConfigMeta = &GenieAgentConfigMeta{}
+		}
+		if dst.Config == nil {
+			dst.Config = new(genieagents.GenieAgentConfig)
+		}
+		mergeGenieAgentConfig(dst.Config, dm.ConfigMeta, src.Config, sm.ConfigMeta)
+		dm.F[fGenieAgentDefinition_Config] = sm.F[fGenieAgentDefinition_Config]
+	}
+	if sm.InstructionsMeta != nil {
+		if dm.InstructionsMeta == nil {
+			dm.InstructionsMeta = &GenieAgentInstructionsMeta{}
+		}
+		if dst.Instructions == nil {
+			dst.Instructions = new(genieagents.GenieAgentInstructions)
+		}
+		mergeGenieAgentInstructions(dst.Instructions, dm.InstructionsMeta, src.Instructions, sm.InstructionsMeta)
+		dm.F[fGenieAgentDefinition_Instructions] = sm.F[fGenieAgentDefinition_Instructions]
+	}
+	if sm.ResourcesMeta != nil {
+		if dm.ResourcesMeta == nil {
+			dm.ResourcesMeta = &GenieAgentResourcesMeta{}
+		}
+		if dst.Resources == nil {
+			dst.Resources = new(genieagents.GenieAgentResources)
+		}
+		mergeGenieAgentResources(dst.Resources, dm.ResourcesMeta, src.Resources, sm.ResourcesMeta)
+		dm.F[fGenieAgentDefinition_Resources] = sm.F[fGenieAgentDefinition_Resources]
+	}
+}
+
+func mergeGenieAgentExampleQuestionSql(dst *genieagents.GenieAgentExampleQuestionSql, dm *GenieAgentExampleQuestionSqlMeta, src *genieagents.GenieAgentExampleQuestionSql, sm *GenieAgentExampleQuestionSqlMeta) {
+	if sm.F[fGenieAgentExampleQuestionSql_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentExampleQuestionSql_Id] = sm.F[fGenieAgentExampleQuestionSql_Id]
+	}
+	if sm.F[fGenieAgentExampleQuestionSql_Parameters].Pres == Set {
+		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		dm.ParametersMeta = append(dm.ParametersMeta, sm.ParametersMeta...)
+		if dm.F[fGenieAgentExampleQuestionSql_Parameters].Pres == Absent {
+			dm.F[fGenieAgentExampleQuestionSql_Parameters] = sm.F[fGenieAgentExampleQuestionSql_Parameters]
+		}
+	}
+	if sm.F[fGenieAgentExampleQuestionSql_Question].Pres == Set {
+		dst.Question = src.Question
+		dm.F[fGenieAgentExampleQuestionSql_Question] = sm.F[fGenieAgentExampleQuestionSql_Question]
+	}
+	if sm.F[fGenieAgentExampleQuestionSql_Sql].Pres == Set {
+		dst.Sql = src.Sql
+		dm.F[fGenieAgentExampleQuestionSql_Sql] = sm.F[fGenieAgentExampleQuestionSql_Sql]
+	}
+	if sm.F[fGenieAgentExampleQuestionSql_UsageGuidance].Pres == Set {
+		dst.UsageGuidance = src.UsageGuidance
+		dm.F[fGenieAgentExampleQuestionSql_UsageGuidance] = sm.F[fGenieAgentExampleQuestionSql_UsageGuidance]
+	}
+}
+
+func mergeGenieAgentInstructions(dst *genieagents.GenieAgentInstructions, dm *GenieAgentInstructionsMeta, src *genieagents.GenieAgentInstructions, sm *GenieAgentInstructionsMeta) {
+	if sm.F[fGenieAgentInstructions_ExampleQuestionSqls].Pres == Set {
+		dst.ExampleQuestionSqls = append(dst.ExampleQuestionSqls, src.ExampleQuestionSqls...)
+		dm.ExampleQuestionSqlsMeta = append(dm.ExampleQuestionSqlsMeta, sm.ExampleQuestionSqlsMeta...)
+		if dm.F[fGenieAgentInstructions_ExampleQuestionSqls].Pres == Absent {
+			dm.F[fGenieAgentInstructions_ExampleQuestionSqls] = sm.F[fGenieAgentInstructions_ExampleQuestionSqls]
+		}
+	}
+	if sm.F[fGenieAgentInstructions_JoinSpecs].Pres == Set {
+		dst.JoinSpecs = append(dst.JoinSpecs, src.JoinSpecs...)
+		dm.JoinSpecsMeta = append(dm.JoinSpecsMeta, sm.JoinSpecsMeta...)
+		if dm.F[fGenieAgentInstructions_JoinSpecs].Pres == Absent {
+			dm.F[fGenieAgentInstructions_JoinSpecs] = sm.F[fGenieAgentInstructions_JoinSpecs]
+		}
+	}
+	if sm.SqlSnippetsMeta != nil {
+		if dm.SqlSnippetsMeta == nil {
+			dm.SqlSnippetsMeta = &GenieAgentSqlSnippetsMeta{}
+		}
+		if dst.SqlSnippets == nil {
+			dst.SqlSnippets = new(genieagents.GenieAgentSqlSnippets)
+		}
+		mergeGenieAgentSqlSnippets(dst.SqlSnippets, dm.SqlSnippetsMeta, src.SqlSnippets, sm.SqlSnippetsMeta)
+		dm.F[fGenieAgentInstructions_SqlSnippets] = sm.F[fGenieAgentInstructions_SqlSnippets]
+	}
+	if sm.TextInstructionMeta != nil {
+		if dm.TextInstructionMeta == nil {
+			dm.TextInstructionMeta = &GenieAgentTextInstructionMeta{}
+		}
+		if dst.TextInstruction == nil {
+			dst.TextInstruction = new(genieagents.GenieAgentTextInstruction)
+		}
+		mergeGenieAgentTextInstruction(dst.TextInstruction, dm.TextInstructionMeta, src.TextInstruction, sm.TextInstructionMeta)
+		dm.F[fGenieAgentInstructions_TextInstruction] = sm.F[fGenieAgentInstructions_TextInstruction]
+	}
+}
+
+func mergeGenieAgentJoinSource(dst *genieagents.GenieAgentJoinSource, dm *GenieAgentJoinSourceMeta, src *genieagents.GenieAgentJoinSource, sm *GenieAgentJoinSourceMeta) {
+	if sm.F[fGenieAgentJoinSource_Alias].Pres == Set {
+		dst.Alias = src.Alias
+		dm.F[fGenieAgentJoinSource_Alias] = sm.F[fGenieAgentJoinSource_Alias]
+	}
+	if sm.F[fGenieAgentJoinSource_Identifier].Pres == Set {
+		dst.Identifier = src.Identifier
+		dm.F[fGenieAgentJoinSource_Identifier] = sm.F[fGenieAgentJoinSource_Identifier]
+	}
+}
+
+func mergeGenieAgentJoinSpec(dst *genieagents.GenieAgentJoinSpec, dm *GenieAgentJoinSpecMeta, src *genieagents.GenieAgentJoinSpec, sm *GenieAgentJoinSpecMeta) {
+	if sm.F[fGenieAgentJoinSpec_Comment].Pres == Set {
+		dst.Comment = src.Comment
+		dm.F[fGenieAgentJoinSpec_Comment] = sm.F[fGenieAgentJoinSpec_Comment]
+	}
+	if sm.F[fGenieAgentJoinSpec_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentJoinSpec_Id] = sm.F[fGenieAgentJoinSpec_Id]
+	}
+	if sm.F[fGenieAgentJoinSpec_Instruction].Pres == Set {
+		dst.Instruction = src.Instruction
+		dm.F[fGenieAgentJoinSpec_Instruction] = sm.F[fGenieAgentJoinSpec_Instruction]
+	}
+	if sm.LeftMeta != nil {
+		if dm.LeftMeta == nil {
+			dm.LeftMeta = &GenieAgentJoinSourceMeta{}
+		}
+		mergeGenieAgentJoinSource(&dst.Left, dm.LeftMeta, &src.Left, sm.LeftMeta)
+		dm.F[fGenieAgentJoinSpec_Left] = sm.F[fGenieAgentJoinSpec_Left]
+	}
+	if sm.F[fGenieAgentJoinSpec_RelationshipType].Pres == Set {
+		dst.RelationshipType = src.RelationshipType
+		dm.F[fGenieAgentJoinSpec_RelationshipType] = sm.F[fGenieAgentJoinSpec_RelationshipType]
+	}
+	if sm.RightMeta != nil {
+		if dm.RightMeta == nil {
+			dm.RightMeta = &GenieAgentJoinSourceMeta{}
+		}
+		mergeGenieAgentJoinSource(&dst.Right, dm.RightMeta, &src.Right, sm.RightMeta)
+		dm.F[fGenieAgentJoinSpec_Right] = sm.F[fGenieAgentJoinSpec_Right]
+	}
+	if sm.F[fGenieAgentJoinSpec_Sql].Pres == Set {
+		dst.Sql = src.Sql
+		dm.F[fGenieAgentJoinSpec_Sql] = sm.F[fGenieAgentJoinSpec_Sql]
+	}
+}
+
+func mergeGenieAgentMcpConnection(dst *genieagents.GenieAgentMcpConnection, dm *GenieAgentMcpConnectionMeta, src *genieagents.GenieAgentMcpConnection, sm *GenieAgentMcpConnectionMeta) {
+	if sm.F[fGenieAgentMcpConnection_McpConnection].Pres == Set {
+		dst.McpConnection = src.McpConnection
+		dm.F[fGenieAgentMcpConnection_McpConnection] = sm.F[fGenieAgentMcpConnection_McpConnection]
+	}
+}
+
+func mergeGenieAgentResources(dst *genieagents.GenieAgentResources, dm *GenieAgentResourcesMeta, src *genieagents.GenieAgentResources, sm *GenieAgentResourcesMeta) {
+	if sm.F[fGenieAgentResources_McpConnections].Pres == Set {
+		dst.McpConnections = append(dst.McpConnections, src.McpConnections...)
+		dm.McpConnectionsMeta = append(dm.McpConnectionsMeta, sm.McpConnectionsMeta...)
+		if dm.F[fGenieAgentResources_McpConnections].Pres == Absent {
+			dm.F[fGenieAgentResources_McpConnections] = sm.F[fGenieAgentResources_McpConnections]
+		}
+	}
+	if sm.F[fGenieAgentResources_SqlFunctions].Pres == Set {
+		dst.SqlFunctions = append(dst.SqlFunctions, src.SqlFunctions...)
+		dm.SqlFunctionsMeta = append(dm.SqlFunctionsMeta, sm.SqlFunctionsMeta...)
+		if dm.F[fGenieAgentResources_SqlFunctions].Pres == Absent {
+			dm.F[fGenieAgentResources_SqlFunctions] = sm.F[fGenieAgentResources_SqlFunctions]
+		}
+	}
+	if sm.F[fGenieAgentResources_Tables].Pres == Set {
+		dst.Tables = append(dst.Tables, src.Tables...)
+		dm.TablesMeta = append(dm.TablesMeta, sm.TablesMeta...)
+		if dm.F[fGenieAgentResources_Tables].Pres == Absent {
+			dm.F[fGenieAgentResources_Tables] = sm.F[fGenieAgentResources_Tables]
+		}
+	}
+	if sm.F[fGenieAgentResources_Volumes].Pres == Set {
+		dst.Volumes = append(dst.Volumes, src.Volumes...)
+		dm.VolumesMeta = append(dm.VolumesMeta, sm.VolumesMeta...)
+		if dm.F[fGenieAgentResources_Volumes].Pres == Absent {
+			dm.F[fGenieAgentResources_Volumes] = sm.F[fGenieAgentResources_Volumes]
+		}
+	}
+}
+
+func mergeGenieAgentSampleQuestion(dst *genieagents.GenieAgentSampleQuestion, dm *GenieAgentSampleQuestionMeta, src *genieagents.GenieAgentSampleQuestion, sm *GenieAgentSampleQuestionMeta) {
+	if sm.F[fGenieAgentSampleQuestion_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentSampleQuestion_Id] = sm.F[fGenieAgentSampleQuestion_Id]
+	}
+	if sm.F[fGenieAgentSampleQuestion_Question].Pres == Set {
+		dst.Question = src.Question
+		dm.F[fGenieAgentSampleQuestion_Question] = sm.F[fGenieAgentSampleQuestion_Question]
+	}
+}
+
+func mergeGenieAgentSqlExpression(dst *genieagents.GenieAgentSqlExpression, dm *GenieAgentSqlExpressionMeta, src *genieagents.GenieAgentSqlExpression, sm *GenieAgentSqlExpressionMeta) {
+	if sm.F[fGenieAgentSqlExpression_Alias].Pres == Set {
+		dst.Alias = src.Alias
+		dm.F[fGenieAgentSqlExpression_Alias] = sm.F[fGenieAgentSqlExpression_Alias]
+	}
+	if sm.F[fGenieAgentSqlExpression_DisplayName].Pres == Set {
+		dst.DisplayName = src.DisplayName
+		dm.F[fGenieAgentSqlExpression_DisplayName] = sm.F[fGenieAgentSqlExpression_DisplayName]
+	}
+	if sm.F[fGenieAgentSqlExpression_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentSqlExpression_Id] = sm.F[fGenieAgentSqlExpression_Id]
+	}
+	if sm.F[fGenieAgentSqlExpression_Instruction].Pres == Set {
+		dst.Instruction = src.Instruction
+		dm.F[fGenieAgentSqlExpression_Instruction] = sm.F[fGenieAgentSqlExpression_Instruction]
+	}
+	if sm.F[fGenieAgentSqlExpression_Sql].Pres == Set {
+		dst.Sql = src.Sql
+		dm.F[fGenieAgentSqlExpression_Sql] = sm.F[fGenieAgentSqlExpression_Sql]
+	}
+	if sm.F[fGenieAgentSqlExpression_Synonyms].Pres == Set {
+		dst.Synonyms = append(dst.Synonyms, src.Synonyms...)
+		if dm.F[fGenieAgentSqlExpression_Synonyms].Pres == Absent {
+			dm.F[fGenieAgentSqlExpression_Synonyms] = sm.F[fGenieAgentSqlExpression_Synonyms]
+		}
+	}
+}
+
+func mergeGenieAgentSqlFilter(dst *genieagents.GenieAgentSqlFilter, dm *GenieAgentSqlFilterMeta, src *genieagents.GenieAgentSqlFilter, sm *GenieAgentSqlFilterMeta) {
+	if sm.F[fGenieAgentSqlFilter_DisplayName].Pres == Set {
+		dst.DisplayName = src.DisplayName
+		dm.F[fGenieAgentSqlFilter_DisplayName] = sm.F[fGenieAgentSqlFilter_DisplayName]
+	}
+	if sm.F[fGenieAgentSqlFilter_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentSqlFilter_Id] = sm.F[fGenieAgentSqlFilter_Id]
+	}
+	if sm.F[fGenieAgentSqlFilter_Instruction].Pres == Set {
+		dst.Instruction = src.Instruction
+		dm.F[fGenieAgentSqlFilter_Instruction] = sm.F[fGenieAgentSqlFilter_Instruction]
+	}
+	if sm.F[fGenieAgentSqlFilter_Sql].Pres == Set {
+		dst.Sql = src.Sql
+		dm.F[fGenieAgentSqlFilter_Sql] = sm.F[fGenieAgentSqlFilter_Sql]
+	}
+	if sm.F[fGenieAgentSqlFilter_Synonyms].Pres == Set {
+		dst.Synonyms = append(dst.Synonyms, src.Synonyms...)
+		if dm.F[fGenieAgentSqlFilter_Synonyms].Pres == Absent {
+			dm.F[fGenieAgentSqlFilter_Synonyms] = sm.F[fGenieAgentSqlFilter_Synonyms]
+		}
+	}
+}
+
+func mergeGenieAgentSqlFunction(dst *genieagents.GenieAgentSqlFunction, dm *GenieAgentSqlFunctionMeta, src *genieagents.GenieAgentSqlFunction, sm *GenieAgentSqlFunctionMeta) {
+	if sm.F[fGenieAgentSqlFunction_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentSqlFunction_Id] = sm.F[fGenieAgentSqlFunction_Id]
+	}
+	if sm.F[fGenieAgentSqlFunction_Identifier].Pres == Set {
+		dst.Identifier = src.Identifier
+		dm.F[fGenieAgentSqlFunction_Identifier] = sm.F[fGenieAgentSqlFunction_Identifier]
+	}
+}
+
+func mergeGenieAgentSqlMeasure(dst *genieagents.GenieAgentSqlMeasure, dm *GenieAgentSqlMeasureMeta, src *genieagents.GenieAgentSqlMeasure, sm *GenieAgentSqlMeasureMeta) {
+	if sm.F[fGenieAgentSqlMeasure_Alias].Pres == Set {
+		dst.Alias = src.Alias
+		dm.F[fGenieAgentSqlMeasure_Alias] = sm.F[fGenieAgentSqlMeasure_Alias]
+	}
+	if sm.F[fGenieAgentSqlMeasure_DisplayName].Pres == Set {
+		dst.DisplayName = src.DisplayName
+		dm.F[fGenieAgentSqlMeasure_DisplayName] = sm.F[fGenieAgentSqlMeasure_DisplayName]
+	}
+	if sm.F[fGenieAgentSqlMeasure_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentSqlMeasure_Id] = sm.F[fGenieAgentSqlMeasure_Id]
+	}
+	if sm.F[fGenieAgentSqlMeasure_Instruction].Pres == Set {
+		dst.Instruction = src.Instruction
+		dm.F[fGenieAgentSqlMeasure_Instruction] = sm.F[fGenieAgentSqlMeasure_Instruction]
+	}
+	if sm.F[fGenieAgentSqlMeasure_Sql].Pres == Set {
+		dst.Sql = src.Sql
+		dm.F[fGenieAgentSqlMeasure_Sql] = sm.F[fGenieAgentSqlMeasure_Sql]
+	}
+	if sm.F[fGenieAgentSqlMeasure_Synonyms].Pres == Set {
+		dst.Synonyms = append(dst.Synonyms, src.Synonyms...)
+		if dm.F[fGenieAgentSqlMeasure_Synonyms].Pres == Absent {
+			dm.F[fGenieAgentSqlMeasure_Synonyms] = sm.F[fGenieAgentSqlMeasure_Synonyms]
+		}
+	}
+}
+
+func mergeGenieAgentSqlParameter(dst *genieagents.GenieAgentSqlParameter, dm *GenieAgentSqlParameterMeta, src *genieagents.GenieAgentSqlParameter, sm *GenieAgentSqlParameterMeta) {
+	if sm.DefaultValueMeta != nil {
+		if dm.DefaultValueMeta == nil {
+			dm.DefaultValueMeta = &GenieAgentSqlParameterDefaultValueMeta{}
+		}
+		if dst.DefaultValue == nil {
+			dst.DefaultValue = new(genieagents.GenieAgentSqlParameterDefaultValue)
+		}
+		mergeGenieAgentSqlParameterDefaultValue(dst.DefaultValue, dm.DefaultValueMeta, src.DefaultValue, sm.DefaultValueMeta)
+		dm.F[fGenieAgentSqlParameter_DefaultValue] = sm.F[fGenieAgentSqlParameter_DefaultValue]
+	}
+	if sm.F[fGenieAgentSqlParameter_Description].Pres == Set {
+		dst.Description = src.Description
+		dm.F[fGenieAgentSqlParameter_Description] = sm.F[fGenieAgentSqlParameter_Description]
+	}
+	if sm.F[fGenieAgentSqlParameter_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fGenieAgentSqlParameter_Name] = sm.F[fGenieAgentSqlParameter_Name]
+	}
+	if sm.F[fGenieAgentSqlParameter_TypeHint].Pres == Set {
+		dst.TypeHint = src.TypeHint
+		dm.F[fGenieAgentSqlParameter_TypeHint] = sm.F[fGenieAgentSqlParameter_TypeHint]
+	}
+}
+
+func mergeGenieAgentSqlParameterDefaultRange(dst *genieagents.GenieAgentSqlParameterDefaultRange, dm *GenieAgentSqlParameterDefaultRangeMeta, src *genieagents.GenieAgentSqlParameterDefaultRange, sm *GenieAgentSqlParameterDefaultRangeMeta) {
+	if sm.F[fGenieAgentSqlParameterDefaultRange_Max].Pres == Set {
+		dst.Max = src.Max
+		dm.F[fGenieAgentSqlParameterDefaultRange_Max] = sm.F[fGenieAgentSqlParameterDefaultRange_Max]
+	}
+	if sm.F[fGenieAgentSqlParameterDefaultRange_Min].Pres == Set {
+		dst.Min = src.Min
+		dm.F[fGenieAgentSqlParameterDefaultRange_Min] = sm.F[fGenieAgentSqlParameterDefaultRange_Min]
+	}
+}
+
+func mergeGenieAgentSqlParameterDefaultValue(dst *genieagents.GenieAgentSqlParameterDefaultValue, dm *GenieAgentSqlParameterDefaultValueMeta, src *genieagents.GenieAgentSqlParameterDefaultValue, sm *GenieAgentSqlParameterDefaultValueMeta) {
+	if sm.ValueRangeMeta != nil {
+		if dm.ValueRangeMeta == nil {
+			dm.ValueRangeMeta = &GenieAgentSqlParameterDefaultRangeMeta{}
+		}
+		if dst.ValueRange == nil {
+			dst.ValueRange = new(genieagents.GenieAgentSqlParameterDefaultRange)
+		}
+		mergeGenieAgentSqlParameterDefaultRange(dst.ValueRange, dm.ValueRangeMeta, src.ValueRange, sm.ValueRangeMeta)
+		dm.F[fGenieAgentSqlParameterDefaultValue_ValueRange] = sm.F[fGenieAgentSqlParameterDefaultValue_ValueRange]
+	}
+	if sm.F[fGenieAgentSqlParameterDefaultValue_Values].Pres == Set {
+		dst.Values = append(dst.Values, src.Values...)
+		if dm.F[fGenieAgentSqlParameterDefaultValue_Values].Pres == Absent {
+			dm.F[fGenieAgentSqlParameterDefaultValue_Values] = sm.F[fGenieAgentSqlParameterDefaultValue_Values]
+		}
+	}
+}
+
+func mergeGenieAgentSqlSnippets(dst *genieagents.GenieAgentSqlSnippets, dm *GenieAgentSqlSnippetsMeta, src *genieagents.GenieAgentSqlSnippets, sm *GenieAgentSqlSnippetsMeta) {
+	if sm.F[fGenieAgentSqlSnippets_Expressions].Pres == Set {
+		dst.Expressions = append(dst.Expressions, src.Expressions...)
+		dm.ExpressionsMeta = append(dm.ExpressionsMeta, sm.ExpressionsMeta...)
+		if dm.F[fGenieAgentSqlSnippets_Expressions].Pres == Absent {
+			dm.F[fGenieAgentSqlSnippets_Expressions] = sm.F[fGenieAgentSqlSnippets_Expressions]
+		}
+	}
+	if sm.F[fGenieAgentSqlSnippets_Filters].Pres == Set {
+		dst.Filters = append(dst.Filters, src.Filters...)
+		dm.FiltersMeta = append(dm.FiltersMeta, sm.FiltersMeta...)
+		if dm.F[fGenieAgentSqlSnippets_Filters].Pres == Absent {
+			dm.F[fGenieAgentSqlSnippets_Filters] = sm.F[fGenieAgentSqlSnippets_Filters]
+		}
+	}
+	if sm.F[fGenieAgentSqlSnippets_Measures].Pres == Set {
+		dst.Measures = append(dst.Measures, src.Measures...)
+		dm.MeasuresMeta = append(dm.MeasuresMeta, sm.MeasuresMeta...)
+		if dm.F[fGenieAgentSqlSnippets_Measures].Pres == Absent {
+			dm.F[fGenieAgentSqlSnippets_Measures] = sm.F[fGenieAgentSqlSnippets_Measures]
+		}
+	}
+}
+
+func mergeGenieAgentTable(dst *genieagents.GenieAgentTable, dm *GenieAgentTableMeta, src *genieagents.GenieAgentTable, sm *GenieAgentTableMeta) {
+	if sm.F[fGenieAgentTable_ColumnConfigs].Pres == Set {
+		dst.ColumnConfigs = append(dst.ColumnConfigs, src.ColumnConfigs...)
+		dm.ColumnConfigsMeta = append(dm.ColumnConfigsMeta, sm.ColumnConfigsMeta...)
+		if dm.F[fGenieAgentTable_ColumnConfigs].Pres == Absent {
+			dm.F[fGenieAgentTable_ColumnConfigs] = sm.F[fGenieAgentTable_ColumnConfigs]
+		}
+	}
+	if sm.F[fGenieAgentTable_Description].Pres == Set {
+		dst.Description = src.Description
+		dm.F[fGenieAgentTable_Description] = sm.F[fGenieAgentTable_Description]
+	}
+	if sm.F[fGenieAgentTable_Identifier].Pres == Set {
+		dst.Identifier = src.Identifier
+		dm.F[fGenieAgentTable_Identifier] = sm.F[fGenieAgentTable_Identifier]
+	}
+}
+
+func mergeGenieAgentTextInstruction(dst *genieagents.GenieAgentTextInstruction, dm *GenieAgentTextInstructionMeta, src *genieagents.GenieAgentTextInstruction, sm *GenieAgentTextInstructionMeta) {
+	if sm.F[fGenieAgentTextInstruction_Content].Pres == Set {
+		dst.Content = src.Content
+		dm.F[fGenieAgentTextInstruction_Content] = sm.F[fGenieAgentTextInstruction_Content]
+	}
+	if sm.F[fGenieAgentTextInstruction_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fGenieAgentTextInstruction_Id] = sm.F[fGenieAgentTextInstruction_Id]
+	}
+}
+
+func mergeGenieAgentVolume(dst *genieagents.GenieAgentVolume, dm *GenieAgentVolumeMeta, src *genieagents.GenieAgentVolume, sm *GenieAgentVolumeMeta) {
+	if sm.F[fGenieAgentVolume_Description].Pres == Set {
+		dst.Description = src.Description
+		dm.F[fGenieAgentVolume_Description] = sm.F[fGenieAgentVolume_Description]
+	}
+	if sm.F[fGenieAgentVolume_Path].Pres == Set {
+		dst.Path = src.Path
+		dm.F[fGenieAgentVolume_Path] = sm.F[fGenieAgentVolume_Path]
+	}
+}
+
+func mergeComplexValue(dst *iam.ComplexValue, dm *ComplexValueMeta, src *iam.ComplexValue, sm *ComplexValueMeta) {
+	if sm.F[fComplexValue_Display].Pres == Set {
+		dst.Display = src.Display
+		dm.F[fComplexValue_Display] = sm.F[fComplexValue_Display]
+	}
+	if sm.F[fComplexValue_Primary].Pres == Set {
+		dst.Primary = src.Primary
+		dm.F[fComplexValue_Primary] = sm.F[fComplexValue_Primary]
+	}
+	if sm.F[fComplexValue_Ref].Pres == Set {
+		dst.Ref = src.Ref
+		dm.F[fComplexValue_Ref] = sm.F[fComplexValue_Ref]
+	}
+	if sm.F[fComplexValue_Type].Pres == Set {
+		dst.Type = src.Type
+		dm.F[fComplexValue_Type] = sm.F[fComplexValue_Type]
+	}
+	if sm.F[fComplexValue_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fComplexValue_Value] = sm.F[fComplexValue_Value]
+	}
+}
+
+func mergeName(dst *iam.Name, dm *NameMeta, src *iam.Name, sm *NameMeta) {
+	if sm.F[fName_FamilyName].Pres == Set {
+		dst.FamilyName = src.FamilyName
+		dm.F[fName_FamilyName] = sm.F[fName_FamilyName]
+	}
+	if sm.F[fName_GivenName].Pres == Set {
+		dst.GivenName = src.GivenName
+		dm.F[fName_GivenName] = sm.F[fName_GivenName]
+	}
+}
+
+func mergeiam_User(dst *iam.User, dm *iam_UserMeta, src *iam.User, sm *iam_UserMeta) {
+	if sm.F[fiam_User_Active].Pres == Set {
+		dst.Active = src.Active
+		dm.F[fiam_User_Active] = sm.F[fiam_User_Active]
+	}
+	if sm.F[fiam_User_DisplayName].Pres == Set {
+		dst.DisplayName = src.DisplayName
+		dm.F[fiam_User_DisplayName] = sm.F[fiam_User_DisplayName]
+	}
+	if sm.F[fiam_User_Emails].Pres == Set {
+		dst.Emails = append(dst.Emails, src.Emails...)
+		dm.EmailsMeta = append(dm.EmailsMeta, sm.EmailsMeta...)
+		if dm.F[fiam_User_Emails].Pres == Absent {
+			dm.F[fiam_User_Emails] = sm.F[fiam_User_Emails]
+		}
+	}
+	if sm.F[fiam_User_Entitlements].Pres == Set {
+		dst.Entitlements = append(dst.Entitlements, src.Entitlements...)
+		dm.EntitlementsMeta = append(dm.EntitlementsMeta, sm.EntitlementsMeta...)
+		if dm.F[fiam_User_Entitlements].Pres == Absent {
+			dm.F[fiam_User_Entitlements] = sm.F[fiam_User_Entitlements]
+		}
+	}
+	if sm.F[fiam_User_ExternalId].Pres == Set {
+		dst.ExternalId = src.ExternalId
+		dm.F[fiam_User_ExternalId] = sm.F[fiam_User_ExternalId]
+	}
+	if sm.F[fiam_User_Groups].Pres == Set {
+		dst.Groups = append(dst.Groups, src.Groups...)
+		dm.GroupsMeta = append(dm.GroupsMeta, sm.GroupsMeta...)
+		if dm.F[fiam_User_Groups].Pres == Absent {
+			dm.F[fiam_User_Groups] = sm.F[fiam_User_Groups]
+		}
+	}
+	if sm.F[fiam_User_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fiam_User_Id] = sm.F[fiam_User_Id]
+	}
+	if sm.NameMeta != nil {
+		if dm.NameMeta == nil {
+			dm.NameMeta = &NameMeta{}
+		}
+		if dst.Name == nil {
+			dst.Name = new(iam.Name)
+		}
+		mergeName(dst.Name, dm.NameMeta, src.Name, sm.NameMeta)
+		dm.F[fiam_User_Name] = sm.F[fiam_User_Name]
+	}
+	if sm.F[fiam_User_Roles].Pres == Set {
+		dst.Roles = append(dst.Roles, src.Roles...)
+		dm.RolesMeta = append(dm.RolesMeta, sm.RolesMeta...)
+		if dm.F[fiam_User_Roles].Pres == Absent {
+			dm.F[fiam_User_Roles] = sm.F[fiam_User_Roles]
+		}
+	}
+	if sm.F[fiam_User_Schemas].Pres == Set {
+		dst.Schemas = append(dst.Schemas, src.Schemas...)
+		if dm.F[fiam_User_Schemas].Pres == Absent {
+			dm.F[fiam_User_Schemas] = sm.F[fiam_User_Schemas]
+		}
+	}
+	if sm.F[fiam_User_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fiam_User_UserName] = sm.F[fiam_User_UserName]
+	}
+}
+
+func mergeAiClassifyFunction(dst *jobs.AiClassifyFunction, dm *AiClassifyFunctionMeta, src *jobs.AiClassifyFunction, sm *AiClassifyFunctionMeta) {
+	if sm.F[fAiClassifyFunction_EnableConfidenceScores].Pres == Set {
+		dst.EnableConfidenceScores = src.EnableConfidenceScores
+		dm.F[fAiClassifyFunction_EnableConfidenceScores] = sm.F[fAiClassifyFunction_EnableConfidenceScores]
+	}
+	if sm.F[fAiClassifyFunction_EnableRationales].Pres == Set {
+		dst.EnableRationales = src.EnableRationales
+		dm.F[fAiClassifyFunction_EnableRationales] = sm.F[fAiClassifyFunction_EnableRationales]
+	}
+	if sm.InlineLabelsMeta != nil {
+		if dm.InlineLabelsMeta == nil {
+			dm.InlineLabelsMeta = &AiClassifyFunctionInlineLabelsMeta{}
+		}
+		if dst.InlineLabels == nil {
+			dst.InlineLabels = new(jobs.AiClassifyFunctionInlineLabels)
+		}
+		mergeAiClassifyFunctionInlineLabels(dst.InlineLabels, dm.InlineLabelsMeta, src.InlineLabels, sm.InlineLabelsMeta)
+		dm.F[fAiClassifyFunction_InlineLabels] = sm.F[fAiClassifyFunction_InlineLabels]
+	}
+	if sm.F[fAiClassifyFunction_Instructions].Pres == Set {
+		dst.Instructions = src.Instructions
+		dm.F[fAiClassifyFunction_Instructions] = sm.F[fAiClassifyFunction_Instructions]
+	}
+	if sm.F[fAiClassifyFunction_Multilabel].Pres == Set {
+		dst.Multilabel = src.Multilabel
+		dm.F[fAiClassifyFunction_Multilabel] = sm.F[fAiClassifyFunction_Multilabel]
+	}
+	if sm.F[fAiClassifyFunction_Version].Pres == Set {
+		dst.Version = src.Version
+		dm.F[fAiClassifyFunction_Version] = sm.F[fAiClassifyFunction_Version]
+	}
+}
+
+func mergeAiClassifyFunctionInlineLabels(dst *jobs.AiClassifyFunctionInlineLabels, dm *AiClassifyFunctionInlineLabelsMeta, src *jobs.AiClassifyFunctionInlineLabels, sm *AiClassifyFunctionInlineLabelsMeta) {
+	if sm.F[fAiClassifyFunctionInlineLabels_Labels].Pres == Set {
+		dst.Labels = append(dst.Labels, src.Labels...)
+		dm.LabelsMeta = append(dm.LabelsMeta, sm.LabelsMeta...)
+		if dm.F[fAiClassifyFunctionInlineLabels_Labels].Pres == Absent {
+			dm.F[fAiClassifyFunctionInlineLabels_Labels] = sm.F[fAiClassifyFunctionInlineLabels_Labels]
+		}
+	}
+}
+
+func mergeAiClassifyFunctionLabel(dst *jobs.AiClassifyFunctionLabel, dm *AiClassifyFunctionLabelMeta, src *jobs.AiClassifyFunctionLabel, sm *AiClassifyFunctionLabelMeta) {
+	if sm.F[fAiClassifyFunctionLabel_Description].Pres == Set {
+		dst.Description = src.Description
+		dm.F[fAiClassifyFunctionLabel_Description] = sm.F[fAiClassifyFunctionLabel_Description]
+	}
+	if sm.F[fAiClassifyFunctionLabel_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fAiClassifyFunctionLabel_Name] = sm.F[fAiClassifyFunctionLabel_Name]
+	}
+}
+
+func mergeAiExtractFunction(dst *jobs.AiExtractFunction, dm *AiExtractFunctionMeta, src *jobs.AiExtractFunction, sm *AiExtractFunctionMeta) {
+	if sm.F[fAiExtractFunction_EnableCitations].Pres == Set {
+		dst.EnableCitations = src.EnableCitations
+		dm.F[fAiExtractFunction_EnableCitations] = sm.F[fAiExtractFunction_EnableCitations]
+	}
+	if sm.F[fAiExtractFunction_EnableConfidenceScores].Pres == Set {
+		dst.EnableConfidenceScores = src.EnableConfidenceScores
+		dm.F[fAiExtractFunction_EnableConfidenceScores] = sm.F[fAiExtractFunction_EnableConfidenceScores]
+	}
+	if sm.F[fAiExtractFunction_Instructions].Pres == Set {
+		dst.Instructions = src.Instructions
+		dm.F[fAiExtractFunction_Instructions] = sm.F[fAiExtractFunction_Instructions]
+	}
+	if sm.F[fAiExtractFunction_Mode].Pres == Set {
+		dst.Mode = src.Mode
+		dm.F[fAiExtractFunction_Mode] = sm.F[fAiExtractFunction_Mode]
+	}
+	if sm.F[fAiExtractFunction_Schema].Pres == Set {
+		dst.Schema = src.Schema
+		dm.F[fAiExtractFunction_Schema] = sm.F[fAiExtractFunction_Schema]
+	}
+	if sm.F[fAiExtractFunction_Version].Pres == Set {
+		dst.Version = src.Version
+		dm.F[fAiExtractFunction_Version] = sm.F[fAiExtractFunction_Version]
+	}
+}
+
+func mergeAiFunctionTask(dst *jobs.AiFunctionTask, dm *AiFunctionTaskMeta, src *jobs.AiFunctionTask, sm *AiFunctionTaskMeta) {
+	if sm.AiClassifyMeta != nil {
+		if dm.AiClassifyMeta == nil {
+			dm.AiClassifyMeta = &AiClassifyFunctionMeta{}
+		}
+		if dst.AiClassify == nil {
+			dst.AiClassify = new(jobs.AiClassifyFunction)
+		}
+		mergeAiClassifyFunction(dst.AiClassify, dm.AiClassifyMeta, src.AiClassify, sm.AiClassifyMeta)
+		dm.F[fAiFunctionTask_AiClassify] = sm.F[fAiFunctionTask_AiClassify]
+	}
+	if sm.AiExtractMeta != nil {
+		if dm.AiExtractMeta == nil {
+			dm.AiExtractMeta = &AiExtractFunctionMeta{}
+		}
+		if dst.AiExtract == nil {
+			dst.AiExtract = new(jobs.AiExtractFunction)
+		}
+		mergeAiExtractFunction(dst.AiExtract, dm.AiExtractMeta, src.AiExtract, sm.AiExtractMeta)
+		dm.F[fAiFunctionTask_AiExtract] = sm.F[fAiFunctionTask_AiExtract]
+	}
+	if sm.AiParseDocumentMeta != nil {
+		if dm.AiParseDocumentMeta == nil {
+			dm.AiParseDocumentMeta = &AiParseDocumentFunctionMeta{}
+		}
+		if dst.AiParseDocument == nil {
+			dst.AiParseDocument = new(jobs.AiParseDocumentFunction)
+		}
+		mergeAiParseDocumentFunction(dst.AiParseDocument, dm.AiParseDocumentMeta, src.AiParseDocument, sm.AiParseDocumentMeta)
+		dm.F[fAiFunctionTask_AiParseDocument] = sm.F[fAiFunctionTask_AiParseDocument]
+	}
+	if sm.DeltaTableMeta != nil {
+		if dm.DeltaTableMeta == nil {
+			dm.DeltaTableMeta = &DeltaTableSourceMeta{}
+		}
+		if dst.DeltaTable == nil {
+			dst.DeltaTable = new(jobs.DeltaTableSource)
+		}
+		mergeDeltaTableSource(dst.DeltaTable, dm.DeltaTableMeta, src.DeltaTable, sm.DeltaTableMeta)
+		dm.F[fAiFunctionTask_DeltaTable] = sm.F[fAiFunctionTask_DeltaTable]
+	}
+	if sm.OutputMeta != nil {
+		if dm.OutputMeta == nil {
+			dm.OutputMeta = &QualifiedNameMeta{}
+		}
+		mergeQualifiedName(&dst.Output, dm.OutputMeta, &src.Output, sm.OutputMeta)
+		dm.F[fAiFunctionTask_Output] = sm.F[fAiFunctionTask_Output]
+	}
+	if sm.VolumeMeta != nil {
+		if dm.VolumeMeta == nil {
+			dm.VolumeMeta = &VolumeSourceMeta{}
+		}
+		if dst.Volume == nil {
+			dst.Volume = new(jobs.VolumeSource)
+		}
+		mergeVolumeSource(dst.Volume, dm.VolumeMeta, src.Volume, sm.VolumeMeta)
+		dm.F[fAiFunctionTask_Volume] = sm.F[fAiFunctionTask_Volume]
+	}
+}
+
+func mergeAiParseDocumentFunction(dst *jobs.AiParseDocumentFunction, dm *AiParseDocumentFunctionMeta, src *jobs.AiParseDocumentFunction, sm *AiParseDocumentFunctionMeta) {
+	if sm.F[fAiParseDocumentFunction_DescriptionElementTypes].Pres == Set {
+		dst.DescriptionElementTypes = append(dst.DescriptionElementTypes, src.DescriptionElementTypes...)
+		if dm.F[fAiParseDocumentFunction_DescriptionElementTypes].Pres == Absent {
+			dm.F[fAiParseDocumentFunction_DescriptionElementTypes] = sm.F[fAiParseDocumentFunction_DescriptionElementTypes]
+		}
+	}
+	if sm.F[fAiParseDocumentFunction_ImageOutputPath].Pres == Set {
+		dst.ImageOutputPath = src.ImageOutputPath
+		dm.F[fAiParseDocumentFunction_ImageOutputPath] = sm.F[fAiParseDocumentFunction_ImageOutputPath]
+	}
+	if sm.F[fAiParseDocumentFunction_PageRange].Pres == Set {
+		dst.PageRange = src.PageRange
+		dm.F[fAiParseDocumentFunction_PageRange] = sm.F[fAiParseDocumentFunction_PageRange]
+	}
+	if sm.F[fAiParseDocumentFunction_Version].Pres == Set {
+		dst.Version = src.Version
+		dm.F[fAiParseDocumentFunction_Version] = sm.F[fAiParseDocumentFunction_Version]
+	}
+}
+
+func mergeAiRuntimeTask(dst *jobs.AiRuntimeTask, dm *AiRuntimeTaskMeta, src *jobs.AiRuntimeTask, sm *AiRuntimeTaskMeta) {
+	if sm.F[fAiRuntimeTask_CodeSourcePath].Pres == Set {
+		dst.CodeSourcePath = src.CodeSourcePath
+		dm.F[fAiRuntimeTask_CodeSourcePath] = sm.F[fAiRuntimeTask_CodeSourcePath]
+	}
+	if sm.F[fAiRuntimeTask_Deployments].Pres == Set {
+		dst.Deployments = append(dst.Deployments, src.Deployments...)
+		dm.DeploymentsMeta = append(dm.DeploymentsMeta, sm.DeploymentsMeta...)
+		if dm.F[fAiRuntimeTask_Deployments].Pres == Absent {
+			dm.F[fAiRuntimeTask_Deployments] = sm.F[fAiRuntimeTask_Deployments]
+		}
+	}
+	if sm.F[fAiRuntimeTask_DockerImageUrl].Pres == Set {
+		dst.DockerImageUrl = src.DockerImageUrl
+		dm.F[fAiRuntimeTask_DockerImageUrl] = sm.F[fAiRuntimeTask_DockerImageUrl]
+	}
+	if sm.F[fAiRuntimeTask_Experiment].Pres == Set {
+		dst.Experiment = src.Experiment
+		dm.F[fAiRuntimeTask_Experiment] = sm.F[fAiRuntimeTask_Experiment]
+	}
+	if sm.F[fAiRuntimeTask_MlflowArtifactLocation].Pres == Set {
+		dst.MlflowArtifactLocation = src.MlflowArtifactLocation
+		dm.F[fAiRuntimeTask_MlflowArtifactLocation] = sm.F[fAiRuntimeTask_MlflowArtifactLocation]
+	}
+	if sm.F[fAiRuntimeTask_MlflowExperimentDirectory].Pres == Set {
+		dst.MlflowExperimentDirectory = src.MlflowExperimentDirectory
+		dm.F[fAiRuntimeTask_MlflowExperimentDirectory] = sm.F[fAiRuntimeTask_MlflowExperimentDirectory]
+	}
+	if sm.F[fAiRuntimeTask_MlflowRun].Pres == Set {
+		dst.MlflowRun = src.MlflowRun
+		dm.F[fAiRuntimeTask_MlflowRun] = sm.F[fAiRuntimeTask_MlflowRun]
+	}
+	if sm.F[fAiRuntimeTask_PriorityClass].Pres == Set {
+		dst.PriorityClass = src.PriorityClass
+		dm.F[fAiRuntimeTask_PriorityClass] = sm.F[fAiRuntimeTask_PriorityClass]
+	}
+	if sm.F[fAiRuntimeTask_UnityCatalogImagePath].Pres == Set {
+		dst.UnityCatalogImagePath = src.UnityCatalogImagePath
+		dm.F[fAiRuntimeTask_UnityCatalogImagePath] = sm.F[fAiRuntimeTask_UnityCatalogImagePath]
+	}
+}
+
+func mergeAlertTask(dst *jobs.AlertTask, dm *AlertTaskMeta, src *jobs.AlertTask, sm *AlertTaskMeta) {
+	if sm.F[fAlertTask_AlertId].Pres == Set {
+		dst.AlertId = src.AlertId
+		dm.F[fAlertTask_AlertId] = sm.F[fAlertTask_AlertId]
+	}
+	if sm.F[fAlertTask_Parameters].Pres == Set {
+		if dst.Parameters == nil {
+			dst.Parameters = make(map[string]string, len(src.Parameters))
+		}
+		if dm.ParametersMeta == nil {
+			dm.ParametersMeta = make(map[string]FieldMeta, len(src.Parameters))
+		}
+		for k, v := range src.Parameters {
+			dst.Parameters[k] = v
+			dm.ParametersMeta[k] = sm.ParametersMeta[k]
+		}
+		if dm.F[fAlertTask_Parameters].Pres == Absent {
+			dm.F[fAlertTask_Parameters] = sm.F[fAlertTask_Parameters]
+		}
+	}
+	if sm.F[fAlertTask_Subscribers].Pres == Set {
+		dst.Subscribers = append(dst.Subscribers, src.Subscribers...)
+		dm.SubscribersMeta = append(dm.SubscribersMeta, sm.SubscribersMeta...)
+		if dm.F[fAlertTask_Subscribers].Pres == Absent {
+			dm.F[fAlertTask_Subscribers] = sm.F[fAlertTask_Subscribers]
+		}
+	}
+	if sm.F[fAlertTask_WarehouseId].Pres == Set {
+		dst.WarehouseId = src.WarehouseId
+		dm.F[fAlertTask_WarehouseId] = sm.F[fAlertTask_WarehouseId]
+	}
+	if sm.F[fAlertTask_WorkspacePath].Pres == Set {
+		dst.WorkspacePath = src.WorkspacePath
+		dm.F[fAlertTask_WorkspacePath] = sm.F[fAlertTask_WorkspacePath]
+	}
+}
+
+func mergeAlertTaskSubscriber(dst *jobs.AlertTaskSubscriber, dm *AlertTaskSubscriberMeta, src *jobs.AlertTaskSubscriber, sm *AlertTaskSubscriberMeta) {
+	if sm.F[fAlertTaskSubscriber_DestinationId].Pres == Set {
+		dst.DestinationId = src.DestinationId
+		dm.F[fAlertTaskSubscriber_DestinationId] = sm.F[fAlertTaskSubscriber_DestinationId]
+	}
+	if sm.F[fAlertTaskSubscriber_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fAlertTaskSubscriber_UserName] = sm.F[fAlertTaskSubscriber_UserName]
+	}
+}
+
+func mergeCleanRoomsNotebookTask(dst *jobs.CleanRoomsNotebookTask, dm *CleanRoomsNotebookTaskMeta, src *jobs.CleanRoomsNotebookTask, sm *CleanRoomsNotebookTaskMeta) {
+	if sm.F[fCleanRoomsNotebookTask_CleanRoomName].Pres == Set {
+		dst.CleanRoomName = src.CleanRoomName
+		dm.F[fCleanRoomsNotebookTask_CleanRoomName] = sm.F[fCleanRoomsNotebookTask_CleanRoomName]
+	}
+	if sm.F[fCleanRoomsNotebookTask_Etag].Pres == Set {
+		dst.Etag = src.Etag
+		dm.F[fCleanRoomsNotebookTask_Etag] = sm.F[fCleanRoomsNotebookTask_Etag]
+	}
+	if sm.F[fCleanRoomsNotebookTask_NotebookBaseParameters].Pres == Set {
+		if dst.NotebookBaseParameters == nil {
+			dst.NotebookBaseParameters = make(map[string]string, len(src.NotebookBaseParameters))
+		}
+		if dm.NotebookBaseParametersMeta == nil {
+			dm.NotebookBaseParametersMeta = make(map[string]FieldMeta, len(src.NotebookBaseParameters))
+		}
+		for k, v := range src.NotebookBaseParameters {
+			dst.NotebookBaseParameters[k] = v
+			dm.NotebookBaseParametersMeta[k] = sm.NotebookBaseParametersMeta[k]
+		}
+		if dm.F[fCleanRoomsNotebookTask_NotebookBaseParameters].Pres == Absent {
+			dm.F[fCleanRoomsNotebookTask_NotebookBaseParameters] = sm.F[fCleanRoomsNotebookTask_NotebookBaseParameters]
+		}
+	}
+	if sm.F[fCleanRoomsNotebookTask_NotebookName].Pres == Set {
+		dst.NotebookName = src.NotebookName
+		dm.F[fCleanRoomsNotebookTask_NotebookName] = sm.F[fCleanRoomsNotebookTask_NotebookName]
+	}
+}
+
+func mergeCompute(dst *jobs.Compute, dm *ComputeMeta, src *jobs.Compute, sm *ComputeMeta) {
+	if sm.F[fCompute_HardwareAccelerator].Pres == Set {
+		dst.HardwareAccelerator = src.HardwareAccelerator
+		dm.F[fCompute_HardwareAccelerator] = sm.F[fCompute_HardwareAccelerator]
+	}
+}
+
+func mergeComputeConfig(dst *jobs.ComputeConfig, dm *ComputeConfigMeta, src *jobs.ComputeConfig, sm *ComputeConfigMeta) {
+	if sm.F[fComputeConfig_GpuNodePoolId].Pres == Set {
+		dst.GpuNodePoolId = src.GpuNodePoolId
+		dm.F[fComputeConfig_GpuNodePoolId] = sm.F[fComputeConfig_GpuNodePoolId]
+	}
+	if sm.F[fComputeConfig_GpuType].Pres == Set {
+		dst.GpuType = src.GpuType
+		dm.F[fComputeConfig_GpuType] = sm.F[fComputeConfig_GpuType]
+	}
+	if sm.F[fComputeConfig_NumGpus].Pres == Set {
+		dst.NumGpus = src.NumGpus
+		dm.F[fComputeConfig_NumGpus] = sm.F[fComputeConfig_NumGpus]
+	}
+}
+
+func mergeComputeSpec(dst *jobs.ComputeSpec, dm *ComputeSpecMeta, src *jobs.ComputeSpec, sm *ComputeSpecMeta) {
+	if sm.F[fComputeSpec_AcceleratorCount].Pres == Set {
+		dst.AcceleratorCount = src.AcceleratorCount
+		dm.F[fComputeSpec_AcceleratorCount] = sm.F[fComputeSpec_AcceleratorCount]
+	}
+	if sm.F[fComputeSpec_AcceleratorPoolId].Pres == Set {
+		dst.AcceleratorPoolId = src.AcceleratorPoolId
+		dm.F[fComputeSpec_AcceleratorPoolId] = sm.F[fComputeSpec_AcceleratorPoolId]
+	}
+	if sm.F[fComputeSpec_AcceleratorType].Pres == Set {
+		dst.AcceleratorType = src.AcceleratorType
+		dm.F[fComputeSpec_AcceleratorType] = sm.F[fComputeSpec_AcceleratorType]
+	}
+	if sm.F[fComputeSpec_ProvisionedCapacityId].Pres == Set {
+		dst.ProvisionedCapacityId = src.ProvisionedCapacityId
+		dm.F[fComputeSpec_ProvisionedCapacityId] = sm.F[fComputeSpec_ProvisionedCapacityId]
+	}
+}
+
+func mergeConditionTask(dst *jobs.ConditionTask, dm *ConditionTaskMeta, src *jobs.ConditionTask, sm *ConditionTaskMeta) {
+	if sm.F[fConditionTask_Left].Pres == Set {
+		dst.Left = src.Left
+		dm.F[fConditionTask_Left] = sm.F[fConditionTask_Left]
+	}
+	if sm.F[fConditionTask_Op].Pres == Set {
+		dst.Op = src.Op
+		dm.F[fConditionTask_Op] = sm.F[fConditionTask_Op]
+	}
+	if sm.F[fConditionTask_Right].Pres == Set {
+		dst.Right = src.Right
+		dm.F[fConditionTask_Right] = sm.F[fConditionTask_Right]
 	}
 }
 
@@ -1201,26 +6086,43 @@ func mergeContinuous(dst *jobs.Continuous, dm *ContinuousMeta, src *jobs.Continu
 			dst.MaintenanceWindow = new(jobs.MaintenanceWindow)
 		}
 		mergeMaintenanceWindow(dst.MaintenanceWindow, dm.MaintenanceWindowMeta, src.MaintenanceWindow, sm.MaintenanceWindowMeta)
-		dm.F[fContinuousMaintenanceWindow] = sm.F[fContinuousMaintenanceWindow]
+		dm.F[fContinuous_MaintenanceWindow] = sm.F[fContinuous_MaintenanceWindow]
 	}
-	if sm.F[fContinuousPauseStatus].Pres == Set {
+	if sm.F[fContinuous_PauseStatus].Pres == Set {
 		dst.PauseStatus = src.PauseStatus
-		dm.F[fContinuousPauseStatus] = sm.F[fContinuousPauseStatus]
+		dm.F[fContinuous_PauseStatus] = sm.F[fContinuous_PauseStatus]
 	}
-	if sm.F[fContinuousTaskRetryMode].Pres == Set {
+	if sm.F[fContinuous_TaskRetryMode].Pres == Set {
 		dst.TaskRetryMode = src.TaskRetryMode
-		dm.F[fContinuousTaskRetryMode] = sm.F[fContinuousTaskRetryMode]
+		dm.F[fContinuous_TaskRetryMode] = sm.F[fContinuous_TaskRetryMode]
 	}
 }
 
-func mergeCronSchedule(dst *jobs.CronSchedule, dm *CronScheduleMeta, src *jobs.CronSchedule, sm *CronScheduleMeta) {
-	if sm.F[fCronSchedulePauseStatus].Pres == Set {
-		dst.PauseStatus = src.PauseStatus
-		dm.F[fCronSchedulePauseStatus] = sm.F[fCronSchedulePauseStatus]
+func mergeContinuousTriggerConfiguration(dst *jobs.ContinuousTriggerConfiguration, dm *ContinuousTriggerConfigurationMeta, src *jobs.ContinuousTriggerConfiguration, sm *ContinuousTriggerConfigurationMeta) {
+	if sm.MaintenanceWindowMeta != nil {
+		if dm.MaintenanceWindowMeta == nil {
+			dm.MaintenanceWindowMeta = &MaintenanceWindowMeta{}
+		}
+		if dst.MaintenanceWindow == nil {
+			dst.MaintenanceWindow = new(jobs.MaintenanceWindow)
+		}
+		mergeMaintenanceWindow(dst.MaintenanceWindow, dm.MaintenanceWindowMeta, src.MaintenanceWindow, sm.MaintenanceWindowMeta)
+		dm.F[fContinuousTriggerConfiguration_MaintenanceWindow] = sm.F[fContinuousTriggerConfiguration_MaintenanceWindow]
 	}
-	if sm.F[fCronScheduleQuartzCronExpression].Pres == Set {
+	if sm.F[fContinuousTriggerConfiguration_TaskRetryMode].Pres == Set {
+		dst.TaskRetryMode = src.TaskRetryMode
+		dm.F[fContinuousTriggerConfiguration_TaskRetryMode] = sm.F[fContinuousTriggerConfiguration_TaskRetryMode]
+	}
+}
+
+func mergejobs_CronSchedule(dst *jobs.CronSchedule, dm *jobs_CronScheduleMeta, src *jobs.CronSchedule, sm *jobs_CronScheduleMeta) {
+	if sm.F[fjobs_CronSchedule_PauseStatus].Pres == Set {
+		dst.PauseStatus = src.PauseStatus
+		dm.F[fjobs_CronSchedule_PauseStatus] = sm.F[fjobs_CronSchedule_PauseStatus]
+	}
+	if sm.F[fjobs_CronSchedule_QuartzCronExpression].Pres == Set {
 		dst.QuartzCronExpression = src.QuartzCronExpression
-		dm.F[fCronScheduleQuartzCronExpression] = sm.F[fCronScheduleQuartzCronExpression]
+		dm.F[fjobs_CronSchedule_QuartzCronExpression] = sm.F[fjobs_CronSchedule_QuartzCronExpression]
 	}
 	if sm.SqlConditionMeta != nil {
 		if dm.SqlConditionMeta == nil {
@@ -1230,33 +6132,289 @@ func mergeCronSchedule(dst *jobs.CronSchedule, dm *CronScheduleMeta, src *jobs.C
 			dst.SqlCondition = new(jobs.SqlConditionConfiguration)
 		}
 		mergeSqlConditionConfiguration(dst.SqlCondition, dm.SqlConditionMeta, src.SqlCondition, sm.SqlConditionMeta)
-		dm.F[fCronScheduleSqlCondition] = sm.F[fCronScheduleSqlCondition]
+		dm.F[fjobs_CronSchedule_SqlCondition] = sm.F[fjobs_CronSchedule_SqlCondition]
 	}
-	if sm.F[fCronScheduleTimezoneId].Pres == Set {
+	if sm.F[fjobs_CronSchedule_TimezoneId].Pres == Set {
 		dst.TimezoneId = src.TimezoneId
-		dm.F[fCronScheduleTimezoneId] = sm.F[fCronScheduleTimezoneId]
+		dm.F[fjobs_CronSchedule_TimezoneId] = sm.F[fjobs_CronSchedule_TimezoneId]
+	}
+}
+
+func mergeCronTriggerConfiguration(dst *jobs.CronTriggerConfiguration, dm *CronTriggerConfigurationMeta, src *jobs.CronTriggerConfiguration, sm *CronTriggerConfigurationMeta) {
+	if sm.F[fCronTriggerConfiguration_QuartzCronExpression].Pres == Set {
+		dst.QuartzCronExpression = src.QuartzCronExpression
+		dm.F[fCronTriggerConfiguration_QuartzCronExpression] = sm.F[fCronTriggerConfiguration_QuartzCronExpression]
+	}
+	if sm.F[fCronTriggerConfiguration_TimezoneId].Pres == Set {
+		dst.TimezoneId = src.TimezoneId
+		dm.F[fCronTriggerConfiguration_TimezoneId] = sm.F[fCronTriggerConfiguration_TimezoneId]
+	}
+}
+
+func mergeDashboardTask(dst *jobs.DashboardTask, dm *DashboardTaskMeta, src *jobs.DashboardTask, sm *DashboardTaskMeta) {
+	if sm.F[fDashboardTask_DashboardId].Pres == Set {
+		dst.DashboardId = src.DashboardId
+		dm.F[fDashboardTask_DashboardId] = sm.F[fDashboardTask_DashboardId]
+	}
+	if sm.F[fDashboardTask_Filters].Pres == Set {
+		if dst.Filters == nil {
+			dst.Filters = make(map[string]string, len(src.Filters))
+		}
+		if dm.FiltersMeta == nil {
+			dm.FiltersMeta = make(map[string]FieldMeta, len(src.Filters))
+		}
+		for k, v := range src.Filters {
+			dst.Filters[k] = v
+			dm.FiltersMeta[k] = sm.FiltersMeta[k]
+		}
+		if dm.F[fDashboardTask_Filters].Pres == Absent {
+			dm.F[fDashboardTask_Filters] = sm.F[fDashboardTask_Filters]
+		}
+	}
+	if sm.SubscriptionMeta != nil {
+		if dm.SubscriptionMeta == nil {
+			dm.SubscriptionMeta = &SubscriptionMeta{}
+		}
+		if dst.Subscription == nil {
+			dst.Subscription = new(jobs.Subscription)
+		}
+		mergeSubscription(dst.Subscription, dm.SubscriptionMeta, src.Subscription, sm.SubscriptionMeta)
+		dm.F[fDashboardTask_Subscription] = sm.F[fDashboardTask_Subscription]
+	}
+	if sm.F[fDashboardTask_WarehouseId].Pres == Set {
+		dst.WarehouseId = src.WarehouseId
+		dm.F[fDashboardTask_WarehouseId] = sm.F[fDashboardTask_WarehouseId]
+	}
+}
+
+func mergeDbtCloudTask(dst *jobs.DbtCloudTask, dm *DbtCloudTaskMeta, src *jobs.DbtCloudTask, sm *DbtCloudTaskMeta) {
+	if sm.F[fDbtCloudTask_ConnectionResourceName].Pres == Set {
+		dst.ConnectionResourceName = src.ConnectionResourceName
+		dm.F[fDbtCloudTask_ConnectionResourceName] = sm.F[fDbtCloudTask_ConnectionResourceName]
+	}
+	if sm.F[fDbtCloudTask_DbtCloudJobId].Pres == Set {
+		dst.DbtCloudJobId = src.DbtCloudJobId
+		dm.F[fDbtCloudTask_DbtCloudJobId] = sm.F[fDbtCloudTask_DbtCloudJobId]
+	}
+}
+
+func mergeDbtPlatformTask(dst *jobs.DbtPlatformTask, dm *DbtPlatformTaskMeta, src *jobs.DbtPlatformTask, sm *DbtPlatformTaskMeta) {
+	if sm.F[fDbtPlatformTask_ConnectionResourceName].Pres == Set {
+		dst.ConnectionResourceName = src.ConnectionResourceName
+		dm.F[fDbtPlatformTask_ConnectionResourceName] = sm.F[fDbtPlatformTask_ConnectionResourceName]
+	}
+	if sm.F[fDbtPlatformTask_DbtPlatformJobId].Pres == Set {
+		dst.DbtPlatformJobId = src.DbtPlatformJobId
+		dm.F[fDbtPlatformTask_DbtPlatformJobId] = sm.F[fDbtPlatformTask_DbtPlatformJobId]
+	}
+}
+
+func mergeDbtTask(dst *jobs.DbtTask, dm *DbtTaskMeta, src *jobs.DbtTask, sm *DbtTaskMeta) {
+	if sm.F[fDbtTask_Catalog].Pres == Set {
+		dst.Catalog = src.Catalog
+		dm.F[fDbtTask_Catalog] = sm.F[fDbtTask_Catalog]
+	}
+	if sm.F[fDbtTask_Commands].Pres == Set {
+		dst.Commands = append(dst.Commands, src.Commands...)
+		if dm.F[fDbtTask_Commands].Pres == Absent {
+			dm.F[fDbtTask_Commands] = sm.F[fDbtTask_Commands]
+		}
+	}
+	if sm.F[fDbtTask_ProfilesDirectory].Pres == Set {
+		dst.ProfilesDirectory = src.ProfilesDirectory
+		dm.F[fDbtTask_ProfilesDirectory] = sm.F[fDbtTask_ProfilesDirectory]
+	}
+	if sm.F[fDbtTask_ProjectDirectory].Pres == Set {
+		dst.ProjectDirectory = src.ProjectDirectory
+		dm.F[fDbtTask_ProjectDirectory] = sm.F[fDbtTask_ProjectDirectory]
+	}
+	if sm.F[fDbtTask_Schema].Pres == Set {
+		dst.Schema = src.Schema
+		dm.F[fDbtTask_Schema] = sm.F[fDbtTask_Schema]
+	}
+	if sm.F[fDbtTask_Source].Pres == Set {
+		dst.Source = src.Source
+		dm.F[fDbtTask_Source] = sm.F[fDbtTask_Source]
+	}
+	if sm.F[fDbtTask_WarehouseId].Pres == Set {
+		dst.WarehouseId = src.WarehouseId
+		dm.F[fDbtTask_WarehouseId] = sm.F[fDbtTask_WarehouseId]
+	}
+}
+
+func mergeDeltaTableSource(dst *jobs.DeltaTableSource, dm *DeltaTableSourceMeta, src *jobs.DeltaTableSource, sm *DeltaTableSourceMeta) {
+	if sm.F[fDeltaTableSource_InputColumn].Pres == Set {
+		dst.InputColumn = src.InputColumn
+		dm.F[fDeltaTableSource_InputColumn] = sm.F[fDeltaTableSource_InputColumn]
+	}
+	if sm.F[fDeltaTableSource_MergeKeyColumns].Pres == Set {
+		dst.MergeKeyColumns = append(dst.MergeKeyColumns, src.MergeKeyColumns...)
+		if dm.F[fDeltaTableSource_MergeKeyColumns].Pres == Absent {
+			dm.F[fDeltaTableSource_MergeKeyColumns] = sm.F[fDeltaTableSource_MergeKeyColumns]
+		}
+	}
+	if sm.F[fDeltaTableSource_TableName].Pres == Set {
+		dst.TableName = src.TableName
+		dm.F[fDeltaTableSource_TableName] = sm.F[fDeltaTableSource_TableName]
+	}
+}
+
+func mergeDeploymentSpec(dst *jobs.DeploymentSpec, dm *DeploymentSpecMeta, src *jobs.DeploymentSpec, sm *DeploymentSpecMeta) {
+	if sm.F[fDeploymentSpec_CommandPath].Pres == Set {
+		dst.CommandPath = src.CommandPath
+		dm.F[fDeploymentSpec_CommandPath] = sm.F[fDeploymentSpec_CommandPath]
+	}
+	if sm.ComputeMeta != nil {
+		if dm.ComputeMeta == nil {
+			dm.ComputeMeta = &ComputeSpecMeta{}
+		}
+		mergeComputeSpec(&dst.Compute, dm.ComputeMeta, &src.Compute, sm.ComputeMeta)
+		dm.F[fDeploymentSpec_Compute] = sm.F[fDeploymentSpec_Compute]
+	}
+	if sm.F[fDeploymentSpec_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fDeploymentSpec_Name] = sm.F[fDeploymentSpec_Name]
 	}
 }
 
 func mergeFileArrivalTriggerConfiguration(dst *jobs.FileArrivalTriggerConfiguration, dm *FileArrivalTriggerConfigurationMeta, src *jobs.FileArrivalTriggerConfiguration, sm *FileArrivalTriggerConfigurationMeta) {
-	if sm.F[fFileArrivalTriggerConfigurationMinTimeBetweenTriggersSeconds].Pres == Set {
+	if sm.F[fFileArrivalTriggerConfiguration_MinTimeBetweenTriggersSeconds].Pres == Set {
 		dst.MinTimeBetweenTriggersSeconds = src.MinTimeBetweenTriggersSeconds
-		dm.F[fFileArrivalTriggerConfigurationMinTimeBetweenTriggersSeconds] = sm.F[fFileArrivalTriggerConfigurationMinTimeBetweenTriggersSeconds]
+		dm.F[fFileArrivalTriggerConfiguration_MinTimeBetweenTriggersSeconds] = sm.F[fFileArrivalTriggerConfiguration_MinTimeBetweenTriggersSeconds]
 	}
-	if sm.F[fFileArrivalTriggerConfigurationUrl].Pres == Set {
+	if sm.F[fFileArrivalTriggerConfiguration_Url].Pres == Set {
 		dst.Url = src.Url
-		dm.F[fFileArrivalTriggerConfigurationUrl] = sm.F[fFileArrivalTriggerConfigurationUrl]
+		dm.F[fFileArrivalTriggerConfiguration_Url] = sm.F[fFileArrivalTriggerConfiguration_Url]
 	}
-	if sm.F[fFileArrivalTriggerConfigurationWaitAfterLastChangeSeconds].Pres == Set {
+	if sm.F[fFileArrivalTriggerConfiguration_WaitAfterLastChangeSeconds].Pres == Set {
 		dst.WaitAfterLastChangeSeconds = src.WaitAfterLastChangeSeconds
-		dm.F[fFileArrivalTriggerConfigurationWaitAfterLastChangeSeconds] = sm.F[fFileArrivalTriggerConfigurationWaitAfterLastChangeSeconds]
+		dm.F[fFileArrivalTriggerConfiguration_WaitAfterLastChangeSeconds] = sm.F[fFileArrivalTriggerConfiguration_WaitAfterLastChangeSeconds]
+	}
+}
+
+func mergeForEachTask(dst *jobs.ForEachTask, dm *ForEachTaskMeta, src *jobs.ForEachTask, sm *ForEachTaskMeta) {
+	if sm.F[fForEachTask_Concurrency].Pres == Set {
+		dst.Concurrency = src.Concurrency
+		dm.F[fForEachTask_Concurrency] = sm.F[fForEachTask_Concurrency]
+	}
+	if sm.F[fForEachTask_Inputs].Pres == Set {
+		dst.Inputs = src.Inputs
+		dm.F[fForEachTask_Inputs] = sm.F[fForEachTask_Inputs]
+	}
+	if sm.TaskMeta != nil {
+		if dm.TaskMeta == nil {
+			dm.TaskMeta = &TaskMeta{}
+		}
+		mergeTask(&dst.Task, dm.TaskMeta, &src.Task, sm.TaskMeta)
+		dm.F[fForEachTask_Task] = sm.F[fForEachTask_Task]
+	}
+}
+
+func mergeGenAiComputeTask(dst *jobs.GenAiComputeTask, dm *GenAiComputeTaskMeta, src *jobs.GenAiComputeTask, sm *GenAiComputeTaskMeta) {
+	if sm.F[fGenAiComputeTask_Command].Pres == Set {
+		dst.Command = src.Command
+		dm.F[fGenAiComputeTask_Command] = sm.F[fGenAiComputeTask_Command]
+	}
+	if sm.ComputeMeta != nil {
+		if dm.ComputeMeta == nil {
+			dm.ComputeMeta = &ComputeConfigMeta{}
+		}
+		if dst.Compute == nil {
+			dst.Compute = new(jobs.ComputeConfig)
+		}
+		mergeComputeConfig(dst.Compute, dm.ComputeMeta, src.Compute, sm.ComputeMeta)
+		dm.F[fGenAiComputeTask_Compute] = sm.F[fGenAiComputeTask_Compute]
+	}
+	if sm.F[fGenAiComputeTask_DlRuntimeImage].Pres == Set {
+		dst.DlRuntimeImage = src.DlRuntimeImage
+		dm.F[fGenAiComputeTask_DlRuntimeImage] = sm.F[fGenAiComputeTask_DlRuntimeImage]
+	}
+	if sm.F[fGenAiComputeTask_MlflowExperimentName].Pres == Set {
+		dst.MlflowExperimentName = src.MlflowExperimentName
+		dm.F[fGenAiComputeTask_MlflowExperimentName] = sm.F[fGenAiComputeTask_MlflowExperimentName]
+	}
+	if sm.F[fGenAiComputeTask_Source].Pres == Set {
+		dst.Source = src.Source
+		dm.F[fGenAiComputeTask_Source] = sm.F[fGenAiComputeTask_Source]
+	}
+	if sm.F[fGenAiComputeTask_TrainingScriptPath].Pres == Set {
+		dst.TrainingScriptPath = src.TrainingScriptPath
+		dm.F[fGenAiComputeTask_TrainingScriptPath] = sm.F[fGenAiComputeTask_TrainingScriptPath]
+	}
+	if sm.F[fGenAiComputeTask_YamlParameters].Pres == Set {
+		dst.YamlParameters = src.YamlParameters
+		dm.F[fGenAiComputeTask_YamlParameters] = sm.F[fGenAiComputeTask_YamlParameters]
+	}
+	if sm.F[fGenAiComputeTask_YamlParametersFilePath].Pres == Set {
+		dst.YamlParametersFilePath = src.YamlParametersFilePath
+		dm.F[fGenAiComputeTask_YamlParametersFilePath] = sm.F[fGenAiComputeTask_YamlParametersFilePath]
+	}
+}
+
+func mergeGitSnapshot(dst *jobs.GitSnapshot, dm *GitSnapshotMeta, src *jobs.GitSnapshot, sm *GitSnapshotMeta) {
+	if sm.F[fGitSnapshot_UsedCommit].Pres == Set {
+		dst.UsedCommit = src.UsedCommit
+		dm.F[fGitSnapshot_UsedCommit] = sm.F[fGitSnapshot_UsedCommit]
+	}
+}
+
+func mergejobs_GitSource(dst *jobs.GitSource, dm *jobs_GitSourceMeta, src *jobs.GitSource, sm *jobs_GitSourceMeta) {
+	if sm.F[fjobs_GitSource_GitBranch].Pres == Set {
+		dst.GitBranch = src.GitBranch
+		dm.F[fjobs_GitSource_GitBranch] = sm.F[fjobs_GitSource_GitBranch]
+	}
+	if sm.F[fjobs_GitSource_GitCommit].Pres == Set {
+		dst.GitCommit = src.GitCommit
+		dm.F[fjobs_GitSource_GitCommit] = sm.F[fjobs_GitSource_GitCommit]
+	}
+	if sm.F[fjobs_GitSource_GitProvider].Pres == Set {
+		dst.GitProvider = src.GitProvider
+		dm.F[fjobs_GitSource_GitProvider] = sm.F[fjobs_GitSource_GitProvider]
+	}
+	if sm.GitSnapshotMeta != nil {
+		if dm.GitSnapshotMeta == nil {
+			dm.GitSnapshotMeta = &GitSnapshotMeta{}
+		}
+		if dst.GitSnapshot == nil {
+			dst.GitSnapshot = new(jobs.GitSnapshot)
+		}
+		mergeGitSnapshot(dst.GitSnapshot, dm.GitSnapshotMeta, src.GitSnapshot, sm.GitSnapshotMeta)
+		dm.F[fjobs_GitSource_GitSnapshot] = sm.F[fjobs_GitSource_GitSnapshot]
+	}
+	if sm.F[fjobs_GitSource_GitTag].Pres == Set {
+		dst.GitTag = src.GitTag
+		dm.F[fjobs_GitSource_GitTag] = sm.F[fjobs_GitSource_GitTag]
+	}
+	if sm.F[fjobs_GitSource_GitUrl].Pres == Set {
+		dst.GitUrl = src.GitUrl
+		dm.F[fjobs_GitSource_GitUrl] = sm.F[fjobs_GitSource_GitUrl]
+	}
+	if sm.JobSourceMeta != nil {
+		if dm.JobSourceMeta == nil {
+			dm.JobSourceMeta = &JobSourceMeta{}
+		}
+		if dst.JobSource == nil {
+			dst.JobSource = new(jobs.JobSource)
+		}
+		mergeJobSource(dst.JobSource, dm.JobSourceMeta, src.JobSource, sm.JobSourceMeta)
+		dm.F[fjobs_GitSource_JobSource] = sm.F[fjobs_GitSource_JobSource]
+	}
+	if sm.SparseCheckoutMeta != nil {
+		if dm.SparseCheckoutMeta == nil {
+			dm.SparseCheckoutMeta = &SparseCheckoutMeta{}
+		}
+		if dst.SparseCheckout == nil {
+			dst.SparseCheckout = new(jobs.SparseCheckout)
+		}
+		mergeSparseCheckout(dst.SparseCheckout, dm.SparseCheckoutMeta, src.SparseCheckout, sm.SparseCheckoutMeta)
+		dm.F[fjobs_GitSource_SparseCheckout] = sm.F[fjobs_GitSource_SparseCheckout]
 	}
 }
 
 func mergeJobCluster(dst *jobs.JobCluster, dm *JobClusterMeta, src *jobs.JobCluster, sm *JobClusterMeta) {
-	if sm.F[fJobClusterJobClusterKey].Pres == Set {
+	if sm.F[fJobCluster_JobClusterKey].Pres == Set {
 		dst.JobClusterKey = src.JobClusterKey
-		dm.F[fJobClusterJobClusterKey] = sm.F[fJobClusterJobClusterKey]
+		dm.F[fJobCluster_JobClusterKey] = sm.F[fJobCluster_JobClusterKey]
 	}
 	if sm.NewClusterMeta != nil {
 		if dm.NewClusterMeta == nil {
@@ -1266,105 +6424,728 @@ func mergeJobCluster(dst *jobs.JobCluster, dm *JobClusterMeta, src *jobs.JobClus
 			dst.NewCluster = new(compute.ClusterSpec)
 		}
 		mergeClusterSpec(dst.NewCluster, dm.NewClusterMeta, src.NewCluster, sm.NewClusterMeta)
-		dm.F[fJobClusterNewCluster] = sm.F[fJobClusterNewCluster]
+		dm.F[fJobCluster_NewCluster] = sm.F[fJobCluster_NewCluster]
+	}
+	if sm.ServerlessComputeMeta != nil {
+		if dm.ServerlessComputeMeta == nil {
+			dm.ServerlessComputeMeta = &JobClusterServerlessComputeMeta{}
+		}
+		if dst.ServerlessCompute == nil {
+			dst.ServerlessCompute = new(jobs.JobClusterServerlessCompute)
+		}
+		mergeJobClusterServerlessCompute(dst.ServerlessCompute, dm.ServerlessComputeMeta, src.ServerlessCompute, sm.ServerlessComputeMeta)
+		dm.F[fJobCluster_ServerlessCompute] = sm.F[fJobCluster_ServerlessCompute]
+	}
+	if sm.F[fJobCluster_ServerlessComputeId].Pres == Set {
+		dst.ServerlessComputeId = src.ServerlessComputeId
+		dm.F[fJobCluster_ServerlessComputeId] = sm.F[fJobCluster_ServerlessComputeId]
+	}
+}
+
+func mergeJobClusterServerlessCompute(dst *jobs.JobClusterServerlessCompute, dm *JobClusterServerlessComputeMeta, src *jobs.JobClusterServerlessCompute, sm *JobClusterServerlessComputeMeta) {
+	if sm.F[fJobClusterServerlessCompute_PolicyId].Pres == Set {
+		dst.PolicyId = src.PolicyId
+		dm.F[fJobClusterServerlessCompute_PolicyId] = sm.F[fJobClusterServerlessCompute_PolicyId]
 	}
 }
 
 func mergeJobCompletionTriggerConfiguration(dst *jobs.JobCompletionTriggerConfiguration, dm *JobCompletionTriggerConfigurationMeta, src *jobs.JobCompletionTriggerConfiguration, sm *JobCompletionTriggerConfigurationMeta) {
-	if sm.F[fJobCompletionTriggerConfigurationIfStatus].Pres == Set {
+	if sm.F[fJobCompletionTriggerConfiguration_IfStatus].Pres == Set {
 		dst.IfStatus = src.IfStatus
-		dm.F[fJobCompletionTriggerConfigurationIfStatus] = sm.F[fJobCompletionTriggerConfigurationIfStatus]
+		dm.F[fJobCompletionTriggerConfiguration_IfStatus] = sm.F[fJobCompletionTriggerConfiguration_IfStatus]
 	}
-	if sm.F[fJobCompletionTriggerConfigurationJobs].Pres == Set {
+	if sm.F[fJobCompletionTriggerConfiguration_Jobs].Pres == Set {
 		dst.Jobs = append(dst.Jobs, src.Jobs...)
 		dm.JobsMeta = append(dm.JobsMeta, sm.JobsMeta...)
-		if dm.F[fJobCompletionTriggerConfigurationJobs].Pres == Absent {
-			dm.F[fJobCompletionTriggerConfigurationJobs] = sm.F[fJobCompletionTriggerConfigurationJobs]
+		if dm.F[fJobCompletionTriggerConfiguration_Jobs].Pres == Absent {
+			dm.F[fJobCompletionTriggerConfiguration_Jobs] = sm.F[fJobCompletionTriggerConfiguration_Jobs]
 		}
 	}
 }
 
 func mergeJobCompletionTriggerConfigurationMonitoredJob(dst *jobs.JobCompletionTriggerConfigurationMonitoredJob, dm *JobCompletionTriggerConfigurationMonitoredJobMeta, src *jobs.JobCompletionTriggerConfigurationMonitoredJob, sm *JobCompletionTriggerConfigurationMonitoredJobMeta) {
-	if sm.F[fJobCompletionTriggerConfigurationMonitoredJobJobId].Pres == Set {
+	if sm.F[fJobCompletionTriggerConfigurationMonitoredJob_JobId].Pres == Set {
 		dst.JobId = src.JobId
-		dm.F[fJobCompletionTriggerConfigurationMonitoredJobJobId] = sm.F[fJobCompletionTriggerConfigurationMonitoredJobJobId]
+		dm.F[fJobCompletionTriggerConfigurationMonitoredJob_JobId] = sm.F[fJobCompletionTriggerConfigurationMonitoredJob_JobId]
 	}
-	if sm.F[fJobCompletionTriggerConfigurationMonitoredJobWorkspaceId].Pres == Set {
+	if sm.F[fJobCompletionTriggerConfigurationMonitoredJob_WorkspaceId].Pres == Set {
 		dst.WorkspaceId = src.WorkspaceId
-		dm.F[fJobCompletionTriggerConfigurationMonitoredJobWorkspaceId] = sm.F[fJobCompletionTriggerConfigurationMonitoredJobWorkspaceId]
+		dm.F[fJobCompletionTriggerConfigurationMonitoredJob_WorkspaceId] = sm.F[fJobCompletionTriggerConfigurationMonitoredJob_WorkspaceId]
+	}
+}
+
+func mergeJobDeployment(dst *jobs.JobDeployment, dm *JobDeploymentMeta, src *jobs.JobDeployment, sm *JobDeploymentMeta) {
+	if sm.F[fJobDeployment_DeploymentId].Pres == Set {
+		dst.DeploymentId = src.DeploymentId
+		dm.F[fJobDeployment_DeploymentId] = sm.F[fJobDeployment_DeploymentId]
+	}
+	if sm.F[fJobDeployment_Kind].Pres == Set {
+		dst.Kind = src.Kind
+		dm.F[fJobDeployment_Kind] = sm.F[fJobDeployment_Kind]
+	}
+	if sm.F[fJobDeployment_MetadataFilePath].Pres == Set {
+		dst.MetadataFilePath = src.MetadataFilePath
+		dm.F[fJobDeployment_MetadataFilePath] = sm.F[fJobDeployment_MetadataFilePath]
+	}
+	if sm.F[fJobDeployment_VersionId].Pres == Set {
+		dst.VersionId = src.VersionId
+		dm.F[fJobDeployment_VersionId] = sm.F[fJobDeployment_VersionId]
+	}
+}
+
+func mergeJobEmailNotifications(dst *jobs.JobEmailNotifications, dm *JobEmailNotificationsMeta, src *jobs.JobEmailNotifications, sm *JobEmailNotificationsMeta) {
+	if sm.F[fJobEmailNotifications_NoAlertForSkippedRuns].Pres == Set {
+		dst.NoAlertForSkippedRuns = src.NoAlertForSkippedRuns
+		dm.F[fJobEmailNotifications_NoAlertForSkippedRuns] = sm.F[fJobEmailNotifications_NoAlertForSkippedRuns]
+	}
+	if sm.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded].Pres == Set {
+		dst.OnDurationWarningThresholdExceeded = append(dst.OnDurationWarningThresholdExceeded, src.OnDurationWarningThresholdExceeded...)
+		if dm.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded].Pres == Absent {
+			dm.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded] = sm.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded]
+		}
+	}
+	if sm.F[fJobEmailNotifications_OnFailure].Pres == Set {
+		dst.OnFailure = append(dst.OnFailure, src.OnFailure...)
+		if dm.F[fJobEmailNotifications_OnFailure].Pres == Absent {
+			dm.F[fJobEmailNotifications_OnFailure] = sm.F[fJobEmailNotifications_OnFailure]
+		}
+	}
+	if sm.F[fJobEmailNotifications_OnMaintenanceComplete].Pres == Set {
+		dst.OnMaintenanceComplete = append(dst.OnMaintenanceComplete, src.OnMaintenanceComplete...)
+		if dm.F[fJobEmailNotifications_OnMaintenanceComplete].Pres == Absent {
+			dm.F[fJobEmailNotifications_OnMaintenanceComplete] = sm.F[fJobEmailNotifications_OnMaintenanceComplete]
+		}
+	}
+	if sm.F[fJobEmailNotifications_OnMaintenanceStart].Pres == Set {
+		dst.OnMaintenanceStart = append(dst.OnMaintenanceStart, src.OnMaintenanceStart...)
+		if dm.F[fJobEmailNotifications_OnMaintenanceStart].Pres == Absent {
+			dm.F[fJobEmailNotifications_OnMaintenanceStart] = sm.F[fJobEmailNotifications_OnMaintenanceStart]
+		}
+	}
+	if sm.F[fJobEmailNotifications_OnStart].Pres == Set {
+		dst.OnStart = append(dst.OnStart, src.OnStart...)
+		if dm.F[fJobEmailNotifications_OnStart].Pres == Absent {
+			dm.F[fJobEmailNotifications_OnStart] = sm.F[fJobEmailNotifications_OnStart]
+		}
+	}
+	if sm.F[fJobEmailNotifications_OnStreamingBacklogExceeded].Pres == Set {
+		dst.OnStreamingBacklogExceeded = append(dst.OnStreamingBacklogExceeded, src.OnStreamingBacklogExceeded...)
+		if dm.F[fJobEmailNotifications_OnStreamingBacklogExceeded].Pres == Absent {
+			dm.F[fJobEmailNotifications_OnStreamingBacklogExceeded] = sm.F[fJobEmailNotifications_OnStreamingBacklogExceeded]
+		}
+	}
+	if sm.F[fJobEmailNotifications_OnSuccess].Pres == Set {
+		dst.OnSuccess = append(dst.OnSuccess, src.OnSuccess...)
+		if dm.F[fJobEmailNotifications_OnSuccess].Pres == Absent {
+			dm.F[fJobEmailNotifications_OnSuccess] = sm.F[fJobEmailNotifications_OnSuccess]
+		}
+	}
+}
+
+func mergeJobEnvironment(dst *jobs.JobEnvironment, dm *JobEnvironmentMeta, src *jobs.JobEnvironment, sm *JobEnvironmentMeta) {
+	if sm.F[fJobEnvironment_EnvironmentKey].Pres == Set {
+		dst.EnvironmentKey = src.EnvironmentKey
+		dm.F[fJobEnvironment_EnvironmentKey] = sm.F[fJobEnvironment_EnvironmentKey]
+	}
+	if sm.SpecMeta != nil {
+		if dm.SpecMeta == nil {
+			dm.SpecMeta = &EnvironmentMeta{}
+		}
+		if dst.Spec == nil {
+			dst.Spec = new(compute.Environment)
+		}
+		mergeEnvironment(dst.Spec, dm.SpecMeta, src.Spec, sm.SpecMeta)
+		dm.F[fJobEnvironment_Spec] = sm.F[fJobEnvironment_Spec]
+	}
+}
+
+func mergeJobEnvironmentVariables(dst *jobs.JobEnvironmentVariables, dm *JobEnvironmentVariablesMeta, src *jobs.JobEnvironmentVariables, sm *JobEnvironmentVariablesMeta) {
+	if sm.F[fJobEnvironmentVariables_EnvironmentVariablesKey].Pres == Set {
+		dst.EnvironmentVariablesKey = src.EnvironmentVariablesKey
+		dm.F[fJobEnvironmentVariables_EnvironmentVariablesKey] = sm.F[fJobEnvironmentVariables_EnvironmentVariablesKey]
+	}
+	if sm.SpecMeta != nil {
+		if dm.SpecMeta == nil {
+			dm.SpecMeta = &JobEnvironmentVariablesSpecMeta{}
+		}
+		if dst.Spec == nil {
+			dst.Spec = new(jobs.JobEnvironmentVariablesSpec)
+		}
+		mergeJobEnvironmentVariablesSpec(dst.Spec, dm.SpecMeta, src.Spec, sm.SpecMeta)
+		dm.F[fJobEnvironmentVariables_Spec] = sm.F[fJobEnvironmentVariables_Spec]
+	}
+}
+
+func mergeJobEnvironmentVariablesSpec(dst *jobs.JobEnvironmentVariablesSpec, dm *JobEnvironmentVariablesSpecMeta, src *jobs.JobEnvironmentVariablesSpec, sm *JobEnvironmentVariablesSpecMeta) {
+	if sm.F[fJobEnvironmentVariablesSpec_Files].Pres == Set {
+		dst.Files = append(dst.Files, src.Files...)
+		if dm.F[fJobEnvironmentVariablesSpec_Files].Pres == Absent {
+			dm.F[fJobEnvironmentVariablesSpec_Files] = sm.F[fJobEnvironmentVariablesSpec_Files]
+		}
+	}
+	if sm.F[fJobEnvironmentVariablesSpec_Variables].Pres == Set {
+		if dst.Variables == nil {
+			dst.Variables = make(map[string]string, len(src.Variables))
+		}
+		if dm.VariablesMeta == nil {
+			dm.VariablesMeta = make(map[string]FieldMeta, len(src.Variables))
+		}
+		for k, v := range src.Variables {
+			dst.Variables[k] = v
+			dm.VariablesMeta[k] = sm.VariablesMeta[k]
+		}
+		if dm.F[fJobEnvironmentVariablesSpec_Variables].Pres == Absent {
+			dm.F[fJobEnvironmentVariablesSpec_Variables] = sm.F[fJobEnvironmentVariablesSpec_Variables]
+		}
+	}
+}
+
+func mergeJobNotificationSettings(dst *jobs.JobNotificationSettings, dm *JobNotificationSettingsMeta, src *jobs.JobNotificationSettings, sm *JobNotificationSettingsMeta) {
+	if sm.F[fJobNotificationSettings_NoAlertForCanceledRuns].Pres == Set {
+		dst.NoAlertForCanceledRuns = src.NoAlertForCanceledRuns
+		dm.F[fJobNotificationSettings_NoAlertForCanceledRuns] = sm.F[fJobNotificationSettings_NoAlertForCanceledRuns]
+	}
+	if sm.F[fJobNotificationSettings_NoAlertForSkippedRuns].Pres == Set {
+		dst.NoAlertForSkippedRuns = src.NoAlertForSkippedRuns
+		dm.F[fJobNotificationSettings_NoAlertForSkippedRuns] = sm.F[fJobNotificationSettings_NoAlertForSkippedRuns]
+	}
+}
+
+func mergeJobParameterDefinition(dst *jobs.JobParameterDefinition, dm *JobParameterDefinitionMeta, src *jobs.JobParameterDefinition, sm *JobParameterDefinitionMeta) {
+	if sm.F[fJobParameterDefinition_Default].Pres == Set {
+		dst.Default = src.Default
+		dm.F[fJobParameterDefinition_Default] = sm.F[fJobParameterDefinition_Default]
+	}
+	if sm.F[fJobParameterDefinition_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fJobParameterDefinition_Name] = sm.F[fJobParameterDefinition_Name]
 	}
 }
 
 func mergeJobRunAs(dst *jobs.JobRunAs, dm *JobRunAsMeta, src *jobs.JobRunAs, sm *JobRunAsMeta) {
-	if sm.F[fJobRunAsGroupName].Pres == Set {
+	if sm.F[fJobRunAs_GroupName].Pres == Set {
 		dst.GroupName = src.GroupName
-		dm.F[fJobRunAsGroupName] = sm.F[fJobRunAsGroupName]
+		dm.F[fJobRunAs_GroupName] = sm.F[fJobRunAs_GroupName]
 	}
-	if sm.F[fJobRunAsServicePrincipalName].Pres == Set {
+	if sm.F[fJobRunAs_ServicePrincipalName].Pres == Set {
 		dst.ServicePrincipalName = src.ServicePrincipalName
-		dm.F[fJobRunAsServicePrincipalName] = sm.F[fJobRunAsServicePrincipalName]
+		dm.F[fJobRunAs_ServicePrincipalName] = sm.F[fJobRunAs_ServicePrincipalName]
 	}
-	if sm.F[fJobRunAsUserName].Pres == Set {
+	if sm.F[fJobRunAs_UserName].Pres == Set {
 		dst.UserName = src.UserName
-		dm.F[fJobRunAsUserName] = sm.F[fJobRunAsUserName]
+		dm.F[fJobRunAs_UserName] = sm.F[fJobRunAs_UserName]
+	}
+}
+
+func mergeJobSource(dst *jobs.JobSource, dm *JobSourceMeta, src *jobs.JobSource, sm *JobSourceMeta) {
+	if sm.F[fJobSource_DirtyState].Pres == Set {
+		dst.DirtyState = src.DirtyState
+		dm.F[fJobSource_DirtyState] = sm.F[fJobSource_DirtyState]
+	}
+	if sm.F[fJobSource_ImportFromGitBranch].Pres == Set {
+		dst.ImportFromGitBranch = src.ImportFromGitBranch
+		dm.F[fJobSource_ImportFromGitBranch] = sm.F[fJobSource_ImportFromGitBranch]
+	}
+	if sm.F[fJobSource_JobConfigPath].Pres == Set {
+		dst.JobConfigPath = src.JobConfigPath
+		dm.F[fJobSource_JobConfigPath] = sm.F[fJobSource_JobConfigPath]
+	}
+}
+
+func mergeJobsHealthRule(dst *jobs.JobsHealthRule, dm *JobsHealthRuleMeta, src *jobs.JobsHealthRule, sm *JobsHealthRuleMeta) {
+	if sm.F[fJobsHealthRule_Metric].Pres == Set {
+		dst.Metric = src.Metric
+		dm.F[fJobsHealthRule_Metric] = sm.F[fJobsHealthRule_Metric]
+	}
+	if sm.F[fJobsHealthRule_Op].Pres == Set {
+		dst.Op = src.Op
+		dm.F[fJobsHealthRule_Op] = sm.F[fJobsHealthRule_Op]
+	}
+	if sm.F[fJobsHealthRule_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fJobsHealthRule_Value] = sm.F[fJobsHealthRule_Value]
+	}
+}
+
+func mergeJobsHealthRules(dst *jobs.JobsHealthRules, dm *JobsHealthRulesMeta, src *jobs.JobsHealthRules, sm *JobsHealthRulesMeta) {
+	if sm.F[fJobsHealthRules_Rules].Pres == Set {
+		dst.Rules = append(dst.Rules, src.Rules...)
+		dm.RulesMeta = append(dm.RulesMeta, sm.RulesMeta...)
+		if dm.F[fJobsHealthRules_Rules].Pres == Absent {
+			dm.F[fJobsHealthRules_Rules] = sm.F[fJobsHealthRules_Rules]
+		}
 	}
 }
 
 func mergeMaintenanceWindow(dst *jobs.MaintenanceWindow, dm *MaintenanceWindowMeta, src *jobs.MaintenanceWindow, sm *MaintenanceWindowMeta) {
-	if sm.F[fMaintenanceWindowDayOfWeek].Pres == Set {
+	if sm.F[fMaintenanceWindow_DayOfWeek].Pres == Set {
 		dst.DayOfWeek = src.DayOfWeek
-		dm.F[fMaintenanceWindowDayOfWeek] = sm.F[fMaintenanceWindowDayOfWeek]
+		dm.F[fMaintenanceWindow_DayOfWeek] = sm.F[fMaintenanceWindow_DayOfWeek]
 	}
-	if sm.F[fMaintenanceWindowStartHour].Pres == Set {
+	if sm.F[fMaintenanceWindow_StartHour].Pres == Set {
 		dst.StartHour = src.StartHour
-		dm.F[fMaintenanceWindowStartHour] = sm.F[fMaintenanceWindowStartHour]
+		dm.F[fMaintenanceWindow_StartHour] = sm.F[fMaintenanceWindow_StartHour]
 	}
-	if sm.F[fMaintenanceWindowTimezoneId].Pres == Set {
+	if sm.F[fMaintenanceWindow_TimezoneId].Pres == Set {
 		dst.TimezoneId = src.TimezoneId
-		dm.F[fMaintenanceWindowTimezoneId] = sm.F[fMaintenanceWindowTimezoneId]
+		dm.F[fMaintenanceWindow_TimezoneId] = sm.F[fMaintenanceWindow_TimezoneId]
 	}
 }
 
 func mergeModelTriggerConfiguration(dst *jobs.ModelTriggerConfiguration, dm *ModelTriggerConfigurationMeta, src *jobs.ModelTriggerConfiguration, sm *ModelTriggerConfigurationMeta) {
-	if sm.F[fModelTriggerConfigurationAliases].Pres == Set {
+	if sm.F[fModelTriggerConfiguration_Aliases].Pres == Set {
 		dst.Aliases = append(dst.Aliases, src.Aliases...)
-		if dm.F[fModelTriggerConfigurationAliases].Pres == Absent {
-			dm.F[fModelTriggerConfigurationAliases] = sm.F[fModelTriggerConfigurationAliases]
+		if dm.F[fModelTriggerConfiguration_Aliases].Pres == Absent {
+			dm.F[fModelTriggerConfiguration_Aliases] = sm.F[fModelTriggerConfiguration_Aliases]
 		}
 	}
-	if sm.F[fModelTriggerConfigurationCondition].Pres == Set {
+	if sm.F[fModelTriggerConfiguration_Condition].Pres == Set {
 		dst.Condition = src.Condition
-		dm.F[fModelTriggerConfigurationCondition] = sm.F[fModelTriggerConfigurationCondition]
+		dm.F[fModelTriggerConfiguration_Condition] = sm.F[fModelTriggerConfiguration_Condition]
 	}
-	if sm.F[fModelTriggerConfigurationMinTimeBetweenTriggersSeconds].Pres == Set {
+	if sm.F[fModelTriggerConfiguration_MinTimeBetweenTriggersSeconds].Pres == Set {
 		dst.MinTimeBetweenTriggersSeconds = src.MinTimeBetweenTriggersSeconds
-		dm.F[fModelTriggerConfigurationMinTimeBetweenTriggersSeconds] = sm.F[fModelTriggerConfigurationMinTimeBetweenTriggersSeconds]
+		dm.F[fModelTriggerConfiguration_MinTimeBetweenTriggersSeconds] = sm.F[fModelTriggerConfiguration_MinTimeBetweenTriggersSeconds]
 	}
-	if sm.F[fModelTriggerConfigurationSecurableName].Pres == Set {
+	if sm.F[fModelTriggerConfiguration_SecurableName].Pres == Set {
 		dst.SecurableName = src.SecurableName
-		dm.F[fModelTriggerConfigurationSecurableName] = sm.F[fModelTriggerConfigurationSecurableName]
+		dm.F[fModelTriggerConfiguration_SecurableName] = sm.F[fModelTriggerConfiguration_SecurableName]
 	}
-	if sm.F[fModelTriggerConfigurationWaitAfterLastChangeSeconds].Pres == Set {
+	if sm.F[fModelTriggerConfiguration_WaitAfterLastChangeSeconds].Pres == Set {
 		dst.WaitAfterLastChangeSeconds = src.WaitAfterLastChangeSeconds
-		dm.F[fModelTriggerConfigurationWaitAfterLastChangeSeconds] = sm.F[fModelTriggerConfigurationWaitAfterLastChangeSeconds]
+		dm.F[fModelTriggerConfiguration_WaitAfterLastChangeSeconds] = sm.F[fModelTriggerConfiguration_WaitAfterLastChangeSeconds]
+	}
+}
+
+func mergeNotebookTask(dst *jobs.NotebookTask, dm *NotebookTaskMeta, src *jobs.NotebookTask, sm *NotebookTaskMeta) {
+	if sm.F[fNotebookTask_BaseParameters].Pres == Set {
+		if dst.BaseParameters == nil {
+			dst.BaseParameters = make(map[string]string, len(src.BaseParameters))
+		}
+		if dm.BaseParametersMeta == nil {
+			dm.BaseParametersMeta = make(map[string]FieldMeta, len(src.BaseParameters))
+		}
+		for k, v := range src.BaseParameters {
+			dst.BaseParameters[k] = v
+			dm.BaseParametersMeta[k] = sm.BaseParametersMeta[k]
+		}
+		if dm.F[fNotebookTask_BaseParameters].Pres == Absent {
+			dm.F[fNotebookTask_BaseParameters] = sm.F[fNotebookTask_BaseParameters]
+		}
+	}
+	if sm.F[fNotebookTask_NotebookPath].Pres == Set {
+		dst.NotebookPath = src.NotebookPath
+		dm.F[fNotebookTask_NotebookPath] = sm.F[fNotebookTask_NotebookPath]
+	}
+	if sm.F[fNotebookTask_Source].Pres == Set {
+		dst.Source = src.Source
+		dm.F[fNotebookTask_Source] = sm.F[fNotebookTask_Source]
+	}
+	if sm.F[fNotebookTask_WarehouseId].Pres == Set {
+		dst.WarehouseId = src.WarehouseId
+		dm.F[fNotebookTask_WarehouseId] = sm.F[fNotebookTask_WarehouseId]
 	}
 }
 
 func mergePeriodicTriggerConfiguration(dst *jobs.PeriodicTriggerConfiguration, dm *PeriodicTriggerConfigurationMeta, src *jobs.PeriodicTriggerConfiguration, sm *PeriodicTriggerConfigurationMeta) {
-	if sm.F[fPeriodicTriggerConfigurationInterval].Pres == Set {
+	if sm.F[fPeriodicTriggerConfiguration_Interval].Pres == Set {
 		dst.Interval = src.Interval
-		dm.F[fPeriodicTriggerConfigurationInterval] = sm.F[fPeriodicTriggerConfigurationInterval]
+		dm.F[fPeriodicTriggerConfiguration_Interval] = sm.F[fPeriodicTriggerConfiguration_Interval]
 	}
-	if sm.F[fPeriodicTriggerConfigurationUnit].Pres == Set {
+	if sm.F[fPeriodicTriggerConfiguration_Unit].Pres == Set {
 		dst.Unit = src.Unit
-		dm.F[fPeriodicTriggerConfigurationUnit] = sm.F[fPeriodicTriggerConfigurationUnit]
+		dm.F[fPeriodicTriggerConfiguration_Unit] = sm.F[fPeriodicTriggerConfiguration_Unit]
+	}
+}
+
+func mergePipelineParams(dst *jobs.PipelineParams, dm *PipelineParamsMeta, src *jobs.PipelineParams, sm *PipelineParamsMeta) {
+	if sm.F[fPipelineParams_FullRefresh].Pres == Set {
+		dst.FullRefresh = src.FullRefresh
+		dm.F[fPipelineParams_FullRefresh] = sm.F[fPipelineParams_FullRefresh]
+	}
+	if sm.F[fPipelineParams_FullRefreshSelection].Pres == Set {
+		dst.FullRefreshSelection = append(dst.FullRefreshSelection, src.FullRefreshSelection...)
+		if dm.F[fPipelineParams_FullRefreshSelection].Pres == Absent {
+			dm.F[fPipelineParams_FullRefreshSelection] = sm.F[fPipelineParams_FullRefreshSelection]
+		}
+	}
+	if sm.F[fPipelineParams_RefreshFlowSelection].Pres == Set {
+		dst.RefreshFlowSelection = append(dst.RefreshFlowSelection, src.RefreshFlowSelection...)
+		if dm.F[fPipelineParams_RefreshFlowSelection].Pres == Absent {
+			dm.F[fPipelineParams_RefreshFlowSelection] = sm.F[fPipelineParams_RefreshFlowSelection]
+		}
+	}
+	if sm.F[fPipelineParams_RefreshSelection].Pres == Set {
+		dst.RefreshSelection = append(dst.RefreshSelection, src.RefreshSelection...)
+		if dm.F[fPipelineParams_RefreshSelection].Pres == Absent {
+			dm.F[fPipelineParams_RefreshSelection] = sm.F[fPipelineParams_RefreshSelection]
+		}
+	}
+	if sm.F[fPipelineParams_ResetCheckpointSelection].Pres == Set {
+		dst.ResetCheckpointSelection = append(dst.ResetCheckpointSelection, src.ResetCheckpointSelection...)
+		if dm.F[fPipelineParams_ResetCheckpointSelection].Pres == Absent {
+			dm.F[fPipelineParams_ResetCheckpointSelection] = sm.F[fPipelineParams_ResetCheckpointSelection]
+		}
+	}
+}
+
+func mergePipelineTask(dst *jobs.PipelineTask, dm *PipelineTaskMeta, src *jobs.PipelineTask, sm *PipelineTaskMeta) {
+	if sm.F[fPipelineTask_FullRefresh].Pres == Set {
+		dst.FullRefresh = src.FullRefresh
+		dm.F[fPipelineTask_FullRefresh] = sm.F[fPipelineTask_FullRefresh]
+	}
+	if sm.F[fPipelineTask_FullRefreshSelection].Pres == Set {
+		dst.FullRefreshSelection = append(dst.FullRefreshSelection, src.FullRefreshSelection...)
+		if dm.F[fPipelineTask_FullRefreshSelection].Pres == Absent {
+			dm.F[fPipelineTask_FullRefreshSelection] = sm.F[fPipelineTask_FullRefreshSelection]
+		}
+	}
+	if sm.F[fPipelineTask_Parameters].Pres == Set {
+		if dst.Parameters == nil {
+			dst.Parameters = make(map[string]string, len(src.Parameters))
+		}
+		if dm.ParametersMeta == nil {
+			dm.ParametersMeta = make(map[string]FieldMeta, len(src.Parameters))
+		}
+		for k, v := range src.Parameters {
+			dst.Parameters[k] = v
+			dm.ParametersMeta[k] = sm.ParametersMeta[k]
+		}
+		if dm.F[fPipelineTask_Parameters].Pres == Absent {
+			dm.F[fPipelineTask_Parameters] = sm.F[fPipelineTask_Parameters]
+		}
+	}
+	if sm.F[fPipelineTask_PipelineId].Pres == Set {
+		dst.PipelineId = src.PipelineId
+		dm.F[fPipelineTask_PipelineId] = sm.F[fPipelineTask_PipelineId]
+	}
+	if sm.F[fPipelineTask_RefreshFlowSelection].Pres == Set {
+		dst.RefreshFlowSelection = append(dst.RefreshFlowSelection, src.RefreshFlowSelection...)
+		if dm.F[fPipelineTask_RefreshFlowSelection].Pres == Absent {
+			dm.F[fPipelineTask_RefreshFlowSelection] = sm.F[fPipelineTask_RefreshFlowSelection]
+		}
+	}
+	if sm.F[fPipelineTask_RefreshSelection].Pres == Set {
+		dst.RefreshSelection = append(dst.RefreshSelection, src.RefreshSelection...)
+		if dm.F[fPipelineTask_RefreshSelection].Pres == Absent {
+			dm.F[fPipelineTask_RefreshSelection] = sm.F[fPipelineTask_RefreshSelection]
+		}
+	}
+	if sm.F[fPipelineTask_ResetCheckpointSelection].Pres == Set {
+		dst.ResetCheckpointSelection = append(dst.ResetCheckpointSelection, src.ResetCheckpointSelection...)
+		if dm.F[fPipelineTask_ResetCheckpointSelection].Pres == Absent {
+			dm.F[fPipelineTask_ResetCheckpointSelection] = sm.F[fPipelineTask_ResetCheckpointSelection]
+		}
+	}
+}
+
+func mergePowerBiModel(dst *jobs.PowerBiModel, dm *PowerBiModelMeta, src *jobs.PowerBiModel, sm *PowerBiModelMeta) {
+	if sm.F[fPowerBiModel_AuthenticationMethod].Pres == Set {
+		dst.AuthenticationMethod = src.AuthenticationMethod
+		dm.F[fPowerBiModel_AuthenticationMethod] = sm.F[fPowerBiModel_AuthenticationMethod]
+	}
+	if sm.F[fPowerBiModel_ModelName].Pres == Set {
+		dst.ModelName = src.ModelName
+		dm.F[fPowerBiModel_ModelName] = sm.F[fPowerBiModel_ModelName]
+	}
+	if sm.F[fPowerBiModel_OverwriteExisting].Pres == Set {
+		dst.OverwriteExisting = src.OverwriteExisting
+		dm.F[fPowerBiModel_OverwriteExisting] = sm.F[fPowerBiModel_OverwriteExisting]
+	}
+	if sm.F[fPowerBiModel_StorageMode].Pres == Set {
+		dst.StorageMode = src.StorageMode
+		dm.F[fPowerBiModel_StorageMode] = sm.F[fPowerBiModel_StorageMode]
+	}
+	if sm.F[fPowerBiModel_WorkspaceName].Pres == Set {
+		dst.WorkspaceName = src.WorkspaceName
+		dm.F[fPowerBiModel_WorkspaceName] = sm.F[fPowerBiModel_WorkspaceName]
+	}
+}
+
+func mergePowerBiTable(dst *jobs.PowerBiTable, dm *PowerBiTableMeta, src *jobs.PowerBiTable, sm *PowerBiTableMeta) {
+	if sm.F[fPowerBiTable_Catalog].Pres == Set {
+		dst.Catalog = src.Catalog
+		dm.F[fPowerBiTable_Catalog] = sm.F[fPowerBiTable_Catalog]
+	}
+	if sm.F[fPowerBiTable_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fPowerBiTable_Name] = sm.F[fPowerBiTable_Name]
+	}
+	if sm.F[fPowerBiTable_Schema].Pres == Set {
+		dst.Schema = src.Schema
+		dm.F[fPowerBiTable_Schema] = sm.F[fPowerBiTable_Schema]
+	}
+	if sm.F[fPowerBiTable_StorageMode].Pres == Set {
+		dst.StorageMode = src.StorageMode
+		dm.F[fPowerBiTable_StorageMode] = sm.F[fPowerBiTable_StorageMode]
+	}
+}
+
+func mergePowerBiTask(dst *jobs.PowerBiTask, dm *PowerBiTaskMeta, src *jobs.PowerBiTask, sm *PowerBiTaskMeta) {
+	if sm.F[fPowerBiTask_ConnectionResourceName].Pres == Set {
+		dst.ConnectionResourceName = src.ConnectionResourceName
+		dm.F[fPowerBiTask_ConnectionResourceName] = sm.F[fPowerBiTask_ConnectionResourceName]
+	}
+	if sm.PowerBiModelMeta != nil {
+		if dm.PowerBiModelMeta == nil {
+			dm.PowerBiModelMeta = &PowerBiModelMeta{}
+		}
+		if dst.PowerBiModel == nil {
+			dst.PowerBiModel = new(jobs.PowerBiModel)
+		}
+		mergePowerBiModel(dst.PowerBiModel, dm.PowerBiModelMeta, src.PowerBiModel, sm.PowerBiModelMeta)
+		dm.F[fPowerBiTask_PowerBiModel] = sm.F[fPowerBiTask_PowerBiModel]
+	}
+	if sm.F[fPowerBiTask_RefreshAfterUpdate].Pres == Set {
+		dst.RefreshAfterUpdate = src.RefreshAfterUpdate
+		dm.F[fPowerBiTask_RefreshAfterUpdate] = sm.F[fPowerBiTask_RefreshAfterUpdate]
+	}
+	if sm.F[fPowerBiTask_Tables].Pres == Set {
+		dst.Tables = append(dst.Tables, src.Tables...)
+		dm.TablesMeta = append(dm.TablesMeta, sm.TablesMeta...)
+		if dm.F[fPowerBiTask_Tables].Pres == Absent {
+			dm.F[fPowerBiTask_Tables] = sm.F[fPowerBiTask_Tables]
+		}
+	}
+	if sm.F[fPowerBiTask_WarehouseId].Pres == Set {
+		dst.WarehouseId = src.WarehouseId
+		dm.F[fPowerBiTask_WarehouseId] = sm.F[fPowerBiTask_WarehouseId]
+	}
+}
+
+func mergePythonOperatorTask(dst *jobs.PythonOperatorTask, dm *PythonOperatorTaskMeta, src *jobs.PythonOperatorTask, sm *PythonOperatorTaskMeta) {
+	if sm.F[fPythonOperatorTask_Main].Pres == Set {
+		dst.Main = src.Main
+		dm.F[fPythonOperatorTask_Main] = sm.F[fPythonOperatorTask_Main]
+	}
+	if sm.F[fPythonOperatorTask_Parameters].Pres == Set {
+		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		dm.ParametersMeta = append(dm.ParametersMeta, sm.ParametersMeta...)
+		if dm.F[fPythonOperatorTask_Parameters].Pres == Absent {
+			dm.F[fPythonOperatorTask_Parameters] = sm.F[fPythonOperatorTask_Parameters]
+		}
+	}
+}
+
+func mergePythonOperatorTaskParameter(dst *jobs.PythonOperatorTaskParameter, dm *PythonOperatorTaskParameterMeta, src *jobs.PythonOperatorTaskParameter, sm *PythonOperatorTaskParameterMeta) {
+	if sm.F[fPythonOperatorTaskParameter_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fPythonOperatorTaskParameter_Name] = sm.F[fPythonOperatorTaskParameter_Name]
+	}
+	if sm.F[fPythonOperatorTaskParameter_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fPythonOperatorTaskParameter_Value] = sm.F[fPythonOperatorTaskParameter_Value]
+	}
+}
+
+func mergePythonWheelTask(dst *jobs.PythonWheelTask, dm *PythonWheelTaskMeta, src *jobs.PythonWheelTask, sm *PythonWheelTaskMeta) {
+	if sm.F[fPythonWheelTask_EntryPoint].Pres == Set {
+		dst.EntryPoint = src.EntryPoint
+		dm.F[fPythonWheelTask_EntryPoint] = sm.F[fPythonWheelTask_EntryPoint]
+	}
+	if sm.F[fPythonWheelTask_NamedParameters].Pres == Set {
+		if dst.NamedParameters == nil {
+			dst.NamedParameters = make(map[string]string, len(src.NamedParameters))
+		}
+		if dm.NamedParametersMeta == nil {
+			dm.NamedParametersMeta = make(map[string]FieldMeta, len(src.NamedParameters))
+		}
+		for k, v := range src.NamedParameters {
+			dst.NamedParameters[k] = v
+			dm.NamedParametersMeta[k] = sm.NamedParametersMeta[k]
+		}
+		if dm.F[fPythonWheelTask_NamedParameters].Pres == Absent {
+			dm.F[fPythonWheelTask_NamedParameters] = sm.F[fPythonWheelTask_NamedParameters]
+		}
+	}
+	if sm.F[fPythonWheelTask_PackageName].Pres == Set {
+		dst.PackageName = src.PackageName
+		dm.F[fPythonWheelTask_PackageName] = sm.F[fPythonWheelTask_PackageName]
+	}
+	if sm.F[fPythonWheelTask_Parameters].Pres == Set {
+		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		if dm.F[fPythonWheelTask_Parameters].Pres == Absent {
+			dm.F[fPythonWheelTask_Parameters] = sm.F[fPythonWheelTask_Parameters]
+		}
+	}
+}
+
+func mergeQualifiedName(dst *jobs.QualifiedName, dm *QualifiedNameMeta, src *jobs.QualifiedName, sm *QualifiedNameMeta) {
+	if sm.F[fQualifiedName_Catalog].Pres == Set {
+		dst.Catalog = src.Catalog
+		dm.F[fQualifiedName_Catalog] = sm.F[fQualifiedName_Catalog]
+	}
+	if sm.F[fQualifiedName_Schema].Pres == Set {
+		dst.Schema = src.Schema
+		dm.F[fQualifiedName_Schema] = sm.F[fQualifiedName_Schema]
+	}
+	if sm.F[fQualifiedName_Table].Pres == Set {
+		dst.Table = src.Table
+		dm.F[fQualifiedName_Table] = sm.F[fQualifiedName_Table]
 	}
 }
 
 func mergeQueueSettings(dst *jobs.QueueSettings, dm *QueueSettingsMeta, src *jobs.QueueSettings, sm *QueueSettingsMeta) {
-	if sm.F[fQueueSettingsEnabled].Pres == Set {
+	if sm.F[fQueueSettings_Enabled].Pres == Set {
 		dst.Enabled = src.Enabled
-		dm.F[fQueueSettingsEnabled] = sm.F[fQueueSettingsEnabled]
+		dm.F[fQueueSettings_Enabled] = sm.F[fQueueSettings_Enabled]
+	}
+}
+
+func mergeRunJobTask(dst *jobs.RunJobTask, dm *RunJobTaskMeta, src *jobs.RunJobTask, sm *RunJobTaskMeta) {
+	if sm.F[fRunJobTask_DbtCommands].Pres == Set {
+		dst.DbtCommands = append(dst.DbtCommands, src.DbtCommands...)
+		if dm.F[fRunJobTask_DbtCommands].Pres == Absent {
+			dm.F[fRunJobTask_DbtCommands] = sm.F[fRunJobTask_DbtCommands]
+		}
+	}
+	if sm.F[fRunJobTask_JarParams].Pres == Set {
+		dst.JarParams = append(dst.JarParams, src.JarParams...)
+		if dm.F[fRunJobTask_JarParams].Pres == Absent {
+			dm.F[fRunJobTask_JarParams] = sm.F[fRunJobTask_JarParams]
+		}
+	}
+	if sm.F[fRunJobTask_JobId].Pres == Set {
+		dst.JobId = src.JobId
+		dm.F[fRunJobTask_JobId] = sm.F[fRunJobTask_JobId]
+	}
+	if sm.F[fRunJobTask_JobParameters].Pres == Set {
+		if dst.JobParameters == nil {
+			dst.JobParameters = make(map[string]string, len(src.JobParameters))
+		}
+		if dm.JobParametersMeta == nil {
+			dm.JobParametersMeta = make(map[string]FieldMeta, len(src.JobParameters))
+		}
+		for k, v := range src.JobParameters {
+			dst.JobParameters[k] = v
+			dm.JobParametersMeta[k] = sm.JobParametersMeta[k]
+		}
+		if dm.F[fRunJobTask_JobParameters].Pres == Absent {
+			dm.F[fRunJobTask_JobParameters] = sm.F[fRunJobTask_JobParameters]
+		}
+	}
+	if sm.F[fRunJobTask_NotebookParams].Pres == Set {
+		if dst.NotebookParams == nil {
+			dst.NotebookParams = make(map[string]string, len(src.NotebookParams))
+		}
+		if dm.NotebookParamsMeta == nil {
+			dm.NotebookParamsMeta = make(map[string]FieldMeta, len(src.NotebookParams))
+		}
+		for k, v := range src.NotebookParams {
+			dst.NotebookParams[k] = v
+			dm.NotebookParamsMeta[k] = sm.NotebookParamsMeta[k]
+		}
+		if dm.F[fRunJobTask_NotebookParams].Pres == Absent {
+			dm.F[fRunJobTask_NotebookParams] = sm.F[fRunJobTask_NotebookParams]
+		}
+	}
+	if sm.PipelineParamsMeta != nil {
+		if dm.PipelineParamsMeta == nil {
+			dm.PipelineParamsMeta = &PipelineParamsMeta{}
+		}
+		if dst.PipelineParams == nil {
+			dst.PipelineParams = new(jobs.PipelineParams)
+		}
+		mergePipelineParams(dst.PipelineParams, dm.PipelineParamsMeta, src.PipelineParams, sm.PipelineParamsMeta)
+		dm.F[fRunJobTask_PipelineParams] = sm.F[fRunJobTask_PipelineParams]
+	}
+	if sm.F[fRunJobTask_PythonNamedParams].Pres == Set {
+		if dst.PythonNamedParams == nil {
+			dst.PythonNamedParams = make(map[string]string, len(src.PythonNamedParams))
+		}
+		if dm.PythonNamedParamsMeta == nil {
+			dm.PythonNamedParamsMeta = make(map[string]FieldMeta, len(src.PythonNamedParams))
+		}
+		for k, v := range src.PythonNamedParams {
+			dst.PythonNamedParams[k] = v
+			dm.PythonNamedParamsMeta[k] = sm.PythonNamedParamsMeta[k]
+		}
+		if dm.F[fRunJobTask_PythonNamedParams].Pres == Absent {
+			dm.F[fRunJobTask_PythonNamedParams] = sm.F[fRunJobTask_PythonNamedParams]
+		}
+	}
+	if sm.F[fRunJobTask_PythonParams].Pres == Set {
+		dst.PythonParams = append(dst.PythonParams, src.PythonParams...)
+		if dm.F[fRunJobTask_PythonParams].Pres == Absent {
+			dm.F[fRunJobTask_PythonParams] = sm.F[fRunJobTask_PythonParams]
+		}
+	}
+	if sm.F[fRunJobTask_SparkSubmitParams].Pres == Set {
+		dst.SparkSubmitParams = append(dst.SparkSubmitParams, src.SparkSubmitParams...)
+		if dm.F[fRunJobTask_SparkSubmitParams].Pres == Absent {
+			dm.F[fRunJobTask_SparkSubmitParams] = sm.F[fRunJobTask_SparkSubmitParams]
+		}
+	}
+	if sm.F[fRunJobTask_SqlParams].Pres == Set {
+		if dst.SqlParams == nil {
+			dst.SqlParams = make(map[string]string, len(src.SqlParams))
+		}
+		if dm.SqlParamsMeta == nil {
+			dm.SqlParamsMeta = make(map[string]FieldMeta, len(src.SqlParams))
+		}
+		for k, v := range src.SqlParams {
+			dst.SqlParams[k] = v
+			dm.SqlParamsMeta[k] = sm.SqlParamsMeta[k]
+		}
+		if dm.F[fRunJobTask_SqlParams].Pres == Absent {
+			dm.F[fRunJobTask_SqlParams] = sm.F[fRunJobTask_SqlParams]
+		}
+	}
+}
+
+func mergeSparkJarTask(dst *jobs.SparkJarTask, dm *SparkJarTaskMeta, src *jobs.SparkJarTask, sm *SparkJarTaskMeta) {
+	if sm.F[fSparkJarTask_JarUri].Pres == Set {
+		dst.JarUri = src.JarUri
+		dm.F[fSparkJarTask_JarUri] = sm.F[fSparkJarTask_JarUri]
+	}
+	if sm.F[fSparkJarTask_MainClassName].Pres == Set {
+		dst.MainClassName = src.MainClassName
+		dm.F[fSparkJarTask_MainClassName] = sm.F[fSparkJarTask_MainClassName]
+	}
+	if sm.F[fSparkJarTask_Parameters].Pres == Set {
+		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		if dm.F[fSparkJarTask_Parameters].Pres == Absent {
+			dm.F[fSparkJarTask_Parameters] = sm.F[fSparkJarTask_Parameters]
+		}
+	}
+	if sm.F[fSparkJarTask_RunAsRepl].Pres == Set {
+		dst.RunAsRepl = src.RunAsRepl
+		dm.F[fSparkJarTask_RunAsRepl] = sm.F[fSparkJarTask_RunAsRepl]
+	}
+}
+
+func mergeSparkPythonTask(dst *jobs.SparkPythonTask, dm *SparkPythonTaskMeta, src *jobs.SparkPythonTask, sm *SparkPythonTaskMeta) {
+	if sm.F[fSparkPythonTask_Parameters].Pres == Set {
+		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		if dm.F[fSparkPythonTask_Parameters].Pres == Absent {
+			dm.F[fSparkPythonTask_Parameters] = sm.F[fSparkPythonTask_Parameters]
+		}
+	}
+	if sm.F[fSparkPythonTask_PythonFile].Pres == Set {
+		dst.PythonFile = src.PythonFile
+		dm.F[fSparkPythonTask_PythonFile] = sm.F[fSparkPythonTask_PythonFile]
+	}
+	if sm.F[fSparkPythonTask_Source].Pres == Set {
+		dst.Source = src.Source
+		dm.F[fSparkPythonTask_Source] = sm.F[fSparkPythonTask_Source]
+	}
+}
+
+func mergeSparkSubmitTask(dst *jobs.SparkSubmitTask, dm *SparkSubmitTaskMeta, src *jobs.SparkSubmitTask, sm *SparkSubmitTaskMeta) {
+	if sm.F[fSparkSubmitTask_Parameters].Pres == Set {
+		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		if dm.F[fSparkSubmitTask_Parameters].Pres == Absent {
+			dm.F[fSparkSubmitTask_Parameters] = sm.F[fSparkSubmitTask_Parameters]
+		}
+	}
+}
+
+func mergeSparseCheckout(dst *jobs.SparseCheckout, dm *SparseCheckoutMeta, src *jobs.SparseCheckout, sm *SparseCheckoutMeta) {
+	if sm.F[fSparseCheckout_Patterns].Pres == Set {
+		dst.Patterns = append(dst.Patterns, src.Patterns...)
+		if dm.F[fSparseCheckout_Patterns].Pres == Absent {
+			dm.F[fSparseCheckout_Patterns] = sm.F[fSparseCheckout_Patterns]
+		}
 	}
 }
 
@@ -1377,66 +7158,479 @@ func mergeSqlConditionConfiguration(dst *jobs.SqlConditionConfiguration, dm *Sql
 			dst.File = new(jobs.SqlConditionFile)
 		}
 		mergeSqlConditionFile(dst.File, dm.FileMeta, src.File, sm.FileMeta)
-		dm.F[fSqlConditionConfigurationFile] = sm.F[fSqlConditionConfigurationFile]
+		dm.F[fSqlConditionConfiguration_File] = sm.F[fSqlConditionConfiguration_File]
 	}
-	if sm.F[fSqlConditionConfigurationSqlQueryId].Pres == Set {
+	if sm.F[fSqlConditionConfiguration_SqlQueryId].Pres == Set {
 		dst.SqlQueryId = src.SqlQueryId
-		dm.F[fSqlConditionConfigurationSqlQueryId] = sm.F[fSqlConditionConfigurationSqlQueryId]
+		dm.F[fSqlConditionConfiguration_SqlQueryId] = sm.F[fSqlConditionConfiguration_SqlQueryId]
 	}
-	if sm.F[fSqlConditionConfigurationTriggerMode].Pres == Set {
+	if sm.F[fSqlConditionConfiguration_TriggerMode].Pres == Set {
 		dst.TriggerMode = src.TriggerMode
-		dm.F[fSqlConditionConfigurationTriggerMode] = sm.F[fSqlConditionConfigurationTriggerMode]
+		dm.F[fSqlConditionConfiguration_TriggerMode] = sm.F[fSqlConditionConfiguration_TriggerMode]
 	}
-	if sm.F[fSqlConditionConfigurationWarehouseId].Pres == Set {
+	if sm.F[fSqlConditionConfiguration_WarehouseId].Pres == Set {
 		dst.WarehouseId = src.WarehouseId
-		dm.F[fSqlConditionConfigurationWarehouseId] = sm.F[fSqlConditionConfigurationWarehouseId]
+		dm.F[fSqlConditionConfiguration_WarehouseId] = sm.F[fSqlConditionConfiguration_WarehouseId]
 	}
 }
 
 func mergeSqlConditionFile(dst *jobs.SqlConditionFile, dm *SqlConditionFileMeta, src *jobs.SqlConditionFile, sm *SqlConditionFileMeta) {
-	if sm.F[fSqlConditionFilePath].Pres == Set {
+	if sm.F[fSqlConditionFile_Path].Pres == Set {
 		dst.Path = src.Path
-		dm.F[fSqlConditionFilePath] = sm.F[fSqlConditionFilePath]
+		dm.F[fSqlConditionFile_Path] = sm.F[fSqlConditionFile_Path]
 	}
-	if sm.F[fSqlConditionFileSource].Pres == Set {
+	if sm.F[fSqlConditionFile_Source].Pres == Set {
 		dst.Source = src.Source
-		dm.F[fSqlConditionFileSource] = sm.F[fSqlConditionFileSource]
+		dm.F[fSqlConditionFile_Source] = sm.F[fSqlConditionFile_Source]
+	}
+}
+
+func mergeSqlTask(dst *jobs.SqlTask, dm *SqlTaskMeta, src *jobs.SqlTask, sm *SqlTaskMeta) {
+	if sm.AlertMeta != nil {
+		if dm.AlertMeta == nil {
+			dm.AlertMeta = &SqlTaskAlertMeta{}
+		}
+		if dst.Alert == nil {
+			dst.Alert = new(jobs.SqlTaskAlert)
+		}
+		mergeSqlTaskAlert(dst.Alert, dm.AlertMeta, src.Alert, sm.AlertMeta)
+		dm.F[fSqlTask_Alert] = sm.F[fSqlTask_Alert]
+	}
+	if sm.DashboardMeta != nil {
+		if dm.DashboardMeta == nil {
+			dm.DashboardMeta = &SqlTaskDashboardMeta{}
+		}
+		if dst.Dashboard == nil {
+			dst.Dashboard = new(jobs.SqlTaskDashboard)
+		}
+		mergeSqlTaskDashboard(dst.Dashboard, dm.DashboardMeta, src.Dashboard, sm.DashboardMeta)
+		dm.F[fSqlTask_Dashboard] = sm.F[fSqlTask_Dashboard]
+	}
+	if sm.FileMeta != nil {
+		if dm.FileMeta == nil {
+			dm.FileMeta = &SqlTaskFileMeta{}
+		}
+		if dst.File == nil {
+			dst.File = new(jobs.SqlTaskFile)
+		}
+		mergeSqlTaskFile(dst.File, dm.FileMeta, src.File, sm.FileMeta)
+		dm.F[fSqlTask_File] = sm.F[fSqlTask_File]
+	}
+	if sm.F[fSqlTask_Parameters].Pres == Set {
+		if dst.Parameters == nil {
+			dst.Parameters = make(map[string]string, len(src.Parameters))
+		}
+		if dm.ParametersMeta == nil {
+			dm.ParametersMeta = make(map[string]FieldMeta, len(src.Parameters))
+		}
+		for k, v := range src.Parameters {
+			dst.Parameters[k] = v
+			dm.ParametersMeta[k] = sm.ParametersMeta[k]
+		}
+		if dm.F[fSqlTask_Parameters].Pres == Absent {
+			dm.F[fSqlTask_Parameters] = sm.F[fSqlTask_Parameters]
+		}
+	}
+	if sm.QueryMeta != nil {
+		if dm.QueryMeta == nil {
+			dm.QueryMeta = &SqlTaskQueryMeta{}
+		}
+		if dst.Query == nil {
+			dst.Query = new(jobs.SqlTaskQuery)
+		}
+		mergeSqlTaskQuery(dst.Query, dm.QueryMeta, src.Query, sm.QueryMeta)
+		dm.F[fSqlTask_Query] = sm.F[fSqlTask_Query]
+	}
+	if sm.F[fSqlTask_WarehouseId].Pres == Set {
+		dst.WarehouseId = src.WarehouseId
+		dm.F[fSqlTask_WarehouseId] = sm.F[fSqlTask_WarehouseId]
+	}
+}
+
+func mergeSqlTaskAlert(dst *jobs.SqlTaskAlert, dm *SqlTaskAlertMeta, src *jobs.SqlTaskAlert, sm *SqlTaskAlertMeta) {
+	if sm.F[fSqlTaskAlert_AlertId].Pres == Set {
+		dst.AlertId = src.AlertId
+		dm.F[fSqlTaskAlert_AlertId] = sm.F[fSqlTaskAlert_AlertId]
+	}
+	if sm.F[fSqlTaskAlert_PauseSubscriptions].Pres == Set {
+		dst.PauseSubscriptions = src.PauseSubscriptions
+		dm.F[fSqlTaskAlert_PauseSubscriptions] = sm.F[fSqlTaskAlert_PauseSubscriptions]
+	}
+	if sm.F[fSqlTaskAlert_Subscriptions].Pres == Set {
+		dst.Subscriptions = append(dst.Subscriptions, src.Subscriptions...)
+		dm.SubscriptionsMeta = append(dm.SubscriptionsMeta, sm.SubscriptionsMeta...)
+		if dm.F[fSqlTaskAlert_Subscriptions].Pres == Absent {
+			dm.F[fSqlTaskAlert_Subscriptions] = sm.F[fSqlTaskAlert_Subscriptions]
+		}
+	}
+}
+
+func mergeSqlTaskDashboard(dst *jobs.SqlTaskDashboard, dm *SqlTaskDashboardMeta, src *jobs.SqlTaskDashboard, sm *SqlTaskDashboardMeta) {
+	if sm.F[fSqlTaskDashboard_CustomSubject].Pres == Set {
+		dst.CustomSubject = src.CustomSubject
+		dm.F[fSqlTaskDashboard_CustomSubject] = sm.F[fSqlTaskDashboard_CustomSubject]
+	}
+	if sm.F[fSqlTaskDashboard_DashboardId].Pres == Set {
+		dst.DashboardId = src.DashboardId
+		dm.F[fSqlTaskDashboard_DashboardId] = sm.F[fSqlTaskDashboard_DashboardId]
+	}
+	if sm.F[fSqlTaskDashboard_PauseSubscriptions].Pres == Set {
+		dst.PauseSubscriptions = src.PauseSubscriptions
+		dm.F[fSqlTaskDashboard_PauseSubscriptions] = sm.F[fSqlTaskDashboard_PauseSubscriptions]
+	}
+	if sm.F[fSqlTaskDashboard_Subscriptions].Pres == Set {
+		dst.Subscriptions = append(dst.Subscriptions, src.Subscriptions...)
+		dm.SubscriptionsMeta = append(dm.SubscriptionsMeta, sm.SubscriptionsMeta...)
+		if dm.F[fSqlTaskDashboard_Subscriptions].Pres == Absent {
+			dm.F[fSqlTaskDashboard_Subscriptions] = sm.F[fSqlTaskDashboard_Subscriptions]
+		}
+	}
+}
+
+func mergeSqlTaskFile(dst *jobs.SqlTaskFile, dm *SqlTaskFileMeta, src *jobs.SqlTaskFile, sm *SqlTaskFileMeta) {
+	if sm.F[fSqlTaskFile_Path].Pres == Set {
+		dst.Path = src.Path
+		dm.F[fSqlTaskFile_Path] = sm.F[fSqlTaskFile_Path]
+	}
+	if sm.F[fSqlTaskFile_Source].Pres == Set {
+		dst.Source = src.Source
+		dm.F[fSqlTaskFile_Source] = sm.F[fSqlTaskFile_Source]
+	}
+}
+
+func mergeSqlTaskQuery(dst *jobs.SqlTaskQuery, dm *SqlTaskQueryMeta, src *jobs.SqlTaskQuery, sm *SqlTaskQueryMeta) {
+	if sm.F[fSqlTaskQuery_QueryId].Pres == Set {
+		dst.QueryId = src.QueryId
+		dm.F[fSqlTaskQuery_QueryId] = sm.F[fSqlTaskQuery_QueryId]
+	}
+}
+
+func mergeSqlTaskSubscription(dst *jobs.SqlTaskSubscription, dm *SqlTaskSubscriptionMeta, src *jobs.SqlTaskSubscription, sm *SqlTaskSubscriptionMeta) {
+	if sm.F[fSqlTaskSubscription_DestinationId].Pres == Set {
+		dst.DestinationId = src.DestinationId
+		dm.F[fSqlTaskSubscription_DestinationId] = sm.F[fSqlTaskSubscription_DestinationId]
+	}
+	if sm.F[fSqlTaskSubscription_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fSqlTaskSubscription_UserName] = sm.F[fSqlTaskSubscription_UserName]
+	}
+}
+
+func mergeSubscription(dst *jobs.Subscription, dm *SubscriptionMeta, src *jobs.Subscription, sm *SubscriptionMeta) {
+	if sm.AttachmentMeta != nil {
+		if dm.AttachmentMeta == nil {
+			dm.AttachmentMeta = &SubscriptionAttachmentMeta{}
+		}
+		if dst.Attachment == nil {
+			dst.Attachment = new(jobs.SubscriptionAttachment)
+		}
+		mergeSubscriptionAttachment(dst.Attachment, dm.AttachmentMeta, src.Attachment, sm.AttachmentMeta)
+		dm.F[fSubscription_Attachment] = sm.F[fSubscription_Attachment]
+	}
+	if sm.F[fSubscription_CustomSubject].Pres == Set {
+		dst.CustomSubject = src.CustomSubject
+		dm.F[fSubscription_CustomSubject] = sm.F[fSubscription_CustomSubject]
+	}
+	if sm.F[fSubscription_Paused].Pres == Set {
+		dst.Paused = src.Paused
+		dm.F[fSubscription_Paused] = sm.F[fSubscription_Paused]
+	}
+	if sm.F[fSubscription_Subscribers].Pres == Set {
+		dst.Subscribers = append(dst.Subscribers, src.Subscribers...)
+		dm.SubscribersMeta = append(dm.SubscribersMeta, sm.SubscribersMeta...)
+		if dm.F[fSubscription_Subscribers].Pres == Absent {
+			dm.F[fSubscription_Subscribers] = sm.F[fSubscription_Subscribers]
+		}
+	}
+}
+
+func mergeSubscriptionAttachment(dst *jobs.SubscriptionAttachment, dm *SubscriptionAttachmentMeta, src *jobs.SubscriptionAttachment, sm *SubscriptionAttachmentMeta) {
+	if sm.DataAttachmentMeta != nil {
+		if dm.DataAttachmentMeta == nil {
+			dm.DataAttachmentMeta = &SubscriptionAttachmentDataAttachmentMeta{}
+		}
+		if dst.DataAttachment == nil {
+			dst.DataAttachment = new(jobs.SubscriptionAttachmentDataAttachment)
+		}
+		mergeSubscriptionAttachmentDataAttachment(dst.DataAttachment, dm.DataAttachmentMeta, src.DataAttachment, sm.DataAttachmentMeta)
+		dm.F[fSubscriptionAttachment_DataAttachment] = sm.F[fSubscriptionAttachment_DataAttachment]
+	}
+	if sm.PageAttachmentMeta != nil {
+		if dm.PageAttachmentMeta == nil {
+			dm.PageAttachmentMeta = &SubscriptionAttachmentPageAttachmentMeta{}
+		}
+		if dst.PageAttachment == nil {
+			dst.PageAttachment = new(jobs.SubscriptionAttachmentPageAttachment)
+		}
+		mergeSubscriptionAttachmentPageAttachment(dst.PageAttachment, dm.PageAttachmentMeta, src.PageAttachment, sm.PageAttachmentMeta)
+		dm.F[fSubscriptionAttachment_PageAttachment] = sm.F[fSubscriptionAttachment_PageAttachment]
+	}
+}
+
+func mergeSubscriptionAttachmentDataAttachment(dst *jobs.SubscriptionAttachmentDataAttachment, dm *SubscriptionAttachmentDataAttachmentMeta, src *jobs.SubscriptionAttachmentDataAttachment, sm *SubscriptionAttachmentDataAttachmentMeta) {
+	if sm.F[fSubscriptionAttachmentDataAttachment_FileFormat].Pres == Set {
+		dst.FileFormat = src.FileFormat
+		dm.F[fSubscriptionAttachmentDataAttachment_FileFormat] = sm.F[fSubscriptionAttachmentDataAttachment_FileFormat]
+	}
+	if sm.F[fSubscriptionAttachmentDataAttachment_IncludeAppliedFilters].Pres == Set {
+		dst.IncludeAppliedFilters = src.IncludeAppliedFilters
+		dm.F[fSubscriptionAttachmentDataAttachment_IncludeAppliedFilters] = sm.F[fSubscriptionAttachmentDataAttachment_IncludeAppliedFilters]
+	}
+	if sm.F[fSubscriptionAttachmentDataAttachment_Widgets].Pres == Set {
+		dst.Widgets = append(dst.Widgets, src.Widgets...)
+		dm.WidgetsMeta = append(dm.WidgetsMeta, sm.WidgetsMeta...)
+		if dm.F[fSubscriptionAttachmentDataAttachment_Widgets].Pres == Absent {
+			dm.F[fSubscriptionAttachmentDataAttachment_Widgets] = sm.F[fSubscriptionAttachmentDataAttachment_Widgets]
+		}
+	}
+}
+
+func mergeSubscriptionAttachmentDataAttachmentWidget(dst *jobs.SubscriptionAttachmentDataAttachmentWidget, dm *SubscriptionAttachmentDataAttachmentWidgetMeta, src *jobs.SubscriptionAttachmentDataAttachmentWidget, sm *SubscriptionAttachmentDataAttachmentWidgetMeta) {
+	if sm.F[fSubscriptionAttachmentDataAttachmentWidget_PageId].Pres == Set {
+		dst.PageId = src.PageId
+		dm.F[fSubscriptionAttachmentDataAttachmentWidget_PageId] = sm.F[fSubscriptionAttachmentDataAttachmentWidget_PageId]
+	}
+	if sm.F[fSubscriptionAttachmentDataAttachmentWidget_WidgetId].Pres == Set {
+		dst.WidgetId = src.WidgetId
+		dm.F[fSubscriptionAttachmentDataAttachmentWidget_WidgetId] = sm.F[fSubscriptionAttachmentDataAttachmentWidget_WidgetId]
+	}
+}
+
+func mergeSubscriptionAttachmentPageAttachment(dst *jobs.SubscriptionAttachmentPageAttachment, dm *SubscriptionAttachmentPageAttachmentMeta, src *jobs.SubscriptionAttachmentPageAttachment, sm *SubscriptionAttachmentPageAttachmentMeta) {
+	if sm.F[fSubscriptionAttachmentPageAttachment_PageIds].Pres == Set {
+		dst.PageIds = append(dst.PageIds, src.PageIds...)
+		if dm.F[fSubscriptionAttachmentPageAttachment_PageIds].Pres == Absent {
+			dm.F[fSubscriptionAttachmentPageAttachment_PageIds] = sm.F[fSubscriptionAttachmentPageAttachment_PageIds]
+		}
+	}
+	if sm.F[fSubscriptionAttachmentPageAttachment_PageSelection].Pres == Set {
+		dst.PageSelection = src.PageSelection
+		dm.F[fSubscriptionAttachmentPageAttachment_PageSelection] = sm.F[fSubscriptionAttachmentPageAttachment_PageSelection]
+	}
+}
+
+func mergeSubscriptionSubscriber(dst *jobs.SubscriptionSubscriber, dm *SubscriptionSubscriberMeta, src *jobs.SubscriptionSubscriber, sm *SubscriptionSubscriberMeta) {
+	if sm.F[fSubscriptionSubscriber_DestinationId].Pres == Set {
+		dst.DestinationId = src.DestinationId
+		dm.F[fSubscriptionSubscriber_DestinationId] = sm.F[fSubscriptionSubscriber_DestinationId]
+	}
+	if sm.F[fSubscriptionSubscriber_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fSubscriptionSubscriber_UserName] = sm.F[fSubscriptionSubscriber_UserName]
 	}
 }
 
 func mergeTableUpdateTriggerConfiguration(dst *jobs.TableUpdateTriggerConfiguration, dm *TableUpdateTriggerConfigurationMeta, src *jobs.TableUpdateTriggerConfiguration, sm *TableUpdateTriggerConfigurationMeta) {
-	if sm.F[fTableUpdateTriggerConfigurationCondition].Pres == Set {
+	if sm.F[fTableUpdateTriggerConfiguration_Condition].Pres == Set {
 		dst.Condition = src.Condition
-		dm.F[fTableUpdateTriggerConfigurationCondition] = sm.F[fTableUpdateTriggerConfigurationCondition]
+		dm.F[fTableUpdateTriggerConfiguration_Condition] = sm.F[fTableUpdateTriggerConfiguration_Condition]
 	}
-	if sm.F[fTableUpdateTriggerConfigurationMinTimeBetweenTriggersSeconds].Pres == Set {
+	if sm.F[fTableUpdateTriggerConfiguration_MinTimeBetweenTriggersSeconds].Pres == Set {
 		dst.MinTimeBetweenTriggersSeconds = src.MinTimeBetweenTriggersSeconds
-		dm.F[fTableUpdateTriggerConfigurationMinTimeBetweenTriggersSeconds] = sm.F[fTableUpdateTriggerConfigurationMinTimeBetweenTriggersSeconds]
+		dm.F[fTableUpdateTriggerConfiguration_MinTimeBetweenTriggersSeconds] = sm.F[fTableUpdateTriggerConfiguration_MinTimeBetweenTriggersSeconds]
 	}
-	if sm.F[fTableUpdateTriggerConfigurationTableNames].Pres == Set {
+	if sm.F[fTableUpdateTriggerConfiguration_TableNames].Pres == Set {
 		dst.TableNames = append(dst.TableNames, src.TableNames...)
-		if dm.F[fTableUpdateTriggerConfigurationTableNames].Pres == Absent {
-			dm.F[fTableUpdateTriggerConfigurationTableNames] = sm.F[fTableUpdateTriggerConfigurationTableNames]
+		if dm.F[fTableUpdateTriggerConfiguration_TableNames].Pres == Absent {
+			dm.F[fTableUpdateTriggerConfiguration_TableNames] = sm.F[fTableUpdateTriggerConfiguration_TableNames]
 		}
 	}
-	if sm.F[fTableUpdateTriggerConfigurationWaitAfterLastChangeSeconds].Pres == Set {
+	if sm.F[fTableUpdateTriggerConfiguration_WaitAfterLastChangeSeconds].Pres == Set {
 		dst.WaitAfterLastChangeSeconds = src.WaitAfterLastChangeSeconds
-		dm.F[fTableUpdateTriggerConfigurationWaitAfterLastChangeSeconds] = sm.F[fTableUpdateTriggerConfigurationWaitAfterLastChangeSeconds]
+		dm.F[fTableUpdateTriggerConfiguration_WaitAfterLastChangeSeconds] = sm.F[fTableUpdateTriggerConfiguration_WaitAfterLastChangeSeconds]
 	}
 }
 
 func mergeTask(dst *jobs.Task, dm *TaskMeta, src *jobs.Task, sm *TaskMeta) {
-	if sm.F[fTaskEnvironmentKey].Pres == Set {
+	if sm.AiFunctionTaskMeta != nil {
+		if dm.AiFunctionTaskMeta == nil {
+			dm.AiFunctionTaskMeta = &AiFunctionTaskMeta{}
+		}
+		if dst.AiFunctionTask == nil {
+			dst.AiFunctionTask = new(jobs.AiFunctionTask)
+		}
+		mergeAiFunctionTask(dst.AiFunctionTask, dm.AiFunctionTaskMeta, src.AiFunctionTask, sm.AiFunctionTaskMeta)
+		dm.F[fTask_AiFunctionTask] = sm.F[fTask_AiFunctionTask]
+	}
+	if sm.AiRuntimeTaskMeta != nil {
+		if dm.AiRuntimeTaskMeta == nil {
+			dm.AiRuntimeTaskMeta = &AiRuntimeTaskMeta{}
+		}
+		if dst.AiRuntimeTask == nil {
+			dst.AiRuntimeTask = new(jobs.AiRuntimeTask)
+		}
+		mergeAiRuntimeTask(dst.AiRuntimeTask, dm.AiRuntimeTaskMeta, src.AiRuntimeTask, sm.AiRuntimeTaskMeta)
+		dm.F[fTask_AiRuntimeTask] = sm.F[fTask_AiRuntimeTask]
+	}
+	if sm.AlertTaskMeta != nil {
+		if dm.AlertTaskMeta == nil {
+			dm.AlertTaskMeta = &AlertTaskMeta{}
+		}
+		if dst.AlertTask == nil {
+			dst.AlertTask = new(jobs.AlertTask)
+		}
+		mergeAlertTask(dst.AlertTask, dm.AlertTaskMeta, src.AlertTask, sm.AlertTaskMeta)
+		dm.F[fTask_AlertTask] = sm.F[fTask_AlertTask]
+	}
+	if sm.CleanRoomsNotebookTaskMeta != nil {
+		if dm.CleanRoomsNotebookTaskMeta == nil {
+			dm.CleanRoomsNotebookTaskMeta = &CleanRoomsNotebookTaskMeta{}
+		}
+		if dst.CleanRoomsNotebookTask == nil {
+			dst.CleanRoomsNotebookTask = new(jobs.CleanRoomsNotebookTask)
+		}
+		mergeCleanRoomsNotebookTask(dst.CleanRoomsNotebookTask, dm.CleanRoomsNotebookTaskMeta, src.CleanRoomsNotebookTask, sm.CleanRoomsNotebookTaskMeta)
+		dm.F[fTask_CleanRoomsNotebookTask] = sm.F[fTask_CleanRoomsNotebookTask]
+	}
+	if sm.ComputeMeta != nil {
+		if dm.ComputeMeta == nil {
+			dm.ComputeMeta = &ComputeMeta{}
+		}
+		if dst.Compute == nil {
+			dst.Compute = new(jobs.Compute)
+		}
+		mergeCompute(dst.Compute, dm.ComputeMeta, src.Compute, sm.ComputeMeta)
+		dm.F[fTask_Compute] = sm.F[fTask_Compute]
+	}
+	if sm.ConditionTaskMeta != nil {
+		if dm.ConditionTaskMeta == nil {
+			dm.ConditionTaskMeta = &ConditionTaskMeta{}
+		}
+		if dst.ConditionTask == nil {
+			dst.ConditionTask = new(jobs.ConditionTask)
+		}
+		mergeConditionTask(dst.ConditionTask, dm.ConditionTaskMeta, src.ConditionTask, sm.ConditionTaskMeta)
+		dm.F[fTask_ConditionTask] = sm.F[fTask_ConditionTask]
+	}
+	if sm.DashboardTaskMeta != nil {
+		if dm.DashboardTaskMeta == nil {
+			dm.DashboardTaskMeta = &DashboardTaskMeta{}
+		}
+		if dst.DashboardTask == nil {
+			dst.DashboardTask = new(jobs.DashboardTask)
+		}
+		mergeDashboardTask(dst.DashboardTask, dm.DashboardTaskMeta, src.DashboardTask, sm.DashboardTaskMeta)
+		dm.F[fTask_DashboardTask] = sm.F[fTask_DashboardTask]
+	}
+	if sm.DbtCloudTaskMeta != nil {
+		if dm.DbtCloudTaskMeta == nil {
+			dm.DbtCloudTaskMeta = &DbtCloudTaskMeta{}
+		}
+		if dst.DbtCloudTask == nil {
+			dst.DbtCloudTask = new(jobs.DbtCloudTask)
+		}
+		mergeDbtCloudTask(dst.DbtCloudTask, dm.DbtCloudTaskMeta, src.DbtCloudTask, sm.DbtCloudTaskMeta)
+		dm.F[fTask_DbtCloudTask] = sm.F[fTask_DbtCloudTask]
+	}
+	if sm.DbtPlatformTaskMeta != nil {
+		if dm.DbtPlatformTaskMeta == nil {
+			dm.DbtPlatformTaskMeta = &DbtPlatformTaskMeta{}
+		}
+		if dst.DbtPlatformTask == nil {
+			dst.DbtPlatformTask = new(jobs.DbtPlatformTask)
+		}
+		mergeDbtPlatformTask(dst.DbtPlatformTask, dm.DbtPlatformTaskMeta, src.DbtPlatformTask, sm.DbtPlatformTaskMeta)
+		dm.F[fTask_DbtPlatformTask] = sm.F[fTask_DbtPlatformTask]
+	}
+	if sm.DbtTaskMeta != nil {
+		if dm.DbtTaskMeta == nil {
+			dm.DbtTaskMeta = &DbtTaskMeta{}
+		}
+		if dst.DbtTask == nil {
+			dst.DbtTask = new(jobs.DbtTask)
+		}
+		mergeDbtTask(dst.DbtTask, dm.DbtTaskMeta, src.DbtTask, sm.DbtTaskMeta)
+		dm.F[fTask_DbtTask] = sm.F[fTask_DbtTask]
+	}
+	if sm.F[fTask_DependsOn].Pres == Set {
+		dst.DependsOn = append(dst.DependsOn, src.DependsOn...)
+		dm.DependsOnMeta = append(dm.DependsOnMeta, sm.DependsOnMeta...)
+		if dm.F[fTask_DependsOn].Pres == Absent {
+			dm.F[fTask_DependsOn] = sm.F[fTask_DependsOn]
+		}
+	}
+	if sm.F[fTask_Description].Pres == Set {
+		dst.Description = src.Description
+		dm.F[fTask_Description] = sm.F[fTask_Description]
+	}
+	if sm.F[fTask_DisableAutoOptimization].Pres == Set {
+		dst.DisableAutoOptimization = src.DisableAutoOptimization
+		dm.F[fTask_DisableAutoOptimization] = sm.F[fTask_DisableAutoOptimization]
+	}
+	if sm.F[fTask_Disabled].Pres == Set {
+		dst.Disabled = src.Disabled
+		dm.F[fTask_Disabled] = sm.F[fTask_Disabled]
+	}
+	if sm.EmailNotificationsMeta != nil {
+		if dm.EmailNotificationsMeta == nil {
+			dm.EmailNotificationsMeta = &TaskEmailNotificationsMeta{}
+		}
+		if dst.EmailNotifications == nil {
+			dst.EmailNotifications = new(jobs.TaskEmailNotifications)
+		}
+		mergeTaskEmailNotifications(dst.EmailNotifications, dm.EmailNotificationsMeta, src.EmailNotifications, sm.EmailNotificationsMeta)
+		dm.F[fTask_EmailNotifications] = sm.F[fTask_EmailNotifications]
+	}
+	if sm.F[fTask_EnvironmentKey].Pres == Set {
 		dst.EnvironmentKey = src.EnvironmentKey
-		dm.F[fTaskEnvironmentKey] = sm.F[fTaskEnvironmentKey]
+		dm.F[fTask_EnvironmentKey] = sm.F[fTask_EnvironmentKey]
 	}
-	if sm.F[fTaskExistingClusterId].Pres == Set {
+	if sm.F[fTask_EnvironmentVariablesKey].Pres == Set {
+		dst.EnvironmentVariablesKey = src.EnvironmentVariablesKey
+		dm.F[fTask_EnvironmentVariablesKey] = sm.F[fTask_EnvironmentVariablesKey]
+	}
+	if sm.F[fTask_ExistingClusterId].Pres == Set {
 		dst.ExistingClusterId = src.ExistingClusterId
-		dm.F[fTaskExistingClusterId] = sm.F[fTaskExistingClusterId]
+		dm.F[fTask_ExistingClusterId] = sm.F[fTask_ExistingClusterId]
 	}
-	if sm.F[fTaskJobClusterKey].Pres == Set {
+	if sm.ForEachTaskMeta != nil {
+		if dm.ForEachTaskMeta == nil {
+			dm.ForEachTaskMeta = &ForEachTaskMeta{}
+		}
+		if dst.ForEachTask == nil {
+			dst.ForEachTask = new(jobs.ForEachTask)
+		}
+		mergeForEachTask(dst.ForEachTask, dm.ForEachTaskMeta, src.ForEachTask, sm.ForEachTaskMeta)
+		dm.F[fTask_ForEachTask] = sm.F[fTask_ForEachTask]
+	}
+	if sm.GenAiComputeTaskMeta != nil {
+		if dm.GenAiComputeTaskMeta == nil {
+			dm.GenAiComputeTaskMeta = &GenAiComputeTaskMeta{}
+		}
+		if dst.GenAiComputeTask == nil {
+			dst.GenAiComputeTask = new(jobs.GenAiComputeTask)
+		}
+		mergeGenAiComputeTask(dst.GenAiComputeTask, dm.GenAiComputeTaskMeta, src.GenAiComputeTask, sm.GenAiComputeTaskMeta)
+		dm.F[fTask_GenAiComputeTask] = sm.F[fTask_GenAiComputeTask]
+	}
+	if sm.HealthMeta != nil {
+		if dm.HealthMeta == nil {
+			dm.HealthMeta = &JobsHealthRulesMeta{}
+		}
+		if dst.Health == nil {
+			dst.Health = new(jobs.JobsHealthRules)
+		}
+		mergeJobsHealthRules(dst.Health, dm.HealthMeta, src.Health, sm.HealthMeta)
+		dm.F[fTask_Health] = sm.F[fTask_Health]
+	}
+	if sm.F[fTask_JobClusterKey].Pres == Set {
 		dst.JobClusterKey = src.JobClusterKey
-		dm.F[fTaskJobClusterKey] = sm.F[fTaskJobClusterKey]
+		dm.F[fTask_JobClusterKey] = sm.F[fTask_JobClusterKey]
+	}
+	if sm.F[fTask_Libraries].Pres == Set {
+		dst.Libraries = append(dst.Libraries, src.Libraries...)
+		dm.LibrariesMeta = append(dm.LibrariesMeta, sm.LibrariesMeta...)
+		if dm.F[fTask_Libraries].Pres == Absent {
+			dm.F[fTask_Libraries] = sm.F[fTask_Libraries]
+		}
+	}
+	if sm.F[fTask_MaxRetries].Pres == Set {
+		dst.MaxRetries = src.MaxRetries
+		dm.F[fTask_MaxRetries] = sm.F[fTask_MaxRetries]
+	}
+	if sm.F[fTask_MinRetryIntervalMillis].Pres == Set {
+		dst.MinRetryIntervalMillis = src.MinRetryIntervalMillis
+		dm.F[fTask_MinRetryIntervalMillis] = sm.F[fTask_MinRetryIntervalMillis]
 	}
 	if sm.NewClusterMeta != nil {
 		if dm.NewClusterMeta == nil {
@@ -1446,11 +7640,333 @@ func mergeTask(dst *jobs.Task, dm *TaskMeta, src *jobs.Task, sm *TaskMeta) {
 			dst.NewCluster = new(compute.ClusterSpec)
 		}
 		mergeClusterSpec(dst.NewCluster, dm.NewClusterMeta, src.NewCluster, sm.NewClusterMeta)
-		dm.F[fTaskNewCluster] = sm.F[fTaskNewCluster]
+		dm.F[fTask_NewCluster] = sm.F[fTask_NewCluster]
 	}
-	if sm.F[fTaskTaskKey].Pres == Set {
+	if sm.NotebookTaskMeta != nil {
+		if dm.NotebookTaskMeta == nil {
+			dm.NotebookTaskMeta = &NotebookTaskMeta{}
+		}
+		if dst.NotebookTask == nil {
+			dst.NotebookTask = new(jobs.NotebookTask)
+		}
+		mergeNotebookTask(dst.NotebookTask, dm.NotebookTaskMeta, src.NotebookTask, sm.NotebookTaskMeta)
+		dm.F[fTask_NotebookTask] = sm.F[fTask_NotebookTask]
+	}
+	if sm.NotificationSettingsMeta != nil {
+		if dm.NotificationSettingsMeta == nil {
+			dm.NotificationSettingsMeta = &TaskNotificationSettingsMeta{}
+		}
+		if dst.NotificationSettings == nil {
+			dst.NotificationSettings = new(jobs.TaskNotificationSettings)
+		}
+		mergeTaskNotificationSettings(dst.NotificationSettings, dm.NotificationSettingsMeta, src.NotificationSettings, sm.NotificationSettingsMeta)
+		dm.F[fTask_NotificationSettings] = sm.F[fTask_NotificationSettings]
+	}
+	if sm.PipelineTaskMeta != nil {
+		if dm.PipelineTaskMeta == nil {
+			dm.PipelineTaskMeta = &PipelineTaskMeta{}
+		}
+		if dst.PipelineTask == nil {
+			dst.PipelineTask = new(jobs.PipelineTask)
+		}
+		mergePipelineTask(dst.PipelineTask, dm.PipelineTaskMeta, src.PipelineTask, sm.PipelineTaskMeta)
+		dm.F[fTask_PipelineTask] = sm.F[fTask_PipelineTask]
+	}
+	if sm.PowerBiTaskMeta != nil {
+		if dm.PowerBiTaskMeta == nil {
+			dm.PowerBiTaskMeta = &PowerBiTaskMeta{}
+		}
+		if dst.PowerBiTask == nil {
+			dst.PowerBiTask = new(jobs.PowerBiTask)
+		}
+		mergePowerBiTask(dst.PowerBiTask, dm.PowerBiTaskMeta, src.PowerBiTask, sm.PowerBiTaskMeta)
+		dm.F[fTask_PowerBiTask] = sm.F[fTask_PowerBiTask]
+	}
+	if sm.PythonOperatorTaskMeta != nil {
+		if dm.PythonOperatorTaskMeta == nil {
+			dm.PythonOperatorTaskMeta = &PythonOperatorTaskMeta{}
+		}
+		if dst.PythonOperatorTask == nil {
+			dst.PythonOperatorTask = new(jobs.PythonOperatorTask)
+		}
+		mergePythonOperatorTask(dst.PythonOperatorTask, dm.PythonOperatorTaskMeta, src.PythonOperatorTask, sm.PythonOperatorTaskMeta)
+		dm.F[fTask_PythonOperatorTask] = sm.F[fTask_PythonOperatorTask]
+	}
+	if sm.PythonWheelTaskMeta != nil {
+		if dm.PythonWheelTaskMeta == nil {
+			dm.PythonWheelTaskMeta = &PythonWheelTaskMeta{}
+		}
+		if dst.PythonWheelTask == nil {
+			dst.PythonWheelTask = new(jobs.PythonWheelTask)
+		}
+		mergePythonWheelTask(dst.PythonWheelTask, dm.PythonWheelTaskMeta, src.PythonWheelTask, sm.PythonWheelTaskMeta)
+		dm.F[fTask_PythonWheelTask] = sm.F[fTask_PythonWheelTask]
+	}
+	if sm.F[fTask_RetryOnTimeout].Pres == Set {
+		dst.RetryOnTimeout = src.RetryOnTimeout
+		dm.F[fTask_RetryOnTimeout] = sm.F[fTask_RetryOnTimeout]
+	}
+	if sm.F[fTask_RunIf].Pres == Set {
+		dst.RunIf = src.RunIf
+		dm.F[fTask_RunIf] = sm.F[fTask_RunIf]
+	}
+	if sm.RunJobTaskMeta != nil {
+		if dm.RunJobTaskMeta == nil {
+			dm.RunJobTaskMeta = &RunJobTaskMeta{}
+		}
+		if dst.RunJobTask == nil {
+			dst.RunJobTask = new(jobs.RunJobTask)
+		}
+		mergeRunJobTask(dst.RunJobTask, dm.RunJobTaskMeta, src.RunJobTask, sm.RunJobTaskMeta)
+		dm.F[fTask_RunJobTask] = sm.F[fTask_RunJobTask]
+	}
+	if sm.SparkJarTaskMeta != nil {
+		if dm.SparkJarTaskMeta == nil {
+			dm.SparkJarTaskMeta = &SparkJarTaskMeta{}
+		}
+		if dst.SparkJarTask == nil {
+			dst.SparkJarTask = new(jobs.SparkJarTask)
+		}
+		mergeSparkJarTask(dst.SparkJarTask, dm.SparkJarTaskMeta, src.SparkJarTask, sm.SparkJarTaskMeta)
+		dm.F[fTask_SparkJarTask] = sm.F[fTask_SparkJarTask]
+	}
+	if sm.SparkPythonTaskMeta != nil {
+		if dm.SparkPythonTaskMeta == nil {
+			dm.SparkPythonTaskMeta = &SparkPythonTaskMeta{}
+		}
+		if dst.SparkPythonTask == nil {
+			dst.SparkPythonTask = new(jobs.SparkPythonTask)
+		}
+		mergeSparkPythonTask(dst.SparkPythonTask, dm.SparkPythonTaskMeta, src.SparkPythonTask, sm.SparkPythonTaskMeta)
+		dm.F[fTask_SparkPythonTask] = sm.F[fTask_SparkPythonTask]
+	}
+	if sm.SparkSubmitTaskMeta != nil {
+		if dm.SparkSubmitTaskMeta == nil {
+			dm.SparkSubmitTaskMeta = &SparkSubmitTaskMeta{}
+		}
+		if dst.SparkSubmitTask == nil {
+			dst.SparkSubmitTask = new(jobs.SparkSubmitTask)
+		}
+		mergeSparkSubmitTask(dst.SparkSubmitTask, dm.SparkSubmitTaskMeta, src.SparkSubmitTask, sm.SparkSubmitTaskMeta)
+		dm.F[fTask_SparkSubmitTask] = sm.F[fTask_SparkSubmitTask]
+	}
+	if sm.SqlTaskMeta != nil {
+		if dm.SqlTaskMeta == nil {
+			dm.SqlTaskMeta = &SqlTaskMeta{}
+		}
+		if dst.SqlTask == nil {
+			dst.SqlTask = new(jobs.SqlTask)
+		}
+		mergeSqlTask(dst.SqlTask, dm.SqlTaskMeta, src.SqlTask, sm.SqlTaskMeta)
+		dm.F[fTask_SqlTask] = sm.F[fTask_SqlTask]
+	}
+	if sm.F[fTask_TaskKey].Pres == Set {
 		dst.TaskKey = src.TaskKey
-		dm.F[fTaskTaskKey] = sm.F[fTaskTaskKey]
+		dm.F[fTask_TaskKey] = sm.F[fTask_TaskKey]
+	}
+	if sm.F[fTask_TimeoutSeconds].Pres == Set {
+		dst.TimeoutSeconds = src.TimeoutSeconds
+		dm.F[fTask_TimeoutSeconds] = sm.F[fTask_TimeoutSeconds]
+	}
+	if sm.WebhookNotificationsMeta != nil {
+		if dm.WebhookNotificationsMeta == nil {
+			dm.WebhookNotificationsMeta = &WebhookNotificationsMeta{}
+		}
+		if dst.WebhookNotifications == nil {
+			dst.WebhookNotifications = new(jobs.WebhookNotifications)
+		}
+		mergeWebhookNotifications(dst.WebhookNotifications, dm.WebhookNotificationsMeta, src.WebhookNotifications, sm.WebhookNotificationsMeta)
+		dm.F[fTask_WebhookNotifications] = sm.F[fTask_WebhookNotifications]
+	}
+}
+
+func mergeTaskDependency(dst *jobs.TaskDependency, dm *TaskDependencyMeta, src *jobs.TaskDependency, sm *TaskDependencyMeta) {
+	if sm.F[fTaskDependency_Outcome].Pres == Set {
+		dst.Outcome = src.Outcome
+		dm.F[fTaskDependency_Outcome] = sm.F[fTaskDependency_Outcome]
+	}
+	if sm.F[fTaskDependency_TaskKey].Pres == Set {
+		dst.TaskKey = src.TaskKey
+		dm.F[fTaskDependency_TaskKey] = sm.F[fTaskDependency_TaskKey]
+	}
+}
+
+func mergeTaskEmailNotifications(dst *jobs.TaskEmailNotifications, dm *TaskEmailNotificationsMeta, src *jobs.TaskEmailNotifications, sm *TaskEmailNotificationsMeta) {
+	if sm.F[fTaskEmailNotifications_NoAlertForSkippedRuns].Pres == Set {
+		dst.NoAlertForSkippedRuns = src.NoAlertForSkippedRuns
+		dm.F[fTaskEmailNotifications_NoAlertForSkippedRuns] = sm.F[fTaskEmailNotifications_NoAlertForSkippedRuns]
+	}
+	if sm.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded].Pres == Set {
+		dst.OnDurationWarningThresholdExceeded = append(dst.OnDurationWarningThresholdExceeded, src.OnDurationWarningThresholdExceeded...)
+		if dm.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded].Pres == Absent {
+			dm.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded] = sm.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded]
+		}
+	}
+	if sm.F[fTaskEmailNotifications_OnFailure].Pres == Set {
+		dst.OnFailure = append(dst.OnFailure, src.OnFailure...)
+		if dm.F[fTaskEmailNotifications_OnFailure].Pres == Absent {
+			dm.F[fTaskEmailNotifications_OnFailure] = sm.F[fTaskEmailNotifications_OnFailure]
+		}
+	}
+	if sm.F[fTaskEmailNotifications_OnMaintenanceComplete].Pres == Set {
+		dst.OnMaintenanceComplete = append(dst.OnMaintenanceComplete, src.OnMaintenanceComplete...)
+		if dm.F[fTaskEmailNotifications_OnMaintenanceComplete].Pres == Absent {
+			dm.F[fTaskEmailNotifications_OnMaintenanceComplete] = sm.F[fTaskEmailNotifications_OnMaintenanceComplete]
+		}
+	}
+	if sm.F[fTaskEmailNotifications_OnMaintenanceStart].Pres == Set {
+		dst.OnMaintenanceStart = append(dst.OnMaintenanceStart, src.OnMaintenanceStart...)
+		if dm.F[fTaskEmailNotifications_OnMaintenanceStart].Pres == Absent {
+			dm.F[fTaskEmailNotifications_OnMaintenanceStart] = sm.F[fTaskEmailNotifications_OnMaintenanceStart]
+		}
+	}
+	if sm.F[fTaskEmailNotifications_OnStart].Pres == Set {
+		dst.OnStart = append(dst.OnStart, src.OnStart...)
+		if dm.F[fTaskEmailNotifications_OnStart].Pres == Absent {
+			dm.F[fTaskEmailNotifications_OnStart] = sm.F[fTaskEmailNotifications_OnStart]
+		}
+	}
+	if sm.F[fTaskEmailNotifications_OnStreamingBacklogExceeded].Pres == Set {
+		dst.OnStreamingBacklogExceeded = append(dst.OnStreamingBacklogExceeded, src.OnStreamingBacklogExceeded...)
+		if dm.F[fTaskEmailNotifications_OnStreamingBacklogExceeded].Pres == Absent {
+			dm.F[fTaskEmailNotifications_OnStreamingBacklogExceeded] = sm.F[fTaskEmailNotifications_OnStreamingBacklogExceeded]
+		}
+	}
+	if sm.F[fTaskEmailNotifications_OnSuccess].Pres == Set {
+		dst.OnSuccess = append(dst.OnSuccess, src.OnSuccess...)
+		if dm.F[fTaskEmailNotifications_OnSuccess].Pres == Absent {
+			dm.F[fTaskEmailNotifications_OnSuccess] = sm.F[fTaskEmailNotifications_OnSuccess]
+		}
+	}
+}
+
+func mergeTaskNotificationSettings(dst *jobs.TaskNotificationSettings, dm *TaskNotificationSettingsMeta, src *jobs.TaskNotificationSettings, sm *TaskNotificationSettingsMeta) {
+	if sm.F[fTaskNotificationSettings_AlertOnLastAttempt].Pres == Set {
+		dst.AlertOnLastAttempt = src.AlertOnLastAttempt
+		dm.F[fTaskNotificationSettings_AlertOnLastAttempt] = sm.F[fTaskNotificationSettings_AlertOnLastAttempt]
+	}
+	if sm.F[fTaskNotificationSettings_NoAlertForCanceledRuns].Pres == Set {
+		dst.NoAlertForCanceledRuns = src.NoAlertForCanceledRuns
+		dm.F[fTaskNotificationSettings_NoAlertForCanceledRuns] = sm.F[fTaskNotificationSettings_NoAlertForCanceledRuns]
+	}
+	if sm.F[fTaskNotificationSettings_NoAlertForSkippedRuns].Pres == Set {
+		dst.NoAlertForSkippedRuns = src.NoAlertForSkippedRuns
+		dm.F[fTaskNotificationSettings_NoAlertForSkippedRuns] = sm.F[fTaskNotificationSettings_NoAlertForSkippedRuns]
+	}
+}
+
+func mergeTriggerConfiguration(dst *jobs.TriggerConfiguration, dm *TriggerConfigurationMeta, src *jobs.TriggerConfiguration, sm *TriggerConfigurationMeta) {
+	if sm.ContinuousMeta != nil {
+		if dm.ContinuousMeta == nil {
+			dm.ContinuousMeta = &ContinuousTriggerConfigurationMeta{}
+		}
+		if dst.Continuous == nil {
+			dst.Continuous = new(jobs.ContinuousTriggerConfiguration)
+		}
+		mergeContinuousTriggerConfiguration(dst.Continuous, dm.ContinuousMeta, src.Continuous, sm.ContinuousMeta)
+		dm.F[fTriggerConfiguration_Continuous] = sm.F[fTriggerConfiguration_Continuous]
+	}
+	if sm.FileArrivalMeta != nil {
+		if dm.FileArrivalMeta == nil {
+			dm.FileArrivalMeta = &FileArrivalTriggerConfigurationMeta{}
+		}
+		if dst.FileArrival == nil {
+			dst.FileArrival = new(jobs.FileArrivalTriggerConfiguration)
+		}
+		mergeFileArrivalTriggerConfiguration(dst.FileArrival, dm.FileArrivalMeta, src.FileArrival, sm.FileArrivalMeta)
+		dm.F[fTriggerConfiguration_FileArrival] = sm.F[fTriggerConfiguration_FileArrival]
+	}
+	if sm.JobCompletionMeta != nil {
+		if dm.JobCompletionMeta == nil {
+			dm.JobCompletionMeta = &JobCompletionTriggerConfigurationMeta{}
+		}
+		if dst.JobCompletion == nil {
+			dst.JobCompletion = new(jobs.JobCompletionTriggerConfiguration)
+		}
+		mergeJobCompletionTriggerConfiguration(dst.JobCompletion, dm.JobCompletionMeta, src.JobCompletion, sm.JobCompletionMeta)
+		dm.F[fTriggerConfiguration_JobCompletion] = sm.F[fTriggerConfiguration_JobCompletion]
+	}
+	if sm.ModelMeta != nil {
+		if dm.ModelMeta == nil {
+			dm.ModelMeta = &ModelTriggerConfigurationMeta{}
+		}
+		if dst.Model == nil {
+			dst.Model = new(jobs.ModelTriggerConfiguration)
+		}
+		mergeModelTriggerConfiguration(dst.Model, dm.ModelMeta, src.Model, sm.ModelMeta)
+		dm.F[fTriggerConfiguration_Model] = sm.F[fTriggerConfiguration_Model]
+	}
+	if sm.OverridesMeta != nil {
+		if dm.OverridesMeta == nil {
+			dm.OverridesMeta = &TriggerConfigurationOverridesMeta{}
+		}
+		if dst.Overrides == nil {
+			dst.Overrides = new(jobs.TriggerConfigurationOverrides)
+		}
+		mergeTriggerConfigurationOverrides(dst.Overrides, dm.OverridesMeta, src.Overrides, sm.OverridesMeta)
+		dm.F[fTriggerConfiguration_Overrides] = sm.F[fTriggerConfiguration_Overrides]
+	}
+	if sm.F[fTriggerConfiguration_PauseStatus].Pres == Set {
+		dst.PauseStatus = src.PauseStatus
+		dm.F[fTriggerConfiguration_PauseStatus] = sm.F[fTriggerConfiguration_PauseStatus]
+	}
+	if sm.PeriodicMeta != nil {
+		if dm.PeriodicMeta == nil {
+			dm.PeriodicMeta = &PeriodicTriggerConfigurationMeta{}
+		}
+		if dst.Periodic == nil {
+			dst.Periodic = new(jobs.PeriodicTriggerConfiguration)
+		}
+		mergePeriodicTriggerConfiguration(dst.Periodic, dm.PeriodicMeta, src.Periodic, sm.PeriodicMeta)
+		dm.F[fTriggerConfiguration_Periodic] = sm.F[fTriggerConfiguration_Periodic]
+	}
+	if sm.ScheduleMeta != nil {
+		if dm.ScheduleMeta == nil {
+			dm.ScheduleMeta = &CronTriggerConfigurationMeta{}
+		}
+		if dst.Schedule == nil {
+			dst.Schedule = new(jobs.CronTriggerConfiguration)
+		}
+		mergeCronTriggerConfiguration(dst.Schedule, dm.ScheduleMeta, src.Schedule, sm.ScheduleMeta)
+		dm.F[fTriggerConfiguration_Schedule] = sm.F[fTriggerConfiguration_Schedule]
+	}
+	if sm.SqlConditionMeta != nil {
+		if dm.SqlConditionMeta == nil {
+			dm.SqlConditionMeta = &SqlConditionConfigurationMeta{}
+		}
+		if dst.SqlCondition == nil {
+			dst.SqlCondition = new(jobs.SqlConditionConfiguration)
+		}
+		mergeSqlConditionConfiguration(dst.SqlCondition, dm.SqlConditionMeta, src.SqlCondition, sm.SqlConditionMeta)
+		dm.F[fTriggerConfiguration_SqlCondition] = sm.F[fTriggerConfiguration_SqlCondition]
+	}
+	if sm.TableUpdateMeta != nil {
+		if dm.TableUpdateMeta == nil {
+			dm.TableUpdateMeta = &TableUpdateTriggerConfigurationMeta{}
+		}
+		if dst.TableUpdate == nil {
+			dst.TableUpdate = new(jobs.TableUpdateTriggerConfiguration)
+		}
+		mergeTableUpdateTriggerConfiguration(dst.TableUpdate, dm.TableUpdateMeta, src.TableUpdate, sm.TableUpdateMeta)
+		dm.F[fTriggerConfiguration_TableUpdate] = sm.F[fTriggerConfiguration_TableUpdate]
+	}
+}
+
+func mergeTriggerConfigurationOverrides(dst *jobs.TriggerConfigurationOverrides, dm *TriggerConfigurationOverridesMeta, src *jobs.TriggerConfigurationOverrides, sm *TriggerConfigurationOverridesMeta) {
+	if sm.F[fTriggerConfigurationOverrides_JobParameters].Pres == Set {
+		if dst.JobParameters == nil {
+			dst.JobParameters = make(map[string]string, len(src.JobParameters))
+		}
+		if dm.JobParametersMeta == nil {
+			dm.JobParametersMeta = make(map[string]FieldMeta, len(src.JobParameters))
+		}
+		for k, v := range src.JobParameters {
+			dst.JobParameters[k] = v
+			dm.JobParametersMeta[k] = sm.JobParametersMeta[k]
+		}
+		if dm.F[fTriggerConfigurationOverrides_JobParameters].Pres == Absent {
+			dm.F[fTriggerConfigurationOverrides_JobParameters] = sm.F[fTriggerConfigurationOverrides_JobParameters]
+		}
 	}
 }
 
@@ -1463,7 +7979,7 @@ func mergeTriggerSettings(dst *jobs.TriggerSettings, dm *TriggerSettingsMeta, sr
 			dst.FileArrival = new(jobs.FileArrivalTriggerConfiguration)
 		}
 		mergeFileArrivalTriggerConfiguration(dst.FileArrival, dm.FileArrivalMeta, src.FileArrival, sm.FileArrivalMeta)
-		dm.F[fTriggerSettingsFileArrival] = sm.F[fTriggerSettingsFileArrival]
+		dm.F[fTriggerSettings_FileArrival] = sm.F[fTriggerSettings_FileArrival]
 	}
 	if sm.JobCompletionMeta != nil {
 		if dm.JobCompletionMeta == nil {
@@ -1473,7 +7989,7 @@ func mergeTriggerSettings(dst *jobs.TriggerSettings, dm *TriggerSettingsMeta, sr
 			dst.JobCompletion = new(jobs.JobCompletionTriggerConfiguration)
 		}
 		mergeJobCompletionTriggerConfiguration(dst.JobCompletion, dm.JobCompletionMeta, src.JobCompletion, sm.JobCompletionMeta)
-		dm.F[fTriggerSettingsJobCompletion] = sm.F[fTriggerSettingsJobCompletion]
+		dm.F[fTriggerSettings_JobCompletion] = sm.F[fTriggerSettings_JobCompletion]
 	}
 	if sm.ModelMeta != nil {
 		if dm.ModelMeta == nil {
@@ -1483,11 +7999,11 @@ func mergeTriggerSettings(dst *jobs.TriggerSettings, dm *TriggerSettingsMeta, sr
 			dst.Model = new(jobs.ModelTriggerConfiguration)
 		}
 		mergeModelTriggerConfiguration(dst.Model, dm.ModelMeta, src.Model, sm.ModelMeta)
-		dm.F[fTriggerSettingsModel] = sm.F[fTriggerSettingsModel]
+		dm.F[fTriggerSettings_Model] = sm.F[fTriggerSettings_Model]
 	}
-	if sm.F[fTriggerSettingsPauseStatus].Pres == Set {
+	if sm.F[fTriggerSettings_PauseStatus].Pres == Set {
 		dst.PauseStatus = src.PauseStatus
-		dm.F[fTriggerSettingsPauseStatus] = sm.F[fTriggerSettingsPauseStatus]
+		dm.F[fTriggerSettings_PauseStatus] = sm.F[fTriggerSettings_PauseStatus]
 	}
 	if sm.PeriodicMeta != nil {
 		if dm.PeriodicMeta == nil {
@@ -1497,7 +8013,7 @@ func mergeTriggerSettings(dst *jobs.TriggerSettings, dm *TriggerSettingsMeta, sr
 			dst.Periodic = new(jobs.PeriodicTriggerConfiguration)
 		}
 		mergePeriodicTriggerConfiguration(dst.Periodic, dm.PeriodicMeta, src.Periodic, sm.PeriodicMeta)
-		dm.F[fTriggerSettingsPeriodic] = sm.F[fTriggerSettingsPeriodic]
+		dm.F[fTriggerSettings_Periodic] = sm.F[fTriggerSettings_Periodic]
 	}
 	if sm.SqlConditionMeta != nil {
 		if dm.SqlConditionMeta == nil {
@@ -1507,7 +8023,7 @@ func mergeTriggerSettings(dst *jobs.TriggerSettings, dm *TriggerSettingsMeta, sr
 			dst.SqlCondition = new(jobs.SqlConditionConfiguration)
 		}
 		mergeSqlConditionConfiguration(dst.SqlCondition, dm.SqlConditionMeta, src.SqlCondition, sm.SqlConditionMeta)
-		dm.F[fTriggerSettingsSqlCondition] = sm.F[fTriggerSettingsSqlCondition]
+		dm.F[fTriggerSettings_SqlCondition] = sm.F[fTriggerSettings_SqlCondition]
 	}
 	if sm.TableUpdateMeta != nil {
 		if dm.TableUpdateMeta == nil {
@@ -1517,11 +8033,5892 @@ func mergeTriggerSettings(dst *jobs.TriggerSettings, dm *TriggerSettingsMeta, sr
 			dst.TableUpdate = new(jobs.TableUpdateTriggerConfiguration)
 		}
 		mergeTableUpdateTriggerConfiguration(dst.TableUpdate, dm.TableUpdateMeta, src.TableUpdate, sm.TableUpdateMeta)
-		dm.F[fTriggerSettingsTableUpdate] = sm.F[fTriggerSettingsTableUpdate]
+		dm.F[fTriggerSettings_TableUpdate] = sm.F[fTriggerSettings_TableUpdate]
+	}
+}
+
+func mergeVolumeSource(dst *jobs.VolumeSource, dm *VolumeSourceMeta, src *jobs.VolumeSource, sm *VolumeSourceMeta) {
+	if sm.F[fVolumeSource_VolumePath].Pres == Set {
+		dst.VolumePath = src.VolumePath
+		dm.F[fVolumeSource_VolumePath] = sm.F[fVolumeSource_VolumePath]
+	}
+}
+
+func mergeWebhook(dst *jobs.Webhook, dm *WebhookMeta, src *jobs.Webhook, sm *WebhookMeta) {
+	if sm.F[fWebhook_Id].Pres == Set {
+		dst.Id = src.Id
+		dm.F[fWebhook_Id] = sm.F[fWebhook_Id]
+	}
+}
+
+func mergeWebhookNotifications(dst *jobs.WebhookNotifications, dm *WebhookNotificationsMeta, src *jobs.WebhookNotifications, sm *WebhookNotificationsMeta) {
+	if sm.F[fWebhookNotifications_OnDurationWarningThresholdExceeded].Pres == Set {
+		dst.OnDurationWarningThresholdExceeded = append(dst.OnDurationWarningThresholdExceeded, src.OnDurationWarningThresholdExceeded...)
+		dm.OnDurationWarningThresholdExceededMeta = append(dm.OnDurationWarningThresholdExceededMeta, sm.OnDurationWarningThresholdExceededMeta...)
+		if dm.F[fWebhookNotifications_OnDurationWarningThresholdExceeded].Pres == Absent {
+			dm.F[fWebhookNotifications_OnDurationWarningThresholdExceeded] = sm.F[fWebhookNotifications_OnDurationWarningThresholdExceeded]
+		}
+	}
+	if sm.F[fWebhookNotifications_OnFailure].Pres == Set {
+		dst.OnFailure = append(dst.OnFailure, src.OnFailure...)
+		dm.OnFailureMeta = append(dm.OnFailureMeta, sm.OnFailureMeta...)
+		if dm.F[fWebhookNotifications_OnFailure].Pres == Absent {
+			dm.F[fWebhookNotifications_OnFailure] = sm.F[fWebhookNotifications_OnFailure]
+		}
+	}
+	if sm.F[fWebhookNotifications_OnMaintenanceComplete].Pres == Set {
+		dst.OnMaintenanceComplete = append(dst.OnMaintenanceComplete, src.OnMaintenanceComplete...)
+		dm.OnMaintenanceCompleteMeta = append(dm.OnMaintenanceCompleteMeta, sm.OnMaintenanceCompleteMeta...)
+		if dm.F[fWebhookNotifications_OnMaintenanceComplete].Pres == Absent {
+			dm.F[fWebhookNotifications_OnMaintenanceComplete] = sm.F[fWebhookNotifications_OnMaintenanceComplete]
+		}
+	}
+	if sm.F[fWebhookNotifications_OnMaintenanceStart].Pres == Set {
+		dst.OnMaintenanceStart = append(dst.OnMaintenanceStart, src.OnMaintenanceStart...)
+		dm.OnMaintenanceStartMeta = append(dm.OnMaintenanceStartMeta, sm.OnMaintenanceStartMeta...)
+		if dm.F[fWebhookNotifications_OnMaintenanceStart].Pres == Absent {
+			dm.F[fWebhookNotifications_OnMaintenanceStart] = sm.F[fWebhookNotifications_OnMaintenanceStart]
+		}
+	}
+	if sm.F[fWebhookNotifications_OnStart].Pres == Set {
+		dst.OnStart = append(dst.OnStart, src.OnStart...)
+		dm.OnStartMeta = append(dm.OnStartMeta, sm.OnStartMeta...)
+		if dm.F[fWebhookNotifications_OnStart].Pres == Absent {
+			dm.F[fWebhookNotifications_OnStart] = sm.F[fWebhookNotifications_OnStart]
+		}
+	}
+	if sm.F[fWebhookNotifications_OnStreamingBacklogExceeded].Pres == Set {
+		dst.OnStreamingBacklogExceeded = append(dst.OnStreamingBacklogExceeded, src.OnStreamingBacklogExceeded...)
+		dm.OnStreamingBacklogExceededMeta = append(dm.OnStreamingBacklogExceededMeta, sm.OnStreamingBacklogExceededMeta...)
+		if dm.F[fWebhookNotifications_OnStreamingBacklogExceeded].Pres == Absent {
+			dm.F[fWebhookNotifications_OnStreamingBacklogExceeded] = sm.F[fWebhookNotifications_OnStreamingBacklogExceeded]
+		}
+	}
+	if sm.F[fWebhookNotifications_OnSuccess].Pres == Set {
+		dst.OnSuccess = append(dst.OnSuccess, src.OnSuccess...)
+		dm.OnSuccessMeta = append(dm.OnSuccessMeta, sm.OnSuccessMeta...)
+		if dm.F[fWebhookNotifications_OnSuccess].Pres == Absent {
+			dm.F[fWebhookNotifications_OnSuccess] = sm.F[fWebhookNotifications_OnSuccess]
+		}
+	}
+}
+
+func mergeAggregationFunction(dst *ml.AggregationFunction, dm *AggregationFunctionMeta, src *ml.AggregationFunction, sm *AggregationFunctionMeta) {
+	if sm.ApproxCountDistinctMeta != nil {
+		if dm.ApproxCountDistinctMeta == nil {
+			dm.ApproxCountDistinctMeta = &ApproxCountDistinctFunctionMeta{}
+		}
+		if dst.ApproxCountDistinct == nil {
+			dst.ApproxCountDistinct = new(ml.ApproxCountDistinctFunction)
+		}
+		mergeApproxCountDistinctFunction(dst.ApproxCountDistinct, dm.ApproxCountDistinctMeta, src.ApproxCountDistinct, sm.ApproxCountDistinctMeta)
+		dm.F[fAggregationFunction_ApproxCountDistinct] = sm.F[fAggregationFunction_ApproxCountDistinct]
+	}
+	if sm.ApproxPercentileMeta != nil {
+		if dm.ApproxPercentileMeta == nil {
+			dm.ApproxPercentileMeta = &ApproxPercentileFunctionMeta{}
+		}
+		if dst.ApproxPercentile == nil {
+			dst.ApproxPercentile = new(ml.ApproxPercentileFunction)
+		}
+		mergeApproxPercentileFunction(dst.ApproxPercentile, dm.ApproxPercentileMeta, src.ApproxPercentile, sm.ApproxPercentileMeta)
+		dm.F[fAggregationFunction_ApproxPercentile] = sm.F[fAggregationFunction_ApproxPercentile]
+	}
+	if sm.AvgMeta != nil {
+		if dm.AvgMeta == nil {
+			dm.AvgMeta = &AvgFunctionMeta{}
+		}
+		if dst.Avg == nil {
+			dst.Avg = new(ml.AvgFunction)
+		}
+		mergeAvgFunction(dst.Avg, dm.AvgMeta, src.Avg, sm.AvgMeta)
+		dm.F[fAggregationFunction_Avg] = sm.F[fAggregationFunction_Avg]
+	}
+	if sm.CountFunctionMeta != nil {
+		if dm.CountFunctionMeta == nil {
+			dm.CountFunctionMeta = &CountFunctionMeta{}
+		}
+		if dst.CountFunction == nil {
+			dst.CountFunction = new(ml.CountFunction)
+		}
+		mergeCountFunction(dst.CountFunction, dm.CountFunctionMeta, src.CountFunction, sm.CountFunctionMeta)
+		dm.F[fAggregationFunction_CountFunction] = sm.F[fAggregationFunction_CountFunction]
+	}
+	if sm.FirstMeta != nil {
+		if dm.FirstMeta == nil {
+			dm.FirstMeta = &FirstFunctionMeta{}
+		}
+		if dst.First == nil {
+			dst.First = new(ml.FirstFunction)
+		}
+		mergeFirstFunction(dst.First, dm.FirstMeta, src.First, sm.FirstMeta)
+		dm.F[fAggregationFunction_First] = sm.F[fAggregationFunction_First]
+	}
+	if sm.FirstDistinctMeta != nil {
+		if dm.FirstDistinctMeta == nil {
+			dm.FirstDistinctMeta = &FirstDistinctFunctionMeta{}
+		}
+		if dst.FirstDistinct == nil {
+			dst.FirstDistinct = new(ml.FirstDistinctFunction)
+		}
+		mergeFirstDistinctFunction(dst.FirstDistinct, dm.FirstDistinctMeta, src.FirstDistinct, sm.FirstDistinctMeta)
+		dm.F[fAggregationFunction_FirstDistinct] = sm.F[fAggregationFunction_FirstDistinct]
+	}
+	if sm.FirstNMeta != nil {
+		if dm.FirstNMeta == nil {
+			dm.FirstNMeta = &FirstNFunctionMeta{}
+		}
+		if dst.FirstN == nil {
+			dst.FirstN = new(ml.FirstNFunction)
+		}
+		mergeFirstNFunction(dst.FirstN, dm.FirstNMeta, src.FirstN, sm.FirstNMeta)
+		dm.F[fAggregationFunction_FirstN] = sm.F[fAggregationFunction_FirstN]
+	}
+	if sm.LastMeta != nil {
+		if dm.LastMeta == nil {
+			dm.LastMeta = &LastFunctionMeta{}
+		}
+		if dst.Last == nil {
+			dst.Last = new(ml.LastFunction)
+		}
+		mergeLastFunction(dst.Last, dm.LastMeta, src.Last, sm.LastMeta)
+		dm.F[fAggregationFunction_Last] = sm.F[fAggregationFunction_Last]
+	}
+	if sm.LastDistinctMeta != nil {
+		if dm.LastDistinctMeta == nil {
+			dm.LastDistinctMeta = &LastDistinctFunctionMeta{}
+		}
+		if dst.LastDistinct == nil {
+			dst.LastDistinct = new(ml.LastDistinctFunction)
+		}
+		mergeLastDistinctFunction(dst.LastDistinct, dm.LastDistinctMeta, src.LastDistinct, sm.LastDistinctMeta)
+		dm.F[fAggregationFunction_LastDistinct] = sm.F[fAggregationFunction_LastDistinct]
+	}
+	if sm.LastNMeta != nil {
+		if dm.LastNMeta == nil {
+			dm.LastNMeta = &LastNFunctionMeta{}
+		}
+		if dst.LastN == nil {
+			dst.LastN = new(ml.LastNFunction)
+		}
+		mergeLastNFunction(dst.LastN, dm.LastNMeta, src.LastN, sm.LastNMeta)
+		dm.F[fAggregationFunction_LastN] = sm.F[fAggregationFunction_LastN]
+	}
+	if sm.MaxMeta != nil {
+		if dm.MaxMeta == nil {
+			dm.MaxMeta = &MaxFunctionMeta{}
+		}
+		if dst.Max == nil {
+			dst.Max = new(ml.MaxFunction)
+		}
+		mergeMaxFunction(dst.Max, dm.MaxMeta, src.Max, sm.MaxMeta)
+		dm.F[fAggregationFunction_Max] = sm.F[fAggregationFunction_Max]
+	}
+	if sm.MinMeta != nil {
+		if dm.MinMeta == nil {
+			dm.MinMeta = &MinFunctionMeta{}
+		}
+		if dst.Min == nil {
+			dst.Min = new(ml.MinFunction)
+		}
+		mergeMinFunction(dst.Min, dm.MinMeta, src.Min, sm.MinMeta)
+		dm.F[fAggregationFunction_Min] = sm.F[fAggregationFunction_Min]
+	}
+	if sm.StddevPopMeta != nil {
+		if dm.StddevPopMeta == nil {
+			dm.StddevPopMeta = &StddevPopFunctionMeta{}
+		}
+		if dst.StddevPop == nil {
+			dst.StddevPop = new(ml.StddevPopFunction)
+		}
+		mergeStddevPopFunction(dst.StddevPop, dm.StddevPopMeta, src.StddevPop, sm.StddevPopMeta)
+		dm.F[fAggregationFunction_StddevPop] = sm.F[fAggregationFunction_StddevPop]
+	}
+	if sm.StddevSampMeta != nil {
+		if dm.StddevSampMeta == nil {
+			dm.StddevSampMeta = &StddevSampFunctionMeta{}
+		}
+		if dst.StddevSamp == nil {
+			dst.StddevSamp = new(ml.StddevSampFunction)
+		}
+		mergeStddevSampFunction(dst.StddevSamp, dm.StddevSampMeta, src.StddevSamp, sm.StddevSampMeta)
+		dm.F[fAggregationFunction_StddevSamp] = sm.F[fAggregationFunction_StddevSamp]
+	}
+	if sm.SumMeta != nil {
+		if dm.SumMeta == nil {
+			dm.SumMeta = &SumFunctionMeta{}
+		}
+		if dst.Sum == nil {
+			dst.Sum = new(ml.SumFunction)
+		}
+		mergeSumFunction(dst.Sum, dm.SumMeta, src.Sum, sm.SumMeta)
+		dm.F[fAggregationFunction_Sum] = sm.F[fAggregationFunction_Sum]
+	}
+	if sm.TimeWindowMeta != nil {
+		if dm.TimeWindowMeta == nil {
+			dm.TimeWindowMeta = &TimeWindowMeta{}
+		}
+		if dst.TimeWindow == nil {
+			dst.TimeWindow = new(ml.TimeWindow)
+		}
+		mergeTimeWindow(dst.TimeWindow, dm.TimeWindowMeta, src.TimeWindow, sm.TimeWindowMeta)
+		dm.F[fAggregationFunction_TimeWindow] = sm.F[fAggregationFunction_TimeWindow]
+	}
+	if sm.VarPopMeta != nil {
+		if dm.VarPopMeta == nil {
+			dm.VarPopMeta = &VarPopFunctionMeta{}
+		}
+		if dst.VarPop == nil {
+			dst.VarPop = new(ml.VarPopFunction)
+		}
+		mergeVarPopFunction(dst.VarPop, dm.VarPopMeta, src.VarPop, sm.VarPopMeta)
+		dm.F[fAggregationFunction_VarPop] = sm.F[fAggregationFunction_VarPop]
+	}
+	if sm.VarSampMeta != nil {
+		if dm.VarSampMeta == nil {
+			dm.VarSampMeta = &VarSampFunctionMeta{}
+		}
+		if dst.VarSamp == nil {
+			dst.VarSamp = new(ml.VarSampFunction)
+		}
+		mergeVarSampFunction(dst.VarSamp, dm.VarSampMeta, src.VarSamp, sm.VarSampMeta)
+		dm.F[fAggregationFunction_VarSamp] = sm.F[fAggregationFunction_VarSamp]
+	}
+}
+
+func mergeApproxCountDistinctFunction(dst *ml.ApproxCountDistinctFunction, dm *ApproxCountDistinctFunctionMeta, src *ml.ApproxCountDistinctFunction, sm *ApproxCountDistinctFunctionMeta) {
+	if sm.F[fApproxCountDistinctFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fApproxCountDistinctFunction_Input] = sm.F[fApproxCountDistinctFunction_Input]
+	}
+	if sm.F[fApproxCountDistinctFunction_RelativeError].Pres == Set {
+		dst.RelativeError = src.RelativeError
+		dm.F[fApproxCountDistinctFunction_RelativeError] = sm.F[fApproxCountDistinctFunction_RelativeError]
+	}
+	if sm.F[fApproxCountDistinctFunction_RelativeSd].Pres == Set {
+		dst.RelativeSd = src.RelativeSd
+		dm.F[fApproxCountDistinctFunction_RelativeSd] = sm.F[fApproxCountDistinctFunction_RelativeSd]
+	}
+}
+
+func mergeApproxPercentileFunction(dst *ml.ApproxPercentileFunction, dm *ApproxPercentileFunctionMeta, src *ml.ApproxPercentileFunction, sm *ApproxPercentileFunctionMeta) {
+	if sm.F[fApproxPercentileFunction_Accuracy].Pres == Set {
+		dst.Accuracy = src.Accuracy
+		dm.F[fApproxPercentileFunction_Accuracy] = sm.F[fApproxPercentileFunction_Accuracy]
+	}
+	if sm.F[fApproxPercentileFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fApproxPercentileFunction_Input] = sm.F[fApproxPercentileFunction_Input]
+	}
+	if sm.F[fApproxPercentileFunction_Percentile].Pres == Set {
+		dst.Percentile = src.Percentile
+		dm.F[fApproxPercentileFunction_Percentile] = sm.F[fApproxPercentileFunction_Percentile]
+	}
+	if sm.F[fApproxPercentileFunction_RelativeError].Pres == Set {
+		dst.RelativeError = src.RelativeError
+		dm.F[fApproxPercentileFunction_RelativeError] = sm.F[fApproxPercentileFunction_RelativeError]
+	}
+}
+
+func mergeAvgFunction(dst *ml.AvgFunction, dm *AvgFunctionMeta, src *ml.AvgFunction, sm *AvgFunctionMeta) {
+	if sm.F[fAvgFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fAvgFunction_Input] = sm.F[fAvgFunction_Input]
+	}
+}
+
+func mergeColumnIdentifier(dst *ml.ColumnIdentifier, dm *ColumnIdentifierMeta, src *ml.ColumnIdentifier, sm *ColumnIdentifierMeta) {
+	if sm.F[fColumnIdentifier_VariantExprPath].Pres == Set {
+		dst.VariantExprPath = src.VariantExprPath
+		dm.F[fColumnIdentifier_VariantExprPath] = sm.F[fColumnIdentifier_VariantExprPath]
+	}
+}
+
+func mergeColumnSelection(dst *ml.ColumnSelection, dm *ColumnSelectionMeta, src *ml.ColumnSelection, sm *ColumnSelectionMeta) {
+	if sm.F[fColumnSelection_Column].Pres == Set {
+		dst.Column = src.Column
+		dm.F[fColumnSelection_Column] = sm.F[fColumnSelection_Column]
+	}
+}
+
+func mergeContinuousWindow(dst *ml.ContinuousWindow, dm *ContinuousWindowMeta, src *ml.ContinuousWindow, sm *ContinuousWindowMeta) {
+	if sm.F[fContinuousWindow_Offset].Pres == Set {
+		dst.Offset = src.Offset
+		dm.F[fContinuousWindow_Offset] = sm.F[fContinuousWindow_Offset]
+	}
+	if sm.F[fContinuousWindow_WindowDuration].Pres == Set {
+		dst.WindowDuration = src.WindowDuration
+		dm.F[fContinuousWindow_WindowDuration] = sm.F[fContinuousWindow_WindowDuration]
+	}
+}
+
+func mergeCountFunction(dst *ml.CountFunction, dm *CountFunctionMeta, src *ml.CountFunction, sm *CountFunctionMeta) {
+	if sm.F[fCountFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fCountFunction_Input] = sm.F[fCountFunction_Input]
+	}
+}
+
+func mergeml_CronSchedule(dst *ml.CronSchedule, dm *ml_CronScheduleMeta, src *ml.CronSchedule, sm *ml_CronScheduleMeta) {
+	if sm.F[fml_CronSchedule_CronExpression].Pres == Set {
+		dst.CronExpression = src.CronExpression
+		dm.F[fml_CronSchedule_CronExpression] = sm.F[fml_CronSchedule_CronExpression]
+	}
+	if sm.F[fml_CronSchedule_Mode].Pres == Set {
+		dst.Mode = src.Mode
+		dm.F[fml_CronSchedule_Mode] = sm.F[fml_CronSchedule_Mode]
+	}
+	if sm.F[fml_CronSchedule_Paused].Pres == Set {
+		dst.Paused = src.Paused
+		dm.F[fml_CronSchedule_Paused] = sm.F[fml_CronSchedule_Paused]
+	}
+	if sm.F[fml_CronSchedule_TimezoneId].Pres == Set {
+		dst.TimezoneId = src.TimezoneId
+		dm.F[fml_CronSchedule_TimezoneId] = sm.F[fml_CronSchedule_TimezoneId]
+	}
+}
+
+func mergeCustomUdf(dst *ml.CustomUdf, dm *CustomUdfMeta, src *ml.CustomUdf, sm *CustomUdfMeta) {
+	if sm.F[fCustomUdf_FunctionPath].Pres == Set {
+		dst.FunctionPath = src.FunctionPath
+		dm.F[fCustomUdf_FunctionPath] = sm.F[fCustomUdf_FunctionPath]
+	}
+	if sm.F[fCustomUdf_InputBindings].Pres == Set {
+		dst.InputBindings = append(dst.InputBindings, src.InputBindings...)
+		dm.InputBindingsMeta = append(dm.InputBindingsMeta, sm.InputBindingsMeta...)
+		if dm.F[fCustomUdf_InputBindings].Pres == Absent {
+			dm.F[fCustomUdf_InputBindings] = sm.F[fCustomUdf_InputBindings]
+		}
+	}
+}
+
+func mergeDataSource(dst *ml.DataSource, dm *DataSourceMeta, src *ml.DataSource, sm *DataSourceMeta) {
+	if sm.DeltaTableSourceMeta != nil {
+		if dm.DeltaTableSourceMeta == nil {
+			dm.DeltaTableSourceMeta = &ml_DeltaTableSourceMeta{}
+		}
+		if dst.DeltaTableSource == nil {
+			dst.DeltaTableSource = new(ml.DeltaTableSource)
+		}
+		mergeml_DeltaTableSource(dst.DeltaTableSource, dm.DeltaTableSourceMeta, src.DeltaTableSource, sm.DeltaTableSourceMeta)
+		dm.F[fDataSource_DeltaTableSource] = sm.F[fDataSource_DeltaTableSource]
+	}
+	if sm.FeatureViewSourceMeta != nil {
+		if dm.FeatureViewSourceMeta == nil {
+			dm.FeatureViewSourceMeta = &FeatureViewSourceMeta{}
+		}
+		if dst.FeatureViewSource == nil {
+			dst.FeatureViewSource = new(ml.FeatureViewSource)
+		}
+		mergeFeatureViewSource(dst.FeatureViewSource, dm.FeatureViewSourceMeta, src.FeatureViewSource, sm.FeatureViewSourceMeta)
+		dm.F[fDataSource_FeatureViewSource] = sm.F[fDataSource_FeatureViewSource]
+	}
+	if sm.IcebergTableSourceMeta != nil {
+		if dm.IcebergTableSourceMeta == nil {
+			dm.IcebergTableSourceMeta = &IcebergTableSourceMeta{}
+		}
+		if dst.IcebergTableSource == nil {
+			dst.IcebergTableSource = new(ml.IcebergTableSource)
+		}
+		mergeIcebergTableSource(dst.IcebergTableSource, dm.IcebergTableSourceMeta, src.IcebergTableSource, sm.IcebergTableSourceMeta)
+		dm.F[fDataSource_IcebergTableSource] = sm.F[fDataSource_IcebergTableSource]
+	}
+	if sm.KafkaSourceMeta != nil {
+		if dm.KafkaSourceMeta == nil {
+			dm.KafkaSourceMeta = &KafkaSourceMeta{}
+		}
+		if dst.KafkaSource == nil {
+			dst.KafkaSource = new(ml.KafkaSource)
+		}
+		mergeKafkaSource(dst.KafkaSource, dm.KafkaSourceMeta, src.KafkaSource, sm.KafkaSourceMeta)
+		dm.F[fDataSource_KafkaSource] = sm.F[fDataSource_KafkaSource]
+	}
+	if sm.LatenessMeta != nil {
+		if dm.LatenessMeta == nil {
+			dm.LatenessMeta = &SourceLatenessMeta{}
+		}
+		if dst.Lateness == nil {
+			dst.Lateness = new(ml.SourceLateness)
+		}
+		mergeSourceLateness(dst.Lateness, dm.LatenessMeta, src.Lateness, sm.LatenessMeta)
+		dm.F[fDataSource_Lateness] = sm.F[fDataSource_Lateness]
+	}
+	if sm.RequestSourceMeta != nil {
+		if dm.RequestSourceMeta == nil {
+			dm.RequestSourceMeta = &RequestSourceMeta{}
+		}
+		if dst.RequestSource == nil {
+			dst.RequestSource = new(ml.RequestSource)
+		}
+		mergeRequestSource(dst.RequestSource, dm.RequestSourceMeta, src.RequestSource, sm.RequestSourceMeta)
+		dm.F[fDataSource_RequestSource] = sm.F[fDataSource_RequestSource]
+	}
+	if sm.SdpSourceMeta != nil {
+		if dm.SdpSourceMeta == nil {
+			dm.SdpSourceMeta = &SdpSourceMeta{}
+		}
+		if dst.SdpSource == nil {
+			dst.SdpSource = new(ml.SdpSource)
+		}
+		mergeSdpSource(dst.SdpSource, dm.SdpSourceMeta, src.SdpSource, sm.SdpSourceMeta)
+		dm.F[fDataSource_SdpSource] = sm.F[fDataSource_SdpSource]
+	}
+	if sm.StreamSourceMeta != nil {
+		if dm.StreamSourceMeta == nil {
+			dm.StreamSourceMeta = &StreamSourceMeta{}
+		}
+		if dst.StreamSource == nil {
+			dst.StreamSource = new(ml.StreamSource)
+		}
+		mergeStreamSource(dst.StreamSource, dm.StreamSourceMeta, src.StreamSource, sm.StreamSourceMeta)
+		dm.F[fDataSource_StreamSource] = sm.F[fDataSource_StreamSource]
+	}
+}
+
+func mergeDatePartition(dst *ml.DatePartition, dm *DatePartitionMeta, src *ml.DatePartition, sm *DatePartitionMeta) {
+	if sm.F[fDatePartition_Column].Pres == Set {
+		dst.Column = src.Column
+		dm.F[fDatePartition_Column] = sm.F[fDatePartition_Column]
+	}
+	if sm.F[fDatePartition_SparkDatetimeFormat].Pres == Set {
+		dst.SparkDatetimeFormat = src.SparkDatetimeFormat
+		dm.F[fDatePartition_SparkDatetimeFormat] = sm.F[fDatePartition_SparkDatetimeFormat]
+	}
+}
+
+func mergeDeclarativeFeature(dst *ml.DeclarativeFeature, dm *DeclarativeFeatureMeta, src *ml.DeclarativeFeature, sm *DeclarativeFeatureMeta) {
+	if sm.F[fDeclarativeFeature_Feature].Pres == Set {
+		dst.Feature = src.Feature
+		dm.F[fDeclarativeFeature_Feature] = sm.F[fDeclarativeFeature_Feature]
+	}
+}
+
+func mergeDefaultValue(dst *ml.DefaultValue, dm *DefaultValueMeta, src *ml.DefaultValue, sm *DefaultValueMeta) {
+	if sm.F[fDefaultValue_DefaultValue].Pres == Set {
+		dst.DefaultValue = src.DefaultValue
+		dm.F[fDefaultValue_DefaultValue] = sm.F[fDefaultValue_DefaultValue]
+	}
+	if sm.F[fDefaultValue_Feature].Pres == Set {
+		dst.Feature = src.Feature
+		dm.F[fDefaultValue_Feature] = sm.F[fDefaultValue_Feature]
+	}
+}
+
+func mergeml_DeltaTableSource(dst *ml.DeltaTableSource, dm *ml_DeltaTableSourceMeta, src *ml.DeltaTableSource, sm *ml_DeltaTableSourceMeta) {
+	if sm.F[fml_DeltaTableSource_DataframeSchema].Pres == Set {
+		dst.DataframeSchema = src.DataframeSchema
+		dm.F[fml_DeltaTableSource_DataframeSchema] = sm.F[fml_DeltaTableSource_DataframeSchema]
+	}
+	if sm.DatePartitionMeta != nil {
+		if dm.DatePartitionMeta == nil {
+			dm.DatePartitionMeta = &DatePartitionMeta{}
+		}
+		if dst.DatePartition == nil {
+			dst.DatePartition = new(ml.DatePartition)
+		}
+		mergeDatePartition(dst.DatePartition, dm.DatePartitionMeta, src.DatePartition, sm.DatePartitionMeta)
+		dm.F[fml_DeltaTableSource_DatePartition] = sm.F[fml_DeltaTableSource_DatePartition]
+	}
+	if sm.F[fml_DeltaTableSource_EntityColumns].Pres == Set {
+		dst.EntityColumns = append(dst.EntityColumns, src.EntityColumns...)
+		if dm.F[fml_DeltaTableSource_EntityColumns].Pres == Absent {
+			dm.F[fml_DeltaTableSource_EntityColumns] = sm.F[fml_DeltaTableSource_EntityColumns]
+		}
+	}
+	if sm.F[fml_DeltaTableSource_FilterCondition].Pres == Set {
+		dst.FilterCondition = src.FilterCondition
+		dm.F[fml_DeltaTableSource_FilterCondition] = sm.F[fml_DeltaTableSource_FilterCondition]
+	}
+	if sm.F[fml_DeltaTableSource_FullName].Pres == Set {
+		dst.FullName = src.FullName
+		dm.F[fml_DeltaTableSource_FullName] = sm.F[fml_DeltaTableSource_FullName]
+	}
+	if sm.F[fml_DeltaTableSource_TimeseriesColumn].Pres == Set {
+		dst.TimeseriesColumn = src.TimeseriesColumn
+		dm.F[fml_DeltaTableSource_TimeseriesColumn] = sm.F[fml_DeltaTableSource_TimeseriesColumn]
+	}
+	if sm.F[fml_DeltaTableSource_TransformationSql].Pres == Set {
+		dst.TransformationSql = src.TransformationSql
+		dm.F[fml_DeltaTableSource_TransformationSql] = sm.F[fml_DeltaTableSource_TransformationSql]
+	}
+}
+
+func mergeEntityBinding(dst *ml.EntityBinding, dm *EntityBindingMeta, src *ml.EntityBinding, sm *EntityBindingMeta) {
+	if sm.F[fEntityBinding_Entity].Pres == Set {
+		dst.Entity = src.Entity
+		dm.F[fEntityBinding_Entity] = sm.F[fEntityBinding_Entity]
+	}
+	if sm.InputMeta != nil {
+		if dm.InputMeta == nil {
+			dm.InputMeta = &InputReferenceMeta{}
+		}
+		mergeInputReference(&dst.Input, dm.InputMeta, &src.Input, sm.InputMeta)
+		dm.F[fEntityBinding_Input] = sm.F[fEntityBinding_Input]
+	}
+}
+
+func mergeEntityColumn(dst *ml.EntityColumn, dm *EntityColumnMeta, src *ml.EntityColumn, sm *EntityColumnMeta) {
+	if sm.F[fEntityColumn_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fEntityColumn_Name] = sm.F[fEntityColumn_Name]
+	}
+}
+
+func mergeExperimentTag(dst *ml.ExperimentTag, dm *ExperimentTagMeta, src *ml.ExperimentTag, sm *ExperimentTagMeta) {
+	if sm.F[fExperimentTag_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fExperimentTag_Key] = sm.F[fExperimentTag_Key]
+	}
+	if sm.F[fExperimentTag_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fExperimentTag_Value] = sm.F[fExperimentTag_Value]
+	}
+}
+
+func mergeExperimentTraceLocation(dst *ml.ExperimentTraceLocation, dm *ExperimentTraceLocationMeta, src *ml.ExperimentTraceLocation, sm *ExperimentTraceLocationMeta) {
+	if sm.UcTraceLocationMeta != nil {
+		if dm.UcTraceLocationMeta == nil {
+			dm.UcTraceLocationMeta = &UcTraceLocationMeta{}
+		}
+		if dst.UcTraceLocation == nil {
+			dst.UcTraceLocation = new(ml.UcTraceLocation)
+		}
+		mergeUcTraceLocation(dst.UcTraceLocation, dm.UcTraceLocationMeta, src.UcTraceLocation, sm.UcTraceLocationMeta)
+		dm.F[fExperimentTraceLocation_UcTraceLocation] = sm.F[fExperimentTraceLocation_UcTraceLocation]
+	}
+}
+
+func mergeExternalTrigger(dst *ml.ExternalTrigger, dm *ExternalTriggerMeta, src *ml.ExternalTrigger, sm *ExternalTriggerMeta) {
+}
+
+func mergeFeatureFunction(dst *ml.FeatureFunction, dm *FeatureFunctionMeta, src *ml.FeatureFunction, sm *FeatureFunctionMeta) {
+	if sm.F[fFeatureFunction_InputBindings].Pres == Set {
+		dst.InputBindings = append(dst.InputBindings, src.InputBindings...)
+		dm.InputBindingsMeta = append(dm.InputBindingsMeta, sm.InputBindingsMeta...)
+		if dm.F[fFeatureFunction_InputBindings].Pres == Absent {
+			dm.F[fFeatureFunction_InputBindings] = sm.F[fFeatureFunction_InputBindings]
+		}
+	}
+	if sm.F[fFeatureFunction_Output].Pres == Set {
+		dst.Output = src.Output
+		dm.F[fFeatureFunction_Output] = sm.F[fFeatureFunction_Output]
+	}
+	if sm.F[fFeatureFunction_Udf].Pres == Set {
+		dst.Udf = src.Udf
+		dm.F[fFeatureFunction_Udf] = sm.F[fFeatureFunction_Udf]
+	}
+}
+
+func mergeFeatureFunctionInputBinding(dst *ml.FeatureFunctionInputBinding, dm *FeatureFunctionInputBindingMeta, src *ml.FeatureFunctionInputBinding, sm *FeatureFunctionInputBindingMeta) {
+	if sm.F[fFeatureFunctionInputBinding_BoundFeature].Pres == Set {
+		dst.BoundFeature = src.BoundFeature
+		dm.F[fFeatureFunctionInputBinding_BoundFeature] = sm.F[fFeatureFunctionInputBinding_BoundFeature]
+	}
+	if sm.F[fFeatureFunctionInputBinding_Parameter].Pres == Set {
+		dst.Parameter = src.Parameter
+		dm.F[fFeatureFunctionInputBinding_Parameter] = sm.F[fFeatureFunctionInputBinding_Parameter]
+	}
+}
+
+func mergeFeatureLookup(dst *ml.FeatureLookup, dm *FeatureLookupMeta, src *ml.FeatureLookup, sm *FeatureLookupMeta) {
+	if sm.F[fFeatureLookup_DefaultValues].Pres == Set {
+		dst.DefaultValues = append(dst.DefaultValues, src.DefaultValues...)
+		dm.DefaultValuesMeta = append(dm.DefaultValuesMeta, sm.DefaultValuesMeta...)
+		if dm.F[fFeatureLookup_DefaultValues].Pres == Absent {
+			dm.F[fFeatureLookup_DefaultValues] = sm.F[fFeatureLookup_DefaultValues]
+		}
+	}
+	if sm.F[fFeatureLookup_FeatureNames].Pres == Set {
+		dst.FeatureNames = append(dst.FeatureNames, src.FeatureNames...)
+		if dm.F[fFeatureLookup_FeatureNames].Pres == Absent {
+			dm.F[fFeatureLookup_FeatureNames] = sm.F[fFeatureLookup_FeatureNames]
+		}
+	}
+	if sm.LookbackWindowMeta != nil {
+		if dm.LookbackWindowMeta == nil {
+			dm.LookbackWindowMeta = &DurationMeta{}
+		}
+		if dst.LookbackWindow == nil {
+			dst.LookbackWindow = new(duration.Duration)
+		}
+		mergeDuration(dst.LookbackWindow, dm.LookbackWindowMeta, src.LookbackWindow, sm.LookbackWindowMeta)
+		dm.F[fFeatureLookup_LookbackWindow] = sm.F[fFeatureLookup_LookbackWindow]
+	}
+	if sm.F[fFeatureLookup_LookupKeys].Pres == Set {
+		dst.LookupKeys = append(dst.LookupKeys, src.LookupKeys...)
+		if dm.F[fFeatureLookup_LookupKeys].Pres == Absent {
+			dm.F[fFeatureLookup_LookupKeys] = sm.F[fFeatureLookup_LookupKeys]
+		}
+	}
+	if sm.F[fFeatureLookup_RenameOutputs].Pres == Set {
+		dst.RenameOutputs = append(dst.RenameOutputs, src.RenameOutputs...)
+		dm.RenameOutputsMeta = append(dm.RenameOutputsMeta, sm.RenameOutputsMeta...)
+		if dm.F[fFeatureLookup_RenameOutputs].Pres == Absent {
+			dm.F[fFeatureLookup_RenameOutputs] = sm.F[fFeatureLookup_RenameOutputs]
+		}
+	}
+	if sm.F[fFeatureLookup_Table].Pres == Set {
+		dst.Table = src.Table
+		dm.F[fFeatureLookup_Table] = sm.F[fFeatureLookup_Table]
+	}
+	if sm.F[fFeatureLookup_TimestampLookupKeys].Pres == Set {
+		dst.TimestampLookupKeys = append(dst.TimestampLookupKeys, src.TimestampLookupKeys...)
+		if dm.F[fFeatureLookup_TimestampLookupKeys].Pres == Absent {
+			dm.F[fFeatureLookup_TimestampLookupKeys] = sm.F[fFeatureLookup_TimestampLookupKeys]
+		}
+	}
+}
+
+func mergeFeatureReference(dst *ml.FeatureReference, dm *FeatureReferenceMeta, src *ml.FeatureReference, sm *FeatureReferenceMeta) {
+	if sm.F[fFeatureReference_Feature].Pres == Set {
+		dst.Feature = src.Feature
+		dm.F[fFeatureReference_Feature] = sm.F[fFeatureReference_Feature]
+	}
+}
+
+func mergeFeatureViewSource(dst *ml.FeatureViewSource, dm *FeatureViewSourceMeta, src *ml.FeatureViewSource, sm *FeatureViewSourceMeta) {
+	if sm.F[fFeatureViewSource_FeatureReferences].Pres == Set {
+		dst.FeatureReferences = append(dst.FeatureReferences, src.FeatureReferences...)
+		dm.FeatureReferencesMeta = append(dm.FeatureReferencesMeta, sm.FeatureReferencesMeta...)
+		if dm.F[fFeatureViewSource_FeatureReferences].Pres == Absent {
+			dm.F[fFeatureViewSource_FeatureReferences] = sm.F[fFeatureViewSource_FeatureReferences]
+		}
+	}
+}
+
+func mergeFeatures(dst *ml.Features, dm *FeaturesMeta, src *ml.Features, sm *FeaturesMeta) {
+	if sm.DeclarativeFeatureMeta != nil {
+		if dm.DeclarativeFeatureMeta == nil {
+			dm.DeclarativeFeatureMeta = &DeclarativeFeatureMeta{}
+		}
+		if dst.DeclarativeFeature == nil {
+			dst.DeclarativeFeature = new(ml.DeclarativeFeature)
+		}
+		mergeDeclarativeFeature(dst.DeclarativeFeature, dm.DeclarativeFeatureMeta, src.DeclarativeFeature, sm.DeclarativeFeatureMeta)
+		dm.F[fFeatures_DeclarativeFeature] = sm.F[fFeatures_DeclarativeFeature]
+	}
+	if sm.FeatureFunctionMeta != nil {
+		if dm.FeatureFunctionMeta == nil {
+			dm.FeatureFunctionMeta = &FeatureFunctionMeta{}
+		}
+		if dst.FeatureFunction == nil {
+			dst.FeatureFunction = new(ml.FeatureFunction)
+		}
+		mergeFeatureFunction(dst.FeatureFunction, dm.FeatureFunctionMeta, src.FeatureFunction, sm.FeatureFunctionMeta)
+		dm.F[fFeatures_FeatureFunction] = sm.F[fFeatures_FeatureFunction]
+	}
+	if sm.FeatureLookupMeta != nil {
+		if dm.FeatureLookupMeta == nil {
+			dm.FeatureLookupMeta = &FeatureLookupMeta{}
+		}
+		if dst.FeatureLookup == nil {
+			dst.FeatureLookup = new(ml.FeatureLookup)
+		}
+		mergeFeatureLookup(dst.FeatureLookup, dm.FeatureLookupMeta, src.FeatureLookup, sm.FeatureLookupMeta)
+		dm.F[fFeatures_FeatureLookup] = sm.F[fFeatures_FeatureLookup]
+	}
+}
+
+func mergeFieldDefinition(dst *ml.FieldDefinition, dm *FieldDefinitionMeta, src *ml.FieldDefinition, sm *FieldDefinitionMeta) {
+	if sm.F[fFieldDefinition_DataType].Pres == Set {
+		dst.DataType = src.DataType
+		dm.F[fFieldDefinition_DataType] = sm.F[fFieldDefinition_DataType]
+	}
+	if sm.F[fFieldDefinition_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fFieldDefinition_Name] = sm.F[fFieldDefinition_Name]
+	}
+}
+
+func mergeFirstDistinctFunction(dst *ml.FirstDistinctFunction, dm *FirstDistinctFunctionMeta, src *ml.FirstDistinctFunction, sm *FirstDistinctFunctionMeta) {
+	if sm.F[fFirstDistinctFunction_IgnoreNulls].Pres == Set {
+		dst.IgnoreNulls = src.IgnoreNulls
+		dm.F[fFirstDistinctFunction_IgnoreNulls] = sm.F[fFirstDistinctFunction_IgnoreNulls]
+	}
+	if sm.F[fFirstDistinctFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fFirstDistinctFunction_Input] = sm.F[fFirstDistinctFunction_Input]
+	}
+	if sm.F[fFirstDistinctFunction_N].Pres == Set {
+		dst.N = src.N
+		dm.F[fFirstDistinctFunction_N] = sm.F[fFirstDistinctFunction_N]
+	}
+}
+
+func mergeFirstFunction(dst *ml.FirstFunction, dm *FirstFunctionMeta, src *ml.FirstFunction, sm *FirstFunctionMeta) {
+	if sm.F[fFirstFunction_IgnoreNulls].Pres == Set {
+		dst.IgnoreNulls = src.IgnoreNulls
+		dm.F[fFirstFunction_IgnoreNulls] = sm.F[fFirstFunction_IgnoreNulls]
+	}
+	if sm.F[fFirstFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fFirstFunction_Input] = sm.F[fFirstFunction_Input]
+	}
+}
+
+func mergeFirstNFunction(dst *ml.FirstNFunction, dm *FirstNFunctionMeta, src *ml.FirstNFunction, sm *FirstNFunctionMeta) {
+	if sm.F[fFirstNFunction_IgnoreNulls].Pres == Set {
+		dst.IgnoreNulls = src.IgnoreNulls
+		dm.F[fFirstNFunction_IgnoreNulls] = sm.F[fFirstNFunction_IgnoreNulls]
+	}
+	if sm.F[fFirstNFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fFirstNFunction_Input] = sm.F[fFirstNFunction_Input]
+	}
+	if sm.F[fFirstNFunction_N].Pres == Set {
+		dst.N = src.N
+		dm.F[fFirstNFunction_N] = sm.F[fFirstNFunction_N]
+	}
+}
+
+func mergeFlatSchema(dst *ml.FlatSchema, dm *FlatSchemaMeta, src *ml.FlatSchema, sm *FlatSchemaMeta) {
+	if sm.F[fFlatSchema_Fields].Pres == Set {
+		dst.Fields = append(dst.Fields, src.Fields...)
+		dm.FieldsMeta = append(dm.FieldsMeta, sm.FieldsMeta...)
+		if dm.F[fFlatSchema_Fields].Pres == Absent {
+			dm.F[fFlatSchema_Fields] = sm.F[fFlatSchema_Fields]
+		}
+	}
+}
+
+func mergeFunction(dst *ml.Function, dm *FunctionMeta, src *ml.Function, sm *FunctionMeta) {
+	if sm.AggregationFunctionMeta != nil {
+		if dm.AggregationFunctionMeta == nil {
+			dm.AggregationFunctionMeta = &AggregationFunctionMeta{}
+		}
+		if dst.AggregationFunction == nil {
+			dst.AggregationFunction = new(ml.AggregationFunction)
+		}
+		mergeAggregationFunction(dst.AggregationFunction, dm.AggregationFunctionMeta, src.AggregationFunction, sm.AggregationFunctionMeta)
+		dm.F[fFunction_AggregationFunction] = sm.F[fFunction_AggregationFunction]
+	}
+	if sm.ColumnSelectionMeta != nil {
+		if dm.ColumnSelectionMeta == nil {
+			dm.ColumnSelectionMeta = &ColumnSelectionMeta{}
+		}
+		if dst.ColumnSelection == nil {
+			dst.ColumnSelection = new(ml.ColumnSelection)
+		}
+		mergeColumnSelection(dst.ColumnSelection, dm.ColumnSelectionMeta, src.ColumnSelection, sm.ColumnSelectionMeta)
+		dm.F[fFunction_ColumnSelection] = sm.F[fFunction_ColumnSelection]
+	}
+	if sm.CustomUdfMeta != nil {
+		if dm.CustomUdfMeta == nil {
+			dm.CustomUdfMeta = &CustomUdfMeta{}
+		}
+		if dst.CustomUdf == nil {
+			dst.CustomUdf = new(ml.CustomUdf)
+		}
+		mergeCustomUdf(dst.CustomUdf, dm.CustomUdfMeta, src.CustomUdf, sm.CustomUdfMeta)
+		dm.F[fFunction_CustomUdf] = sm.F[fFunction_CustomUdf]
+	}
+	if sm.F[fFunction_ExtraParameters].Pres == Set {
+		dst.ExtraParameters = append(dst.ExtraParameters, src.ExtraParameters...)
+		dm.ExtraParametersMeta = append(dm.ExtraParametersMeta, sm.ExtraParametersMeta...)
+		if dm.F[fFunction_ExtraParameters].Pres == Absent {
+			dm.F[fFunction_ExtraParameters] = sm.F[fFunction_ExtraParameters]
+		}
+	}
+	if sm.F[fFunction_FunctionType].Pres == Set {
+		dst.FunctionType = src.FunctionType
+		dm.F[fFunction_FunctionType] = sm.F[fFunction_FunctionType]
+	}
+	if sm.LookupMeta != nil {
+		if dm.LookupMeta == nil {
+			dm.LookupMeta = &LookupMeta{}
+		}
+		if dst.Lookup == nil {
+			dst.Lookup = new(ml.Lookup)
+		}
+		mergeLookup(dst.Lookup, dm.LookupMeta, src.Lookup, sm.LookupMeta)
+		dm.F[fFunction_Lookup] = sm.F[fFunction_Lookup]
+	}
+	if sm.SecondaryKeysMeta != nil {
+		if dm.SecondaryKeysMeta == nil {
+			dm.SecondaryKeysMeta = &SecondaryKeysMeta{}
+		}
+		if dst.SecondaryKeys == nil {
+			dst.SecondaryKeys = new(ml.SecondaryKeys)
+		}
+		mergeSecondaryKeys(dst.SecondaryKeys, dm.SecondaryKeysMeta, src.SecondaryKeys, sm.SecondaryKeysMeta)
+		dm.F[fFunction_SecondaryKeys] = sm.F[fFunction_SecondaryKeys]
+	}
+}
+
+func mergeFunctionExtraParameter(dst *ml.FunctionExtraParameter, dm *FunctionExtraParameterMeta, src *ml.FunctionExtraParameter, sm *FunctionExtraParameterMeta) {
+	if sm.F[fFunctionExtraParameter_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fFunctionExtraParameter_Key] = sm.F[fFunctionExtraParameter_Key]
+	}
+	if sm.F[fFunctionExtraParameter_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fFunctionExtraParameter_Value] = sm.F[fFunctionExtraParameter_Value]
+	}
+}
+
+func mergeIcebergTableSource(dst *ml.IcebergTableSource, dm *IcebergTableSourceMeta, src *ml.IcebergTableSource, sm *IcebergTableSourceMeta) {
+	if sm.F[fIcebergTableSource_DataframeSchema].Pres == Set {
+		dst.DataframeSchema = src.DataframeSchema
+		dm.F[fIcebergTableSource_DataframeSchema] = sm.F[fIcebergTableSource_DataframeSchema]
+	}
+	if sm.DatePartitionMeta != nil {
+		if dm.DatePartitionMeta == nil {
+			dm.DatePartitionMeta = &DatePartitionMeta{}
+		}
+		if dst.DatePartition == nil {
+			dst.DatePartition = new(ml.DatePartition)
+		}
+		mergeDatePartition(dst.DatePartition, dm.DatePartitionMeta, src.DatePartition, sm.DatePartitionMeta)
+		dm.F[fIcebergTableSource_DatePartition] = sm.F[fIcebergTableSource_DatePartition]
+	}
+	if sm.F[fIcebergTableSource_FilterCondition].Pres == Set {
+		dst.FilterCondition = src.FilterCondition
+		dm.F[fIcebergTableSource_FilterCondition] = sm.F[fIcebergTableSource_FilterCondition]
+	}
+	if sm.F[fIcebergTableSource_FullName].Pres == Set {
+		dst.FullName = src.FullName
+		dm.F[fIcebergTableSource_FullName] = sm.F[fIcebergTableSource_FullName]
+	}
+	if sm.F[fIcebergTableSource_TransformationSql].Pres == Set {
+		dst.TransformationSql = src.TransformationSql
+		dm.F[fIcebergTableSource_TransformationSql] = sm.F[fIcebergTableSource_TransformationSql]
+	}
+}
+
+func mergeInputBinding(dst *ml.InputBinding, dm *InputBindingMeta, src *ml.InputBinding, sm *InputBindingMeta) {
+	if sm.F[fInputBinding_Column].Pres == Set {
+		dst.Column = src.Column
+		dm.F[fInputBinding_Column] = sm.F[fInputBinding_Column]
+	}
+	if sm.F[fInputBinding_Parameter].Pres == Set {
+		dst.Parameter = src.Parameter
+		dm.F[fInputBinding_Parameter] = sm.F[fInputBinding_Parameter]
+	}
+}
+
+func mergeInputReference(dst *ml.InputReference, dm *InputReferenceMeta, src *ml.InputReference, sm *InputReferenceMeta) {
+	if sm.FeatureMeta != nil {
+		if dm.FeatureMeta == nil {
+			dm.FeatureMeta = &FeatureReferenceMeta{}
+		}
+		if dst.Feature == nil {
+			dst.Feature = new(ml.FeatureReference)
+		}
+		mergeFeatureReference(dst.Feature, dm.FeatureMeta, src.Feature, sm.FeatureMeta)
+		dm.F[fInputReference_Feature] = sm.F[fInputReference_Feature]
+	}
+}
+
+func mergeJobContext(dst *ml.JobContext, dm *JobContextMeta, src *ml.JobContext, sm *JobContextMeta) {
+	if sm.F[fJobContext_JobId].Pres == Set {
+		dst.JobId = src.JobId
+		dm.F[fJobContext_JobId] = sm.F[fJobContext_JobId]
+	}
+	if sm.F[fJobContext_JobRunId].Pres == Set {
+		dst.JobRunId = src.JobRunId
+		dm.F[fJobContext_JobRunId] = sm.F[fJobContext_JobRunId]
+	}
+}
+
+func mergeKafkaSource(dst *ml.KafkaSource, dm *KafkaSourceMeta, src *ml.KafkaSource, sm *KafkaSourceMeta) {
+	if sm.F[fKafkaSource_EntityColumnIdentifiers].Pres == Set {
+		dst.EntityColumnIdentifiers = append(dst.EntityColumnIdentifiers, src.EntityColumnIdentifiers...)
+		dm.EntityColumnIdentifiersMeta = append(dm.EntityColumnIdentifiersMeta, sm.EntityColumnIdentifiersMeta...)
+		if dm.F[fKafkaSource_EntityColumnIdentifiers].Pres == Absent {
+			dm.F[fKafkaSource_EntityColumnIdentifiers] = sm.F[fKafkaSource_EntityColumnIdentifiers]
+		}
+	}
+	if sm.F[fKafkaSource_FilterCondition].Pres == Set {
+		dst.FilterCondition = src.FilterCondition
+		dm.F[fKafkaSource_FilterCondition] = sm.F[fKafkaSource_FilterCondition]
+	}
+	if sm.F[fKafkaSource_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fKafkaSource_Name] = sm.F[fKafkaSource_Name]
+	}
+	if sm.TimeseriesColumnIdentifierMeta != nil {
+		if dm.TimeseriesColumnIdentifierMeta == nil {
+			dm.TimeseriesColumnIdentifierMeta = &ColumnIdentifierMeta{}
+		}
+		if dst.TimeseriesColumnIdentifier == nil {
+			dst.TimeseriesColumnIdentifier = new(ml.ColumnIdentifier)
+		}
+		mergeColumnIdentifier(dst.TimeseriesColumnIdentifier, dm.TimeseriesColumnIdentifierMeta, src.TimeseriesColumnIdentifier, sm.TimeseriesColumnIdentifierMeta)
+		dm.F[fKafkaSource_TimeseriesColumnIdentifier] = sm.F[fKafkaSource_TimeseriesColumnIdentifier]
+	}
+}
+
+func mergeLastDistinctFunction(dst *ml.LastDistinctFunction, dm *LastDistinctFunctionMeta, src *ml.LastDistinctFunction, sm *LastDistinctFunctionMeta) {
+	if sm.F[fLastDistinctFunction_IgnoreNulls].Pres == Set {
+		dst.IgnoreNulls = src.IgnoreNulls
+		dm.F[fLastDistinctFunction_IgnoreNulls] = sm.F[fLastDistinctFunction_IgnoreNulls]
+	}
+	if sm.F[fLastDistinctFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fLastDistinctFunction_Input] = sm.F[fLastDistinctFunction_Input]
+	}
+	if sm.F[fLastDistinctFunction_N].Pres == Set {
+		dst.N = src.N
+		dm.F[fLastDistinctFunction_N] = sm.F[fLastDistinctFunction_N]
+	}
+}
+
+func mergeLastFunction(dst *ml.LastFunction, dm *LastFunctionMeta, src *ml.LastFunction, sm *LastFunctionMeta) {
+	if sm.F[fLastFunction_IgnoreNulls].Pres == Set {
+		dst.IgnoreNulls = src.IgnoreNulls
+		dm.F[fLastFunction_IgnoreNulls] = sm.F[fLastFunction_IgnoreNulls]
+	}
+	if sm.F[fLastFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fLastFunction_Input] = sm.F[fLastFunction_Input]
+	}
+}
+
+func mergeLastNFunction(dst *ml.LastNFunction, dm *LastNFunctionMeta, src *ml.LastNFunction, sm *LastNFunctionMeta) {
+	if sm.F[fLastNFunction_IgnoreNulls].Pres == Set {
+		dst.IgnoreNulls = src.IgnoreNulls
+		dm.F[fLastNFunction_IgnoreNulls] = sm.F[fLastNFunction_IgnoreNulls]
+	}
+	if sm.F[fLastNFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fLastNFunction_Input] = sm.F[fLastNFunction_Input]
+	}
+	if sm.F[fLastNFunction_N].Pres == Set {
+		dst.N = src.N
+		dm.F[fLastNFunction_N] = sm.F[fLastNFunction_N]
+	}
+}
+
+func mergeLineageContext(dst *ml.LineageContext, dm *LineageContextMeta, src *ml.LineageContext, sm *LineageContextMeta) {
+	if sm.JobContextMeta != nil {
+		if dm.JobContextMeta == nil {
+			dm.JobContextMeta = &JobContextMeta{}
+		}
+		if dst.JobContext == nil {
+			dst.JobContext = new(ml.JobContext)
+		}
+		mergeJobContext(dst.JobContext, dm.JobContextMeta, src.JobContext, sm.JobContextMeta)
+		dm.F[fLineageContext_JobContext] = sm.F[fLineageContext_JobContext]
+	}
+	if sm.F[fLineageContext_NotebookId].Pres == Set {
+		dst.NotebookId = src.NotebookId
+		dm.F[fLineageContext_NotebookId] = sm.F[fLineageContext_NotebookId]
+	}
+}
+
+func mergeLookup(dst *ml.Lookup, dm *LookupMeta, src *ml.Lookup, sm *LookupMeta) {
+	if sm.F[fLookup_Entities].Pres == Set {
+		dst.Entities = append(dst.Entities, src.Entities...)
+		dm.EntitiesMeta = append(dm.EntitiesMeta, sm.EntitiesMeta...)
+		if dm.F[fLookup_Entities].Pres == Absent {
+			dm.F[fLookup_Entities] = sm.F[fLookup_Entities]
+		}
+	}
+	if sm.FeatureMeta != nil {
+		if dm.FeatureMeta == nil {
+			dm.FeatureMeta = &FeatureReferenceMeta{}
+		}
+		mergeFeatureReference(&dst.Feature, dm.FeatureMeta, &src.Feature, sm.FeatureMeta)
+		dm.F[fLookup_Feature] = sm.F[fLookup_Feature]
+	}
+}
+
+func mergeMaterializationDurationWarningNotification(dst *ml.MaterializationDurationWarningNotification, dm *MaterializationDurationWarningNotificationMeta, src *ml.MaterializationDurationWarningNotification, sm *MaterializationDurationWarningNotificationMeta) {
+	if sm.F[fMaterializationDurationWarningNotification_DestinationIds].Pres == Set {
+		dst.DestinationIds = append(dst.DestinationIds, src.DestinationIds...)
+		if dm.F[fMaterializationDurationWarningNotification_DestinationIds].Pres == Absent {
+			dm.F[fMaterializationDurationWarningNotification_DestinationIds] = sm.F[fMaterializationDurationWarningNotification_DestinationIds]
+		}
+	}
+	if sm.F[fMaterializationDurationWarningNotification_EmailAddresses].Pres == Set {
+		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		if dm.F[fMaterializationDurationWarningNotification_EmailAddresses].Pres == Absent {
+			dm.F[fMaterializationDurationWarningNotification_EmailAddresses] = sm.F[fMaterializationDurationWarningNotification_EmailAddresses]
+		}
+	}
+	if sm.ThresholdMeta != nil {
+		if dm.ThresholdMeta == nil {
+			dm.ThresholdMeta = &DurationMeta{}
+		}
+		mergeDuration(&dst.Threshold, dm.ThresholdMeta, &src.Threshold, sm.ThresholdMeta)
+		dm.F[fMaterializationDurationWarningNotification_Threshold] = sm.F[fMaterializationDurationWarningNotification_Threshold]
+	}
+}
+
+func mergeMaterializationFailureNotification(dst *ml.MaterializationFailureNotification, dm *MaterializationFailureNotificationMeta, src *ml.MaterializationFailureNotification, sm *MaterializationFailureNotificationMeta) {
+	if sm.F[fMaterializationFailureNotification_DestinationIds].Pres == Set {
+		dst.DestinationIds = append(dst.DestinationIds, src.DestinationIds...)
+		if dm.F[fMaterializationFailureNotification_DestinationIds].Pres == Absent {
+			dm.F[fMaterializationFailureNotification_DestinationIds] = sm.F[fMaterializationFailureNotification_DestinationIds]
+		}
+	}
+	if sm.F[fMaterializationFailureNotification_EmailAddresses].Pres == Set {
+		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		if dm.F[fMaterializationFailureNotification_EmailAddresses].Pres == Absent {
+			dm.F[fMaterializationFailureNotification_EmailAddresses] = sm.F[fMaterializationFailureNotification_EmailAddresses]
+		}
+	}
+}
+
+func mergeMaterializationNotifications(dst *ml.MaterializationNotifications, dm *MaterializationNotificationsMeta, src *ml.MaterializationNotifications, sm *MaterializationNotificationsMeta) {
+	if sm.OnDurationWarningMeta != nil {
+		if dm.OnDurationWarningMeta == nil {
+			dm.OnDurationWarningMeta = &MaterializationDurationWarningNotificationMeta{}
+		}
+		if dst.OnDurationWarning == nil {
+			dst.OnDurationWarning = new(ml.MaterializationDurationWarningNotification)
+		}
+		mergeMaterializationDurationWarningNotification(dst.OnDurationWarning, dm.OnDurationWarningMeta, src.OnDurationWarning, sm.OnDurationWarningMeta)
+		dm.F[fMaterializationNotifications_OnDurationWarning] = sm.F[fMaterializationNotifications_OnDurationWarning]
+	}
+	if sm.OnFailureMeta != nil {
+		if dm.OnFailureMeta == nil {
+			dm.OnFailureMeta = &MaterializationFailureNotificationMeta{}
+		}
+		if dst.OnFailure == nil {
+			dst.OnFailure = new(ml.MaterializationFailureNotification)
+		}
+		mergeMaterializationFailureNotification(dst.OnFailure, dm.OnFailureMeta, src.OnFailure, sm.OnFailureMeta)
+		dm.F[fMaterializationNotifications_OnFailure] = sm.F[fMaterializationNotifications_OnFailure]
+	}
+	if sm.OnSuccessMeta != nil {
+		if dm.OnSuccessMeta == nil {
+			dm.OnSuccessMeta = &MaterializationSuccessNotificationMeta{}
+		}
+		if dst.OnSuccess == nil {
+			dst.OnSuccess = new(ml.MaterializationSuccessNotification)
+		}
+		mergeMaterializationSuccessNotification(dst.OnSuccess, dm.OnSuccessMeta, src.OnSuccess, sm.OnSuccessMeta)
+		dm.F[fMaterializationNotifications_OnSuccess] = sm.F[fMaterializationNotifications_OnSuccess]
+	}
+}
+
+func mergeMaterializationSuccessNotification(dst *ml.MaterializationSuccessNotification, dm *MaterializationSuccessNotificationMeta, src *ml.MaterializationSuccessNotification, sm *MaterializationSuccessNotificationMeta) {
+	if sm.F[fMaterializationSuccessNotification_DestinationIds].Pres == Set {
+		dst.DestinationIds = append(dst.DestinationIds, src.DestinationIds...)
+		if dm.F[fMaterializationSuccessNotification_DestinationIds].Pres == Absent {
+			dm.F[fMaterializationSuccessNotification_DestinationIds] = sm.F[fMaterializationSuccessNotification_DestinationIds]
+		}
+	}
+	if sm.F[fMaterializationSuccessNotification_EmailAddresses].Pres == Set {
+		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		if dm.F[fMaterializationSuccessNotification_EmailAddresses].Pres == Absent {
+			dm.F[fMaterializationSuccessNotification_EmailAddresses] = sm.F[fMaterializationSuccessNotification_EmailAddresses]
+		}
+	}
+}
+
+func mergeMaterializedFeature(dst *ml.MaterializedFeature, dm *MaterializedFeatureMeta, src *ml.MaterializedFeature, sm *MaterializedFeatureMeta) {
+	if sm.F[fMaterializedFeature_BudgetPolicyId].Pres == Set {
+		dst.BudgetPolicyId = src.BudgetPolicyId
+		dm.F[fMaterializedFeature_BudgetPolicyId] = sm.F[fMaterializedFeature_BudgetPolicyId]
+	}
+	if sm.F[fMaterializedFeature_CronSchedule].Pres == Set {
+		dst.CronSchedule = src.CronSchedule
+		dm.F[fMaterializedFeature_CronSchedule] = sm.F[fMaterializedFeature_CronSchedule]
+	}
+	if sm.CronScheduleTriggerMeta != nil {
+		if dm.CronScheduleTriggerMeta == nil {
+			dm.CronScheduleTriggerMeta = &ml_CronScheduleMeta{}
+		}
+		if dst.CronScheduleTrigger == nil {
+			dst.CronScheduleTrigger = new(ml.CronSchedule)
+		}
+		mergeml_CronSchedule(dst.CronScheduleTrigger, dm.CronScheduleTriggerMeta, src.CronScheduleTrigger, sm.CronScheduleTriggerMeta)
+		dm.F[fMaterializedFeature_CronScheduleTrigger] = sm.F[fMaterializedFeature_CronScheduleTrigger]
+	}
+	if sm.ExternalTriggerMeta != nil {
+		if dm.ExternalTriggerMeta == nil {
+			dm.ExternalTriggerMeta = &ExternalTriggerMeta{}
+		}
+		if dst.ExternalTrigger == nil {
+			dst.ExternalTrigger = new(ml.ExternalTrigger)
+		}
+		mergeExternalTrigger(dst.ExternalTrigger, dm.ExternalTriggerMeta, src.ExternalTrigger, sm.ExternalTriggerMeta)
+		dm.F[fMaterializedFeature_ExternalTrigger] = sm.F[fMaterializedFeature_ExternalTrigger]
+	}
+	if sm.F[fMaterializedFeature_FeatureName].Pres == Set {
+		dst.FeatureName = src.FeatureName
+		dm.F[fMaterializedFeature_FeatureName] = sm.F[fMaterializedFeature_FeatureName]
+	}
+	if sm.F[fMaterializedFeature_IsOnline].Pres == Set {
+		dst.IsOnline = src.IsOnline
+		dm.F[fMaterializedFeature_IsOnline] = sm.F[fMaterializedFeature_IsOnline]
+	}
+	if sm.F[fMaterializedFeature_JobId].Pres == Set {
+		dst.JobId = src.JobId
+		dm.F[fMaterializedFeature_JobId] = sm.F[fMaterializedFeature_JobId]
+	}
+	if sm.F[fMaterializedFeature_LastMaterializationTime].Pres == Set {
+		dst.LastMaterializationTime = src.LastMaterializationTime
+		dm.F[fMaterializedFeature_LastMaterializationTime] = sm.F[fMaterializedFeature_LastMaterializationTime]
+	}
+	if sm.F[fMaterializedFeature_LatestBackfillOperation].Pres == Set {
+		dst.LatestBackfillOperation = src.LatestBackfillOperation
+		dm.F[fMaterializedFeature_LatestBackfillOperation] = sm.F[fMaterializedFeature_LatestBackfillOperation]
+	}
+	if sm.F[fMaterializedFeature_MaterializationSetId].Pres == Set {
+		dst.MaterializationSetId = src.MaterializationSetId
+		dm.F[fMaterializedFeature_MaterializationSetId] = sm.F[fMaterializedFeature_MaterializationSetId]
+	}
+	if sm.F[fMaterializedFeature_MaterializedFeatureId].Pres == Set {
+		dst.MaterializedFeatureId = src.MaterializedFeatureId
+		dm.F[fMaterializedFeature_MaterializedFeatureId] = sm.F[fMaterializedFeature_MaterializedFeatureId]
+	}
+	if sm.NotificationsMeta != nil {
+		if dm.NotificationsMeta == nil {
+			dm.NotificationsMeta = &MaterializationNotificationsMeta{}
+		}
+		if dst.Notifications == nil {
+			dst.Notifications = new(ml.MaterializationNotifications)
+		}
+		mergeMaterializationNotifications(dst.Notifications, dm.NotificationsMeta, src.Notifications, sm.NotificationsMeta)
+		dm.F[fMaterializedFeature_Notifications] = sm.F[fMaterializedFeature_Notifications]
+	}
+	if sm.OfflineStoreConfigMeta != nil {
+		if dm.OfflineStoreConfigMeta == nil {
+			dm.OfflineStoreConfigMeta = &OfflineStoreConfigMeta{}
+		}
+		if dst.OfflineStoreConfig == nil {
+			dst.OfflineStoreConfig = new(ml.OfflineStoreConfig)
+		}
+		mergeOfflineStoreConfig(dst.OfflineStoreConfig, dm.OfflineStoreConfigMeta, src.OfflineStoreConfig, sm.OfflineStoreConfigMeta)
+		dm.F[fMaterializedFeature_OfflineStoreConfig] = sm.F[fMaterializedFeature_OfflineStoreConfig]
+	}
+	if sm.OnlineStoreConfigMeta != nil {
+		if dm.OnlineStoreConfigMeta == nil {
+			dm.OnlineStoreConfigMeta = &OnlineStoreConfigMeta{}
+		}
+		if dst.OnlineStoreConfig == nil {
+			dst.OnlineStoreConfig = new(ml.OnlineStoreConfig)
+		}
+		mergeOnlineStoreConfig(dst.OnlineStoreConfig, dm.OnlineStoreConfigMeta, src.OnlineStoreConfig, sm.OnlineStoreConfigMeta)
+		dm.F[fMaterializedFeature_OnlineStoreConfig] = sm.F[fMaterializedFeature_OnlineStoreConfig]
+	}
+	if sm.OperationsMeta != nil {
+		if dm.OperationsMeta == nil {
+			dm.OperationsMeta = &MaterializedFeatureOperationsMeta{}
+		}
+		if dst.Operations == nil {
+			dst.Operations = new(ml.MaterializedFeatureOperations)
+		}
+		mergeMaterializedFeatureOperations(dst.Operations, dm.OperationsMeta, src.Operations, sm.OperationsMeta)
+		dm.F[fMaterializedFeature_Operations] = sm.F[fMaterializedFeature_Operations]
+	}
+	if sm.F[fMaterializedFeature_PipelineId].Pres == Set {
+		dst.PipelineId = src.PipelineId
+		dm.F[fMaterializedFeature_PipelineId] = sm.F[fMaterializedFeature_PipelineId]
+	}
+	if sm.F[fMaterializedFeature_PipelineScheduleState].Pres == Set {
+		dst.PipelineScheduleState = src.PipelineScheduleState
+		dm.F[fMaterializedFeature_PipelineScheduleState] = sm.F[fMaterializedFeature_PipelineScheduleState]
+	}
+	if sm.StreamingModeMeta != nil {
+		if dm.StreamingModeMeta == nil {
+			dm.StreamingModeMeta = &StreamingModeMeta{}
+		}
+		if dst.StreamingMode == nil {
+			dst.StreamingMode = new(ml.StreamingMode)
+		}
+		mergeStreamingMode(dst.StreamingMode, dm.StreamingModeMeta, src.StreamingMode, sm.StreamingModeMeta)
+		dm.F[fMaterializedFeature_StreamingMode] = sm.F[fMaterializedFeature_StreamingMode]
+	}
+	if sm.F[fMaterializedFeature_TableName].Pres == Set {
+		dst.TableName = src.TableName
+		dm.F[fMaterializedFeature_TableName] = sm.F[fMaterializedFeature_TableName]
+	}
+	if sm.TableTriggerMeta != nil {
+		if dm.TableTriggerMeta == nil {
+			dm.TableTriggerMeta = &TableTriggerMeta{}
+		}
+		if dst.TableTrigger == nil {
+			dst.TableTrigger = new(ml.TableTrigger)
+		}
+		mergeTableTrigger(dst.TableTrigger, dm.TableTriggerMeta, src.TableTrigger, sm.TableTriggerMeta)
+		dm.F[fMaterializedFeature_TableTrigger] = sm.F[fMaterializedFeature_TableTrigger]
+	}
+	if sm.F[fMaterializedFeature_Tags].Pres == Set {
+		if dst.Tags == nil {
+			dst.Tags = make(map[string]string, len(src.Tags))
+		}
+		if dm.TagsMeta == nil {
+			dm.TagsMeta = make(map[string]FieldMeta, len(src.Tags))
+		}
+		for k, v := range src.Tags {
+			dst.Tags[k] = v
+			dm.TagsMeta[k] = sm.TagsMeta[k]
+		}
+		if dm.F[fMaterializedFeature_Tags].Pres == Absent {
+			dm.F[fMaterializedFeature_Tags] = sm.F[fMaterializedFeature_Tags]
+		}
+	}
+}
+
+func mergeMaterializedFeatureOperations(dst *ml.MaterializedFeatureOperations, dm *MaterializedFeatureOperationsMeta, src *ml.MaterializedFeatureOperations, sm *MaterializedFeatureOperationsMeta) {
+	if sm.F[fMaterializedFeatureOperations_LatestEntityPurgeOperation].Pres == Set {
+		dst.LatestEntityPurgeOperation = src.LatestEntityPurgeOperation
+		dm.F[fMaterializedFeatureOperations_LatestEntityPurgeOperation] = sm.F[fMaterializedFeatureOperations_LatestEntityPurgeOperation]
+	}
+}
+
+func mergeMaxFunction(dst *ml.MaxFunction, dm *MaxFunctionMeta, src *ml.MaxFunction, sm *MaxFunctionMeta) {
+	if sm.F[fMaxFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fMaxFunction_Input] = sm.F[fMaxFunction_Input]
+	}
+}
+
+func mergeMinFunction(dst *ml.MinFunction, dm *MinFunctionMeta, src *ml.MinFunction, sm *MinFunctionMeta) {
+	if sm.F[fMinFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fMinFunction_Input] = sm.F[fMinFunction_Input]
+	}
+}
+
+func mergeModelTag(dst *ml.ModelTag, dm *ModelTagMeta, src *ml.ModelTag, sm *ModelTagMeta) {
+	if sm.F[fModelTag_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fModelTag_Key] = sm.F[fModelTag_Key]
+	}
+	if sm.F[fModelTag_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fModelTag_Value] = sm.F[fModelTag_Value]
+	}
+}
+
+func mergeOfflineStoreConfig(dst *ml.OfflineStoreConfig, dm *OfflineStoreConfigMeta, src *ml.OfflineStoreConfig, sm *OfflineStoreConfigMeta) {
+	if sm.F[fOfflineStoreConfig_CatalogName].Pres == Set {
+		dst.CatalogName = src.CatalogName
+		dm.F[fOfflineStoreConfig_CatalogName] = sm.F[fOfflineStoreConfig_CatalogName]
+	}
+	if sm.F[fOfflineStoreConfig_SchemaName].Pres == Set {
+		dst.SchemaName = src.SchemaName
+		dm.F[fOfflineStoreConfig_SchemaName] = sm.F[fOfflineStoreConfig_SchemaName]
+	}
+	if sm.F[fOfflineStoreConfig_TableNamePrefix].Pres == Set {
+		dst.TableNamePrefix = src.TableNamePrefix
+		dm.F[fOfflineStoreConfig_TableNamePrefix] = sm.F[fOfflineStoreConfig_TableNamePrefix]
+	}
+}
+
+func mergeOnlineStoreConfig(dst *ml.OnlineStoreConfig, dm *OnlineStoreConfigMeta, src *ml.OnlineStoreConfig, sm *OnlineStoreConfigMeta) {
+	if sm.F[fOnlineStoreConfig_CatalogName].Pres == Set {
+		dst.CatalogName = src.CatalogName
+		dm.F[fOnlineStoreConfig_CatalogName] = sm.F[fOnlineStoreConfig_CatalogName]
+	}
+	if sm.F[fOnlineStoreConfig_OnlineStoreName].Pres == Set {
+		dst.OnlineStoreName = src.OnlineStoreName
+		dm.F[fOnlineStoreConfig_OnlineStoreName] = sm.F[fOnlineStoreConfig_OnlineStoreName]
+	}
+	if sm.F[fOnlineStoreConfig_SchemaName].Pres == Set {
+		dst.SchemaName = src.SchemaName
+		dm.F[fOnlineStoreConfig_SchemaName] = sm.F[fOnlineStoreConfig_SchemaName]
+	}
+	if sm.ServingOptimizationsMeta != nil {
+		if dm.ServingOptimizationsMeta == nil {
+			dm.ServingOptimizationsMeta = &OnlineStoreConfigServingOptimizationsMeta{}
+		}
+		if dst.ServingOptimizations == nil {
+			dst.ServingOptimizations = new(ml.OnlineStoreConfigServingOptimizations)
+		}
+		mergeOnlineStoreConfigServingOptimizations(dst.ServingOptimizations, dm.ServingOptimizationsMeta, src.ServingOptimizations, sm.ServingOptimizationsMeta)
+		dm.F[fOnlineStoreConfig_ServingOptimizations] = sm.F[fOnlineStoreConfig_ServingOptimizations]
+	}
+	if sm.F[fOnlineStoreConfig_TableNamePrefix].Pres == Set {
+		dst.TableNamePrefix = src.TableNamePrefix
+		dm.F[fOnlineStoreConfig_TableNamePrefix] = sm.F[fOnlineStoreConfig_TableNamePrefix]
+	}
+}
+
+func mergeOnlineStoreConfigServingOptimizations(dst *ml.OnlineStoreConfigServingOptimizations, dm *OnlineStoreConfigServingOptimizationsMeta, src *ml.OnlineStoreConfigServingOptimizations, sm *OnlineStoreConfigServingOptimizationsMeta) {
+	if sm.F[fOnlineStoreConfigServingOptimizations_SecondaryKeyIndex].Pres == Set {
+		dst.SecondaryKeyIndex = src.SecondaryKeyIndex
+		dm.F[fOnlineStoreConfigServingOptimizations_SecondaryKeyIndex] = sm.F[fOnlineStoreConfigServingOptimizations_SecondaryKeyIndex]
+	}
+}
+
+func mergePipRequirements(dst *ml.PipRequirements, dm *PipRequirementsMeta, src *ml.PipRequirements, sm *PipRequirementsMeta) {
+	if sm.F[fPipRequirements_Requirements].Pres == Set {
+		dst.Requirements = append(dst.Requirements, src.Requirements...)
+		if dm.F[fPipRequirements_Requirements].Pres == Absent {
+			dm.F[fPipRequirements_Requirements] = sm.F[fPipRequirements_Requirements]
+		}
+	}
+}
+
+func mergeRenameOutput(dst *ml.RenameOutput, dm *RenameOutputMeta, src *ml.RenameOutput, sm *RenameOutputMeta) {
+	if sm.F[fRenameOutput_Feature].Pres == Set {
+		dst.Feature = src.Feature
+		dm.F[fRenameOutput_Feature] = sm.F[fRenameOutput_Feature]
+	}
+	if sm.F[fRenameOutput_Output].Pres == Set {
+		dst.Output = src.Output
+		dm.F[fRenameOutput_Output] = sm.F[fRenameOutput_Output]
+	}
+}
+
+func mergeRequestSource(dst *ml.RequestSource, dm *RequestSourceMeta, src *ml.RequestSource, sm *RequestSourceMeta) {
+	if sm.F[fRequestSource_DataframeSchema].Pres == Set {
+		dst.DataframeSchema = src.DataframeSchema
+		dm.F[fRequestSource_DataframeSchema] = sm.F[fRequestSource_DataframeSchema]
+	}
+	if sm.FlatSchemaMeta != nil {
+		if dm.FlatSchemaMeta == nil {
+			dm.FlatSchemaMeta = &FlatSchemaMeta{}
+		}
+		if dst.FlatSchema == nil {
+			dst.FlatSchema = new(ml.FlatSchema)
+		}
+		mergeFlatSchema(dst.FlatSchema, dm.FlatSchemaMeta, src.FlatSchema, sm.FlatSchemaMeta)
+		dm.F[fRequestSource_FlatSchema] = sm.F[fRequestSource_FlatSchema]
+	}
+}
+
+func mergeRollingWindow(dst *ml.RollingWindow, dm *RollingWindowMeta, src *ml.RollingWindow, sm *RollingWindowMeta) {
+	if sm.DelayMeta != nil {
+		if dm.DelayMeta == nil {
+			dm.DelayMeta = &DurationMeta{}
+		}
+		if dst.Delay == nil {
+			dst.Delay = new(duration.Duration)
+		}
+		mergeDuration(dst.Delay, dm.DelayMeta, src.Delay, sm.DelayMeta)
+		dm.F[fRollingWindow_Delay] = sm.F[fRollingWindow_Delay]
+	}
+	if sm.WindowDurationMeta != nil {
+		if dm.WindowDurationMeta == nil {
+			dm.WindowDurationMeta = &DurationMeta{}
+		}
+		if dst.WindowDuration == nil {
+			dst.WindowDuration = new(duration.Duration)
+		}
+		mergeDuration(dst.WindowDuration, dm.WindowDurationMeta, src.WindowDuration, sm.WindowDurationMeta)
+		dm.F[fRollingWindow_WindowDuration] = sm.F[fRollingWindow_WindowDuration]
+	}
+}
+
+func mergeSawtoothWindow(dst *ml.SawtoothWindow, dm *SawtoothWindowMeta, src *ml.SawtoothWindow, sm *SawtoothWindowMeta) {
+	if sm.DelayMeta != nil {
+		if dm.DelayMeta == nil {
+			dm.DelayMeta = &DurationMeta{}
+		}
+		if dst.Delay == nil {
+			dst.Delay = new(duration.Duration)
+		}
+		mergeDuration(dst.Delay, dm.DelayMeta, src.Delay, sm.DelayMeta)
+		dm.F[fSawtoothWindow_Delay] = sm.F[fSawtoothWindow_Delay]
+	}
+	if sm.EffectiveStepDurationMeta != nil {
+		if dm.EffectiveStepDurationMeta == nil {
+			dm.EffectiveStepDurationMeta = &DurationMeta{}
+		}
+		if dst.EffectiveStepDuration == nil {
+			dst.EffectiveStepDuration = new(duration.Duration)
+		}
+		mergeDuration(dst.EffectiveStepDuration, dm.EffectiveStepDurationMeta, src.EffectiveStepDuration, sm.EffectiveStepDurationMeta)
+		dm.F[fSawtoothWindow_EffectiveStepDuration] = sm.F[fSawtoothWindow_EffectiveStepDuration]
+	}
+	if sm.RefreshCutoffOffsetMeta != nil {
+		if dm.RefreshCutoffOffsetMeta == nil {
+			dm.RefreshCutoffOffsetMeta = &DurationMeta{}
+		}
+		if dst.RefreshCutoffOffset == nil {
+			dst.RefreshCutoffOffset = new(duration.Duration)
+		}
+		mergeDuration(dst.RefreshCutoffOffset, dm.RefreshCutoffOffsetMeta, src.RefreshCutoffOffset, sm.RefreshCutoffOffsetMeta)
+		dm.F[fSawtoothWindow_RefreshCutoffOffset] = sm.F[fSawtoothWindow_RefreshCutoffOffset]
+	}
+	if sm.StepDurationMeta != nil {
+		if dm.StepDurationMeta == nil {
+			dm.StepDurationMeta = &DurationMeta{}
+		}
+		if dst.StepDuration == nil {
+			dst.StepDuration = new(duration.Duration)
+		}
+		mergeDuration(dst.StepDuration, dm.StepDurationMeta, src.StepDuration, sm.StepDurationMeta)
+		dm.F[fSawtoothWindow_StepDuration] = sm.F[fSawtoothWindow_StepDuration]
+	}
+	if sm.F[fSawtoothWindow_StepPolicy].Pres == Set {
+		dst.StepPolicy = src.StepPolicy
+		dm.F[fSawtoothWindow_StepPolicy] = sm.F[fSawtoothWindow_StepPolicy]
+	}
+	if sm.WindowDurationMeta != nil {
+		if dm.WindowDurationMeta == nil {
+			dm.WindowDurationMeta = &DurationMeta{}
+		}
+		if dst.WindowDuration == nil {
+			dst.WindowDuration = new(duration.Duration)
+		}
+		mergeDuration(dst.WindowDuration, dm.WindowDurationMeta, src.WindowDuration, sm.WindowDurationMeta)
+		dm.F[fSawtoothWindow_WindowDuration] = sm.F[fSawtoothWindow_WindowDuration]
+	}
+}
+
+func mergeSdpSource(dst *ml.SdpSource, dm *SdpSourceMeta, src *ml.SdpSource, sm *SdpSourceMeta) {
+	if sm.F[fSdpSource_DataframeSchema].Pres == Set {
+		dst.DataframeSchema = src.DataframeSchema
+		dm.F[fSdpSource_DataframeSchema] = sm.F[fSdpSource_DataframeSchema]
+	}
+	if sm.DatePartitionMeta != nil {
+		if dm.DatePartitionMeta == nil {
+			dm.DatePartitionMeta = &DatePartitionMeta{}
+		}
+		if dst.DatePartition == nil {
+			dst.DatePartition = new(ml.DatePartition)
+		}
+		mergeDatePartition(dst.DatePartition, dm.DatePartitionMeta, src.DatePartition, sm.DatePartitionMeta)
+		dm.F[fSdpSource_DatePartition] = sm.F[fSdpSource_DatePartition]
+	}
+	if sm.F[fSdpSource_FilterCondition].Pres == Set {
+		dst.FilterCondition = src.FilterCondition
+		dm.F[fSdpSource_FilterCondition] = sm.F[fSdpSource_FilterCondition]
+	}
+	if sm.F[fSdpSource_InputTables].Pres == Set {
+		dst.InputTables = append(dst.InputTables, src.InputTables...)
+		if dm.F[fSdpSource_InputTables].Pres == Absent {
+			dm.F[fSdpSource_InputTables] = sm.F[fSdpSource_InputTables]
+		}
+	}
+	if sm.F[fSdpSource_OutputTable].Pres == Set {
+		dst.OutputTable = src.OutputTable
+		dm.F[fSdpSource_OutputTable] = sm.F[fSdpSource_OutputTable]
+	}
+	if sm.F[fSdpSource_PipelineId].Pres == Set {
+		dst.PipelineId = src.PipelineId
+		dm.F[fSdpSource_PipelineId] = sm.F[fSdpSource_PipelineId]
+	}
+	if sm.F[fSdpSource_PipelineState].Pres == Set {
+		dst.PipelineState = src.PipelineState
+		dm.F[fSdpSource_PipelineState] = sm.F[fSdpSource_PipelineState]
+	}
+	if sm.F[fSdpSource_TransformationSql].Pres == Set {
+		dst.TransformationSql = src.TransformationSql
+		dm.F[fSdpSource_TransformationSql] = sm.F[fSdpSource_TransformationSql]
+	}
+}
+
+func mergeSecondaryKeys(dst *ml.SecondaryKeys, dm *SecondaryKeysMeta, src *ml.SecondaryKeys, sm *SecondaryKeysMeta) {
+	if sm.FeatureMeta != nil {
+		if dm.FeatureMeta == nil {
+			dm.FeatureMeta = &FeatureReferenceMeta{}
+		}
+		mergeFeatureReference(&dst.Feature, dm.FeatureMeta, &src.Feature, sm.FeatureMeta)
+		dm.F[fSecondaryKeys_Feature] = sm.F[fSecondaryKeys_Feature]
+	}
+	if sm.F[fSecondaryKeys_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fSecondaryKeys_Key] = sm.F[fSecondaryKeys_Key]
+	}
+	if sm.F[fSecondaryKeys_MaxKeys].Pres == Set {
+		dst.MaxKeys = src.MaxKeys
+		dm.F[fSecondaryKeys_MaxKeys] = sm.F[fSecondaryKeys_MaxKeys]
+	}
+}
+
+func mergeSlidingWindow(dst *ml.SlidingWindow, dm *SlidingWindowMeta, src *ml.SlidingWindow, sm *SlidingWindowMeta) {
+	if sm.DelayMeta != nil {
+		if dm.DelayMeta == nil {
+			dm.DelayMeta = &DurationMeta{}
+		}
+		if dst.Delay == nil {
+			dst.Delay = new(duration.Duration)
+		}
+		mergeDuration(dst.Delay, dm.DelayMeta, src.Delay, sm.DelayMeta)
+		dm.F[fSlidingWindow_Delay] = sm.F[fSlidingWindow_Delay]
+	}
+	if sm.OffsetMeta != nil {
+		if dm.OffsetMeta == nil {
+			dm.OffsetMeta = &DurationMeta{}
+		}
+		if dst.Offset == nil {
+			dst.Offset = new(duration.Duration)
+		}
+		mergeDuration(dst.Offset, dm.OffsetMeta, src.Offset, sm.OffsetMeta)
+		dm.F[fSlidingWindow_Offset] = sm.F[fSlidingWindow_Offset]
+	}
+	if sm.F[fSlidingWindow_SlideDuration].Pres == Set {
+		dst.SlideDuration = src.SlideDuration
+		dm.F[fSlidingWindow_SlideDuration] = sm.F[fSlidingWindow_SlideDuration]
+	}
+	if sm.F[fSlidingWindow_WindowDuration].Pres == Set {
+		dst.WindowDuration = src.WindowDuration
+		dm.F[fSlidingWindow_WindowDuration] = sm.F[fSlidingWindow_WindowDuration]
+	}
+}
+
+func mergeSourceLateness(dst *ml.SourceLateness, dm *SourceLatenessMeta, src *ml.SourceLateness, sm *SourceLatenessMeta) {
+	if sm.SettlingDelayMeta != nil {
+		if dm.SettlingDelayMeta == nil {
+			dm.SettlingDelayMeta = &DurationMeta{}
+		}
+		if dst.SettlingDelay == nil {
+			dst.SettlingDelay = new(duration.Duration)
+		}
+		mergeDuration(dst.SettlingDelay, dm.SettlingDelayMeta, src.SettlingDelay, sm.SettlingDelayMeta)
+		dm.F[fSourceLateness_SettlingDelay] = sm.F[fSourceLateness_SettlingDelay]
+	}
+}
+
+func mergeStddevPopFunction(dst *ml.StddevPopFunction, dm *StddevPopFunctionMeta, src *ml.StddevPopFunction, sm *StddevPopFunctionMeta) {
+	if sm.F[fStddevPopFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fStddevPopFunction_Input] = sm.F[fStddevPopFunction_Input]
+	}
+}
+
+func mergeStddevSampFunction(dst *ml.StddevSampFunction, dm *StddevSampFunctionMeta, src *ml.StddevSampFunction, sm *StddevSampFunctionMeta) {
+	if sm.F[fStddevSampFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fStddevSampFunction_Input] = sm.F[fStddevSampFunction_Input]
+	}
+}
+
+func mergeStreamSource(dst *ml.StreamSource, dm *StreamSourceMeta, src *ml.StreamSource, sm *StreamSourceMeta) {
+	if sm.F[fStreamSource_DataframeSchema].Pres == Set {
+		dst.DataframeSchema = src.DataframeSchema
+		dm.F[fStreamSource_DataframeSchema] = sm.F[fStreamSource_DataframeSchema]
+	}
+	if sm.DatePartitionMeta != nil {
+		if dm.DatePartitionMeta == nil {
+			dm.DatePartitionMeta = &DatePartitionMeta{}
+		}
+		if dst.DatePartition == nil {
+			dst.DatePartition = new(ml.DatePartition)
+		}
+		mergeDatePartition(dst.DatePartition, dm.DatePartitionMeta, src.DatePartition, sm.DatePartitionMeta)
+		dm.F[fStreamSource_DatePartition] = sm.F[fStreamSource_DatePartition]
+	}
+	if sm.F[fStreamSource_FilterCondition].Pres == Set {
+		dst.FilterCondition = src.FilterCondition
+		dm.F[fStreamSource_FilterCondition] = sm.F[fStreamSource_FilterCondition]
+	}
+	if sm.F[fStreamSource_FullName].Pres == Set {
+		dst.FullName = src.FullName
+		dm.F[fStreamSource_FullName] = sm.F[fStreamSource_FullName]
+	}
+	if sm.F[fStreamSource_TransformationSql].Pres == Set {
+		dst.TransformationSql = src.TransformationSql
+		dm.F[fStreamSource_TransformationSql] = sm.F[fStreamSource_TransformationSql]
+	}
+}
+
+func mergeStreamingMode(dst *ml.StreamingMode, dm *StreamingModeMeta, src *ml.StreamingMode, sm *StreamingModeMeta) {
+	if sm.F[fStreamingMode_FreshnessTarget].Pres == Set {
+		dst.FreshnessTarget = src.FreshnessTarget
+		dm.F[fStreamingMode_FreshnessTarget] = sm.F[fStreamingMode_FreshnessTarget]
+	}
+	if sm.F[fStreamingMode_MaxRowsPerSecond].Pres == Set {
+		dst.MaxRowsPerSecond = src.MaxRowsPerSecond
+		dm.F[fStreamingMode_MaxRowsPerSecond] = sm.F[fStreamingMode_MaxRowsPerSecond]
+	}
+	if sm.F[fStreamingMode_Mode].Pres == Set {
+		dst.Mode = src.Mode
+		dm.F[fStreamingMode_Mode] = sm.F[fStreamingMode_Mode]
+	}
+	if sm.F[fStreamingMode_ShufflePartitions].Pres == Set {
+		dst.ShufflePartitions = src.ShufflePartitions
+		dm.F[fStreamingMode_ShufflePartitions] = sm.F[fStreamingMode_ShufflePartitions]
+	}
+}
+
+func mergeSumFunction(dst *ml.SumFunction, dm *SumFunctionMeta, src *ml.SumFunction, sm *SumFunctionMeta) {
+	if sm.F[fSumFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fSumFunction_Input] = sm.F[fSumFunction_Input]
+	}
+}
+
+func mergeTableTrigger(dst *ml.TableTrigger, dm *TableTriggerMeta, src *ml.TableTrigger, sm *TableTriggerMeta) {
+	if sm.F[fTableTrigger_Condition].Pres == Set {
+		dst.Condition = src.Condition
+		dm.F[fTableTrigger_Condition] = sm.F[fTableTrigger_Condition]
+	}
+	if sm.MinTimeBetweenTriggersMeta != nil {
+		if dm.MinTimeBetweenTriggersMeta == nil {
+			dm.MinTimeBetweenTriggersMeta = &DurationMeta{}
+		}
+		if dst.MinTimeBetweenTriggers == nil {
+			dst.MinTimeBetweenTriggers = new(duration.Duration)
+		}
+		mergeDuration(dst.MinTimeBetweenTriggers, dm.MinTimeBetweenTriggersMeta, src.MinTimeBetweenTriggers, sm.MinTimeBetweenTriggersMeta)
+		dm.F[fTableTrigger_MinTimeBetweenTriggers] = sm.F[fTableTrigger_MinTimeBetweenTriggers]
+	}
+	if sm.F[fTableTrigger_Paused].Pres == Set {
+		dst.Paused = src.Paused
+		dm.F[fTableTrigger_Paused] = sm.F[fTableTrigger_Paused]
+	}
+	if sm.WaitAfterLastChangeMeta != nil {
+		if dm.WaitAfterLastChangeMeta == nil {
+			dm.WaitAfterLastChangeMeta = &DurationMeta{}
+		}
+		if dst.WaitAfterLastChange == nil {
+			dst.WaitAfterLastChange = new(duration.Duration)
+		}
+		mergeDuration(dst.WaitAfterLastChange, dm.WaitAfterLastChangeMeta, src.WaitAfterLastChange, sm.WaitAfterLastChangeMeta)
+		dm.F[fTableTrigger_WaitAfterLastChange] = sm.F[fTableTrigger_WaitAfterLastChange]
+	}
+}
+
+func mergeTimeWindow(dst *ml.TimeWindow, dm *TimeWindowMeta, src *ml.TimeWindow, sm *TimeWindowMeta) {
+	if sm.ContinuousMeta != nil {
+		if dm.ContinuousMeta == nil {
+			dm.ContinuousMeta = &ContinuousWindowMeta{}
+		}
+		if dst.Continuous == nil {
+			dst.Continuous = new(ml.ContinuousWindow)
+		}
+		mergeContinuousWindow(dst.Continuous, dm.ContinuousMeta, src.Continuous, sm.ContinuousMeta)
+		dm.F[fTimeWindow_Continuous] = sm.F[fTimeWindow_Continuous]
+	}
+	if sm.RollingMeta != nil {
+		if dm.RollingMeta == nil {
+			dm.RollingMeta = &RollingWindowMeta{}
+		}
+		if dst.Rolling == nil {
+			dst.Rolling = new(ml.RollingWindow)
+		}
+		mergeRollingWindow(dst.Rolling, dm.RollingMeta, src.Rolling, sm.RollingMeta)
+		dm.F[fTimeWindow_Rolling] = sm.F[fTimeWindow_Rolling]
+	}
+	if sm.SawtoothMeta != nil {
+		if dm.SawtoothMeta == nil {
+			dm.SawtoothMeta = &SawtoothWindowMeta{}
+		}
+		if dst.Sawtooth == nil {
+			dst.Sawtooth = new(ml.SawtoothWindow)
+		}
+		mergeSawtoothWindow(dst.Sawtooth, dm.SawtoothMeta, src.Sawtooth, sm.SawtoothMeta)
+		dm.F[fTimeWindow_Sawtooth] = sm.F[fTimeWindow_Sawtooth]
+	}
+	if sm.SlidingMeta != nil {
+		if dm.SlidingMeta == nil {
+			dm.SlidingMeta = &SlidingWindowMeta{}
+		}
+		if dst.Sliding == nil {
+			dst.Sliding = new(ml.SlidingWindow)
+		}
+		mergeSlidingWindow(dst.Sliding, dm.SlidingMeta, src.Sliding, sm.SlidingMeta)
+		dm.F[fTimeWindow_Sliding] = sm.F[fTimeWindow_Sliding]
+	}
+	if sm.StartTimeMeta != nil {
+		if dm.StartTimeMeta == nil {
+			dm.StartTimeMeta = &TimeMeta{}
+		}
+		if dst.StartTime == nil {
+			dst.StartTime = new(time.Time)
+		}
+		mergeTime(dst.StartTime, dm.StartTimeMeta, src.StartTime, sm.StartTimeMeta)
+		dm.F[fTimeWindow_StartTime] = sm.F[fTimeWindow_StartTime]
+	}
+	if sm.TumblingMeta != nil {
+		if dm.TumblingMeta == nil {
+			dm.TumblingMeta = &TumblingWindowMeta{}
+		}
+		if dst.Tumbling == nil {
+			dst.Tumbling = new(ml.TumblingWindow)
+		}
+		mergeTumblingWindow(dst.Tumbling, dm.TumblingMeta, src.Tumbling, sm.TumblingMeta)
+		dm.F[fTimeWindow_Tumbling] = sm.F[fTimeWindow_Tumbling]
+	}
+}
+
+func mergeTimeseriesColumn(dst *ml.TimeseriesColumn, dm *TimeseriesColumnMeta, src *ml.TimeseriesColumn, sm *TimeseriesColumnMeta) {
+	if sm.F[fTimeseriesColumn_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fTimeseriesColumn_Name] = sm.F[fTimeseriesColumn_Name]
+	}
+}
+
+func mergeTumblingWindow(dst *ml.TumblingWindow, dm *TumblingWindowMeta, src *ml.TumblingWindow, sm *TumblingWindowMeta) {
+	if sm.DelayMeta != nil {
+		if dm.DelayMeta == nil {
+			dm.DelayMeta = &DurationMeta{}
+		}
+		if dst.Delay == nil {
+			dst.Delay = new(duration.Duration)
+		}
+		mergeDuration(dst.Delay, dm.DelayMeta, src.Delay, sm.DelayMeta)
+		dm.F[fTumblingWindow_Delay] = sm.F[fTumblingWindow_Delay]
+	}
+	if sm.OffsetMeta != nil {
+		if dm.OffsetMeta == nil {
+			dm.OffsetMeta = &DurationMeta{}
+		}
+		if dst.Offset == nil {
+			dst.Offset = new(duration.Duration)
+		}
+		mergeDuration(dst.Offset, dm.OffsetMeta, src.Offset, sm.OffsetMeta)
+		dm.F[fTumblingWindow_Offset] = sm.F[fTumblingWindow_Offset]
+	}
+	if sm.F[fTumblingWindow_WindowDuration].Pres == Set {
+		dst.WindowDuration = src.WindowDuration
+		dm.F[fTumblingWindow_WindowDuration] = sm.F[fTumblingWindow_WindowDuration]
+	}
+}
+
+func mergeUcTraceLocation(dst *ml.UcTraceLocation, dm *UcTraceLocationMeta, src *ml.UcTraceLocation, sm *UcTraceLocationMeta) {
+	if sm.F[fUcTraceLocation_Catalog].Pres == Set {
+		dst.Catalog = src.Catalog
+		dm.F[fUcTraceLocation_Catalog] = sm.F[fUcTraceLocation_Catalog]
+	}
+	if sm.F[fUcTraceLocation_EffectiveTablePrefix].Pres == Set {
+		dst.EffectiveTablePrefix = src.EffectiveTablePrefix
+		dm.F[fUcTraceLocation_EffectiveTablePrefix] = sm.F[fUcTraceLocation_EffectiveTablePrefix]
+	}
+	if sm.F[fUcTraceLocation_Schema].Pres == Set {
+		dst.Schema = src.Schema
+		dm.F[fUcTraceLocation_Schema] = sm.F[fUcTraceLocation_Schema]
+	}
+	if sm.F[fUcTraceLocation_TablePrefix].Pres == Set {
+		dst.TablePrefix = src.TablePrefix
+		dm.F[fUcTraceLocation_TablePrefix] = sm.F[fUcTraceLocation_TablePrefix]
+	}
+}
+
+func mergeVarPopFunction(dst *ml.VarPopFunction, dm *VarPopFunctionMeta, src *ml.VarPopFunction, sm *VarPopFunctionMeta) {
+	if sm.F[fVarPopFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fVarPopFunction_Input] = sm.F[fVarPopFunction_Input]
+	}
+}
+
+func mergeVarSampFunction(dst *ml.VarSampFunction, dm *VarSampFunctionMeta, src *ml.VarSampFunction, sm *VarSampFunctionMeta) {
+	if sm.F[fVarSampFunction_Input].Pres == Set {
+		dst.Input = src.Input
+		dm.F[fVarSampFunction_Input] = sm.F[fVarSampFunction_Input]
+	}
+}
+
+func mergeAdobeAnalyticsOptions(dst *pipelines.AdobeAnalyticsOptions, dm *AdobeAnalyticsOptionsMeta, src *pipelines.AdobeAnalyticsOptions, sm *AdobeAnalyticsOptionsMeta) {
+	if sm.F[fAdobeAnalyticsOptions_AggregationWindow].Pres == Set {
+		dst.AggregationWindow = src.AggregationWindow
+		dm.F[fAdobeAnalyticsOptions_AggregationWindow] = sm.F[fAdobeAnalyticsOptions_AggregationWindow]
+	}
+	if sm.CustomReportOptionsMeta != nil {
+		if dm.CustomReportOptionsMeta == nil {
+			dm.CustomReportOptionsMeta = &AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsMeta{}
+		}
+		mergeAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(&dst.CustomReportOptions, dm.CustomReportOptionsMeta, &src.CustomReportOptions, sm.CustomReportOptionsMeta)
+		dm.F[fAdobeAnalyticsOptions_CustomReportOptions] = sm.F[fAdobeAnalyticsOptions_CustomReportOptions]
+	}
+	if sm.F[fAdobeAnalyticsOptions_SyncStartDate].Pres == Set {
+		dst.SyncStartDate = src.SyncStartDate
+		dm.F[fAdobeAnalyticsOptions_SyncStartDate] = sm.F[fAdobeAnalyticsOptions_SyncStartDate]
+	}
+}
+
+func mergeAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(dst *pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions, dm *AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsMeta, src *pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions, sm *AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsMeta) {
+	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics].Pres == Set {
+		dst.CalculatedMetrics = append(dst.CalculatedMetrics, src.CalculatedMetrics...)
+		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics].Pres == Absent {
+			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics]
+		}
+	}
+	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions].Pres == Set {
+		dst.Dimensions = append(dst.Dimensions, src.Dimensions...)
+		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions].Pres == Absent {
+			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions]
+		}
+	}
+	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeAllReportSuites].Pres == Set {
+		dst.IncludeAllReportSuites = src.IncludeAllReportSuites
+		dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeAllReportSuites] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeAllReportSuites]
+	}
+	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites].Pres == Set {
+		dst.IncludeSpecificReportSuites = append(dst.IncludeSpecificReportSuites, src.IncludeSpecificReportSuites...)
+		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites].Pres == Absent {
+			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites]
+		}
+	}
+	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics].Pres == Set {
+		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics].Pres == Absent {
+			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics]
+		}
+	}
+	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments].Pres == Set {
+		dst.Segments = append(dst.Segments, src.Segments...)
+		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments].Pres == Absent {
+			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments]
+		}
+	}
+}
+
+func mergeApiSourceConnectorConfig(dst *pipelines.ApiSourceConnectorConfig, dm *ApiSourceConnectorConfigMeta, src *pipelines.ApiSourceConnectorConfig, sm *ApiSourceConnectorConfigMeta) {
+	if sm.F[fApiSourceConnectorConfig_Configs].Pres == Set {
+		if dst.Configs == nil {
+			dst.Configs = make(map[string]string, len(src.Configs))
+		}
+		if dm.ConfigsMeta == nil {
+			dm.ConfigsMeta = make(map[string]FieldMeta, len(src.Configs))
+		}
+		for k, v := range src.Configs {
+			dst.Configs[k] = v
+			dm.ConfigsMeta[k] = sm.ConfigsMeta[k]
+		}
+		if dm.F[fApiSourceConnectorConfig_Configs].Pres == Absent {
+			dm.F[fApiSourceConnectorConfig_Configs] = sm.F[fApiSourceConnectorConfig_Configs]
+		}
+	}
+}
+
+func mergeApiSourceConnectorOptions(dst *pipelines.ApiSourceConnectorOptions, dm *ApiSourceConnectorOptionsMeta, src *pipelines.ApiSourceConnectorOptions, sm *ApiSourceConnectorOptionsMeta) {
+	if sm.F[fApiSourceConnectorOptions_Options].Pres == Set {
+		if dst.Options == nil {
+			dst.Options = make(map[string]string, len(src.Options))
+		}
+		if dm.OptionsMeta == nil {
+			dm.OptionsMeta = make(map[string]FieldMeta, len(src.Options))
+		}
+		for k, v := range src.Options {
+			dst.Options[k] = v
+			dm.OptionsMeta[k] = sm.OptionsMeta[k]
+		}
+		if dm.F[fApiSourceConnectorOptions_Options].Pres == Absent {
+			dm.F[fApiSourceConnectorOptions_Options] = sm.F[fApiSourceConnectorOptions_Options]
+		}
+	}
+}
+
+func mergeAutoFullRefreshPolicy(dst *pipelines.AutoFullRefreshPolicy, dm *AutoFullRefreshPolicyMeta, src *pipelines.AutoFullRefreshPolicy, sm *AutoFullRefreshPolicyMeta) {
+	if sm.F[fAutoFullRefreshPolicy_Enabled].Pres == Set {
+		dst.Enabled = src.Enabled
+		dm.F[fAutoFullRefreshPolicy_Enabled] = sm.F[fAutoFullRefreshPolicy_Enabled]
+	}
+	if sm.F[fAutoFullRefreshPolicy_MinIntervalHours].Pres == Set {
+		dst.MinIntervalHours = src.MinIntervalHours
+		dm.F[fAutoFullRefreshPolicy_MinIntervalHours] = sm.F[fAutoFullRefreshPolicy_MinIntervalHours]
+	}
+}
+
+func mergeAvroTransformerOptions(dst *pipelines.AvroTransformerOptions, dm *AvroTransformerOptionsMeta, src *pipelines.AvroTransformerOptions, sm *AvroTransformerOptionsMeta) {
+	if sm.F[fAvroTransformerOptions_ParseMode].Pres == Set {
+		dst.ParseMode = src.ParseMode
+		dm.F[fAvroTransformerOptions_ParseMode] = sm.F[fAvroTransformerOptions_ParseMode]
+	}
+	if sm.F[fAvroTransformerOptions_Schema].Pres == Set {
+		dst.Schema = src.Schema
+		dm.F[fAvroTransformerOptions_Schema] = sm.F[fAvroTransformerOptions_Schema]
+	}
+	if sm.F[fAvroTransformerOptions_SchemaFilePath].Pres == Set {
+		dst.SchemaFilePath = src.SchemaFilePath
+		dm.F[fAvroTransformerOptions_SchemaFilePath] = sm.F[fAvroTransformerOptions_SchemaFilePath]
+	}
+	if sm.SchemaRegistryMeta != nil {
+		if dm.SchemaRegistryMeta == nil {
+			dm.SchemaRegistryMeta = &SchemaRegistryConfigMeta{}
+		}
+		if dst.SchemaRegistry == nil {
+			dst.SchemaRegistry = new(pipelines.SchemaRegistryConfig)
+		}
+		mergeSchemaRegistryConfig(dst.SchemaRegistry, dm.SchemaRegistryMeta, src.SchemaRegistry, sm.SchemaRegistryMeta)
+		dm.F[fAvroTransformerOptions_SchemaRegistry] = sm.F[fAvroTransformerOptions_SchemaRegistry]
+	}
+}
+
+func mergeConfluenceConnectorOptions(dst *pipelines.ConfluenceConnectorOptions, dm *ConfluenceConnectorOptionsMeta, src *pipelines.ConfluenceConnectorOptions, sm *ConfluenceConnectorOptionsMeta) {
+	if sm.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces].Pres == Set {
+		dst.IncludeConfluenceSpaces = append(dst.IncludeConfluenceSpaces, src.IncludeConfluenceSpaces...)
+		if dm.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces].Pres == Absent {
+			dm.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces] = sm.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces]
+		}
+	}
+}
+
+func mergeConfluentSchemaRegistryOptions(dst *pipelines.ConfluentSchemaRegistryOptions, dm *ConfluentSchemaRegistryOptionsMeta, src *pipelines.ConfluentSchemaRegistryOptions, sm *ConfluentSchemaRegistryOptionsMeta) {
+	if sm.F[fConfluentSchemaRegistryOptions_Subject].Pres == Set {
+		dst.Subject = src.Subject
+		dm.F[fConfluentSchemaRegistryOptions_Subject] = sm.F[fConfluentSchemaRegistryOptions_Subject]
+	}
+}
+
+func mergeConnectionParameters(dst *pipelines.ConnectionParameters, dm *ConnectionParametersMeta, src *pipelines.ConnectionParameters, sm *ConnectionParametersMeta) {
+	if sm.F[fConnectionParameters_SourceCatalog].Pres == Set {
+		dst.SourceCatalog = src.SourceCatalog
+		dm.F[fConnectionParameters_SourceCatalog] = sm.F[fConnectionParameters_SourceCatalog]
+	}
+}
+
+func mergeConnectorOptions(dst *pipelines.ConnectorOptions, dm *ConnectorOptionsMeta, src *pipelines.ConnectorOptions, sm *ConnectorOptionsMeta) {
+	if sm.AdobeAnalyticsOptionsMeta != nil {
+		if dm.AdobeAnalyticsOptionsMeta == nil {
+			dm.AdobeAnalyticsOptionsMeta = &AdobeAnalyticsOptionsMeta{}
+		}
+		if dst.AdobeAnalyticsOptions == nil {
+			dst.AdobeAnalyticsOptions = new(pipelines.AdobeAnalyticsOptions)
+		}
+		mergeAdobeAnalyticsOptions(dst.AdobeAnalyticsOptions, dm.AdobeAnalyticsOptionsMeta, src.AdobeAnalyticsOptions, sm.AdobeAnalyticsOptionsMeta)
+		dm.F[fConnectorOptions_AdobeAnalyticsOptions] = sm.F[fConnectorOptions_AdobeAnalyticsOptions]
+	}
+	if sm.ApiSourceConnectorOptionsMeta != nil {
+		if dm.ApiSourceConnectorOptionsMeta == nil {
+			dm.ApiSourceConnectorOptionsMeta = &ApiSourceConnectorOptionsMeta{}
+		}
+		if dst.ApiSourceConnectorOptions == nil {
+			dst.ApiSourceConnectorOptions = new(pipelines.ApiSourceConnectorOptions)
+		}
+		mergeApiSourceConnectorOptions(dst.ApiSourceConnectorOptions, dm.ApiSourceConnectorOptionsMeta, src.ApiSourceConnectorOptions, sm.ApiSourceConnectorOptionsMeta)
+		dm.F[fConnectorOptions_ApiSourceConnectorOptions] = sm.F[fConnectorOptions_ApiSourceConnectorOptions]
+	}
+	if sm.ConfluenceOptionsMeta != nil {
+		if dm.ConfluenceOptionsMeta == nil {
+			dm.ConfluenceOptionsMeta = &ConfluenceConnectorOptionsMeta{}
+		}
+		if dst.ConfluenceOptions == nil {
+			dst.ConfluenceOptions = new(pipelines.ConfluenceConnectorOptions)
+		}
+		mergeConfluenceConnectorOptions(dst.ConfluenceOptions, dm.ConfluenceOptionsMeta, src.ConfluenceOptions, sm.ConfluenceOptionsMeta)
+		dm.F[fConnectorOptions_ConfluenceOptions] = sm.F[fConnectorOptions_ConfluenceOptions]
+	}
+	if sm.GdriveOptionsMeta != nil {
+		if dm.GdriveOptionsMeta == nil {
+			dm.GdriveOptionsMeta = &GoogleDriveOptionsMeta{}
+		}
+		if dst.GdriveOptions == nil {
+			dst.GdriveOptions = new(pipelines.GoogleDriveOptions)
+		}
+		mergeGoogleDriveOptions(dst.GdriveOptions, dm.GdriveOptionsMeta, src.GdriveOptions, sm.GdriveOptionsMeta)
+		dm.F[fConnectorOptions_GdriveOptions] = sm.F[fConnectorOptions_GdriveOptions]
+	}
+	if sm.GoogleAdsOptionsMeta != nil {
+		if dm.GoogleAdsOptionsMeta == nil {
+			dm.GoogleAdsOptionsMeta = &GoogleAdsOptionsMeta{}
+		}
+		if dst.GoogleAdsOptions == nil {
+			dst.GoogleAdsOptions = new(pipelines.GoogleAdsOptions)
+		}
+		mergeGoogleAdsOptions(dst.GoogleAdsOptions, dm.GoogleAdsOptionsMeta, src.GoogleAdsOptions, sm.GoogleAdsOptionsMeta)
+		dm.F[fConnectorOptions_GoogleAdsOptions] = sm.F[fConnectorOptions_GoogleAdsOptions]
+	}
+	if sm.JiraOptionsMeta != nil {
+		if dm.JiraOptionsMeta == nil {
+			dm.JiraOptionsMeta = &JiraConnectorOptionsMeta{}
+		}
+		if dst.JiraOptions == nil {
+			dst.JiraOptions = new(pipelines.JiraConnectorOptions)
+		}
+		mergeJiraConnectorOptions(dst.JiraOptions, dm.JiraOptionsMeta, src.JiraOptions, sm.JiraOptionsMeta)
+		dm.F[fConnectorOptions_JiraOptions] = sm.F[fConnectorOptions_JiraOptions]
+	}
+	if sm.KafkaOptionsMeta != nil {
+		if dm.KafkaOptionsMeta == nil {
+			dm.KafkaOptionsMeta = &KafkaOptionsMeta{}
+		}
+		if dst.KafkaOptions == nil {
+			dst.KafkaOptions = new(pipelines.KafkaOptions)
+		}
+		mergeKafkaOptions(dst.KafkaOptions, dm.KafkaOptionsMeta, src.KafkaOptions, sm.KafkaOptionsMeta)
+		dm.F[fConnectorOptions_KafkaOptions] = sm.F[fConnectorOptions_KafkaOptions]
+	}
+	if sm.LinkedinAdsOptionsMeta != nil {
+		if dm.LinkedinAdsOptionsMeta == nil {
+			dm.LinkedinAdsOptionsMeta = &LinkedInAdsOptionsMeta{}
+		}
+		if dst.LinkedinAdsOptions == nil {
+			dst.LinkedinAdsOptions = new(pipelines.LinkedInAdsOptions)
+		}
+		mergeLinkedInAdsOptions(dst.LinkedinAdsOptions, dm.LinkedinAdsOptionsMeta, src.LinkedinAdsOptions, sm.LinkedinAdsOptionsMeta)
+		dm.F[fConnectorOptions_LinkedinAdsOptions] = sm.F[fConnectorOptions_LinkedinAdsOptions]
+	}
+	if sm.MarketoOptionsMeta != nil {
+		if dm.MarketoOptionsMeta == nil {
+			dm.MarketoOptionsMeta = &MarketoOptionsMeta{}
+		}
+		if dst.MarketoOptions == nil {
+			dst.MarketoOptions = new(pipelines.MarketoOptions)
+		}
+		mergeMarketoOptions(dst.MarketoOptions, dm.MarketoOptionsMeta, src.MarketoOptions, sm.MarketoOptionsMeta)
+		dm.F[fConnectorOptions_MarketoOptions] = sm.F[fConnectorOptions_MarketoOptions]
+	}
+	if sm.MetaAdsOptionsMeta != nil {
+		if dm.MetaAdsOptionsMeta == nil {
+			dm.MetaAdsOptionsMeta = &MetaMarketingOptionsMeta{}
+		}
+		if dst.MetaAdsOptions == nil {
+			dst.MetaAdsOptions = new(pipelines.MetaMarketingOptions)
+		}
+		mergeMetaMarketingOptions(dst.MetaAdsOptions, dm.MetaAdsOptionsMeta, src.MetaAdsOptions, sm.MetaAdsOptionsMeta)
+		dm.F[fConnectorOptions_MetaAdsOptions] = sm.F[fConnectorOptions_MetaAdsOptions]
+	}
+	if sm.OnedriveOptionsMeta != nil {
+		if dm.OnedriveOptionsMeta == nil {
+			dm.OnedriveOptionsMeta = &OneDriveOptionsMeta{}
+		}
+		if dst.OnedriveOptions == nil {
+			dst.OnedriveOptions = new(pipelines.OneDriveOptions)
+		}
+		mergeOneDriveOptions(dst.OnedriveOptions, dm.OnedriveOptionsMeta, src.OnedriveOptions, sm.OnedriveOptionsMeta)
+		dm.F[fConnectorOptions_OnedriveOptions] = sm.F[fConnectorOptions_OnedriveOptions]
+	}
+	if sm.OutlookOptionsMeta != nil {
+		if dm.OutlookOptionsMeta == nil {
+			dm.OutlookOptionsMeta = &OutlookOptionsMeta{}
+		}
+		if dst.OutlookOptions == nil {
+			dst.OutlookOptions = new(pipelines.OutlookOptions)
+		}
+		mergeOutlookOptions(dst.OutlookOptions, dm.OutlookOptionsMeta, src.OutlookOptions, sm.OutlookOptionsMeta)
+		dm.F[fConnectorOptions_OutlookOptions] = sm.F[fConnectorOptions_OutlookOptions]
+	}
+	if sm.RabbitmqOptionsMeta != nil {
+		if dm.RabbitmqOptionsMeta == nil {
+			dm.RabbitmqOptionsMeta = &RabbitmqOptionsMeta{}
+		}
+		if dst.RabbitmqOptions == nil {
+			dst.RabbitmqOptions = new(pipelines.RabbitmqOptions)
+		}
+		mergeRabbitmqOptions(dst.RabbitmqOptions, dm.RabbitmqOptionsMeta, src.RabbitmqOptions, sm.RabbitmqOptionsMeta)
+		dm.F[fConnectorOptions_RabbitmqOptions] = sm.F[fConnectorOptions_RabbitmqOptions]
+	}
+	if sm.RedditAdsOptionsMeta != nil {
+		if dm.RedditAdsOptionsMeta == nil {
+			dm.RedditAdsOptionsMeta = &RedditAdsOptionsMeta{}
+		}
+		if dst.RedditAdsOptions == nil {
+			dst.RedditAdsOptions = new(pipelines.RedditAdsOptions)
+		}
+		mergeRedditAdsOptions(dst.RedditAdsOptions, dm.RedditAdsOptionsMeta, src.RedditAdsOptions, sm.RedditAdsOptionsMeta)
+		dm.F[fConnectorOptions_RedditAdsOptions] = sm.F[fConnectorOptions_RedditAdsOptions]
+	}
+	if sm.SharepointOptionsMeta != nil {
+		if dm.SharepointOptionsMeta == nil {
+			dm.SharepointOptionsMeta = &SharepointOptionsMeta{}
+		}
+		if dst.SharepointOptions == nil {
+			dst.SharepointOptions = new(pipelines.SharepointOptions)
+		}
+		mergeSharepointOptions(dst.SharepointOptions, dm.SharepointOptionsMeta, src.SharepointOptions, sm.SharepointOptionsMeta)
+		dm.F[fConnectorOptions_SharepointOptions] = sm.F[fConnectorOptions_SharepointOptions]
+	}
+	if sm.SmartsheetOptionsMeta != nil {
+		if dm.SmartsheetOptionsMeta == nil {
+			dm.SmartsheetOptionsMeta = &SmartsheetOptionsMeta{}
+		}
+		if dst.SmartsheetOptions == nil {
+			dst.SmartsheetOptions = new(pipelines.SmartsheetOptions)
+		}
+		mergeSmartsheetOptions(dst.SmartsheetOptions, dm.SmartsheetOptionsMeta, src.SmartsheetOptions, sm.SmartsheetOptionsMeta)
+		dm.F[fConnectorOptions_SmartsheetOptions] = sm.F[fConnectorOptions_SmartsheetOptions]
+	}
+	if sm.TiktokAdsOptionsMeta != nil {
+		if dm.TiktokAdsOptionsMeta == nil {
+			dm.TiktokAdsOptionsMeta = &TikTokAdsOptionsMeta{}
+		}
+		if dst.TiktokAdsOptions == nil {
+			dst.TiktokAdsOptions = new(pipelines.TikTokAdsOptions)
+		}
+		mergeTikTokAdsOptions(dst.TiktokAdsOptions, dm.TiktokAdsOptionsMeta, src.TiktokAdsOptions, sm.TiktokAdsOptionsMeta)
+		dm.F[fConnectorOptions_TiktokAdsOptions] = sm.F[fConnectorOptions_TiktokAdsOptions]
+	}
+	if sm.ZendeskSupportOptionsMeta != nil {
+		if dm.ZendeskSupportOptionsMeta == nil {
+			dm.ZendeskSupportOptionsMeta = &ZendeskSupportOptionsMeta{}
+		}
+		if dst.ZendeskSupportOptions == nil {
+			dst.ZendeskSupportOptions = new(pipelines.ZendeskSupportOptions)
+		}
+		mergeZendeskSupportOptions(dst.ZendeskSupportOptions, dm.ZendeskSupportOptionsMeta, src.ZendeskSupportOptions, sm.ZendeskSupportOptionsMeta)
+		dm.F[fConnectorOptions_ZendeskSupportOptions] = sm.F[fConnectorOptions_ZendeskSupportOptions]
+	}
+}
+
+func mergeCronTrigger(dst *pipelines.CronTrigger, dm *CronTriggerMeta, src *pipelines.CronTrigger, sm *CronTriggerMeta) {
+	if sm.F[fCronTrigger_QuartzCronSchedule].Pres == Set {
+		dst.QuartzCronSchedule = src.QuartzCronSchedule
+		dm.F[fCronTrigger_QuartzCronSchedule] = sm.F[fCronTrigger_QuartzCronSchedule]
+	}
+	if sm.F[fCronTrigger_TimezoneId].Pres == Set {
+		dst.TimezoneId = src.TimezoneId
+		dm.F[fCronTrigger_TimezoneId] = sm.F[fCronTrigger_TimezoneId]
+	}
+}
+
+func mergeDataStagingOptions(dst *pipelines.DataStagingOptions, dm *DataStagingOptionsMeta, src *pipelines.DataStagingOptions, sm *DataStagingOptionsMeta) {
+	if sm.F[fDataStagingOptions_CatalogName].Pres == Set {
+		dst.CatalogName = src.CatalogName
+		dm.F[fDataStagingOptions_CatalogName] = sm.F[fDataStagingOptions_CatalogName]
+	}
+	if sm.F[fDataStagingOptions_SchemaName].Pres == Set {
+		dst.SchemaName = src.SchemaName
+		dm.F[fDataStagingOptions_SchemaName] = sm.F[fDataStagingOptions_SchemaName]
+	}
+	if sm.F[fDataStagingOptions_VolumeName].Pres == Set {
+		dst.VolumeName = src.VolumeName
+		dm.F[fDataStagingOptions_VolumeName] = sm.F[fDataStagingOptions_VolumeName]
+	}
+}
+
+func mergeEventLogSpec(dst *pipelines.EventLogSpec, dm *EventLogSpecMeta, src *pipelines.EventLogSpec, sm *EventLogSpecMeta) {
+	if sm.F[fEventLogSpec_Catalog].Pres == Set {
+		dst.Catalog = src.Catalog
+		dm.F[fEventLogSpec_Catalog] = sm.F[fEventLogSpec_Catalog]
+	}
+	if sm.F[fEventLogSpec_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fEventLogSpec_Name] = sm.F[fEventLogSpec_Name]
+	}
+	if sm.F[fEventLogSpec_Schema].Pres == Set {
+		dst.Schema = src.Schema
+		dm.F[fEventLogSpec_Schema] = sm.F[fEventLogSpec_Schema]
+	}
+}
+
+func mergeFileFilter(dst *pipelines.FileFilter, dm *FileFilterMeta, src *pipelines.FileFilter, sm *FileFilterMeta) {
+	if sm.F[fFileFilter_ModifiedAfter].Pres == Set {
+		dst.ModifiedAfter = src.ModifiedAfter
+		dm.F[fFileFilter_ModifiedAfter] = sm.F[fFileFilter_ModifiedAfter]
+	}
+	if sm.F[fFileFilter_ModifiedBefore].Pres == Set {
+		dst.ModifiedBefore = src.ModifiedBefore
+		dm.F[fFileFilter_ModifiedBefore] = sm.F[fFileFilter_ModifiedBefore]
+	}
+	if sm.F[fFileFilter_PathFilter].Pres == Set {
+		dst.PathFilter = src.PathFilter
+		dm.F[fFileFilter_PathFilter] = sm.F[fFileFilter_PathFilter]
+	}
+}
+
+func mergeFileIngestionOptions(dst *pipelines.FileIngestionOptions, dm *FileIngestionOptionsMeta, src *pipelines.FileIngestionOptions, sm *FileIngestionOptionsMeta) {
+	if sm.F[fFileIngestionOptions_CorruptRecordColumn].Pres == Set {
+		dst.CorruptRecordColumn = src.CorruptRecordColumn
+		dm.F[fFileIngestionOptions_CorruptRecordColumn] = sm.F[fFileIngestionOptions_CorruptRecordColumn]
+	}
+	if sm.F[fFileIngestionOptions_FileFilters].Pres == Set {
+		dst.FileFilters = append(dst.FileFilters, src.FileFilters...)
+		dm.FileFiltersMeta = append(dm.FileFiltersMeta, sm.FileFiltersMeta...)
+		if dm.F[fFileIngestionOptions_FileFilters].Pres == Absent {
+			dm.F[fFileIngestionOptions_FileFilters] = sm.F[fFileIngestionOptions_FileFilters]
+		}
+	}
+	if sm.F[fFileIngestionOptions_Format].Pres == Set {
+		dst.Format = src.Format
+		dm.F[fFileIngestionOptions_Format] = sm.F[fFileIngestionOptions_Format]
+	}
+	if sm.F[fFileIngestionOptions_FormatOptions].Pres == Set {
+		if dst.FormatOptions == nil {
+			dst.FormatOptions = make(map[string]string, len(src.FormatOptions))
+		}
+		if dm.FormatOptionsMeta == nil {
+			dm.FormatOptionsMeta = make(map[string]FieldMeta, len(src.FormatOptions))
+		}
+		for k, v := range src.FormatOptions {
+			dst.FormatOptions[k] = v
+			dm.FormatOptionsMeta[k] = sm.FormatOptionsMeta[k]
+		}
+		if dm.F[fFileIngestionOptions_FormatOptions].Pres == Absent {
+			dm.F[fFileIngestionOptions_FormatOptions] = sm.F[fFileIngestionOptions_FormatOptions]
+		}
+	}
+	if sm.F[fFileIngestionOptions_IgnoreCorruptFiles].Pres == Set {
+		dst.IgnoreCorruptFiles = src.IgnoreCorruptFiles
+		dm.F[fFileIngestionOptions_IgnoreCorruptFiles] = sm.F[fFileIngestionOptions_IgnoreCorruptFiles]
+	}
+	if sm.F[fFileIngestionOptions_InferColumnTypes].Pres == Set {
+		dst.InferColumnTypes = src.InferColumnTypes
+		dm.F[fFileIngestionOptions_InferColumnTypes] = sm.F[fFileIngestionOptions_InferColumnTypes]
+	}
+	if sm.F[fFileIngestionOptions_ReaderCaseSensitive].Pres == Set {
+		dst.ReaderCaseSensitive = src.ReaderCaseSensitive
+		dm.F[fFileIngestionOptions_ReaderCaseSensitive] = sm.F[fFileIngestionOptions_ReaderCaseSensitive]
+	}
+	if sm.F[fFileIngestionOptions_RescuedDataColumn].Pres == Set {
+		dst.RescuedDataColumn = src.RescuedDataColumn
+		dm.F[fFileIngestionOptions_RescuedDataColumn] = sm.F[fFileIngestionOptions_RescuedDataColumn]
+	}
+	if sm.F[fFileIngestionOptions_SchemaEvolutionMode].Pres == Set {
+		dst.SchemaEvolutionMode = src.SchemaEvolutionMode
+		dm.F[fFileIngestionOptions_SchemaEvolutionMode] = sm.F[fFileIngestionOptions_SchemaEvolutionMode]
+	}
+	if sm.F[fFileIngestionOptions_SchemaHints].Pres == Set {
+		dst.SchemaHints = src.SchemaHints
+		dm.F[fFileIngestionOptions_SchemaHints] = sm.F[fFileIngestionOptions_SchemaHints]
+	}
+	if sm.F[fFileIngestionOptions_SingleVariantColumn].Pres == Set {
+		dst.SingleVariantColumn = src.SingleVariantColumn
+		dm.F[fFileIngestionOptions_SingleVariantColumn] = sm.F[fFileIngestionOptions_SingleVariantColumn]
+	}
+}
+
+func mergeFileLibrary(dst *pipelines.FileLibrary, dm *FileLibraryMeta, src *pipelines.FileLibrary, sm *FileLibraryMeta) {
+	if sm.F[fFileLibrary_Path].Pres == Set {
+		dst.Path = src.Path
+		dm.F[fFileLibrary_Path] = sm.F[fFileLibrary_Path]
+	}
+}
+
+func mergeFilters(dst *pipelines.Filters, dm *FiltersMeta, src *pipelines.Filters, sm *FiltersMeta) {
+	if sm.F[fFilters_Exclude].Pres == Set {
+		dst.Exclude = append(dst.Exclude, src.Exclude...)
+		if dm.F[fFilters_Exclude].Pres == Absent {
+			dm.F[fFilters_Exclude] = sm.F[fFilters_Exclude]
+		}
+	}
+	if sm.F[fFilters_Include].Pres == Set {
+		dst.Include = append(dst.Include, src.Include...)
+		if dm.F[fFilters_Include].Pres == Absent {
+			dm.F[fFilters_Include] = sm.F[fFilters_Include]
+		}
+	}
+}
+
+func mergeGoogleAdsConfig(dst *pipelines.GoogleAdsConfig, dm *GoogleAdsConfigMeta, src *pipelines.GoogleAdsConfig, sm *GoogleAdsConfigMeta) {
+	if sm.F[fGoogleAdsConfig_ManagerAccountId].Pres == Set {
+		dst.ManagerAccountId = src.ManagerAccountId
+		dm.F[fGoogleAdsConfig_ManagerAccountId] = sm.F[fGoogleAdsConfig_ManagerAccountId]
+	}
+}
+
+func mergeGoogleAdsCustomReportOptions(dst *pipelines.GoogleAdsCustomReportOptions, dm *GoogleAdsCustomReportOptionsMeta, src *pipelines.GoogleAdsCustomReportOptions, sm *GoogleAdsCustomReportOptionsMeta) {
+	if sm.F[fGoogleAdsCustomReportOptions_Metrics].Pres == Set {
+		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		if dm.F[fGoogleAdsCustomReportOptions_Metrics].Pres == Absent {
+			dm.F[fGoogleAdsCustomReportOptions_Metrics] = sm.F[fGoogleAdsCustomReportOptions_Metrics]
+		}
+	}
+	if sm.F[fGoogleAdsCustomReportOptions_Resource].Pres == Set {
+		dst.Resource = src.Resource
+		dm.F[fGoogleAdsCustomReportOptions_Resource] = sm.F[fGoogleAdsCustomReportOptions_Resource]
+	}
+	if sm.F[fGoogleAdsCustomReportOptions_ResourceFields].Pres == Set {
+		dst.ResourceFields = append(dst.ResourceFields, src.ResourceFields...)
+		if dm.F[fGoogleAdsCustomReportOptions_ResourceFields].Pres == Absent {
+			dm.F[fGoogleAdsCustomReportOptions_ResourceFields] = sm.F[fGoogleAdsCustomReportOptions_ResourceFields]
+		}
+	}
+	if sm.F[fGoogleAdsCustomReportOptions_Segments].Pres == Set {
+		dst.Segments = append(dst.Segments, src.Segments...)
+		if dm.F[fGoogleAdsCustomReportOptions_Segments].Pres == Absent {
+			dm.F[fGoogleAdsCustomReportOptions_Segments] = sm.F[fGoogleAdsCustomReportOptions_Segments]
+		}
+	}
+}
+
+func mergeGoogleAdsOptions(dst *pipelines.GoogleAdsOptions, dm *GoogleAdsOptionsMeta, src *pipelines.GoogleAdsOptions, sm *GoogleAdsOptionsMeta) {
+	if sm.CustomReportOptionsMeta != nil {
+		if dm.CustomReportOptionsMeta == nil {
+			dm.CustomReportOptionsMeta = &GoogleAdsCustomReportOptionsMeta{}
+		}
+		if dst.CustomReportOptions == nil {
+			dst.CustomReportOptions = new(pipelines.GoogleAdsCustomReportOptions)
+		}
+		mergeGoogleAdsCustomReportOptions(dst.CustomReportOptions, dm.CustomReportOptionsMeta, src.CustomReportOptions, sm.CustomReportOptionsMeta)
+		dm.F[fGoogleAdsOptions_CustomReportOptions] = sm.F[fGoogleAdsOptions_CustomReportOptions]
+	}
+	if sm.F[fGoogleAdsOptions_LookbackWindowDays].Pres == Set {
+		dst.LookbackWindowDays = src.LookbackWindowDays
+		dm.F[fGoogleAdsOptions_LookbackWindowDays] = sm.F[fGoogleAdsOptions_LookbackWindowDays]
+	}
+	if sm.F[fGoogleAdsOptions_ManagerAccountId].Pres == Set {
+		dst.ManagerAccountId = src.ManagerAccountId
+		dm.F[fGoogleAdsOptions_ManagerAccountId] = sm.F[fGoogleAdsOptions_ManagerAccountId]
+	}
+	if sm.F[fGoogleAdsOptions_SyncStartDate].Pres == Set {
+		dst.SyncStartDate = src.SyncStartDate
+		dm.F[fGoogleAdsOptions_SyncStartDate] = sm.F[fGoogleAdsOptions_SyncStartDate]
+	}
+}
+
+func mergeGoogleDriveOptions(dst *pipelines.GoogleDriveOptions, dm *GoogleDriveOptionsMeta, src *pipelines.GoogleDriveOptions, sm *GoogleDriveOptionsMeta) {
+	if sm.F[fGoogleDriveOptions_EntityType].Pres == Set {
+		dst.EntityType = src.EntityType
+		dm.F[fGoogleDriveOptions_EntityType] = sm.F[fGoogleDriveOptions_EntityType]
+	}
+	if sm.FileIngestionOptionsMeta != nil {
+		if dm.FileIngestionOptionsMeta == nil {
+			dm.FileIngestionOptionsMeta = &FileIngestionOptionsMeta{}
+		}
+		if dst.FileIngestionOptions == nil {
+			dst.FileIngestionOptions = new(pipelines.FileIngestionOptions)
+		}
+		mergeFileIngestionOptions(dst.FileIngestionOptions, dm.FileIngestionOptionsMeta, src.FileIngestionOptions, sm.FileIngestionOptionsMeta)
+		dm.F[fGoogleDriveOptions_FileIngestionOptions] = sm.F[fGoogleDriveOptions_FileIngestionOptions]
+	}
+	if sm.F[fGoogleDriveOptions_Url].Pres == Set {
+		dst.Url = src.Url
+		dm.F[fGoogleDriveOptions_Url] = sm.F[fGoogleDriveOptions_Url]
+	}
+}
+
+func mergeIngestionConfig(dst *pipelines.IngestionConfig, dm *IngestionConfigMeta, src *pipelines.IngestionConfig, sm *IngestionConfigMeta) {
+	if sm.ReportMeta != nil {
+		if dm.ReportMeta == nil {
+			dm.ReportMeta = &ReportSpecMeta{}
+		}
+		if dst.Report == nil {
+			dst.Report = new(pipelines.ReportSpec)
+		}
+		mergeReportSpec(dst.Report, dm.ReportMeta, src.Report, sm.ReportMeta)
+		dm.F[fIngestionConfig_Report] = sm.F[fIngestionConfig_Report]
+	}
+	if sm.SchemaMeta != nil {
+		if dm.SchemaMeta == nil {
+			dm.SchemaMeta = &SchemaSpecMeta{}
+		}
+		if dst.Schema == nil {
+			dst.Schema = new(pipelines.SchemaSpec)
+		}
+		mergeSchemaSpec(dst.Schema, dm.SchemaMeta, src.Schema, sm.SchemaMeta)
+		dm.F[fIngestionConfig_Schema] = sm.F[fIngestionConfig_Schema]
+	}
+	if sm.TableMeta != nil {
+		if dm.TableMeta == nil {
+			dm.TableMeta = &TableSpecMeta{}
+		}
+		if dst.Table == nil {
+			dst.Table = new(pipelines.TableSpec)
+		}
+		mergeTableSpec(dst.Table, dm.TableMeta, src.Table, sm.TableMeta)
+		dm.F[fIngestionConfig_Table] = sm.F[fIngestionConfig_Table]
+	}
+}
+
+func mergeIngestionGatewayPipelineDefinition(dst *pipelines.IngestionGatewayPipelineDefinition, dm *IngestionGatewayPipelineDefinitionMeta, src *pipelines.IngestionGatewayPipelineDefinition, sm *IngestionGatewayPipelineDefinitionMeta) {
+	if sm.F[fIngestionGatewayPipelineDefinition_ConnectionId].Pres == Set {
+		dst.ConnectionId = src.ConnectionId
+		dm.F[fIngestionGatewayPipelineDefinition_ConnectionId] = sm.F[fIngestionGatewayPipelineDefinition_ConnectionId]
+	}
+	if sm.F[fIngestionGatewayPipelineDefinition_ConnectionName].Pres == Set {
+		dst.ConnectionName = src.ConnectionName
+		dm.F[fIngestionGatewayPipelineDefinition_ConnectionName] = sm.F[fIngestionGatewayPipelineDefinition_ConnectionName]
+	}
+	if sm.ConnectionParametersMeta != nil {
+		if dm.ConnectionParametersMeta == nil {
+			dm.ConnectionParametersMeta = &ConnectionParametersMeta{}
+		}
+		if dst.ConnectionParameters == nil {
+			dst.ConnectionParameters = new(pipelines.ConnectionParameters)
+		}
+		mergeConnectionParameters(dst.ConnectionParameters, dm.ConnectionParametersMeta, src.ConnectionParameters, sm.ConnectionParametersMeta)
+		dm.F[fIngestionGatewayPipelineDefinition_ConnectionParameters] = sm.F[fIngestionGatewayPipelineDefinition_ConnectionParameters]
+	}
+	if sm.F[fIngestionGatewayPipelineDefinition_GatewayStorageCatalog].Pres == Set {
+		dst.GatewayStorageCatalog = src.GatewayStorageCatalog
+		dm.F[fIngestionGatewayPipelineDefinition_GatewayStorageCatalog] = sm.F[fIngestionGatewayPipelineDefinition_GatewayStorageCatalog]
+	}
+	if sm.F[fIngestionGatewayPipelineDefinition_GatewayStorageName].Pres == Set {
+		dst.GatewayStorageName = src.GatewayStorageName
+		dm.F[fIngestionGatewayPipelineDefinition_GatewayStorageName] = sm.F[fIngestionGatewayPipelineDefinition_GatewayStorageName]
+	}
+	if sm.F[fIngestionGatewayPipelineDefinition_GatewayStorageSchema].Pres == Set {
+		dst.GatewayStorageSchema = src.GatewayStorageSchema
+		dm.F[fIngestionGatewayPipelineDefinition_GatewayStorageSchema] = sm.F[fIngestionGatewayPipelineDefinition_GatewayStorageSchema]
+	}
+}
+
+func mergeIngestionPipelineDefinition(dst *pipelines.IngestionPipelineDefinition, dm *IngestionPipelineDefinitionMeta, src *pipelines.IngestionPipelineDefinition, sm *IngestionPipelineDefinitionMeta) {
+	if sm.F[fIngestionPipelineDefinition_ConnectionName].Pres == Set {
+		dst.ConnectionName = src.ConnectionName
+		dm.F[fIngestionPipelineDefinition_ConnectionName] = sm.F[fIngestionPipelineDefinition_ConnectionName]
+	}
+	if sm.F[fIngestionPipelineDefinition_ConnectorType].Pres == Set {
+		dst.ConnectorType = src.ConnectorType
+		dm.F[fIngestionPipelineDefinition_ConnectorType] = sm.F[fIngestionPipelineDefinition_ConnectorType]
+	}
+	if sm.DataStagingOptionsMeta != nil {
+		if dm.DataStagingOptionsMeta == nil {
+			dm.DataStagingOptionsMeta = &DataStagingOptionsMeta{}
+		}
+		if dst.DataStagingOptions == nil {
+			dst.DataStagingOptions = new(pipelines.DataStagingOptions)
+		}
+		mergeDataStagingOptions(dst.DataStagingOptions, dm.DataStagingOptionsMeta, src.DataStagingOptions, sm.DataStagingOptionsMeta)
+		dm.F[fIngestionPipelineDefinition_DataStagingOptions] = sm.F[fIngestionPipelineDefinition_DataStagingOptions]
+	}
+	if sm.FullRefreshWindowMeta != nil {
+		if dm.FullRefreshWindowMeta == nil {
+			dm.FullRefreshWindowMeta = &OperationTimeWindowMeta{}
+		}
+		if dst.FullRefreshWindow == nil {
+			dst.FullRefreshWindow = new(pipelines.OperationTimeWindow)
+		}
+		mergeOperationTimeWindow(dst.FullRefreshWindow, dm.FullRefreshWindowMeta, src.FullRefreshWindow, sm.FullRefreshWindowMeta)
+		dm.F[fIngestionPipelineDefinition_FullRefreshWindow] = sm.F[fIngestionPipelineDefinition_FullRefreshWindow]
+	}
+	if sm.F[fIngestionPipelineDefinition_IngestFromUcForeignCatalog].Pres == Set {
+		dst.IngestFromUcForeignCatalog = src.IngestFromUcForeignCatalog
+		dm.F[fIngestionPipelineDefinition_IngestFromUcForeignCatalog] = sm.F[fIngestionPipelineDefinition_IngestFromUcForeignCatalog]
+	}
+	if sm.F[fIngestionPipelineDefinition_IngestionGatewayId].Pres == Set {
+		dst.IngestionGatewayId = src.IngestionGatewayId
+		dm.F[fIngestionPipelineDefinition_IngestionGatewayId] = sm.F[fIngestionPipelineDefinition_IngestionGatewayId]
+	}
+	if sm.F[fIngestionPipelineDefinition_NetsuiteJarPath].Pres == Set {
+		dst.NetsuiteJarPath = src.NetsuiteJarPath
+		dm.F[fIngestionPipelineDefinition_NetsuiteJarPath] = sm.F[fIngestionPipelineDefinition_NetsuiteJarPath]
+	}
+	if sm.F[fIngestionPipelineDefinition_Objects].Pres == Set {
+		dst.Objects = append(dst.Objects, src.Objects...)
+		dm.ObjectsMeta = append(dm.ObjectsMeta, sm.ObjectsMeta...)
+		if dm.F[fIngestionPipelineDefinition_Objects].Pres == Absent {
+			dm.F[fIngestionPipelineDefinition_Objects] = sm.F[fIngestionPipelineDefinition_Objects]
+		}
+	}
+	if sm.F[fIngestionPipelineDefinition_SourceConfigurations].Pres == Set {
+		dst.SourceConfigurations = append(dst.SourceConfigurations, src.SourceConfigurations...)
+		dm.SourceConfigurationsMeta = append(dm.SourceConfigurationsMeta, sm.SourceConfigurationsMeta...)
+		if dm.F[fIngestionPipelineDefinition_SourceConfigurations].Pres == Absent {
+			dm.F[fIngestionPipelineDefinition_SourceConfigurations] = sm.F[fIngestionPipelineDefinition_SourceConfigurations]
+		}
+	}
+	if sm.F[fIngestionPipelineDefinition_SourceType].Pres == Set {
+		dst.SourceType = src.SourceType
+		dm.F[fIngestionPipelineDefinition_SourceType] = sm.F[fIngestionPipelineDefinition_SourceType]
+	}
+	if sm.TableConfigurationMeta != nil {
+		if dm.TableConfigurationMeta == nil {
+			dm.TableConfigurationMeta = &TableSpecificConfigMeta{}
+		}
+		if dst.TableConfiguration == nil {
+			dst.TableConfiguration = new(pipelines.TableSpecificConfig)
+		}
+		mergeTableSpecificConfig(dst.TableConfiguration, dm.TableConfigurationMeta, src.TableConfiguration, sm.TableConfigurationMeta)
+		dm.F[fIngestionPipelineDefinition_TableConfiguration] = sm.F[fIngestionPipelineDefinition_TableConfiguration]
+	}
+}
+
+func mergeIngestionPipelineDefinitionFanoutOptions(dst *pipelines.IngestionPipelineDefinitionFanoutOptions, dm *IngestionPipelineDefinitionFanoutOptionsMeta, src *pipelines.IngestionPipelineDefinitionFanoutOptions, sm *IngestionPipelineDefinitionFanoutOptionsMeta) {
+	if sm.F[fIngestionPipelineDefinitionFanoutOptions_FanoutBy].Pres == Set {
+		dst.FanoutBy = src.FanoutBy
+		dm.F[fIngestionPipelineDefinitionFanoutOptions_FanoutBy] = sm.F[fIngestionPipelineDefinitionFanoutOptions_FanoutBy]
+	}
+	if sm.F[fIngestionPipelineDefinitionFanoutOptions_Transforms].Pres == Set {
+		dst.Transforms = append(dst.Transforms, src.Transforms...)
+		dm.TransformsMeta = append(dm.TransformsMeta, sm.TransformsMeta...)
+		if dm.F[fIngestionPipelineDefinitionFanoutOptions_Transforms].Pres == Absent {
+			dm.F[fIngestionPipelineDefinitionFanoutOptions_Transforms] = sm.F[fIngestionPipelineDefinitionFanoutOptions_Transforms]
+		}
+	}
+}
+
+func mergeIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(dst *pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig, dm *IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta, src *pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig, sm *IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta) {
+	if sm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns].Pres == Set {
+		dst.CursorColumns = append(dst.CursorColumns, src.CursorColumns...)
+		if dm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns].Pres == Absent {
+			dm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns] = sm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns]
+		}
+	}
+	if sm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_DeletionCondition].Pres == Set {
+		dst.DeletionCondition = src.DeletionCondition
+		dm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_DeletionCondition] = sm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_DeletionCondition]
+	}
+	if sm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_HardDeletionSyncMinIntervalInSeconds].Pres == Set {
+		dst.HardDeletionSyncMinIntervalInSeconds = src.HardDeletionSyncMinIntervalInSeconds
+		dm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_HardDeletionSyncMinIntervalInSeconds] = sm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_HardDeletionSyncMinIntervalInSeconds]
+	}
+}
+
+func mergeIngestionPipelineDefinitionWorkdayReportParameters(dst *pipelines.IngestionPipelineDefinitionWorkdayReportParameters, dm *IngestionPipelineDefinitionWorkdayReportParametersMeta, src *pipelines.IngestionPipelineDefinitionWorkdayReportParameters, sm *IngestionPipelineDefinitionWorkdayReportParametersMeta) {
+	if sm.F[fIngestionPipelineDefinitionWorkdayReportParameters_Incremental].Pres == Set {
+		dst.Incremental = src.Incremental
+		dm.F[fIngestionPipelineDefinitionWorkdayReportParameters_Incremental] = sm.F[fIngestionPipelineDefinitionWorkdayReportParameters_Incremental]
+	}
+	if sm.F[fIngestionPipelineDefinitionWorkdayReportParameters_Parameters].Pres == Set {
+		if dst.Parameters == nil {
+			dst.Parameters = make(map[string]string, len(src.Parameters))
+		}
+		if dm.ParametersMeta == nil {
+			dm.ParametersMeta = make(map[string]FieldMeta, len(src.Parameters))
+		}
+		for k, v := range src.Parameters {
+			dst.Parameters[k] = v
+			dm.ParametersMeta[k] = sm.ParametersMeta[k]
+		}
+		if dm.F[fIngestionPipelineDefinitionWorkdayReportParameters_Parameters].Pres == Absent {
+			dm.F[fIngestionPipelineDefinitionWorkdayReportParameters_Parameters] = sm.F[fIngestionPipelineDefinitionWorkdayReportParameters_Parameters]
+		}
+	}
+	if sm.F[fIngestionPipelineDefinitionWorkdayReportParameters_ReportParameters].Pres == Set {
+		dst.ReportParameters = append(dst.ReportParameters, src.ReportParameters...)
+		dm.ReportParametersMeta = append(dm.ReportParametersMeta, sm.ReportParametersMeta...)
+		if dm.F[fIngestionPipelineDefinitionWorkdayReportParameters_ReportParameters].Pres == Absent {
+			dm.F[fIngestionPipelineDefinitionWorkdayReportParameters_ReportParameters] = sm.F[fIngestionPipelineDefinitionWorkdayReportParameters_ReportParameters]
+		}
+	}
+}
+
+func mergeIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(dst *pipelines.IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue, dm *IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValueMeta, src *pipelines.IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue, sm *IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValueMeta) {
+	if sm.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Key] = sm.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Key]
+	}
+	if sm.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Value] = sm.F[fIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue_Value]
+	}
+}
+
+func mergeJiraConnectorOptions(dst *pipelines.JiraConnectorOptions, dm *JiraConnectorOptionsMeta, src *pipelines.JiraConnectorOptions, sm *JiraConnectorOptionsMeta) {
+	if sm.F[fJiraConnectorOptions_IncludeJiraSpaces].Pres == Set {
+		dst.IncludeJiraSpaces = append(dst.IncludeJiraSpaces, src.IncludeJiraSpaces...)
+		if dm.F[fJiraConnectorOptions_IncludeJiraSpaces].Pres == Absent {
+			dm.F[fJiraConnectorOptions_IncludeJiraSpaces] = sm.F[fJiraConnectorOptions_IncludeJiraSpaces]
+		}
+	}
+}
+
+func mergeJsonTransformerOptions(dst *pipelines.JsonTransformerOptions, dm *JsonTransformerOptionsMeta, src *pipelines.JsonTransformerOptions, sm *JsonTransformerOptionsMeta) {
+	if sm.F[fJsonTransformerOptions_AsVariant].Pres == Set {
+		dst.AsVariant = src.AsVariant
+		dm.F[fJsonTransformerOptions_AsVariant] = sm.F[fJsonTransformerOptions_AsVariant]
+	}
+	if sm.F[fJsonTransformerOptions_Schema].Pres == Set {
+		dst.Schema = src.Schema
+		dm.F[fJsonTransformerOptions_Schema] = sm.F[fJsonTransformerOptions_Schema]
+	}
+	if sm.F[fJsonTransformerOptions_SchemaEvolutionMode].Pres == Set {
+		dst.SchemaEvolutionMode = src.SchemaEvolutionMode
+		dm.F[fJsonTransformerOptions_SchemaEvolutionMode] = sm.F[fJsonTransformerOptions_SchemaEvolutionMode]
+	}
+	if sm.F[fJsonTransformerOptions_SchemaFilePath].Pres == Set {
+		dst.SchemaFilePath = src.SchemaFilePath
+		dm.F[fJsonTransformerOptions_SchemaFilePath] = sm.F[fJsonTransformerOptions_SchemaFilePath]
+	}
+	if sm.F[fJsonTransformerOptions_SchemaHints].Pres == Set {
+		dst.SchemaHints = src.SchemaHints
+		dm.F[fJsonTransformerOptions_SchemaHints] = sm.F[fJsonTransformerOptions_SchemaHints]
+	}
+}
+
+func mergeKafkaOptions(dst *pipelines.KafkaOptions, dm *KafkaOptionsMeta, src *pipelines.KafkaOptions, sm *KafkaOptionsMeta) {
+	if sm.F[fKafkaOptions_ClientConfig].Pres == Set {
+		if dst.ClientConfig == nil {
+			dst.ClientConfig = make(map[string]string, len(src.ClientConfig))
+		}
+		if dm.ClientConfigMeta == nil {
+			dm.ClientConfigMeta = make(map[string]FieldMeta, len(src.ClientConfig))
+		}
+		for k, v := range src.ClientConfig {
+			dst.ClientConfig[k] = v
+			dm.ClientConfigMeta[k] = sm.ClientConfigMeta[k]
+		}
+		if dm.F[fKafkaOptions_ClientConfig].Pres == Absent {
+			dm.F[fKafkaOptions_ClientConfig] = sm.F[fKafkaOptions_ClientConfig]
+		}
+	}
+	if sm.KeyTransformerMeta != nil {
+		if dm.KeyTransformerMeta == nil {
+			dm.KeyTransformerMeta = &TransformerMeta{}
+		}
+		if dst.KeyTransformer == nil {
+			dst.KeyTransformer = new(pipelines.Transformer)
+		}
+		mergeTransformer(dst.KeyTransformer, dm.KeyTransformerMeta, src.KeyTransformer, sm.KeyTransformerMeta)
+		dm.F[fKafkaOptions_KeyTransformer] = sm.F[fKafkaOptions_KeyTransformer]
+	}
+	if sm.F[fKafkaOptions_MaxOffsetsPerTrigger].Pres == Set {
+		dst.MaxOffsetsPerTrigger = src.MaxOffsetsPerTrigger
+		dm.F[fKafkaOptions_MaxOffsetsPerTrigger] = sm.F[fKafkaOptions_MaxOffsetsPerTrigger]
+	}
+	if sm.F[fKafkaOptions_StartingOffset].Pres == Set {
+		dst.StartingOffset = src.StartingOffset
+		dm.F[fKafkaOptions_StartingOffset] = sm.F[fKafkaOptions_StartingOffset]
+	}
+	if sm.F[fKafkaOptions_TopicPattern].Pres == Set {
+		dst.TopicPattern = src.TopicPattern
+		dm.F[fKafkaOptions_TopicPattern] = sm.F[fKafkaOptions_TopicPattern]
+	}
+	if sm.F[fKafkaOptions_Topics].Pres == Set {
+		dst.Topics = append(dst.Topics, src.Topics...)
+		if dm.F[fKafkaOptions_Topics].Pres == Absent {
+			dm.F[fKafkaOptions_Topics] = sm.F[fKafkaOptions_Topics]
+		}
+	}
+	if sm.ValueTransformerMeta != nil {
+		if dm.ValueTransformerMeta == nil {
+			dm.ValueTransformerMeta = &TransformerMeta{}
+		}
+		if dst.ValueTransformer == nil {
+			dst.ValueTransformer = new(pipelines.Transformer)
+		}
+		mergeTransformer(dst.ValueTransformer, dm.ValueTransformerMeta, src.ValueTransformer, sm.ValueTransformerMeta)
+		dm.F[fKafkaOptions_ValueTransformer] = sm.F[fKafkaOptions_ValueTransformer]
+	}
+}
+
+func mergeLinkedInAdsOptions(dst *pipelines.LinkedInAdsOptions, dm *LinkedInAdsOptionsMeta, src *pipelines.LinkedInAdsOptions, sm *LinkedInAdsOptionsMeta) {
+	if sm.CustomReportOptionsMeta != nil {
+		if dm.CustomReportOptionsMeta == nil {
+			dm.CustomReportOptionsMeta = &LinkedInAdsOptionsLinkedInAdsCustomReportOptionsMeta{}
+		}
+		if dst.CustomReportOptions == nil {
+			dst.CustomReportOptions = new(pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptions)
+		}
+		mergeLinkedInAdsOptionsLinkedInAdsCustomReportOptions(dst.CustomReportOptions, dm.CustomReportOptionsMeta, src.CustomReportOptions, sm.CustomReportOptionsMeta)
+		dm.F[fLinkedInAdsOptions_CustomReportOptions] = sm.F[fLinkedInAdsOptions_CustomReportOptions]
+	}
+	if sm.F[fLinkedInAdsOptions_LookbackWindowDays].Pres == Set {
+		dst.LookbackWindowDays = src.LookbackWindowDays
+		dm.F[fLinkedInAdsOptions_LookbackWindowDays] = sm.F[fLinkedInAdsOptions_LookbackWindowDays]
+	}
+	if sm.F[fLinkedInAdsOptions_SyncStartDate].Pres == Set {
+		dst.SyncStartDate = src.SyncStartDate
+		dm.F[fLinkedInAdsOptions_SyncStartDate] = sm.F[fLinkedInAdsOptions_SyncStartDate]
+	}
+}
+
+func mergeLinkedInAdsOptionsLinkedInAdsCustomReportOptions(dst *pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptions, dm *LinkedInAdsOptionsLinkedInAdsCustomReportOptionsMeta, src *pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptions, sm *LinkedInAdsOptionsLinkedInAdsCustomReportOptionsMeta) {
+	if sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_EntityGranularity].Pres == Set {
+		dst.EntityGranularity = append(dst.EntityGranularity, src.EntityGranularity...)
+		if dm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_EntityGranularity].Pres == Absent {
+			dm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_EntityGranularity] = sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_EntityGranularity]
+		}
+	}
+	if sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Finder].Pres == Set {
+		dst.Finder = src.Finder
+		dm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Finder] = sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Finder]
+	}
+	if sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics].Pres == Set {
+		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		if dm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics].Pres == Absent {
+			dm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics] = sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics]
+		}
+	}
+	if sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_TimeGranularity].Pres == Set {
+		dst.TimeGranularity = src.TimeGranularity
+		dm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_TimeGranularity] = sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_TimeGranularity]
+	}
+}
+
+func mergeManualTrigger(dst *pipelines.ManualTrigger, dm *ManualTriggerMeta, src *pipelines.ManualTrigger, sm *ManualTriggerMeta) {
+}
+
+func mergeMarketoOptions(dst *pipelines.MarketoOptions, dm *MarketoOptionsMeta, src *pipelines.MarketoOptions, sm *MarketoOptionsMeta) {
+	if sm.F[fMarketoOptions_SyncStartDate].Pres == Set {
+		dst.SyncStartDate = src.SyncStartDate
+		dm.F[fMarketoOptions_SyncStartDate] = sm.F[fMarketoOptions_SyncStartDate]
+	}
+}
+
+func mergeMetaMarketingOptions(dst *pipelines.MetaMarketingOptions, dm *MetaMarketingOptionsMeta, src *pipelines.MetaMarketingOptions, sm *MetaMarketingOptionsMeta) {
+	if sm.F[fMetaMarketingOptions_ActionAttributionWindows].Pres == Set {
+		dst.ActionAttributionWindows = append(dst.ActionAttributionWindows, src.ActionAttributionWindows...)
+		if dm.F[fMetaMarketingOptions_ActionAttributionWindows].Pres == Absent {
+			dm.F[fMetaMarketingOptions_ActionAttributionWindows] = sm.F[fMetaMarketingOptions_ActionAttributionWindows]
+		}
+	}
+	if sm.F[fMetaMarketingOptions_ActionBreakdowns].Pres == Set {
+		dst.ActionBreakdowns = append(dst.ActionBreakdowns, src.ActionBreakdowns...)
+		if dm.F[fMetaMarketingOptions_ActionBreakdowns].Pres == Absent {
+			dm.F[fMetaMarketingOptions_ActionBreakdowns] = sm.F[fMetaMarketingOptions_ActionBreakdowns]
+		}
+	}
+	if sm.F[fMetaMarketingOptions_ActionReportTime].Pres == Set {
+		dst.ActionReportTime = src.ActionReportTime
+		dm.F[fMetaMarketingOptions_ActionReportTime] = sm.F[fMetaMarketingOptions_ActionReportTime]
+	}
+	if sm.F[fMetaMarketingOptions_Breakdowns].Pres == Set {
+		dst.Breakdowns = append(dst.Breakdowns, src.Breakdowns...)
+		if dm.F[fMetaMarketingOptions_Breakdowns].Pres == Absent {
+			dm.F[fMetaMarketingOptions_Breakdowns] = sm.F[fMetaMarketingOptions_Breakdowns]
+		}
+	}
+	if sm.F[fMetaMarketingOptions_CustomInsightsLookbackWindow].Pres == Set {
+		dst.CustomInsightsLookbackWindow = src.CustomInsightsLookbackWindow
+		dm.F[fMetaMarketingOptions_CustomInsightsLookbackWindow] = sm.F[fMetaMarketingOptions_CustomInsightsLookbackWindow]
+	}
+	if sm.CustomReportOptionsMeta != nil {
+		if dm.CustomReportOptionsMeta == nil {
+			dm.CustomReportOptionsMeta = &MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta{}
+		}
+		if dst.CustomReportOptions == nil {
+			dst.CustomReportOptions = new(pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions)
+		}
+		mergeMetaMarketingOptionsMetaMarketingCustomReportOptions(dst.CustomReportOptions, dm.CustomReportOptionsMeta, src.CustomReportOptions, sm.CustomReportOptionsMeta)
+		dm.F[fMetaMarketingOptions_CustomReportOptions] = sm.F[fMetaMarketingOptions_CustomReportOptions]
+	}
+	if sm.F[fMetaMarketingOptions_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fMetaMarketingOptions_Level] = sm.F[fMetaMarketingOptions_Level]
+	}
+	if sm.F[fMetaMarketingOptions_StartDate].Pres == Set {
+		dst.StartDate = src.StartDate
+		dm.F[fMetaMarketingOptions_StartDate] = sm.F[fMetaMarketingOptions_StartDate]
+	}
+	if sm.F[fMetaMarketingOptions_TimeIncrement].Pres == Set {
+		dst.TimeIncrement = src.TimeIncrement
+		dm.F[fMetaMarketingOptions_TimeIncrement] = sm.F[fMetaMarketingOptions_TimeIncrement]
+	}
+}
+
+func mergeMetaMarketingOptionsMetaMarketingCustomReportOptions(dst *pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions, dm *MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta, src *pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions, sm *MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta) {
+	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows].Pres == Set {
+		dst.ActionAttributionWindows = append(dst.ActionAttributionWindows, src.ActionAttributionWindows...)
+		if dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows].Pres == Absent {
+			dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows]
+		}
+	}
+	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns].Pres == Set {
+		dst.ActionBreakdowns = append(dst.ActionBreakdowns, src.ActionBreakdowns...)
+		if dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns].Pres == Absent {
+			dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns]
+		}
+	}
+	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionReportTime].Pres == Set {
+		dst.ActionReportTime = src.ActionReportTime
+		dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionReportTime] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionReportTime]
+	}
+	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns].Pres == Set {
+		dst.Breakdowns = append(dst.Breakdowns, src.Breakdowns...)
+		if dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns].Pres == Absent {
+			dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns]
+		}
+	}
+	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Level] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Level]
+	}
+	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_TimeIncrement].Pres == Set {
+		dst.TimeIncrement = src.TimeIncrement
+		dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_TimeIncrement] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_TimeIncrement]
+	}
+}
+
+func mergeNotebookLibrary(dst *pipelines.NotebookLibrary, dm *NotebookLibraryMeta, src *pipelines.NotebookLibrary, sm *NotebookLibraryMeta) {
+	if sm.F[fNotebookLibrary_Path].Pres == Set {
+		dst.Path = src.Path
+		dm.F[fNotebookLibrary_Path] = sm.F[fNotebookLibrary_Path]
+	}
+}
+
+func mergeNotifications(dst *pipelines.Notifications, dm *NotificationsMeta, src *pipelines.Notifications, sm *NotificationsMeta) {
+	if sm.F[fNotifications_Alerts].Pres == Set {
+		dst.Alerts = append(dst.Alerts, src.Alerts...)
+		if dm.F[fNotifications_Alerts].Pres == Absent {
+			dm.F[fNotifications_Alerts] = sm.F[fNotifications_Alerts]
+		}
+	}
+	if sm.F[fNotifications_EmailRecipients].Pres == Set {
+		dst.EmailRecipients = append(dst.EmailRecipients, src.EmailRecipients...)
+		if dm.F[fNotifications_EmailRecipients].Pres == Absent {
+			dm.F[fNotifications_EmailRecipients] = sm.F[fNotifications_EmailRecipients]
+		}
+	}
+}
+
+func mergeOneDriveOptions(dst *pipelines.OneDriveOptions, dm *OneDriveOptionsMeta, src *pipelines.OneDriveOptions, sm *OneDriveOptionsMeta) {
+	if sm.F[fOneDriveOptions_EntityType].Pres == Set {
+		dst.EntityType = src.EntityType
+		dm.F[fOneDriveOptions_EntityType] = sm.F[fOneDriveOptions_EntityType]
+	}
+	if sm.FileIngestionOptionsMeta != nil {
+		if dm.FileIngestionOptionsMeta == nil {
+			dm.FileIngestionOptionsMeta = &FileIngestionOptionsMeta{}
+		}
+		if dst.FileIngestionOptions == nil {
+			dst.FileIngestionOptions = new(pipelines.FileIngestionOptions)
+		}
+		mergeFileIngestionOptions(dst.FileIngestionOptions, dm.FileIngestionOptionsMeta, src.FileIngestionOptions, sm.FileIngestionOptionsMeta)
+		dm.F[fOneDriveOptions_FileIngestionOptions] = sm.F[fOneDriveOptions_FileIngestionOptions]
+	}
+	if sm.F[fOneDriveOptions_Url].Pres == Set {
+		dst.Url = src.Url
+		dm.F[fOneDriveOptions_Url] = sm.F[fOneDriveOptions_Url]
+	}
+}
+
+func mergeOperationTimeWindow(dst *pipelines.OperationTimeWindow, dm *OperationTimeWindowMeta, src *pipelines.OperationTimeWindow, sm *OperationTimeWindowMeta) {
+	if sm.F[fOperationTimeWindow_DaysOfWeek].Pres == Set {
+		dst.DaysOfWeek = append(dst.DaysOfWeek, src.DaysOfWeek...)
+		if dm.F[fOperationTimeWindow_DaysOfWeek].Pres == Absent {
+			dm.F[fOperationTimeWindow_DaysOfWeek] = sm.F[fOperationTimeWindow_DaysOfWeek]
+		}
+	}
+	if sm.F[fOperationTimeWindow_StartHour].Pres == Set {
+		dst.StartHour = src.StartHour
+		dm.F[fOperationTimeWindow_StartHour] = sm.F[fOperationTimeWindow_StartHour]
+	}
+	if sm.F[fOperationTimeWindow_TimeZoneId].Pres == Set {
+		dst.TimeZoneId = src.TimeZoneId
+		dm.F[fOperationTimeWindow_TimeZoneId] = sm.F[fOperationTimeWindow_TimeZoneId]
+	}
+}
+
+func mergeOutlookOptions(dst *pipelines.OutlookOptions, dm *OutlookOptionsMeta, src *pipelines.OutlookOptions, sm *OutlookOptionsMeta) {
+	if sm.F[fOutlookOptions_AttachmentMode].Pres == Set {
+		dst.AttachmentMode = src.AttachmentMode
+		dm.F[fOutlookOptions_AttachmentMode] = sm.F[fOutlookOptions_AttachmentMode]
+	}
+	if sm.F[fOutlookOptions_BodyFormat].Pres == Set {
+		dst.BodyFormat = src.BodyFormat
+		dm.F[fOutlookOptions_BodyFormat] = sm.F[fOutlookOptions_BodyFormat]
+	}
+	if sm.F[fOutlookOptions_FolderFilter].Pres == Set {
+		dst.FolderFilter = append(dst.FolderFilter, src.FolderFilter...)
+		if dm.F[fOutlookOptions_FolderFilter].Pres == Absent {
+			dm.F[fOutlookOptions_FolderFilter] = sm.F[fOutlookOptions_FolderFilter]
+		}
+	}
+	if sm.F[fOutlookOptions_IncludeFolders].Pres == Set {
+		dst.IncludeFolders = append(dst.IncludeFolders, src.IncludeFolders...)
+		if dm.F[fOutlookOptions_IncludeFolders].Pres == Absent {
+			dm.F[fOutlookOptions_IncludeFolders] = sm.F[fOutlookOptions_IncludeFolders]
+		}
+	}
+	if sm.F[fOutlookOptions_IncludeMailboxes].Pres == Set {
+		dst.IncludeMailboxes = append(dst.IncludeMailboxes, src.IncludeMailboxes...)
+		if dm.F[fOutlookOptions_IncludeMailboxes].Pres == Absent {
+			dm.F[fOutlookOptions_IncludeMailboxes] = sm.F[fOutlookOptions_IncludeMailboxes]
+		}
+	}
+	if sm.F[fOutlookOptions_IncludeSenders].Pres == Set {
+		dst.IncludeSenders = append(dst.IncludeSenders, src.IncludeSenders...)
+		if dm.F[fOutlookOptions_IncludeSenders].Pres == Absent {
+			dm.F[fOutlookOptions_IncludeSenders] = sm.F[fOutlookOptions_IncludeSenders]
+		}
+	}
+	if sm.F[fOutlookOptions_IncludeSubjects].Pres == Set {
+		dst.IncludeSubjects = append(dst.IncludeSubjects, src.IncludeSubjects...)
+		if dm.F[fOutlookOptions_IncludeSubjects].Pres == Absent {
+			dm.F[fOutlookOptions_IncludeSubjects] = sm.F[fOutlookOptions_IncludeSubjects]
+		}
+	}
+	if sm.F[fOutlookOptions_SenderFilter].Pres == Set {
+		dst.SenderFilter = append(dst.SenderFilter, src.SenderFilter...)
+		if dm.F[fOutlookOptions_SenderFilter].Pres == Absent {
+			dm.F[fOutlookOptions_SenderFilter] = sm.F[fOutlookOptions_SenderFilter]
+		}
+	}
+	if sm.F[fOutlookOptions_StartDate].Pres == Set {
+		dst.StartDate = src.StartDate
+		dm.F[fOutlookOptions_StartDate] = sm.F[fOutlookOptions_StartDate]
+	}
+	if sm.F[fOutlookOptions_SubjectFilter].Pres == Set {
+		dst.SubjectFilter = append(dst.SubjectFilter, src.SubjectFilter...)
+		if dm.F[fOutlookOptions_SubjectFilter].Pres == Absent {
+			dm.F[fOutlookOptions_SubjectFilter] = sm.F[fOutlookOptions_SubjectFilter]
+		}
+	}
+}
+
+func mergePathPattern(dst *pipelines.PathPattern, dm *PathPatternMeta, src *pipelines.PathPattern, sm *PathPatternMeta) {
+	if sm.F[fPathPattern_Include].Pres == Set {
+		dst.Include = src.Include
+		dm.F[fPathPattern_Include] = sm.F[fPathPattern_Include]
+	}
+}
+
+func mergePipelineCluster(dst *pipelines.PipelineCluster, dm *PipelineClusterMeta, src *pipelines.PipelineCluster, sm *PipelineClusterMeta) {
+	if sm.F[fPipelineCluster_ApplyPolicyDefaultValues].Pres == Set {
+		dst.ApplyPolicyDefaultValues = src.ApplyPolicyDefaultValues
+		dm.F[fPipelineCluster_ApplyPolicyDefaultValues] = sm.F[fPipelineCluster_ApplyPolicyDefaultValues]
+	}
+	if sm.AutoscaleMeta != nil {
+		if dm.AutoscaleMeta == nil {
+			dm.AutoscaleMeta = &PipelineClusterAutoscaleMeta{}
+		}
+		if dst.Autoscale == nil {
+			dst.Autoscale = new(pipelines.PipelineClusterAutoscale)
+		}
+		mergePipelineClusterAutoscale(dst.Autoscale, dm.AutoscaleMeta, src.Autoscale, sm.AutoscaleMeta)
+		dm.F[fPipelineCluster_Autoscale] = sm.F[fPipelineCluster_Autoscale]
+	}
+	if sm.AwsAttributesMeta != nil {
+		if dm.AwsAttributesMeta == nil {
+			dm.AwsAttributesMeta = &AwsAttributesMeta{}
+		}
+		if dst.AwsAttributes == nil {
+			dst.AwsAttributes = new(compute.AwsAttributes)
+		}
+		mergeAwsAttributes(dst.AwsAttributes, dm.AwsAttributesMeta, src.AwsAttributes, sm.AwsAttributesMeta)
+		dm.F[fPipelineCluster_AwsAttributes] = sm.F[fPipelineCluster_AwsAttributes]
+	}
+	if sm.AzureAttributesMeta != nil {
+		if dm.AzureAttributesMeta == nil {
+			dm.AzureAttributesMeta = &AzureAttributesMeta{}
+		}
+		if dst.AzureAttributes == nil {
+			dst.AzureAttributes = new(compute.AzureAttributes)
+		}
+		mergeAzureAttributes(dst.AzureAttributes, dm.AzureAttributesMeta, src.AzureAttributes, sm.AzureAttributesMeta)
+		dm.F[fPipelineCluster_AzureAttributes] = sm.F[fPipelineCluster_AzureAttributes]
+	}
+	if sm.ClusterLogConfMeta != nil {
+		if dm.ClusterLogConfMeta == nil {
+			dm.ClusterLogConfMeta = &ClusterLogConfMeta{}
+		}
+		if dst.ClusterLogConf == nil {
+			dst.ClusterLogConf = new(compute.ClusterLogConf)
+		}
+		mergeClusterLogConf(dst.ClusterLogConf, dm.ClusterLogConfMeta, src.ClusterLogConf, sm.ClusterLogConfMeta)
+		dm.F[fPipelineCluster_ClusterLogConf] = sm.F[fPipelineCluster_ClusterLogConf]
+	}
+	if sm.F[fPipelineCluster_CustomTags].Pres == Set {
+		if dst.CustomTags == nil {
+			dst.CustomTags = make(map[string]string, len(src.CustomTags))
+		}
+		if dm.CustomTagsMeta == nil {
+			dm.CustomTagsMeta = make(map[string]FieldMeta, len(src.CustomTags))
+		}
+		for k, v := range src.CustomTags {
+			dst.CustomTags[k] = v
+			dm.CustomTagsMeta[k] = sm.CustomTagsMeta[k]
+		}
+		if dm.F[fPipelineCluster_CustomTags].Pres == Absent {
+			dm.F[fPipelineCluster_CustomTags] = sm.F[fPipelineCluster_CustomTags]
+		}
+	}
+	if sm.F[fPipelineCluster_DriverInstancePoolId].Pres == Set {
+		dst.DriverInstancePoolId = src.DriverInstancePoolId
+		dm.F[fPipelineCluster_DriverInstancePoolId] = sm.F[fPipelineCluster_DriverInstancePoolId]
+	}
+	if sm.F[fPipelineCluster_DriverNodeTypeId].Pres == Set {
+		dst.DriverNodeTypeId = src.DriverNodeTypeId
+		dm.F[fPipelineCluster_DriverNodeTypeId] = sm.F[fPipelineCluster_DriverNodeTypeId]
+	}
+	if sm.F[fPipelineCluster_EnableLocalDiskEncryption].Pres == Set {
+		dst.EnableLocalDiskEncryption = src.EnableLocalDiskEncryption
+		dm.F[fPipelineCluster_EnableLocalDiskEncryption] = sm.F[fPipelineCluster_EnableLocalDiskEncryption]
+	}
+	if sm.GcpAttributesMeta != nil {
+		if dm.GcpAttributesMeta == nil {
+			dm.GcpAttributesMeta = &GcpAttributesMeta{}
+		}
+		if dst.GcpAttributes == nil {
+			dst.GcpAttributes = new(compute.GcpAttributes)
+		}
+		mergeGcpAttributes(dst.GcpAttributes, dm.GcpAttributesMeta, src.GcpAttributes, sm.GcpAttributesMeta)
+		dm.F[fPipelineCluster_GcpAttributes] = sm.F[fPipelineCluster_GcpAttributes]
+	}
+	if sm.F[fPipelineCluster_InitScripts].Pres == Set {
+		dst.InitScripts = append(dst.InitScripts, src.InitScripts...)
+		dm.InitScriptsMeta = append(dm.InitScriptsMeta, sm.InitScriptsMeta...)
+		if dm.F[fPipelineCluster_InitScripts].Pres == Absent {
+			dm.F[fPipelineCluster_InitScripts] = sm.F[fPipelineCluster_InitScripts]
+		}
+	}
+	if sm.F[fPipelineCluster_InstancePoolId].Pres == Set {
+		dst.InstancePoolId = src.InstancePoolId
+		dm.F[fPipelineCluster_InstancePoolId] = sm.F[fPipelineCluster_InstancePoolId]
+	}
+	if sm.F[fPipelineCluster_Label].Pres == Set {
+		dst.Label = src.Label
+		dm.F[fPipelineCluster_Label] = sm.F[fPipelineCluster_Label]
+	}
+	if sm.F[fPipelineCluster_NodeTypeId].Pres == Set {
+		dst.NodeTypeId = src.NodeTypeId
+		dm.F[fPipelineCluster_NodeTypeId] = sm.F[fPipelineCluster_NodeTypeId]
+	}
+	if sm.F[fPipelineCluster_NumWorkers].Pres == Set {
+		dst.NumWorkers = src.NumWorkers
+		dm.F[fPipelineCluster_NumWorkers] = sm.F[fPipelineCluster_NumWorkers]
+	}
+	if sm.F[fPipelineCluster_PolicyId].Pres == Set {
+		dst.PolicyId = src.PolicyId
+		dm.F[fPipelineCluster_PolicyId] = sm.F[fPipelineCluster_PolicyId]
+	}
+	if sm.F[fPipelineCluster_SparkConf].Pres == Set {
+		if dst.SparkConf == nil {
+			dst.SparkConf = make(map[string]string, len(src.SparkConf))
+		}
+		if dm.SparkConfMeta == nil {
+			dm.SparkConfMeta = make(map[string]FieldMeta, len(src.SparkConf))
+		}
+		for k, v := range src.SparkConf {
+			dst.SparkConf[k] = v
+			dm.SparkConfMeta[k] = sm.SparkConfMeta[k]
+		}
+		if dm.F[fPipelineCluster_SparkConf].Pres == Absent {
+			dm.F[fPipelineCluster_SparkConf] = sm.F[fPipelineCluster_SparkConf]
+		}
+	}
+	if sm.F[fPipelineCluster_SparkEnvVars].Pres == Set {
+		if dst.SparkEnvVars == nil {
+			dst.SparkEnvVars = make(map[string]string, len(src.SparkEnvVars))
+		}
+		if dm.SparkEnvVarsMeta == nil {
+			dm.SparkEnvVarsMeta = make(map[string]FieldMeta, len(src.SparkEnvVars))
+		}
+		for k, v := range src.SparkEnvVars {
+			dst.SparkEnvVars[k] = v
+			dm.SparkEnvVarsMeta[k] = sm.SparkEnvVarsMeta[k]
+		}
+		if dm.F[fPipelineCluster_SparkEnvVars].Pres == Absent {
+			dm.F[fPipelineCluster_SparkEnvVars] = sm.F[fPipelineCluster_SparkEnvVars]
+		}
+	}
+	if sm.F[fPipelineCluster_SshPublicKeys].Pres == Set {
+		dst.SshPublicKeys = append(dst.SshPublicKeys, src.SshPublicKeys...)
+		if dm.F[fPipelineCluster_SshPublicKeys].Pres == Absent {
+			dm.F[fPipelineCluster_SshPublicKeys] = sm.F[fPipelineCluster_SshPublicKeys]
+		}
+	}
+}
+
+func mergePipelineClusterAutoscale(dst *pipelines.PipelineClusterAutoscale, dm *PipelineClusterAutoscaleMeta, src *pipelines.PipelineClusterAutoscale, sm *PipelineClusterAutoscaleMeta) {
+	if sm.F[fPipelineClusterAutoscale_MaxWorkers].Pres == Set {
+		dst.MaxWorkers = src.MaxWorkers
+		dm.F[fPipelineClusterAutoscale_MaxWorkers] = sm.F[fPipelineClusterAutoscale_MaxWorkers]
+	}
+	if sm.F[fPipelineClusterAutoscale_MinWorkers].Pres == Set {
+		dst.MinWorkers = src.MinWorkers
+		dm.F[fPipelineClusterAutoscale_MinWorkers] = sm.F[fPipelineClusterAutoscale_MinWorkers]
+	}
+	if sm.F[fPipelineClusterAutoscale_Mode].Pres == Set {
+		dst.Mode = src.Mode
+		dm.F[fPipelineClusterAutoscale_Mode] = sm.F[fPipelineClusterAutoscale_Mode]
+	}
+}
+
+func mergePipelineDeployment(dst *pipelines.PipelineDeployment, dm *PipelineDeploymentMeta, src *pipelines.PipelineDeployment, sm *PipelineDeploymentMeta) {
+	if sm.F[fPipelineDeployment_DeploymentId].Pres == Set {
+		dst.DeploymentId = src.DeploymentId
+		dm.F[fPipelineDeployment_DeploymentId] = sm.F[fPipelineDeployment_DeploymentId]
+	}
+	if sm.F[fPipelineDeployment_Kind].Pres == Set {
+		dst.Kind = src.Kind
+		dm.F[fPipelineDeployment_Kind] = sm.F[fPipelineDeployment_Kind]
+	}
+	if sm.F[fPipelineDeployment_MetadataFilePath].Pres == Set {
+		dst.MetadataFilePath = src.MetadataFilePath
+		dm.F[fPipelineDeployment_MetadataFilePath] = sm.F[fPipelineDeployment_MetadataFilePath]
+	}
+	if sm.F[fPipelineDeployment_VersionId].Pres == Set {
+		dst.VersionId = src.VersionId
+		dm.F[fPipelineDeployment_VersionId] = sm.F[fPipelineDeployment_VersionId]
+	}
+}
+
+func mergePipelineLibrary(dst *pipelines.PipelineLibrary, dm *PipelineLibraryMeta, src *pipelines.PipelineLibrary, sm *PipelineLibraryMeta) {
+	if sm.FileMeta != nil {
+		if dm.FileMeta == nil {
+			dm.FileMeta = &FileLibraryMeta{}
+		}
+		if dst.File == nil {
+			dst.File = new(pipelines.FileLibrary)
+		}
+		mergeFileLibrary(dst.File, dm.FileMeta, src.File, sm.FileMeta)
+		dm.F[fPipelineLibrary_File] = sm.F[fPipelineLibrary_File]
+	}
+	if sm.GlobMeta != nil {
+		if dm.GlobMeta == nil {
+			dm.GlobMeta = &PathPatternMeta{}
+		}
+		if dst.Glob == nil {
+			dst.Glob = new(pipelines.PathPattern)
+		}
+		mergePathPattern(dst.Glob, dm.GlobMeta, src.Glob, sm.GlobMeta)
+		dm.F[fPipelineLibrary_Glob] = sm.F[fPipelineLibrary_Glob]
+	}
+	if sm.F[fPipelineLibrary_Jar].Pres == Set {
+		dst.Jar = src.Jar
+		dm.F[fPipelineLibrary_Jar] = sm.F[fPipelineLibrary_Jar]
+	}
+	if sm.MavenMeta != nil {
+		if dm.MavenMeta == nil {
+			dm.MavenMeta = &MavenLibraryMeta{}
+		}
+		if dst.Maven == nil {
+			dst.Maven = new(compute.MavenLibrary)
+		}
+		mergeMavenLibrary(dst.Maven, dm.MavenMeta, src.Maven, sm.MavenMeta)
+		dm.F[fPipelineLibrary_Maven] = sm.F[fPipelineLibrary_Maven]
+	}
+	if sm.NotebookMeta != nil {
+		if dm.NotebookMeta == nil {
+			dm.NotebookMeta = &NotebookLibraryMeta{}
+		}
+		if dst.Notebook == nil {
+			dst.Notebook = new(pipelines.NotebookLibrary)
+		}
+		mergeNotebookLibrary(dst.Notebook, dm.NotebookMeta, src.Notebook, sm.NotebookMeta)
+		dm.F[fPipelineLibrary_Notebook] = sm.F[fPipelineLibrary_Notebook]
+	}
+	if sm.F[fPipelineLibrary_Whl].Pres == Set {
+		dst.Whl = src.Whl
+		dm.F[fPipelineLibrary_Whl] = sm.F[fPipelineLibrary_Whl]
+	}
+}
+
+func mergePipelineTestEnvironment(dst *pipelines.PipelineTestEnvironment, dm *PipelineTestEnvironmentMeta, src *pipelines.PipelineTestEnvironment, sm *PipelineTestEnvironmentMeta) {
+	if sm.F[fPipelineTestEnvironment_Dependencies].Pres == Set {
+		dst.Dependencies = append(dst.Dependencies, src.Dependencies...)
+		if dm.F[fPipelineTestEnvironment_Dependencies].Pres == Absent {
+			dm.F[fPipelineTestEnvironment_Dependencies] = sm.F[fPipelineTestEnvironment_Dependencies]
+		}
+	}
+}
+
+func mergePipelineTestSource(dst *pipelines.PipelineTestSource, dm *PipelineTestSourceMeta, src *pipelines.PipelineTestSource, sm *PipelineTestSourceMeta) {
+	if sm.GlobMeta != nil {
+		if dm.GlobMeta == nil {
+			dm.GlobMeta = &PathPatternMeta{}
+		}
+		if dst.Glob == nil {
+			dst.Glob = new(pipelines.PathPattern)
+		}
+		mergePathPattern(dst.Glob, dm.GlobMeta, src.Glob, sm.GlobMeta)
+		dm.F[fPipelineTestSource_Glob] = sm.F[fPipelineTestSource_Glob]
+	}
+}
+
+func mergePipelineTesting(dst *pipelines.PipelineTesting, dm *PipelineTestingMeta, src *pipelines.PipelineTesting, sm *PipelineTestingMeta) {
+	if sm.EnvironmentMeta != nil {
+		if dm.EnvironmentMeta == nil {
+			dm.EnvironmentMeta = &PipelineTestEnvironmentMeta{}
+		}
+		if dst.Environment == nil {
+			dst.Environment = new(pipelines.PipelineTestEnvironment)
+		}
+		mergePipelineTestEnvironment(dst.Environment, dm.EnvironmentMeta, src.Environment, sm.EnvironmentMeta)
+		dm.F[fPipelineTesting_Environment] = sm.F[fPipelineTesting_Environment]
+	}
+	if sm.F[fPipelineTesting_Sources].Pres == Set {
+		dst.Sources = append(dst.Sources, src.Sources...)
+		dm.SourcesMeta = append(dm.SourcesMeta, sm.SourcesMeta...)
+		if dm.F[fPipelineTesting_Sources].Pres == Absent {
+			dm.F[fPipelineTesting_Sources] = sm.F[fPipelineTesting_Sources]
+		}
+	}
+}
+
+func mergePipelineTrigger(dst *pipelines.PipelineTrigger, dm *PipelineTriggerMeta, src *pipelines.PipelineTrigger, sm *PipelineTriggerMeta) {
+	if sm.CronMeta != nil {
+		if dm.CronMeta == nil {
+			dm.CronMeta = &CronTriggerMeta{}
+		}
+		if dst.Cron == nil {
+			dst.Cron = new(pipelines.CronTrigger)
+		}
+		mergeCronTrigger(dst.Cron, dm.CronMeta, src.Cron, sm.CronMeta)
+		dm.F[fPipelineTrigger_Cron] = sm.F[fPipelineTrigger_Cron]
+	}
+	if sm.ManualMeta != nil {
+		if dm.ManualMeta == nil {
+			dm.ManualMeta = &ManualTriggerMeta{}
+		}
+		if dst.Manual == nil {
+			dst.Manual = new(pipelines.ManualTrigger)
+		}
+		mergeManualTrigger(dst.Manual, dm.ManualMeta, src.Manual, sm.ManualMeta)
+		dm.F[fPipelineTrigger_Manual] = sm.F[fPipelineTrigger_Manual]
+	}
+}
+
+func mergePipelinesEnvironment(dst *pipelines.PipelinesEnvironment, dm *PipelinesEnvironmentMeta, src *pipelines.PipelinesEnvironment, sm *PipelinesEnvironmentMeta) {
+	if sm.F[fPipelinesEnvironment_Dependencies].Pres == Set {
+		dst.Dependencies = append(dst.Dependencies, src.Dependencies...)
+		if dm.F[fPipelinesEnvironment_Dependencies].Pres == Absent {
+			dm.F[fPipelinesEnvironment_Dependencies] = sm.F[fPipelinesEnvironment_Dependencies]
+		}
+	}
+	if sm.F[fPipelinesEnvironment_EnvironmentVersion].Pres == Set {
+		dst.EnvironmentVersion = src.EnvironmentVersion
+		dm.F[fPipelinesEnvironment_EnvironmentVersion] = sm.F[fPipelinesEnvironment_EnvironmentVersion]
+	}
+}
+
+func mergePostgresCatalogConfig(dst *pipelines.PostgresCatalogConfig, dm *PostgresCatalogConfigMeta, src *pipelines.PostgresCatalogConfig, sm *PostgresCatalogConfigMeta) {
+	if sm.SlotConfigMeta != nil {
+		if dm.SlotConfigMeta == nil {
+			dm.SlotConfigMeta = &PostgresSlotConfigMeta{}
+		}
+		if dst.SlotConfig == nil {
+			dst.SlotConfig = new(pipelines.PostgresSlotConfig)
+		}
+		mergePostgresSlotConfig(dst.SlotConfig, dm.SlotConfigMeta, src.SlotConfig, sm.SlotConfigMeta)
+		dm.F[fPostgresCatalogConfig_SlotConfig] = sm.F[fPostgresCatalogConfig_SlotConfig]
+	}
+}
+
+func mergePostgresSlotConfig(dst *pipelines.PostgresSlotConfig, dm *PostgresSlotConfigMeta, src *pipelines.PostgresSlotConfig, sm *PostgresSlotConfigMeta) {
+	if sm.F[fPostgresSlotConfig_PublicationName].Pres == Set {
+		dst.PublicationName = src.PublicationName
+		dm.F[fPostgresSlotConfig_PublicationName] = sm.F[fPostgresSlotConfig_PublicationName]
+	}
+	if sm.F[fPostgresSlotConfig_SlotName].Pres == Set {
+		dst.SlotName = src.SlotName
+		dm.F[fPostgresSlotConfig_SlotName] = sm.F[fPostgresSlotConfig_SlotName]
+	}
+}
+
+func mergeProtobufTransformerOptions(dst *pipelines.ProtobufTransformerOptions, dm *ProtobufTransformerOptionsMeta, src *pipelines.ProtobufTransformerOptions, sm *ProtobufTransformerOptionsMeta) {
+	if sm.F[fProtobufTransformerOptions_DescFilePath].Pres == Set {
+		dst.DescFilePath = src.DescFilePath
+		dm.F[fProtobufTransformerOptions_DescFilePath] = sm.F[fProtobufTransformerOptions_DescFilePath]
+	}
+	if sm.F[fProtobufTransformerOptions_MessageName].Pres == Set {
+		dst.MessageName = src.MessageName
+		dm.F[fProtobufTransformerOptions_MessageName] = sm.F[fProtobufTransformerOptions_MessageName]
+	}
+	if sm.F[fProtobufTransformerOptions_ParseMode].Pres == Set {
+		dst.ParseMode = src.ParseMode
+		dm.F[fProtobufTransformerOptions_ParseMode] = sm.F[fProtobufTransformerOptions_ParseMode]
+	}
+	if sm.F[fProtobufTransformerOptions_RecursiveFieldsMaxDepth].Pres == Set {
+		dst.RecursiveFieldsMaxDepth = src.RecursiveFieldsMaxDepth
+		dm.F[fProtobufTransformerOptions_RecursiveFieldsMaxDepth] = sm.F[fProtobufTransformerOptions_RecursiveFieldsMaxDepth]
+	}
+	if sm.SchemaRegistryMeta != nil {
+		if dm.SchemaRegistryMeta == nil {
+			dm.SchemaRegistryMeta = &SchemaRegistryConfigMeta{}
+		}
+		if dst.SchemaRegistry == nil {
+			dst.SchemaRegistry = new(pipelines.SchemaRegistryConfig)
+		}
+		mergeSchemaRegistryConfig(dst.SchemaRegistry, dm.SchemaRegistryMeta, src.SchemaRegistry, sm.SchemaRegistryMeta)
+		dm.F[fProtobufTransformerOptions_SchemaRegistry] = sm.F[fProtobufTransformerOptions_SchemaRegistry]
+	}
+}
+
+func mergeRabbitmqOptions(dst *pipelines.RabbitmqOptions, dm *RabbitmqOptionsMeta, src *pipelines.RabbitmqOptions, sm *RabbitmqOptionsMeta) {
+	if sm.F[fRabbitmqOptions_Queue].Pres == Set {
+		dst.Queue = src.Queue
+		dm.F[fRabbitmqOptions_Queue] = sm.F[fRabbitmqOptions_Queue]
+	}
+}
+
+func mergeRedditAdsOptions(dst *pipelines.RedditAdsOptions, dm *RedditAdsOptionsMeta, src *pipelines.RedditAdsOptions, sm *RedditAdsOptionsMeta) {
+	if sm.CustomReportOptionsMeta != nil {
+		if dm.CustomReportOptionsMeta == nil {
+			dm.CustomReportOptionsMeta = &RedditAdsOptionsRedditAdsCustomReportOptionsMeta{}
+		}
+		if dst.CustomReportOptions == nil {
+			dst.CustomReportOptions = new(pipelines.RedditAdsOptionsRedditAdsCustomReportOptions)
+		}
+		mergeRedditAdsOptionsRedditAdsCustomReportOptions(dst.CustomReportOptions, dm.CustomReportOptionsMeta, src.CustomReportOptions, sm.CustomReportOptionsMeta)
+		dm.F[fRedditAdsOptions_CustomReportOptions] = sm.F[fRedditAdsOptions_CustomReportOptions]
+	}
+	if sm.F[fRedditAdsOptions_LookbackWindowDays].Pres == Set {
+		dst.LookbackWindowDays = src.LookbackWindowDays
+		dm.F[fRedditAdsOptions_LookbackWindowDays] = sm.F[fRedditAdsOptions_LookbackWindowDays]
+	}
+	if sm.F[fRedditAdsOptions_SyncStartDate].Pres == Set {
+		dst.SyncStartDate = src.SyncStartDate
+		dm.F[fRedditAdsOptions_SyncStartDate] = sm.F[fRedditAdsOptions_SyncStartDate]
+	}
+}
+
+func mergeRedditAdsOptionsRedditAdsCustomReportOptions(dst *pipelines.RedditAdsOptionsRedditAdsCustomReportOptions, dm *RedditAdsOptionsRedditAdsCustomReportOptionsMeta, src *pipelines.RedditAdsOptionsRedditAdsCustomReportOptions, sm *RedditAdsOptionsRedditAdsCustomReportOptionsMeta) {
+	if sm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns].Pres == Set {
+		dst.Breakdowns = append(dst.Breakdowns, src.Breakdowns...)
+		if dm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns].Pres == Absent {
+			dm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns] = sm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns]
+		}
+	}
+	if sm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields].Pres == Set {
+		dst.Fields = append(dst.Fields, src.Fields...)
+		if dm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields].Pres == Absent {
+			dm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields] = sm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields]
+		}
+	}
+}
+
+func mergeReportSpec(dst *pipelines.ReportSpec, dm *ReportSpecMeta, src *pipelines.ReportSpec, sm *ReportSpecMeta) {
+	if sm.F[fReportSpec_DestinationCatalog].Pres == Set {
+		dst.DestinationCatalog = src.DestinationCatalog
+		dm.F[fReportSpec_DestinationCatalog] = sm.F[fReportSpec_DestinationCatalog]
+	}
+	if sm.F[fReportSpec_DestinationSchema].Pres == Set {
+		dst.DestinationSchema = src.DestinationSchema
+		dm.F[fReportSpec_DestinationSchema] = sm.F[fReportSpec_DestinationSchema]
+	}
+	if sm.F[fReportSpec_DestinationTable].Pres == Set {
+		dst.DestinationTable = src.DestinationTable
+		dm.F[fReportSpec_DestinationTable] = sm.F[fReportSpec_DestinationTable]
+	}
+	if sm.F[fReportSpec_SourceUrl].Pres == Set {
+		dst.SourceUrl = src.SourceUrl
+		dm.F[fReportSpec_SourceUrl] = sm.F[fReportSpec_SourceUrl]
+	}
+	if sm.TableConfigurationMeta != nil {
+		if dm.TableConfigurationMeta == nil {
+			dm.TableConfigurationMeta = &TableSpecificConfigMeta{}
+		}
+		if dst.TableConfiguration == nil {
+			dst.TableConfiguration = new(pipelines.TableSpecificConfig)
+		}
+		mergeTableSpecificConfig(dst.TableConfiguration, dm.TableConfigurationMeta, src.TableConfiguration, sm.TableConfigurationMeta)
+		dm.F[fReportSpec_TableConfiguration] = sm.F[fReportSpec_TableConfiguration]
+	}
+}
+
+func mergeRestartWindow(dst *pipelines.RestartWindow, dm *RestartWindowMeta, src *pipelines.RestartWindow, sm *RestartWindowMeta) {
+	if sm.F[fRestartWindow_DaysOfWeek].Pres == Set {
+		dst.DaysOfWeek = append(dst.DaysOfWeek, src.DaysOfWeek...)
+		if dm.F[fRestartWindow_DaysOfWeek].Pres == Absent {
+			dm.F[fRestartWindow_DaysOfWeek] = sm.F[fRestartWindow_DaysOfWeek]
+		}
+	}
+	if sm.F[fRestartWindow_StartHour].Pres == Set {
+		dst.StartHour = src.StartHour
+		dm.F[fRestartWindow_StartHour] = sm.F[fRestartWindow_StartHour]
+	}
+	if sm.F[fRestartWindow_TimeZoneId].Pres == Set {
+		dst.TimeZoneId = src.TimeZoneId
+		dm.F[fRestartWindow_TimeZoneId] = sm.F[fRestartWindow_TimeZoneId]
+	}
+}
+
+func mergeRunAs(dst *pipelines.RunAs, dm *RunAsMeta, src *pipelines.RunAs, sm *RunAsMeta) {
+	if sm.F[fRunAs_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fRunAs_GroupName] = sm.F[fRunAs_GroupName]
+	}
+	if sm.F[fRunAs_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fRunAs_ServicePrincipalName] = sm.F[fRunAs_ServicePrincipalName]
+	}
+	if sm.F[fRunAs_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fRunAs_UserName] = sm.F[fRunAs_UserName]
+	}
+}
+
+func mergeSchemaRegistryConfig(dst *pipelines.SchemaRegistryConfig, dm *SchemaRegistryConfigMeta, src *pipelines.SchemaRegistryConfig, sm *SchemaRegistryConfigMeta) {
+	if sm.ConfluentOptionsMeta != nil {
+		if dm.ConfluentOptionsMeta == nil {
+			dm.ConfluentOptionsMeta = &ConfluentSchemaRegistryOptionsMeta{}
+		}
+		if dst.ConfluentOptions == nil {
+			dst.ConfluentOptions = new(pipelines.ConfluentSchemaRegistryOptions)
+		}
+		mergeConfluentSchemaRegistryOptions(dst.ConfluentOptions, dm.ConfluentOptionsMeta, src.ConfluentOptions, sm.ConfluentOptionsMeta)
+		dm.F[fSchemaRegistryConfig_ConfluentOptions] = sm.F[fSchemaRegistryConfig_ConfluentOptions]
+	}
+	if sm.F[fSchemaRegistryConfig_ConnectionName].Pres == Set {
+		dst.ConnectionName = src.ConnectionName
+		dm.F[fSchemaRegistryConfig_ConnectionName] = sm.F[fSchemaRegistryConfig_ConnectionName]
+	}
+	if sm.F[fSchemaRegistryConfig_ProtobufMessageName].Pres == Set {
+		dst.ProtobufMessageName = src.ProtobufMessageName
+		dm.F[fSchemaRegistryConfig_ProtobufMessageName] = sm.F[fSchemaRegistryConfig_ProtobufMessageName]
+	}
+}
+
+func mergeSchemaSpec(dst *pipelines.SchemaSpec, dm *SchemaSpecMeta, src *pipelines.SchemaSpec, sm *SchemaSpecMeta) {
+	if sm.ConnectorOptionsMeta != nil {
+		if dm.ConnectorOptionsMeta == nil {
+			dm.ConnectorOptionsMeta = &ConnectorOptionsMeta{}
+		}
+		if dst.ConnectorOptions == nil {
+			dst.ConnectorOptions = new(pipelines.ConnectorOptions)
+		}
+		mergeConnectorOptions(dst.ConnectorOptions, dm.ConnectorOptionsMeta, src.ConnectorOptions, sm.ConnectorOptionsMeta)
+		dm.F[fSchemaSpec_ConnectorOptions] = sm.F[fSchemaSpec_ConnectorOptions]
+	}
+	if sm.F[fSchemaSpec_DestinationCatalog].Pres == Set {
+		dst.DestinationCatalog = src.DestinationCatalog
+		dm.F[fSchemaSpec_DestinationCatalog] = sm.F[fSchemaSpec_DestinationCatalog]
+	}
+	if sm.F[fSchemaSpec_DestinationSchema].Pres == Set {
+		dst.DestinationSchema = src.DestinationSchema
+		dm.F[fSchemaSpec_DestinationSchema] = sm.F[fSchemaSpec_DestinationSchema]
+	}
+	if sm.FanoutOptionsMeta != nil {
+		if dm.FanoutOptionsMeta == nil {
+			dm.FanoutOptionsMeta = &IngestionPipelineDefinitionFanoutOptionsMeta{}
+		}
+		if dst.FanoutOptions == nil {
+			dst.FanoutOptions = new(pipelines.IngestionPipelineDefinitionFanoutOptions)
+		}
+		mergeIngestionPipelineDefinitionFanoutOptions(dst.FanoutOptions, dm.FanoutOptionsMeta, src.FanoutOptions, sm.FanoutOptionsMeta)
+		dm.F[fSchemaSpec_FanoutOptions] = sm.F[fSchemaSpec_FanoutOptions]
+	}
+	if sm.F[fSchemaSpec_SourceCatalog].Pres == Set {
+		dst.SourceCatalog = src.SourceCatalog
+		dm.F[fSchemaSpec_SourceCatalog] = sm.F[fSchemaSpec_SourceCatalog]
+	}
+	if sm.F[fSchemaSpec_SourceSchema].Pres == Set {
+		dst.SourceSchema = src.SourceSchema
+		dm.F[fSchemaSpec_SourceSchema] = sm.F[fSchemaSpec_SourceSchema]
+	}
+	if sm.TableConfigurationMeta != nil {
+		if dm.TableConfigurationMeta == nil {
+			dm.TableConfigurationMeta = &TableSpecificConfigMeta{}
+		}
+		if dst.TableConfiguration == nil {
+			dst.TableConfiguration = new(pipelines.TableSpecificConfig)
+		}
+		mergeTableSpecificConfig(dst.TableConfiguration, dm.TableConfigurationMeta, src.TableConfiguration, sm.TableConfigurationMeta)
+		dm.F[fSchemaSpec_TableConfiguration] = sm.F[fSchemaSpec_TableConfiguration]
+	}
+}
+
+func mergeSharepointOptions(dst *pipelines.SharepointOptions, dm *SharepointOptionsMeta, src *pipelines.SharepointOptions, sm *SharepointOptionsMeta) {
+	if sm.F[fSharepointOptions_EntityType].Pres == Set {
+		dst.EntityType = src.EntityType
+		dm.F[fSharepointOptions_EntityType] = sm.F[fSharepointOptions_EntityType]
+	}
+	if sm.FileIngestionOptionsMeta != nil {
+		if dm.FileIngestionOptionsMeta == nil {
+			dm.FileIngestionOptionsMeta = &FileIngestionOptionsMeta{}
+		}
+		if dst.FileIngestionOptions == nil {
+			dst.FileIngestionOptions = new(pipelines.FileIngestionOptions)
+		}
+		mergeFileIngestionOptions(dst.FileIngestionOptions, dm.FileIngestionOptionsMeta, src.FileIngestionOptions, sm.FileIngestionOptionsMeta)
+		dm.F[fSharepointOptions_FileIngestionOptions] = sm.F[fSharepointOptions_FileIngestionOptions]
+	}
+	if sm.F[fSharepointOptions_Url].Pres == Set {
+		dst.Url = src.Url
+		dm.F[fSharepointOptions_Url] = sm.F[fSharepointOptions_Url]
+	}
+}
+
+func mergeSmartsheetOptions(dst *pipelines.SmartsheetOptions, dm *SmartsheetOptionsMeta, src *pipelines.SmartsheetOptions, sm *SmartsheetOptionsMeta) {
+	if sm.F[fSmartsheetOptions_EnforceSchema].Pres == Set {
+		dst.EnforceSchema = src.EnforceSchema
+		dm.F[fSmartsheetOptions_EnforceSchema] = sm.F[fSmartsheetOptions_EnforceSchema]
+	}
+}
+
+func mergeSourceCatalogConfig(dst *pipelines.SourceCatalogConfig, dm *SourceCatalogConfigMeta, src *pipelines.SourceCatalogConfig, sm *SourceCatalogConfigMeta) {
+	if sm.PostgresMeta != nil {
+		if dm.PostgresMeta == nil {
+			dm.PostgresMeta = &PostgresCatalogConfigMeta{}
+		}
+		if dst.Postgres == nil {
+			dst.Postgres = new(pipelines.PostgresCatalogConfig)
+		}
+		mergePostgresCatalogConfig(dst.Postgres, dm.PostgresMeta, src.Postgres, sm.PostgresMeta)
+		dm.F[fSourceCatalogConfig_Postgres] = sm.F[fSourceCatalogConfig_Postgres]
+	}
+	if sm.F[fSourceCatalogConfig_SourceCatalog].Pres == Set {
+		dst.SourceCatalog = src.SourceCatalog
+		dm.F[fSourceCatalogConfig_SourceCatalog] = sm.F[fSourceCatalogConfig_SourceCatalog]
+	}
+}
+
+func mergeSourceConfig(dst *pipelines.SourceConfig, dm *SourceConfigMeta, src *pipelines.SourceConfig, sm *SourceConfigMeta) {
+	if sm.ApiSourceConnectorConfigMeta != nil {
+		if dm.ApiSourceConnectorConfigMeta == nil {
+			dm.ApiSourceConnectorConfigMeta = &ApiSourceConnectorConfigMeta{}
+		}
+		if dst.ApiSourceConnectorConfig == nil {
+			dst.ApiSourceConnectorConfig = new(pipelines.ApiSourceConnectorConfig)
+		}
+		mergeApiSourceConnectorConfig(dst.ApiSourceConnectorConfig, dm.ApiSourceConnectorConfigMeta, src.ApiSourceConnectorConfig, sm.ApiSourceConnectorConfigMeta)
+		dm.F[fSourceConfig_ApiSourceConnectorConfig] = sm.F[fSourceConfig_ApiSourceConnectorConfig]
+	}
+	if sm.CatalogMeta != nil {
+		if dm.CatalogMeta == nil {
+			dm.CatalogMeta = &SourceCatalogConfigMeta{}
+		}
+		if dst.Catalog == nil {
+			dst.Catalog = new(pipelines.SourceCatalogConfig)
+		}
+		mergeSourceCatalogConfig(dst.Catalog, dm.CatalogMeta, src.Catalog, sm.CatalogMeta)
+		dm.F[fSourceConfig_Catalog] = sm.F[fSourceConfig_Catalog]
+	}
+	if sm.GoogleAdsConfigMeta != nil {
+		if dm.GoogleAdsConfigMeta == nil {
+			dm.GoogleAdsConfigMeta = &GoogleAdsConfigMeta{}
+		}
+		if dst.GoogleAdsConfig == nil {
+			dst.GoogleAdsConfig = new(pipelines.GoogleAdsConfig)
+		}
+		mergeGoogleAdsConfig(dst.GoogleAdsConfig, dm.GoogleAdsConfigMeta, src.GoogleAdsConfig, sm.GoogleAdsConfigMeta)
+		dm.F[fSourceConfig_GoogleAdsConfig] = sm.F[fSourceConfig_GoogleAdsConfig]
+	}
+}
+
+func mergeTableSpec(dst *pipelines.TableSpec, dm *TableSpecMeta, src *pipelines.TableSpec, sm *TableSpecMeta) {
+	if sm.ConnectorOptionsMeta != nil {
+		if dm.ConnectorOptionsMeta == nil {
+			dm.ConnectorOptionsMeta = &ConnectorOptionsMeta{}
+		}
+		if dst.ConnectorOptions == nil {
+			dst.ConnectorOptions = new(pipelines.ConnectorOptions)
+		}
+		mergeConnectorOptions(dst.ConnectorOptions, dm.ConnectorOptionsMeta, src.ConnectorOptions, sm.ConnectorOptionsMeta)
+		dm.F[fTableSpec_ConnectorOptions] = sm.F[fTableSpec_ConnectorOptions]
+	}
+	if sm.F[fTableSpec_DestinationCatalog].Pres == Set {
+		dst.DestinationCatalog = src.DestinationCatalog
+		dm.F[fTableSpec_DestinationCatalog] = sm.F[fTableSpec_DestinationCatalog]
+	}
+	if sm.F[fTableSpec_DestinationSchema].Pres == Set {
+		dst.DestinationSchema = src.DestinationSchema
+		dm.F[fTableSpec_DestinationSchema] = sm.F[fTableSpec_DestinationSchema]
+	}
+	if sm.F[fTableSpec_DestinationTable].Pres == Set {
+		dst.DestinationTable = src.DestinationTable
+		dm.F[fTableSpec_DestinationTable] = sm.F[fTableSpec_DestinationTable]
+	}
+	if sm.F[fTableSpec_SourceCatalog].Pres == Set {
+		dst.SourceCatalog = src.SourceCatalog
+		dm.F[fTableSpec_SourceCatalog] = sm.F[fTableSpec_SourceCatalog]
+	}
+	if sm.F[fTableSpec_SourceSchema].Pres == Set {
+		dst.SourceSchema = src.SourceSchema
+		dm.F[fTableSpec_SourceSchema] = sm.F[fTableSpec_SourceSchema]
+	}
+	if sm.F[fTableSpec_SourceTable].Pres == Set {
+		dst.SourceTable = src.SourceTable
+		dm.F[fTableSpec_SourceTable] = sm.F[fTableSpec_SourceTable]
+	}
+	if sm.TableConfigurationMeta != nil {
+		if dm.TableConfigurationMeta == nil {
+			dm.TableConfigurationMeta = &TableSpecificConfigMeta{}
+		}
+		if dst.TableConfiguration == nil {
+			dst.TableConfiguration = new(pipelines.TableSpecificConfig)
+		}
+		mergeTableSpecificConfig(dst.TableConfiguration, dm.TableConfigurationMeta, src.TableConfiguration, sm.TableConfigurationMeta)
+		dm.F[fTableSpec_TableConfiguration] = sm.F[fTableSpec_TableConfiguration]
+	}
+}
+
+func mergeTableSpecificConfig(dst *pipelines.TableSpecificConfig, dm *TableSpecificConfigMeta, src *pipelines.TableSpecificConfig, sm *TableSpecificConfigMeta) {
+	if sm.AutoFullRefreshPolicyMeta != nil {
+		if dm.AutoFullRefreshPolicyMeta == nil {
+			dm.AutoFullRefreshPolicyMeta = &AutoFullRefreshPolicyMeta{}
+		}
+		if dst.AutoFullRefreshPolicy == nil {
+			dst.AutoFullRefreshPolicy = new(pipelines.AutoFullRefreshPolicy)
+		}
+		mergeAutoFullRefreshPolicy(dst.AutoFullRefreshPolicy, dm.AutoFullRefreshPolicyMeta, src.AutoFullRefreshPolicy, sm.AutoFullRefreshPolicyMeta)
+		dm.F[fTableSpecificConfig_AutoFullRefreshPolicy] = sm.F[fTableSpecificConfig_AutoFullRefreshPolicy]
+	}
+	if sm.F[fTableSpecificConfig_ClusteringColumns].Pres == Set {
+		dst.ClusteringColumns = append(dst.ClusteringColumns, src.ClusteringColumns...)
+		if dm.F[fTableSpecificConfig_ClusteringColumns].Pres == Absent {
+			dm.F[fTableSpecificConfig_ClusteringColumns] = sm.F[fTableSpecificConfig_ClusteringColumns]
+		}
+	}
+	if sm.F[fTableSpecificConfig_EnableAutoClustering].Pres == Set {
+		dst.EnableAutoClustering = src.EnableAutoClustering
+		dm.F[fTableSpecificConfig_EnableAutoClustering] = sm.F[fTableSpecificConfig_EnableAutoClustering]
+	}
+	if sm.F[fTableSpecificConfig_ExcludeColumns].Pres == Set {
+		dst.ExcludeColumns = append(dst.ExcludeColumns, src.ExcludeColumns...)
+		if dm.F[fTableSpecificConfig_ExcludeColumns].Pres == Absent {
+			dm.F[fTableSpecificConfig_ExcludeColumns] = sm.F[fTableSpecificConfig_ExcludeColumns]
+		}
+	}
+	if sm.F[fTableSpecificConfig_IncludeColumns].Pres == Set {
+		dst.IncludeColumns = append(dst.IncludeColumns, src.IncludeColumns...)
+		if dm.F[fTableSpecificConfig_IncludeColumns].Pres == Absent {
+			dm.F[fTableSpecificConfig_IncludeColumns] = sm.F[fTableSpecificConfig_IncludeColumns]
+		}
+	}
+	if sm.F[fTableSpecificConfig_PrimaryKeys].Pres == Set {
+		dst.PrimaryKeys = append(dst.PrimaryKeys, src.PrimaryKeys...)
+		if dm.F[fTableSpecificConfig_PrimaryKeys].Pres == Absent {
+			dm.F[fTableSpecificConfig_PrimaryKeys] = sm.F[fTableSpecificConfig_PrimaryKeys]
+		}
+	}
+	if sm.QueryBasedConnectorConfigMeta != nil {
+		if dm.QueryBasedConnectorConfigMeta == nil {
+			dm.QueryBasedConnectorConfigMeta = &IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta{}
+		}
+		if dst.QueryBasedConnectorConfig == nil {
+			dst.QueryBasedConnectorConfig = new(pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig)
+		}
+		mergeIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(dst.QueryBasedConnectorConfig, dm.QueryBasedConnectorConfigMeta, src.QueryBasedConnectorConfig, sm.QueryBasedConnectorConfigMeta)
+		dm.F[fTableSpecificConfig_QueryBasedConnectorConfig] = sm.F[fTableSpecificConfig_QueryBasedConnectorConfig]
+	}
+	if sm.F[fTableSpecificConfig_RowFilter].Pres == Set {
+		dst.RowFilter = src.RowFilter
+		dm.F[fTableSpecificConfig_RowFilter] = sm.F[fTableSpecificConfig_RowFilter]
+	}
+	if sm.F[fTableSpecificConfig_SalesforceIncludeFormulaFields].Pres == Set {
+		dst.SalesforceIncludeFormulaFields = src.SalesforceIncludeFormulaFields
+		dm.F[fTableSpecificConfig_SalesforceIncludeFormulaFields] = sm.F[fTableSpecificConfig_SalesforceIncludeFormulaFields]
+	}
+	if sm.F[fTableSpecificConfig_ScdType].Pres == Set {
+		dst.ScdType = src.ScdType
+		dm.F[fTableSpecificConfig_ScdType] = sm.F[fTableSpecificConfig_ScdType]
+	}
+	if sm.F[fTableSpecificConfig_SequenceBy].Pres == Set {
+		dst.SequenceBy = append(dst.SequenceBy, src.SequenceBy...)
+		if dm.F[fTableSpecificConfig_SequenceBy].Pres == Absent {
+			dm.F[fTableSpecificConfig_SequenceBy] = sm.F[fTableSpecificConfig_SequenceBy]
+		}
+	}
+	if sm.F[fTableSpecificConfig_SourceMetadataColumn].Pres == Set {
+		dst.SourceMetadataColumn = src.SourceMetadataColumn
+		dm.F[fTableSpecificConfig_SourceMetadataColumn] = sm.F[fTableSpecificConfig_SourceMetadataColumn]
+	}
+	if sm.F[fTableSpecificConfig_TableProperties].Pres == Set {
+		if dst.TableProperties == nil {
+			dst.TableProperties = make(map[string]string, len(src.TableProperties))
+		}
+		if dm.TablePropertiesMeta == nil {
+			dm.TablePropertiesMeta = make(map[string]FieldMeta, len(src.TableProperties))
+		}
+		for k, v := range src.TableProperties {
+			dst.TableProperties[k] = v
+			dm.TablePropertiesMeta[k] = sm.TablePropertiesMeta[k]
+		}
+		if dm.F[fTableSpecificConfig_TableProperties].Pres == Absent {
+			dm.F[fTableSpecificConfig_TableProperties] = sm.F[fTableSpecificConfig_TableProperties]
+		}
+	}
+	if sm.WorkdayReportParametersMeta != nil {
+		if dm.WorkdayReportParametersMeta == nil {
+			dm.WorkdayReportParametersMeta = &IngestionPipelineDefinitionWorkdayReportParametersMeta{}
+		}
+		if dst.WorkdayReportParameters == nil {
+			dst.WorkdayReportParameters = new(pipelines.IngestionPipelineDefinitionWorkdayReportParameters)
+		}
+		mergeIngestionPipelineDefinitionWorkdayReportParameters(dst.WorkdayReportParameters, dm.WorkdayReportParametersMeta, src.WorkdayReportParameters, sm.WorkdayReportParametersMeta)
+		dm.F[fTableSpecificConfig_WorkdayReportParameters] = sm.F[fTableSpecificConfig_WorkdayReportParameters]
+	}
+}
+
+func mergeTikTokAdsOptions(dst *pipelines.TikTokAdsOptions, dm *TikTokAdsOptionsMeta, src *pipelines.TikTokAdsOptions, sm *TikTokAdsOptionsMeta) {
+	if sm.CustomReportOptionsMeta != nil {
+		if dm.CustomReportOptionsMeta == nil {
+			dm.CustomReportOptionsMeta = &TikTokAdsOptionsTikTokAdsCustomReportOptionsMeta{}
+		}
+		if dst.CustomReportOptions == nil {
+			dst.CustomReportOptions = new(pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions)
+		}
+		mergeTikTokAdsOptionsTikTokAdsCustomReportOptions(dst.CustomReportOptions, dm.CustomReportOptionsMeta, src.CustomReportOptions, sm.CustomReportOptionsMeta)
+		dm.F[fTikTokAdsOptions_CustomReportOptions] = sm.F[fTikTokAdsOptions_CustomReportOptions]
+	}
+	if sm.F[fTikTokAdsOptions_DataLevel].Pres == Set {
+		dst.DataLevel = src.DataLevel
+		dm.F[fTikTokAdsOptions_DataLevel] = sm.F[fTikTokAdsOptions_DataLevel]
+	}
+	if sm.F[fTikTokAdsOptions_Dimensions].Pres == Set {
+		dst.Dimensions = append(dst.Dimensions, src.Dimensions...)
+		if dm.F[fTikTokAdsOptions_Dimensions].Pres == Absent {
+			dm.F[fTikTokAdsOptions_Dimensions] = sm.F[fTikTokAdsOptions_Dimensions]
+		}
+	}
+	if sm.F[fTikTokAdsOptions_LookbackWindowDays].Pres == Set {
+		dst.LookbackWindowDays = src.LookbackWindowDays
+		dm.F[fTikTokAdsOptions_LookbackWindowDays] = sm.F[fTikTokAdsOptions_LookbackWindowDays]
+	}
+	if sm.F[fTikTokAdsOptions_Metrics].Pres == Set {
+		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		if dm.F[fTikTokAdsOptions_Metrics].Pres == Absent {
+			dm.F[fTikTokAdsOptions_Metrics] = sm.F[fTikTokAdsOptions_Metrics]
+		}
+	}
+	if sm.F[fTikTokAdsOptions_QueryLifetime].Pres == Set {
+		dst.QueryLifetime = src.QueryLifetime
+		dm.F[fTikTokAdsOptions_QueryLifetime] = sm.F[fTikTokAdsOptions_QueryLifetime]
+	}
+	if sm.F[fTikTokAdsOptions_ReportType].Pres == Set {
+		dst.ReportType = src.ReportType
+		dm.F[fTikTokAdsOptions_ReportType] = sm.F[fTikTokAdsOptions_ReportType]
+	}
+	if sm.F[fTikTokAdsOptions_SyncStartDate].Pres == Set {
+		dst.SyncStartDate = src.SyncStartDate
+		dm.F[fTikTokAdsOptions_SyncStartDate] = sm.F[fTikTokAdsOptions_SyncStartDate]
+	}
+}
+
+func mergeTikTokAdsOptionsTikTokAdsCustomReportOptions(dst *pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions, dm *TikTokAdsOptionsTikTokAdsCustomReportOptionsMeta, src *pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions, sm *TikTokAdsOptionsTikTokAdsCustomReportOptionsMeta) {
+	if sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_DataLevel].Pres == Set {
+		dst.DataLevel = src.DataLevel
+		dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_DataLevel] = sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_DataLevel]
+	}
+	if sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions].Pres == Set {
+		dst.Dimensions = append(dst.Dimensions, src.Dimensions...)
+		if dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions].Pres == Absent {
+			dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions] = sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions]
+		}
+	}
+	if sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics].Pres == Set {
+		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		if dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics].Pres == Absent {
+			dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics] = sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics]
+		}
+	}
+	if sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_QueryLifetime].Pres == Set {
+		dst.QueryLifetime = src.QueryLifetime
+		dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_QueryLifetime] = sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_QueryLifetime]
+	}
+	if sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_ReportType].Pres == Set {
+		dst.ReportType = src.ReportType
+		dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_ReportType] = sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_ReportType]
+	}
+}
+
+func mergeTransformer(dst *pipelines.Transformer, dm *TransformerMeta, src *pipelines.Transformer, sm *TransformerMeta) {
+	if sm.AvroOptionsMeta != nil {
+		if dm.AvroOptionsMeta == nil {
+			dm.AvroOptionsMeta = &AvroTransformerOptionsMeta{}
+		}
+		if dst.AvroOptions == nil {
+			dst.AvroOptions = new(pipelines.AvroTransformerOptions)
+		}
+		mergeAvroTransformerOptions(dst.AvroOptions, dm.AvroOptionsMeta, src.AvroOptions, sm.AvroOptionsMeta)
+		dm.F[fTransformer_AvroOptions] = sm.F[fTransformer_AvroOptions]
+	}
+	if sm.F[fTransformer_Format].Pres == Set {
+		dst.Format = src.Format
+		dm.F[fTransformer_Format] = sm.F[fTransformer_Format]
+	}
+	if sm.F[fTransformer_InputColumn].Pres == Set {
+		dst.InputColumn = src.InputColumn
+		dm.F[fTransformer_InputColumn] = sm.F[fTransformer_InputColumn]
+	}
+	if sm.JsonOptionsMeta != nil {
+		if dm.JsonOptionsMeta == nil {
+			dm.JsonOptionsMeta = &JsonTransformerOptionsMeta{}
+		}
+		if dst.JsonOptions == nil {
+			dst.JsonOptions = new(pipelines.JsonTransformerOptions)
+		}
+		mergeJsonTransformerOptions(dst.JsonOptions, dm.JsonOptionsMeta, src.JsonOptions, sm.JsonOptionsMeta)
+		dm.F[fTransformer_JsonOptions] = sm.F[fTransformer_JsonOptions]
+	}
+	if sm.F[fTransformer_OutputColumn].Pres == Set {
+		dst.OutputColumn = src.OutputColumn
+		dm.F[fTransformer_OutputColumn] = sm.F[fTransformer_OutputColumn]
+	}
+	if sm.ProtobufOptionsMeta != nil {
+		if dm.ProtobufOptionsMeta == nil {
+			dm.ProtobufOptionsMeta = &ProtobufTransformerOptionsMeta{}
+		}
+		if dst.ProtobufOptions == nil {
+			dst.ProtobufOptions = new(pipelines.ProtobufTransformerOptions)
+		}
+		mergeProtobufTransformerOptions(dst.ProtobufOptions, dm.ProtobufOptionsMeta, src.ProtobufOptions, sm.ProtobufOptionsMeta)
+		dm.F[fTransformer_ProtobufOptions] = sm.F[fTransformer_ProtobufOptions]
+	}
+}
+
+func mergeZendeskSupportOptions(dst *pipelines.ZendeskSupportOptions, dm *ZendeskSupportOptionsMeta, src *pipelines.ZendeskSupportOptions, sm *ZendeskSupportOptionsMeta) {
+	if sm.F[fZendeskSupportOptions_StartDate].Pres == Set {
+		dst.StartDate = src.StartDate
+		dm.F[fZendeskSupportOptions_StartDate] = sm.F[fZendeskSupportOptions_StartDate]
+	}
+}
+
+func mergeDailySchedule(dst *postgres.DailySchedule, dm *DailyScheduleMeta, src *postgres.DailySchedule, sm *DailyScheduleMeta) {
+	if sm.F[fDailySchedule_Hour].Pres == Set {
+		dst.Hour = src.Hour
+		dm.F[fDailySchedule_Hour] = sm.F[fDailySchedule_Hour]
+	}
+}
+
+func mergeEndpointGroupSpec(dst *postgres.EndpointGroupSpec, dm *EndpointGroupSpecMeta, src *postgres.EndpointGroupSpec, sm *EndpointGroupSpecMeta) {
+	if sm.F[fEndpointGroupSpec_EnableReadableSecondaries].Pres == Set {
+		dst.EnableReadableSecondaries = src.EnableReadableSecondaries
+		dm.F[fEndpointGroupSpec_EnableReadableSecondaries] = sm.F[fEndpointGroupSpec_EnableReadableSecondaries]
+	}
+	if sm.F[fEndpointGroupSpec_Max].Pres == Set {
+		dst.Max = src.Max
+		dm.F[fEndpointGroupSpec_Max] = sm.F[fEndpointGroupSpec_Max]
+	}
+	if sm.F[fEndpointGroupSpec_Min].Pres == Set {
+		dst.Min = src.Min
+		dm.F[fEndpointGroupSpec_Min] = sm.F[fEndpointGroupSpec_Min]
+	}
+}
+
+func mergeEndpointSettings(dst *postgres.EndpointSettings, dm *EndpointSettingsMeta, src *postgres.EndpointSettings, sm *EndpointSettingsMeta) {
+	if sm.F[fEndpointSettings_PgSettings].Pres == Set {
+		if dst.PgSettings == nil {
+			dst.PgSettings = make(map[string]string, len(src.PgSettings))
+		}
+		if dm.PgSettingsMeta == nil {
+			dm.PgSettingsMeta = make(map[string]FieldMeta, len(src.PgSettings))
+		}
+		for k, v := range src.PgSettings {
+			dst.PgSettings[k] = v
+			dm.PgSettingsMeta[k] = sm.PgSettingsMeta[k]
+		}
+		if dm.F[fEndpointSettings_PgSettings].Pres == Absent {
+			dm.F[fEndpointSettings_PgSettings] = sm.F[fEndpointSettings_PgSettings]
+		}
+	}
+}
+
+func mergeMonthlySchedule(dst *postgres.MonthlySchedule, dm *MonthlyScheduleMeta, src *postgres.MonthlySchedule, sm *MonthlyScheduleMeta) {
+	if sm.F[fMonthlySchedule_Day].Pres == Set {
+		dst.Day = src.Day
+		dm.F[fMonthlySchedule_Day] = sm.F[fMonthlySchedule_Day]
+	}
+	if sm.F[fMonthlySchedule_Hour].Pres == Set {
+		dst.Hour = src.Hour
+		dm.F[fMonthlySchedule_Hour] = sm.F[fMonthlySchedule_Hour]
+	}
+}
+
+func mergepostgres_NewPipelineSpec(dst *postgres.NewPipelineSpec, dm *postgres_NewPipelineSpecMeta, src *postgres.NewPipelineSpec, sm *postgres_NewPipelineSpecMeta) {
+	if sm.F[fpostgres_NewPipelineSpec_BudgetPolicyId].Pres == Set {
+		dst.BudgetPolicyId = src.BudgetPolicyId
+		dm.F[fpostgres_NewPipelineSpec_BudgetPolicyId] = sm.F[fpostgres_NewPipelineSpec_BudgetPolicyId]
+	}
+	if sm.F[fpostgres_NewPipelineSpec_PipelineChannel].Pres == Set {
+		dst.PipelineChannel = src.PipelineChannel
+		dm.F[fpostgres_NewPipelineSpec_PipelineChannel] = sm.F[fpostgres_NewPipelineSpec_PipelineChannel]
+	}
+	if sm.F[fpostgres_NewPipelineSpec_StorageCatalog].Pres == Set {
+		dst.StorageCatalog = src.StorageCatalog
+		dm.F[fpostgres_NewPipelineSpec_StorageCatalog] = sm.F[fpostgres_NewPipelineSpec_StorageCatalog]
+	}
+	if sm.F[fpostgres_NewPipelineSpec_StorageSchema].Pres == Set {
+		dst.StorageSchema = src.StorageSchema
+		dm.F[fpostgres_NewPipelineSpec_StorageSchema] = sm.F[fpostgres_NewPipelineSpec_StorageSchema]
+	}
+}
+
+func mergeProjectCustomTag(dst *postgres.ProjectCustomTag, dm *ProjectCustomTagMeta, src *postgres.ProjectCustomTag, sm *ProjectCustomTagMeta) {
+	if sm.F[fProjectCustomTag_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fProjectCustomTag_Key] = sm.F[fProjectCustomTag_Key]
+	}
+	if sm.F[fProjectCustomTag_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fProjectCustomTag_Value] = sm.F[fProjectCustomTag_Value]
+	}
+}
+
+func mergeProjectDefaultEndpointSettings(dst *postgres.ProjectDefaultEndpointSettings, dm *ProjectDefaultEndpointSettingsMeta, src *postgres.ProjectDefaultEndpointSettings, sm *ProjectDefaultEndpointSettingsMeta) {
+	if sm.F[fProjectDefaultEndpointSettings_AutoscalingLimitMaxCu].Pres == Set {
+		dst.AutoscalingLimitMaxCu = src.AutoscalingLimitMaxCu
+		dm.F[fProjectDefaultEndpointSettings_AutoscalingLimitMaxCu] = sm.F[fProjectDefaultEndpointSettings_AutoscalingLimitMaxCu]
+	}
+	if sm.F[fProjectDefaultEndpointSettings_AutoscalingLimitMinCu].Pres == Set {
+		dst.AutoscalingLimitMinCu = src.AutoscalingLimitMinCu
+		dm.F[fProjectDefaultEndpointSettings_AutoscalingLimitMinCu] = sm.F[fProjectDefaultEndpointSettings_AutoscalingLimitMinCu]
+	}
+	if sm.F[fProjectDefaultEndpointSettings_NoSuspension].Pres == Set {
+		dst.NoSuspension = src.NoSuspension
+		dm.F[fProjectDefaultEndpointSettings_NoSuspension] = sm.F[fProjectDefaultEndpointSettings_NoSuspension]
+	}
+	if sm.F[fProjectDefaultEndpointSettings_PgSettings].Pres == Set {
+		if dst.PgSettings == nil {
+			dst.PgSettings = make(map[string]string, len(src.PgSettings))
+		}
+		if dm.PgSettingsMeta == nil {
+			dm.PgSettingsMeta = make(map[string]FieldMeta, len(src.PgSettings))
+		}
+		for k, v := range src.PgSettings {
+			dst.PgSettings[k] = v
+			dm.PgSettingsMeta[k] = sm.PgSettingsMeta[k]
+		}
+		if dm.F[fProjectDefaultEndpointSettings_PgSettings].Pres == Absent {
+			dm.F[fProjectDefaultEndpointSettings_PgSettings] = sm.F[fProjectDefaultEndpointSettings_PgSettings]
+		}
+	}
+	if sm.SuspendTimeoutDurationMeta != nil {
+		if dm.SuspendTimeoutDurationMeta == nil {
+			dm.SuspendTimeoutDurationMeta = &DurationMeta{}
+		}
+		if dst.SuspendTimeoutDuration == nil {
+			dst.SuspendTimeoutDuration = new(duration.Duration)
+		}
+		mergeDuration(dst.SuspendTimeoutDuration, dm.SuspendTimeoutDurationMeta, src.SuspendTimeoutDuration, sm.SuspendTimeoutDurationMeta)
+		dm.F[fProjectDefaultEndpointSettings_SuspendTimeoutDuration] = sm.F[fProjectDefaultEndpointSettings_SuspendTimeoutDuration]
+	}
+}
+
+func mergeRoleAttributes(dst *postgres.RoleAttributes, dm *RoleAttributesMeta, src *postgres.RoleAttributes, sm *RoleAttributesMeta) {
+	if sm.F[fRoleAttributes_Bypassrls].Pres == Set {
+		dst.Bypassrls = src.Bypassrls
+		dm.F[fRoleAttributes_Bypassrls] = sm.F[fRoleAttributes_Bypassrls]
+	}
+	if sm.F[fRoleAttributes_Createdb].Pres == Set {
+		dst.Createdb = src.Createdb
+		dm.F[fRoleAttributes_Createdb] = sm.F[fRoleAttributes_Createdb]
+	}
+	if sm.F[fRoleAttributes_Createrole].Pres == Set {
+		dst.Createrole = src.Createrole
+		dm.F[fRoleAttributes_Createrole] = sm.F[fRoleAttributes_Createrole]
+	}
+}
+
+func mergeScheduleCadence(dst *postgres.ScheduleCadence, dm *ScheduleCadenceMeta, src *postgres.ScheduleCadence, sm *ScheduleCadenceMeta) {
+	if sm.DailyScheduleMeta != nil {
+		if dm.DailyScheduleMeta == nil {
+			dm.DailyScheduleMeta = &DailyScheduleMeta{}
+		}
+		if dst.DailySchedule == nil {
+			dst.DailySchedule = new(postgres.DailySchedule)
+		}
+		mergeDailySchedule(dst.DailySchedule, dm.DailyScheduleMeta, src.DailySchedule, sm.DailyScheduleMeta)
+		dm.F[fScheduleCadence_DailySchedule] = sm.F[fScheduleCadence_DailySchedule]
+	}
+	if sm.MonthlyScheduleMeta != nil {
+		if dm.MonthlyScheduleMeta == nil {
+			dm.MonthlyScheduleMeta = &MonthlyScheduleMeta{}
+		}
+		if dst.MonthlySchedule == nil {
+			dst.MonthlySchedule = new(postgres.MonthlySchedule)
+		}
+		mergeMonthlySchedule(dst.MonthlySchedule, dm.MonthlyScheduleMeta, src.MonthlySchedule, sm.MonthlyScheduleMeta)
+		dm.F[fScheduleCadence_MonthlySchedule] = sm.F[fScheduleCadence_MonthlySchedule]
+	}
+	if sm.RetentionMeta != nil {
+		if dm.RetentionMeta == nil {
+			dm.RetentionMeta = &DurationMeta{}
+		}
+		mergeDuration(&dst.Retention, dm.RetentionMeta, &src.Retention, sm.RetentionMeta)
+		dm.F[fScheduleCadence_Retention] = sm.F[fScheduleCadence_Retention]
+	}
+	if sm.WeeklyScheduleMeta != nil {
+		if dm.WeeklyScheduleMeta == nil {
+			dm.WeeklyScheduleMeta = &WeeklyScheduleMeta{}
+		}
+		if dst.WeeklySchedule == nil {
+			dst.WeeklySchedule = new(postgres.WeeklySchedule)
+		}
+		mergeWeeklySchedule(dst.WeeklySchedule, dm.WeeklyScheduleMeta, src.WeeklySchedule, sm.WeeklyScheduleMeta)
+		dm.F[fScheduleCadence_WeeklySchedule] = sm.F[fScheduleCadence_WeeklySchedule]
+	}
+}
+
+func mergeSyncedTableSyncedTableSpecExtraColumn(dst *postgres.SyncedTableSyncedTableSpecExtraColumn, dm *SyncedTableSyncedTableSpecExtraColumnMeta, src *postgres.SyncedTableSyncedTableSpecExtraColumn, sm *SyncedTableSyncedTableSpecExtraColumnMeta) {
+	if sm.F[fSyncedTableSyncedTableSpecExtraColumn_ColumnName].Pres == Set {
+		dst.ColumnName = src.ColumnName
+		dm.F[fSyncedTableSyncedTableSpecExtraColumn_ColumnName] = sm.F[fSyncedTableSyncedTableSpecExtraColumn_ColumnName]
+	}
+	if sm.F[fSyncedTableSyncedTableSpecExtraColumn_ColumnType].Pres == Set {
+		dst.ColumnType = src.ColumnType
+		dm.F[fSyncedTableSyncedTableSpecExtraColumn_ColumnType] = sm.F[fSyncedTableSyncedTableSpecExtraColumn_ColumnType]
+	}
+	if sm.F[fSyncedTableSyncedTableSpecExtraColumn_Compute].Pres == Set {
+		dst.Compute = src.Compute
+		dm.F[fSyncedTableSyncedTableSpecExtraColumn_Compute] = sm.F[fSyncedTableSyncedTableSpecExtraColumn_Compute]
+	}
+	if sm.F[fSyncedTableSyncedTableSpecExtraColumn_Maintenance].Pres == Set {
+		dst.Maintenance = src.Maintenance
+		dm.F[fSyncedTableSyncedTableSpecExtraColumn_Maintenance] = sm.F[fSyncedTableSyncedTableSpecExtraColumn_Maintenance]
+	}
+}
+
+func mergeSyncedTableSyncedTableSpecTypeOverride(dst *postgres.SyncedTableSyncedTableSpecTypeOverride, dm *SyncedTableSyncedTableSpecTypeOverrideMeta, src *postgres.SyncedTableSyncedTableSpecTypeOverride, sm *SyncedTableSyncedTableSpecTypeOverrideMeta) {
+	if sm.F[fSyncedTableSyncedTableSpecTypeOverride_ColumnName].Pres == Set {
+		dst.ColumnName = src.ColumnName
+		dm.F[fSyncedTableSyncedTableSpecTypeOverride_ColumnName] = sm.F[fSyncedTableSyncedTableSpecTypeOverride_ColumnName]
+	}
+	if sm.F[fSyncedTableSyncedTableSpecTypeOverride_PgType].Pres == Set {
+		dst.PgType = src.PgType
+		dm.F[fSyncedTableSyncedTableSpecTypeOverride_PgType] = sm.F[fSyncedTableSyncedTableSpecTypeOverride_PgType]
+	}
+	if sm.F[fSyncedTableSyncedTableSpecTypeOverride_Size].Pres == Set {
+		dst.Size = src.Size
+		dm.F[fSyncedTableSyncedTableSpecTypeOverride_Size] = sm.F[fSyncedTableSyncedTableSpecTypeOverride_Size]
+	}
+}
+
+func mergeWeeklySchedule(dst *postgres.WeeklySchedule, dm *WeeklyScheduleMeta, src *postgres.WeeklySchedule, sm *WeeklyScheduleMeta) {
+	if sm.F[fWeeklySchedule_DayOfWeek].Pres == Set {
+		dst.DayOfWeek = src.DayOfWeek
+		dm.F[fWeeklySchedule_DayOfWeek] = sm.F[fWeeklySchedule_DayOfWeek]
+	}
+	if sm.F[fWeeklySchedule_Hour].Pres == Set {
+		dst.Hour = src.Hour
+		dm.F[fWeeklySchedule_Hour] = sm.F[fWeeklySchedule_Hour]
+	}
+}
+
+func mergeAlert(dst *resources.Alert, dm *AlertMeta, src *resources.Alert, sm *AlertMeta) {
+	if sm.F[fAlert_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fAlert_Url] = sm.F[fAlert_Url]
+	}
+	if sm.F[fAlert_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fAlert_ModifiedStatus] = sm.F[fAlert_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fAlert_Lifecycle] = sm.F[fAlert_Lifecycle]
+	}
+	if sm.F[fAlert_CreateTime].Pres == Set {
+		dst.AlertV2.CreateTime = src.AlertV2.CreateTime
+		dm.F[fAlert_CreateTime] = sm.F[fAlert_CreateTime]
+	}
+	if sm.F[fAlert_CustomDescription].Pres == Set {
+		dst.AlertV2.CustomDescription = src.AlertV2.CustomDescription
+		dm.F[fAlert_CustomDescription] = sm.F[fAlert_CustomDescription]
+	}
+	if sm.F[fAlert_CustomSummary].Pres == Set {
+		dst.AlertV2.CustomSummary = src.AlertV2.CustomSummary
+		dm.F[fAlert_CustomSummary] = sm.F[fAlert_CustomSummary]
+	}
+	if sm.F[fAlert_CustomTemplateFormat].Pres == Set {
+		dst.AlertV2.CustomTemplateFormat = src.AlertV2.CustomTemplateFormat
+		dm.F[fAlert_CustomTemplateFormat] = sm.F[fAlert_CustomTemplateFormat]
+	}
+	if sm.F[fAlert_DisplayName].Pres == Set {
+		dst.AlertV2.DisplayName = src.AlertV2.DisplayName
+		dm.F[fAlert_DisplayName] = sm.F[fAlert_DisplayName]
+	}
+	if sm.EffectiveRunAsMeta != nil {
+		if dm.EffectiveRunAsMeta == nil {
+			dm.EffectiveRunAsMeta = &AlertV2RunAsMeta{}
+		}
+		if dst.AlertV2.EffectiveRunAs == nil {
+			dst.AlertV2.EffectiveRunAs = new(sql.AlertV2RunAs)
+		}
+		mergeAlertV2RunAs(dst.AlertV2.EffectiveRunAs, dm.EffectiveRunAsMeta, src.AlertV2.EffectiveRunAs, sm.EffectiveRunAsMeta)
+		dm.F[fAlert_EffectiveRunAs] = sm.F[fAlert_EffectiveRunAs]
+	}
+	if sm.EvaluationMeta != nil {
+		if dm.EvaluationMeta == nil {
+			dm.EvaluationMeta = &AlertV2EvaluationMeta{}
+		}
+		mergeAlertV2Evaluation(&dst.AlertV2.Evaluation, dm.EvaluationMeta, &src.AlertV2.Evaluation, sm.EvaluationMeta)
+		dm.F[fAlert_Evaluation] = sm.F[fAlert_Evaluation]
+	}
+	if sm.F[fAlert_LifecycleState].Pres == Set {
+		dst.AlertV2.LifecycleState = src.AlertV2.LifecycleState
+		dm.F[fAlert_LifecycleState] = sm.F[fAlert_LifecycleState]
+	}
+	if sm.F[fAlert_OwnerUserName].Pres == Set {
+		dst.AlertV2.OwnerUserName = src.AlertV2.OwnerUserName
+		dm.F[fAlert_OwnerUserName] = sm.F[fAlert_OwnerUserName]
+	}
+	if sm.F[fAlert_Parameters].Pres == Set {
+		dst.AlertV2.Parameters = append(dst.AlertV2.Parameters, src.AlertV2.Parameters...)
+		dm.ParametersMeta = append(dm.ParametersMeta, sm.ParametersMeta...)
+		if dm.F[fAlert_Parameters].Pres == Absent {
+			dm.F[fAlert_Parameters] = sm.F[fAlert_Parameters]
+		}
+	}
+	if sm.F[fAlert_ParentPath].Pres == Set {
+		dst.AlertV2.ParentPath = src.AlertV2.ParentPath
+		dm.F[fAlert_ParentPath] = sm.F[fAlert_ParentPath]
+	}
+	if sm.F[fAlert_QueryText].Pres == Set {
+		dst.AlertV2.QueryText = src.AlertV2.QueryText
+		dm.F[fAlert_QueryText] = sm.F[fAlert_QueryText]
+	}
+	if sm.RunAsMeta != nil {
+		if dm.RunAsMeta == nil {
+			dm.RunAsMeta = &AlertV2RunAsMeta{}
+		}
+		if dst.AlertV2.RunAs == nil {
+			dst.AlertV2.RunAs = new(sql.AlertV2RunAs)
+		}
+		mergeAlertV2RunAs(dst.AlertV2.RunAs, dm.RunAsMeta, src.AlertV2.RunAs, sm.RunAsMeta)
+		dm.F[fAlert_RunAs] = sm.F[fAlert_RunAs]
+	}
+	if sm.F[fAlert_RunAsUserName].Pres == Set {
+		dst.AlertV2.RunAsUserName = src.AlertV2.RunAsUserName
+		dm.F[fAlert_RunAsUserName] = sm.F[fAlert_RunAsUserName]
+	}
+	if sm.ScheduleMeta != nil {
+		if dm.ScheduleMeta == nil {
+			dm.ScheduleMeta = &sql_CronScheduleMeta{}
+		}
+		mergesql_CronSchedule(&dst.AlertV2.Schedule, dm.ScheduleMeta, &src.AlertV2.Schedule, sm.ScheduleMeta)
+		dm.F[fAlert_Schedule] = sm.F[fAlert_Schedule]
+	}
+	if sm.F[fAlert_UpdateTime].Pres == Set {
+		dst.AlertV2.UpdateTime = src.AlertV2.UpdateTime
+		dm.F[fAlert_UpdateTime] = sm.F[fAlert_UpdateTime]
+	}
+	if sm.F[fAlert_WarehouseId].Pres == Set {
+		dst.AlertV2.WarehouseId = src.AlertV2.WarehouseId
+		dm.F[fAlert_WarehouseId] = sm.F[fAlert_WarehouseId]
+	}
+	if sm.F[fAlert_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fAlert_Id] = sm.F[fAlert_Id]
+	}
+	if sm.F[fAlert_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fAlert_Permissions].Pres == Absent {
+			dm.F[fAlert_Permissions] = sm.F[fAlert_Permissions]
+		}
+	}
+	if sm.F[fAlert_FilePath].Pres == Set {
+		dst.FilePath = src.FilePath
+		dm.F[fAlert_FilePath] = sm.F[fAlert_FilePath]
+	}
+}
+
+func mergeApp(dst *resources.App, dm *AppMeta, src *resources.App, sm *AppMeta) {
+	if sm.F[fApp_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fApp_ModifiedStatus] = sm.F[fApp_ModifiedStatus]
+	}
+	if sm.ActiveDeploymentMeta != nil {
+		if dm.ActiveDeploymentMeta == nil {
+			dm.ActiveDeploymentMeta = &AppDeploymentMeta{}
+		}
+		if dst.App.ActiveDeployment == nil {
+			dst.App.ActiveDeployment = new(apps.AppDeployment)
+		}
+		mergeAppDeployment(dst.App.ActiveDeployment, dm.ActiveDeploymentMeta, src.App.ActiveDeployment, sm.ActiveDeploymentMeta)
+		dm.F[fApp_ActiveDeployment] = sm.F[fApp_ActiveDeployment]
+	}
+	if sm.AppStatusMeta != nil {
+		if dm.AppStatusMeta == nil {
+			dm.AppStatusMeta = &ApplicationStatusMeta{}
+		}
+		if dst.App.AppStatus == nil {
+			dst.App.AppStatus = new(apps.ApplicationStatus)
+		}
+		mergeApplicationStatus(dst.App.AppStatus, dm.AppStatusMeta, src.App.AppStatus, sm.AppStatusMeta)
+		dm.F[fApp_AppStatus] = sm.F[fApp_AppStatus]
+	}
+	if sm.F[fApp_BudgetPolicyId].Pres == Set {
+		dst.App.BudgetPolicyId = src.App.BudgetPolicyId
+		dm.F[fApp_BudgetPolicyId] = sm.F[fApp_BudgetPolicyId]
+	}
+	if sm.F[fApp_ComputeMaxInstances].Pres == Set {
+		dst.App.ComputeMaxInstances = src.App.ComputeMaxInstances
+		dm.F[fApp_ComputeMaxInstances] = sm.F[fApp_ComputeMaxInstances]
+	}
+	if sm.F[fApp_ComputeMinInstances].Pres == Set {
+		dst.App.ComputeMinInstances = src.App.ComputeMinInstances
+		dm.F[fApp_ComputeMinInstances] = sm.F[fApp_ComputeMinInstances]
+	}
+	if sm.F[fApp_ComputeSize].Pres == Set {
+		dst.App.ComputeSize = src.App.ComputeSize
+		dm.F[fApp_ComputeSize] = sm.F[fApp_ComputeSize]
+	}
+	if sm.ComputeStatusMeta != nil {
+		if dm.ComputeStatusMeta == nil {
+			dm.ComputeStatusMeta = &ComputeStatusMeta{}
+		}
+		if dst.App.ComputeStatus == nil {
+			dst.App.ComputeStatus = new(apps.ComputeStatus)
+		}
+		mergeComputeStatus(dst.App.ComputeStatus, dm.ComputeStatusMeta, src.App.ComputeStatus, sm.ComputeStatusMeta)
+		dm.F[fApp_ComputeStatus] = sm.F[fApp_ComputeStatus]
+	}
+	if sm.F[fApp_CreateTime].Pres == Set {
+		dst.App.CreateTime = src.App.CreateTime
+		dm.F[fApp_CreateTime] = sm.F[fApp_CreateTime]
+	}
+	if sm.F[fApp_Creator].Pres == Set {
+		dst.App.Creator = src.App.Creator
+		dm.F[fApp_Creator] = sm.F[fApp_Creator]
+	}
+	if sm.DefaultGitSourceMeta != nil {
+		if dm.DefaultGitSourceMeta == nil {
+			dm.DefaultGitSourceMeta = &GitSourceMeta{}
+		}
+		if dst.App.DefaultGitSource == nil {
+			dst.App.DefaultGitSource = new(apps.GitSource)
+		}
+		mergeGitSource(dst.App.DefaultGitSource, dm.DefaultGitSourceMeta, src.App.DefaultGitSource, sm.DefaultGitSourceMeta)
+		dm.F[fApp_DefaultGitSource] = sm.F[fApp_DefaultGitSource]
+	}
+	if sm.F[fApp_DefaultSourceCodePath].Pres == Set {
+		dst.App.DefaultSourceCodePath = src.App.DefaultSourceCodePath
+		dm.F[fApp_DefaultSourceCodePath] = sm.F[fApp_DefaultSourceCodePath]
+	}
+	if sm.F[fApp_Description].Pres == Set {
+		dst.App.Description = src.App.Description
+		dm.F[fApp_Description] = sm.F[fApp_Description]
+	}
+	if sm.F[fApp_EffectiveBudgetPolicyId].Pres == Set {
+		dst.App.EffectiveBudgetPolicyId = src.App.EffectiveBudgetPolicyId
+		dm.F[fApp_EffectiveBudgetPolicyId] = sm.F[fApp_EffectiveBudgetPolicyId]
+	}
+	if sm.F[fApp_EffectiveResources].Pres == Set {
+		dst.App.EffectiveResources = append(dst.App.EffectiveResources, src.App.EffectiveResources...)
+		dm.EffectiveResourcesMeta = append(dm.EffectiveResourcesMeta, sm.EffectiveResourcesMeta...)
+		if dm.F[fApp_EffectiveResources].Pres == Absent {
+			dm.F[fApp_EffectiveResources] = sm.F[fApp_EffectiveResources]
+		}
+	}
+	if sm.F[fApp_EffectiveUsagePolicyId].Pres == Set {
+		dst.App.EffectiveUsagePolicyId = src.App.EffectiveUsagePolicyId
+		dm.F[fApp_EffectiveUsagePolicyId] = sm.F[fApp_EffectiveUsagePolicyId]
+	}
+	if sm.F[fApp_EffectiveUserApiScopes].Pres == Set {
+		dst.App.EffectiveUserApiScopes = append(dst.App.EffectiveUserApiScopes, src.App.EffectiveUserApiScopes...)
+		if dm.F[fApp_EffectiveUserApiScopes].Pres == Absent {
+			dm.F[fApp_EffectiveUserApiScopes] = sm.F[fApp_EffectiveUserApiScopes]
+		}
+	}
+	if sm.F[fApp_ForwardUserAccessToken].Pres == Set {
+		dst.App.ForwardUserAccessToken = src.App.ForwardUserAccessToken
+		dm.F[fApp_ForwardUserAccessToken] = sm.F[fApp_ForwardUserAccessToken]
+	}
+	if sm.GitRepositoryMeta != nil {
+		if dm.GitRepositoryMeta == nil {
+			dm.GitRepositoryMeta = &GitRepositoryMeta{}
+		}
+		if dst.App.GitRepository == nil {
+			dst.App.GitRepository = new(apps.GitRepository)
+		}
+		mergeGitRepository(dst.App.GitRepository, dm.GitRepositoryMeta, src.App.GitRepository, sm.GitRepositoryMeta)
+		dm.F[fApp_GitRepository] = sm.F[fApp_GitRepository]
+	}
+	if sm.GitSourceMeta != nil {
+		if dm.GitSourceMeta == nil {
+			dm.GitSourceMeta = &GitSourceMeta{}
+		}
+		if dst.App.GitSource == nil {
+			dst.App.GitSource = new(apps.GitSource)
+		}
+		mergeGitSource(dst.App.GitSource, dm.GitSourceMeta, src.App.GitSource, sm.GitSourceMeta)
+		dm.F[fApp_GitSource] = sm.F[fApp_GitSource]
+	}
+	if sm.F[fApp_Name].Pres == Set {
+		dst.App.Name = src.App.Name
+		dm.F[fApp_Name] = sm.F[fApp_Name]
+	}
+	if sm.F[fApp_Oauth2AppClientId].Pres == Set {
+		dst.App.Oauth2AppClientId = src.App.Oauth2AppClientId
+		dm.F[fApp_Oauth2AppClientId] = sm.F[fApp_Oauth2AppClientId]
+	}
+	if sm.F[fApp_Oauth2AppIntegrationId].Pres == Set {
+		dst.App.Oauth2AppIntegrationId = src.App.Oauth2AppIntegrationId
+		dm.F[fApp_Oauth2AppIntegrationId] = sm.F[fApp_Oauth2AppIntegrationId]
+	}
+	if sm.PendingDeploymentMeta != nil {
+		if dm.PendingDeploymentMeta == nil {
+			dm.PendingDeploymentMeta = &AppDeploymentMeta{}
+		}
+		if dst.App.PendingDeployment == nil {
+			dst.App.PendingDeployment = new(apps.AppDeployment)
+		}
+		mergeAppDeployment(dst.App.PendingDeployment, dm.PendingDeploymentMeta, src.App.PendingDeployment, sm.PendingDeploymentMeta)
+		dm.F[fApp_PendingDeployment] = sm.F[fApp_PendingDeployment]
+	}
+	if sm.F[fApp_Resources].Pres == Set {
+		dst.App.Resources = append(dst.App.Resources, src.App.Resources...)
+		dm.ResourcesMeta = append(dm.ResourcesMeta, sm.ResourcesMeta...)
+		if dm.F[fApp_Resources].Pres == Absent {
+			dm.F[fApp_Resources] = sm.F[fApp_Resources]
+		}
+	}
+	if sm.F[fApp_ServicePrincipalClientId].Pres == Set {
+		dst.App.ServicePrincipalClientId = src.App.ServicePrincipalClientId
+		dm.F[fApp_ServicePrincipalClientId] = sm.F[fApp_ServicePrincipalClientId]
+	}
+	if sm.F[fApp_ServicePrincipalId].Pres == Set {
+		dst.App.ServicePrincipalId = src.App.ServicePrincipalId
+		dm.F[fApp_ServicePrincipalId] = sm.F[fApp_ServicePrincipalId]
+	}
+	if sm.F[fApp_ServicePrincipalName].Pres == Set {
+		dst.App.ServicePrincipalName = src.App.ServicePrincipalName
+		dm.F[fApp_ServicePrincipalName] = sm.F[fApp_ServicePrincipalName]
+	}
+	if sm.F[fApp_SourceCodePath].Pres == Set {
+		dst.App.SourceCodePath = src.App.SourceCodePath
+		dm.F[fApp_SourceCodePath] = sm.F[fApp_SourceCodePath]
+	}
+	if sm.F[fApp_Space].Pres == Set {
+		dst.App.Space = src.App.Space
+		dm.F[fApp_Space] = sm.F[fApp_Space]
+	}
+	if sm.F[fApp_TelemetryExportDestinations].Pres == Set {
+		dst.App.TelemetryExportDestinations = append(dst.App.TelemetryExportDestinations, src.App.TelemetryExportDestinations...)
+		dm.TelemetryExportDestinationsMeta = append(dm.TelemetryExportDestinationsMeta, sm.TelemetryExportDestinationsMeta...)
+		if dm.F[fApp_TelemetryExportDestinations].Pres == Absent {
+			dm.F[fApp_TelemetryExportDestinations] = sm.F[fApp_TelemetryExportDestinations]
+		}
+	}
+	if sm.F[fApp_ThumbnailUrl].Pres == Set {
+		dst.App.ThumbnailUrl = src.App.ThumbnailUrl
+		dm.F[fApp_ThumbnailUrl] = sm.F[fApp_ThumbnailUrl]
+	}
+	if sm.F[fApp_UpdateTime].Pres == Set {
+		dst.App.UpdateTime = src.App.UpdateTime
+		dm.F[fApp_UpdateTime] = sm.F[fApp_UpdateTime]
+	}
+	if sm.F[fApp_Updater].Pres == Set {
+		dst.App.Updater = src.App.Updater
+		dm.F[fApp_Updater] = sm.F[fApp_Updater]
+	}
+	if sm.F[fApp_UsagePolicyId].Pres == Set {
+		dst.App.UsagePolicyId = src.App.UsagePolicyId
+		dm.F[fApp_UsagePolicyId] = sm.F[fApp_UsagePolicyId]
+	}
+	if sm.F[fApp_UserApiScopes].Pres == Set {
+		dst.App.UserApiScopes = append(dst.App.UserApiScopes, src.App.UserApiScopes...)
+		if dm.F[fApp_UserApiScopes].Pres == Absent {
+			dm.F[fApp_UserApiScopes] = sm.F[fApp_UserApiScopes]
+		}
+	}
+	if sm.F[fApp_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fApp_Id] = sm.F[fApp_Id]
+	}
+	if sm.F[fApp_Url].Pres == Set {
+		dst.URL = src.URL
+		dm.F[fApp_Url] = sm.F[fApp_Url]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleWithStartedMeta{}
+		}
+		if dst.Lifecycle == nil {
+			dst.Lifecycle = new(resources.LifecycleWithStarted)
+		}
+		mergeLifecycleWithStarted(dst.Lifecycle, dm.LifecycleMeta, src.Lifecycle, sm.LifecycleMeta)
+		dm.F[fApp_Lifecycle] = sm.F[fApp_Lifecycle]
+	}
+	if sm.ConfigMeta != nil {
+		if dm.ConfigMeta == nil {
+			dm.ConfigMeta = &AppConfigMeta{}
+		}
+		if dst.Config == nil {
+			dst.Config = new(resources.AppConfig)
+		}
+		mergeAppConfig(dst.Config, dm.ConfigMeta, src.Config, sm.ConfigMeta)
+		dm.F[fApp_Config] = sm.F[fApp_Config]
+	}
+	if sm.F[fApp_ThumbnailPath].Pres == Set {
+		dst.ThumbnailPath = src.ThumbnailPath
+		dm.F[fApp_ThumbnailPath] = sm.F[fApp_ThumbnailPath]
+	}
+	if sm.F[fApp_Thumbnail].Pres == Set {
+		dst.Thumbnail = src.Thumbnail
+		dm.F[fApp_Thumbnail] = sm.F[fApp_Thumbnail]
+	}
+	if sm.F[fApp_SourceCodeDigest].Pres == Set {
+		dst.SourceCodeDigest = src.SourceCodeDigest
+		dm.F[fApp_SourceCodeDigest] = sm.F[fApp_SourceCodeDigest]
+	}
+	if sm.F[fApp_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalAppPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fApp_Permissions].Pres == Absent {
+			dm.F[fApp_Permissions] = sm.F[fApp_Permissions]
+		}
+	}
+}
+
+func mergeAppConfig(dst *resources.AppConfig, dm *AppConfigMeta, src *resources.AppConfig, sm *AppConfigMeta) {
+	if sm.F[fAppConfig_Command].Pres == Set {
+		dst.Command = append(dst.Command, src.Command...)
+		if dm.F[fAppConfig_Command].Pres == Absent {
+			dm.F[fAppConfig_Command] = sm.F[fAppConfig_Command]
+		}
+	}
+	if sm.F[fAppConfig_Env].Pres == Set {
+		dst.Env = append(dst.Env, src.Env...)
+		dm.EnvMeta = append(dm.EnvMeta, sm.EnvMeta...)
+		if dm.F[fAppConfig_Env].Pres == Absent {
+			dm.F[fAppConfig_Env] = sm.F[fAppConfig_Env]
+		}
+	}
+}
+
+func mergeAppEnvVar(dst *resources.AppEnvVar, dm *AppEnvVarMeta, src *resources.AppEnvVar, sm *AppEnvVarMeta) {
+	if sm.F[fAppEnvVar_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fAppEnvVar_Name] = sm.F[fAppEnvVar_Name]
+	}
+	if sm.F[fAppEnvVar_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fAppEnvVar_Value] = sm.F[fAppEnvVar_Value]
+	}
+	if sm.F[fAppEnvVar_ValueFrom].Pres == Set {
+		dst.ValueFrom = src.ValueFrom
+		dm.F[fAppEnvVar_ValueFrom] = sm.F[fAppEnvVar_ValueFrom]
+	}
+}
+
+func mergeAppPermission(dst *resources.AppPermission, dm *AppPermissionMeta, src *resources.AppPermission, sm *AppPermissionMeta) {
+	if sm.F[fAppPermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fAppPermission_Level] = sm.F[fAppPermission_Level]
+	}
+	if sm.F[fAppPermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fAppPermission_UserName] = sm.F[fAppPermission_UserName]
+	}
+	if sm.F[fAppPermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fAppPermission_ServicePrincipalName] = sm.F[fAppPermission_ServicePrincipalName]
+	}
+	if sm.F[fAppPermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fAppPermission_GroupName] = sm.F[fAppPermission_GroupName]
+	}
+}
+
+func mergeCatalog(dst *resources.Catalog, dm *CatalogMeta, src *resources.Catalog, sm *CatalogMeta) {
+	if sm.F[fCatalog_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fCatalog_Url] = sm.F[fCatalog_Url]
+	}
+	if sm.F[fCatalog_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fCatalog_ModifiedStatus] = sm.F[fCatalog_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fCatalog_Lifecycle] = sm.F[fCatalog_Lifecycle]
+	}
+	if sm.F[fCatalog_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fCatalog_Id] = sm.F[fCatalog_Id]
+	}
+	if sm.F[fCatalog_Comment].Pres == Set {
+		dst.CreateCatalog.Comment = src.CreateCatalog.Comment
+		dm.F[fCatalog_Comment] = sm.F[fCatalog_Comment]
+	}
+	if sm.F[fCatalog_ConnectionName].Pres == Set {
+		dst.CreateCatalog.ConnectionName = src.CreateCatalog.ConnectionName
+		dm.F[fCatalog_ConnectionName] = sm.F[fCatalog_ConnectionName]
+	}
+	if sm.F[fCatalog_CustomMaxRetentionHours].Pres == Set {
+		dst.CreateCatalog.CustomMaxRetentionHours = src.CreateCatalog.CustomMaxRetentionHours
+		dm.F[fCatalog_CustomMaxRetentionHours] = sm.F[fCatalog_CustomMaxRetentionHours]
+	}
+	if sm.ManagedEncryptionSettingsMeta != nil {
+		if dm.ManagedEncryptionSettingsMeta == nil {
+			dm.ManagedEncryptionSettingsMeta = &EncryptionSettingsMeta{}
+		}
+		if dst.CreateCatalog.ManagedEncryptionSettings == nil {
+			dst.CreateCatalog.ManagedEncryptionSettings = new(catalog.EncryptionSettings)
+		}
+		mergeEncryptionSettings(dst.CreateCatalog.ManagedEncryptionSettings, dm.ManagedEncryptionSettingsMeta, src.CreateCatalog.ManagedEncryptionSettings, sm.ManagedEncryptionSettingsMeta)
+		dm.F[fCatalog_ManagedEncryptionSettings] = sm.F[fCatalog_ManagedEncryptionSettings]
+	}
+	if sm.F[fCatalog_Name].Pres == Set {
+		dst.CreateCatalog.Name = src.CreateCatalog.Name
+		dm.F[fCatalog_Name] = sm.F[fCatalog_Name]
+	}
+	if sm.F[fCatalog_Options].Pres == Set {
+		if dst.CreateCatalog.Options == nil {
+			dst.CreateCatalog.Options = make(map[string]string, len(src.CreateCatalog.Options))
+		}
+		if dm.OptionsMeta == nil {
+			dm.OptionsMeta = make(map[string]FieldMeta, len(src.CreateCatalog.Options))
+		}
+		for k, v := range src.CreateCatalog.Options {
+			dst.CreateCatalog.Options[k] = v
+			dm.OptionsMeta[k] = sm.OptionsMeta[k]
+		}
+		if dm.F[fCatalog_Options].Pres == Absent {
+			dm.F[fCatalog_Options] = sm.F[fCatalog_Options]
+		}
+	}
+	if sm.F[fCatalog_Properties].Pres == Set {
+		if dst.CreateCatalog.Properties == nil {
+			dst.CreateCatalog.Properties = make(map[string]string, len(src.CreateCatalog.Properties))
+		}
+		if dm.PropertiesMeta == nil {
+			dm.PropertiesMeta = make(map[string]FieldMeta, len(src.CreateCatalog.Properties))
+		}
+		for k, v := range src.CreateCatalog.Properties {
+			dst.CreateCatalog.Properties[k] = v
+			dm.PropertiesMeta[k] = sm.PropertiesMeta[k]
+		}
+		if dm.F[fCatalog_Properties].Pres == Absent {
+			dm.F[fCatalog_Properties] = sm.F[fCatalog_Properties]
+		}
+	}
+	if sm.F[fCatalog_ProviderName].Pres == Set {
+		dst.CreateCatalog.ProviderName = src.CreateCatalog.ProviderName
+		dm.F[fCatalog_ProviderName] = sm.F[fCatalog_ProviderName]
+	}
+	if sm.F[fCatalog_ShareName].Pres == Set {
+		dst.CreateCatalog.ShareName = src.CreateCatalog.ShareName
+		dm.F[fCatalog_ShareName] = sm.F[fCatalog_ShareName]
+	}
+	if sm.F[fCatalog_StorageRoot].Pres == Set {
+		dst.CreateCatalog.StorageRoot = src.CreateCatalog.StorageRoot
+		dm.F[fCatalog_StorageRoot] = sm.F[fCatalog_StorageRoot]
+	}
+	if sm.F[fCatalog_IsolationMode].Pres == Set {
+		dst.IsolationMode = src.IsolationMode
+		dm.F[fCatalog_IsolationMode] = sm.F[fCatalog_IsolationMode]
+	}
+	if sm.F[fCatalog_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fCatalog_Grants].Pres == Absent {
+			dm.F[fCatalog_Grants] = sm.F[fCatalog_Grants]
+		}
+	}
+}
+
+func mergeCluster(dst *resources.Cluster, dm *ClusterMeta, src *resources.Cluster, sm *ClusterMeta) {
+	if sm.F[fCluster_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fCluster_Url] = sm.F[fCluster_Url]
+	}
+	if sm.F[fCluster_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fCluster_ModifiedStatus] = sm.F[fCluster_ModifiedStatus]
+	}
+	if sm.F[fCluster_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fCluster_Id] = sm.F[fCluster_Id]
+	}
+	if sm.F[fCluster_ApplyPolicyDefaultValues].Pres == Set {
+		dst.ClusterSpec.ApplyPolicyDefaultValues = src.ClusterSpec.ApplyPolicyDefaultValues
+		dm.F[fCluster_ApplyPolicyDefaultValues] = sm.F[fCluster_ApplyPolicyDefaultValues]
+	}
+	if sm.AutoscaleMeta != nil {
+		if dm.AutoscaleMeta == nil {
+			dm.AutoscaleMeta = &AutoScaleMeta{}
+		}
+		if dst.ClusterSpec.Autoscale == nil {
+			dst.ClusterSpec.Autoscale = new(compute.AutoScale)
+		}
+		mergeAutoScale(dst.ClusterSpec.Autoscale, dm.AutoscaleMeta, src.ClusterSpec.Autoscale, sm.AutoscaleMeta)
+		dm.F[fCluster_Autoscale] = sm.F[fCluster_Autoscale]
+	}
+	if sm.F[fCluster_AutoterminationMinutes].Pres == Set {
+		dst.ClusterSpec.AutoterminationMinutes = src.ClusterSpec.AutoterminationMinutes
+		dm.F[fCluster_AutoterminationMinutes] = sm.F[fCluster_AutoterminationMinutes]
+	}
+	if sm.AwsAttributesMeta != nil {
+		if dm.AwsAttributesMeta == nil {
+			dm.AwsAttributesMeta = &AwsAttributesMeta{}
+		}
+		if dst.ClusterSpec.AwsAttributes == nil {
+			dst.ClusterSpec.AwsAttributes = new(compute.AwsAttributes)
+		}
+		mergeAwsAttributes(dst.ClusterSpec.AwsAttributes, dm.AwsAttributesMeta, src.ClusterSpec.AwsAttributes, sm.AwsAttributesMeta)
+		dm.F[fCluster_AwsAttributes] = sm.F[fCluster_AwsAttributes]
+	}
+	if sm.AzureAttributesMeta != nil {
+		if dm.AzureAttributesMeta == nil {
+			dm.AzureAttributesMeta = &AzureAttributesMeta{}
+		}
+		if dst.ClusterSpec.AzureAttributes == nil {
+			dst.ClusterSpec.AzureAttributes = new(compute.AzureAttributes)
+		}
+		mergeAzureAttributes(dst.ClusterSpec.AzureAttributes, dm.AzureAttributesMeta, src.ClusterSpec.AzureAttributes, sm.AzureAttributesMeta)
+		dm.F[fCluster_AzureAttributes] = sm.F[fCluster_AzureAttributes]
+	}
+	if sm.ClusterLogConfMeta != nil {
+		if dm.ClusterLogConfMeta == nil {
+			dm.ClusterLogConfMeta = &ClusterLogConfMeta{}
+		}
+		if dst.ClusterSpec.ClusterLogConf == nil {
+			dst.ClusterSpec.ClusterLogConf = new(compute.ClusterLogConf)
+		}
+		mergeClusterLogConf(dst.ClusterSpec.ClusterLogConf, dm.ClusterLogConfMeta, src.ClusterSpec.ClusterLogConf, sm.ClusterLogConfMeta)
+		dm.F[fCluster_ClusterLogConf] = sm.F[fCluster_ClusterLogConf]
+	}
+	if sm.F[fCluster_ClusterName].Pres == Set {
+		dst.ClusterSpec.ClusterName = src.ClusterSpec.ClusterName
+		dm.F[fCluster_ClusterName] = sm.F[fCluster_ClusterName]
+	}
+	if sm.F[fCluster_CustomTags].Pres == Set {
+		if dst.ClusterSpec.CustomTags == nil {
+			dst.ClusterSpec.CustomTags = make(map[string]string, len(src.ClusterSpec.CustomTags))
+		}
+		if dm.CustomTagsMeta == nil {
+			dm.CustomTagsMeta = make(map[string]FieldMeta, len(src.ClusterSpec.CustomTags))
+		}
+		for k, v := range src.ClusterSpec.CustomTags {
+			dst.ClusterSpec.CustomTags[k] = v
+			dm.CustomTagsMeta[k] = sm.CustomTagsMeta[k]
+		}
+		if dm.F[fCluster_CustomTags].Pres == Absent {
+			dm.F[fCluster_CustomTags] = sm.F[fCluster_CustomTags]
+		}
+	}
+	if sm.F[fCluster_DataSecurityMode].Pres == Set {
+		dst.ClusterSpec.DataSecurityMode = src.ClusterSpec.DataSecurityMode
+		dm.F[fCluster_DataSecurityMode] = sm.F[fCluster_DataSecurityMode]
+	}
+	if sm.F[fCluster_DependencyMode].Pres == Set {
+		dst.ClusterSpec.DependencyMode = src.ClusterSpec.DependencyMode
+		dm.F[fCluster_DependencyMode] = sm.F[fCluster_DependencyMode]
+	}
+	if sm.DockerImageMeta != nil {
+		if dm.DockerImageMeta == nil {
+			dm.DockerImageMeta = &DockerImageMeta{}
+		}
+		if dst.ClusterSpec.DockerImage == nil {
+			dst.ClusterSpec.DockerImage = new(compute.DockerImage)
+		}
+		mergeDockerImage(dst.ClusterSpec.DockerImage, dm.DockerImageMeta, src.ClusterSpec.DockerImage, sm.DockerImageMeta)
+		dm.F[fCluster_DockerImage] = sm.F[fCluster_DockerImage]
+	}
+	if sm.F[fCluster_DriverInstancePoolId].Pres == Set {
+		dst.ClusterSpec.DriverInstancePoolId = src.ClusterSpec.DriverInstancePoolId
+		dm.F[fCluster_DriverInstancePoolId] = sm.F[fCluster_DriverInstancePoolId]
+	}
+	if sm.DriverNodeTypeFlexibilityMeta != nil {
+		if dm.DriverNodeTypeFlexibilityMeta == nil {
+			dm.DriverNodeTypeFlexibilityMeta = &NodeTypeFlexibilityMeta{}
+		}
+		if dst.ClusterSpec.DriverNodeTypeFlexibility == nil {
+			dst.ClusterSpec.DriverNodeTypeFlexibility = new(compute.NodeTypeFlexibility)
+		}
+		mergeNodeTypeFlexibility(dst.ClusterSpec.DriverNodeTypeFlexibility, dm.DriverNodeTypeFlexibilityMeta, src.ClusterSpec.DriverNodeTypeFlexibility, sm.DriverNodeTypeFlexibilityMeta)
+		dm.F[fCluster_DriverNodeTypeFlexibility] = sm.F[fCluster_DriverNodeTypeFlexibility]
+	}
+	if sm.F[fCluster_DriverNodeTypeId].Pres == Set {
+		dst.ClusterSpec.DriverNodeTypeId = src.ClusterSpec.DriverNodeTypeId
+		dm.F[fCluster_DriverNodeTypeId] = sm.F[fCluster_DriverNodeTypeId]
+	}
+	if sm.F[fCluster_EnableElasticDisk].Pres == Set {
+		dst.ClusterSpec.EnableElasticDisk = src.ClusterSpec.EnableElasticDisk
+		dm.F[fCluster_EnableElasticDisk] = sm.F[fCluster_EnableElasticDisk]
+	}
+	if sm.F[fCluster_EnableLocalDiskEncryption].Pres == Set {
+		dst.ClusterSpec.EnableLocalDiskEncryption = src.ClusterSpec.EnableLocalDiskEncryption
+		dm.F[fCluster_EnableLocalDiskEncryption] = sm.F[fCluster_EnableLocalDiskEncryption]
+	}
+	if sm.GcpAttributesMeta != nil {
+		if dm.GcpAttributesMeta == nil {
+			dm.GcpAttributesMeta = &GcpAttributesMeta{}
+		}
+		if dst.ClusterSpec.GcpAttributes == nil {
+			dst.ClusterSpec.GcpAttributes = new(compute.GcpAttributes)
+		}
+		mergeGcpAttributes(dst.ClusterSpec.GcpAttributes, dm.GcpAttributesMeta, src.ClusterSpec.GcpAttributes, sm.GcpAttributesMeta)
+		dm.F[fCluster_GcpAttributes] = sm.F[fCluster_GcpAttributes]
+	}
+	if sm.F[fCluster_InitScripts].Pres == Set {
+		dst.ClusterSpec.InitScripts = append(dst.ClusterSpec.InitScripts, src.ClusterSpec.InitScripts...)
+		dm.InitScriptsMeta = append(dm.InitScriptsMeta, sm.InitScriptsMeta...)
+		if dm.F[fCluster_InitScripts].Pres == Absent {
+			dm.F[fCluster_InitScripts] = sm.F[fCluster_InitScripts]
+		}
+	}
+	if sm.F[fCluster_InstancePoolId].Pres == Set {
+		dst.ClusterSpec.InstancePoolId = src.ClusterSpec.InstancePoolId
+		dm.F[fCluster_InstancePoolId] = sm.F[fCluster_InstancePoolId]
+	}
+	if sm.F[fCluster_IsSingleNode].Pres == Set {
+		dst.ClusterSpec.IsSingleNode = src.ClusterSpec.IsSingleNode
+		dm.F[fCluster_IsSingleNode] = sm.F[fCluster_IsSingleNode]
+	}
+	if sm.F[fCluster_Kind].Pres == Set {
+		dst.ClusterSpec.Kind = src.ClusterSpec.Kind
+		dm.F[fCluster_Kind] = sm.F[fCluster_Kind]
+	}
+	if sm.F[fCluster_NodeTypeId].Pres == Set {
+		dst.ClusterSpec.NodeTypeId = src.ClusterSpec.NodeTypeId
+		dm.F[fCluster_NodeTypeId] = sm.F[fCluster_NodeTypeId]
+	}
+	if sm.F[fCluster_NumWorkers].Pres == Set {
+		dst.ClusterSpec.NumWorkers = src.ClusterSpec.NumWorkers
+		dm.F[fCluster_NumWorkers] = sm.F[fCluster_NumWorkers]
+	}
+	if sm.F[fCluster_PolicyId].Pres == Set {
+		dst.ClusterSpec.PolicyId = src.ClusterSpec.PolicyId
+		dm.F[fCluster_PolicyId] = sm.F[fCluster_PolicyId]
+	}
+	if sm.F[fCluster_RemoteDiskThroughput].Pres == Set {
+		dst.ClusterSpec.RemoteDiskThroughput = src.ClusterSpec.RemoteDiskThroughput
+		dm.F[fCluster_RemoteDiskThroughput] = sm.F[fCluster_RemoteDiskThroughput]
+	}
+	if sm.F[fCluster_RuntimeEngine].Pres == Set {
+		dst.ClusterSpec.RuntimeEngine = src.ClusterSpec.RuntimeEngine
+		dm.F[fCluster_RuntimeEngine] = sm.F[fCluster_RuntimeEngine]
+	}
+	if sm.F[fCluster_SingleUserName].Pres == Set {
+		dst.ClusterSpec.SingleUserName = src.ClusterSpec.SingleUserName
+		dm.F[fCluster_SingleUserName] = sm.F[fCluster_SingleUserName]
+	}
+	if sm.F[fCluster_SparkConf].Pres == Set {
+		if dst.ClusterSpec.SparkConf == nil {
+			dst.ClusterSpec.SparkConf = make(map[string]string, len(src.ClusterSpec.SparkConf))
+		}
+		if dm.SparkConfMeta == nil {
+			dm.SparkConfMeta = make(map[string]FieldMeta, len(src.ClusterSpec.SparkConf))
+		}
+		for k, v := range src.ClusterSpec.SparkConf {
+			dst.ClusterSpec.SparkConf[k] = v
+			dm.SparkConfMeta[k] = sm.SparkConfMeta[k]
+		}
+		if dm.F[fCluster_SparkConf].Pres == Absent {
+			dm.F[fCluster_SparkConf] = sm.F[fCluster_SparkConf]
+		}
+	}
+	if sm.F[fCluster_SparkEnvVars].Pres == Set {
+		if dst.ClusterSpec.SparkEnvVars == nil {
+			dst.ClusterSpec.SparkEnvVars = make(map[string]string, len(src.ClusterSpec.SparkEnvVars))
+		}
+		if dm.SparkEnvVarsMeta == nil {
+			dm.SparkEnvVarsMeta = make(map[string]FieldMeta, len(src.ClusterSpec.SparkEnvVars))
+		}
+		for k, v := range src.ClusterSpec.SparkEnvVars {
+			dst.ClusterSpec.SparkEnvVars[k] = v
+			dm.SparkEnvVarsMeta[k] = sm.SparkEnvVarsMeta[k]
+		}
+		if dm.F[fCluster_SparkEnvVars].Pres == Absent {
+			dm.F[fCluster_SparkEnvVars] = sm.F[fCluster_SparkEnvVars]
+		}
+	}
+	if sm.F[fCluster_SparkVersion].Pres == Set {
+		dst.ClusterSpec.SparkVersion = src.ClusterSpec.SparkVersion
+		dm.F[fCluster_SparkVersion] = sm.F[fCluster_SparkVersion]
+	}
+	if sm.F[fCluster_SshPublicKeys].Pres == Set {
+		dst.ClusterSpec.SshPublicKeys = append(dst.ClusterSpec.SshPublicKeys, src.ClusterSpec.SshPublicKeys...)
+		if dm.F[fCluster_SshPublicKeys].Pres == Absent {
+			dm.F[fCluster_SshPublicKeys] = sm.F[fCluster_SshPublicKeys]
+		}
+	}
+	if sm.F[fCluster_TotalInitialRemoteDiskSize].Pres == Set {
+		dst.ClusterSpec.TotalInitialRemoteDiskSize = src.ClusterSpec.TotalInitialRemoteDiskSize
+		dm.F[fCluster_TotalInitialRemoteDiskSize] = sm.F[fCluster_TotalInitialRemoteDiskSize]
+	}
+	if sm.F[fCluster_UseMlRuntime].Pres == Set {
+		dst.ClusterSpec.UseMlRuntime = src.ClusterSpec.UseMlRuntime
+		dm.F[fCluster_UseMlRuntime] = sm.F[fCluster_UseMlRuntime]
+	}
+	if sm.WorkerNodeTypeFlexibilityMeta != nil {
+		if dm.WorkerNodeTypeFlexibilityMeta == nil {
+			dm.WorkerNodeTypeFlexibilityMeta = &NodeTypeFlexibilityMeta{}
+		}
+		if dst.ClusterSpec.WorkerNodeTypeFlexibility == nil {
+			dst.ClusterSpec.WorkerNodeTypeFlexibility = new(compute.NodeTypeFlexibility)
+		}
+		mergeNodeTypeFlexibility(dst.ClusterSpec.WorkerNodeTypeFlexibility, dm.WorkerNodeTypeFlexibilityMeta, src.ClusterSpec.WorkerNodeTypeFlexibility, sm.WorkerNodeTypeFlexibilityMeta)
+		dm.F[fCluster_WorkerNodeTypeFlexibility] = sm.F[fCluster_WorkerNodeTypeFlexibility]
+	}
+	if sm.WorkloadTypeMeta != nil {
+		if dm.WorkloadTypeMeta == nil {
+			dm.WorkloadTypeMeta = &WorkloadTypeMeta{}
+		}
+		if dst.ClusterSpec.WorkloadType == nil {
+			dst.ClusterSpec.WorkloadType = new(compute.WorkloadType)
+		}
+		mergeWorkloadType(dst.ClusterSpec.WorkloadType, dm.WorkloadTypeMeta, src.ClusterSpec.WorkloadType, sm.WorkloadTypeMeta)
+		dm.F[fCluster_WorkloadType] = sm.F[fCluster_WorkloadType]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleWithStartedMeta{}
+		}
+		if dst.Lifecycle == nil {
+			dst.Lifecycle = new(resources.LifecycleWithStarted)
+		}
+		mergeLifecycleWithStarted(dst.Lifecycle, dm.LifecycleMeta, src.Lifecycle, sm.LifecycleMeta)
+		dm.F[fCluster_Lifecycle] = sm.F[fCluster_Lifecycle]
+	}
+	if sm.F[fCluster_Libraries].Pres == Set {
+		dst.Libraries = append(dst.Libraries, src.Libraries...)
+		dm.LibrariesMeta = append(dm.LibrariesMeta, sm.LibrariesMeta...)
+		if dm.F[fCluster_Libraries].Pres == Absent {
+			dm.F[fCluster_Libraries] = sm.F[fCluster_Libraries]
+		}
+	}
+	if sm.F[fCluster_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalClusterPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fCluster_Permissions].Pres == Absent {
+			dm.F[fCluster_Permissions] = sm.F[fCluster_Permissions]
+		}
+	}
+}
+
+func mergeClusterPermission(dst *resources.ClusterPermission, dm *ClusterPermissionMeta, src *resources.ClusterPermission, sm *ClusterPermissionMeta) {
+	if sm.F[fClusterPermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fClusterPermission_Level] = sm.F[fClusterPermission_Level]
+	}
+	if sm.F[fClusterPermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fClusterPermission_UserName] = sm.F[fClusterPermission_UserName]
+	}
+	if sm.F[fClusterPermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fClusterPermission_ServicePrincipalName] = sm.F[fClusterPermission_ServicePrincipalName]
+	}
+	if sm.F[fClusterPermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fClusterPermission_GroupName] = sm.F[fClusterPermission_GroupName]
+	}
+}
+
+func mergeClusterPolicy(dst *resources.ClusterPolicy, dm *ClusterPolicyMeta, src *resources.ClusterPolicy, sm *ClusterPolicyMeta) {
+	if sm.F[fClusterPolicy_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fClusterPolicy_Url] = sm.F[fClusterPolicy_Url]
+	}
+	if sm.F[fClusterPolicy_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fClusterPolicy_ModifiedStatus] = sm.F[fClusterPolicy_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fClusterPolicy_Lifecycle] = sm.F[fClusterPolicy_Lifecycle]
+	}
+	if sm.F[fClusterPolicy_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fClusterPolicy_Id] = sm.F[fClusterPolicy_Id]
+	}
+	if sm.F[fClusterPolicy_Description].Pres == Set {
+		dst.CreatePolicy.Description = src.CreatePolicy.Description
+		dm.F[fClusterPolicy_Description] = sm.F[fClusterPolicy_Description]
+	}
+	if sm.F[fClusterPolicy_Libraries].Pres == Set {
+		dst.CreatePolicy.Libraries = append(dst.CreatePolicy.Libraries, src.CreatePolicy.Libraries...)
+		dm.LibrariesMeta = append(dm.LibrariesMeta, sm.LibrariesMeta...)
+		if dm.F[fClusterPolicy_Libraries].Pres == Absent {
+			dm.F[fClusterPolicy_Libraries] = sm.F[fClusterPolicy_Libraries]
+		}
+	}
+	if sm.F[fClusterPolicy_MaxClustersPerUser].Pres == Set {
+		dst.CreatePolicy.MaxClustersPerUser = src.CreatePolicy.MaxClustersPerUser
+		dm.F[fClusterPolicy_MaxClustersPerUser] = sm.F[fClusterPolicy_MaxClustersPerUser]
+	}
+	if sm.F[fClusterPolicy_Name].Pres == Set {
+		dst.CreatePolicy.Name = src.CreatePolicy.Name
+		dm.F[fClusterPolicy_Name] = sm.F[fClusterPolicy_Name]
+	}
+	if sm.F[fClusterPolicy_PolicyFamilyId].Pres == Set {
+		dst.CreatePolicy.PolicyFamilyId = src.CreatePolicy.PolicyFamilyId
+		dm.F[fClusterPolicy_PolicyFamilyId] = sm.F[fClusterPolicy_PolicyFamilyId]
+	}
+	if sm.F[fClusterPolicy_Definition].Pres == Set {
+		dst.Definition = src.Definition
+		dm.F[fClusterPolicy_Definition] = sm.F[fClusterPolicy_Definition]
+	}
+	if sm.F[fClusterPolicy_PolicyFamilyDefinitionOverrides].Pres == Set {
+		dst.PolicyFamilyDefinitionOverrides = src.PolicyFamilyDefinitionOverrides
+		dm.F[fClusterPolicy_PolicyFamilyDefinitionOverrides] = sm.F[fClusterPolicy_PolicyFamilyDefinitionOverrides]
+	}
+	if sm.F[fClusterPolicy_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalClusterPolicyPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fClusterPolicy_Permissions].Pres == Absent {
+			dm.F[fClusterPolicy_Permissions] = sm.F[fClusterPolicy_Permissions]
+		}
+	}
+}
+
+func mergeClusterPolicyPermission(dst *resources.ClusterPolicyPermission, dm *ClusterPolicyPermissionMeta, src *resources.ClusterPolicyPermission, sm *ClusterPolicyPermissionMeta) {
+	if sm.F[fClusterPolicyPermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fClusterPolicyPermission_Level] = sm.F[fClusterPolicyPermission_Level]
+	}
+	if sm.F[fClusterPolicyPermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fClusterPolicyPermission_UserName] = sm.F[fClusterPolicyPermission_UserName]
+	}
+	if sm.F[fClusterPolicyPermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fClusterPolicyPermission_ServicePrincipalName] = sm.F[fClusterPolicyPermission_ServicePrincipalName]
+	}
+	if sm.F[fClusterPolicyPermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fClusterPolicyPermission_GroupName] = sm.F[fClusterPolicyPermission_GroupName]
+	}
+}
+
+func mergeDashboard(dst *resources.Dashboard, dm *DashboardMeta, src *resources.Dashboard, sm *DashboardMeta) {
+	if sm.F[fDashboard_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fDashboard_Url] = sm.F[fDashboard_Url]
+	}
+	if sm.F[fDashboard_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fDashboard_ModifiedStatus] = sm.F[fDashboard_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fDashboard_Lifecycle] = sm.F[fDashboard_Lifecycle]
+	}
+	if sm.F[fDashboard_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fDashboard_Id] = sm.F[fDashboard_Id]
+	}
+	if sm.F[fDashboard_CreateTime].Pres == Set {
+		dst.DashboardConfig.CreateTime = src.DashboardConfig.CreateTime
+		dm.F[fDashboard_CreateTime] = sm.F[fDashboard_CreateTime]
+	}
+	if sm.F[fDashboard_DashboardId].Pres == Set {
+		dst.DashboardConfig.DashboardId = src.DashboardConfig.DashboardId
+		dm.F[fDashboard_DashboardId] = sm.F[fDashboard_DashboardId]
+	}
+	if sm.F[fDashboard_DisplayName].Pres == Set {
+		dst.DashboardConfig.DisplayName = src.DashboardConfig.DisplayName
+		dm.F[fDashboard_DisplayName] = sm.F[fDashboard_DisplayName]
+	}
+	if sm.F[fDashboard_Etag].Pres == Set {
+		dst.DashboardConfig.Etag = src.DashboardConfig.Etag
+		dm.F[fDashboard_Etag] = sm.F[fDashboard_Etag]
+	}
+	if sm.F[fDashboard_LifecycleState].Pres == Set {
+		dst.DashboardConfig.LifecycleState = src.DashboardConfig.LifecycleState
+		dm.F[fDashboard_LifecycleState] = sm.F[fDashboard_LifecycleState]
+	}
+	if sm.F[fDashboard_ParentPath].Pres == Set {
+		dst.DashboardConfig.ParentPath = src.DashboardConfig.ParentPath
+		dm.F[fDashboard_ParentPath] = sm.F[fDashboard_ParentPath]
+	}
+	if sm.F[fDashboard_Path].Pres == Set {
+		dst.DashboardConfig.Path = src.DashboardConfig.Path
+		dm.F[fDashboard_Path] = sm.F[fDashboard_Path]
+	}
+	if sm.F[fDashboard_UpdateTime].Pres == Set {
+		dst.DashboardConfig.UpdateTime = src.DashboardConfig.UpdateTime
+		dm.F[fDashboard_UpdateTime] = sm.F[fDashboard_UpdateTime]
+	}
+	if sm.F[fDashboard_WarehouseId].Pres == Set {
+		dst.DashboardConfig.WarehouseId = src.DashboardConfig.WarehouseId
+		dm.F[fDashboard_WarehouseId] = sm.F[fDashboard_WarehouseId]
+	}
+	if sm.F[fDashboard_SerializedDashboard].Pres == Set {
+		dst.DashboardConfig.SerializedDashboard = src.DashboardConfig.SerializedDashboard
+		dm.F[fDashboard_SerializedDashboard] = sm.F[fDashboard_SerializedDashboard]
+	}
+	if sm.F[fDashboard_EmbedCredentials].Pres == Set {
+		dst.DashboardConfig.EmbedCredentials = src.DashboardConfig.EmbedCredentials
+		dm.F[fDashboard_EmbedCredentials] = sm.F[fDashboard_EmbedCredentials]
+	}
+	if sm.F[fDashboard_DatasetCatalog].Pres == Set {
+		dst.DashboardConfig.DatasetCatalog = src.DashboardConfig.DatasetCatalog
+		dm.F[fDashboard_DatasetCatalog] = sm.F[fDashboard_DatasetCatalog]
+	}
+	if sm.F[fDashboard_DatasetSchema].Pres == Set {
+		dst.DashboardConfig.DatasetSchema = src.DashboardConfig.DatasetSchema
+		dm.F[fDashboard_DatasetSchema] = sm.F[fDashboard_DatasetSchema]
+	}
+	if sm.F[fDashboard_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fDashboard_Permissions].Pres == Absent {
+			dm.F[fDashboard_Permissions] = sm.F[fDashboard_Permissions]
+		}
+	}
+	if sm.F[fDashboard_FilePath].Pres == Set {
+		dst.FilePath = src.FilePath
+		dm.F[fDashboard_FilePath] = sm.F[fDashboard_FilePath]
+	}
+}
+
+func mergeDataQualityMonitor(dst *resources.DataQualityMonitor, dm *DataQualityMonitorMeta, src *resources.DataQualityMonitor, sm *DataQualityMonitorMeta) {
+	if sm.F[fDataQualityMonitor_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fDataQualityMonitor_Url] = sm.F[fDataQualityMonitor_Url]
+	}
+	if sm.F[fDataQualityMonitor_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fDataQualityMonitor_ModifiedStatus] = sm.F[fDataQualityMonitor_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fDataQualityMonitor_Lifecycle] = sm.F[fDataQualityMonitor_Lifecycle]
+	}
+	if sm.F[fDataQualityMonitor_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fDataQualityMonitor_Id] = sm.F[fDataQualityMonitor_Id]
+	}
+	if sm.AnomalyDetectionConfigMeta != nil {
+		if dm.AnomalyDetectionConfigMeta == nil {
+			dm.AnomalyDetectionConfigMeta = &AnomalyDetectionConfigMeta{}
+		}
+		if dst.Monitor.AnomalyDetectionConfig == nil {
+			dst.Monitor.AnomalyDetectionConfig = new(dataquality.AnomalyDetectionConfig)
+		}
+		mergeAnomalyDetectionConfig(dst.Monitor.AnomalyDetectionConfig, dm.AnomalyDetectionConfigMeta, src.Monitor.AnomalyDetectionConfig, sm.AnomalyDetectionConfigMeta)
+		dm.F[fDataQualityMonitor_AnomalyDetectionConfig] = sm.F[fDataQualityMonitor_AnomalyDetectionConfig]
+	}
+	if sm.DataProfilingConfigMeta != nil {
+		if dm.DataProfilingConfigMeta == nil {
+			dm.DataProfilingConfigMeta = &DataProfilingConfigMeta{}
+		}
+		if dst.Monitor.DataProfilingConfig == nil {
+			dst.Monitor.DataProfilingConfig = new(dataquality.DataProfilingConfig)
+		}
+		mergeDataProfilingConfig(dst.Monitor.DataProfilingConfig, dm.DataProfilingConfigMeta, src.Monitor.DataProfilingConfig, sm.DataProfilingConfigMeta)
+		dm.F[fDataQualityMonitor_DataProfilingConfig] = sm.F[fDataQualityMonitor_DataProfilingConfig]
+	}
+	if sm.F[fDataQualityMonitor_ObjectId].Pres == Set {
+		dst.Monitor.ObjectId = src.Monitor.ObjectId
+		dm.F[fDataQualityMonitor_ObjectId] = sm.F[fDataQualityMonitor_ObjectId]
+	}
+	if sm.F[fDataQualityMonitor_ObjectType].Pres == Set {
+		dst.Monitor.ObjectType = src.Monitor.ObjectType
+		dm.F[fDataQualityMonitor_ObjectType] = sm.F[fDataQualityMonitor_ObjectType]
+	}
+}
+
+func mergeDatabaseCatalog(dst *resources.DatabaseCatalog, dm *DatabaseCatalogMeta, src *resources.DatabaseCatalog, sm *DatabaseCatalogMeta) {
+	if sm.F[fDatabaseCatalog_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fDatabaseCatalog_Url] = sm.F[fDatabaseCatalog_Url]
+	}
+	if sm.F[fDatabaseCatalog_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fDatabaseCatalog_ModifiedStatus] = sm.F[fDatabaseCatalog_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fDatabaseCatalog_Lifecycle] = sm.F[fDatabaseCatalog_Lifecycle]
+	}
+	if sm.F[fDatabaseCatalog_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fDatabaseCatalog_Id] = sm.F[fDatabaseCatalog_Id]
+	}
+	if sm.F[fDatabaseCatalog_CreateDatabaseIfNotExists].Pres == Set {
+		dst.DatabaseCatalog.CreateDatabaseIfNotExists = src.DatabaseCatalog.CreateDatabaseIfNotExists
+		dm.F[fDatabaseCatalog_CreateDatabaseIfNotExists] = sm.F[fDatabaseCatalog_CreateDatabaseIfNotExists]
+	}
+	if sm.F[fDatabaseCatalog_DatabaseInstanceName].Pres == Set {
+		dst.DatabaseCatalog.DatabaseInstanceName = src.DatabaseCatalog.DatabaseInstanceName
+		dm.F[fDatabaseCatalog_DatabaseInstanceName] = sm.F[fDatabaseCatalog_DatabaseInstanceName]
+	}
+	if sm.F[fDatabaseCatalog_DatabaseName].Pres == Set {
+		dst.DatabaseCatalog.DatabaseName = src.DatabaseCatalog.DatabaseName
+		dm.F[fDatabaseCatalog_DatabaseName] = sm.F[fDatabaseCatalog_DatabaseName]
+	}
+	if sm.F[fDatabaseCatalog_Name].Pres == Set {
+		dst.DatabaseCatalog.Name = src.DatabaseCatalog.Name
+		dm.F[fDatabaseCatalog_Name] = sm.F[fDatabaseCatalog_Name]
+	}
+	if sm.F[fDatabaseCatalog_Uid].Pres == Set {
+		dst.DatabaseCatalog.Uid = src.DatabaseCatalog.Uid
+		dm.F[fDatabaseCatalog_Uid] = sm.F[fDatabaseCatalog_Uid]
+	}
+}
+
+func mergeDatabaseInstance(dst *resources.DatabaseInstance, dm *DatabaseInstanceMeta, src *resources.DatabaseInstance, sm *DatabaseInstanceMeta) {
+	if sm.F[fDatabaseInstance_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fDatabaseInstance_Url] = sm.F[fDatabaseInstance_Url]
+	}
+	if sm.F[fDatabaseInstance_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fDatabaseInstance_ModifiedStatus] = sm.F[fDatabaseInstance_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fDatabaseInstance_Lifecycle] = sm.F[fDatabaseInstance_Lifecycle]
+	}
+	if sm.F[fDatabaseInstance_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fDatabaseInstance_Id] = sm.F[fDatabaseInstance_Id]
+	}
+	if sm.F[fDatabaseInstance_Capacity].Pres == Set {
+		dst.DatabaseInstance.Capacity = src.DatabaseInstance.Capacity
+		dm.F[fDatabaseInstance_Capacity] = sm.F[fDatabaseInstance_Capacity]
+	}
+	if sm.F[fDatabaseInstance_ChildInstanceRefs].Pres == Set {
+		dst.DatabaseInstance.ChildInstanceRefs = append(dst.DatabaseInstance.ChildInstanceRefs, src.DatabaseInstance.ChildInstanceRefs...)
+		dm.ChildInstanceRefsMeta = append(dm.ChildInstanceRefsMeta, sm.ChildInstanceRefsMeta...)
+		if dm.F[fDatabaseInstance_ChildInstanceRefs].Pres == Absent {
+			dm.F[fDatabaseInstance_ChildInstanceRefs] = sm.F[fDatabaseInstance_ChildInstanceRefs]
+		}
+	}
+	if sm.F[fDatabaseInstance_CreationTime].Pres == Set {
+		dst.DatabaseInstance.CreationTime = src.DatabaseInstance.CreationTime
+		dm.F[fDatabaseInstance_CreationTime] = sm.F[fDatabaseInstance_CreationTime]
+	}
+	if sm.F[fDatabaseInstance_Creator].Pres == Set {
+		dst.DatabaseInstance.Creator = src.DatabaseInstance.Creator
+		dm.F[fDatabaseInstance_Creator] = sm.F[fDatabaseInstance_Creator]
+	}
+	if sm.F[fDatabaseInstance_CustomTags].Pres == Set {
+		dst.DatabaseInstance.CustomTags = append(dst.DatabaseInstance.CustomTags, src.DatabaseInstance.CustomTags...)
+		dm.CustomTagsMeta = append(dm.CustomTagsMeta, sm.CustomTagsMeta...)
+		if dm.F[fDatabaseInstance_CustomTags].Pres == Absent {
+			dm.F[fDatabaseInstance_CustomTags] = sm.F[fDatabaseInstance_CustomTags]
+		}
+	}
+	if sm.F[fDatabaseInstance_EffectiveCapacity].Pres == Set {
+		dst.DatabaseInstance.EffectiveCapacity = src.DatabaseInstance.EffectiveCapacity
+		dm.F[fDatabaseInstance_EffectiveCapacity] = sm.F[fDatabaseInstance_EffectiveCapacity]
+	}
+	if sm.F[fDatabaseInstance_EffectiveCustomTags].Pres == Set {
+		dst.DatabaseInstance.EffectiveCustomTags = append(dst.DatabaseInstance.EffectiveCustomTags, src.DatabaseInstance.EffectiveCustomTags...)
+		dm.EffectiveCustomTagsMeta = append(dm.EffectiveCustomTagsMeta, sm.EffectiveCustomTagsMeta...)
+		if dm.F[fDatabaseInstance_EffectiveCustomTags].Pres == Absent {
+			dm.F[fDatabaseInstance_EffectiveCustomTags] = sm.F[fDatabaseInstance_EffectiveCustomTags]
+		}
+	}
+	if sm.F[fDatabaseInstance_EffectiveEnablePgNativeLogin].Pres == Set {
+		dst.DatabaseInstance.EffectiveEnablePgNativeLogin = src.DatabaseInstance.EffectiveEnablePgNativeLogin
+		dm.F[fDatabaseInstance_EffectiveEnablePgNativeLogin] = sm.F[fDatabaseInstance_EffectiveEnablePgNativeLogin]
+	}
+	if sm.F[fDatabaseInstance_EffectiveEnableReadableSecondaries].Pres == Set {
+		dst.DatabaseInstance.EffectiveEnableReadableSecondaries = src.DatabaseInstance.EffectiveEnableReadableSecondaries
+		dm.F[fDatabaseInstance_EffectiveEnableReadableSecondaries] = sm.F[fDatabaseInstance_EffectiveEnableReadableSecondaries]
+	}
+	if sm.F[fDatabaseInstance_EffectiveNodeCount].Pres == Set {
+		dst.DatabaseInstance.EffectiveNodeCount = src.DatabaseInstance.EffectiveNodeCount
+		dm.F[fDatabaseInstance_EffectiveNodeCount] = sm.F[fDatabaseInstance_EffectiveNodeCount]
+	}
+	if sm.F[fDatabaseInstance_EffectiveRetentionWindowInDays].Pres == Set {
+		dst.DatabaseInstance.EffectiveRetentionWindowInDays = src.DatabaseInstance.EffectiveRetentionWindowInDays
+		dm.F[fDatabaseInstance_EffectiveRetentionWindowInDays] = sm.F[fDatabaseInstance_EffectiveRetentionWindowInDays]
+	}
+	if sm.F[fDatabaseInstance_EffectiveStopped].Pres == Set {
+		dst.DatabaseInstance.EffectiveStopped = src.DatabaseInstance.EffectiveStopped
+		dm.F[fDatabaseInstance_EffectiveStopped] = sm.F[fDatabaseInstance_EffectiveStopped]
+	}
+	if sm.F[fDatabaseInstance_EffectiveUsagePolicyId].Pres == Set {
+		dst.DatabaseInstance.EffectiveUsagePolicyId = src.DatabaseInstance.EffectiveUsagePolicyId
+		dm.F[fDatabaseInstance_EffectiveUsagePolicyId] = sm.F[fDatabaseInstance_EffectiveUsagePolicyId]
+	}
+	if sm.F[fDatabaseInstance_EnablePgNativeLogin].Pres == Set {
+		dst.DatabaseInstance.EnablePgNativeLogin = src.DatabaseInstance.EnablePgNativeLogin
+		dm.F[fDatabaseInstance_EnablePgNativeLogin] = sm.F[fDatabaseInstance_EnablePgNativeLogin]
+	}
+	if sm.F[fDatabaseInstance_EnableReadableSecondaries].Pres == Set {
+		dst.DatabaseInstance.EnableReadableSecondaries = src.DatabaseInstance.EnableReadableSecondaries
+		dm.F[fDatabaseInstance_EnableReadableSecondaries] = sm.F[fDatabaseInstance_EnableReadableSecondaries]
+	}
+	if sm.F[fDatabaseInstance_Name].Pres == Set {
+		dst.DatabaseInstance.Name = src.DatabaseInstance.Name
+		dm.F[fDatabaseInstance_Name] = sm.F[fDatabaseInstance_Name]
+	}
+	if sm.F[fDatabaseInstance_NodeCount].Pres == Set {
+		dst.DatabaseInstance.NodeCount = src.DatabaseInstance.NodeCount
+		dm.F[fDatabaseInstance_NodeCount] = sm.F[fDatabaseInstance_NodeCount]
+	}
+	if sm.ParentInstanceRefMeta != nil {
+		if dm.ParentInstanceRefMeta == nil {
+			dm.ParentInstanceRefMeta = &DatabaseInstanceRefMeta{}
+		}
+		if dst.DatabaseInstance.ParentInstanceRef == nil {
+			dst.DatabaseInstance.ParentInstanceRef = new(database.DatabaseInstanceRef)
+		}
+		mergeDatabaseInstanceRef(dst.DatabaseInstance.ParentInstanceRef, dm.ParentInstanceRefMeta, src.DatabaseInstance.ParentInstanceRef, sm.ParentInstanceRefMeta)
+		dm.F[fDatabaseInstance_ParentInstanceRef] = sm.F[fDatabaseInstance_ParentInstanceRef]
+	}
+	if sm.F[fDatabaseInstance_PgVersion].Pres == Set {
+		dst.DatabaseInstance.PgVersion = src.DatabaseInstance.PgVersion
+		dm.F[fDatabaseInstance_PgVersion] = sm.F[fDatabaseInstance_PgVersion]
+	}
+	if sm.F[fDatabaseInstance_ReadOnlyDns].Pres == Set {
+		dst.DatabaseInstance.ReadOnlyDns = src.DatabaseInstance.ReadOnlyDns
+		dm.F[fDatabaseInstance_ReadOnlyDns] = sm.F[fDatabaseInstance_ReadOnlyDns]
+	}
+	if sm.F[fDatabaseInstance_ReadWriteDns].Pres == Set {
+		dst.DatabaseInstance.ReadWriteDns = src.DatabaseInstance.ReadWriteDns
+		dm.F[fDatabaseInstance_ReadWriteDns] = sm.F[fDatabaseInstance_ReadWriteDns]
+	}
+	if sm.F[fDatabaseInstance_RetentionWindowInDays].Pres == Set {
+		dst.DatabaseInstance.RetentionWindowInDays = src.DatabaseInstance.RetentionWindowInDays
+		dm.F[fDatabaseInstance_RetentionWindowInDays] = sm.F[fDatabaseInstance_RetentionWindowInDays]
+	}
+	if sm.F[fDatabaseInstance_State].Pres == Set {
+		dst.DatabaseInstance.State = src.DatabaseInstance.State
+		dm.F[fDatabaseInstance_State] = sm.F[fDatabaseInstance_State]
+	}
+	if sm.F[fDatabaseInstance_Stopped].Pres == Set {
+		dst.DatabaseInstance.Stopped = src.DatabaseInstance.Stopped
+		dm.F[fDatabaseInstance_Stopped] = sm.F[fDatabaseInstance_Stopped]
+	}
+	if sm.F[fDatabaseInstance_Uid].Pres == Set {
+		dst.DatabaseInstance.Uid = src.DatabaseInstance.Uid
+		dm.F[fDatabaseInstance_Uid] = sm.F[fDatabaseInstance_Uid]
+	}
+	if sm.F[fDatabaseInstance_UsagePolicyId].Pres == Set {
+		dst.DatabaseInstance.UsagePolicyId = src.DatabaseInstance.UsagePolicyId
+		dm.F[fDatabaseInstance_UsagePolicyId] = sm.F[fDatabaseInstance_UsagePolicyId]
+	}
+	if sm.F[fDatabaseInstance_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fDatabaseInstance_Permissions].Pres == Absent {
+			dm.F[fDatabaseInstance_Permissions] = sm.F[fDatabaseInstance_Permissions]
+		}
+	}
+}
+
+func mergeDependsOn(dst *resources.DependsOn, dm *DependsOnMeta, src *resources.DependsOn, sm *DependsOnMeta) {
+	if sm.F[fDependsOn_Resource].Pres == Set {
+		dst.Resource = src.Resource
+		dm.F[fDependsOn_Resource] = sm.F[fDependsOn_Resource]
+	}
+}
+
+func mergeExternalLocation(dst *resources.ExternalLocation, dm *ExternalLocationMeta, src *resources.ExternalLocation, sm *ExternalLocationMeta) {
+	if sm.F[fExternalLocation_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fExternalLocation_Id] = sm.F[fExternalLocation_Id]
+	}
+	if sm.F[fExternalLocation_ModifiedStatus].Pres == Set {
+		dst.ModifiedStatus = src.ModifiedStatus
+		dm.F[fExternalLocation_ModifiedStatus] = sm.F[fExternalLocation_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.Lifecycle, dm.LifecycleMeta, &src.Lifecycle, sm.LifecycleMeta)
+		dm.F[fExternalLocation_Lifecycle] = sm.F[fExternalLocation_Lifecycle]
+	}
+	if sm.F[fExternalLocation_Comment].Pres == Set {
+		dst.CreateExternalLocation.Comment = src.CreateExternalLocation.Comment
+		dm.F[fExternalLocation_Comment] = sm.F[fExternalLocation_Comment]
+	}
+	if sm.F[fExternalLocation_CredentialName].Pres == Set {
+		dst.CreateExternalLocation.CredentialName = src.CreateExternalLocation.CredentialName
+		dm.F[fExternalLocation_CredentialName] = sm.F[fExternalLocation_CredentialName]
+	}
+	if sm.F[fExternalLocation_EffectiveEnableFileEvents].Pres == Set {
+		dst.CreateExternalLocation.EffectiveEnableFileEvents = src.CreateExternalLocation.EffectiveEnableFileEvents
+		dm.F[fExternalLocation_EffectiveEnableFileEvents] = sm.F[fExternalLocation_EffectiveEnableFileEvents]
+	}
+	if sm.EffectiveFileEventQueueMeta != nil {
+		if dm.EffectiveFileEventQueueMeta == nil {
+			dm.EffectiveFileEventQueueMeta = &FileEventQueueMeta{}
+		}
+		if dst.CreateExternalLocation.EffectiveFileEventQueue == nil {
+			dst.CreateExternalLocation.EffectiveFileEventQueue = new(catalog.FileEventQueue)
+		}
+		mergeFileEventQueue(dst.CreateExternalLocation.EffectiveFileEventQueue, dm.EffectiveFileEventQueueMeta, src.CreateExternalLocation.EffectiveFileEventQueue, sm.EffectiveFileEventQueueMeta)
+		dm.F[fExternalLocation_EffectiveFileEventQueue] = sm.F[fExternalLocation_EffectiveFileEventQueue]
+	}
+	if sm.F[fExternalLocation_EnableFileEvents].Pres == Set {
+		dst.CreateExternalLocation.EnableFileEvents = src.CreateExternalLocation.EnableFileEvents
+		dm.F[fExternalLocation_EnableFileEvents] = sm.F[fExternalLocation_EnableFileEvents]
+	}
+	if sm.EncryptionDetailsMeta != nil {
+		if dm.EncryptionDetailsMeta == nil {
+			dm.EncryptionDetailsMeta = &EncryptionDetailsMeta{}
+		}
+		if dst.CreateExternalLocation.EncryptionDetails == nil {
+			dst.CreateExternalLocation.EncryptionDetails = new(catalog.EncryptionDetails)
+		}
+		mergeEncryptionDetails(dst.CreateExternalLocation.EncryptionDetails, dm.EncryptionDetailsMeta, src.CreateExternalLocation.EncryptionDetails, sm.EncryptionDetailsMeta)
+		dm.F[fExternalLocation_EncryptionDetails] = sm.F[fExternalLocation_EncryptionDetails]
+	}
+	if sm.F[fExternalLocation_Fallback].Pres == Set {
+		dst.CreateExternalLocation.Fallback = src.CreateExternalLocation.Fallback
+		dm.F[fExternalLocation_Fallback] = sm.F[fExternalLocation_Fallback]
+	}
+	if sm.FileEventQueueMeta != nil {
+		if dm.FileEventQueueMeta == nil {
+			dm.FileEventQueueMeta = &FileEventQueueMeta{}
+		}
+		if dst.CreateExternalLocation.FileEventQueue == nil {
+			dst.CreateExternalLocation.FileEventQueue = new(catalog.FileEventQueue)
+		}
+		mergeFileEventQueue(dst.CreateExternalLocation.FileEventQueue, dm.FileEventQueueMeta, src.CreateExternalLocation.FileEventQueue, sm.FileEventQueueMeta)
+		dm.F[fExternalLocation_FileEventQueue] = sm.F[fExternalLocation_FileEventQueue]
+	}
+	if sm.F[fExternalLocation_Name].Pres == Set {
+		dst.CreateExternalLocation.Name = src.CreateExternalLocation.Name
+		dm.F[fExternalLocation_Name] = sm.F[fExternalLocation_Name]
+	}
+	if sm.F[fExternalLocation_ReadOnly].Pres == Set {
+		dst.CreateExternalLocation.ReadOnly = src.CreateExternalLocation.ReadOnly
+		dm.F[fExternalLocation_ReadOnly] = sm.F[fExternalLocation_ReadOnly]
+	}
+	if sm.F[fExternalLocation_SkipValidation].Pres == Set {
+		dst.CreateExternalLocation.SkipValidation = src.CreateExternalLocation.SkipValidation
+		dm.F[fExternalLocation_SkipValidation] = sm.F[fExternalLocation_SkipValidation]
+	}
+	if sm.F[fExternalLocation_Url].Pres == Set {
+		dst.CreateExternalLocation.Url = src.CreateExternalLocation.Url
+		dm.F[fExternalLocation_Url] = sm.F[fExternalLocation_Url]
+	}
+	if sm.F[fExternalLocation_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fExternalLocation_Grants].Pres == Absent {
+			dm.F[fExternalLocation_Grants] = sm.F[fExternalLocation_Grants]
+		}
+	}
+}
+
+func mergeFeature(dst *resources.Feature, dm *FeatureMeta, src *resources.Feature, sm *FeatureMeta) {
+	if sm.F[fFeature_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fFeature_Url] = sm.F[fFeature_Url]
+	}
+	if sm.F[fFeature_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fFeature_ModifiedStatus] = sm.F[fFeature_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fFeature_Lifecycle] = sm.F[fFeature_Lifecycle]
+	}
+	if sm.F[fFeature_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fFeature_Id] = sm.F[fFeature_Id]
+	}
+	if sm.F[fFeature_CatalogName].Pres == Set {
+		dst.Feature.CatalogName = src.Feature.CatalogName
+		dm.F[fFeature_CatalogName] = sm.F[fFeature_CatalogName]
+	}
+	if sm.CreatedAtMeta != nil {
+		if dm.CreatedAtMeta == nil {
+			dm.CreatedAtMeta = &TimeMeta{}
+		}
+		if dst.Feature.CreatedAt == nil {
+			dst.Feature.CreatedAt = new(time.Time)
+		}
+		mergeTime(dst.Feature.CreatedAt, dm.CreatedAtMeta, src.Feature.CreatedAt, sm.CreatedAtMeta)
+		dm.F[fFeature_CreatedAt] = sm.F[fFeature_CreatedAt]
+	}
+	if sm.F[fFeature_CreatedBy].Pres == Set {
+		dst.Feature.CreatedBy = src.Feature.CreatedBy
+		dm.F[fFeature_CreatedBy] = sm.F[fFeature_CreatedBy]
+	}
+	if sm.F[fFeature_Description].Pres == Set {
+		dst.Feature.Description = src.Feature.Description
+		dm.F[fFeature_Description] = sm.F[fFeature_Description]
+	}
+	if sm.F[fFeature_Entities].Pres == Set {
+		dst.Feature.Entities = append(dst.Feature.Entities, src.Feature.Entities...)
+		dm.EntitiesMeta = append(dm.EntitiesMeta, sm.EntitiesMeta...)
+		if dm.F[fFeature_Entities].Pres == Absent {
+			dm.F[fFeature_Entities] = sm.F[fFeature_Entities]
+		}
+	}
+	if sm.F[fFeature_FilterCondition].Pres == Set {
+		dst.Feature.FilterCondition = src.Feature.FilterCondition
+		dm.F[fFeature_FilterCondition] = sm.F[fFeature_FilterCondition]
+	}
+	if sm.F[fFeature_FullName].Pres == Set {
+		dst.Feature.FullName = src.Feature.FullName
+		dm.F[fFeature_FullName] = sm.F[fFeature_FullName]
+	}
+	if sm.FunctionMeta != nil {
+		if dm.FunctionMeta == nil {
+			dm.FunctionMeta = &FunctionMeta{}
+		}
+		mergeFunction(&dst.Feature.Function, dm.FunctionMeta, &src.Feature.Function, sm.FunctionMeta)
+		dm.F[fFeature_Function] = sm.F[fFeature_Function]
+	}
+	if sm.F[fFeature_Inputs].Pres == Set {
+		dst.Feature.Inputs = append(dst.Feature.Inputs, src.Feature.Inputs...)
+		if dm.F[fFeature_Inputs].Pres == Absent {
+			dm.F[fFeature_Inputs] = sm.F[fFeature_Inputs]
+		}
+	}
+	if sm.LineageContextMeta != nil {
+		if dm.LineageContextMeta == nil {
+			dm.LineageContextMeta = &LineageContextMeta{}
+		}
+		if dst.Feature.LineageContext == nil {
+			dst.Feature.LineageContext = new(ml.LineageContext)
+		}
+		mergeLineageContext(dst.Feature.LineageContext, dm.LineageContextMeta, src.Feature.LineageContext, sm.LineageContextMeta)
+		dm.F[fFeature_LineageContext] = sm.F[fFeature_LineageContext]
+	}
+	if sm.F[fFeature_Name].Pres == Set {
+		dst.Feature.Name = src.Feature.Name
+		dm.F[fFeature_Name] = sm.F[fFeature_Name]
+	}
+	if sm.F[fFeature_OutputTypeText].Pres == Set {
+		dst.Feature.OutputTypeText = src.Feature.OutputTypeText
+		dm.F[fFeature_OutputTypeText] = sm.F[fFeature_OutputTypeText]
+	}
+	if sm.F[fFeature_SchemaName].Pres == Set {
+		dst.Feature.SchemaName = src.Feature.SchemaName
+		dm.F[fFeature_SchemaName] = sm.F[fFeature_SchemaName]
+	}
+	if sm.SourceMeta != nil {
+		if dm.SourceMeta == nil {
+			dm.SourceMeta = &DataSourceMeta{}
+		}
+		mergeDataSource(&dst.Feature.Source, dm.SourceMeta, &src.Feature.Source, sm.SourceMeta)
+		dm.F[fFeature_Source] = sm.F[fFeature_Source]
+	}
+	if sm.TimeWindowMeta != nil {
+		if dm.TimeWindowMeta == nil {
+			dm.TimeWindowMeta = &TimeWindowMeta{}
+		}
+		if dst.Feature.TimeWindow == nil {
+			dst.Feature.TimeWindow = new(ml.TimeWindow)
+		}
+		mergeTimeWindow(dst.Feature.TimeWindow, dm.TimeWindowMeta, src.Feature.TimeWindow, sm.TimeWindowMeta)
+		dm.F[fFeature_TimeWindow] = sm.F[fFeature_TimeWindow]
+	}
+	if sm.TimeseriesColumnMeta != nil {
+		if dm.TimeseriesColumnMeta == nil {
+			dm.TimeseriesColumnMeta = &TimeseriesColumnMeta{}
+		}
+		if dst.Feature.TimeseriesColumn == nil {
+			dst.Feature.TimeseriesColumn = new(ml.TimeseriesColumn)
+		}
+		mergeTimeseriesColumn(dst.Feature.TimeseriesColumn, dm.TimeseriesColumnMeta, src.Feature.TimeseriesColumn, sm.TimeseriesColumnMeta)
+		dm.F[fFeature_TimeseriesColumn] = sm.F[fFeature_TimeseriesColumn]
+	}
+}
+
+func mergeFeatureSpec(dst *resources.FeatureSpec, dm *FeatureSpecMeta, src *resources.FeatureSpec, sm *FeatureSpecMeta) {
+	if sm.F[fFeatureSpec_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fFeatureSpec_Url] = sm.F[fFeatureSpec_Url]
+	}
+	if sm.F[fFeatureSpec_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fFeatureSpec_ModifiedStatus] = sm.F[fFeatureSpec_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fFeatureSpec_Lifecycle] = sm.F[fFeatureSpec_Lifecycle]
+	}
+	if sm.F[fFeatureSpec_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fFeatureSpec_Id] = sm.F[fFeatureSpec_Id]
+	}
+	if sm.F[fFeatureSpec_ExcludeColumns].Pres == Set {
+		dst.FeatureSpec.ExcludeColumns = append(dst.FeatureSpec.ExcludeColumns, src.FeatureSpec.ExcludeColumns...)
+		if dm.F[fFeatureSpec_ExcludeColumns].Pres == Absent {
+			dm.F[fFeatureSpec_ExcludeColumns] = sm.F[fFeatureSpec_ExcludeColumns]
+		}
+	}
+	if sm.ExtraPipRequirementsMeta != nil {
+		if dm.ExtraPipRequirementsMeta == nil {
+			dm.ExtraPipRequirementsMeta = &PipRequirementsMeta{}
+		}
+		if dst.FeatureSpec.ExtraPipRequirements == nil {
+			dst.FeatureSpec.ExtraPipRequirements = new(ml.PipRequirements)
+		}
+		mergePipRequirements(dst.FeatureSpec.ExtraPipRequirements, dm.ExtraPipRequirementsMeta, src.FeatureSpec.ExtraPipRequirements, sm.ExtraPipRequirementsMeta)
+		dm.F[fFeatureSpec_ExtraPipRequirements] = sm.F[fFeatureSpec_ExtraPipRequirements]
+	}
+	if sm.F[fFeatureSpec_Features].Pres == Set {
+		dst.FeatureSpec.Features = append(dst.FeatureSpec.Features, src.FeatureSpec.Features...)
+		dm.FeaturesMeta = append(dm.FeaturesMeta, sm.FeaturesMeta...)
+		if dm.F[fFeatureSpec_Features].Pres == Absent {
+			dm.F[fFeatureSpec_Features] = sm.F[fFeatureSpec_Features]
+		}
+	}
+	if sm.F[fFeatureSpec_Name].Pres == Set {
+		dst.FeatureSpec.Name = src.FeatureSpec.Name
+		dm.F[fFeatureSpec_Name] = sm.F[fFeatureSpec_Name]
+	}
+	if sm.F[fFeatureSpec_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fFeatureSpec_Grants].Pres == Absent {
+			dm.F[fFeatureSpec_Grants] = sm.F[fFeatureSpec_Grants]
+		}
+	}
+}
+
+func mergeGenieAgent(dst *resources.GenieAgent, dm *GenieAgentMeta, src *resources.GenieAgent, sm *GenieAgentMeta) {
+	if sm.F[fGenieAgent_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fGenieAgent_Url] = sm.F[fGenieAgent_Url]
+	}
+	if sm.F[fGenieAgent_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fGenieAgent_ModifiedStatus] = sm.F[fGenieAgent_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fGenieAgent_Lifecycle] = sm.F[fGenieAgent_Lifecycle]
+	}
+	if sm.F[fGenieAgent_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fGenieAgent_Id] = sm.F[fGenieAgent_Id]
+	}
+	if sm.CreateTimeMeta != nil {
+		if dm.CreateTimeMeta == nil {
+			dm.CreateTimeMeta = &TimeMeta{}
+		}
+		if dst.GenieAgentConfig.GenieAgent.CreateTime == nil {
+			dst.GenieAgentConfig.GenieAgent.CreateTime = new(time.Time)
+		}
+		mergeTime(dst.GenieAgentConfig.GenieAgent.CreateTime, dm.CreateTimeMeta, src.GenieAgentConfig.GenieAgent.CreateTime, sm.CreateTimeMeta)
+		dm.F[fGenieAgent_CreateTime] = sm.F[fGenieAgent_CreateTime]
+	}
+	if sm.DefinitionMeta != nil {
+		if dm.DefinitionMeta == nil {
+			dm.DefinitionMeta = &GenieAgentDefinitionMeta{}
+		}
+		mergeGenieAgentDefinition(&dst.GenieAgentConfig.GenieAgent.Definition, dm.DefinitionMeta, &src.GenieAgentConfig.GenieAgent.Definition, sm.DefinitionMeta)
+		dm.F[fGenieAgent_Definition] = sm.F[fGenieAgent_Definition]
+	}
+	if sm.F[fGenieAgent_Description].Pres == Set {
+		dst.GenieAgentConfig.GenieAgent.Description = src.GenieAgentConfig.GenieAgent.Description
+		dm.F[fGenieAgent_Description] = sm.F[fGenieAgent_Description]
+	}
+	if sm.F[fGenieAgent_DisplayName].Pres == Set {
+		dst.GenieAgentConfig.GenieAgent.DisplayName = src.GenieAgentConfig.GenieAgent.DisplayName
+		dm.F[fGenieAgent_DisplayName] = sm.F[fGenieAgent_DisplayName]
+	}
+	if sm.F[fGenieAgent_EffectiveParentPath].Pres == Set {
+		dst.GenieAgentConfig.GenieAgent.EffectiveParentPath = src.GenieAgentConfig.GenieAgent.EffectiveParentPath
+		dm.F[fGenieAgent_EffectiveParentPath] = sm.F[fGenieAgent_EffectiveParentPath]
+	}
+	if sm.F[fGenieAgent_Etag].Pres == Set {
+		dst.GenieAgentConfig.GenieAgent.Etag = src.GenieAgentConfig.GenieAgent.Etag
+		dm.F[fGenieAgent_Etag] = sm.F[fGenieAgent_Etag]
+	}
+	if sm.F[fGenieAgent_Name].Pres == Set {
+		dst.GenieAgentConfig.GenieAgent.Name = src.GenieAgentConfig.GenieAgent.Name
+		dm.F[fGenieAgent_Name] = sm.F[fGenieAgent_Name]
+	}
+	if sm.F[fGenieAgent_ParentPath].Pres == Set {
+		dst.GenieAgentConfig.GenieAgent.ParentPath = src.GenieAgentConfig.GenieAgent.ParentPath
+		dm.F[fGenieAgent_ParentPath] = sm.F[fGenieAgent_ParentPath]
+	}
+	if sm.UpdateTimeMeta != nil {
+		if dm.UpdateTimeMeta == nil {
+			dm.UpdateTimeMeta = &TimeMeta{}
+		}
+		if dst.GenieAgentConfig.GenieAgent.UpdateTime == nil {
+			dst.GenieAgentConfig.GenieAgent.UpdateTime = new(time.Time)
+		}
+		mergeTime(dst.GenieAgentConfig.GenieAgent.UpdateTime, dm.UpdateTimeMeta, src.GenieAgentConfig.GenieAgent.UpdateTime, sm.UpdateTimeMeta)
+		dm.F[fGenieAgent_UpdateTime] = sm.F[fGenieAgent_UpdateTime]
+	}
+	if sm.F[fGenieAgent_WarehouseId].Pres == Set {
+		dst.GenieAgentConfig.GenieAgent.WarehouseId = src.GenieAgentConfig.GenieAgent.WarehouseId
+		dm.F[fGenieAgent_WarehouseId] = sm.F[fGenieAgent_WarehouseId]
+	}
+	if sm.F[fGenieAgent_GenieAgentId].Pres == Set {
+		dst.GenieAgentConfig.GenieAgentId = src.GenieAgentConfig.GenieAgentId
+		dm.F[fGenieAgent_GenieAgentId] = sm.F[fGenieAgent_GenieAgentId]
+	}
+	if sm.F[fGenieAgent_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fGenieAgent_Permissions].Pres == Absent {
+			dm.F[fGenieAgent_Permissions] = sm.F[fGenieAgent_Permissions]
+		}
+	}
+}
+
+func mergeGenieSpace(dst *resources.GenieSpace, dm *GenieSpaceMeta, src *resources.GenieSpace, sm *GenieSpaceMeta) {
+	if sm.F[fGenieSpace_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fGenieSpace_Url] = sm.F[fGenieSpace_Url]
+	}
+	if sm.F[fGenieSpace_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fGenieSpace_ModifiedStatus] = sm.F[fGenieSpace_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fGenieSpace_Lifecycle] = sm.F[fGenieSpace_Lifecycle]
+	}
+	if sm.F[fGenieSpace_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fGenieSpace_Id] = sm.F[fGenieSpace_Id]
+	}
+	if sm.F[fGenieSpace_Description].Pres == Set {
+		dst.GenieSpaceConfig.Description = src.GenieSpaceConfig.Description
+		dm.F[fGenieSpace_Description] = sm.F[fGenieSpace_Description]
+	}
+	if sm.F[fGenieSpace_Etag].Pres == Set {
+		dst.GenieSpaceConfig.Etag = src.GenieSpaceConfig.Etag
+		dm.F[fGenieSpace_Etag] = sm.F[fGenieSpace_Etag]
+	}
+	if sm.F[fGenieSpace_Title].Pres == Set {
+		dst.GenieSpaceConfig.Title = src.GenieSpaceConfig.Title
+		dm.F[fGenieSpace_Title] = sm.F[fGenieSpace_Title]
+	}
+	if sm.F[fGenieSpace_WarehouseId].Pres == Set {
+		dst.GenieSpaceConfig.WarehouseId = src.GenieSpaceConfig.WarehouseId
+		dm.F[fGenieSpace_WarehouseId] = sm.F[fGenieSpace_WarehouseId]
+	}
+	if sm.F[fGenieSpace_ParentPath].Pres == Set {
+		dst.GenieSpaceConfig.ParentPath = src.GenieSpaceConfig.ParentPath
+		dm.F[fGenieSpace_ParentPath] = sm.F[fGenieSpace_ParentPath]
+	}
+	if sm.F[fGenieSpace_SerializedSpace].Pres == Set {
+		dst.GenieSpaceConfig.SerializedSpace = src.GenieSpaceConfig.SerializedSpace
+		dm.F[fGenieSpace_SerializedSpace] = sm.F[fGenieSpace_SerializedSpace]
+	}
+	if sm.F[fGenieSpace_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fGenieSpace_Permissions].Pres == Absent {
+			dm.F[fGenieSpace_Permissions] = sm.F[fGenieSpace_Permissions]
+		}
+	}
+	if sm.F[fGenieSpace_FilePath].Pres == Set {
+		dst.FilePath = src.FilePath
+		dm.F[fGenieSpace_FilePath] = sm.F[fGenieSpace_FilePath]
+	}
+}
+
+func mergeInstancePool(dst *resources.InstancePool, dm *InstancePoolMeta, src *resources.InstancePool, sm *InstancePoolMeta) {
+	if sm.F[fInstancePool_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fInstancePool_Url] = sm.F[fInstancePool_Url]
+	}
+	if sm.F[fInstancePool_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fInstancePool_ModifiedStatus] = sm.F[fInstancePool_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fInstancePool_Lifecycle] = sm.F[fInstancePool_Lifecycle]
+	}
+	if sm.F[fInstancePool_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fInstancePool_Id] = sm.F[fInstancePool_Id]
+	}
+	if sm.AwsAttributesMeta != nil {
+		if dm.AwsAttributesMeta == nil {
+			dm.AwsAttributesMeta = &InstancePoolAwsAttributesMeta{}
+		}
+		if dst.CreateInstancePool.AwsAttributes == nil {
+			dst.CreateInstancePool.AwsAttributes = new(compute.InstancePoolAwsAttributes)
+		}
+		mergeInstancePoolAwsAttributes(dst.CreateInstancePool.AwsAttributes, dm.AwsAttributesMeta, src.CreateInstancePool.AwsAttributes, sm.AwsAttributesMeta)
+		dm.F[fInstancePool_AwsAttributes] = sm.F[fInstancePool_AwsAttributes]
+	}
+	if sm.AzureAttributesMeta != nil {
+		if dm.AzureAttributesMeta == nil {
+			dm.AzureAttributesMeta = &InstancePoolAzureAttributesMeta{}
+		}
+		if dst.CreateInstancePool.AzureAttributes == nil {
+			dst.CreateInstancePool.AzureAttributes = new(compute.InstancePoolAzureAttributes)
+		}
+		mergeInstancePoolAzureAttributes(dst.CreateInstancePool.AzureAttributes, dm.AzureAttributesMeta, src.CreateInstancePool.AzureAttributes, sm.AzureAttributesMeta)
+		dm.F[fInstancePool_AzureAttributes] = sm.F[fInstancePool_AzureAttributes]
+	}
+	if sm.F[fInstancePool_CustomTags].Pres == Set {
+		if dst.CreateInstancePool.CustomTags == nil {
+			dst.CreateInstancePool.CustomTags = make(map[string]string, len(src.CreateInstancePool.CustomTags))
+		}
+		if dm.CustomTagsMeta == nil {
+			dm.CustomTagsMeta = make(map[string]FieldMeta, len(src.CreateInstancePool.CustomTags))
+		}
+		for k, v := range src.CreateInstancePool.CustomTags {
+			dst.CreateInstancePool.CustomTags[k] = v
+			dm.CustomTagsMeta[k] = sm.CustomTagsMeta[k]
+		}
+		if dm.F[fInstancePool_CustomTags].Pres == Absent {
+			dm.F[fInstancePool_CustomTags] = sm.F[fInstancePool_CustomTags]
+		}
+	}
+	if sm.DiskSpecMeta != nil {
+		if dm.DiskSpecMeta == nil {
+			dm.DiskSpecMeta = &DiskSpecMeta{}
+		}
+		if dst.CreateInstancePool.DiskSpec == nil {
+			dst.CreateInstancePool.DiskSpec = new(compute.DiskSpec)
+		}
+		mergeDiskSpec(dst.CreateInstancePool.DiskSpec, dm.DiskSpecMeta, src.CreateInstancePool.DiskSpec, sm.DiskSpecMeta)
+		dm.F[fInstancePool_DiskSpec] = sm.F[fInstancePool_DiskSpec]
+	}
+	if sm.F[fInstancePool_EnableElasticDisk].Pres == Set {
+		dst.CreateInstancePool.EnableElasticDisk = src.CreateInstancePool.EnableElasticDisk
+		dm.F[fInstancePool_EnableElasticDisk] = sm.F[fInstancePool_EnableElasticDisk]
+	}
+	if sm.GcpAttributesMeta != nil {
+		if dm.GcpAttributesMeta == nil {
+			dm.GcpAttributesMeta = &InstancePoolGcpAttributesMeta{}
+		}
+		if dst.CreateInstancePool.GcpAttributes == nil {
+			dst.CreateInstancePool.GcpAttributes = new(compute.InstancePoolGcpAttributes)
+		}
+		mergeInstancePoolGcpAttributes(dst.CreateInstancePool.GcpAttributes, dm.GcpAttributesMeta, src.CreateInstancePool.GcpAttributes, sm.GcpAttributesMeta)
+		dm.F[fInstancePool_GcpAttributes] = sm.F[fInstancePool_GcpAttributes]
+	}
+	if sm.F[fInstancePool_IdleInstanceAutoterminationMinutes].Pres == Set {
+		dst.CreateInstancePool.IdleInstanceAutoterminationMinutes = src.CreateInstancePool.IdleInstanceAutoterminationMinutes
+		dm.F[fInstancePool_IdleInstanceAutoterminationMinutes] = sm.F[fInstancePool_IdleInstanceAutoterminationMinutes]
+	}
+	if sm.F[fInstancePool_InstancePoolName].Pres == Set {
+		dst.CreateInstancePool.InstancePoolName = src.CreateInstancePool.InstancePoolName
+		dm.F[fInstancePool_InstancePoolName] = sm.F[fInstancePool_InstancePoolName]
+	}
+	if sm.F[fInstancePool_MaxCapacity].Pres == Set {
+		dst.CreateInstancePool.MaxCapacity = src.CreateInstancePool.MaxCapacity
+		dm.F[fInstancePool_MaxCapacity] = sm.F[fInstancePool_MaxCapacity]
+	}
+	if sm.F[fInstancePool_MinIdleInstances].Pres == Set {
+		dst.CreateInstancePool.MinIdleInstances = src.CreateInstancePool.MinIdleInstances
+		dm.F[fInstancePool_MinIdleInstances] = sm.F[fInstancePool_MinIdleInstances]
+	}
+	if sm.NodeTypeFlexibilityMeta != nil {
+		if dm.NodeTypeFlexibilityMeta == nil {
+			dm.NodeTypeFlexibilityMeta = &NodeTypeFlexibilityMeta{}
+		}
+		if dst.CreateInstancePool.NodeTypeFlexibility == nil {
+			dst.CreateInstancePool.NodeTypeFlexibility = new(compute.NodeTypeFlexibility)
+		}
+		mergeNodeTypeFlexibility(dst.CreateInstancePool.NodeTypeFlexibility, dm.NodeTypeFlexibilityMeta, src.CreateInstancePool.NodeTypeFlexibility, sm.NodeTypeFlexibilityMeta)
+		dm.F[fInstancePool_NodeTypeFlexibility] = sm.F[fInstancePool_NodeTypeFlexibility]
+	}
+	if sm.F[fInstancePool_NodeTypeId].Pres == Set {
+		dst.CreateInstancePool.NodeTypeId = src.CreateInstancePool.NodeTypeId
+		dm.F[fInstancePool_NodeTypeId] = sm.F[fInstancePool_NodeTypeId]
+	}
+	if sm.F[fInstancePool_PreloadedDockerImages].Pres == Set {
+		dst.CreateInstancePool.PreloadedDockerImages = append(dst.CreateInstancePool.PreloadedDockerImages, src.CreateInstancePool.PreloadedDockerImages...)
+		dm.PreloadedDockerImagesMeta = append(dm.PreloadedDockerImagesMeta, sm.PreloadedDockerImagesMeta...)
+		if dm.F[fInstancePool_PreloadedDockerImages].Pres == Absent {
+			dm.F[fInstancePool_PreloadedDockerImages] = sm.F[fInstancePool_PreloadedDockerImages]
+		}
+	}
+	if sm.F[fInstancePool_PreloadedSparkVersions].Pres == Set {
+		dst.CreateInstancePool.PreloadedSparkVersions = append(dst.CreateInstancePool.PreloadedSparkVersions, src.CreateInstancePool.PreloadedSparkVersions...)
+		if dm.F[fInstancePool_PreloadedSparkVersions].Pres == Absent {
+			dm.F[fInstancePool_PreloadedSparkVersions] = sm.F[fInstancePool_PreloadedSparkVersions]
+		}
+	}
+	if sm.F[fInstancePool_RemoteDiskThroughput].Pres == Set {
+		dst.CreateInstancePool.RemoteDiskThroughput = src.CreateInstancePool.RemoteDiskThroughput
+		dm.F[fInstancePool_RemoteDiskThroughput] = sm.F[fInstancePool_RemoteDiskThroughput]
+	}
+	if sm.F[fInstancePool_TotalInitialRemoteDiskSize].Pres == Set {
+		dst.CreateInstancePool.TotalInitialRemoteDiskSize = src.CreateInstancePool.TotalInitialRemoteDiskSize
+		dm.F[fInstancePool_TotalInitialRemoteDiskSize] = sm.F[fInstancePool_TotalInitialRemoteDiskSize]
+	}
+	if sm.F[fInstancePool_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalInstancePoolPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fInstancePool_Permissions].Pres == Absent {
+			dm.F[fInstancePool_Permissions] = sm.F[fInstancePool_Permissions]
+		}
+	}
+}
+
+func mergeInstancePoolPermission(dst *resources.InstancePoolPermission, dm *InstancePoolPermissionMeta, src *resources.InstancePoolPermission, sm *InstancePoolPermissionMeta) {
+	if sm.F[fInstancePoolPermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fInstancePoolPermission_Level] = sm.F[fInstancePoolPermission_Level]
+	}
+	if sm.F[fInstancePoolPermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fInstancePoolPermission_UserName] = sm.F[fInstancePoolPermission_UserName]
+	}
+	if sm.F[fInstancePoolPermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fInstancePoolPermission_ServicePrincipalName] = sm.F[fInstancePoolPermission_ServicePrincipalName]
+	}
+	if sm.F[fInstancePoolPermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fInstancePoolPermission_GroupName] = sm.F[fInstancePoolPermission_GroupName]
 	}
 }
 
 func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) {
+	if sm.F[fJob_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fJob_Url] = sm.F[fJob_Url]
+	}
+	if sm.F[fJob_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fJob_ModifiedStatus] = sm.F[fJob_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fJob_Lifecycle] = sm.F[fJob_Lifecycle]
+	}
+	if sm.F[fJob_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fJob_Id] = sm.F[fJob_Id]
+	}
+	if sm.F[fJob_BudgetPolicyId].Pres == Set {
+		dst.JobSettings.BudgetPolicyId = src.JobSettings.BudgetPolicyId
+		dm.F[fJob_BudgetPolicyId] = sm.F[fJob_BudgetPolicyId]
+	}
 	if sm.ContinuousMeta != nil {
 		if dm.ContinuousMeta == nil {
 			dm.ContinuousMeta = &ContinuousMeta{}
@@ -1530,17 +13927,79 @@ func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) 
 			dst.JobSettings.Continuous = new(jobs.Continuous)
 		}
 		mergeContinuous(dst.JobSettings.Continuous, dm.ContinuousMeta, src.JobSettings.Continuous, sm.ContinuousMeta)
-		dm.F[fJobContinuous] = sm.F[fJobContinuous]
+		dm.F[fJob_Continuous] = sm.F[fJob_Continuous]
 	}
-	if sm.F[fJobEditMode].Pres == Set {
+	if sm.DeploymentMeta != nil {
+		if dm.DeploymentMeta == nil {
+			dm.DeploymentMeta = &JobDeploymentMeta{}
+		}
+		if dst.JobSettings.Deployment == nil {
+			dst.JobSettings.Deployment = new(jobs.JobDeployment)
+		}
+		mergeJobDeployment(dst.JobSettings.Deployment, dm.DeploymentMeta, src.JobSettings.Deployment, sm.DeploymentMeta)
+		dm.F[fJob_Deployment] = sm.F[fJob_Deployment]
+	}
+	if sm.F[fJob_Description].Pres == Set {
+		dst.JobSettings.Description = src.JobSettings.Description
+		dm.F[fJob_Description] = sm.F[fJob_Description]
+	}
+	if sm.F[fJob_DurationTarget].Pres == Set {
+		dst.JobSettings.DurationTarget = src.JobSettings.DurationTarget
+		dm.F[fJob_DurationTarget] = sm.F[fJob_DurationTarget]
+	}
+	if sm.F[fJob_EditMode].Pres == Set {
 		dst.JobSettings.EditMode = src.JobSettings.EditMode
-		dm.F[fJobEditMode] = sm.F[fJobEditMode]
+		dm.F[fJob_EditMode] = sm.F[fJob_EditMode]
 	}
-	if sm.F[fJobFormat].Pres == Set {
+	if sm.EmailNotificationsMeta != nil {
+		if dm.EmailNotificationsMeta == nil {
+			dm.EmailNotificationsMeta = &JobEmailNotificationsMeta{}
+		}
+		if dst.JobSettings.EmailNotifications == nil {
+			dst.JobSettings.EmailNotifications = new(jobs.JobEmailNotifications)
+		}
+		mergeJobEmailNotifications(dst.JobSettings.EmailNotifications, dm.EmailNotificationsMeta, src.JobSettings.EmailNotifications, sm.EmailNotificationsMeta)
+		dm.F[fJob_EmailNotifications] = sm.F[fJob_EmailNotifications]
+	}
+	if sm.F[fJob_EnvironmentVariables].Pres == Set {
+		dst.JobSettings.EnvironmentVariables = append(dst.JobSettings.EnvironmentVariables, src.JobSettings.EnvironmentVariables...)
+		dm.EnvironmentVariablesMeta = append(dm.EnvironmentVariablesMeta, sm.EnvironmentVariablesMeta...)
+		if dm.F[fJob_EnvironmentVariables].Pres == Absent {
+			dm.F[fJob_EnvironmentVariables] = sm.F[fJob_EnvironmentVariables]
+		}
+	}
+	if sm.F[fJob_Environments].Pres == Set {
+		dst.JobSettings.Environments = append(dst.JobSettings.Environments, src.JobSettings.Environments...)
+		dm.EnvironmentsMeta = append(dm.EnvironmentsMeta, sm.EnvironmentsMeta...)
+		if dm.F[fJob_Environments].Pres == Absent {
+			dm.F[fJob_Environments] = sm.F[fJob_Environments]
+		}
+	}
+	if sm.F[fJob_Format].Pres == Set {
 		dst.JobSettings.Format = src.JobSettings.Format
-		dm.F[fJobFormat] = sm.F[fJobFormat]
+		dm.F[fJob_Format] = sm.F[fJob_Format]
 	}
-	if sm.F[fJobJobClusters].Pres == Set {
+	if sm.GitSourceMeta != nil {
+		if dm.GitSourceMeta == nil {
+			dm.GitSourceMeta = &jobs_GitSourceMeta{}
+		}
+		if dst.JobSettings.GitSource == nil {
+			dst.JobSettings.GitSource = new(jobs.GitSource)
+		}
+		mergejobs_GitSource(dst.JobSettings.GitSource, dm.GitSourceMeta, src.JobSettings.GitSource, sm.GitSourceMeta)
+		dm.F[fJob_GitSource] = sm.F[fJob_GitSource]
+	}
+	if sm.HealthMeta != nil {
+		if dm.HealthMeta == nil {
+			dm.HealthMeta = &JobsHealthRulesMeta{}
+		}
+		if dst.JobSettings.Health == nil {
+			dst.JobSettings.Health = new(jobs.JobsHealthRules)
+		}
+		mergeJobsHealthRules(dst.JobSettings.Health, dm.HealthMeta, src.JobSettings.Health, sm.HealthMeta)
+		dm.F[fJob_Health] = sm.F[fJob_Health]
+	}
+	if sm.F[fJob_JobClusters].Pres == Set {
 		for j := range src.JobSettings.JobClusters {
 			idx := -1
 			for q := range dst.JobSettings.JobClusters {
@@ -1556,17 +14015,55 @@ func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) 
 				dm.JobClustersMeta = append(dm.JobClustersMeta, sm.JobClustersMeta[j])
 			}
 		}
-		if dm.F[fJobJobClusters].Pres == Absent {
-			dm.F[fJobJobClusters] = sm.F[fJobJobClusters]
+		if dm.F[fJob_JobClusters].Pres == Absent {
+			dm.F[fJob_JobClusters] = sm.F[fJob_JobClusters]
 		}
 	}
-	if sm.F[fJobMaxConcurrentRuns].Pres == Set {
+	if sm.F[fJob_MaxConcurrentRuns].Pres == Set {
 		dst.JobSettings.MaxConcurrentRuns = src.JobSettings.MaxConcurrentRuns
-		dm.F[fJobMaxConcurrentRuns] = sm.F[fJobMaxConcurrentRuns]
+		dm.F[fJob_MaxConcurrentRuns] = sm.F[fJob_MaxConcurrentRuns]
 	}
-	if sm.F[fJobName].Pres == Set {
+	if sm.F[fJob_Name].Pres == Set {
 		dst.JobSettings.Name = src.JobSettings.Name
-		dm.F[fJobName] = sm.F[fJobName]
+		dm.F[fJob_Name] = sm.F[fJob_Name]
+	}
+	if sm.NotificationSettingsMeta != nil {
+		if dm.NotificationSettingsMeta == nil {
+			dm.NotificationSettingsMeta = &JobNotificationSettingsMeta{}
+		}
+		if dst.JobSettings.NotificationSettings == nil {
+			dst.JobSettings.NotificationSettings = new(jobs.JobNotificationSettings)
+		}
+		mergeJobNotificationSettings(dst.JobSettings.NotificationSettings, dm.NotificationSettingsMeta, src.JobSettings.NotificationSettings, sm.NotificationSettingsMeta)
+		dm.F[fJob_NotificationSettings] = sm.F[fJob_NotificationSettings]
+	}
+	if sm.F[fJob_Parameters].Pres == Set {
+		for j := range src.JobSettings.Parameters {
+			idx := -1
+			for q := range dst.JobSettings.Parameters {
+				if dst.JobSettings.Parameters[q].Name == src.JobSettings.Parameters[j].Name {
+					idx = q
+					break
+				}
+			}
+			if idx >= 0 {
+				mergeJobParameterDefinition(&dst.JobSettings.Parameters[idx], &dm.ParametersMeta[idx], &src.JobSettings.Parameters[j], &sm.ParametersMeta[j])
+			} else {
+				dst.JobSettings.Parameters = append(dst.JobSettings.Parameters, src.JobSettings.Parameters[j])
+				dm.ParametersMeta = append(dm.ParametersMeta, sm.ParametersMeta[j])
+			}
+		}
+		if dm.F[fJob_Parameters].Pres == Absent {
+			dm.F[fJob_Parameters] = sm.F[fJob_Parameters]
+		}
+	}
+	if sm.F[fJob_ParentPath].Pres == Set {
+		dst.JobSettings.ParentPath = src.JobSettings.ParentPath
+		dm.F[fJob_ParentPath] = sm.F[fJob_ParentPath]
+	}
+	if sm.F[fJob_PerformanceTarget].Pres == Set {
+		dst.JobSettings.PerformanceTarget = src.JobSettings.PerformanceTarget
+		dm.F[fJob_PerformanceTarget] = sm.F[fJob_PerformanceTarget]
 	}
 	if sm.QueueMeta != nil {
 		if dm.QueueMeta == nil {
@@ -1576,7 +14073,7 @@ func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) 
 			dst.JobSettings.Queue = new(jobs.QueueSettings)
 		}
 		mergeQueueSettings(dst.JobSettings.Queue, dm.QueueMeta, src.JobSettings.Queue, sm.QueueMeta)
-		dm.F[fJobQueue] = sm.F[fJobQueue]
+		dm.F[fJob_Queue] = sm.F[fJob_Queue]
 	}
 	if sm.RunAsMeta != nil {
 		if dm.RunAsMeta == nil {
@@ -1586,19 +14083,19 @@ func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) 
 			dst.JobSettings.RunAs = new(jobs.JobRunAs)
 		}
 		mergeJobRunAs(dst.JobSettings.RunAs, dm.RunAsMeta, src.JobSettings.RunAs, sm.RunAsMeta)
-		dm.F[fJobRunAs] = sm.F[fJobRunAs]
+		dm.F[fJob_RunAs] = sm.F[fJob_RunAs]
 	}
 	if sm.ScheduleMeta != nil {
 		if dm.ScheduleMeta == nil {
-			dm.ScheduleMeta = &CronScheduleMeta{}
+			dm.ScheduleMeta = &jobs_CronScheduleMeta{}
 		}
 		if dst.JobSettings.Schedule == nil {
 			dst.JobSettings.Schedule = new(jobs.CronSchedule)
 		}
-		mergeCronSchedule(dst.JobSettings.Schedule, dm.ScheduleMeta, src.JobSettings.Schedule, sm.ScheduleMeta)
-		dm.F[fJobSchedule] = sm.F[fJobSchedule]
+		mergejobs_CronSchedule(dst.JobSettings.Schedule, dm.ScheduleMeta, src.JobSettings.Schedule, sm.ScheduleMeta)
+		dm.F[fJob_Schedule] = sm.F[fJob_Schedule]
 	}
-	if sm.F[fJobTags].Pres == Set {
+	if sm.F[fJob_Tags].Pres == Set {
 		if dst.JobSettings.Tags == nil {
 			dst.JobSettings.Tags = make(map[string]string, len(src.JobSettings.Tags))
 		}
@@ -1609,11 +14106,11 @@ func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) 
 			dst.JobSettings.Tags[k] = v
 			dm.TagsMeta[k] = sm.TagsMeta[k]
 		}
-		if dm.F[fJobTags].Pres == Absent {
-			dm.F[fJobTags] = sm.F[fJobTags]
+		if dm.F[fJob_Tags].Pres == Absent {
+			dm.F[fJob_Tags] = sm.F[fJob_Tags]
 		}
 	}
-	if sm.F[fJobTasks].Pres == Set {
+	if sm.F[fJob_Tasks].Pres == Set {
 		for j := range src.JobSettings.Tasks {
 			idx := -1
 			for q := range dst.JobSettings.Tasks {
@@ -1629,9 +14126,13 @@ func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) 
 				dm.TasksMeta = append(dm.TasksMeta, sm.TasksMeta[j])
 			}
 		}
-		if dm.F[fJobTasks].Pres == Absent {
-			dm.F[fJobTasks] = sm.F[fJobTasks]
+		if dm.F[fJob_Tasks].Pres == Absent {
+			dm.F[fJob_Tasks] = sm.F[fJob_Tasks]
 		}
+	}
+	if sm.F[fJob_TimeoutSeconds].Pres == Set {
+		dst.JobSettings.TimeoutSeconds = src.JobSettings.TimeoutSeconds
+		dm.F[fJob_TimeoutSeconds] = sm.F[fJob_TimeoutSeconds]
 	}
 	if sm.TriggerMeta != nil {
 		if dm.TriggerMeta == nil {
@@ -1641,9 +14142,30 @@ func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) 
 			dst.JobSettings.Trigger = new(jobs.TriggerSettings)
 		}
 		mergeTriggerSettings(dst.JobSettings.Trigger, dm.TriggerMeta, src.JobSettings.Trigger, sm.TriggerMeta)
-		dm.F[fJobTrigger] = sm.F[fJobTrigger]
+		dm.F[fJob_Trigger] = sm.F[fJob_Trigger]
 	}
-	if sm.F[fJobPermissions].Pres == Set {
+	if sm.F[fJob_Triggers].Pres == Set {
+		dst.JobSettings.Triggers = append(dst.JobSettings.Triggers, src.JobSettings.Triggers...)
+		dm.TriggersMeta = append(dm.TriggersMeta, sm.TriggersMeta...)
+		if dm.F[fJob_Triggers].Pres == Absent {
+			dm.F[fJob_Triggers] = sm.F[fJob_Triggers]
+		}
+	}
+	if sm.F[fJob_UsagePolicyId].Pres == Set {
+		dst.JobSettings.UsagePolicyId = src.JobSettings.UsagePolicyId
+		dm.F[fJob_UsagePolicyId] = sm.F[fJob_UsagePolicyId]
+	}
+	if sm.WebhookNotificationsMeta != nil {
+		if dm.WebhookNotificationsMeta == nil {
+			dm.WebhookNotificationsMeta = &WebhookNotificationsMeta{}
+		}
+		if dst.JobSettings.WebhookNotifications == nil {
+			dst.JobSettings.WebhookNotifications = new(jobs.WebhookNotifications)
+		}
+		mergeWebhookNotifications(dst.JobSettings.WebhookNotifications, dm.WebhookNotificationsMeta, src.JobSettings.WebhookNotifications, sm.WebhookNotificationsMeta)
+		dm.F[fJob_WebhookNotifications] = sm.F[fJob_WebhookNotifications]
+	}
+	if sm.F[fJob_Permissions].Pres == Set {
 		for j := range src.Permissions {
 			found := false
 			for q := range dst.Permissions {
@@ -1657,168 +14179,3898 @@ func mergeJob(dst *resources.Job, dm *JobMeta, src *resources.Job, sm *JobMeta) 
 				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
 			}
 		}
-		if dm.F[fJobPermissions].Pres == Absent {
-			dm.F[fJobPermissions] = sm.F[fJobPermissions]
+		if dm.F[fJob_Permissions].Pres == Absent {
+			dm.F[fJob_Permissions] = sm.F[fJob_Permissions]
 		}
 	}
 }
 
 func mergeJobPermission(dst *resources.JobPermission, dm *JobPermissionMeta, src *resources.JobPermission, sm *JobPermissionMeta) {
-	if sm.F[fJobPermissionLevel].Pres == Set {
+	if sm.F[fJobPermission_Level].Pres == Set {
 		dst.Level = src.Level
-		dm.F[fJobPermissionLevel] = sm.F[fJobPermissionLevel]
+		dm.F[fJobPermission_Level] = sm.F[fJobPermission_Level]
 	}
-	if sm.F[fJobPermissionUserName].Pres == Set {
+	if sm.F[fJobPermission_UserName].Pres == Set {
 		dst.UserName = src.UserName
-		dm.F[fJobPermissionUserName] = sm.F[fJobPermissionUserName]
+		dm.F[fJobPermission_UserName] = sm.F[fJobPermission_UserName]
 	}
-	if sm.F[fJobPermissionServicePrincipalName].Pres == Set {
+	if sm.F[fJobPermission_ServicePrincipalName].Pres == Set {
 		dst.ServicePrincipalName = src.ServicePrincipalName
-		dm.F[fJobPermissionServicePrincipalName] = sm.F[fJobPermissionServicePrincipalName]
+		dm.F[fJobPermission_ServicePrincipalName] = sm.F[fJobPermission_ServicePrincipalName]
 	}
-	if sm.F[fJobPermissionGroupName].Pres == Set {
+	if sm.F[fJobPermission_GroupName].Pres == Set {
 		dst.GroupName = src.GroupName
-		dm.F[fJobPermissionGroupName] = sm.F[fJobPermissionGroupName]
+		dm.F[fJobPermission_GroupName] = sm.F[fJobPermission_GroupName]
+	}
+}
+
+func mergeJobRun(dst *resources.JobRun, dm *JobRunMeta, src *resources.JobRun, sm *JobRunMeta) {
+	if sm.F[fJobRun_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fJobRun_Url] = sm.F[fJobRun_Url]
+	}
+	if sm.F[fJobRun_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fJobRun_ModifiedStatus] = sm.F[fJobRun_ModifiedStatus]
+	}
+	if sm.F[fJobRun_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fJobRun_Id] = sm.F[fJobRun_Id]
+	}
+	if sm.F[fJobRun_DbtCommands].Pres == Set {
+		dst.RunNow.DbtCommands = append(dst.RunNow.DbtCommands, src.RunNow.DbtCommands...)
+		if dm.F[fJobRun_DbtCommands].Pres == Absent {
+			dm.F[fJobRun_DbtCommands] = sm.F[fJobRun_DbtCommands]
+		}
+	}
+	if sm.F[fJobRun_DurationTarget].Pres == Set {
+		dst.RunNow.DurationTarget = src.RunNow.DurationTarget
+		dm.F[fJobRun_DurationTarget] = sm.F[fJobRun_DurationTarget]
+	}
+	if sm.F[fJobRun_IdempotencyToken].Pres == Set {
+		dst.RunNow.IdempotencyToken = src.RunNow.IdempotencyToken
+		dm.F[fJobRun_IdempotencyToken] = sm.F[fJobRun_IdempotencyToken]
+	}
+	if sm.F[fJobRun_JarParams].Pres == Set {
+		dst.RunNow.JarParams = append(dst.RunNow.JarParams, src.RunNow.JarParams...)
+		if dm.F[fJobRun_JarParams].Pres == Absent {
+			dm.F[fJobRun_JarParams] = sm.F[fJobRun_JarParams]
+		}
+	}
+	if sm.F[fJobRun_JobId].Pres == Set {
+		dst.RunNow.JobId = src.RunNow.JobId
+		dm.F[fJobRun_JobId] = sm.F[fJobRun_JobId]
+	}
+	if sm.F[fJobRun_JobParameters].Pres == Set {
+		if dst.RunNow.JobParameters == nil {
+			dst.RunNow.JobParameters = make(map[string]string, len(src.RunNow.JobParameters))
+		}
+		if dm.JobParametersMeta == nil {
+			dm.JobParametersMeta = make(map[string]FieldMeta, len(src.RunNow.JobParameters))
+		}
+		for k, v := range src.RunNow.JobParameters {
+			dst.RunNow.JobParameters[k] = v
+			dm.JobParametersMeta[k] = sm.JobParametersMeta[k]
+		}
+		if dm.F[fJobRun_JobParameters].Pres == Absent {
+			dm.F[fJobRun_JobParameters] = sm.F[fJobRun_JobParameters]
+		}
+	}
+	if sm.F[fJobRun_NotebookParams].Pres == Set {
+		if dst.RunNow.NotebookParams == nil {
+			dst.RunNow.NotebookParams = make(map[string]string, len(src.RunNow.NotebookParams))
+		}
+		if dm.NotebookParamsMeta == nil {
+			dm.NotebookParamsMeta = make(map[string]FieldMeta, len(src.RunNow.NotebookParams))
+		}
+		for k, v := range src.RunNow.NotebookParams {
+			dst.RunNow.NotebookParams[k] = v
+			dm.NotebookParamsMeta[k] = sm.NotebookParamsMeta[k]
+		}
+		if dm.F[fJobRun_NotebookParams].Pres == Absent {
+			dm.F[fJobRun_NotebookParams] = sm.F[fJobRun_NotebookParams]
+		}
+	}
+	if sm.F[fJobRun_Only].Pres == Set {
+		dst.RunNow.Only = append(dst.RunNow.Only, src.RunNow.Only...)
+		if dm.F[fJobRun_Only].Pres == Absent {
+			dm.F[fJobRun_Only] = sm.F[fJobRun_Only]
+		}
+	}
+	if sm.F[fJobRun_PerformanceTarget].Pres == Set {
+		dst.RunNow.PerformanceTarget = src.RunNow.PerformanceTarget
+		dm.F[fJobRun_PerformanceTarget] = sm.F[fJobRun_PerformanceTarget]
+	}
+	if sm.PipelineParamsMeta != nil {
+		if dm.PipelineParamsMeta == nil {
+			dm.PipelineParamsMeta = &PipelineParamsMeta{}
+		}
+		if dst.RunNow.PipelineParams == nil {
+			dst.RunNow.PipelineParams = new(jobs.PipelineParams)
+		}
+		mergePipelineParams(dst.RunNow.PipelineParams, dm.PipelineParamsMeta, src.RunNow.PipelineParams, sm.PipelineParamsMeta)
+		dm.F[fJobRun_PipelineParams] = sm.F[fJobRun_PipelineParams]
+	}
+	if sm.F[fJobRun_PythonNamedParams].Pres == Set {
+		if dst.RunNow.PythonNamedParams == nil {
+			dst.RunNow.PythonNamedParams = make(map[string]string, len(src.RunNow.PythonNamedParams))
+		}
+		if dm.PythonNamedParamsMeta == nil {
+			dm.PythonNamedParamsMeta = make(map[string]FieldMeta, len(src.RunNow.PythonNamedParams))
+		}
+		for k, v := range src.RunNow.PythonNamedParams {
+			dst.RunNow.PythonNamedParams[k] = v
+			dm.PythonNamedParamsMeta[k] = sm.PythonNamedParamsMeta[k]
+		}
+		if dm.F[fJobRun_PythonNamedParams].Pres == Absent {
+			dm.F[fJobRun_PythonNamedParams] = sm.F[fJobRun_PythonNamedParams]
+		}
+	}
+	if sm.F[fJobRun_PythonParams].Pres == Set {
+		dst.RunNow.PythonParams = append(dst.RunNow.PythonParams, src.RunNow.PythonParams...)
+		if dm.F[fJobRun_PythonParams].Pres == Absent {
+			dm.F[fJobRun_PythonParams] = sm.F[fJobRun_PythonParams]
+		}
+	}
+	if sm.QueueMeta != nil {
+		if dm.QueueMeta == nil {
+			dm.QueueMeta = &QueueSettingsMeta{}
+		}
+		if dst.RunNow.Queue == nil {
+			dst.RunNow.Queue = new(jobs.QueueSettings)
+		}
+		mergeQueueSettings(dst.RunNow.Queue, dm.QueueMeta, src.RunNow.Queue, sm.QueueMeta)
+		dm.F[fJobRun_Queue] = sm.F[fJobRun_Queue]
+	}
+	if sm.F[fJobRun_SparkSubmitParams].Pres == Set {
+		dst.RunNow.SparkSubmitParams = append(dst.RunNow.SparkSubmitParams, src.RunNow.SparkSubmitParams...)
+		if dm.F[fJobRun_SparkSubmitParams].Pres == Absent {
+			dm.F[fJobRun_SparkSubmitParams] = sm.F[fJobRun_SparkSubmitParams]
+		}
+	}
+	if sm.F[fJobRun_SqlParams].Pres == Set {
+		if dst.RunNow.SqlParams == nil {
+			dst.RunNow.SqlParams = make(map[string]string, len(src.RunNow.SqlParams))
+		}
+		if dm.SqlParamsMeta == nil {
+			dm.SqlParamsMeta = make(map[string]FieldMeta, len(src.RunNow.SqlParams))
+		}
+		for k, v := range src.RunNow.SqlParams {
+			dst.RunNow.SqlParams[k] = v
+			dm.SqlParamsMeta[k] = sm.SqlParamsMeta[k]
+		}
+		if dm.F[fJobRun_SqlParams].Pres == Absent {
+			dm.F[fJobRun_SqlParams] = sm.F[fJobRun_SqlParams]
+		}
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &JobRunLifecycleMeta{}
+		}
+		if dst.Lifecycle == nil {
+			dst.Lifecycle = new(resources.JobRunLifecycle)
+		}
+		mergeJobRunLifecycle(dst.Lifecycle, dm.LifecycleMeta, src.Lifecycle, sm.LifecycleMeta)
+		dm.F[fJobRun_Lifecycle] = sm.F[fJobRun_Lifecycle]
+	}
+	if sm.F[fJobRun_ResolvedJobId].Pres == Set {
+		dst.ResolvedJobID = src.ResolvedJobID
+		dm.F[fJobRun_ResolvedJobId] = sm.F[fJobRun_ResolvedJobId]
+	}
+}
+
+func mergeJobRunLifecycle(dst *resources.JobRunLifecycle, dm *JobRunLifecycleMeta, src *resources.JobRunLifecycle, sm *JobRunLifecycleMeta) {
+	if sm.F[fJobRunLifecycle_PreventDestroy].Pres == Set {
+		dst.Lifecycle.PreventDestroy = src.Lifecycle.PreventDestroy
+		dm.F[fJobRunLifecycle_PreventDestroy] = sm.F[fJobRunLifecycle_PreventDestroy]
+	}
+	if sm.F[fJobRunLifecycle_DependsOn].Pres == Set {
+		dst.Lifecycle.DependsOn = append(dst.Lifecycle.DependsOn, src.Lifecycle.DependsOn...)
+		dm.DependsOnMeta = append(dm.DependsOnMeta, sm.DependsOnMeta...)
+		if dm.F[fJobRunLifecycle_DependsOn].Pres == Absent {
+			dm.F[fJobRunLifecycle_DependsOn] = sm.F[fJobRunLifecycle_DependsOn]
+		}
+	}
+	if sm.F[fJobRunLifecycle_Triggers].Pres == Set {
+		dst.Triggers = append(dst.Triggers, src.Triggers...)
+		dm.TriggersMeta = append(dm.TriggersMeta, sm.TriggersMeta...)
+		if dm.F[fJobRunLifecycle_Triggers].Pres == Absent {
+			dm.F[fJobRunLifecycle_Triggers] = sm.F[fJobRunLifecycle_Triggers]
+		}
+	}
+	if sm.TriggersStateMeta != nil {
+		if dm.TriggersStateMeta == nil {
+			dm.TriggersStateMeta = &JobRunTriggersStateMeta{}
+		}
+		if dst.TriggersState == nil {
+			dst.TriggersState = new(resources.JobRunTriggersState)
+		}
+		mergeJobRunTriggersState(dst.TriggersState, dm.TriggersStateMeta, src.TriggersState, sm.TriggersStateMeta)
+		dm.F[fJobRunLifecycle_TriggersState] = sm.F[fJobRunLifecycle_TriggersState]
+	}
+}
+
+func mergeJobRunTrigger(dst *resources.JobRunTrigger, dm *JobRunTriggerMeta, src *resources.JobRunTrigger, sm *JobRunTriggerMeta) {
+	if sm.F[fJobRunTrigger_OnBundleDeploy].Pres == Set {
+		dst.OnBundleDeploy = src.OnBundleDeploy
+		dm.F[fJobRunTrigger_OnBundleDeploy] = sm.F[fJobRunTrigger_OnBundleDeploy]
+	}
+	if sm.F[fJobRunTrigger_OnFileChange].Pres == Set {
+		dst.OnFileChange = src.OnFileChange
+		dm.F[fJobRunTrigger_OnFileChange] = sm.F[fJobRunTrigger_OnFileChange]
+	}
+	if sm.F[fJobRunTrigger_OnValueChange].Pres == Set {
+		dst.OnValueChange = src.OnValueChange
+		dm.F[fJobRunTrigger_OnValueChange] = sm.F[fJobRunTrigger_OnValueChange]
+	}
+}
+
+func mergeJobRunTriggersState(dst *resources.JobRunTriggersState, dm *JobRunTriggersStateMeta, src *resources.JobRunTriggersState, sm *JobRunTriggersStateMeta) {
+	if sm.F[fJobRunTriggersState_OnBundleDeploy].Pres == Set {
+		dst.OnBundleDeploy = src.OnBundleDeploy
+		dm.F[fJobRunTriggersState_OnBundleDeploy] = sm.F[fJobRunTriggersState_OnBundleDeploy]
+	}
+	if sm.F[fJobRunTriggersState_OnFileChange].Pres == Set {
+		if dst.OnFileChange == nil {
+			dst.OnFileChange = make(map[string]string, len(src.OnFileChange))
+		}
+		if dm.OnFileChangeMeta == nil {
+			dm.OnFileChangeMeta = make(map[string]FieldMeta, len(src.OnFileChange))
+		}
+		for k, v := range src.OnFileChange {
+			dst.OnFileChange[k] = v
+			dm.OnFileChangeMeta[k] = sm.OnFileChangeMeta[k]
+		}
+		if dm.F[fJobRunTriggersState_OnFileChange].Pres == Absent {
+			dm.F[fJobRunTriggersState_OnFileChange] = sm.F[fJobRunTriggersState_OnFileChange]
+		}
+	}
+	if sm.F[fJobRunTriggersState_OnValueChange].Pres == Set {
+		if dst.OnValueChange == nil {
+			dst.OnValueChange = make(map[string]string, len(src.OnValueChange))
+		}
+		if dm.OnValueChangeMeta == nil {
+			dm.OnValueChangeMeta = make(map[string]FieldMeta, len(src.OnValueChange))
+		}
+		for k, v := range src.OnValueChange {
+			dst.OnValueChange[k] = v
+			dm.OnValueChangeMeta[k] = sm.OnValueChangeMeta[k]
+		}
+		if dm.F[fJobRunTriggersState_OnValueChange].Pres == Absent {
+			dm.F[fJobRunTriggersState_OnValueChange] = sm.F[fJobRunTriggersState_OnValueChange]
+		}
+	}
+}
+
+func mergeLifecycle(dst *resources.Lifecycle, dm *LifecycleMeta, src *resources.Lifecycle, sm *LifecycleMeta) {
+	if sm.F[fLifecycle_PreventDestroy].Pres == Set {
+		dst.PreventDestroy = src.PreventDestroy
+		dm.F[fLifecycle_PreventDestroy] = sm.F[fLifecycle_PreventDestroy]
+	}
+	if sm.F[fLifecycle_DependsOn].Pres == Set {
+		dst.DependsOn = append(dst.DependsOn, src.DependsOn...)
+		dm.DependsOnMeta = append(dm.DependsOnMeta, sm.DependsOnMeta...)
+		if dm.F[fLifecycle_DependsOn].Pres == Absent {
+			dm.F[fLifecycle_DependsOn] = sm.F[fLifecycle_DependsOn]
+		}
+	}
+}
+
+func mergeLifecycleWithStarted(dst *resources.LifecycleWithStarted, dm *LifecycleWithStartedMeta, src *resources.LifecycleWithStarted, sm *LifecycleWithStartedMeta) {
+	if sm.F[fLifecycleWithStarted_PreventDestroy].Pres == Set {
+		dst.Lifecycle.PreventDestroy = src.Lifecycle.PreventDestroy
+		dm.F[fLifecycleWithStarted_PreventDestroy] = sm.F[fLifecycleWithStarted_PreventDestroy]
+	}
+	if sm.F[fLifecycleWithStarted_DependsOn].Pres == Set {
+		dst.Lifecycle.DependsOn = append(dst.Lifecycle.DependsOn, src.Lifecycle.DependsOn...)
+		dm.DependsOnMeta = append(dm.DependsOnMeta, sm.DependsOnMeta...)
+		if dm.F[fLifecycleWithStarted_DependsOn].Pres == Absent {
+			dm.F[fLifecycleWithStarted_DependsOn] = sm.F[fLifecycleWithStarted_DependsOn]
+		}
+	}
+	if sm.F[fLifecycleWithStarted_Started].Pres == Set {
+		dst.Started = src.Started
+		dm.F[fLifecycleWithStarted_Started] = sm.F[fLifecycleWithStarted_Started]
+	}
+}
+
+func mergeMaterializationSet(dst *resources.MaterializationSet, dm *MaterializationSetMeta, src *resources.MaterializationSet, sm *MaterializationSetMeta) {
+	if sm.F[fMaterializationSet_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fMaterializationSet_Url] = sm.F[fMaterializationSet_Url]
+	}
+	if sm.F[fMaterializationSet_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fMaterializationSet_ModifiedStatus] = sm.F[fMaterializationSet_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fMaterializationSet_Lifecycle] = sm.F[fMaterializationSet_Lifecycle]
+	}
+	if sm.F[fMaterializationSet_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fMaterializationSet_Id] = sm.F[fMaterializationSet_Id]
+	}
+	if sm.F[fMaterializationSet_MaterializationSetId].Pres == Set {
+		dst.MaterializationSet.MaterializationSetId = src.MaterializationSet.MaterializationSetId
+		dm.F[fMaterializationSet_MaterializationSetId] = sm.F[fMaterializationSet_MaterializationSetId]
+	}
+	if sm.F[fMaterializationSet_MaterializedFeatures].Pres == Set {
+		dst.MaterializationSet.MaterializedFeatures = append(dst.MaterializationSet.MaterializedFeatures, src.MaterializationSet.MaterializedFeatures...)
+		dm.MaterializedFeaturesMeta = append(dm.MaterializedFeaturesMeta, sm.MaterializedFeaturesMeta...)
+		if dm.F[fMaterializationSet_MaterializedFeatures].Pres == Absent {
+			dm.F[fMaterializationSet_MaterializedFeatures] = sm.F[fMaterializationSet_MaterializedFeatures]
+		}
+	}
+}
+
+func mergeMcpService(dst *resources.McpService, dm *McpServiceMeta, src *resources.McpService, sm *McpServiceMeta) {
+	if sm.F[fMcpService_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fMcpService_Url] = sm.F[fMcpService_Url]
+	}
+	if sm.F[fMcpService_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fMcpService_ModifiedStatus] = sm.F[fMcpService_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fMcpService_Lifecycle] = sm.F[fMcpService_Lifecycle]
+	}
+	if sm.F[fMcpService_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fMcpService_Id] = sm.F[fMcpService_Id]
+	}
+	if sm.F[fMcpService_Parent].Pres == Set {
+		dst.McpServiceConfig.Parent = src.McpServiceConfig.Parent
+		dm.F[fMcpService_Parent] = sm.F[fMcpService_Parent]
+	}
+	if sm.F[fMcpService_McpServiceId].Pres == Set {
+		dst.McpServiceConfig.McpServiceId = src.McpServiceConfig.McpServiceId
+		dm.F[fMcpService_McpServiceId] = sm.F[fMcpService_McpServiceId]
+	}
+	if sm.F[fMcpService_Comment].Pres == Set {
+		dst.McpServiceConfig.Comment = src.McpServiceConfig.Comment
+		dm.F[fMcpService_Comment] = sm.F[fMcpService_Comment]
+	}
+	if sm.ConfigMeta != nil {
+		if dm.ConfigMeta == nil {
+			dm.ConfigMeta = &McpServiceConfigMeta{}
+		}
+		if dst.McpServiceConfig.Config == nil {
+			dst.McpServiceConfig.Config = new(catalog.McpServiceConfig)
+		}
+		mergeMcpServiceConfig(dst.McpServiceConfig.Config, dm.ConfigMeta, src.McpServiceConfig.Config, sm.ConfigMeta)
+		dm.F[fMcpService_Config] = sm.F[fMcpService_Config]
+	}
+	if sm.F[fMcpService_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fMcpService_Grants].Pres == Absent {
+			dm.F[fMcpService_Grants] = sm.F[fMcpService_Grants]
+		}
+	}
+}
+
+func mergeMlflowExperiment(dst *resources.MlflowExperiment, dm *MlflowExperimentMeta, src *resources.MlflowExperiment, sm *MlflowExperimentMeta) {
+	if sm.F[fMlflowExperiment_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fMlflowExperiment_Url] = sm.F[fMlflowExperiment_Url]
+	}
+	if sm.F[fMlflowExperiment_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fMlflowExperiment_ModifiedStatus] = sm.F[fMlflowExperiment_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fMlflowExperiment_Lifecycle] = sm.F[fMlflowExperiment_Lifecycle]
+	}
+	if sm.F[fMlflowExperiment_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fMlflowExperiment_Id] = sm.F[fMlflowExperiment_Id]
+	}
+	if sm.F[fMlflowExperiment_ArtifactLocation].Pres == Set {
+		dst.CreateExperiment.ArtifactLocation = src.CreateExperiment.ArtifactLocation
+		dm.F[fMlflowExperiment_ArtifactLocation] = sm.F[fMlflowExperiment_ArtifactLocation]
+	}
+	if sm.F[fMlflowExperiment_Name].Pres == Set {
+		dst.CreateExperiment.Name = src.CreateExperiment.Name
+		dm.F[fMlflowExperiment_Name] = sm.F[fMlflowExperiment_Name]
+	}
+	if sm.F[fMlflowExperiment_Tags].Pres == Set {
+		dst.CreateExperiment.Tags = append(dst.CreateExperiment.Tags, src.CreateExperiment.Tags...)
+		dm.TagsMeta = append(dm.TagsMeta, sm.TagsMeta...)
+		if dm.F[fMlflowExperiment_Tags].Pres == Absent {
+			dm.F[fMlflowExperiment_Tags] = sm.F[fMlflowExperiment_Tags]
+		}
+	}
+	if sm.TraceLocationMeta != nil {
+		if dm.TraceLocationMeta == nil {
+			dm.TraceLocationMeta = &ExperimentTraceLocationMeta{}
+		}
+		if dst.CreateExperiment.TraceLocation == nil {
+			dst.CreateExperiment.TraceLocation = new(ml.ExperimentTraceLocation)
+		}
+		mergeExperimentTraceLocation(dst.CreateExperiment.TraceLocation, dm.TraceLocationMeta, src.CreateExperiment.TraceLocation, sm.TraceLocationMeta)
+		dm.F[fMlflowExperiment_TraceLocation] = sm.F[fMlflowExperiment_TraceLocation]
+	}
+	if sm.F[fMlflowExperiment_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalMlflowExperimentPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fMlflowExperiment_Permissions].Pres == Absent {
+			dm.F[fMlflowExperiment_Permissions] = sm.F[fMlflowExperiment_Permissions]
+		}
+	}
+}
+
+func mergeMlflowExperimentPermission(dst *resources.MlflowExperimentPermission, dm *MlflowExperimentPermissionMeta, src *resources.MlflowExperimentPermission, sm *MlflowExperimentPermissionMeta) {
+	if sm.F[fMlflowExperimentPermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fMlflowExperimentPermission_Level] = sm.F[fMlflowExperimentPermission_Level]
+	}
+	if sm.F[fMlflowExperimentPermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fMlflowExperimentPermission_UserName] = sm.F[fMlflowExperimentPermission_UserName]
+	}
+	if sm.F[fMlflowExperimentPermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fMlflowExperimentPermission_ServicePrincipalName] = sm.F[fMlflowExperimentPermission_ServicePrincipalName]
+	}
+	if sm.F[fMlflowExperimentPermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fMlflowExperimentPermission_GroupName] = sm.F[fMlflowExperimentPermission_GroupName]
+	}
+}
+
+func mergeMlflowModel(dst *resources.MlflowModel, dm *MlflowModelMeta, src *resources.MlflowModel, sm *MlflowModelMeta) {
+	if sm.F[fMlflowModel_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fMlflowModel_Url] = sm.F[fMlflowModel_Url]
+	}
+	if sm.F[fMlflowModel_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fMlflowModel_ModifiedStatus] = sm.F[fMlflowModel_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fMlflowModel_Lifecycle] = sm.F[fMlflowModel_Lifecycle]
+	}
+	if sm.F[fMlflowModel_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fMlflowModel_Id] = sm.F[fMlflowModel_Id]
+	}
+	if sm.F[fMlflowModel_Description].Pres == Set {
+		dst.CreateModelRequest.Description = src.CreateModelRequest.Description
+		dm.F[fMlflowModel_Description] = sm.F[fMlflowModel_Description]
+	}
+	if sm.F[fMlflowModel_Name].Pres == Set {
+		dst.CreateModelRequest.Name = src.CreateModelRequest.Name
+		dm.F[fMlflowModel_Name] = sm.F[fMlflowModel_Name]
+	}
+	if sm.F[fMlflowModel_Tags].Pres == Set {
+		dst.CreateModelRequest.Tags = append(dst.CreateModelRequest.Tags, src.CreateModelRequest.Tags...)
+		dm.TagsMeta = append(dm.TagsMeta, sm.TagsMeta...)
+		if dm.F[fMlflowModel_Tags].Pres == Absent {
+			dm.F[fMlflowModel_Tags] = sm.F[fMlflowModel_Tags]
+		}
+	}
+	if sm.F[fMlflowModel_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalMlflowModelPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fMlflowModel_Permissions].Pres == Absent {
+			dm.F[fMlflowModel_Permissions] = sm.F[fMlflowModel_Permissions]
+		}
+	}
+}
+
+func mergeMlflowModelPermission(dst *resources.MlflowModelPermission, dm *MlflowModelPermissionMeta, src *resources.MlflowModelPermission, sm *MlflowModelPermissionMeta) {
+	if sm.F[fMlflowModelPermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fMlflowModelPermission_Level] = sm.F[fMlflowModelPermission_Level]
+	}
+	if sm.F[fMlflowModelPermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fMlflowModelPermission_UserName] = sm.F[fMlflowModelPermission_UserName]
+	}
+	if sm.F[fMlflowModelPermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fMlflowModelPermission_ServicePrincipalName] = sm.F[fMlflowModelPermission_ServicePrincipalName]
+	}
+	if sm.F[fMlflowModelPermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fMlflowModelPermission_GroupName] = sm.F[fMlflowModelPermission_GroupName]
+	}
+}
+
+func mergeModelProviderService(dst *resources.ModelProviderService, dm *ModelProviderServiceMeta, src *resources.ModelProviderService, sm *ModelProviderServiceMeta) {
+	if sm.F[fModelProviderService_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fModelProviderService_Url] = sm.F[fModelProviderService_Url]
+	}
+	if sm.F[fModelProviderService_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fModelProviderService_ModifiedStatus] = sm.F[fModelProviderService_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fModelProviderService_Lifecycle] = sm.F[fModelProviderService_Lifecycle]
+	}
+	if sm.F[fModelProviderService_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fModelProviderService_Id] = sm.F[fModelProviderService_Id]
+	}
+	if sm.F[fModelProviderService_Parent].Pres == Set {
+		dst.ModelProviderServiceConfig.Parent = src.ModelProviderServiceConfig.Parent
+		dm.F[fModelProviderService_Parent] = sm.F[fModelProviderService_Parent]
+	}
+	if sm.F[fModelProviderService_ModelProviderServiceId].Pres == Set {
+		dst.ModelProviderServiceConfig.ModelProviderServiceId = src.ModelProviderServiceConfig.ModelProviderServiceId
+		dm.F[fModelProviderService_ModelProviderServiceId] = sm.F[fModelProviderService_ModelProviderServiceId]
+	}
+	if sm.F[fModelProviderService_Comment].Pres == Set {
+		dst.ModelProviderServiceConfig.Comment = src.ModelProviderServiceConfig.Comment
+		dm.F[fModelProviderService_Comment] = sm.F[fModelProviderService_Comment]
+	}
+	if sm.ConfigMeta != nil {
+		if dm.ConfigMeta == nil {
+			dm.ConfigMeta = &ModelProviderServiceConfigMeta{}
+		}
+		if dst.ModelProviderServiceConfig.Config == nil {
+			dst.ModelProviderServiceConfig.Config = new(catalog.ModelProviderServiceConfig)
+		}
+		mergeModelProviderServiceConfig(dst.ModelProviderServiceConfig.Config, dm.ConfigMeta, src.ModelProviderServiceConfig.Config, sm.ConfigMeta)
+		dm.F[fModelProviderService_Config] = sm.F[fModelProviderService_Config]
+	}
+	if sm.F[fModelProviderService_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fModelProviderService_Grants].Pres == Absent {
+			dm.F[fModelProviderService_Grants] = sm.F[fModelProviderService_Grants]
+		}
+	}
+}
+
+func mergeModelService(dst *resources.ModelService, dm *ModelServiceMeta, src *resources.ModelService, sm *ModelServiceMeta) {
+	if sm.F[fModelService_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fModelService_Url] = sm.F[fModelService_Url]
+	}
+	if sm.F[fModelService_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fModelService_ModifiedStatus] = sm.F[fModelService_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fModelService_Lifecycle] = sm.F[fModelService_Lifecycle]
+	}
+	if sm.F[fModelService_Parent].Pres == Set {
+		dst.ModelServiceConfig.Parent = src.ModelServiceConfig.Parent
+		dm.F[fModelService_Parent] = sm.F[fModelService_Parent]
+	}
+	if sm.F[fModelService_ModelServiceId].Pres == Set {
+		dst.ModelServiceConfig.ModelServiceId = src.ModelServiceConfig.ModelServiceId
+		dm.F[fModelService_ModelServiceId] = sm.F[fModelService_ModelServiceId]
+	}
+	if sm.F[fModelService_Comment].Pres == Set {
+		dst.ModelServiceConfig.Comment = src.ModelServiceConfig.Comment
+		dm.F[fModelService_Comment] = sm.F[fModelService_Comment]
+	}
+	if sm.ConfigMeta != nil {
+		if dm.ConfigMeta == nil {
+			dm.ConfigMeta = &ModelServiceConfigMeta{}
+		}
+		if dst.ModelServiceConfig.Config == nil {
+			dst.ModelServiceConfig.Config = new(catalog.ModelServiceConfig)
+		}
+		mergeModelServiceConfig(dst.ModelServiceConfig.Config, dm.ConfigMeta, src.ModelServiceConfig.Config, sm.ConfigMeta)
+		dm.F[fModelService_Config] = sm.F[fModelService_Config]
+	}
+	if sm.F[fModelService_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fModelService_Id] = sm.F[fModelService_Id]
+	}
+	if sm.F[fModelService_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fModelService_Grants].Pres == Absent {
+			dm.F[fModelService_Grants] = sm.F[fModelService_Grants]
+		}
+	}
+}
+
+func mergeModelServingEndpoint(dst *resources.ModelServingEndpoint, dm *ModelServingEndpointMeta, src *resources.ModelServingEndpoint, sm *ModelServingEndpointMeta) {
+	if sm.F[fModelServingEndpoint_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fModelServingEndpoint_Url] = sm.F[fModelServingEndpoint_Url]
+	}
+	if sm.F[fModelServingEndpoint_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fModelServingEndpoint_ModifiedStatus] = sm.F[fModelServingEndpoint_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fModelServingEndpoint_Lifecycle] = sm.F[fModelServingEndpoint_Lifecycle]
+	}
+	if sm.F[fModelServingEndpoint_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fModelServingEndpoint_Id] = sm.F[fModelServingEndpoint_Id]
+	}
+	if sm.AiGatewayMeta != nil {
+		if dm.AiGatewayMeta == nil {
+			dm.AiGatewayMeta = &AiGatewayConfigMeta{}
+		}
+		if dst.CreateServingEndpoint.AiGateway == nil {
+			dst.CreateServingEndpoint.AiGateway = new(serving.AiGatewayConfig)
+		}
+		mergeAiGatewayConfig(dst.CreateServingEndpoint.AiGateway, dm.AiGatewayMeta, src.CreateServingEndpoint.AiGateway, sm.AiGatewayMeta)
+		dm.F[fModelServingEndpoint_AiGateway] = sm.F[fModelServingEndpoint_AiGateway]
+	}
+	if sm.F[fModelServingEndpoint_BudgetPolicyId].Pres == Set {
+		dst.CreateServingEndpoint.BudgetPolicyId = src.CreateServingEndpoint.BudgetPolicyId
+		dm.F[fModelServingEndpoint_BudgetPolicyId] = sm.F[fModelServingEndpoint_BudgetPolicyId]
+	}
+	if sm.ConfigMeta != nil {
+		if dm.ConfigMeta == nil {
+			dm.ConfigMeta = &EndpointCoreConfigInputMeta{}
+		}
+		if dst.CreateServingEndpoint.Config == nil {
+			dst.CreateServingEndpoint.Config = new(serving.EndpointCoreConfigInput)
+		}
+		mergeEndpointCoreConfigInput(dst.CreateServingEndpoint.Config, dm.ConfigMeta, src.CreateServingEndpoint.Config, sm.ConfigMeta)
+		dm.F[fModelServingEndpoint_Config] = sm.F[fModelServingEndpoint_Config]
+	}
+	if sm.F[fModelServingEndpoint_Description].Pres == Set {
+		dst.CreateServingEndpoint.Description = src.CreateServingEndpoint.Description
+		dm.F[fModelServingEndpoint_Description] = sm.F[fModelServingEndpoint_Description]
+	}
+	if sm.EmailNotificationsMeta != nil {
+		if dm.EmailNotificationsMeta == nil {
+			dm.EmailNotificationsMeta = &EmailNotificationsMeta{}
+		}
+		if dst.CreateServingEndpoint.EmailNotifications == nil {
+			dst.CreateServingEndpoint.EmailNotifications = new(serving.EmailNotifications)
+		}
+		mergeEmailNotifications(dst.CreateServingEndpoint.EmailNotifications, dm.EmailNotificationsMeta, src.CreateServingEndpoint.EmailNotifications, sm.EmailNotificationsMeta)
+		dm.F[fModelServingEndpoint_EmailNotifications] = sm.F[fModelServingEndpoint_EmailNotifications]
+	}
+	if sm.F[fModelServingEndpoint_Name].Pres == Set {
+		dst.CreateServingEndpoint.Name = src.CreateServingEndpoint.Name
+		dm.F[fModelServingEndpoint_Name] = sm.F[fModelServingEndpoint_Name]
+	}
+	if sm.F[fModelServingEndpoint_RateLimits].Pres == Set {
+		dst.CreateServingEndpoint.RateLimits = append(dst.CreateServingEndpoint.RateLimits, src.CreateServingEndpoint.RateLimits...)
+		dm.RateLimitsMeta = append(dm.RateLimitsMeta, sm.RateLimitsMeta...)
+		if dm.F[fModelServingEndpoint_RateLimits].Pres == Absent {
+			dm.F[fModelServingEndpoint_RateLimits] = sm.F[fModelServingEndpoint_RateLimits]
+		}
+	}
+	if sm.F[fModelServingEndpoint_RouteOptimized].Pres == Set {
+		dst.CreateServingEndpoint.RouteOptimized = src.CreateServingEndpoint.RouteOptimized
+		dm.F[fModelServingEndpoint_RouteOptimized] = sm.F[fModelServingEndpoint_RouteOptimized]
+	}
+	if sm.F[fModelServingEndpoint_Tags].Pres == Set {
+		dst.CreateServingEndpoint.Tags = append(dst.CreateServingEndpoint.Tags, src.CreateServingEndpoint.Tags...)
+		dm.TagsMeta = append(dm.TagsMeta, sm.TagsMeta...)
+		if dm.F[fModelServingEndpoint_Tags].Pres == Absent {
+			dm.F[fModelServingEndpoint_Tags] = sm.F[fModelServingEndpoint_Tags]
+		}
+	}
+	if sm.TelemetryConfigMeta != nil {
+		if dm.TelemetryConfigMeta == nil {
+			dm.TelemetryConfigMeta = &TelemetryConfigMeta{}
+		}
+		if dst.CreateServingEndpoint.TelemetryConfig == nil {
+			dst.CreateServingEndpoint.TelemetryConfig = new(serving.TelemetryConfig)
+		}
+		mergeTelemetryConfig(dst.CreateServingEndpoint.TelemetryConfig, dm.TelemetryConfigMeta, src.CreateServingEndpoint.TelemetryConfig, sm.TelemetryConfigMeta)
+		dm.F[fModelServingEndpoint_TelemetryConfig] = sm.F[fModelServingEndpoint_TelemetryConfig]
+	}
+	if sm.F[fModelServingEndpoint_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalModelServingEndpointPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fModelServingEndpoint_Permissions].Pres == Absent {
+			dm.F[fModelServingEndpoint_Permissions] = sm.F[fModelServingEndpoint_Permissions]
+		}
+	}
+}
+
+func mergeModelServingEndpointPermission(dst *resources.ModelServingEndpointPermission, dm *ModelServingEndpointPermissionMeta, src *resources.ModelServingEndpointPermission, sm *ModelServingEndpointPermissionMeta) {
+	if sm.F[fModelServingEndpointPermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fModelServingEndpointPermission_Level] = sm.F[fModelServingEndpointPermission_Level]
+	}
+	if sm.F[fModelServingEndpointPermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fModelServingEndpointPermission_UserName] = sm.F[fModelServingEndpointPermission_UserName]
+	}
+	if sm.F[fModelServingEndpointPermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fModelServingEndpointPermission_ServicePrincipalName] = sm.F[fModelServingEndpointPermission_ServicePrincipalName]
+	}
+	if sm.F[fModelServingEndpointPermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fModelServingEndpointPermission_GroupName] = sm.F[fModelServingEndpointPermission_GroupName]
 	}
 }
 
 func mergePermission(dst *resources.Permission, dm *PermissionMeta, src *resources.Permission, sm *PermissionMeta) {
-	if sm.F[fPermissionLevel].Pres == Set {
+	if sm.F[fPermission_Level].Pres == Set {
 		dst.Level = src.Level
-		dm.F[fPermissionLevel] = sm.F[fPermissionLevel]
+		dm.F[fPermission_Level] = sm.F[fPermission_Level]
 	}
-	if sm.F[fPermissionUserName].Pres == Set {
+	if sm.F[fPermission_UserName].Pres == Set {
 		dst.UserName = src.UserName
-		dm.F[fPermissionUserName] = sm.F[fPermissionUserName]
+		dm.F[fPermission_UserName] = sm.F[fPermission_UserName]
 	}
-	if sm.F[fPermissionServicePrincipalName].Pres == Set {
+	if sm.F[fPermission_ServicePrincipalName].Pres == Set {
 		dst.ServicePrincipalName = src.ServicePrincipalName
-		dm.F[fPermissionServicePrincipalName] = sm.F[fPermissionServicePrincipalName]
+		dm.F[fPermission_ServicePrincipalName] = sm.F[fPermission_ServicePrincipalName]
 	}
-	if sm.F[fPermissionGroupName].Pres == Set {
+	if sm.F[fPermission_GroupName].Pres == Set {
 		dst.GroupName = src.GroupName
-		dm.F[fPermissionGroupName] = sm.F[fPermissionGroupName]
+		dm.F[fPermission_GroupName] = sm.F[fPermission_GroupName]
 	}
 }
 
-func mergeLookup(dst *variable.Lookup, dm *LookupMeta, src *variable.Lookup, sm *LookupMeta) {
-	if sm.F[fLookupAlert].Pres == Set {
+func mergePipeline(dst *resources.Pipeline, dm *PipelineMeta, src *resources.Pipeline, sm *PipelineMeta) {
+	if sm.F[fPipeline_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPipeline_Url] = sm.F[fPipeline_Url]
+	}
+	if sm.F[fPipeline_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPipeline_ModifiedStatus] = sm.F[fPipeline_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPipeline_Lifecycle] = sm.F[fPipeline_Lifecycle]
+	}
+	if sm.F[fPipeline_AllowDuplicateNames].Pres == Set {
+		dst.CreatePipeline.AllowDuplicateNames = src.CreatePipeline.AllowDuplicateNames
+		dm.F[fPipeline_AllowDuplicateNames] = sm.F[fPipeline_AllowDuplicateNames]
+	}
+	if sm.F[fPipeline_BudgetPolicyId].Pres == Set {
+		dst.CreatePipeline.BudgetPolicyId = src.CreatePipeline.BudgetPolicyId
+		dm.F[fPipeline_BudgetPolicyId] = sm.F[fPipeline_BudgetPolicyId]
+	}
+	if sm.F[fPipeline_Catalog].Pres == Set {
+		dst.CreatePipeline.Catalog = src.CreatePipeline.Catalog
+		dm.F[fPipeline_Catalog] = sm.F[fPipeline_Catalog]
+	}
+	if sm.F[fPipeline_Channel].Pres == Set {
+		dst.CreatePipeline.Channel = src.CreatePipeline.Channel
+		dm.F[fPipeline_Channel] = sm.F[fPipeline_Channel]
+	}
+	if sm.F[fPipeline_Clusters].Pres == Set {
+		dst.CreatePipeline.Clusters = append(dst.CreatePipeline.Clusters, src.CreatePipeline.Clusters...)
+		dm.ClustersMeta = append(dm.ClustersMeta, sm.ClustersMeta...)
+		if dm.F[fPipeline_Clusters].Pres == Absent {
+			dm.F[fPipeline_Clusters] = sm.F[fPipeline_Clusters]
+		}
+	}
+	if sm.F[fPipeline_Configuration].Pres == Set {
+		if dst.CreatePipeline.Configuration == nil {
+			dst.CreatePipeline.Configuration = make(map[string]string, len(src.CreatePipeline.Configuration))
+		}
+		if dm.ConfigurationMeta == nil {
+			dm.ConfigurationMeta = make(map[string]FieldMeta, len(src.CreatePipeline.Configuration))
+		}
+		for k, v := range src.CreatePipeline.Configuration {
+			dst.CreatePipeline.Configuration[k] = v
+			dm.ConfigurationMeta[k] = sm.ConfigurationMeta[k]
+		}
+		if dm.F[fPipeline_Configuration].Pres == Absent {
+			dm.F[fPipeline_Configuration] = sm.F[fPipeline_Configuration]
+		}
+	}
+	if sm.F[fPipeline_Continuous].Pres == Set {
+		dst.CreatePipeline.Continuous = src.CreatePipeline.Continuous
+		dm.F[fPipeline_Continuous] = sm.F[fPipeline_Continuous]
+	}
+	if sm.DeploymentMeta != nil {
+		if dm.DeploymentMeta == nil {
+			dm.DeploymentMeta = &PipelineDeploymentMeta{}
+		}
+		if dst.CreatePipeline.Deployment == nil {
+			dst.CreatePipeline.Deployment = new(pipelines.PipelineDeployment)
+		}
+		mergePipelineDeployment(dst.CreatePipeline.Deployment, dm.DeploymentMeta, src.CreatePipeline.Deployment, sm.DeploymentMeta)
+		dm.F[fPipeline_Deployment] = sm.F[fPipeline_Deployment]
+	}
+	if sm.F[fPipeline_Development].Pres == Set {
+		dst.CreatePipeline.Development = src.CreatePipeline.Development
+		dm.F[fPipeline_Development] = sm.F[fPipeline_Development]
+	}
+	if sm.F[fPipeline_DryRun].Pres == Set {
+		dst.CreatePipeline.DryRun = src.CreatePipeline.DryRun
+		dm.F[fPipeline_DryRun] = sm.F[fPipeline_DryRun]
+	}
+	if sm.F[fPipeline_Edition].Pres == Set {
+		dst.CreatePipeline.Edition = src.CreatePipeline.Edition
+		dm.F[fPipeline_Edition] = sm.F[fPipeline_Edition]
+	}
+	if sm.EnvironmentMeta != nil {
+		if dm.EnvironmentMeta == nil {
+			dm.EnvironmentMeta = &PipelinesEnvironmentMeta{}
+		}
+		if dst.CreatePipeline.Environment == nil {
+			dst.CreatePipeline.Environment = new(pipelines.PipelinesEnvironment)
+		}
+		mergePipelinesEnvironment(dst.CreatePipeline.Environment, dm.EnvironmentMeta, src.CreatePipeline.Environment, sm.EnvironmentMeta)
+		dm.F[fPipeline_Environment] = sm.F[fPipeline_Environment]
+	}
+	if sm.EventLogMeta != nil {
+		if dm.EventLogMeta == nil {
+			dm.EventLogMeta = &EventLogSpecMeta{}
+		}
+		if dst.CreatePipeline.EventLog == nil {
+			dst.CreatePipeline.EventLog = new(pipelines.EventLogSpec)
+		}
+		mergeEventLogSpec(dst.CreatePipeline.EventLog, dm.EventLogMeta, src.CreatePipeline.EventLog, sm.EventLogMeta)
+		dm.F[fPipeline_EventLog] = sm.F[fPipeline_EventLog]
+	}
+	if sm.FiltersMeta != nil {
+		if dm.FiltersMeta == nil {
+			dm.FiltersMeta = &FiltersMeta{}
+		}
+		if dst.CreatePipeline.Filters == nil {
+			dst.CreatePipeline.Filters = new(pipelines.Filters)
+		}
+		mergeFilters(dst.CreatePipeline.Filters, dm.FiltersMeta, src.CreatePipeline.Filters, sm.FiltersMeta)
+		dm.F[fPipeline_Filters] = sm.F[fPipeline_Filters]
+	}
+	if sm.GatewayDefinitionMeta != nil {
+		if dm.GatewayDefinitionMeta == nil {
+			dm.GatewayDefinitionMeta = &IngestionGatewayPipelineDefinitionMeta{}
+		}
+		if dst.CreatePipeline.GatewayDefinition == nil {
+			dst.CreatePipeline.GatewayDefinition = new(pipelines.IngestionGatewayPipelineDefinition)
+		}
+		mergeIngestionGatewayPipelineDefinition(dst.CreatePipeline.GatewayDefinition, dm.GatewayDefinitionMeta, src.CreatePipeline.GatewayDefinition, sm.GatewayDefinitionMeta)
+		dm.F[fPipeline_GatewayDefinition] = sm.F[fPipeline_GatewayDefinition]
+	}
+	if sm.IngestionDefinitionMeta != nil {
+		if dm.IngestionDefinitionMeta == nil {
+			dm.IngestionDefinitionMeta = &IngestionPipelineDefinitionMeta{}
+		}
+		if dst.CreatePipeline.IngestionDefinition == nil {
+			dst.CreatePipeline.IngestionDefinition = new(pipelines.IngestionPipelineDefinition)
+		}
+		mergeIngestionPipelineDefinition(dst.CreatePipeline.IngestionDefinition, dm.IngestionDefinitionMeta, src.CreatePipeline.IngestionDefinition, sm.IngestionDefinitionMeta)
+		dm.F[fPipeline_IngestionDefinition] = sm.F[fPipeline_IngestionDefinition]
+	}
+	if sm.F[fPipeline_Libraries].Pres == Set {
+		dst.CreatePipeline.Libraries = append(dst.CreatePipeline.Libraries, src.CreatePipeline.Libraries...)
+		dm.LibrariesMeta = append(dm.LibrariesMeta, sm.LibrariesMeta...)
+		if dm.F[fPipeline_Libraries].Pres == Absent {
+			dm.F[fPipeline_Libraries] = sm.F[fPipeline_Libraries]
+		}
+	}
+	if sm.F[fPipeline_Name].Pres == Set {
+		dst.CreatePipeline.Name = src.CreatePipeline.Name
+		dm.F[fPipeline_Name] = sm.F[fPipeline_Name]
+	}
+	if sm.F[fPipeline_Notifications].Pres == Set {
+		dst.CreatePipeline.Notifications = append(dst.CreatePipeline.Notifications, src.CreatePipeline.Notifications...)
+		dm.NotificationsMeta = append(dm.NotificationsMeta, sm.NotificationsMeta...)
+		if dm.F[fPipeline_Notifications].Pres == Absent {
+			dm.F[fPipeline_Notifications] = sm.F[fPipeline_Notifications]
+		}
+	}
+	if sm.F[fPipeline_Parameters].Pres == Set {
+		if dst.CreatePipeline.Parameters == nil {
+			dst.CreatePipeline.Parameters = make(map[string]string, len(src.CreatePipeline.Parameters))
+		}
+		if dm.ParametersMeta == nil {
+			dm.ParametersMeta = make(map[string]FieldMeta, len(src.CreatePipeline.Parameters))
+		}
+		for k, v := range src.CreatePipeline.Parameters {
+			dst.CreatePipeline.Parameters[k] = v
+			dm.ParametersMeta[k] = sm.ParametersMeta[k]
+		}
+		if dm.F[fPipeline_Parameters].Pres == Absent {
+			dm.F[fPipeline_Parameters] = sm.F[fPipeline_Parameters]
+		}
+	}
+	if sm.F[fPipeline_ParentPath].Pres == Set {
+		dst.CreatePipeline.ParentPath = src.CreatePipeline.ParentPath
+		dm.F[fPipeline_ParentPath] = sm.F[fPipeline_ParentPath]
+	}
+	if sm.F[fPipeline_Photon].Pres == Set {
+		dst.CreatePipeline.Photon = src.CreatePipeline.Photon
+		dm.F[fPipeline_Photon] = sm.F[fPipeline_Photon]
+	}
+	if sm.RestartWindowMeta != nil {
+		if dm.RestartWindowMeta == nil {
+			dm.RestartWindowMeta = &RestartWindowMeta{}
+		}
+		if dst.CreatePipeline.RestartWindow == nil {
+			dst.CreatePipeline.RestartWindow = new(pipelines.RestartWindow)
+		}
+		mergeRestartWindow(dst.CreatePipeline.RestartWindow, dm.RestartWindowMeta, src.CreatePipeline.RestartWindow, sm.RestartWindowMeta)
+		dm.F[fPipeline_RestartWindow] = sm.F[fPipeline_RestartWindow]
+	}
+	if sm.F[fPipeline_RootPath].Pres == Set {
+		dst.CreatePipeline.RootPath = src.CreatePipeline.RootPath
+		dm.F[fPipeline_RootPath] = sm.F[fPipeline_RootPath]
+	}
+	if sm.RunAsMeta != nil {
+		if dm.RunAsMeta == nil {
+			dm.RunAsMeta = &RunAsMeta{}
+		}
+		if dst.CreatePipeline.RunAs == nil {
+			dst.CreatePipeline.RunAs = new(pipelines.RunAs)
+		}
+		mergeRunAs(dst.CreatePipeline.RunAs, dm.RunAsMeta, src.CreatePipeline.RunAs, sm.RunAsMeta)
+		dm.F[fPipeline_RunAs] = sm.F[fPipeline_RunAs]
+	}
+	if sm.F[fPipeline_Schema].Pres == Set {
+		dst.CreatePipeline.Schema = src.CreatePipeline.Schema
+		dm.F[fPipeline_Schema] = sm.F[fPipeline_Schema]
+	}
+	if sm.F[fPipeline_Serverless].Pres == Set {
+		dst.CreatePipeline.Serverless = src.CreatePipeline.Serverless
+		dm.F[fPipeline_Serverless] = sm.F[fPipeline_Serverless]
+	}
+	if sm.F[fPipeline_ServerlessComputeId].Pres == Set {
+		dst.CreatePipeline.ServerlessComputeId = src.CreatePipeline.ServerlessComputeId
+		dm.F[fPipeline_ServerlessComputeId] = sm.F[fPipeline_ServerlessComputeId]
+	}
+	if sm.F[fPipeline_Storage].Pres == Set {
+		dst.CreatePipeline.Storage = src.CreatePipeline.Storage
+		dm.F[fPipeline_Storage] = sm.F[fPipeline_Storage]
+	}
+	if sm.F[fPipeline_Tags].Pres == Set {
+		if dst.CreatePipeline.Tags == nil {
+			dst.CreatePipeline.Tags = make(map[string]string, len(src.CreatePipeline.Tags))
+		}
+		if dm.TagsMeta == nil {
+			dm.TagsMeta = make(map[string]FieldMeta, len(src.CreatePipeline.Tags))
+		}
+		for k, v := range src.CreatePipeline.Tags {
+			dst.CreatePipeline.Tags[k] = v
+			dm.TagsMeta[k] = sm.TagsMeta[k]
+		}
+		if dm.F[fPipeline_Tags].Pres == Absent {
+			dm.F[fPipeline_Tags] = sm.F[fPipeline_Tags]
+		}
+	}
+	if sm.F[fPipeline_Target].Pres == Set {
+		dst.CreatePipeline.Target = src.CreatePipeline.Target
+		dm.F[fPipeline_Target] = sm.F[fPipeline_Target]
+	}
+	if sm.TestingMeta != nil {
+		if dm.TestingMeta == nil {
+			dm.TestingMeta = &PipelineTestingMeta{}
+		}
+		if dst.CreatePipeline.Testing == nil {
+			dst.CreatePipeline.Testing = new(pipelines.PipelineTesting)
+		}
+		mergePipelineTesting(dst.CreatePipeline.Testing, dm.TestingMeta, src.CreatePipeline.Testing, sm.TestingMeta)
+		dm.F[fPipeline_Testing] = sm.F[fPipeline_Testing]
+	}
+	if sm.TriggerMeta != nil {
+		if dm.TriggerMeta == nil {
+			dm.TriggerMeta = &PipelineTriggerMeta{}
+		}
+		if dst.CreatePipeline.Trigger == nil {
+			dst.CreatePipeline.Trigger = new(pipelines.PipelineTrigger)
+		}
+		mergePipelineTrigger(dst.CreatePipeline.Trigger, dm.TriggerMeta, src.CreatePipeline.Trigger, sm.TriggerMeta)
+		dm.F[fPipeline_Trigger] = sm.F[fPipeline_Trigger]
+	}
+	if sm.F[fPipeline_UsagePolicyId].Pres == Set {
+		dst.CreatePipeline.UsagePolicyId = src.CreatePipeline.UsagePolicyId
+		dm.F[fPipeline_UsagePolicyId] = sm.F[fPipeline_UsagePolicyId]
+	}
+	if sm.F[fPipeline_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPipeline_Id] = sm.F[fPipeline_Id]
+	}
+	if sm.F[fPipeline_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalPipelinePermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fPipeline_Permissions].Pres == Absent {
+			dm.F[fPipeline_Permissions] = sm.F[fPipeline_Permissions]
+		}
+	}
+	if sm.F[fPipeline_CascadeOnDestroy].Pres == Set {
+		dst.CascadeOnDestroy = src.CascadeOnDestroy
+		dm.F[fPipeline_CascadeOnDestroy] = sm.F[fPipeline_CascadeOnDestroy]
+	}
+}
+
+func mergePipelinePermission(dst *resources.PipelinePermission, dm *PipelinePermissionMeta, src *resources.PipelinePermission, sm *PipelinePermissionMeta) {
+	if sm.F[fPipelinePermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fPipelinePermission_Level] = sm.F[fPipelinePermission_Level]
+	}
+	if sm.F[fPipelinePermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fPipelinePermission_UserName] = sm.F[fPipelinePermission_UserName]
+	}
+	if sm.F[fPipelinePermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fPipelinePermission_ServicePrincipalName] = sm.F[fPipelinePermission_ServicePrincipalName]
+	}
+	if sm.F[fPipelinePermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fPipelinePermission_GroupName] = sm.F[fPipelinePermission_GroupName]
+	}
+}
+
+func mergePostgresBranch(dst *resources.PostgresBranch, dm *PostgresBranchMeta, src *resources.PostgresBranch, sm *PostgresBranchMeta) {
+	if sm.F[fPostgresBranch_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresBranch_Url] = sm.F[fPostgresBranch_Url]
+	}
+	if sm.F[fPostgresBranch_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresBranch_ModifiedStatus] = sm.F[fPostgresBranch_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresBranch_Lifecycle] = sm.F[fPostgresBranch_Lifecycle]
+	}
+	if sm.F[fPostgresBranch_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresBranch_Id] = sm.F[fPostgresBranch_Id]
+	}
+	if sm.ExpireTimeMeta != nil {
+		if dm.ExpireTimeMeta == nil {
+			dm.ExpireTimeMeta = &TimeMeta{}
+		}
+		if dst.PostgresBranchConfig.BranchSpec.ExpireTime == nil {
+			dst.PostgresBranchConfig.BranchSpec.ExpireTime = new(time.Time)
+		}
+		mergeTime(dst.PostgresBranchConfig.BranchSpec.ExpireTime, dm.ExpireTimeMeta, src.PostgresBranchConfig.BranchSpec.ExpireTime, sm.ExpireTimeMeta)
+		dm.F[fPostgresBranch_ExpireTime] = sm.F[fPostgresBranch_ExpireTime]
+	}
+	if sm.F[fPostgresBranch_IsProtected].Pres == Set {
+		dst.PostgresBranchConfig.BranchSpec.IsProtected = src.PostgresBranchConfig.BranchSpec.IsProtected
+		dm.F[fPostgresBranch_IsProtected] = sm.F[fPostgresBranch_IsProtected]
+	}
+	if sm.F[fPostgresBranch_NoExpiry].Pres == Set {
+		dst.PostgresBranchConfig.BranchSpec.NoExpiry = src.PostgresBranchConfig.BranchSpec.NoExpiry
+		dm.F[fPostgresBranch_NoExpiry] = sm.F[fPostgresBranch_NoExpiry]
+	}
+	if sm.F[fPostgresBranch_SourceBranch].Pres == Set {
+		dst.PostgresBranchConfig.BranchSpec.SourceBranch = src.PostgresBranchConfig.BranchSpec.SourceBranch
+		dm.F[fPostgresBranch_SourceBranch] = sm.F[fPostgresBranch_SourceBranch]
+	}
+	if sm.F[fPostgresBranch_SourceBranchLsn].Pres == Set {
+		dst.PostgresBranchConfig.BranchSpec.SourceBranchLsn = src.PostgresBranchConfig.BranchSpec.SourceBranchLsn
+		dm.F[fPostgresBranch_SourceBranchLsn] = sm.F[fPostgresBranch_SourceBranchLsn]
+	}
+	if sm.SourceBranchTimeMeta != nil {
+		if dm.SourceBranchTimeMeta == nil {
+			dm.SourceBranchTimeMeta = &TimeMeta{}
+		}
+		if dst.PostgresBranchConfig.BranchSpec.SourceBranchTime == nil {
+			dst.PostgresBranchConfig.BranchSpec.SourceBranchTime = new(time.Time)
+		}
+		mergeTime(dst.PostgresBranchConfig.BranchSpec.SourceBranchTime, dm.SourceBranchTimeMeta, src.PostgresBranchConfig.BranchSpec.SourceBranchTime, sm.SourceBranchTimeMeta)
+		dm.F[fPostgresBranch_SourceBranchTime] = sm.F[fPostgresBranch_SourceBranchTime]
+	}
+	if sm.F[fPostgresBranch_SourceSnapshot].Pres == Set {
+		dst.PostgresBranchConfig.BranchSpec.SourceSnapshot = src.PostgresBranchConfig.BranchSpec.SourceSnapshot
+		dm.F[fPostgresBranch_SourceSnapshot] = sm.F[fPostgresBranch_SourceSnapshot]
+	}
+	if sm.TtlMeta != nil {
+		if dm.TtlMeta == nil {
+			dm.TtlMeta = &DurationMeta{}
+		}
+		if dst.PostgresBranchConfig.BranchSpec.Ttl == nil {
+			dst.PostgresBranchConfig.BranchSpec.Ttl = new(duration.Duration)
+		}
+		mergeDuration(dst.PostgresBranchConfig.BranchSpec.Ttl, dm.TtlMeta, src.PostgresBranchConfig.BranchSpec.Ttl, sm.TtlMeta)
+		dm.F[fPostgresBranch_Ttl] = sm.F[fPostgresBranch_Ttl]
+	}
+	if sm.F[fPostgresBranch_BranchId].Pres == Set {
+		dst.PostgresBranchConfig.BranchId = src.PostgresBranchConfig.BranchId
+		dm.F[fPostgresBranch_BranchId] = sm.F[fPostgresBranch_BranchId]
+	}
+	if sm.F[fPostgresBranch_Parent].Pres == Set {
+		dst.PostgresBranchConfig.Parent = src.PostgresBranchConfig.Parent
+		dm.F[fPostgresBranch_Parent] = sm.F[fPostgresBranch_Parent]
+	}
+	if sm.F[fPostgresBranch_ReplaceExisting].Pres == Set {
+		dst.PostgresBranchConfig.ReplaceExisting = src.PostgresBranchConfig.ReplaceExisting
+		dm.F[fPostgresBranch_ReplaceExisting] = sm.F[fPostgresBranch_ReplaceExisting]
+	}
+	if sm.F[fPostgresBranch_PurgeOnDelete].Pres == Set {
+		dst.PostgresBranchConfig.PurgeOnDelete = src.PostgresBranchConfig.PurgeOnDelete
+		dm.F[fPostgresBranch_PurgeOnDelete] = sm.F[fPostgresBranch_PurgeOnDelete]
+	}
+}
+
+func mergePostgresCatalog(dst *resources.PostgresCatalog, dm *PostgresCatalogMeta, src *resources.PostgresCatalog, sm *PostgresCatalogMeta) {
+	if sm.F[fPostgresCatalog_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresCatalog_Url] = sm.F[fPostgresCatalog_Url]
+	}
+	if sm.F[fPostgresCatalog_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresCatalog_ModifiedStatus] = sm.F[fPostgresCatalog_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresCatalog_Lifecycle] = sm.F[fPostgresCatalog_Lifecycle]
+	}
+	if sm.F[fPostgresCatalog_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresCatalog_Id] = sm.F[fPostgresCatalog_Id]
+	}
+	if sm.F[fPostgresCatalog_Branch].Pres == Set {
+		dst.PostgresCatalogConfig.CatalogCatalogSpec.Branch = src.PostgresCatalogConfig.CatalogCatalogSpec.Branch
+		dm.F[fPostgresCatalog_Branch] = sm.F[fPostgresCatalog_Branch]
+	}
+	if sm.F[fPostgresCatalog_CreateDatabaseIfMissing].Pres == Set {
+		dst.PostgresCatalogConfig.CatalogCatalogSpec.CreateDatabaseIfMissing = src.PostgresCatalogConfig.CatalogCatalogSpec.CreateDatabaseIfMissing
+		dm.F[fPostgresCatalog_CreateDatabaseIfMissing] = sm.F[fPostgresCatalog_CreateDatabaseIfMissing]
+	}
+	if sm.F[fPostgresCatalog_PostgresDatabase].Pres == Set {
+		dst.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase = src.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase
+		dm.F[fPostgresCatalog_PostgresDatabase] = sm.F[fPostgresCatalog_PostgresDatabase]
+	}
+	if sm.F[fPostgresCatalog_CatalogId].Pres == Set {
+		dst.PostgresCatalogConfig.CatalogId = src.PostgresCatalogConfig.CatalogId
+		dm.F[fPostgresCatalog_CatalogId] = sm.F[fPostgresCatalog_CatalogId]
+	}
+}
+
+func mergePostgresDataApi(dst *resources.PostgresDataApi, dm *PostgresDataApiMeta, src *resources.PostgresDataApi, sm *PostgresDataApiMeta) {
+	if sm.F[fPostgresDataApi_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresDataApi_Url] = sm.F[fPostgresDataApi_Url]
+	}
+	if sm.F[fPostgresDataApi_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresDataApi_ModifiedStatus] = sm.F[fPostgresDataApi_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresDataApi_Lifecycle] = sm.F[fPostgresDataApi_Lifecycle]
+	}
+	if sm.F[fPostgresDataApi_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresDataApi_Id] = sm.F[fPostgresDataApi_Id]
+	}
+	if sm.F[fPostgresDataApi_DbAggregatesEnabled].Pres == Set {
+		dst.PostgresDataApiConfig.DataApiDataApiSpec.DbAggregatesEnabled = src.PostgresDataApiConfig.DataApiDataApiSpec.DbAggregatesEnabled
+		dm.F[fPostgresDataApi_DbAggregatesEnabled] = sm.F[fPostgresDataApi_DbAggregatesEnabled]
+	}
+	if sm.F[fPostgresDataApi_DbExtraSearchPath].Pres == Set {
+		dst.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath = append(dst.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath, src.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath...)
+		if dm.F[fPostgresDataApi_DbExtraSearchPath].Pres == Absent {
+			dm.F[fPostgresDataApi_DbExtraSearchPath] = sm.F[fPostgresDataApi_DbExtraSearchPath]
+		}
+	}
+	if sm.F[fPostgresDataApi_DbMaxRows].Pres == Set {
+		dst.PostgresDataApiConfig.DataApiDataApiSpec.DbMaxRows = src.PostgresDataApiConfig.DataApiDataApiSpec.DbMaxRows
+		dm.F[fPostgresDataApi_DbMaxRows] = sm.F[fPostgresDataApi_DbMaxRows]
+	}
+	if sm.F[fPostgresDataApi_DbSchemas].Pres == Set {
+		dst.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas = append(dst.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas, src.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas...)
+		if dm.F[fPostgresDataApi_DbSchemas].Pres == Absent {
+			dm.F[fPostgresDataApi_DbSchemas] = sm.F[fPostgresDataApi_DbSchemas]
+		}
+	}
+	if sm.JwtCacheMaxLifetimeMeta != nil {
+		if dm.JwtCacheMaxLifetimeMeta == nil {
+			dm.JwtCacheMaxLifetimeMeta = &DurationMeta{}
+		}
+		if dst.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime == nil {
+			dst.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime = new(duration.Duration)
+		}
+		mergeDuration(dst.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime, dm.JwtCacheMaxLifetimeMeta, src.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime, sm.JwtCacheMaxLifetimeMeta)
+		dm.F[fPostgresDataApi_JwtCacheMaxLifetime] = sm.F[fPostgresDataApi_JwtCacheMaxLifetime]
+	}
+	if sm.F[fPostgresDataApi_JwtRoleClaimKey].Pres == Set {
+		dst.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey = src.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey
+		dm.F[fPostgresDataApi_JwtRoleClaimKey] = sm.F[fPostgresDataApi_JwtRoleClaimKey]
+	}
+	if sm.F[fPostgresDataApi_OpenapiMode].Pres == Set {
+		dst.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode = src.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode
+		dm.F[fPostgresDataApi_OpenapiMode] = sm.F[fPostgresDataApi_OpenapiMode]
+	}
+	if sm.F[fPostgresDataApi_ServerCorsAllowedOrigins].Pres == Set {
+		dst.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins = append(dst.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins, src.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins...)
+		if dm.F[fPostgresDataApi_ServerCorsAllowedOrigins].Pres == Absent {
+			dm.F[fPostgresDataApi_ServerCorsAllowedOrigins] = sm.F[fPostgresDataApi_ServerCorsAllowedOrigins]
+		}
+	}
+	if sm.F[fPostgresDataApi_ServerTimingEnabled].Pres == Set {
+		dst.PostgresDataApiConfig.DataApiDataApiSpec.ServerTimingEnabled = src.PostgresDataApiConfig.DataApiDataApiSpec.ServerTimingEnabled
+		dm.F[fPostgresDataApi_ServerTimingEnabled] = sm.F[fPostgresDataApi_ServerTimingEnabled]
+	}
+	if sm.F[fPostgresDataApi_Parent].Pres == Set {
+		dst.PostgresDataApiConfig.Parent = src.PostgresDataApiConfig.Parent
+		dm.F[fPostgresDataApi_Parent] = sm.F[fPostgresDataApi_Parent]
+	}
+}
+
+func mergePostgresDatabase(dst *resources.PostgresDatabase, dm *PostgresDatabaseMeta, src *resources.PostgresDatabase, sm *PostgresDatabaseMeta) {
+	if sm.F[fPostgresDatabase_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresDatabase_Url] = sm.F[fPostgresDatabase_Url]
+	}
+	if sm.F[fPostgresDatabase_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresDatabase_ModifiedStatus] = sm.F[fPostgresDatabase_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresDatabase_Lifecycle] = sm.F[fPostgresDatabase_Lifecycle]
+	}
+	if sm.F[fPostgresDatabase_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresDatabase_Id] = sm.F[fPostgresDatabase_Id]
+	}
+	if sm.F[fPostgresDatabase_PostgresDatabase].Pres == Set {
+		dst.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase = src.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase
+		dm.F[fPostgresDatabase_PostgresDatabase] = sm.F[fPostgresDatabase_PostgresDatabase]
+	}
+	if sm.F[fPostgresDatabase_Role].Pres == Set {
+		dst.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role = src.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role
+		dm.F[fPostgresDatabase_Role] = sm.F[fPostgresDatabase_Role]
+	}
+	if sm.F[fPostgresDatabase_DatabaseId].Pres == Set {
+		dst.PostgresDatabaseConfig.DatabaseId = src.PostgresDatabaseConfig.DatabaseId
+		dm.F[fPostgresDatabase_DatabaseId] = sm.F[fPostgresDatabase_DatabaseId]
+	}
+	if sm.F[fPostgresDatabase_Parent].Pres == Set {
+		dst.PostgresDatabaseConfig.Parent = src.PostgresDatabaseConfig.Parent
+		dm.F[fPostgresDatabase_Parent] = sm.F[fPostgresDatabase_Parent]
+	}
+	if sm.F[fPostgresDatabase_ReplaceExisting].Pres == Set {
+		dst.PostgresDatabaseConfig.ReplaceExisting = src.PostgresDatabaseConfig.ReplaceExisting
+		dm.F[fPostgresDatabase_ReplaceExisting] = sm.F[fPostgresDatabase_ReplaceExisting]
+	}
+}
+
+func mergePostgresEndpoint(dst *resources.PostgresEndpoint, dm *PostgresEndpointMeta, src *resources.PostgresEndpoint, sm *PostgresEndpointMeta) {
+	if sm.F[fPostgresEndpoint_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresEndpoint_Url] = sm.F[fPostgresEndpoint_Url]
+	}
+	if sm.F[fPostgresEndpoint_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresEndpoint_ModifiedStatus] = sm.F[fPostgresEndpoint_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresEndpoint_Lifecycle] = sm.F[fPostgresEndpoint_Lifecycle]
+	}
+	if sm.F[fPostgresEndpoint_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresEndpoint_Id] = sm.F[fPostgresEndpoint_Id]
+	}
+	if sm.F[fPostgresEndpoint_AutoscalingLimitMaxCu].Pres == Set {
+		dst.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMaxCu = src.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMaxCu
+		dm.F[fPostgresEndpoint_AutoscalingLimitMaxCu] = sm.F[fPostgresEndpoint_AutoscalingLimitMaxCu]
+	}
+	if sm.F[fPostgresEndpoint_AutoscalingLimitMinCu].Pres == Set {
+		dst.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMinCu = src.PostgresEndpointConfig.EndpointSpec.AutoscalingLimitMinCu
+		dm.F[fPostgresEndpoint_AutoscalingLimitMinCu] = sm.F[fPostgresEndpoint_AutoscalingLimitMinCu]
+	}
+	if sm.F[fPostgresEndpoint_Disabled].Pres == Set {
+		dst.PostgresEndpointConfig.EndpointSpec.Disabled = src.PostgresEndpointConfig.EndpointSpec.Disabled
+		dm.F[fPostgresEndpoint_Disabled] = sm.F[fPostgresEndpoint_Disabled]
+	}
+	if sm.F[fPostgresEndpoint_EndpointType].Pres == Set {
+		dst.PostgresEndpointConfig.EndpointSpec.EndpointType = src.PostgresEndpointConfig.EndpointSpec.EndpointType
+		dm.F[fPostgresEndpoint_EndpointType] = sm.F[fPostgresEndpoint_EndpointType]
+	}
+	if sm.GroupMeta != nil {
+		if dm.GroupMeta == nil {
+			dm.GroupMeta = &EndpointGroupSpecMeta{}
+		}
+		if dst.PostgresEndpointConfig.EndpointSpec.Group == nil {
+			dst.PostgresEndpointConfig.EndpointSpec.Group = new(postgres.EndpointGroupSpec)
+		}
+		mergeEndpointGroupSpec(dst.PostgresEndpointConfig.EndpointSpec.Group, dm.GroupMeta, src.PostgresEndpointConfig.EndpointSpec.Group, sm.GroupMeta)
+		dm.F[fPostgresEndpoint_Group] = sm.F[fPostgresEndpoint_Group]
+	}
+	if sm.F[fPostgresEndpoint_NoSuspension].Pres == Set {
+		dst.PostgresEndpointConfig.EndpointSpec.NoSuspension = src.PostgresEndpointConfig.EndpointSpec.NoSuspension
+		dm.F[fPostgresEndpoint_NoSuspension] = sm.F[fPostgresEndpoint_NoSuspension]
+	}
+	if sm.SettingsMeta != nil {
+		if dm.SettingsMeta == nil {
+			dm.SettingsMeta = &EndpointSettingsMeta{}
+		}
+		if dst.PostgresEndpointConfig.EndpointSpec.Settings == nil {
+			dst.PostgresEndpointConfig.EndpointSpec.Settings = new(postgres.EndpointSettings)
+		}
+		mergeEndpointSettings(dst.PostgresEndpointConfig.EndpointSpec.Settings, dm.SettingsMeta, src.PostgresEndpointConfig.EndpointSpec.Settings, sm.SettingsMeta)
+		dm.F[fPostgresEndpoint_Settings] = sm.F[fPostgresEndpoint_Settings]
+	}
+	if sm.SuspendTimeoutDurationMeta != nil {
+		if dm.SuspendTimeoutDurationMeta == nil {
+			dm.SuspendTimeoutDurationMeta = &DurationMeta{}
+		}
+		if dst.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration == nil {
+			dst.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration = new(duration.Duration)
+		}
+		mergeDuration(dst.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration, dm.SuspendTimeoutDurationMeta, src.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration, sm.SuspendTimeoutDurationMeta)
+		dm.F[fPostgresEndpoint_SuspendTimeoutDuration] = sm.F[fPostgresEndpoint_SuspendTimeoutDuration]
+	}
+	if sm.F[fPostgresEndpoint_EndpointId].Pres == Set {
+		dst.PostgresEndpointConfig.EndpointId = src.PostgresEndpointConfig.EndpointId
+		dm.F[fPostgresEndpoint_EndpointId] = sm.F[fPostgresEndpoint_EndpointId]
+	}
+	if sm.F[fPostgresEndpoint_Parent].Pres == Set {
+		dst.PostgresEndpointConfig.Parent = src.PostgresEndpointConfig.Parent
+		dm.F[fPostgresEndpoint_Parent] = sm.F[fPostgresEndpoint_Parent]
+	}
+	if sm.F[fPostgresEndpoint_ReplaceExisting].Pres == Set {
+		dst.PostgresEndpointConfig.ReplaceExisting = src.PostgresEndpointConfig.ReplaceExisting
+		dm.F[fPostgresEndpoint_ReplaceExisting] = sm.F[fPostgresEndpoint_ReplaceExisting]
+	}
+}
+
+func mergePostgresProject(dst *resources.PostgresProject, dm *PostgresProjectMeta, src *resources.PostgresProject, sm *PostgresProjectMeta) {
+	if sm.F[fPostgresProject_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresProject_Url] = sm.F[fPostgresProject_Url]
+	}
+	if sm.F[fPostgresProject_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresProject_ModifiedStatus] = sm.F[fPostgresProject_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresProject_Lifecycle] = sm.F[fPostgresProject_Lifecycle]
+	}
+	if sm.F[fPostgresProject_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresProject_Id] = sm.F[fPostgresProject_Id]
+	}
+	if sm.F[fPostgresProject_BudgetPolicyId].Pres == Set {
+		dst.PostgresProjectConfig.ProjectSpec.BudgetPolicyId = src.PostgresProjectConfig.ProjectSpec.BudgetPolicyId
+		dm.F[fPostgresProject_BudgetPolicyId] = sm.F[fPostgresProject_BudgetPolicyId]
+	}
+	if sm.F[fPostgresProject_CustomTags].Pres == Set {
+		dst.PostgresProjectConfig.ProjectSpec.CustomTags = append(dst.PostgresProjectConfig.ProjectSpec.CustomTags, src.PostgresProjectConfig.ProjectSpec.CustomTags...)
+		dm.CustomTagsMeta = append(dm.CustomTagsMeta, sm.CustomTagsMeta...)
+		if dm.F[fPostgresProject_CustomTags].Pres == Absent {
+			dm.F[fPostgresProject_CustomTags] = sm.F[fPostgresProject_CustomTags]
+		}
+	}
+	if sm.F[fPostgresProject_DefaultBranch].Pres == Set {
+		dst.PostgresProjectConfig.ProjectSpec.DefaultBranch = src.PostgresProjectConfig.ProjectSpec.DefaultBranch
+		dm.F[fPostgresProject_DefaultBranch] = sm.F[fPostgresProject_DefaultBranch]
+	}
+	if sm.DefaultEndpointSettingsMeta != nil {
+		if dm.DefaultEndpointSettingsMeta == nil {
+			dm.DefaultEndpointSettingsMeta = &ProjectDefaultEndpointSettingsMeta{}
+		}
+		if dst.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings == nil {
+			dst.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings = new(postgres.ProjectDefaultEndpointSettings)
+		}
+		mergeProjectDefaultEndpointSettings(dst.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings, dm.DefaultEndpointSettingsMeta, src.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings, sm.DefaultEndpointSettingsMeta)
+		dm.F[fPostgresProject_DefaultEndpointSettings] = sm.F[fPostgresProject_DefaultEndpointSettings]
+	}
+	if sm.F[fPostgresProject_DisplayName].Pres == Set {
+		dst.PostgresProjectConfig.ProjectSpec.DisplayName = src.PostgresProjectConfig.ProjectSpec.DisplayName
+		dm.F[fPostgresProject_DisplayName] = sm.F[fPostgresProject_DisplayName]
+	}
+	if sm.F[fPostgresProject_EnablePgNativeLogin].Pres == Set {
+		dst.PostgresProjectConfig.ProjectSpec.EnablePgNativeLogin = src.PostgresProjectConfig.ProjectSpec.EnablePgNativeLogin
+		dm.F[fPostgresProject_EnablePgNativeLogin] = sm.F[fPostgresProject_EnablePgNativeLogin]
+	}
+	if sm.HistoryRetentionDurationMeta != nil {
+		if dm.HistoryRetentionDurationMeta == nil {
+			dm.HistoryRetentionDurationMeta = &DurationMeta{}
+		}
+		if dst.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration == nil {
+			dst.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration = new(duration.Duration)
+		}
+		mergeDuration(dst.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration, dm.HistoryRetentionDurationMeta, src.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration, sm.HistoryRetentionDurationMeta)
+		dm.F[fPostgresProject_HistoryRetentionDuration] = sm.F[fPostgresProject_HistoryRetentionDuration]
+	}
+	if sm.F[fPostgresProject_PgVersion].Pres == Set {
+		dst.PostgresProjectConfig.ProjectSpec.PgVersion = src.PostgresProjectConfig.ProjectSpec.PgVersion
+		dm.F[fPostgresProject_PgVersion] = sm.F[fPostgresProject_PgVersion]
+	}
+	if sm.F[fPostgresProject_ProjectId].Pres == Set {
+		dst.PostgresProjectConfig.ProjectId = src.PostgresProjectConfig.ProjectId
+		dm.F[fPostgresProject_ProjectId] = sm.F[fPostgresProject_ProjectId]
+	}
+	if sm.F[fPostgresProject_PurgeOnDelete].Pres == Set {
+		dst.PostgresProjectConfig.PurgeOnDelete = src.PostgresProjectConfig.PurgeOnDelete
+		dm.F[fPostgresProject_PurgeOnDelete] = sm.F[fPostgresProject_PurgeOnDelete]
+	}
+	if sm.F[fPostgresProject_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fPostgresProject_Permissions].Pres == Absent {
+			dm.F[fPostgresProject_Permissions] = sm.F[fPostgresProject_Permissions]
+		}
+	}
+	if sm.F[fPostgresProject_Uid].Pres == Set {
+		dst.Uid = src.Uid
+		dm.F[fPostgresProject_Uid] = sm.F[fPostgresProject_Uid]
+	}
+}
+
+func mergePostgresRole(dst *resources.PostgresRole, dm *PostgresRoleMeta, src *resources.PostgresRole, sm *PostgresRoleMeta) {
+	if sm.F[fPostgresRole_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresRole_Url] = sm.F[fPostgresRole_Url]
+	}
+	if sm.F[fPostgresRole_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresRole_ModifiedStatus] = sm.F[fPostgresRole_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresRole_Lifecycle] = sm.F[fPostgresRole_Lifecycle]
+	}
+	if sm.F[fPostgresRole_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresRole_Id] = sm.F[fPostgresRole_Id]
+	}
+	if sm.AttributesMeta != nil {
+		if dm.AttributesMeta == nil {
+			dm.AttributesMeta = &RoleAttributesMeta{}
+		}
+		if dst.PostgresRoleConfig.RoleRoleSpec.Attributes == nil {
+			dst.PostgresRoleConfig.RoleRoleSpec.Attributes = new(postgres.RoleAttributes)
+		}
+		mergeRoleAttributes(dst.PostgresRoleConfig.RoleRoleSpec.Attributes, dm.AttributesMeta, src.PostgresRoleConfig.RoleRoleSpec.Attributes, sm.AttributesMeta)
+		dm.F[fPostgresRole_Attributes] = sm.F[fPostgresRole_Attributes]
+	}
+	if sm.F[fPostgresRole_AuthMethod].Pres == Set {
+		dst.PostgresRoleConfig.RoleRoleSpec.AuthMethod = src.PostgresRoleConfig.RoleRoleSpec.AuthMethod
+		dm.F[fPostgresRole_AuthMethod] = sm.F[fPostgresRole_AuthMethod]
+	}
+	if sm.F[fPostgresRole_IdentityType].Pres == Set {
+		dst.PostgresRoleConfig.RoleRoleSpec.IdentityType = src.PostgresRoleConfig.RoleRoleSpec.IdentityType
+		dm.F[fPostgresRole_IdentityType] = sm.F[fPostgresRole_IdentityType]
+	}
+	if sm.F[fPostgresRole_MembershipRoles].Pres == Set {
+		dst.PostgresRoleConfig.RoleRoleSpec.MembershipRoles = append(dst.PostgresRoleConfig.RoleRoleSpec.MembershipRoles, src.PostgresRoleConfig.RoleRoleSpec.MembershipRoles...)
+		if dm.F[fPostgresRole_MembershipRoles].Pres == Absent {
+			dm.F[fPostgresRole_MembershipRoles] = sm.F[fPostgresRole_MembershipRoles]
+		}
+	}
+	if sm.F[fPostgresRole_PostgresRole].Pres == Set {
+		dst.PostgresRoleConfig.RoleRoleSpec.PostgresRole = src.PostgresRoleConfig.RoleRoleSpec.PostgresRole
+		dm.F[fPostgresRole_PostgresRole] = sm.F[fPostgresRole_PostgresRole]
+	}
+	if sm.F[fPostgresRole_RoleId].Pres == Set {
+		dst.PostgresRoleConfig.RoleId = src.PostgresRoleConfig.RoleId
+		dm.F[fPostgresRole_RoleId] = sm.F[fPostgresRole_RoleId]
+	}
+	if sm.F[fPostgresRole_Parent].Pres == Set {
+		dst.PostgresRoleConfig.Parent = src.PostgresRoleConfig.Parent
+		dm.F[fPostgresRole_Parent] = sm.F[fPostgresRole_Parent]
+	}
+	if sm.F[fPostgresRole_ReplaceExisting].Pres == Set {
+		dst.PostgresRoleConfig.ReplaceExisting = src.PostgresRoleConfig.ReplaceExisting
+		dm.F[fPostgresRole_ReplaceExisting] = sm.F[fPostgresRole_ReplaceExisting]
+	}
+}
+
+func mergePostgresSnapshotSchedule(dst *resources.PostgresSnapshotSchedule, dm *PostgresSnapshotScheduleMeta, src *resources.PostgresSnapshotSchedule, sm *PostgresSnapshotScheduleMeta) {
+	if sm.F[fPostgresSnapshotSchedule_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresSnapshotSchedule_Url] = sm.F[fPostgresSnapshotSchedule_Url]
+	}
+	if sm.F[fPostgresSnapshotSchedule_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresSnapshotSchedule_ModifiedStatus] = sm.F[fPostgresSnapshotSchedule_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresSnapshotSchedule_Lifecycle] = sm.F[fPostgresSnapshotSchedule_Lifecycle]
+	}
+	if sm.F[fPostgresSnapshotSchedule_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresSnapshotSchedule_Id] = sm.F[fPostgresSnapshotSchedule_Id]
+	}
+	if sm.F[fPostgresSnapshotSchedule_Branch].Pres == Set {
+		dst.PostgresSnapshotScheduleConfig.Branch = src.PostgresSnapshotScheduleConfig.Branch
+		dm.F[fPostgresSnapshotSchedule_Branch] = sm.F[fPostgresSnapshotSchedule_Branch]
+	}
+	if sm.F[fPostgresSnapshotSchedule_Schedule].Pres == Set {
+		dst.PostgresSnapshotScheduleConfig.Schedule = append(dst.PostgresSnapshotScheduleConfig.Schedule, src.PostgresSnapshotScheduleConfig.Schedule...)
+		dm.ScheduleMeta = append(dm.ScheduleMeta, sm.ScheduleMeta...)
+		if dm.F[fPostgresSnapshotSchedule_Schedule].Pres == Absent {
+			dm.F[fPostgresSnapshotSchedule_Schedule] = sm.F[fPostgresSnapshotSchedule_Schedule]
+		}
+	}
+}
+
+func mergePostgresSyncedTable(dst *resources.PostgresSyncedTable, dm *PostgresSyncedTableMeta, src *resources.PostgresSyncedTable, sm *PostgresSyncedTableMeta) {
+	if sm.F[fPostgresSyncedTable_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fPostgresSyncedTable_Url] = sm.F[fPostgresSyncedTable_Url]
+	}
+	if sm.F[fPostgresSyncedTable_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fPostgresSyncedTable_ModifiedStatus] = sm.F[fPostgresSyncedTable_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fPostgresSyncedTable_Lifecycle] = sm.F[fPostgresSyncedTable_Lifecycle]
+	}
+	if sm.F[fPostgresSyncedTable_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fPostgresSyncedTable_Id] = sm.F[fPostgresSyncedTable_Id]
+	}
+	if sm.F[fPostgresSyncedTable_AcceleratedSync].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.AcceleratedSync = src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.AcceleratedSync
+		dm.F[fPostgresSyncedTable_AcceleratedSync] = sm.F[fPostgresSyncedTable_AcceleratedSync]
+	}
+	if sm.F[fPostgresSyncedTable_Branch].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch = src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch
+		dm.F[fPostgresSyncedTable_Branch] = sm.F[fPostgresSyncedTable_Branch]
+	}
+	if sm.F[fPostgresSyncedTable_CreateDatabaseObjectsIfMissing].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.CreateDatabaseObjectsIfMissing = src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.CreateDatabaseObjectsIfMissing
+		dm.F[fPostgresSyncedTable_CreateDatabaseObjectsIfMissing] = sm.F[fPostgresSyncedTable_CreateDatabaseObjectsIfMissing]
+	}
+	if sm.F[fPostgresSyncedTable_ExistingPipelineId].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId = src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId
+		dm.F[fPostgresSyncedTable_ExistingPipelineId] = sm.F[fPostgresSyncedTable_ExistingPipelineId]
+	}
+	if sm.F[fPostgresSyncedTable_ExtraColumns].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns = append(dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns, src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns...)
+		dm.ExtraColumnsMeta = append(dm.ExtraColumnsMeta, sm.ExtraColumnsMeta...)
+		if dm.F[fPostgresSyncedTable_ExtraColumns].Pres == Absent {
+			dm.F[fPostgresSyncedTable_ExtraColumns] = sm.F[fPostgresSyncedTable_ExtraColumns]
+		}
+	}
+	if sm.NewPipelineSpecMeta != nil {
+		if dm.NewPipelineSpecMeta == nil {
+			dm.NewPipelineSpecMeta = &postgres_NewPipelineSpecMeta{}
+		}
+		if dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec == nil {
+			dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec = new(postgres.NewPipelineSpec)
+		}
+		mergepostgres_NewPipelineSpec(dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec, dm.NewPipelineSpecMeta, src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec, sm.NewPipelineSpecMeta)
+		dm.F[fPostgresSyncedTable_NewPipelineSpec] = sm.F[fPostgresSyncedTable_NewPipelineSpec]
+	}
+	if sm.F[fPostgresSyncedTable_PostgresDatabase].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase = src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase
+		dm.F[fPostgresSyncedTable_PostgresDatabase] = sm.F[fPostgresSyncedTable_PostgresDatabase]
+	}
+	if sm.F[fPostgresSyncedTable_PrimaryKeyColumns].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns = append(dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns, src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns...)
+		if dm.F[fPostgresSyncedTable_PrimaryKeyColumns].Pres == Absent {
+			dm.F[fPostgresSyncedTable_PrimaryKeyColumns] = sm.F[fPostgresSyncedTable_PrimaryKeyColumns]
+		}
+	}
+	if sm.F[fPostgresSyncedTable_SchedulingPolicy].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy = src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy
+		dm.F[fPostgresSyncedTable_SchedulingPolicy] = sm.F[fPostgresSyncedTable_SchedulingPolicy]
+	}
+	if sm.F[fPostgresSyncedTable_SourceTableFullName].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName = src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName
+		dm.F[fPostgresSyncedTable_SourceTableFullName] = sm.F[fPostgresSyncedTable_SourceTableFullName]
+	}
+	if sm.F[fPostgresSyncedTable_TimeseriesKey].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey = src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey
+		dm.F[fPostgresSyncedTable_TimeseriesKey] = sm.F[fPostgresSyncedTable_TimeseriesKey]
+	}
+	if sm.F[fPostgresSyncedTable_TypeOverrides].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides = append(dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides, src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides...)
+		dm.TypeOverridesMeta = append(dm.TypeOverridesMeta, sm.TypeOverridesMeta...)
+		if dm.F[fPostgresSyncedTable_TypeOverrides].Pres == Absent {
+			dm.F[fPostgresSyncedTable_TypeOverrides] = sm.F[fPostgresSyncedTable_TypeOverrides]
+		}
+	}
+	if sm.F[fPostgresSyncedTable_SyncedTableId].Pres == Set {
+		dst.PostgresSyncedTableConfig.SyncedTableId = src.PostgresSyncedTableConfig.SyncedTableId
+		dm.F[fPostgresSyncedTable_SyncedTableId] = sm.F[fPostgresSyncedTable_SyncedTableId]
+	}
+}
+
+func mergeQualityMonitor(dst *resources.QualityMonitor, dm *QualityMonitorMeta, src *resources.QualityMonitor, sm *QualityMonitorMeta) {
+	if sm.F[fQualityMonitor_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fQualityMonitor_Url] = sm.F[fQualityMonitor_Url]
+	}
+	if sm.F[fQualityMonitor_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fQualityMonitor_ModifiedStatus] = sm.F[fQualityMonitor_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fQualityMonitor_Lifecycle] = sm.F[fQualityMonitor_Lifecycle]
+	}
+	if sm.F[fQualityMonitor_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fQualityMonitor_Id] = sm.F[fQualityMonitor_Id]
+	}
+	if sm.F[fQualityMonitor_AssetsDir].Pres == Set {
+		dst.CreateMonitor.AssetsDir = src.CreateMonitor.AssetsDir
+		dm.F[fQualityMonitor_AssetsDir] = sm.F[fQualityMonitor_AssetsDir]
+	}
+	if sm.F[fQualityMonitor_BaselineTableName].Pres == Set {
+		dst.CreateMonitor.BaselineTableName = src.CreateMonitor.BaselineTableName
+		dm.F[fQualityMonitor_BaselineTableName] = sm.F[fQualityMonitor_BaselineTableName]
+	}
+	if sm.F[fQualityMonitor_CustomMetrics].Pres == Set {
+		dst.CreateMonitor.CustomMetrics = append(dst.CreateMonitor.CustomMetrics, src.CreateMonitor.CustomMetrics...)
+		dm.CustomMetricsMeta = append(dm.CustomMetricsMeta, sm.CustomMetricsMeta...)
+		if dm.F[fQualityMonitor_CustomMetrics].Pres == Absent {
+			dm.F[fQualityMonitor_CustomMetrics] = sm.F[fQualityMonitor_CustomMetrics]
+		}
+	}
+	if sm.DataClassificationConfigMeta != nil {
+		if dm.DataClassificationConfigMeta == nil {
+			dm.DataClassificationConfigMeta = &MonitorDataClassificationConfigMeta{}
+		}
+		if dst.CreateMonitor.DataClassificationConfig == nil {
+			dst.CreateMonitor.DataClassificationConfig = new(catalog.MonitorDataClassificationConfig)
+		}
+		mergeMonitorDataClassificationConfig(dst.CreateMonitor.DataClassificationConfig, dm.DataClassificationConfigMeta, src.CreateMonitor.DataClassificationConfig, sm.DataClassificationConfigMeta)
+		dm.F[fQualityMonitor_DataClassificationConfig] = sm.F[fQualityMonitor_DataClassificationConfig]
+	}
+	if sm.InferenceLogMeta != nil {
+		if dm.InferenceLogMeta == nil {
+			dm.InferenceLogMeta = &MonitorInferenceLogMeta{}
+		}
+		if dst.CreateMonitor.InferenceLog == nil {
+			dst.CreateMonitor.InferenceLog = new(catalog.MonitorInferenceLog)
+		}
+		mergeMonitorInferenceLog(dst.CreateMonitor.InferenceLog, dm.InferenceLogMeta, src.CreateMonitor.InferenceLog, sm.InferenceLogMeta)
+		dm.F[fQualityMonitor_InferenceLog] = sm.F[fQualityMonitor_InferenceLog]
+	}
+	if sm.F[fQualityMonitor_LatestMonitorFailureMsg].Pres == Set {
+		dst.CreateMonitor.LatestMonitorFailureMsg = src.CreateMonitor.LatestMonitorFailureMsg
+		dm.F[fQualityMonitor_LatestMonitorFailureMsg] = sm.F[fQualityMonitor_LatestMonitorFailureMsg]
+	}
+	if sm.NotificationsMeta != nil {
+		if dm.NotificationsMeta == nil {
+			dm.NotificationsMeta = &MonitorNotificationsMeta{}
+		}
+		if dst.CreateMonitor.Notifications == nil {
+			dst.CreateMonitor.Notifications = new(catalog.MonitorNotifications)
+		}
+		mergeMonitorNotifications(dst.CreateMonitor.Notifications, dm.NotificationsMeta, src.CreateMonitor.Notifications, sm.NotificationsMeta)
+		dm.F[fQualityMonitor_Notifications] = sm.F[fQualityMonitor_Notifications]
+	}
+	if sm.F[fQualityMonitor_OutputSchemaName].Pres == Set {
+		dst.CreateMonitor.OutputSchemaName = src.CreateMonitor.OutputSchemaName
+		dm.F[fQualityMonitor_OutputSchemaName] = sm.F[fQualityMonitor_OutputSchemaName]
+	}
+	if sm.ScheduleMeta != nil {
+		if dm.ScheduleMeta == nil {
+			dm.ScheduleMeta = &MonitorCronScheduleMeta{}
+		}
+		if dst.CreateMonitor.Schedule == nil {
+			dst.CreateMonitor.Schedule = new(catalog.MonitorCronSchedule)
+		}
+		mergeMonitorCronSchedule(dst.CreateMonitor.Schedule, dm.ScheduleMeta, src.CreateMonitor.Schedule, sm.ScheduleMeta)
+		dm.F[fQualityMonitor_Schedule] = sm.F[fQualityMonitor_Schedule]
+	}
+	if sm.F[fQualityMonitor_SkipBuiltinDashboard].Pres == Set {
+		dst.CreateMonitor.SkipBuiltinDashboard = src.CreateMonitor.SkipBuiltinDashboard
+		dm.F[fQualityMonitor_SkipBuiltinDashboard] = sm.F[fQualityMonitor_SkipBuiltinDashboard]
+	}
+	if sm.F[fQualityMonitor_SlicingExprs].Pres == Set {
+		dst.CreateMonitor.SlicingExprs = append(dst.CreateMonitor.SlicingExprs, src.CreateMonitor.SlicingExprs...)
+		if dm.F[fQualityMonitor_SlicingExprs].Pres == Absent {
+			dm.F[fQualityMonitor_SlicingExprs] = sm.F[fQualityMonitor_SlicingExprs]
+		}
+	}
+	if sm.SnapshotMeta != nil {
+		if dm.SnapshotMeta == nil {
+			dm.SnapshotMeta = &MonitorSnapshotMeta{}
+		}
+		if dst.CreateMonitor.Snapshot == nil {
+			dst.CreateMonitor.Snapshot = new(catalog.MonitorSnapshot)
+		}
+		mergeMonitorSnapshot(dst.CreateMonitor.Snapshot, dm.SnapshotMeta, src.CreateMonitor.Snapshot, sm.SnapshotMeta)
+		dm.F[fQualityMonitor_Snapshot] = sm.F[fQualityMonitor_Snapshot]
+	}
+	if sm.TimeSeriesMeta != nil {
+		if dm.TimeSeriesMeta == nil {
+			dm.TimeSeriesMeta = &MonitorTimeSeriesMeta{}
+		}
+		if dst.CreateMonitor.TimeSeries == nil {
+			dst.CreateMonitor.TimeSeries = new(catalog.MonitorTimeSeries)
+		}
+		mergeMonitorTimeSeries(dst.CreateMonitor.TimeSeries, dm.TimeSeriesMeta, src.CreateMonitor.TimeSeries, sm.TimeSeriesMeta)
+		dm.F[fQualityMonitor_TimeSeries] = sm.F[fQualityMonitor_TimeSeries]
+	}
+	if sm.F[fQualityMonitor_WarehouseId].Pres == Set {
+		dst.CreateMonitor.WarehouseId = src.CreateMonitor.WarehouseId
+		dm.F[fQualityMonitor_WarehouseId] = sm.F[fQualityMonitor_WarehouseId]
+	}
+	if sm.F[fQualityMonitor_TableName].Pres == Set {
+		dst.TableName = src.TableName
+		dm.F[fQualityMonitor_TableName] = sm.F[fQualityMonitor_TableName]
+	}
+}
+
+func mergeRegisteredModel(dst *resources.RegisteredModel, dm *RegisteredModelMeta, src *resources.RegisteredModel, sm *RegisteredModelMeta) {
+	if sm.F[fRegisteredModel_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fRegisteredModel_Url] = sm.F[fRegisteredModel_Url]
+	}
+	if sm.F[fRegisteredModel_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fRegisteredModel_ModifiedStatus] = sm.F[fRegisteredModel_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fRegisteredModel_Lifecycle] = sm.F[fRegisteredModel_Lifecycle]
+	}
+	if sm.F[fRegisteredModel_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fRegisteredModel_Id] = sm.F[fRegisteredModel_Id]
+	}
+	if sm.F[fRegisteredModel_Aliases].Pres == Set {
+		dst.CreateRegisteredModelRequest.Aliases = append(dst.CreateRegisteredModelRequest.Aliases, src.CreateRegisteredModelRequest.Aliases...)
+		dm.AliasesMeta = append(dm.AliasesMeta, sm.AliasesMeta...)
+		if dm.F[fRegisteredModel_Aliases].Pres == Absent {
+			dm.F[fRegisteredModel_Aliases] = sm.F[fRegisteredModel_Aliases]
+		}
+	}
+	if sm.F[fRegisteredModel_BrowseOnly].Pres == Set {
+		dst.CreateRegisteredModelRequest.BrowseOnly = src.CreateRegisteredModelRequest.BrowseOnly
+		dm.F[fRegisteredModel_BrowseOnly] = sm.F[fRegisteredModel_BrowseOnly]
+	}
+	if sm.F[fRegisteredModel_CatalogName].Pres == Set {
+		dst.CreateRegisteredModelRequest.CatalogName = src.CreateRegisteredModelRequest.CatalogName
+		dm.F[fRegisteredModel_CatalogName] = sm.F[fRegisteredModel_CatalogName]
+	}
+	if sm.F[fRegisteredModel_Comment].Pres == Set {
+		dst.CreateRegisteredModelRequest.Comment = src.CreateRegisteredModelRequest.Comment
+		dm.F[fRegisteredModel_Comment] = sm.F[fRegisteredModel_Comment]
+	}
+	if sm.F[fRegisteredModel_CreatedAt].Pres == Set {
+		dst.CreateRegisteredModelRequest.CreatedAt = src.CreateRegisteredModelRequest.CreatedAt
+		dm.F[fRegisteredModel_CreatedAt] = sm.F[fRegisteredModel_CreatedAt]
+	}
+	if sm.F[fRegisteredModel_CreatedBy].Pres == Set {
+		dst.CreateRegisteredModelRequest.CreatedBy = src.CreateRegisteredModelRequest.CreatedBy
+		dm.F[fRegisteredModel_CreatedBy] = sm.F[fRegisteredModel_CreatedBy]
+	}
+	if sm.F[fRegisteredModel_FullName].Pres == Set {
+		dst.CreateRegisteredModelRequest.FullName = src.CreateRegisteredModelRequest.FullName
+		dm.F[fRegisteredModel_FullName] = sm.F[fRegisteredModel_FullName]
+	}
+	if sm.F[fRegisteredModel_MetastoreId].Pres == Set {
+		dst.CreateRegisteredModelRequest.MetastoreId = src.CreateRegisteredModelRequest.MetastoreId
+		dm.F[fRegisteredModel_MetastoreId] = sm.F[fRegisteredModel_MetastoreId]
+	}
+	if sm.F[fRegisteredModel_Name].Pres == Set {
+		dst.CreateRegisteredModelRequest.Name = src.CreateRegisteredModelRequest.Name
+		dm.F[fRegisteredModel_Name] = sm.F[fRegisteredModel_Name]
+	}
+	if sm.F[fRegisteredModel_Owner].Pres == Set {
+		dst.CreateRegisteredModelRequest.Owner = src.CreateRegisteredModelRequest.Owner
+		dm.F[fRegisteredModel_Owner] = sm.F[fRegisteredModel_Owner]
+	}
+	if sm.F[fRegisteredModel_SchemaName].Pres == Set {
+		dst.CreateRegisteredModelRequest.SchemaName = src.CreateRegisteredModelRequest.SchemaName
+		dm.F[fRegisteredModel_SchemaName] = sm.F[fRegisteredModel_SchemaName]
+	}
+	if sm.F[fRegisteredModel_StorageLocation].Pres == Set {
+		dst.CreateRegisteredModelRequest.StorageLocation = src.CreateRegisteredModelRequest.StorageLocation
+		dm.F[fRegisteredModel_StorageLocation] = sm.F[fRegisteredModel_StorageLocation]
+	}
+	if sm.F[fRegisteredModel_UpdatedAt].Pres == Set {
+		dst.CreateRegisteredModelRequest.UpdatedAt = src.CreateRegisteredModelRequest.UpdatedAt
+		dm.F[fRegisteredModel_UpdatedAt] = sm.F[fRegisteredModel_UpdatedAt]
+	}
+	if sm.F[fRegisteredModel_UpdatedBy].Pres == Set {
+		dst.CreateRegisteredModelRequest.UpdatedBy = src.CreateRegisteredModelRequest.UpdatedBy
+		dm.F[fRegisteredModel_UpdatedBy] = sm.F[fRegisteredModel_UpdatedBy]
+	}
+	if sm.F[fRegisteredModel_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fRegisteredModel_Grants].Pres == Absent {
+			dm.F[fRegisteredModel_Grants] = sm.F[fRegisteredModel_Grants]
+		}
+	}
+}
+
+func mergeSchema(dst *resources.Schema, dm *SchemaMeta, src *resources.Schema, sm *SchemaMeta) {
+	if sm.F[fSchema_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fSchema_Url] = sm.F[fSchema_Url]
+	}
+	if sm.F[fSchema_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fSchema_ModifiedStatus] = sm.F[fSchema_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fSchema_Lifecycle] = sm.F[fSchema_Lifecycle]
+	}
+	if sm.F[fSchema_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fSchema_Id] = sm.F[fSchema_Id]
+	}
+	if sm.F[fSchema_CatalogName].Pres == Set {
+		dst.CreateSchema.CatalogName = src.CreateSchema.CatalogName
+		dm.F[fSchema_CatalogName] = sm.F[fSchema_CatalogName]
+	}
+	if sm.F[fSchema_Comment].Pres == Set {
+		dst.CreateSchema.Comment = src.CreateSchema.Comment
+		dm.F[fSchema_Comment] = sm.F[fSchema_Comment]
+	}
+	if sm.F[fSchema_CustomMaxRetentionHours].Pres == Set {
+		dst.CreateSchema.CustomMaxRetentionHours = src.CreateSchema.CustomMaxRetentionHours
+		dm.F[fSchema_CustomMaxRetentionHours] = sm.F[fSchema_CustomMaxRetentionHours]
+	}
+	if sm.F[fSchema_Name].Pres == Set {
+		dst.CreateSchema.Name = src.CreateSchema.Name
+		dm.F[fSchema_Name] = sm.F[fSchema_Name]
+	}
+	if sm.F[fSchema_Properties].Pres == Set {
+		if dst.CreateSchema.Properties == nil {
+			dst.CreateSchema.Properties = make(map[string]string, len(src.CreateSchema.Properties))
+		}
+		if dm.PropertiesMeta == nil {
+			dm.PropertiesMeta = make(map[string]FieldMeta, len(src.CreateSchema.Properties))
+		}
+		for k, v := range src.CreateSchema.Properties {
+			dst.CreateSchema.Properties[k] = v
+			dm.PropertiesMeta[k] = sm.PropertiesMeta[k]
+		}
+		if dm.F[fSchema_Properties].Pres == Absent {
+			dm.F[fSchema_Properties] = sm.F[fSchema_Properties]
+		}
+	}
+	if sm.SecretStorageMeta != nil {
+		if dm.SecretStorageMeta == nil {
+			dm.SecretStorageMeta = &SchemaInfoSchemaSecretStorageMeta{}
+		}
+		if dst.CreateSchema.SecretStorage == nil {
+			dst.CreateSchema.SecretStorage = new(catalog.SchemaInfoSchemaSecretStorage)
+		}
+		mergeSchemaInfoSchemaSecretStorage(dst.CreateSchema.SecretStorage, dm.SecretStorageMeta, src.CreateSchema.SecretStorage, sm.SecretStorageMeta)
+		dm.F[fSchema_SecretStorage] = sm.F[fSchema_SecretStorage]
+	}
+	if sm.F[fSchema_StorageRoot].Pres == Set {
+		dst.CreateSchema.StorageRoot = src.CreateSchema.StorageRoot
+		dm.F[fSchema_StorageRoot] = sm.F[fSchema_StorageRoot]
+	}
+	if sm.F[fSchema_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fSchema_Grants].Pres == Absent {
+			dm.F[fSchema_Grants] = sm.F[fSchema_Grants]
+		}
+	}
+}
+
+func mergeSecret(dst *resources.Secret, dm *SecretMeta, src *resources.Secret, sm *SecretMeta) {
+	if sm.F[fSecret_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fSecret_Url] = sm.F[fSecret_Url]
+	}
+	if sm.F[fSecret_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fSecret_ModifiedStatus] = sm.F[fSecret_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fSecret_Lifecycle] = sm.F[fSecret_Lifecycle]
+	}
+	if sm.F[fSecret_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fSecret_Id] = sm.F[fSecret_Id]
+	}
+	if sm.F[fSecret_CatalogName].Pres == Set {
+		dst.Secret.CatalogName = src.Secret.CatalogName
+		dm.F[fSecret_CatalogName] = sm.F[fSecret_CatalogName]
+	}
+	if sm.F[fSecret_Comment].Pres == Set {
+		dst.Secret.Comment = src.Secret.Comment
+		dm.F[fSecret_Comment] = sm.F[fSecret_Comment]
+	}
+	if sm.CreateTimeMeta != nil {
+		if dm.CreateTimeMeta == nil {
+			dm.CreateTimeMeta = &TimeMeta{}
+		}
+		if dst.Secret.CreateTime == nil {
+			dst.Secret.CreateTime = new(time.Time)
+		}
+		mergeTime(dst.Secret.CreateTime, dm.CreateTimeMeta, src.Secret.CreateTime, sm.CreateTimeMeta)
+		dm.F[fSecret_CreateTime] = sm.F[fSecret_CreateTime]
+	}
+	if sm.F[fSecret_CreatedBy].Pres == Set {
+		dst.Secret.CreatedBy = src.Secret.CreatedBy
+		dm.F[fSecret_CreatedBy] = sm.F[fSecret_CreatedBy]
+	}
+	if sm.F[fSecret_EffectiveOwner].Pres == Set {
+		dst.Secret.EffectiveOwner = src.Secret.EffectiveOwner
+		dm.F[fSecret_EffectiveOwner] = sm.F[fSecret_EffectiveOwner]
+	}
+	if sm.F[fSecret_EffectiveValue].Pres == Set {
+		dst.Secret.EffectiveValue = src.Secret.EffectiveValue
+		dm.F[fSecret_EffectiveValue] = sm.F[fSecret_EffectiveValue]
+	}
+	if sm.ExpireTimeMeta != nil {
+		if dm.ExpireTimeMeta == nil {
+			dm.ExpireTimeMeta = &TimeMeta{}
+		}
+		if dst.Secret.ExpireTime == nil {
+			dst.Secret.ExpireTime = new(time.Time)
+		}
+		mergeTime(dst.Secret.ExpireTime, dm.ExpireTimeMeta, src.Secret.ExpireTime, sm.ExpireTimeMeta)
+		dm.F[fSecret_ExpireTime] = sm.F[fSecret_ExpireTime]
+	}
+	if sm.F[fSecret_FullName].Pres == Set {
+		dst.Secret.FullName = src.Secret.FullName
+		dm.F[fSecret_FullName] = sm.F[fSecret_FullName]
+	}
+	if sm.F[fSecret_MetastoreId].Pres == Set {
+		dst.Secret.MetastoreId = src.Secret.MetastoreId
+		dm.F[fSecret_MetastoreId] = sm.F[fSecret_MetastoreId]
+	}
+	if sm.F[fSecret_Name].Pres == Set {
+		dst.Secret.Name = src.Secret.Name
+		dm.F[fSecret_Name] = sm.F[fSecret_Name]
+	}
+	if sm.F[fSecret_Owner].Pres == Set {
+		dst.Secret.Owner = src.Secret.Owner
+		dm.F[fSecret_Owner] = sm.F[fSecret_Owner]
+	}
+	if sm.F[fSecret_SchemaName].Pres == Set {
+		dst.Secret.SchemaName = src.Secret.SchemaName
+		dm.F[fSecret_SchemaName] = sm.F[fSecret_SchemaName]
+	}
+	if sm.UpdateTimeMeta != nil {
+		if dm.UpdateTimeMeta == nil {
+			dm.UpdateTimeMeta = &TimeMeta{}
+		}
+		if dst.Secret.UpdateTime == nil {
+			dst.Secret.UpdateTime = new(time.Time)
+		}
+		mergeTime(dst.Secret.UpdateTime, dm.UpdateTimeMeta, src.Secret.UpdateTime, sm.UpdateTimeMeta)
+		dm.F[fSecret_UpdateTime] = sm.F[fSecret_UpdateTime]
+	}
+	if sm.F[fSecret_UpdatedBy].Pres == Set {
+		dst.Secret.UpdatedBy = src.Secret.UpdatedBy
+		dm.F[fSecret_UpdatedBy] = sm.F[fSecret_UpdatedBy]
+	}
+	if sm.F[fSecret_Value].Pres == Set {
+		dst.Secret.Value = src.Secret.Value
+		dm.F[fSecret_Value] = sm.F[fSecret_Value]
+	}
+	if sm.F[fSecret_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fSecret_Grants].Pres == Absent {
+			dm.F[fSecret_Grants] = sm.F[fSecret_Grants]
+		}
+	}
+}
+
+func mergeSecretScope(dst *resources.SecretScope, dm *SecretScopeMeta, src *resources.SecretScope, sm *SecretScopeMeta) {
+	if sm.F[fSecretScope_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fSecretScope_Url] = sm.F[fSecretScope_Url]
+	}
+	if sm.F[fSecretScope_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fSecretScope_ModifiedStatus] = sm.F[fSecretScope_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fSecretScope_Lifecycle] = sm.F[fSecretScope_Lifecycle]
+	}
+	if sm.F[fSecretScope_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fSecretScope_Id] = sm.F[fSecretScope_Id]
+	}
+	if sm.F[fSecretScope_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fSecretScope_Name] = sm.F[fSecretScope_Name]
+	}
+	if sm.F[fSecretScope_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalSecretScopePermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fSecretScope_Permissions].Pres == Absent {
+			dm.F[fSecretScope_Permissions] = sm.F[fSecretScope_Permissions]
+		}
+	}
+	if sm.F[fSecretScope_BackendType].Pres == Set {
+		dst.BackendType = src.BackendType
+		dm.F[fSecretScope_BackendType] = sm.F[fSecretScope_BackendType]
+	}
+	if sm.KeyvaultMetadataMeta != nil {
+		if dm.KeyvaultMetadataMeta == nil {
+			dm.KeyvaultMetadataMeta = &AzureKeyVaultSecretScopeMetadataMeta{}
+		}
+		if dst.KeyvaultMetadata == nil {
+			dst.KeyvaultMetadata = new(workspace.AzureKeyVaultSecretScopeMetadata)
+		}
+		mergeAzureKeyVaultSecretScopeMetadata(dst.KeyvaultMetadata, dm.KeyvaultMetadataMeta, src.KeyvaultMetadata, sm.KeyvaultMetadataMeta)
+		dm.F[fSecretScope_KeyvaultMetadata] = sm.F[fSecretScope_KeyvaultMetadata]
+	}
+}
+
+func mergeSecretScopePermission(dst *resources.SecretScopePermission, dm *SecretScopePermissionMeta, src *resources.SecretScopePermission, sm *SecretScopePermissionMeta) {
+	if sm.F[fSecretScopePermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fSecretScopePermission_Level] = sm.F[fSecretScopePermission_Level]
+	}
+	if sm.F[fSecretScopePermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fSecretScopePermission_UserName] = sm.F[fSecretScopePermission_UserName]
+	}
+	if sm.F[fSecretScopePermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fSecretScopePermission_ServicePrincipalName] = sm.F[fSecretScopePermission_ServicePrincipalName]
+	}
+	if sm.F[fSecretScopePermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fSecretScopePermission_GroupName] = sm.F[fSecretScopePermission_GroupName]
+	}
+}
+
+func mergeSnapshot(dst *resources.Snapshot, dm *SnapshotMeta, src *resources.Snapshot, sm *SnapshotMeta) {
+	if sm.F[fSnapshot_BundleId].Pres == Set {
+		dst.BundleID = src.BundleID
+		dm.F[fSnapshot_BundleId] = sm.F[fSnapshot_BundleId]
+	}
+	if sm.F[fSnapshot_Acl].Pres == Set {
+		dst.ACL = append(dst.ACL, src.ACL...)
+		dm.ACLMeta = append(dm.ACLMeta, sm.ACLMeta...)
+		if dm.F[fSnapshot_Acl].Pres == Absent {
+			dm.F[fSnapshot_Acl] = sm.F[fSnapshot_Acl]
+		}
+	}
+	if sm.F[fSnapshot_CanManage].Pres == Set {
+		dst.CanManage = append(dst.CanManage, src.CanManage...)
+		dm.CanManageMeta = append(dm.CanManageMeta, sm.CanManageMeta...)
+		if dm.F[fSnapshot_CanManage].Pres == Absent {
+			dm.F[fSnapshot_CanManage] = sm.F[fSnapshot_CanManage]
+		}
+	}
+	if sm.F[fSnapshot_ZipPath].Pres == Set {
+		dst.ZipPath = src.ZipPath
+		dm.F[fSnapshot_ZipPath] = sm.F[fSnapshot_ZipPath]
+	}
+	if sm.F[fSnapshot_RemoteRoot].Pres == Set {
+		dst.RemoteRoot = src.RemoteRoot
+		dm.F[fSnapshot_RemoteRoot] = sm.F[fSnapshot_RemoteRoot]
+	}
+}
+
+func mergeSqlWarehouse(dst *resources.SqlWarehouse, dm *SqlWarehouseMeta, src *resources.SqlWarehouse, sm *SqlWarehouseMeta) {
+	if sm.F[fSqlWarehouse_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fSqlWarehouse_Url] = sm.F[fSqlWarehouse_Url]
+	}
+	if sm.F[fSqlWarehouse_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fSqlWarehouse_ModifiedStatus] = sm.F[fSqlWarehouse_ModifiedStatus]
+	}
+	if sm.F[fSqlWarehouse_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fSqlWarehouse_Id] = sm.F[fSqlWarehouse_Id]
+	}
+	if sm.F[fSqlWarehouse_AutoStopMins].Pres == Set {
+		dst.CreateWarehouseRequest.AutoStopMins = src.CreateWarehouseRequest.AutoStopMins
+		dm.F[fSqlWarehouse_AutoStopMins] = sm.F[fSqlWarehouse_AutoStopMins]
+	}
+	if sm.ChannelMeta != nil {
+		if dm.ChannelMeta == nil {
+			dm.ChannelMeta = &ChannelMeta{}
+		}
+		if dst.CreateWarehouseRequest.Channel == nil {
+			dst.CreateWarehouseRequest.Channel = new(sql.Channel)
+		}
+		mergeChannel(dst.CreateWarehouseRequest.Channel, dm.ChannelMeta, src.CreateWarehouseRequest.Channel, sm.ChannelMeta)
+		dm.F[fSqlWarehouse_Channel] = sm.F[fSqlWarehouse_Channel]
+	}
+	if sm.F[fSqlWarehouse_ClusterSize].Pres == Set {
+		dst.CreateWarehouseRequest.ClusterSize = src.CreateWarehouseRequest.ClusterSize
+		dm.F[fSqlWarehouse_ClusterSize] = sm.F[fSqlWarehouse_ClusterSize]
+	}
+	if sm.F[fSqlWarehouse_CreatorName].Pres == Set {
+		dst.CreateWarehouseRequest.CreatorName = src.CreateWarehouseRequest.CreatorName
+		dm.F[fSqlWarehouse_CreatorName] = sm.F[fSqlWarehouse_CreatorName]
+	}
+	if sm.F[fSqlWarehouse_CustomerVersionLabel].Pres == Set {
+		dst.CreateWarehouseRequest.CustomerVersionLabel = src.CreateWarehouseRequest.CustomerVersionLabel
+		dm.F[fSqlWarehouse_CustomerVersionLabel] = sm.F[fSqlWarehouse_CustomerVersionLabel]
+	}
+	if sm.F[fSqlWarehouse_EnablePhoton].Pres == Set {
+		dst.CreateWarehouseRequest.EnablePhoton = src.CreateWarehouseRequest.EnablePhoton
+		dm.F[fSqlWarehouse_EnablePhoton] = sm.F[fSqlWarehouse_EnablePhoton]
+	}
+	if sm.F[fSqlWarehouse_EnableServerlessCompute].Pres == Set {
+		dst.CreateWarehouseRequest.EnableServerlessCompute = src.CreateWarehouseRequest.EnableServerlessCompute
+		dm.F[fSqlWarehouse_EnableServerlessCompute] = sm.F[fSqlWarehouse_EnableServerlessCompute]
+	}
+	if sm.F[fSqlWarehouse_InstanceProfileArn].Pres == Set {
+		dst.CreateWarehouseRequest.InstanceProfileArn = src.CreateWarehouseRequest.InstanceProfileArn
+		dm.F[fSqlWarehouse_InstanceProfileArn] = sm.F[fSqlWarehouse_InstanceProfileArn]
+	}
+	if sm.F[fSqlWarehouse_MaxDbu].Pres == Set {
+		dst.CreateWarehouseRequest.MaxDbu = src.CreateWarehouseRequest.MaxDbu
+		dm.F[fSqlWarehouse_MaxDbu] = sm.F[fSqlWarehouse_MaxDbu]
+	}
+	if sm.F[fSqlWarehouse_MaxNumClusters].Pres == Set {
+		dst.CreateWarehouseRequest.MaxNumClusters = src.CreateWarehouseRequest.MaxNumClusters
+		dm.F[fSqlWarehouse_MaxNumClusters] = sm.F[fSqlWarehouse_MaxNumClusters]
+	}
+	if sm.F[fSqlWarehouse_MinNumClusters].Pres == Set {
+		dst.CreateWarehouseRequest.MinNumClusters = src.CreateWarehouseRequest.MinNumClusters
+		dm.F[fSqlWarehouse_MinNumClusters] = sm.F[fSqlWarehouse_MinNumClusters]
+	}
+	if sm.F[fSqlWarehouse_Name].Pres == Set {
+		dst.CreateWarehouseRequest.Name = src.CreateWarehouseRequest.Name
+		dm.F[fSqlWarehouse_Name] = sm.F[fSqlWarehouse_Name]
+	}
+	if sm.F[fSqlWarehouse_ReydenClusterSizeMultiplier].Pres == Set {
+		dst.CreateWarehouseRequest.ReydenClusterSizeMultiplier = src.CreateWarehouseRequest.ReydenClusterSizeMultiplier
+		dm.F[fSqlWarehouse_ReydenClusterSizeMultiplier] = sm.F[fSqlWarehouse_ReydenClusterSizeMultiplier]
+	}
+	if sm.F[fSqlWarehouse_SpotInstancePolicy].Pres == Set {
+		dst.CreateWarehouseRequest.SpotInstancePolicy = src.CreateWarehouseRequest.SpotInstancePolicy
+		dm.F[fSqlWarehouse_SpotInstancePolicy] = sm.F[fSqlWarehouse_SpotInstancePolicy]
+	}
+	if sm.F[fSqlWarehouse_StatementTimeout].Pres == Set {
+		dst.CreateWarehouseRequest.StatementTimeout = src.CreateWarehouseRequest.StatementTimeout
+		dm.F[fSqlWarehouse_StatementTimeout] = sm.F[fSqlWarehouse_StatementTimeout]
+	}
+	if sm.TagsMeta != nil {
+		if dm.TagsMeta == nil {
+			dm.TagsMeta = &EndpointTagsMeta{}
+		}
+		if dst.CreateWarehouseRequest.Tags == nil {
+			dst.CreateWarehouseRequest.Tags = new(sql.EndpointTags)
+		}
+		mergeEndpointTags(dst.CreateWarehouseRequest.Tags, dm.TagsMeta, src.CreateWarehouseRequest.Tags, sm.TagsMeta)
+		dm.F[fSqlWarehouse_Tags] = sm.F[fSqlWarehouse_Tags]
+	}
+	if sm.F[fSqlWarehouse_WarehouseType].Pres == Set {
+		dst.CreateWarehouseRequest.WarehouseType = src.CreateWarehouseRequest.WarehouseType
+		dm.F[fSqlWarehouse_WarehouseType] = sm.F[fSqlWarehouse_WarehouseType]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleWithStartedMeta{}
+		}
+		if dst.Lifecycle == nil {
+			dst.Lifecycle = new(resources.LifecycleWithStarted)
+		}
+		mergeLifecycleWithStarted(dst.Lifecycle, dm.LifecycleMeta, src.Lifecycle, sm.LifecycleMeta)
+		dm.F[fSqlWarehouse_Lifecycle] = sm.F[fSqlWarehouse_Lifecycle]
+	}
+	if sm.F[fSqlWarehouse_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalSqlWarehousePermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fSqlWarehouse_Permissions].Pres == Absent {
+			dm.F[fSqlWarehouse_Permissions] = sm.F[fSqlWarehouse_Permissions]
+		}
+	}
+}
+
+func mergeSqlWarehousePermission(dst *resources.SqlWarehousePermission, dm *SqlWarehousePermissionMeta, src *resources.SqlWarehousePermission, sm *SqlWarehousePermissionMeta) {
+	if sm.F[fSqlWarehousePermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fSqlWarehousePermission_Level] = sm.F[fSqlWarehousePermission_Level]
+	}
+	if sm.F[fSqlWarehousePermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fSqlWarehousePermission_UserName] = sm.F[fSqlWarehousePermission_UserName]
+	}
+	if sm.F[fSqlWarehousePermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fSqlWarehousePermission_ServicePrincipalName] = sm.F[fSqlWarehousePermission_ServicePrincipalName]
+	}
+	if sm.F[fSqlWarehousePermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fSqlWarehousePermission_GroupName] = sm.F[fSqlWarehousePermission_GroupName]
+	}
+}
+
+func mergeSyncedDatabaseTable(dst *resources.SyncedDatabaseTable, dm *SyncedDatabaseTableMeta, src *resources.SyncedDatabaseTable, sm *SyncedDatabaseTableMeta) {
+	if sm.F[fSyncedDatabaseTable_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fSyncedDatabaseTable_Url] = sm.F[fSyncedDatabaseTable_Url]
+	}
+	if sm.F[fSyncedDatabaseTable_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fSyncedDatabaseTable_ModifiedStatus] = sm.F[fSyncedDatabaseTable_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fSyncedDatabaseTable_Lifecycle] = sm.F[fSyncedDatabaseTable_Lifecycle]
+	}
+	if sm.F[fSyncedDatabaseTable_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fSyncedDatabaseTable_Id] = sm.F[fSyncedDatabaseTable_Id]
+	}
+	if sm.DataSynchronizationStatusMeta != nil {
+		if dm.DataSynchronizationStatusMeta == nil {
+			dm.DataSynchronizationStatusMeta = &SyncedTableStatusMeta{}
+		}
+		if dst.SyncedDatabaseTable.DataSynchronizationStatus == nil {
+			dst.SyncedDatabaseTable.DataSynchronizationStatus = new(database.SyncedTableStatus)
+		}
+		mergeSyncedTableStatus(dst.SyncedDatabaseTable.DataSynchronizationStatus, dm.DataSynchronizationStatusMeta, src.SyncedDatabaseTable.DataSynchronizationStatus, sm.DataSynchronizationStatusMeta)
+		dm.F[fSyncedDatabaseTable_DataSynchronizationStatus] = sm.F[fSyncedDatabaseTable_DataSynchronizationStatus]
+	}
+	if sm.F[fSyncedDatabaseTable_DatabaseInstanceName].Pres == Set {
+		dst.SyncedDatabaseTable.DatabaseInstanceName = src.SyncedDatabaseTable.DatabaseInstanceName
+		dm.F[fSyncedDatabaseTable_DatabaseInstanceName] = sm.F[fSyncedDatabaseTable_DatabaseInstanceName]
+	}
+	if sm.F[fSyncedDatabaseTable_EffectiveDatabaseInstanceName].Pres == Set {
+		dst.SyncedDatabaseTable.EffectiveDatabaseInstanceName = src.SyncedDatabaseTable.EffectiveDatabaseInstanceName
+		dm.F[fSyncedDatabaseTable_EffectiveDatabaseInstanceName] = sm.F[fSyncedDatabaseTable_EffectiveDatabaseInstanceName]
+	}
+	if sm.F[fSyncedDatabaseTable_EffectiveLogicalDatabaseName].Pres == Set {
+		dst.SyncedDatabaseTable.EffectiveLogicalDatabaseName = src.SyncedDatabaseTable.EffectiveLogicalDatabaseName
+		dm.F[fSyncedDatabaseTable_EffectiveLogicalDatabaseName] = sm.F[fSyncedDatabaseTable_EffectiveLogicalDatabaseName]
+	}
+	if sm.F[fSyncedDatabaseTable_LogicalDatabaseName].Pres == Set {
+		dst.SyncedDatabaseTable.LogicalDatabaseName = src.SyncedDatabaseTable.LogicalDatabaseName
+		dm.F[fSyncedDatabaseTable_LogicalDatabaseName] = sm.F[fSyncedDatabaseTable_LogicalDatabaseName]
+	}
+	if sm.F[fSyncedDatabaseTable_Name].Pres == Set {
+		dst.SyncedDatabaseTable.Name = src.SyncedDatabaseTable.Name
+		dm.F[fSyncedDatabaseTable_Name] = sm.F[fSyncedDatabaseTable_Name]
+	}
+	if sm.SpecMeta != nil {
+		if dm.SpecMeta == nil {
+			dm.SpecMeta = &SyncedTableSpecMeta{}
+		}
+		if dst.SyncedDatabaseTable.Spec == nil {
+			dst.SyncedDatabaseTable.Spec = new(database.SyncedTableSpec)
+		}
+		mergeSyncedTableSpec(dst.SyncedDatabaseTable.Spec, dm.SpecMeta, src.SyncedDatabaseTable.Spec, sm.SpecMeta)
+		dm.F[fSyncedDatabaseTable_Spec] = sm.F[fSyncedDatabaseTable_Spec]
+	}
+	if sm.F[fSyncedDatabaseTable_UnityCatalogProvisioningState].Pres == Set {
+		dst.SyncedDatabaseTable.UnityCatalogProvisioningState = src.SyncedDatabaseTable.UnityCatalogProvisioningState
+		dm.F[fSyncedDatabaseTable_UnityCatalogProvisioningState] = sm.F[fSyncedDatabaseTable_UnityCatalogProvisioningState]
+	}
+}
+
+func mergeVectorSearchEndpoint(dst *resources.VectorSearchEndpoint, dm *VectorSearchEndpointMeta, src *resources.VectorSearchEndpoint, sm *VectorSearchEndpointMeta) {
+	if sm.F[fVectorSearchEndpoint_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fVectorSearchEndpoint_Url] = sm.F[fVectorSearchEndpoint_Url]
+	}
+	if sm.F[fVectorSearchEndpoint_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fVectorSearchEndpoint_ModifiedStatus] = sm.F[fVectorSearchEndpoint_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fVectorSearchEndpoint_Lifecycle] = sm.F[fVectorSearchEndpoint_Lifecycle]
+	}
+	if sm.F[fVectorSearchEndpoint_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fVectorSearchEndpoint_Id] = sm.F[fVectorSearchEndpoint_Id]
+	}
+	if sm.F[fVectorSearchEndpoint_BudgetPolicyId].Pres == Set {
+		dst.CreateEndpoint.BudgetPolicyId = src.CreateEndpoint.BudgetPolicyId
+		dm.F[fVectorSearchEndpoint_BudgetPolicyId] = sm.F[fVectorSearchEndpoint_BudgetPolicyId]
+	}
+	if sm.F[fVectorSearchEndpoint_EndpointType].Pres == Set {
+		dst.CreateEndpoint.EndpointType = src.CreateEndpoint.EndpointType
+		dm.F[fVectorSearchEndpoint_EndpointType] = sm.F[fVectorSearchEndpoint_EndpointType]
+	}
+	if sm.F[fVectorSearchEndpoint_Name].Pres == Set {
+		dst.CreateEndpoint.Name = src.CreateEndpoint.Name
+		dm.F[fVectorSearchEndpoint_Name] = sm.F[fVectorSearchEndpoint_Name]
+	}
+	if sm.F[fVectorSearchEndpoint_TargetQps].Pres == Set {
+		dst.CreateEndpoint.TargetQps = src.CreateEndpoint.TargetQps
+		dm.F[fVectorSearchEndpoint_TargetQps] = sm.F[fVectorSearchEndpoint_TargetQps]
+	}
+	if sm.F[fVectorSearchEndpoint_UsagePolicyId].Pres == Set {
+		dst.CreateEndpoint.UsagePolicyId = src.CreateEndpoint.UsagePolicyId
+		dm.F[fVectorSearchEndpoint_UsagePolicyId] = sm.F[fVectorSearchEndpoint_UsagePolicyId]
+	}
+	if sm.F[fVectorSearchEndpoint_Permissions].Pres == Set {
+		for j := range src.Permissions {
+			found := false
+			for q := range dst.Permissions {
+				if equalVectorSearchEndpointPermission(&dst.Permissions[q], &src.Permissions[j]) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dst.Permissions = append(dst.Permissions, src.Permissions[j])
+				dm.PermissionsMeta = append(dm.PermissionsMeta, sm.PermissionsMeta[j])
+			}
+		}
+		if dm.F[fVectorSearchEndpoint_Permissions].Pres == Absent {
+			dm.F[fVectorSearchEndpoint_Permissions] = sm.F[fVectorSearchEndpoint_Permissions]
+		}
+	}
+}
+
+func mergeVectorSearchEndpointPermission(dst *resources.VectorSearchEndpointPermission, dm *VectorSearchEndpointPermissionMeta, src *resources.VectorSearchEndpointPermission, sm *VectorSearchEndpointPermissionMeta) {
+	if sm.F[fVectorSearchEndpointPermission_Level].Pres == Set {
+		dst.Level = src.Level
+		dm.F[fVectorSearchEndpointPermission_Level] = sm.F[fVectorSearchEndpointPermission_Level]
+	}
+	if sm.F[fVectorSearchEndpointPermission_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fVectorSearchEndpointPermission_UserName] = sm.F[fVectorSearchEndpointPermission_UserName]
+	}
+	if sm.F[fVectorSearchEndpointPermission_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fVectorSearchEndpointPermission_ServicePrincipalName] = sm.F[fVectorSearchEndpointPermission_ServicePrincipalName]
+	}
+	if sm.F[fVectorSearchEndpointPermission_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fVectorSearchEndpointPermission_GroupName] = sm.F[fVectorSearchEndpointPermission_GroupName]
+	}
+}
+
+func mergeVectorSearchIndex(dst *resources.VectorSearchIndex, dm *VectorSearchIndexMeta, src *resources.VectorSearchIndex, sm *VectorSearchIndexMeta) {
+	if sm.F[fVectorSearchIndex_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fVectorSearchIndex_Url] = sm.F[fVectorSearchIndex_Url]
+	}
+	if sm.F[fVectorSearchIndex_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fVectorSearchIndex_ModifiedStatus] = sm.F[fVectorSearchIndex_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fVectorSearchIndex_Lifecycle] = sm.F[fVectorSearchIndex_Lifecycle]
+	}
+	if sm.F[fVectorSearchIndex_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fVectorSearchIndex_Id] = sm.F[fVectorSearchIndex_Id]
+	}
+	if sm.DeltaSyncIndexSpecMeta != nil {
+		if dm.DeltaSyncIndexSpecMeta == nil {
+			dm.DeltaSyncIndexSpecMeta = &DeltaSyncVectorIndexSpecRequestMeta{}
+		}
+		if dst.CreateVectorIndexRequest.DeltaSyncIndexSpec == nil {
+			dst.CreateVectorIndexRequest.DeltaSyncIndexSpec = new(vectorsearch.DeltaSyncVectorIndexSpecRequest)
+		}
+		mergeDeltaSyncVectorIndexSpecRequest(dst.CreateVectorIndexRequest.DeltaSyncIndexSpec, dm.DeltaSyncIndexSpecMeta, src.CreateVectorIndexRequest.DeltaSyncIndexSpec, sm.DeltaSyncIndexSpecMeta)
+		dm.F[fVectorSearchIndex_DeltaSyncIndexSpec] = sm.F[fVectorSearchIndex_DeltaSyncIndexSpec]
+	}
+	if sm.DirectAccessIndexSpecMeta != nil {
+		if dm.DirectAccessIndexSpecMeta == nil {
+			dm.DirectAccessIndexSpecMeta = &DirectAccessVectorIndexSpecMeta{}
+		}
+		if dst.CreateVectorIndexRequest.DirectAccessIndexSpec == nil {
+			dst.CreateVectorIndexRequest.DirectAccessIndexSpec = new(vectorsearch.DirectAccessVectorIndexSpec)
+		}
+		mergeDirectAccessVectorIndexSpec(dst.CreateVectorIndexRequest.DirectAccessIndexSpec, dm.DirectAccessIndexSpecMeta, src.CreateVectorIndexRequest.DirectAccessIndexSpec, sm.DirectAccessIndexSpecMeta)
+		dm.F[fVectorSearchIndex_DirectAccessIndexSpec] = sm.F[fVectorSearchIndex_DirectAccessIndexSpec]
+	}
+	if sm.F[fVectorSearchIndex_EndpointName].Pres == Set {
+		dst.CreateVectorIndexRequest.EndpointName = src.CreateVectorIndexRequest.EndpointName
+		dm.F[fVectorSearchIndex_EndpointName] = sm.F[fVectorSearchIndex_EndpointName]
+	}
+	if sm.F[fVectorSearchIndex_IndexSubtype].Pres == Set {
+		dst.CreateVectorIndexRequest.IndexSubtype = src.CreateVectorIndexRequest.IndexSubtype
+		dm.F[fVectorSearchIndex_IndexSubtype] = sm.F[fVectorSearchIndex_IndexSubtype]
+	}
+	if sm.F[fVectorSearchIndex_IndexType].Pres == Set {
+		dst.CreateVectorIndexRequest.IndexType = src.CreateVectorIndexRequest.IndexType
+		dm.F[fVectorSearchIndex_IndexType] = sm.F[fVectorSearchIndex_IndexType]
+	}
+	if sm.F[fVectorSearchIndex_Name].Pres == Set {
+		dst.CreateVectorIndexRequest.Name = src.CreateVectorIndexRequest.Name
+		dm.F[fVectorSearchIndex_Name] = sm.F[fVectorSearchIndex_Name]
+	}
+	if sm.F[fVectorSearchIndex_PrimaryKey].Pres == Set {
+		dst.CreateVectorIndexRequest.PrimaryKey = src.CreateVectorIndexRequest.PrimaryKey
+		dm.F[fVectorSearchIndex_PrimaryKey] = sm.F[fVectorSearchIndex_PrimaryKey]
+	}
+	if sm.F[fVectorSearchIndex_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fVectorSearchIndex_Grants].Pres == Absent {
+			dm.F[fVectorSearchIndex_Grants] = sm.F[fVectorSearchIndex_Grants]
+		}
+	}
+}
+
+func mergeVolume(dst *resources.Volume, dm *VolumeMeta, src *resources.Volume, sm *VolumeMeta) {
+	if sm.F[fVolume_Url].Pres == Set {
+		dst.BaseResource.URL = src.BaseResource.URL
+		dm.F[fVolume_Url] = sm.F[fVolume_Url]
+	}
+	if sm.F[fVolume_ModifiedStatus].Pres == Set {
+		dst.BaseResource.ModifiedStatus = src.BaseResource.ModifiedStatus
+		dm.F[fVolume_ModifiedStatus] = sm.F[fVolume_ModifiedStatus]
+	}
+	if sm.LifecycleMeta != nil {
+		if dm.LifecycleMeta == nil {
+			dm.LifecycleMeta = &LifecycleMeta{}
+		}
+		mergeLifecycle(&dst.BaseResource.Lifecycle, dm.LifecycleMeta, &src.BaseResource.Lifecycle, sm.LifecycleMeta)
+		dm.F[fVolume_Lifecycle] = sm.F[fVolume_Lifecycle]
+	}
+	if sm.F[fVolume_Id].Pres == Set {
+		dst.ID = src.ID
+		dm.F[fVolume_Id] = sm.F[fVolume_Id]
+	}
+	if sm.F[fVolume_CatalogName].Pres == Set {
+		dst.CreateVolumeRequestContent.CatalogName = src.CreateVolumeRequestContent.CatalogName
+		dm.F[fVolume_CatalogName] = sm.F[fVolume_CatalogName]
+	}
+	if sm.F[fVolume_Comment].Pres == Set {
+		dst.CreateVolumeRequestContent.Comment = src.CreateVolumeRequestContent.Comment
+		dm.F[fVolume_Comment] = sm.F[fVolume_Comment]
+	}
+	if sm.F[fVolume_Name].Pres == Set {
+		dst.CreateVolumeRequestContent.Name = src.CreateVolumeRequestContent.Name
+		dm.F[fVolume_Name] = sm.F[fVolume_Name]
+	}
+	if sm.F[fVolume_SchemaName].Pres == Set {
+		dst.CreateVolumeRequestContent.SchemaName = src.CreateVolumeRequestContent.SchemaName
+		dm.F[fVolume_SchemaName] = sm.F[fVolume_SchemaName]
+	}
+	if sm.F[fVolume_StorageLocation].Pres == Set {
+		dst.CreateVolumeRequestContent.StorageLocation = src.CreateVolumeRequestContent.StorageLocation
+		dm.F[fVolume_StorageLocation] = sm.F[fVolume_StorageLocation]
+	}
+	if sm.F[fVolume_VolumeType].Pres == Set {
+		dst.CreateVolumeRequestContent.VolumeType = src.CreateVolumeRequestContent.VolumeType
+		dm.F[fVolume_VolumeType] = sm.F[fVolume_VolumeType]
+	}
+	if sm.F[fVolume_VolumePath].Pres == Set {
+		dst.VolumePath = src.VolumePath
+		dm.F[fVolume_VolumePath] = sm.F[fVolume_VolumePath]
+	}
+	if sm.F[fVolume_Grants].Pres == Set {
+		dst.Grants = append(dst.Grants, src.Grants...)
+		dm.GrantsMeta = append(dm.GrantsMeta, sm.GrantsMeta...)
+		if dm.F[fVolume_Grants].Pres == Absent {
+			dm.F[fVolume_Grants] = sm.F[fVolume_Grants]
+		}
+	}
+}
+
+func mergeAi21LabsConfig(dst *serving.Ai21LabsConfig, dm *Ai21LabsConfigMeta, src *serving.Ai21LabsConfig, sm *Ai21LabsConfigMeta) {
+	if sm.F[fAi21LabsConfig_Ai21labsApiKey].Pres == Set {
+		dst.Ai21labsApiKey = src.Ai21labsApiKey
+		dm.F[fAi21LabsConfig_Ai21labsApiKey] = sm.F[fAi21LabsConfig_Ai21labsApiKey]
+	}
+	if sm.F[fAi21LabsConfig_Ai21labsApiKeyPlaintext].Pres == Set {
+		dst.Ai21labsApiKeyPlaintext = src.Ai21labsApiKeyPlaintext
+		dm.F[fAi21LabsConfig_Ai21labsApiKeyPlaintext] = sm.F[fAi21LabsConfig_Ai21labsApiKeyPlaintext]
+	}
+}
+
+func mergeAiGatewayConfig(dst *serving.AiGatewayConfig, dm *AiGatewayConfigMeta, src *serving.AiGatewayConfig, sm *AiGatewayConfigMeta) {
+	if sm.FallbackConfigMeta != nil {
+		if dm.FallbackConfigMeta == nil {
+			dm.FallbackConfigMeta = &FallbackConfigMeta{}
+		}
+		if dst.FallbackConfig == nil {
+			dst.FallbackConfig = new(serving.FallbackConfig)
+		}
+		mergeFallbackConfig(dst.FallbackConfig, dm.FallbackConfigMeta, src.FallbackConfig, sm.FallbackConfigMeta)
+		dm.F[fAiGatewayConfig_FallbackConfig] = sm.F[fAiGatewayConfig_FallbackConfig]
+	}
+	if sm.GuardrailsMeta != nil {
+		if dm.GuardrailsMeta == nil {
+			dm.GuardrailsMeta = &AiGatewayGuardrailsMeta{}
+		}
+		if dst.Guardrails == nil {
+			dst.Guardrails = new(serving.AiGatewayGuardrails)
+		}
+		mergeAiGatewayGuardrails(dst.Guardrails, dm.GuardrailsMeta, src.Guardrails, sm.GuardrailsMeta)
+		dm.F[fAiGatewayConfig_Guardrails] = sm.F[fAiGatewayConfig_Guardrails]
+	}
+	if sm.InferenceTableConfigMeta != nil {
+		if dm.InferenceTableConfigMeta == nil {
+			dm.InferenceTableConfigMeta = &AiGatewayInferenceTableConfigMeta{}
+		}
+		if dst.InferenceTableConfig == nil {
+			dst.InferenceTableConfig = new(serving.AiGatewayInferenceTableConfig)
+		}
+		mergeAiGatewayInferenceTableConfig(dst.InferenceTableConfig, dm.InferenceTableConfigMeta, src.InferenceTableConfig, sm.InferenceTableConfigMeta)
+		dm.F[fAiGatewayConfig_InferenceTableConfig] = sm.F[fAiGatewayConfig_InferenceTableConfig]
+	}
+	if sm.F[fAiGatewayConfig_RateLimits].Pres == Set {
+		dst.RateLimits = append(dst.RateLimits, src.RateLimits...)
+		dm.RateLimitsMeta = append(dm.RateLimitsMeta, sm.RateLimitsMeta...)
+		if dm.F[fAiGatewayConfig_RateLimits].Pres == Absent {
+			dm.F[fAiGatewayConfig_RateLimits] = sm.F[fAiGatewayConfig_RateLimits]
+		}
+	}
+	if sm.UsageTrackingConfigMeta != nil {
+		if dm.UsageTrackingConfigMeta == nil {
+			dm.UsageTrackingConfigMeta = &AiGatewayUsageTrackingConfigMeta{}
+		}
+		if dst.UsageTrackingConfig == nil {
+			dst.UsageTrackingConfig = new(serving.AiGatewayUsageTrackingConfig)
+		}
+		mergeAiGatewayUsageTrackingConfig(dst.UsageTrackingConfig, dm.UsageTrackingConfigMeta, src.UsageTrackingConfig, sm.UsageTrackingConfigMeta)
+		dm.F[fAiGatewayConfig_UsageTrackingConfig] = sm.F[fAiGatewayConfig_UsageTrackingConfig]
+	}
+}
+
+func mergeAiGatewayGuardrailParameters(dst *serving.AiGatewayGuardrailParameters, dm *AiGatewayGuardrailParametersMeta, src *serving.AiGatewayGuardrailParameters, sm *AiGatewayGuardrailParametersMeta) {
+	if sm.F[fAiGatewayGuardrailParameters_InvalidKeywords].Pres == Set {
+		dst.InvalidKeywords = append(dst.InvalidKeywords, src.InvalidKeywords...)
+		if dm.F[fAiGatewayGuardrailParameters_InvalidKeywords].Pres == Absent {
+			dm.F[fAiGatewayGuardrailParameters_InvalidKeywords] = sm.F[fAiGatewayGuardrailParameters_InvalidKeywords]
+		}
+	}
+	if sm.PiiMeta != nil {
+		if dm.PiiMeta == nil {
+			dm.PiiMeta = &AiGatewayGuardrailPiiBehaviorMeta{}
+		}
+		if dst.Pii == nil {
+			dst.Pii = new(serving.AiGatewayGuardrailPiiBehavior)
+		}
+		mergeAiGatewayGuardrailPiiBehavior(dst.Pii, dm.PiiMeta, src.Pii, sm.PiiMeta)
+		dm.F[fAiGatewayGuardrailParameters_Pii] = sm.F[fAiGatewayGuardrailParameters_Pii]
+	}
+	if sm.F[fAiGatewayGuardrailParameters_Safety].Pres == Set {
+		dst.Safety = src.Safety
+		dm.F[fAiGatewayGuardrailParameters_Safety] = sm.F[fAiGatewayGuardrailParameters_Safety]
+	}
+	if sm.F[fAiGatewayGuardrailParameters_ValidTopics].Pres == Set {
+		dst.ValidTopics = append(dst.ValidTopics, src.ValidTopics...)
+		if dm.F[fAiGatewayGuardrailParameters_ValidTopics].Pres == Absent {
+			dm.F[fAiGatewayGuardrailParameters_ValidTopics] = sm.F[fAiGatewayGuardrailParameters_ValidTopics]
+		}
+	}
+}
+
+func mergeAiGatewayGuardrailPiiBehavior(dst *serving.AiGatewayGuardrailPiiBehavior, dm *AiGatewayGuardrailPiiBehaviorMeta, src *serving.AiGatewayGuardrailPiiBehavior, sm *AiGatewayGuardrailPiiBehaviorMeta) {
+	if sm.F[fAiGatewayGuardrailPiiBehavior_Behavior].Pres == Set {
+		dst.Behavior = src.Behavior
+		dm.F[fAiGatewayGuardrailPiiBehavior_Behavior] = sm.F[fAiGatewayGuardrailPiiBehavior_Behavior]
+	}
+}
+
+func mergeAiGatewayGuardrails(dst *serving.AiGatewayGuardrails, dm *AiGatewayGuardrailsMeta, src *serving.AiGatewayGuardrails, sm *AiGatewayGuardrailsMeta) {
+	if sm.InputMeta != nil {
+		if dm.InputMeta == nil {
+			dm.InputMeta = &AiGatewayGuardrailParametersMeta{}
+		}
+		if dst.Input == nil {
+			dst.Input = new(serving.AiGatewayGuardrailParameters)
+		}
+		mergeAiGatewayGuardrailParameters(dst.Input, dm.InputMeta, src.Input, sm.InputMeta)
+		dm.F[fAiGatewayGuardrails_Input] = sm.F[fAiGatewayGuardrails_Input]
+	}
+	if sm.OutputMeta != nil {
+		if dm.OutputMeta == nil {
+			dm.OutputMeta = &AiGatewayGuardrailParametersMeta{}
+		}
+		if dst.Output == nil {
+			dst.Output = new(serving.AiGatewayGuardrailParameters)
+		}
+		mergeAiGatewayGuardrailParameters(dst.Output, dm.OutputMeta, src.Output, sm.OutputMeta)
+		dm.F[fAiGatewayGuardrails_Output] = sm.F[fAiGatewayGuardrails_Output]
+	}
+}
+
+func mergeAiGatewayInferenceTableConfig(dst *serving.AiGatewayInferenceTableConfig, dm *AiGatewayInferenceTableConfigMeta, src *serving.AiGatewayInferenceTableConfig, sm *AiGatewayInferenceTableConfigMeta) {
+	if sm.F[fAiGatewayInferenceTableConfig_CatalogName].Pres == Set {
+		dst.CatalogName = src.CatalogName
+		dm.F[fAiGatewayInferenceTableConfig_CatalogName] = sm.F[fAiGatewayInferenceTableConfig_CatalogName]
+	}
+	if sm.F[fAiGatewayInferenceTableConfig_Enabled].Pres == Set {
+		dst.Enabled = src.Enabled
+		dm.F[fAiGatewayInferenceTableConfig_Enabled] = sm.F[fAiGatewayInferenceTableConfig_Enabled]
+	}
+	if sm.F[fAiGatewayInferenceTableConfig_SchemaName].Pres == Set {
+		dst.SchemaName = src.SchemaName
+		dm.F[fAiGatewayInferenceTableConfig_SchemaName] = sm.F[fAiGatewayInferenceTableConfig_SchemaName]
+	}
+	if sm.F[fAiGatewayInferenceTableConfig_TableNamePrefix].Pres == Set {
+		dst.TableNamePrefix = src.TableNamePrefix
+		dm.F[fAiGatewayInferenceTableConfig_TableNamePrefix] = sm.F[fAiGatewayInferenceTableConfig_TableNamePrefix]
+	}
+}
+
+func mergeAiGatewayRateLimit(dst *serving.AiGatewayRateLimit, dm *AiGatewayRateLimitMeta, src *serving.AiGatewayRateLimit, sm *AiGatewayRateLimitMeta) {
+	if sm.F[fAiGatewayRateLimit_Calls].Pres == Set {
+		dst.Calls = src.Calls
+		dm.F[fAiGatewayRateLimit_Calls] = sm.F[fAiGatewayRateLimit_Calls]
+	}
+	if sm.F[fAiGatewayRateLimit_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fAiGatewayRateLimit_Key] = sm.F[fAiGatewayRateLimit_Key]
+	}
+	if sm.F[fAiGatewayRateLimit_Principal].Pres == Set {
+		dst.Principal = src.Principal
+		dm.F[fAiGatewayRateLimit_Principal] = sm.F[fAiGatewayRateLimit_Principal]
+	}
+	if sm.F[fAiGatewayRateLimit_RenewalPeriod].Pres == Set {
+		dst.RenewalPeriod = src.RenewalPeriod
+		dm.F[fAiGatewayRateLimit_RenewalPeriod] = sm.F[fAiGatewayRateLimit_RenewalPeriod]
+	}
+	if sm.F[fAiGatewayRateLimit_Tokens].Pres == Set {
+		dst.Tokens = src.Tokens
+		dm.F[fAiGatewayRateLimit_Tokens] = sm.F[fAiGatewayRateLimit_Tokens]
+	}
+}
+
+func mergeAiGatewayUsageTrackingConfig(dst *serving.AiGatewayUsageTrackingConfig, dm *AiGatewayUsageTrackingConfigMeta, src *serving.AiGatewayUsageTrackingConfig, sm *AiGatewayUsageTrackingConfigMeta) {
+	if sm.F[fAiGatewayUsageTrackingConfig_Enabled].Pres == Set {
+		dst.Enabled = src.Enabled
+		dm.F[fAiGatewayUsageTrackingConfig_Enabled] = sm.F[fAiGatewayUsageTrackingConfig_Enabled]
+	}
+}
+
+func mergeAmazonBedrockConfig(dst *serving.AmazonBedrockConfig, dm *AmazonBedrockConfigMeta, src *serving.AmazonBedrockConfig, sm *AmazonBedrockConfigMeta) {
+	if sm.F[fAmazonBedrockConfig_AwsAccessKeyId].Pres == Set {
+		dst.AwsAccessKeyId = src.AwsAccessKeyId
+		dm.F[fAmazonBedrockConfig_AwsAccessKeyId] = sm.F[fAmazonBedrockConfig_AwsAccessKeyId]
+	}
+	if sm.F[fAmazonBedrockConfig_AwsAccessKeyIdPlaintext].Pres == Set {
+		dst.AwsAccessKeyIdPlaintext = src.AwsAccessKeyIdPlaintext
+		dm.F[fAmazonBedrockConfig_AwsAccessKeyIdPlaintext] = sm.F[fAmazonBedrockConfig_AwsAccessKeyIdPlaintext]
+	}
+	if sm.F[fAmazonBedrockConfig_AwsRegion].Pres == Set {
+		dst.AwsRegion = src.AwsRegion
+		dm.F[fAmazonBedrockConfig_AwsRegion] = sm.F[fAmazonBedrockConfig_AwsRegion]
+	}
+	if sm.F[fAmazonBedrockConfig_AwsSecretAccessKey].Pres == Set {
+		dst.AwsSecretAccessKey = src.AwsSecretAccessKey
+		dm.F[fAmazonBedrockConfig_AwsSecretAccessKey] = sm.F[fAmazonBedrockConfig_AwsSecretAccessKey]
+	}
+	if sm.F[fAmazonBedrockConfig_AwsSecretAccessKeyPlaintext].Pres == Set {
+		dst.AwsSecretAccessKeyPlaintext = src.AwsSecretAccessKeyPlaintext
+		dm.F[fAmazonBedrockConfig_AwsSecretAccessKeyPlaintext] = sm.F[fAmazonBedrockConfig_AwsSecretAccessKeyPlaintext]
+	}
+	if sm.F[fAmazonBedrockConfig_BedrockProvider].Pres == Set {
+		dst.BedrockProvider = src.BedrockProvider
+		dm.F[fAmazonBedrockConfig_BedrockProvider] = sm.F[fAmazonBedrockConfig_BedrockProvider]
+	}
+	if sm.F[fAmazonBedrockConfig_InstanceProfileArn].Pres == Set {
+		dst.InstanceProfileArn = src.InstanceProfileArn
+		dm.F[fAmazonBedrockConfig_InstanceProfileArn] = sm.F[fAmazonBedrockConfig_InstanceProfileArn]
+	}
+	if sm.F[fAmazonBedrockConfig_UcServiceCredentialName].Pres == Set {
+		dst.UcServiceCredentialName = src.UcServiceCredentialName
+		dm.F[fAmazonBedrockConfig_UcServiceCredentialName] = sm.F[fAmazonBedrockConfig_UcServiceCredentialName]
+	}
+}
+
+func mergeAnthropicConfig(dst *serving.AnthropicConfig, dm *AnthropicConfigMeta, src *serving.AnthropicConfig, sm *AnthropicConfigMeta) {
+	if sm.F[fAnthropicConfig_AnthropicApiKey].Pres == Set {
+		dst.AnthropicApiKey = src.AnthropicApiKey
+		dm.F[fAnthropicConfig_AnthropicApiKey] = sm.F[fAnthropicConfig_AnthropicApiKey]
+	}
+	if sm.F[fAnthropicConfig_AnthropicApiKeyPlaintext].Pres == Set {
+		dst.AnthropicApiKeyPlaintext = src.AnthropicApiKeyPlaintext
+		dm.F[fAnthropicConfig_AnthropicApiKeyPlaintext] = sm.F[fAnthropicConfig_AnthropicApiKeyPlaintext]
+	}
+}
+
+func mergeApiKeyAuth(dst *serving.ApiKeyAuth, dm *ApiKeyAuthMeta, src *serving.ApiKeyAuth, sm *ApiKeyAuthMeta) {
+	if sm.F[fApiKeyAuth_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fApiKeyAuth_Key] = sm.F[fApiKeyAuth_Key]
+	}
+	if sm.F[fApiKeyAuth_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fApiKeyAuth_Value] = sm.F[fApiKeyAuth_Value]
+	}
+	if sm.F[fApiKeyAuth_ValuePlaintext].Pres == Set {
+		dst.ValuePlaintext = src.ValuePlaintext
+		dm.F[fApiKeyAuth_ValuePlaintext] = sm.F[fApiKeyAuth_ValuePlaintext]
+	}
+}
+
+func mergeAutoCaptureConfigInput(dst *serving.AutoCaptureConfigInput, dm *AutoCaptureConfigInputMeta, src *serving.AutoCaptureConfigInput, sm *AutoCaptureConfigInputMeta) {
+	if sm.F[fAutoCaptureConfigInput_CatalogName].Pres == Set {
+		dst.CatalogName = src.CatalogName
+		dm.F[fAutoCaptureConfigInput_CatalogName] = sm.F[fAutoCaptureConfigInput_CatalogName]
+	}
+	if sm.F[fAutoCaptureConfigInput_Enabled].Pres == Set {
+		dst.Enabled = src.Enabled
+		dm.F[fAutoCaptureConfigInput_Enabled] = sm.F[fAutoCaptureConfigInput_Enabled]
+	}
+	if sm.F[fAutoCaptureConfigInput_SchemaName].Pres == Set {
+		dst.SchemaName = src.SchemaName
+		dm.F[fAutoCaptureConfigInput_SchemaName] = sm.F[fAutoCaptureConfigInput_SchemaName]
+	}
+	if sm.F[fAutoCaptureConfigInput_TableNamePrefix].Pres == Set {
+		dst.TableNamePrefix = src.TableNamePrefix
+		dm.F[fAutoCaptureConfigInput_TableNamePrefix] = sm.F[fAutoCaptureConfigInput_TableNamePrefix]
+	}
+}
+
+func mergeBearerTokenAuth(dst *serving.BearerTokenAuth, dm *BearerTokenAuthMeta, src *serving.BearerTokenAuth, sm *BearerTokenAuthMeta) {
+	if sm.F[fBearerTokenAuth_Token].Pres == Set {
+		dst.Token = src.Token
+		dm.F[fBearerTokenAuth_Token] = sm.F[fBearerTokenAuth_Token]
+	}
+	if sm.F[fBearerTokenAuth_TokenPlaintext].Pres == Set {
+		dst.TokenPlaintext = src.TokenPlaintext
+		dm.F[fBearerTokenAuth_TokenPlaintext] = sm.F[fBearerTokenAuth_TokenPlaintext]
+	}
+}
+
+func mergeCohereConfig(dst *serving.CohereConfig, dm *CohereConfigMeta, src *serving.CohereConfig, sm *CohereConfigMeta) {
+	if sm.F[fCohereConfig_CohereApiBase].Pres == Set {
+		dst.CohereApiBase = src.CohereApiBase
+		dm.F[fCohereConfig_CohereApiBase] = sm.F[fCohereConfig_CohereApiBase]
+	}
+	if sm.F[fCohereConfig_CohereApiKey].Pres == Set {
+		dst.CohereApiKey = src.CohereApiKey
+		dm.F[fCohereConfig_CohereApiKey] = sm.F[fCohereConfig_CohereApiKey]
+	}
+	if sm.F[fCohereConfig_CohereApiKeyPlaintext].Pres == Set {
+		dst.CohereApiKeyPlaintext = src.CohereApiKeyPlaintext
+		dm.F[fCohereConfig_CohereApiKeyPlaintext] = sm.F[fCohereConfig_CohereApiKeyPlaintext]
+	}
+}
+
+func mergeCustomProviderConfig(dst *serving.CustomProviderConfig, dm *CustomProviderConfigMeta, src *serving.CustomProviderConfig, sm *CustomProviderConfigMeta) {
+	if sm.ApiKeyAuthMeta != nil {
+		if dm.ApiKeyAuthMeta == nil {
+			dm.ApiKeyAuthMeta = &ApiKeyAuthMeta{}
+		}
+		if dst.ApiKeyAuth == nil {
+			dst.ApiKeyAuth = new(serving.ApiKeyAuth)
+		}
+		mergeApiKeyAuth(dst.ApiKeyAuth, dm.ApiKeyAuthMeta, src.ApiKeyAuth, sm.ApiKeyAuthMeta)
+		dm.F[fCustomProviderConfig_ApiKeyAuth] = sm.F[fCustomProviderConfig_ApiKeyAuth]
+	}
+	if sm.BearerTokenAuthMeta != nil {
+		if dm.BearerTokenAuthMeta == nil {
+			dm.BearerTokenAuthMeta = &BearerTokenAuthMeta{}
+		}
+		if dst.BearerTokenAuth == nil {
+			dst.BearerTokenAuth = new(serving.BearerTokenAuth)
+		}
+		mergeBearerTokenAuth(dst.BearerTokenAuth, dm.BearerTokenAuthMeta, src.BearerTokenAuth, sm.BearerTokenAuthMeta)
+		dm.F[fCustomProviderConfig_BearerTokenAuth] = sm.F[fCustomProviderConfig_BearerTokenAuth]
+	}
+	if sm.F[fCustomProviderConfig_CustomProviderUrl].Pres == Set {
+		dst.CustomProviderUrl = src.CustomProviderUrl
+		dm.F[fCustomProviderConfig_CustomProviderUrl] = sm.F[fCustomProviderConfig_CustomProviderUrl]
+	}
+}
+
+func mergeDatabricksModelServingConfig(dst *serving.DatabricksModelServingConfig, dm *DatabricksModelServingConfigMeta, src *serving.DatabricksModelServingConfig, sm *DatabricksModelServingConfigMeta) {
+	if sm.F[fDatabricksModelServingConfig_DatabricksApiToken].Pres == Set {
+		dst.DatabricksApiToken = src.DatabricksApiToken
+		dm.F[fDatabricksModelServingConfig_DatabricksApiToken] = sm.F[fDatabricksModelServingConfig_DatabricksApiToken]
+	}
+	if sm.F[fDatabricksModelServingConfig_DatabricksApiTokenPlaintext].Pres == Set {
+		dst.DatabricksApiTokenPlaintext = src.DatabricksApiTokenPlaintext
+		dm.F[fDatabricksModelServingConfig_DatabricksApiTokenPlaintext] = sm.F[fDatabricksModelServingConfig_DatabricksApiTokenPlaintext]
+	}
+	if sm.F[fDatabricksModelServingConfig_DatabricksWorkspaceUrl].Pres == Set {
+		dst.DatabricksWorkspaceUrl = src.DatabricksWorkspaceUrl
+		dm.F[fDatabricksModelServingConfig_DatabricksWorkspaceUrl] = sm.F[fDatabricksModelServingConfig_DatabricksWorkspaceUrl]
+	}
+}
+
+func mergeEmailNotifications(dst *serving.EmailNotifications, dm *EmailNotificationsMeta, src *serving.EmailNotifications, sm *EmailNotificationsMeta) {
+	if sm.F[fEmailNotifications_OnUpdateFailure].Pres == Set {
+		dst.OnUpdateFailure = append(dst.OnUpdateFailure, src.OnUpdateFailure...)
+		if dm.F[fEmailNotifications_OnUpdateFailure].Pres == Absent {
+			dm.F[fEmailNotifications_OnUpdateFailure] = sm.F[fEmailNotifications_OnUpdateFailure]
+		}
+	}
+	if sm.F[fEmailNotifications_OnUpdateSuccess].Pres == Set {
+		dst.OnUpdateSuccess = append(dst.OnUpdateSuccess, src.OnUpdateSuccess...)
+		if dm.F[fEmailNotifications_OnUpdateSuccess].Pres == Absent {
+			dm.F[fEmailNotifications_OnUpdateSuccess] = sm.F[fEmailNotifications_OnUpdateSuccess]
+		}
+	}
+}
+
+func mergeEndpointCoreConfigInput(dst *serving.EndpointCoreConfigInput, dm *EndpointCoreConfigInputMeta, src *serving.EndpointCoreConfigInput, sm *EndpointCoreConfigInputMeta) {
+	if sm.AutoCaptureConfigMeta != nil {
+		if dm.AutoCaptureConfigMeta == nil {
+			dm.AutoCaptureConfigMeta = &AutoCaptureConfigInputMeta{}
+		}
+		if dst.AutoCaptureConfig == nil {
+			dst.AutoCaptureConfig = new(serving.AutoCaptureConfigInput)
+		}
+		mergeAutoCaptureConfigInput(dst.AutoCaptureConfig, dm.AutoCaptureConfigMeta, src.AutoCaptureConfig, sm.AutoCaptureConfigMeta)
+		dm.F[fEndpointCoreConfigInput_AutoCaptureConfig] = sm.F[fEndpointCoreConfigInput_AutoCaptureConfig]
+	}
+	if sm.F[fEndpointCoreConfigInput_ServedEntities].Pres == Set {
+		dst.ServedEntities = append(dst.ServedEntities, src.ServedEntities...)
+		dm.ServedEntitiesMeta = append(dm.ServedEntitiesMeta, sm.ServedEntitiesMeta...)
+		if dm.F[fEndpointCoreConfigInput_ServedEntities].Pres == Absent {
+			dm.F[fEndpointCoreConfigInput_ServedEntities] = sm.F[fEndpointCoreConfigInput_ServedEntities]
+		}
+	}
+	if sm.F[fEndpointCoreConfigInput_ServedModels].Pres == Set {
+		dst.ServedModels = append(dst.ServedModels, src.ServedModels...)
+		dm.ServedModelsMeta = append(dm.ServedModelsMeta, sm.ServedModelsMeta...)
+		if dm.F[fEndpointCoreConfigInput_ServedModels].Pres == Absent {
+			dm.F[fEndpointCoreConfigInput_ServedModels] = sm.F[fEndpointCoreConfigInput_ServedModels]
+		}
+	}
+	if sm.TrafficConfigMeta != nil {
+		if dm.TrafficConfigMeta == nil {
+			dm.TrafficConfigMeta = &TrafficConfigMeta{}
+		}
+		if dst.TrafficConfig == nil {
+			dst.TrafficConfig = new(serving.TrafficConfig)
+		}
+		mergeTrafficConfig(dst.TrafficConfig, dm.TrafficConfigMeta, src.TrafficConfig, sm.TrafficConfigMeta)
+		dm.F[fEndpointCoreConfigInput_TrafficConfig] = sm.F[fEndpointCoreConfigInput_TrafficConfig]
+	}
+}
+
+func mergeEndpointTag(dst *serving.EndpointTag, dm *EndpointTagMeta, src *serving.EndpointTag, sm *EndpointTagMeta) {
+	if sm.F[fEndpointTag_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fEndpointTag_Key] = sm.F[fEndpointTag_Key]
+	}
+	if sm.F[fEndpointTag_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fEndpointTag_Value] = sm.F[fEndpointTag_Value]
+	}
+}
+
+func mergeExternalModel(dst *serving.ExternalModel, dm *ExternalModelMeta, src *serving.ExternalModel, sm *ExternalModelMeta) {
+	if sm.Ai21labsConfigMeta != nil {
+		if dm.Ai21labsConfigMeta == nil {
+			dm.Ai21labsConfigMeta = &Ai21LabsConfigMeta{}
+		}
+		if dst.Ai21labsConfig == nil {
+			dst.Ai21labsConfig = new(serving.Ai21LabsConfig)
+		}
+		mergeAi21LabsConfig(dst.Ai21labsConfig, dm.Ai21labsConfigMeta, src.Ai21labsConfig, sm.Ai21labsConfigMeta)
+		dm.F[fExternalModel_Ai21labsConfig] = sm.F[fExternalModel_Ai21labsConfig]
+	}
+	if sm.AmazonBedrockConfigMeta != nil {
+		if dm.AmazonBedrockConfigMeta == nil {
+			dm.AmazonBedrockConfigMeta = &AmazonBedrockConfigMeta{}
+		}
+		if dst.AmazonBedrockConfig == nil {
+			dst.AmazonBedrockConfig = new(serving.AmazonBedrockConfig)
+		}
+		mergeAmazonBedrockConfig(dst.AmazonBedrockConfig, dm.AmazonBedrockConfigMeta, src.AmazonBedrockConfig, sm.AmazonBedrockConfigMeta)
+		dm.F[fExternalModel_AmazonBedrockConfig] = sm.F[fExternalModel_AmazonBedrockConfig]
+	}
+	if sm.AnthropicConfigMeta != nil {
+		if dm.AnthropicConfigMeta == nil {
+			dm.AnthropicConfigMeta = &AnthropicConfigMeta{}
+		}
+		if dst.AnthropicConfig == nil {
+			dst.AnthropicConfig = new(serving.AnthropicConfig)
+		}
+		mergeAnthropicConfig(dst.AnthropicConfig, dm.AnthropicConfigMeta, src.AnthropicConfig, sm.AnthropicConfigMeta)
+		dm.F[fExternalModel_AnthropicConfig] = sm.F[fExternalModel_AnthropicConfig]
+	}
+	if sm.CohereConfigMeta != nil {
+		if dm.CohereConfigMeta == nil {
+			dm.CohereConfigMeta = &CohereConfigMeta{}
+		}
+		if dst.CohereConfig == nil {
+			dst.CohereConfig = new(serving.CohereConfig)
+		}
+		mergeCohereConfig(dst.CohereConfig, dm.CohereConfigMeta, src.CohereConfig, sm.CohereConfigMeta)
+		dm.F[fExternalModel_CohereConfig] = sm.F[fExternalModel_CohereConfig]
+	}
+	if sm.CustomProviderConfigMeta != nil {
+		if dm.CustomProviderConfigMeta == nil {
+			dm.CustomProviderConfigMeta = &CustomProviderConfigMeta{}
+		}
+		if dst.CustomProviderConfig == nil {
+			dst.CustomProviderConfig = new(serving.CustomProviderConfig)
+		}
+		mergeCustomProviderConfig(dst.CustomProviderConfig, dm.CustomProviderConfigMeta, src.CustomProviderConfig, sm.CustomProviderConfigMeta)
+		dm.F[fExternalModel_CustomProviderConfig] = sm.F[fExternalModel_CustomProviderConfig]
+	}
+	if sm.DatabricksModelServingConfigMeta != nil {
+		if dm.DatabricksModelServingConfigMeta == nil {
+			dm.DatabricksModelServingConfigMeta = &DatabricksModelServingConfigMeta{}
+		}
+		if dst.DatabricksModelServingConfig == nil {
+			dst.DatabricksModelServingConfig = new(serving.DatabricksModelServingConfig)
+		}
+		mergeDatabricksModelServingConfig(dst.DatabricksModelServingConfig, dm.DatabricksModelServingConfigMeta, src.DatabricksModelServingConfig, sm.DatabricksModelServingConfigMeta)
+		dm.F[fExternalModel_DatabricksModelServingConfig] = sm.F[fExternalModel_DatabricksModelServingConfig]
+	}
+	if sm.GoogleCloudVertexAiConfigMeta != nil {
+		if dm.GoogleCloudVertexAiConfigMeta == nil {
+			dm.GoogleCloudVertexAiConfigMeta = &GoogleCloudVertexAiConfigMeta{}
+		}
+		if dst.GoogleCloudVertexAiConfig == nil {
+			dst.GoogleCloudVertexAiConfig = new(serving.GoogleCloudVertexAiConfig)
+		}
+		mergeGoogleCloudVertexAiConfig(dst.GoogleCloudVertexAiConfig, dm.GoogleCloudVertexAiConfigMeta, src.GoogleCloudVertexAiConfig, sm.GoogleCloudVertexAiConfigMeta)
+		dm.F[fExternalModel_GoogleCloudVertexAiConfig] = sm.F[fExternalModel_GoogleCloudVertexAiConfig]
+	}
+	if sm.F[fExternalModel_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fExternalModel_Name] = sm.F[fExternalModel_Name]
+	}
+	if sm.OpenaiConfigMeta != nil {
+		if dm.OpenaiConfigMeta == nil {
+			dm.OpenaiConfigMeta = &OpenAiConfigMeta{}
+		}
+		if dst.OpenaiConfig == nil {
+			dst.OpenaiConfig = new(serving.OpenAiConfig)
+		}
+		mergeOpenAiConfig(dst.OpenaiConfig, dm.OpenaiConfigMeta, src.OpenaiConfig, sm.OpenaiConfigMeta)
+		dm.F[fExternalModel_OpenaiConfig] = sm.F[fExternalModel_OpenaiConfig]
+	}
+	if sm.PalmConfigMeta != nil {
+		if dm.PalmConfigMeta == nil {
+			dm.PalmConfigMeta = &PaLmConfigMeta{}
+		}
+		if dst.PalmConfig == nil {
+			dst.PalmConfig = new(serving.PaLmConfig)
+		}
+		mergePaLmConfig(dst.PalmConfig, dm.PalmConfigMeta, src.PalmConfig, sm.PalmConfigMeta)
+		dm.F[fExternalModel_PalmConfig] = sm.F[fExternalModel_PalmConfig]
+	}
+	if sm.F[fExternalModel_Provider].Pres == Set {
+		dst.Provider = src.Provider
+		dm.F[fExternalModel_Provider] = sm.F[fExternalModel_Provider]
+	}
+	if sm.F[fExternalModel_Task].Pres == Set {
+		dst.Task = src.Task
+		dm.F[fExternalModel_Task] = sm.F[fExternalModel_Task]
+	}
+}
+
+func mergeFallbackConfig(dst *serving.FallbackConfig, dm *FallbackConfigMeta, src *serving.FallbackConfig, sm *FallbackConfigMeta) {
+	if sm.F[fFallbackConfig_Enabled].Pres == Set {
+		dst.Enabled = src.Enabled
+		dm.F[fFallbackConfig_Enabled] = sm.F[fFallbackConfig_Enabled]
+	}
+}
+
+func mergeGoogleCloudVertexAiConfig(dst *serving.GoogleCloudVertexAiConfig, dm *GoogleCloudVertexAiConfigMeta, src *serving.GoogleCloudVertexAiConfig, sm *GoogleCloudVertexAiConfigMeta) {
+	if sm.F[fGoogleCloudVertexAiConfig_PrivateKey].Pres == Set {
+		dst.PrivateKey = src.PrivateKey
+		dm.F[fGoogleCloudVertexAiConfig_PrivateKey] = sm.F[fGoogleCloudVertexAiConfig_PrivateKey]
+	}
+	if sm.F[fGoogleCloudVertexAiConfig_PrivateKeyPlaintext].Pres == Set {
+		dst.PrivateKeyPlaintext = src.PrivateKeyPlaintext
+		dm.F[fGoogleCloudVertexAiConfig_PrivateKeyPlaintext] = sm.F[fGoogleCloudVertexAiConfig_PrivateKeyPlaintext]
+	}
+	if sm.F[fGoogleCloudVertexAiConfig_ProjectId].Pres == Set {
+		dst.ProjectId = src.ProjectId
+		dm.F[fGoogleCloudVertexAiConfig_ProjectId] = sm.F[fGoogleCloudVertexAiConfig_ProjectId]
+	}
+	if sm.F[fGoogleCloudVertexAiConfig_Region].Pres == Set {
+		dst.Region = src.Region
+		dm.F[fGoogleCloudVertexAiConfig_Region] = sm.F[fGoogleCloudVertexAiConfig_Region]
+	}
+}
+
+func mergeOpenAiConfig(dst *serving.OpenAiConfig, dm *OpenAiConfigMeta, src *serving.OpenAiConfig, sm *OpenAiConfigMeta) {
+	if sm.F[fOpenAiConfig_MicrosoftEntraClientId].Pres == Set {
+		dst.MicrosoftEntraClientId = src.MicrosoftEntraClientId
+		dm.F[fOpenAiConfig_MicrosoftEntraClientId] = sm.F[fOpenAiConfig_MicrosoftEntraClientId]
+	}
+	if sm.F[fOpenAiConfig_MicrosoftEntraClientSecret].Pres == Set {
+		dst.MicrosoftEntraClientSecret = src.MicrosoftEntraClientSecret
+		dm.F[fOpenAiConfig_MicrosoftEntraClientSecret] = sm.F[fOpenAiConfig_MicrosoftEntraClientSecret]
+	}
+	if sm.F[fOpenAiConfig_MicrosoftEntraClientSecretPlaintext].Pres == Set {
+		dst.MicrosoftEntraClientSecretPlaintext = src.MicrosoftEntraClientSecretPlaintext
+		dm.F[fOpenAiConfig_MicrosoftEntraClientSecretPlaintext] = sm.F[fOpenAiConfig_MicrosoftEntraClientSecretPlaintext]
+	}
+	if sm.F[fOpenAiConfig_MicrosoftEntraTenantId].Pres == Set {
+		dst.MicrosoftEntraTenantId = src.MicrosoftEntraTenantId
+		dm.F[fOpenAiConfig_MicrosoftEntraTenantId] = sm.F[fOpenAiConfig_MicrosoftEntraTenantId]
+	}
+	if sm.F[fOpenAiConfig_OpenaiApiBase].Pres == Set {
+		dst.OpenaiApiBase = src.OpenaiApiBase
+		dm.F[fOpenAiConfig_OpenaiApiBase] = sm.F[fOpenAiConfig_OpenaiApiBase]
+	}
+	if sm.F[fOpenAiConfig_OpenaiApiKey].Pres == Set {
+		dst.OpenaiApiKey = src.OpenaiApiKey
+		dm.F[fOpenAiConfig_OpenaiApiKey] = sm.F[fOpenAiConfig_OpenaiApiKey]
+	}
+	if sm.F[fOpenAiConfig_OpenaiApiKeyPlaintext].Pres == Set {
+		dst.OpenaiApiKeyPlaintext = src.OpenaiApiKeyPlaintext
+		dm.F[fOpenAiConfig_OpenaiApiKeyPlaintext] = sm.F[fOpenAiConfig_OpenaiApiKeyPlaintext]
+	}
+	if sm.F[fOpenAiConfig_OpenaiApiType].Pres == Set {
+		dst.OpenaiApiType = src.OpenaiApiType
+		dm.F[fOpenAiConfig_OpenaiApiType] = sm.F[fOpenAiConfig_OpenaiApiType]
+	}
+	if sm.F[fOpenAiConfig_OpenaiApiVersion].Pres == Set {
+		dst.OpenaiApiVersion = src.OpenaiApiVersion
+		dm.F[fOpenAiConfig_OpenaiApiVersion] = sm.F[fOpenAiConfig_OpenaiApiVersion]
+	}
+	if sm.F[fOpenAiConfig_OpenaiDeploymentName].Pres == Set {
+		dst.OpenaiDeploymentName = src.OpenaiDeploymentName
+		dm.F[fOpenAiConfig_OpenaiDeploymentName] = sm.F[fOpenAiConfig_OpenaiDeploymentName]
+	}
+	if sm.F[fOpenAiConfig_OpenaiOrganization].Pres == Set {
+		dst.OpenaiOrganization = src.OpenaiOrganization
+		dm.F[fOpenAiConfig_OpenaiOrganization] = sm.F[fOpenAiConfig_OpenaiOrganization]
+	}
+}
+
+func mergePaLmConfig(dst *serving.PaLmConfig, dm *PaLmConfigMeta, src *serving.PaLmConfig, sm *PaLmConfigMeta) {
+	if sm.F[fPaLmConfig_PalmApiKey].Pres == Set {
+		dst.PalmApiKey = src.PalmApiKey
+		dm.F[fPaLmConfig_PalmApiKey] = sm.F[fPaLmConfig_PalmApiKey]
+	}
+	if sm.F[fPaLmConfig_PalmApiKeyPlaintext].Pres == Set {
+		dst.PalmApiKeyPlaintext = src.PalmApiKeyPlaintext
+		dm.F[fPaLmConfig_PalmApiKeyPlaintext] = sm.F[fPaLmConfig_PalmApiKeyPlaintext]
+	}
+}
+
+func mergeserving_RateLimit(dst *serving.RateLimit, dm *serving_RateLimitMeta, src *serving.RateLimit, sm *serving_RateLimitMeta) {
+	if sm.F[fserving_RateLimit_Calls].Pres == Set {
+		dst.Calls = src.Calls
+		dm.F[fserving_RateLimit_Calls] = sm.F[fserving_RateLimit_Calls]
+	}
+	if sm.F[fserving_RateLimit_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fserving_RateLimit_Key] = sm.F[fserving_RateLimit_Key]
+	}
+	if sm.F[fserving_RateLimit_RenewalPeriod].Pres == Set {
+		dst.RenewalPeriod = src.RenewalPeriod
+		dm.F[fserving_RateLimit_RenewalPeriod] = sm.F[fserving_RateLimit_RenewalPeriod]
+	}
+}
+
+func mergeRoute(dst *serving.Route, dm *RouteMeta, src *serving.Route, sm *RouteMeta) {
+	if sm.F[fRoute_ServedEntityName].Pres == Set {
+		dst.ServedEntityName = src.ServedEntityName
+		dm.F[fRoute_ServedEntityName] = sm.F[fRoute_ServedEntityName]
+	}
+	if sm.F[fRoute_ServedModelName].Pres == Set {
+		dst.ServedModelName = src.ServedModelName
+		dm.F[fRoute_ServedModelName] = sm.F[fRoute_ServedModelName]
+	}
+	if sm.F[fRoute_TrafficPercentage].Pres == Set {
+		dst.TrafficPercentage = src.TrafficPercentage
+		dm.F[fRoute_TrafficPercentage] = sm.F[fRoute_TrafficPercentage]
+	}
+}
+
+func mergeServedEntityInput(dst *serving.ServedEntityInput, dm *ServedEntityInputMeta, src *serving.ServedEntityInput, sm *ServedEntityInputMeta) {
+	if sm.F[fServedEntityInput_BurstScalingEnabled].Pres == Set {
+		dst.BurstScalingEnabled = src.BurstScalingEnabled
+		dm.F[fServedEntityInput_BurstScalingEnabled] = sm.F[fServedEntityInput_BurstScalingEnabled]
+	}
+	if sm.F[fServedEntityInput_EntityName].Pres == Set {
+		dst.EntityName = src.EntityName
+		dm.F[fServedEntityInput_EntityName] = sm.F[fServedEntityInput_EntityName]
+	}
+	if sm.F[fServedEntityInput_EntityVersion].Pres == Set {
+		dst.EntityVersion = src.EntityVersion
+		dm.F[fServedEntityInput_EntityVersion] = sm.F[fServedEntityInput_EntityVersion]
+	}
+	if sm.F[fServedEntityInput_EnvironmentVars].Pres == Set {
+		if dst.EnvironmentVars == nil {
+			dst.EnvironmentVars = make(map[string]string, len(src.EnvironmentVars))
+		}
+		if dm.EnvironmentVarsMeta == nil {
+			dm.EnvironmentVarsMeta = make(map[string]FieldMeta, len(src.EnvironmentVars))
+		}
+		for k, v := range src.EnvironmentVars {
+			dst.EnvironmentVars[k] = v
+			dm.EnvironmentVarsMeta[k] = sm.EnvironmentVarsMeta[k]
+		}
+		if dm.F[fServedEntityInput_EnvironmentVars].Pres == Absent {
+			dm.F[fServedEntityInput_EnvironmentVars] = sm.F[fServedEntityInput_EnvironmentVars]
+		}
+	}
+	if sm.ExternalModelMeta != nil {
+		if dm.ExternalModelMeta == nil {
+			dm.ExternalModelMeta = &ExternalModelMeta{}
+		}
+		if dst.ExternalModel == nil {
+			dst.ExternalModel = new(serving.ExternalModel)
+		}
+		mergeExternalModel(dst.ExternalModel, dm.ExternalModelMeta, src.ExternalModel, sm.ExternalModelMeta)
+		dm.F[fServedEntityInput_ExternalModel] = sm.F[fServedEntityInput_ExternalModel]
+	}
+	if sm.F[fServedEntityInput_InstanceProfileArn].Pres == Set {
+		dst.InstanceProfileArn = src.InstanceProfileArn
+		dm.F[fServedEntityInput_InstanceProfileArn] = sm.F[fServedEntityInput_InstanceProfileArn]
+	}
+	if sm.F[fServedEntityInput_MaxProvisionedConcurrency].Pres == Set {
+		dst.MaxProvisionedConcurrency = src.MaxProvisionedConcurrency
+		dm.F[fServedEntityInput_MaxProvisionedConcurrency] = sm.F[fServedEntityInput_MaxProvisionedConcurrency]
+	}
+	if sm.F[fServedEntityInput_MaxProvisionedThroughput].Pres == Set {
+		dst.MaxProvisionedThroughput = src.MaxProvisionedThroughput
+		dm.F[fServedEntityInput_MaxProvisionedThroughput] = sm.F[fServedEntityInput_MaxProvisionedThroughput]
+	}
+	if sm.F[fServedEntityInput_MaxReplicas].Pres == Set {
+		dst.MaxReplicas = src.MaxReplicas
+		dm.F[fServedEntityInput_MaxReplicas] = sm.F[fServedEntityInput_MaxReplicas]
+	}
+	if sm.F[fServedEntityInput_MinProvisionedConcurrency].Pres == Set {
+		dst.MinProvisionedConcurrency = src.MinProvisionedConcurrency
+		dm.F[fServedEntityInput_MinProvisionedConcurrency] = sm.F[fServedEntityInput_MinProvisionedConcurrency]
+	}
+	if sm.F[fServedEntityInput_MinProvisionedThroughput].Pres == Set {
+		dst.MinProvisionedThroughput = src.MinProvisionedThroughput
+		dm.F[fServedEntityInput_MinProvisionedThroughput] = sm.F[fServedEntityInput_MinProvisionedThroughput]
+	}
+	if sm.F[fServedEntityInput_MinReplicas].Pres == Set {
+		dst.MinReplicas = src.MinReplicas
+		dm.F[fServedEntityInput_MinReplicas] = sm.F[fServedEntityInput_MinReplicas]
+	}
+	if sm.F[fServedEntityInput_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fServedEntityInput_Name] = sm.F[fServedEntityInput_Name]
+	}
+	if sm.F[fServedEntityInput_ProvisionedModelUnits].Pres == Set {
+		dst.ProvisionedModelUnits = src.ProvisionedModelUnits
+		dm.F[fServedEntityInput_ProvisionedModelUnits] = sm.F[fServedEntityInput_ProvisionedModelUnits]
+	}
+	if sm.F[fServedEntityInput_ScaleToZeroEnabled].Pres == Set {
+		dst.ScaleToZeroEnabled = src.ScaleToZeroEnabled
+		dm.F[fServedEntityInput_ScaleToZeroEnabled] = sm.F[fServedEntityInput_ScaleToZeroEnabled]
+	}
+	if sm.F[fServedEntityInput_WorkloadSize].Pres == Set {
+		dst.WorkloadSize = src.WorkloadSize
+		dm.F[fServedEntityInput_WorkloadSize] = sm.F[fServedEntityInput_WorkloadSize]
+	}
+	if sm.F[fServedEntityInput_WorkloadType].Pres == Set {
+		dst.WorkloadType = src.WorkloadType
+		dm.F[fServedEntityInput_WorkloadType] = sm.F[fServedEntityInput_WorkloadType]
+	}
+}
+
+func mergeServedModelInput(dst *serving.ServedModelInput, dm *ServedModelInputMeta, src *serving.ServedModelInput, sm *ServedModelInputMeta) {
+	if sm.F[fServedModelInput_BurstScalingEnabled].Pres == Set {
+		dst.BurstScalingEnabled = src.BurstScalingEnabled
+		dm.F[fServedModelInput_BurstScalingEnabled] = sm.F[fServedModelInput_BurstScalingEnabled]
+	}
+	if sm.F[fServedModelInput_EnvironmentVars].Pres == Set {
+		if dst.EnvironmentVars == nil {
+			dst.EnvironmentVars = make(map[string]string, len(src.EnvironmentVars))
+		}
+		if dm.EnvironmentVarsMeta == nil {
+			dm.EnvironmentVarsMeta = make(map[string]FieldMeta, len(src.EnvironmentVars))
+		}
+		for k, v := range src.EnvironmentVars {
+			dst.EnvironmentVars[k] = v
+			dm.EnvironmentVarsMeta[k] = sm.EnvironmentVarsMeta[k]
+		}
+		if dm.F[fServedModelInput_EnvironmentVars].Pres == Absent {
+			dm.F[fServedModelInput_EnvironmentVars] = sm.F[fServedModelInput_EnvironmentVars]
+		}
+	}
+	if sm.F[fServedModelInput_InstanceProfileArn].Pres == Set {
+		dst.InstanceProfileArn = src.InstanceProfileArn
+		dm.F[fServedModelInput_InstanceProfileArn] = sm.F[fServedModelInput_InstanceProfileArn]
+	}
+	if sm.F[fServedModelInput_MaxProvisionedConcurrency].Pres == Set {
+		dst.MaxProvisionedConcurrency = src.MaxProvisionedConcurrency
+		dm.F[fServedModelInput_MaxProvisionedConcurrency] = sm.F[fServedModelInput_MaxProvisionedConcurrency]
+	}
+	if sm.F[fServedModelInput_MaxProvisionedThroughput].Pres == Set {
+		dst.MaxProvisionedThroughput = src.MaxProvisionedThroughput
+		dm.F[fServedModelInput_MaxProvisionedThroughput] = sm.F[fServedModelInput_MaxProvisionedThroughput]
+	}
+	if sm.F[fServedModelInput_MinProvisionedConcurrency].Pres == Set {
+		dst.MinProvisionedConcurrency = src.MinProvisionedConcurrency
+		dm.F[fServedModelInput_MinProvisionedConcurrency] = sm.F[fServedModelInput_MinProvisionedConcurrency]
+	}
+	if sm.F[fServedModelInput_MinProvisionedThroughput].Pres == Set {
+		dst.MinProvisionedThroughput = src.MinProvisionedThroughput
+		dm.F[fServedModelInput_MinProvisionedThroughput] = sm.F[fServedModelInput_MinProvisionedThroughput]
+	}
+	if sm.F[fServedModelInput_ModelName].Pres == Set {
+		dst.ModelName = src.ModelName
+		dm.F[fServedModelInput_ModelName] = sm.F[fServedModelInput_ModelName]
+	}
+	if sm.F[fServedModelInput_ModelVersion].Pres == Set {
+		dst.ModelVersion = src.ModelVersion
+		dm.F[fServedModelInput_ModelVersion] = sm.F[fServedModelInput_ModelVersion]
+	}
+	if sm.F[fServedModelInput_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fServedModelInput_Name] = sm.F[fServedModelInput_Name]
+	}
+	if sm.F[fServedModelInput_ProvisionedModelUnits].Pres == Set {
+		dst.ProvisionedModelUnits = src.ProvisionedModelUnits
+		dm.F[fServedModelInput_ProvisionedModelUnits] = sm.F[fServedModelInput_ProvisionedModelUnits]
+	}
+	if sm.F[fServedModelInput_ScaleToZeroEnabled].Pres == Set {
+		dst.ScaleToZeroEnabled = src.ScaleToZeroEnabled
+		dm.F[fServedModelInput_ScaleToZeroEnabled] = sm.F[fServedModelInput_ScaleToZeroEnabled]
+	}
+	if sm.F[fServedModelInput_WorkloadSize].Pres == Set {
+		dst.WorkloadSize = src.WorkloadSize
+		dm.F[fServedModelInput_WorkloadSize] = sm.F[fServedModelInput_WorkloadSize]
+	}
+	if sm.F[fServedModelInput_WorkloadType].Pres == Set {
+		dst.WorkloadType = src.WorkloadType
+		dm.F[fServedModelInput_WorkloadType] = sm.F[fServedModelInput_WorkloadType]
+	}
+}
+
+func mergeTelemetryConfig(dst *serving.TelemetryConfig, dm *TelemetryConfigMeta, src *serving.TelemetryConfig, sm *TelemetryConfigMeta) {
+	if sm.F[fTelemetryConfig_EnabledTelemetryFeatures].Pres == Set {
+		dst.EnabledTelemetryFeatures = append(dst.EnabledTelemetryFeatures, src.EnabledTelemetryFeatures...)
+		if dm.F[fTelemetryConfig_EnabledTelemetryFeatures].Pres == Absent {
+			dm.F[fTelemetryConfig_EnabledTelemetryFeatures] = sm.F[fTelemetryConfig_EnabledTelemetryFeatures]
+		}
+	}
+	if sm.InferenceTableConfigMeta != nil {
+		if dm.InferenceTableConfigMeta == nil {
+			dm.InferenceTableConfigMeta = &TelemetryInferenceTableConfigMeta{}
+		}
+		if dst.InferenceTableConfig == nil {
+			dst.InferenceTableConfig = new(serving.TelemetryInferenceTableConfig)
+		}
+		mergeTelemetryInferenceTableConfig(dst.InferenceTableConfig, dm.InferenceTableConfigMeta, src.InferenceTableConfig, sm.InferenceTableConfigMeta)
+		dm.F[fTelemetryConfig_InferenceTableConfig] = sm.F[fTelemetryConfig_InferenceTableConfig]
+	}
+	if sm.TableNamesMeta != nil {
+		if dm.TableNamesMeta == nil {
+			dm.TableNamesMeta = &UnityCatalogTableNamesMeta{}
+		}
+		if dst.TableNames == nil {
+			dst.TableNames = new(serving.UnityCatalogTableNames)
+		}
+		mergeUnityCatalogTableNames(dst.TableNames, dm.TableNamesMeta, src.TableNames, sm.TableNamesMeta)
+		dm.F[fTelemetryConfig_TableNames] = sm.F[fTelemetryConfig_TableNames]
+	}
+	if sm.F[fTelemetryConfig_TelemetryProfileId].Pres == Set {
+		dst.TelemetryProfileId = src.TelemetryProfileId
+		dm.F[fTelemetryConfig_TelemetryProfileId] = sm.F[fTelemetryConfig_TelemetryProfileId]
+	}
+}
+
+func mergeTelemetryInferenceTableConfig(dst *serving.TelemetryInferenceTableConfig, dm *TelemetryInferenceTableConfigMeta, src *serving.TelemetryInferenceTableConfig, sm *TelemetryInferenceTableConfigMeta) {
+	if sm.F[fTelemetryInferenceTableConfig_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fTelemetryInferenceTableConfig_Name] = sm.F[fTelemetryInferenceTableConfig_Name]
+	}
+	if sm.F[fTelemetryInferenceTableConfig_SamplingFraction].Pres == Set {
+		dst.SamplingFraction = src.SamplingFraction
+		dm.F[fTelemetryInferenceTableConfig_SamplingFraction] = sm.F[fTelemetryInferenceTableConfig_SamplingFraction]
+	}
+}
+
+func mergeTrafficConfig(dst *serving.TrafficConfig, dm *TrafficConfigMeta, src *serving.TrafficConfig, sm *TrafficConfigMeta) {
+	if sm.F[fTrafficConfig_Routes].Pres == Set {
+		dst.Routes = append(dst.Routes, src.Routes...)
+		dm.RoutesMeta = append(dm.RoutesMeta, sm.RoutesMeta...)
+		if dm.F[fTrafficConfig_Routes].Pres == Absent {
+			dm.F[fTrafficConfig_Routes] = sm.F[fTrafficConfig_Routes]
+		}
+	}
+}
+
+func mergeUnityCatalogTableNames(dst *serving.UnityCatalogTableNames, dm *UnityCatalogTableNamesMeta, src *serving.UnityCatalogTableNames, sm *UnityCatalogTableNamesMeta) {
+	if sm.F[fUnityCatalogTableNames_AnnotationsTable].Pres == Set {
+		dst.AnnotationsTable = src.AnnotationsTable
+		dm.F[fUnityCatalogTableNames_AnnotationsTable] = sm.F[fUnityCatalogTableNames_AnnotationsTable]
+	}
+	if sm.F[fUnityCatalogTableNames_LogsTable].Pres == Set {
+		dst.LogsTable = src.LogsTable
+		dm.F[fUnityCatalogTableNames_LogsTable] = sm.F[fUnityCatalogTableNames_LogsTable]
+	}
+	if sm.F[fUnityCatalogTableNames_MetricsTable].Pres == Set {
+		dst.MetricsTable = src.MetricsTable
+		dm.F[fUnityCatalogTableNames_MetricsTable] = sm.F[fUnityCatalogTableNames_MetricsTable]
+	}
+	if sm.F[fUnityCatalogTableNames_TracesTable].Pres == Set {
+		dst.TracesTable = src.TracesTable
+		dm.F[fUnityCatalogTableNames_TracesTable] = sm.F[fUnityCatalogTableNames_TracesTable]
+	}
+}
+
+func mergeACLEntry(dst *snapshot.ACLEntry, dm *ACLEntryMeta, src *snapshot.ACLEntry, sm *ACLEntryMeta) {
+	if sm.F[fACLEntry_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fACLEntry_UserName] = sm.F[fACLEntry_UserName]
+	}
+	if sm.F[fACLEntry_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fACLEntry_GroupName] = sm.F[fACLEntry_GroupName]
+	}
+	if sm.F[fACLEntry_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fACLEntry_ServicePrincipalName] = sm.F[fACLEntry_ServicePrincipalName]
+	}
+	if sm.F[fACLEntry_PermissionLevel].Pres == Set {
+		dst.PermissionLevel = src.PermissionLevel
+		dm.F[fACLEntry_PermissionLevel] = sm.F[fACLEntry_PermissionLevel]
+	}
+}
+
+func mergeManagePrincipal(dst *snapshot.ManagePrincipal, dm *ManagePrincipalMeta, src *snapshot.ManagePrincipal, sm *ManagePrincipalMeta) {
+	if sm.F[fManagePrincipal_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fManagePrincipal_UserName] = sm.F[fManagePrincipal_UserName]
+	}
+	if sm.F[fManagePrincipal_GroupName].Pres == Set {
+		dst.GroupName = src.GroupName
+		dm.F[fManagePrincipal_GroupName] = sm.F[fManagePrincipal_GroupName]
+	}
+	if sm.F[fManagePrincipal_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fManagePrincipal_ServicePrincipalName] = sm.F[fManagePrincipal_ServicePrincipalName]
+	}
+}
+
+func mergeAlertStatementParameter(dst *sql.AlertStatementParameter, dm *AlertStatementParameterMeta, src *sql.AlertStatementParameter, sm *AlertStatementParameterMeta) {
+	if sm.F[fAlertStatementParameter_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fAlertStatementParameter_Name] = sm.F[fAlertStatementParameter_Name]
+	}
+	if sm.F[fAlertStatementParameter_Type].Pres == Set {
+		dst.Type = src.Type
+		dm.F[fAlertStatementParameter_Type] = sm.F[fAlertStatementParameter_Type]
+	}
+	if sm.F[fAlertStatementParameter_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fAlertStatementParameter_Value] = sm.F[fAlertStatementParameter_Value]
+	}
+}
+
+func mergeAlertV2Evaluation(dst *sql.AlertV2Evaluation, dm *AlertV2EvaluationMeta, src *sql.AlertV2Evaluation, sm *AlertV2EvaluationMeta) {
+	if sm.F[fAlertV2Evaluation_ComparisonOperator].Pres == Set {
+		dst.ComparisonOperator = src.ComparisonOperator
+		dm.F[fAlertV2Evaluation_ComparisonOperator] = sm.F[fAlertV2Evaluation_ComparisonOperator]
+	}
+	if sm.F[fAlertV2Evaluation_EmptyResultState].Pres == Set {
+		dst.EmptyResultState = src.EmptyResultState
+		dm.F[fAlertV2Evaluation_EmptyResultState] = sm.F[fAlertV2Evaluation_EmptyResultState]
+	}
+	if sm.F[fAlertV2Evaluation_LastEvaluatedAt].Pres == Set {
+		dst.LastEvaluatedAt = src.LastEvaluatedAt
+		dm.F[fAlertV2Evaluation_LastEvaluatedAt] = sm.F[fAlertV2Evaluation_LastEvaluatedAt]
+	}
+	if sm.NotificationMeta != nil {
+		if dm.NotificationMeta == nil {
+			dm.NotificationMeta = &AlertV2NotificationMeta{}
+		}
+		if dst.Notification == nil {
+			dst.Notification = new(sql.AlertV2Notification)
+		}
+		mergeAlertV2Notification(dst.Notification, dm.NotificationMeta, src.Notification, sm.NotificationMeta)
+		dm.F[fAlertV2Evaluation_Notification] = sm.F[fAlertV2Evaluation_Notification]
+	}
+	if sm.SourceMeta != nil {
+		if dm.SourceMeta == nil {
+			dm.SourceMeta = &AlertV2OperandColumnMeta{}
+		}
+		mergeAlertV2OperandColumn(&dst.Source, dm.SourceMeta, &src.Source, sm.SourceMeta)
+		dm.F[fAlertV2Evaluation_Source] = sm.F[fAlertV2Evaluation_Source]
+	}
+	if sm.F[fAlertV2Evaluation_State].Pres == Set {
+		dst.State = src.State
+		dm.F[fAlertV2Evaluation_State] = sm.F[fAlertV2Evaluation_State]
+	}
+	if sm.ThresholdMeta != nil {
+		if dm.ThresholdMeta == nil {
+			dm.ThresholdMeta = &AlertV2OperandMeta{}
+		}
+		if dst.Threshold == nil {
+			dst.Threshold = new(sql.AlertV2Operand)
+		}
+		mergeAlertV2Operand(dst.Threshold, dm.ThresholdMeta, src.Threshold, sm.ThresholdMeta)
+		dm.F[fAlertV2Evaluation_Threshold] = sm.F[fAlertV2Evaluation_Threshold]
+	}
+}
+
+func mergeAlertV2Notification(dst *sql.AlertV2Notification, dm *AlertV2NotificationMeta, src *sql.AlertV2Notification, sm *AlertV2NotificationMeta) {
+	if sm.F[fAlertV2Notification_NotifyOnOk].Pres == Set {
+		dst.NotifyOnOk = src.NotifyOnOk
+		dm.F[fAlertV2Notification_NotifyOnOk] = sm.F[fAlertV2Notification_NotifyOnOk]
+	}
+	if sm.F[fAlertV2Notification_RetriggerSeconds].Pres == Set {
+		dst.RetriggerSeconds = src.RetriggerSeconds
+		dm.F[fAlertV2Notification_RetriggerSeconds] = sm.F[fAlertV2Notification_RetriggerSeconds]
+	}
+	if sm.F[fAlertV2Notification_Subscriptions].Pres == Set {
+		dst.Subscriptions = append(dst.Subscriptions, src.Subscriptions...)
+		dm.SubscriptionsMeta = append(dm.SubscriptionsMeta, sm.SubscriptionsMeta...)
+		if dm.F[fAlertV2Notification_Subscriptions].Pres == Absent {
+			dm.F[fAlertV2Notification_Subscriptions] = sm.F[fAlertV2Notification_Subscriptions]
+		}
+	}
+}
+
+func mergeAlertV2Operand(dst *sql.AlertV2Operand, dm *AlertV2OperandMeta, src *sql.AlertV2Operand, sm *AlertV2OperandMeta) {
+	if sm.ColumnMeta != nil {
+		if dm.ColumnMeta == nil {
+			dm.ColumnMeta = &AlertV2OperandColumnMeta{}
+		}
+		if dst.Column == nil {
+			dst.Column = new(sql.AlertV2OperandColumn)
+		}
+		mergeAlertV2OperandColumn(dst.Column, dm.ColumnMeta, src.Column, sm.ColumnMeta)
+		dm.F[fAlertV2Operand_Column] = sm.F[fAlertV2Operand_Column]
+	}
+	if sm.ValueMeta != nil {
+		if dm.ValueMeta == nil {
+			dm.ValueMeta = &AlertV2OperandValueMeta{}
+		}
+		if dst.Value == nil {
+			dst.Value = new(sql.AlertV2OperandValue)
+		}
+		mergeAlertV2OperandValue(dst.Value, dm.ValueMeta, src.Value, sm.ValueMeta)
+		dm.F[fAlertV2Operand_Value] = sm.F[fAlertV2Operand_Value]
+	}
+}
+
+func mergeAlertV2OperandColumn(dst *sql.AlertV2OperandColumn, dm *AlertV2OperandColumnMeta, src *sql.AlertV2OperandColumn, sm *AlertV2OperandColumnMeta) {
+	if sm.F[fAlertV2OperandColumn_Aggregation].Pres == Set {
+		dst.Aggregation = src.Aggregation
+		dm.F[fAlertV2OperandColumn_Aggregation] = sm.F[fAlertV2OperandColumn_Aggregation]
+	}
+	if sm.F[fAlertV2OperandColumn_Display].Pres == Set {
+		dst.Display = src.Display
+		dm.F[fAlertV2OperandColumn_Display] = sm.F[fAlertV2OperandColumn_Display]
+	}
+	if sm.F[fAlertV2OperandColumn_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fAlertV2OperandColumn_Name] = sm.F[fAlertV2OperandColumn_Name]
+	}
+}
+
+func mergeAlertV2OperandValue(dst *sql.AlertV2OperandValue, dm *AlertV2OperandValueMeta, src *sql.AlertV2OperandValue, sm *AlertV2OperandValueMeta) {
+	if sm.F[fAlertV2OperandValue_BoolValue].Pres == Set {
+		dst.BoolValue = src.BoolValue
+		dm.F[fAlertV2OperandValue_BoolValue] = sm.F[fAlertV2OperandValue_BoolValue]
+	}
+	if sm.F[fAlertV2OperandValue_DoubleValue].Pres == Set {
+		dst.DoubleValue = src.DoubleValue
+		dm.F[fAlertV2OperandValue_DoubleValue] = sm.F[fAlertV2OperandValue_DoubleValue]
+	}
+	if sm.F[fAlertV2OperandValue_StringValue].Pres == Set {
+		dst.StringValue = src.StringValue
+		dm.F[fAlertV2OperandValue_StringValue] = sm.F[fAlertV2OperandValue_StringValue]
+	}
+}
+
+func mergeAlertV2RunAs(dst *sql.AlertV2RunAs, dm *AlertV2RunAsMeta, src *sql.AlertV2RunAs, sm *AlertV2RunAsMeta) {
+	if sm.F[fAlertV2RunAs_ServicePrincipalName].Pres == Set {
+		dst.ServicePrincipalName = src.ServicePrincipalName
+		dm.F[fAlertV2RunAs_ServicePrincipalName] = sm.F[fAlertV2RunAs_ServicePrincipalName]
+	}
+	if sm.F[fAlertV2RunAs_UserName].Pres == Set {
+		dst.UserName = src.UserName
+		dm.F[fAlertV2RunAs_UserName] = sm.F[fAlertV2RunAs_UserName]
+	}
+}
+
+func mergeAlertV2Subscription(dst *sql.AlertV2Subscription, dm *AlertV2SubscriptionMeta, src *sql.AlertV2Subscription, sm *AlertV2SubscriptionMeta) {
+	if sm.F[fAlertV2Subscription_DestinationId].Pres == Set {
+		dst.DestinationId = src.DestinationId
+		dm.F[fAlertV2Subscription_DestinationId] = sm.F[fAlertV2Subscription_DestinationId]
+	}
+	if sm.F[fAlertV2Subscription_UserEmail].Pres == Set {
+		dst.UserEmail = src.UserEmail
+		dm.F[fAlertV2Subscription_UserEmail] = sm.F[fAlertV2Subscription_UserEmail]
+	}
+}
+
+func mergeChannel(dst *sql.Channel, dm *ChannelMeta, src *sql.Channel, sm *ChannelMeta) {
+	if sm.F[fChannel_DbsqlVersion].Pres == Set {
+		dst.DbsqlVersion = src.DbsqlVersion
+		dm.F[fChannel_DbsqlVersion] = sm.F[fChannel_DbsqlVersion]
+	}
+	if sm.F[fChannel_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fChannel_Name] = sm.F[fChannel_Name]
+	}
+}
+
+func mergesql_CronSchedule(dst *sql.CronSchedule, dm *sql_CronScheduleMeta, src *sql.CronSchedule, sm *sql_CronScheduleMeta) {
+	if sm.F[fsql_CronSchedule_PauseStatus].Pres == Set {
+		dst.PauseStatus = src.PauseStatus
+		dm.F[fsql_CronSchedule_PauseStatus] = sm.F[fsql_CronSchedule_PauseStatus]
+	}
+	if sm.F[fsql_CronSchedule_QuartzCronSchedule].Pres == Set {
+		dst.QuartzCronSchedule = src.QuartzCronSchedule
+		dm.F[fsql_CronSchedule_QuartzCronSchedule] = sm.F[fsql_CronSchedule_QuartzCronSchedule]
+	}
+	if sm.F[fsql_CronSchedule_TimezoneId].Pres == Set {
+		dst.TimezoneId = src.TimezoneId
+		dm.F[fsql_CronSchedule_TimezoneId] = sm.F[fsql_CronSchedule_TimezoneId]
+	}
+}
+
+func mergeEndpointTagPair(dst *sql.EndpointTagPair, dm *EndpointTagPairMeta, src *sql.EndpointTagPair, sm *EndpointTagPairMeta) {
+	if sm.F[fEndpointTagPair_Key].Pres == Set {
+		dst.Key = src.Key
+		dm.F[fEndpointTagPair_Key] = sm.F[fEndpointTagPair_Key]
+	}
+	if sm.F[fEndpointTagPair_Value].Pres == Set {
+		dst.Value = src.Value
+		dm.F[fEndpointTagPair_Value] = sm.F[fEndpointTagPair_Value]
+	}
+}
+
+func mergeEndpointTags(dst *sql.EndpointTags, dm *EndpointTagsMeta, src *sql.EndpointTags, sm *EndpointTagsMeta) {
+	if sm.F[fEndpointTags_CustomTags].Pres == Set {
+		dst.CustomTags = append(dst.CustomTags, src.CustomTags...)
+		dm.CustomTagsMeta = append(dm.CustomTagsMeta, sm.CustomTagsMeta...)
+		if dm.F[fEndpointTags_CustomTags].Pres == Absent {
+			dm.F[fEndpointTags_CustomTags] = sm.F[fEndpointTags_CustomTags]
+		}
+	}
+}
+
+func mergeTime(dst *time.Time, dm *TimeMeta, src *time.Time, sm *TimeMeta) {
+}
+
+func mergevariable_Lookup(dst *variable.Lookup, dm *variable_LookupMeta, src *variable.Lookup, sm *variable_LookupMeta) {
+	if sm.F[fvariable_Lookup_Alert].Pres == Set {
 		dst.Alert = src.Alert
-		dm.F[fLookupAlert] = sm.F[fLookupAlert]
+		dm.F[fvariable_Lookup_Alert] = sm.F[fvariable_Lookup_Alert]
 	}
-	if sm.F[fLookupClusterPolicy].Pres == Set {
+	if sm.F[fvariable_Lookup_ClusterPolicy].Pres == Set {
 		dst.ClusterPolicy = src.ClusterPolicy
-		dm.F[fLookupClusterPolicy] = sm.F[fLookupClusterPolicy]
+		dm.F[fvariable_Lookup_ClusterPolicy] = sm.F[fvariable_Lookup_ClusterPolicy]
 	}
-	if sm.F[fLookupCluster].Pres == Set {
+	if sm.F[fvariable_Lookup_Cluster].Pres == Set {
 		dst.Cluster = src.Cluster
-		dm.F[fLookupCluster] = sm.F[fLookupCluster]
+		dm.F[fvariable_Lookup_Cluster] = sm.F[fvariable_Lookup_Cluster]
 	}
-	if sm.F[fLookupDashboard].Pres == Set {
+	if sm.F[fvariable_Lookup_Dashboard].Pres == Set {
 		dst.Dashboard = src.Dashboard
-		dm.F[fLookupDashboard] = sm.F[fLookupDashboard]
+		dm.F[fvariable_Lookup_Dashboard] = sm.F[fvariable_Lookup_Dashboard]
 	}
-	if sm.F[fLookupInstancePool].Pres == Set {
+	if sm.F[fvariable_Lookup_InstancePool].Pres == Set {
 		dst.InstancePool = src.InstancePool
-		dm.F[fLookupInstancePool] = sm.F[fLookupInstancePool]
+		dm.F[fvariable_Lookup_InstancePool] = sm.F[fvariable_Lookup_InstancePool]
 	}
-	if sm.F[fLookupJob].Pres == Set {
+	if sm.F[fvariable_Lookup_Job].Pres == Set {
 		dst.Job = src.Job
-		dm.F[fLookupJob] = sm.F[fLookupJob]
+		dm.F[fvariable_Lookup_Job] = sm.F[fvariable_Lookup_Job]
 	}
-	if sm.F[fLookupMetastore].Pres == Set {
+	if sm.F[fvariable_Lookup_Metastore].Pres == Set {
 		dst.Metastore = src.Metastore
-		dm.F[fLookupMetastore] = sm.F[fLookupMetastore]
+		dm.F[fvariable_Lookup_Metastore] = sm.F[fvariable_Lookup_Metastore]
 	}
-	if sm.F[fLookupNotificationDestination].Pres == Set {
+	if sm.F[fvariable_Lookup_NotificationDestination].Pres == Set {
 		dst.NotificationDestination = src.NotificationDestination
-		dm.F[fLookupNotificationDestination] = sm.F[fLookupNotificationDestination]
+		dm.F[fvariable_Lookup_NotificationDestination] = sm.F[fvariable_Lookup_NotificationDestination]
 	}
-	if sm.F[fLookupPipeline].Pres == Set {
+	if sm.F[fvariable_Lookup_Pipeline].Pres == Set {
 		dst.Pipeline = src.Pipeline
-		dm.F[fLookupPipeline] = sm.F[fLookupPipeline]
+		dm.F[fvariable_Lookup_Pipeline] = sm.F[fvariable_Lookup_Pipeline]
 	}
-	if sm.F[fLookupQuery].Pres == Set {
+	if sm.F[fvariable_Lookup_Query].Pres == Set {
 		dst.Query = src.Query
-		dm.F[fLookupQuery] = sm.F[fLookupQuery]
+		dm.F[fvariable_Lookup_Query] = sm.F[fvariable_Lookup_Query]
 	}
-	if sm.F[fLookupServicePrincipal].Pres == Set {
+	if sm.F[fvariable_Lookup_ServicePrincipal].Pres == Set {
 		dst.ServicePrincipal = src.ServicePrincipal
-		dm.F[fLookupServicePrincipal] = sm.F[fLookupServicePrincipal]
+		dm.F[fvariable_Lookup_ServicePrincipal] = sm.F[fvariable_Lookup_ServicePrincipal]
 	}
-	if sm.F[fLookupUsagePolicy].Pres == Set {
+	if sm.F[fvariable_Lookup_UsagePolicy].Pres == Set {
 		dst.UsagePolicy = src.UsagePolicy
-		dm.F[fLookupUsagePolicy] = sm.F[fLookupUsagePolicy]
+		dm.F[fvariable_Lookup_UsagePolicy] = sm.F[fvariable_Lookup_UsagePolicy]
 	}
-	if sm.F[fLookupWarehouse].Pres == Set {
+	if sm.F[fvariable_Lookup_Warehouse].Pres == Set {
 		dst.Warehouse = src.Warehouse
-		dm.F[fLookupWarehouse] = sm.F[fLookupWarehouse]
+		dm.F[fvariable_Lookup_Warehouse] = sm.F[fvariable_Lookup_Warehouse]
 	}
 }
 
 func mergeTargetVariable(dst *variable.TargetVariable, dm *TargetVariableMeta, src *variable.TargetVariable, sm *TargetVariableMeta) {
-	if sm.F[fTargetVariableType].Pres == Set {
+	if sm.F[fTargetVariable_Type].Pres == Set {
 		dst.Type = src.Type
-		dm.F[fTargetVariableType] = sm.F[fTargetVariableType]
+		dm.F[fTargetVariable_Type] = sm.F[fTargetVariable_Type]
 	}
-	if sm.F[fTargetVariableDefault].Pres == Set {
+	if sm.F[fTargetVariable_Default].Pres == Set {
 		dst.Default = src.Default
-		dm.F[fTargetVariableDefault] = sm.F[fTargetVariableDefault]
+		dm.F[fTargetVariable_Default] = sm.F[fTargetVariable_Default]
 	}
-	if sm.F[fTargetVariableDescription].Pres == Set {
+	if sm.F[fTargetVariable_Description].Pres == Set {
 		dst.Description = src.Description
-		dm.F[fTargetVariableDescription] = sm.F[fTargetVariableDescription]
+		dm.F[fTargetVariable_Description] = sm.F[fTargetVariable_Description]
 	}
-	if sm.F[fTargetVariableSensitive].Pres == Set {
+	if sm.F[fTargetVariable_Sensitive].Pres == Set {
 		dst.Sensitive = src.Sensitive
-		dm.F[fTargetVariableSensitive] = sm.F[fTargetVariableSensitive]
+		dm.F[fTargetVariable_Sensitive] = sm.F[fTargetVariable_Sensitive]
 	}
-	if sm.F[fTargetVariableValue].Pres == Set {
+	if sm.F[fTargetVariable_Value].Pres == Set {
 		dst.Value = src.Value
-		dm.F[fTargetVariableValue] = sm.F[fTargetVariableValue]
+		dm.F[fTargetVariable_Value] = sm.F[fTargetVariable_Value]
 	}
 	if sm.LookupMeta != nil {
 		if dm.LookupMeta == nil {
-			dm.LookupMeta = &LookupMeta{}
+			dm.LookupMeta = &variable_LookupMeta{}
 		}
 		if dst.Lookup == nil {
 			dst.Lookup = new(variable.Lookup)
 		}
-		mergeLookup(dst.Lookup, dm.LookupMeta, src.Lookup, sm.LookupMeta)
-		dm.F[fTargetVariableLookup] = sm.F[fTargetVariableLookup]
+		mergevariable_Lookup(dst.Lookup, dm.LookupMeta, src.Lookup, sm.LookupMeta)
+		dm.F[fTargetVariable_Lookup] = sm.F[fTargetVariable_Lookup]
 	}
 }
 
 func mergeVariable(dst *variable.Variable, dm *VariableMeta, src *variable.Variable, sm *VariableMeta) {
-	if sm.F[fVariableType].Pres == Set {
+	if sm.F[fVariable_Type].Pres == Set {
 		dst.Type = src.Type
-		dm.F[fVariableType] = sm.F[fVariableType]
+		dm.F[fVariable_Type] = sm.F[fVariable_Type]
 	}
-	if sm.F[fVariableDefault].Pres == Set {
+	if sm.F[fVariable_Default].Pres == Set {
 		dst.Default = src.Default
-		dm.F[fVariableDefault] = sm.F[fVariableDefault]
+		dm.F[fVariable_Default] = sm.F[fVariable_Default]
 	}
-	if sm.F[fVariableDescription].Pres == Set {
+	if sm.F[fVariable_Description].Pres == Set {
 		dst.Description = src.Description
-		dm.F[fVariableDescription] = sm.F[fVariableDescription]
+		dm.F[fVariable_Description] = sm.F[fVariable_Description]
 	}
-	if sm.F[fVariableSensitive].Pres == Set {
+	if sm.F[fVariable_Sensitive].Pres == Set {
 		dst.Sensitive = src.Sensitive
-		dm.F[fVariableSensitive] = sm.F[fVariableSensitive]
+		dm.F[fVariable_Sensitive] = sm.F[fVariable_Sensitive]
 	}
-	if sm.F[fVariableValue].Pres == Set {
+	if sm.F[fVariable_Value].Pres == Set {
 		dst.Value = src.Value
-		dm.F[fVariableValue] = sm.F[fVariableValue]
+		dm.F[fVariable_Value] = sm.F[fVariable_Value]
 	}
 	if sm.LookupMeta != nil {
 		if dm.LookupMeta == nil {
-			dm.LookupMeta = &LookupMeta{}
+			dm.LookupMeta = &variable_LookupMeta{}
 		}
 		if dst.Lookup == nil {
 			dst.Lookup = new(variable.Lookup)
 		}
-		mergeLookup(dst.Lookup, dm.LookupMeta, src.Lookup, sm.LookupMeta)
-		dm.F[fVariableLookup] = sm.F[fVariableLookup]
+		mergevariable_Lookup(dst.Lookup, dm.LookupMeta, src.Lookup, sm.LookupMeta)
+		dm.F[fVariable_Lookup] = sm.F[fVariable_Lookup]
+	}
+}
+
+func mergeDeltaSyncVectorIndexSpecRequest(dst *vectorsearch.DeltaSyncVectorIndexSpecRequest, dm *DeltaSyncVectorIndexSpecRequestMeta, src *vectorsearch.DeltaSyncVectorIndexSpecRequest, sm *DeltaSyncVectorIndexSpecRequestMeta) {
+	if sm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex].Pres == Set {
+		dst.ColumnsToIndex = append(dst.ColumnsToIndex, src.ColumnsToIndex...)
+		if dm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex].Pres == Absent {
+			dm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex] = sm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex]
+		}
+	}
+	if sm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync].Pres == Set {
+		dst.ColumnsToSync = append(dst.ColumnsToSync, src.ColumnsToSync...)
+		if dm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync].Pres == Absent {
+			dm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync] = sm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync]
+		}
+	}
+	if sm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingSourceColumns].Pres == Set {
+		dst.EmbeddingSourceColumns = append(dst.EmbeddingSourceColumns, src.EmbeddingSourceColumns...)
+		dm.EmbeddingSourceColumnsMeta = append(dm.EmbeddingSourceColumnsMeta, sm.EmbeddingSourceColumnsMeta...)
+		if dm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingSourceColumns].Pres == Absent {
+			dm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingSourceColumns] = sm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingSourceColumns]
+		}
+	}
+	if sm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingVectorColumns].Pres == Set {
+		dst.EmbeddingVectorColumns = append(dst.EmbeddingVectorColumns, src.EmbeddingVectorColumns...)
+		dm.EmbeddingVectorColumnsMeta = append(dm.EmbeddingVectorColumnsMeta, sm.EmbeddingVectorColumnsMeta...)
+		if dm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingVectorColumns].Pres == Absent {
+			dm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingVectorColumns] = sm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingVectorColumns]
+		}
+	}
+	if sm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingWritebackTable].Pres == Set {
+		dst.EmbeddingWritebackTable = src.EmbeddingWritebackTable
+		dm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingWritebackTable] = sm.F[fDeltaSyncVectorIndexSpecRequest_EmbeddingWritebackTable]
+	}
+	if sm.F[fDeltaSyncVectorIndexSpecRequest_PipelineType].Pres == Set {
+		dst.PipelineType = src.PipelineType
+		dm.F[fDeltaSyncVectorIndexSpecRequest_PipelineType] = sm.F[fDeltaSyncVectorIndexSpecRequest_PipelineType]
+	}
+	if sm.F[fDeltaSyncVectorIndexSpecRequest_SourceTable].Pres == Set {
+		dst.SourceTable = src.SourceTable
+		dm.F[fDeltaSyncVectorIndexSpecRequest_SourceTable] = sm.F[fDeltaSyncVectorIndexSpecRequest_SourceTable]
+	}
+}
+
+func mergeDirectAccessVectorIndexSpec(dst *vectorsearch.DirectAccessVectorIndexSpec, dm *DirectAccessVectorIndexSpecMeta, src *vectorsearch.DirectAccessVectorIndexSpec, sm *DirectAccessVectorIndexSpecMeta) {
+	if sm.F[fDirectAccessVectorIndexSpec_EmbeddingSourceColumns].Pres == Set {
+		dst.EmbeddingSourceColumns = append(dst.EmbeddingSourceColumns, src.EmbeddingSourceColumns...)
+		dm.EmbeddingSourceColumnsMeta = append(dm.EmbeddingSourceColumnsMeta, sm.EmbeddingSourceColumnsMeta...)
+		if dm.F[fDirectAccessVectorIndexSpec_EmbeddingSourceColumns].Pres == Absent {
+			dm.F[fDirectAccessVectorIndexSpec_EmbeddingSourceColumns] = sm.F[fDirectAccessVectorIndexSpec_EmbeddingSourceColumns]
+		}
+	}
+	if sm.F[fDirectAccessVectorIndexSpec_EmbeddingVectorColumns].Pres == Set {
+		dst.EmbeddingVectorColumns = append(dst.EmbeddingVectorColumns, src.EmbeddingVectorColumns...)
+		dm.EmbeddingVectorColumnsMeta = append(dm.EmbeddingVectorColumnsMeta, sm.EmbeddingVectorColumnsMeta...)
+		if dm.F[fDirectAccessVectorIndexSpec_EmbeddingVectorColumns].Pres == Absent {
+			dm.F[fDirectAccessVectorIndexSpec_EmbeddingVectorColumns] = sm.F[fDirectAccessVectorIndexSpec_EmbeddingVectorColumns]
+		}
+	}
+	if sm.F[fDirectAccessVectorIndexSpec_SchemaJson].Pres == Set {
+		dst.SchemaJson = src.SchemaJson
+		dm.F[fDirectAccessVectorIndexSpec_SchemaJson] = sm.F[fDirectAccessVectorIndexSpec_SchemaJson]
+	}
+}
+
+func mergeEmbeddingSourceColumn(dst *vectorsearch.EmbeddingSourceColumn, dm *EmbeddingSourceColumnMeta, src *vectorsearch.EmbeddingSourceColumn, sm *EmbeddingSourceColumnMeta) {
+	if sm.F[fEmbeddingSourceColumn_EmbeddingModelEndpointName].Pres == Set {
+		dst.EmbeddingModelEndpointName = src.EmbeddingModelEndpointName
+		dm.F[fEmbeddingSourceColumn_EmbeddingModelEndpointName] = sm.F[fEmbeddingSourceColumn_EmbeddingModelEndpointName]
+	}
+	if sm.F[fEmbeddingSourceColumn_ModelEndpointNameForQuery].Pres == Set {
+		dst.ModelEndpointNameForQuery = src.ModelEndpointNameForQuery
+		dm.F[fEmbeddingSourceColumn_ModelEndpointNameForQuery] = sm.F[fEmbeddingSourceColumn_ModelEndpointNameForQuery]
+	}
+	if sm.F[fEmbeddingSourceColumn_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fEmbeddingSourceColumn_Name] = sm.F[fEmbeddingSourceColumn_Name]
+	}
+}
+
+func mergeEmbeddingVectorColumn(dst *vectorsearch.EmbeddingVectorColumn, dm *EmbeddingVectorColumnMeta, src *vectorsearch.EmbeddingVectorColumn, sm *EmbeddingVectorColumnMeta) {
+	if sm.F[fEmbeddingVectorColumn_EmbeddingDimension].Pres == Set {
+		dst.EmbeddingDimension = src.EmbeddingDimension
+		dm.F[fEmbeddingVectorColumn_EmbeddingDimension] = sm.F[fEmbeddingVectorColumn_EmbeddingDimension]
+	}
+	if sm.F[fEmbeddingVectorColumn_Name].Pres == Set {
+		dst.Name = src.Name
+		dm.F[fEmbeddingVectorColumn_Name] = sm.F[fEmbeddingVectorColumn_Name]
+	}
+}
+
+func mergeAzureKeyVaultSecretScopeMetadata(dst *workspace.AzureKeyVaultSecretScopeMetadata, dm *AzureKeyVaultSecretScopeMetadataMeta, src *workspace.AzureKeyVaultSecretScopeMetadata, sm *AzureKeyVaultSecretScopeMetadataMeta) {
+	if sm.F[fAzureKeyVaultSecretScopeMetadata_DnsName].Pres == Set {
+		dst.DnsName = src.DnsName
+		dm.F[fAzureKeyVaultSecretScopeMetadata_DnsName] = sm.F[fAzureKeyVaultSecretScopeMetadata_DnsName]
+	}
+	if sm.F[fAzureKeyVaultSecretScopeMetadata_ResourceId].Pres == Set {
+		dst.ResourceId = src.ResourceId
+		dm.F[fAzureKeyVaultSecretScopeMetadata_ResourceId] = sm.F[fAzureKeyVaultSecretScopeMetadata_ResourceId]
 	}
 }
 
@@ -1826,6 +18078,50 @@ func equalPermission(a, b *resources.Permission) bool {
 	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
 }
 
+func equalAppPermission(a, b *resources.AppPermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalClusterPermission(a, b *resources.ClusterPermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalClusterPolicyPermission(a, b *resources.ClusterPolicyPermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalInstancePoolPermission(a, b *resources.InstancePoolPermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
 func equalJobPermission(a, b *resources.JobPermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalMlflowExperimentPermission(a, b *resources.MlflowExperimentPermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalMlflowModelPermission(a, b *resources.MlflowModelPermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalModelServingEndpointPermission(a, b *resources.ModelServingEndpointPermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalPipelinePermission(a, b *resources.PipelinePermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalSecretScopePermission(a, b *resources.SecretScopePermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalSqlWarehousePermission(a, b *resources.SqlWarehousePermission) bool {
+	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
+}
+
+func equalVectorSearchEndpointPermission(a, b *resources.VectorSearchEndpointPermission) bool {
 	return a.Level == b.Level && a.UserName == b.UserName && a.ServicePrincipalName == b.ServicePrincipalName && a.GroupName == b.GroupName
 }

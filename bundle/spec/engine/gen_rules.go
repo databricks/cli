@@ -308,7 +308,7 @@ func (s *state) rule_resources_jobs_x_queue(k0 rt.Opt[string]) {
 	if !s.hasResourcesJobsQueue(k0) {
 		obj := &jobs.QueueSettings{Enabled: bool(true)}
 		mm := &QueueSettingsMeta{Self: FieldMeta{Pres: Set}}
-		mm.F[fQueueSettingsEnabled] = FieldMeta{Pres: Set}
+		mm.F[fQueueSettings_Enabled] = FieldMeta{Pres: Set}
 		s.setObjResourcesJobsQueue(k0, obj, mm)
 	}
 }
@@ -425,7 +425,7 @@ func (s *state) getBundleTarget() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleTarget].Pres != Set {
+	if m2.F[fBundle_Target].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Target))
@@ -590,7 +590,7 @@ func (s *state) hasBundleTarget() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fBundleTarget].Pres != Set {
+	if m2.F[fBundle_Target].Pres != Set {
 		return false
 	}
 	_ = c1
@@ -610,7 +610,7 @@ func (s *state) getTargetsMode(k0 rt.Opt[string]) rt.Opt[string] {
 	if c3 == nil || m4 == nil {
 		return rt.Opt[string]{}
 	}
-	if m4.F[fTargetMode].Pres != Set {
+	if m4.F[fTarget_Mode].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c3.Mode))
@@ -623,7 +623,7 @@ func (s *state) getBundleMode() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleMode].Pres != Set {
+	if m2.F[fBundle_Mode].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Mode))
@@ -638,10 +638,10 @@ func (s *state) setBundleMode(v rt.Opt[string]) {
 	m2 := m0.BundleMeta
 	if v.Ok {
 		c1.Mode = config.Mode(v.V)
-		m2.F[fBundleMode] = FieldMeta{Pos: m2.F[fBundleMode].Pos, Pres: Set}
+		m2.F[fBundle_Mode] = FieldMeta{Pos: m2.F[fBundle_Mode].Pos, Pres: Set}
 	} else {
 		c1.Mode = ""
-		m2.F[fBundleMode].Pres = Absent
+		m2.F[fBundle_Mode].Pres = Absent
 	}
 }
 
@@ -663,7 +663,7 @@ func (s *state) hasBundleComputeId() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fBundleComputeId].Pres != Set {
+	if m2.F[fBundle_ComputeId].Pres != Set {
 		return false
 	}
 	_ = c1
@@ -683,7 +683,7 @@ func (s *state) getTargetsClusterId(k0 rt.Opt[string]) rt.Opt[string] {
 	if c3 == nil || m4 == nil {
 		return rt.Opt[string]{}
 	}
-	if m4.F[fTargetClusterId].Pres != Set {
+	if m4.F[fTarget_ClusterId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c3.ClusterId))
@@ -696,7 +696,7 @@ func (s *state) getBundleClusterId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleClusterId].Pres != Set {
+	if m2.F[fBundle_ClusterId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.ClusterId))
@@ -709,7 +709,7 @@ func (s *state) getBundleComputeId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleComputeId].Pres != Set {
+	if m2.F[fBundle_ComputeId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.ComputeId))
@@ -724,10 +724,10 @@ func (s *state) setBundleClusterId(v rt.Opt[string]) {
 	m2 := m0.BundleMeta
 	if v.Ok {
 		c1.ClusterId = string(v.V)
-		m2.F[fBundleClusterId] = FieldMeta{Pos: m2.F[fBundleClusterId].Pos, Pres: Set}
+		m2.F[fBundle_ClusterId] = FieldMeta{Pos: m2.F[fBundle_ClusterId].Pos, Pres: Set}
 	} else {
 		c1.ClusterId = ""
-		m2.F[fBundleClusterId].Pres = Absent
+		m2.F[fBundle_ClusterId].Pres = Absent
 	}
 }
 
@@ -749,7 +749,7 @@ func (s *state) hasBundleClusterId() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fBundleClusterId].Pres != Set {
+	if m2.F[fBundle_ClusterId].Pres != Set {
 		return false
 	}
 	_ = c1
@@ -788,7 +788,7 @@ func (s *state) getTargetsDefault(k0 rt.Opt[string]) rt.Opt[bool] {
 	if c3.Default == nil {
 		return rt.Opt[bool]{}
 	}
-	if m4.F[fTargetDefault].Pres != Set {
+	if m4.F[fTarget_Default].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(*c3.Default))
@@ -829,10 +829,10 @@ func (s *state) setBundleTarget(v rt.Opt[string]) {
 	m2 := m0.BundleMeta
 	if v.Ok {
 		c1.Target = string(v.V)
-		m2.F[fBundleTarget] = FieldMeta{Pos: m2.F[fBundleTarget].Pos, Pres: Set}
+		m2.F[fBundle_Target] = FieldMeta{Pos: m2.F[fBundle_Target].Pos, Pres: Set}
 	} else {
 		c1.Target = ""
-		m2.F[fBundleTarget].Pres = Absent
+		m2.F[fBundle_Target].Pres = Absent
 	}
 }
 
@@ -869,10 +869,10 @@ func (s *state) setBundleEnvironment(v rt.Opt[string]) {
 	m2 := m0.BundleMeta
 	if v.Ok {
 		c1.Environment = string(v.V)
-		m2.F[fBundleEnvironment] = FieldMeta{Pos: m2.F[fBundleEnvironment].Pos, Pres: Set}
+		m2.F[fBundle_Environment] = FieldMeta{Pos: m2.F[fBundle_Environment].Pos, Pres: Set}
 	} else {
 		c1.Environment = ""
-		m2.F[fBundleEnvironment].Pres = Absent
+		m2.F[fBundle_Environment].Pres = Absent
 	}
 }
 
@@ -883,7 +883,7 @@ func (s *state) getBundleEnvironment() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleEnvironment].Pres != Set {
+	if m2.F[fBundle_Environment].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Environment))
@@ -913,7 +913,7 @@ func (s *state) getExperimentalImmutableFolder() rt.Opt[bool] {
 	if c1.ImmutableFolder == nil {
 		return rt.Opt[bool]{}
 	}
-	if m2.F[fExperimentalImmutableFolder].Pres != Set {
+	if m2.F[fExperimental_ImmutableFolder].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(*c1.ImmutableFolder))
@@ -929,7 +929,7 @@ func (s *state) getPresetsSourceLinkedDeployment() rt.Opt[bool] {
 	if c1.SourceLinkedDeployment == nil {
 		return rt.Opt[bool]{}
 	}
-	if m2.F[fPresetsSourceLinkedDeployment].Pres != Set {
+	if m2.F[fPresets_SourceLinkedDeployment].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(*c1.SourceLinkedDeployment))
@@ -944,10 +944,10 @@ func (s *state) setWorkspaceSyncMode(v rt.Opt[string]) {
 	m2 := m0.WorkspaceMeta
 	if v.Ok {
 		c1.SyncMode = config.SyncMode(v.V)
-		m2.F[fWorkspaceSyncMode] = FieldMeta{Pos: m2.F[fWorkspaceSyncMode].Pos, Pres: Set}
+		m2.F[fWorkspace_SyncMode] = FieldMeta{Pos: m2.F[fWorkspace_SyncMode].Pos, Pres: Set}
 	} else {
 		c1.SyncMode = ""
-		m2.F[fWorkspaceSyncMode].Pres = Absent
+		m2.F[fWorkspace_SyncMode].Pres = Absent
 	}
 }
 
@@ -958,7 +958,7 @@ func (s *state) getWorkspaceSyncMode() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceSyncMode].Pres != Set {
+	if m2.F[fWorkspace_SyncMode].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.SyncMode))
@@ -984,10 +984,10 @@ func (s *state) setWorkspaceRootPath(v rt.Opt[string]) {
 	m2 := m0.WorkspaceMeta
 	if v.Ok {
 		c1.RootPath = string(v.V)
-		m2.F[fWorkspaceRootPath] = FieldMeta{Pos: m2.F[fWorkspaceRootPath].Pos, Pres: Set}
+		m2.F[fWorkspace_RootPath] = FieldMeta{Pos: m2.F[fWorkspace_RootPath].Pos, Pres: Set}
 	} else {
 		c1.RootPath = ""
-		m2.F[fWorkspaceRootPath].Pres = Absent
+		m2.F[fWorkspace_RootPath].Pres = Absent
 	}
 }
 
@@ -998,7 +998,7 @@ func (s *state) getWorkspaceRootPath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceRootPath].Pres != Set {
+	if m2.F[fWorkspace_RootPath].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.RootPath))
@@ -1048,7 +1048,7 @@ func (s *state) hasTargetsWorkspaceRootPath(k0 rt.Opt[string]) bool {
 	if m6 == nil {
 		return false
 	}
-	if m6.F[fWorkspaceRootPath].Pres != Set {
+	if m6.F[fWorkspace_RootPath].Pres != Set {
 		return false
 	}
 	_ = c5
@@ -1076,7 +1076,7 @@ func (s *state) getTargetsWorkspaceRootPath(k0 rt.Opt[string]) rt.Opt[string] {
 	if m6 == nil {
 		return rt.Opt[string]{}
 	}
-	if m6.F[fWorkspaceRootPath].Pres != Set {
+	if m6.F[fWorkspace_RootPath].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.RootPath))
@@ -1166,10 +1166,10 @@ func (s *state) setWorkspaceFilePath(v rt.Opt[string]) {
 	m2 := m0.WorkspaceMeta
 	if v.Ok {
 		c1.FilePath = string(v.V)
-		m2.F[fWorkspaceFilePath] = FieldMeta{Pos: m2.F[fWorkspaceFilePath].Pos, Pres: Set}
+		m2.F[fWorkspace_FilePath] = FieldMeta{Pos: m2.F[fWorkspace_FilePath].Pos, Pres: Set}
 	} else {
 		c1.FilePath = ""
-		m2.F[fWorkspaceFilePath].Pres = Absent
+		m2.F[fWorkspace_FilePath].Pres = Absent
 	}
 }
 
@@ -1180,7 +1180,7 @@ func (s *state) getWorkspaceFilePath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceFilePath].Pres != Set {
+	if m2.F[fWorkspace_FilePath].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.FilePath))
@@ -1204,7 +1204,7 @@ func (s *state) hasWorkspaceFilePath() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fWorkspaceFilePath].Pres != Set {
+	if m2.F[fWorkspace_FilePath].Pres != Set {
 		return false
 	}
 	_ = c1
@@ -1220,10 +1220,10 @@ func (s *state) setWorkspaceArtifactPath(v rt.Opt[string]) {
 	m2 := m0.WorkspaceMeta
 	if v.Ok {
 		c1.ArtifactPath = string(v.V)
-		m2.F[fWorkspaceArtifactPath] = FieldMeta{Pos: m2.F[fWorkspaceArtifactPath].Pos, Pres: Set}
+		m2.F[fWorkspace_ArtifactPath] = FieldMeta{Pos: m2.F[fWorkspace_ArtifactPath].Pos, Pres: Set}
 	} else {
 		c1.ArtifactPath = ""
-		m2.F[fWorkspaceArtifactPath].Pres = Absent
+		m2.F[fWorkspace_ArtifactPath].Pres = Absent
 	}
 }
 
@@ -1234,7 +1234,7 @@ func (s *state) getWorkspaceArtifactPath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceArtifactPath].Pres != Set {
+	if m2.F[fWorkspace_ArtifactPath].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.ArtifactPath))
@@ -1260,10 +1260,10 @@ func (s *state) setWorkspaceResourcePath(v rt.Opt[string]) {
 	m2 := m0.WorkspaceMeta
 	if v.Ok {
 		c1.ResourcePath = string(v.V)
-		m2.F[fWorkspaceResourcePath] = FieldMeta{Pos: m2.F[fWorkspaceResourcePath].Pos, Pres: Set}
+		m2.F[fWorkspace_ResourcePath] = FieldMeta{Pos: m2.F[fWorkspace_ResourcePath].Pos, Pres: Set}
 	} else {
 		c1.ResourcePath = ""
-		m2.F[fWorkspaceResourcePath].Pres = Absent
+		m2.F[fWorkspace_ResourcePath].Pres = Absent
 	}
 }
 
@@ -1274,7 +1274,7 @@ func (s *state) getWorkspaceResourcePath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceResourcePath].Pres != Set {
+	if m2.F[fWorkspace_ResourcePath].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.ResourcePath))
@@ -1300,10 +1300,10 @@ func (s *state) setWorkspaceStatePath(v rt.Opt[string]) {
 	m2 := m0.WorkspaceMeta
 	if v.Ok {
 		c1.StatePath = string(v.V)
-		m2.F[fWorkspaceStatePath] = FieldMeta{Pos: m2.F[fWorkspaceStatePath].Pos, Pres: Set}
+		m2.F[fWorkspace_StatePath] = FieldMeta{Pos: m2.F[fWorkspace_StatePath].Pos, Pres: Set}
 	} else {
 		c1.StatePath = ""
-		m2.F[fWorkspaceStatePath].Pres = Absent
+		m2.F[fWorkspace_StatePath].Pres = Absent
 	}
 }
 
@@ -1314,7 +1314,7 @@ func (s *state) getWorkspaceStatePath() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceStatePath].Pres != Set {
+	if m2.F[fWorkspace_StatePath].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.StatePath))
@@ -1344,7 +1344,7 @@ func (s *state) getVariablesDefault(k0 rt.Opt[string]) rt.Opt[any] {
 	if c3 == nil || m4 == nil {
 		return rt.Opt[any]{}
 	}
-	if m4.F[fVariableDefault].Pres != Set {
+	if m4.F[fVariable_Default].Pres != Set {
 		return rt.Opt[any]{}
 	}
 	return rt.Some(c3.Default)
@@ -1362,10 +1362,10 @@ func (s *state) setVariablesValue(k0 rt.Opt[string], v rt.Opt[any]) {
 	}
 	if v.Ok {
 		c3.Value = v.V
-		m4.F[fVariableValue] = FieldMeta{Pos: m4.F[fVariableValue].Pos, Pres: Set}
+		m4.F[fVariable_Value] = FieldMeta{Pos: m4.F[fVariable_Value].Pos, Pres: Set}
 	} else {
 		c3.Value = nil
-		m4.F[fVariableValue].Pres = Absent
+		m4.F[fVariable_Value].Pres = Absent
 	}
 }
 
@@ -1382,7 +1382,7 @@ func (s *state) hasVariablesValue(k0 rt.Opt[string]) bool {
 	if c3 == nil || m4 == nil {
 		return false
 	}
-	if m4.F[fVariableValue].Pres != Set {
+	if m4.F[fVariable_Value].Pres != Set {
 		return false
 	}
 	_ = c3
@@ -1398,10 +1398,10 @@ func (s *state) setPresetsNamePrefix(v rt.Opt[string]) {
 	m2 := m0.PresetsMeta
 	if v.Ok {
 		c1.NamePrefix = string(v.V)
-		m2.F[fPresetsNamePrefix] = FieldMeta{Pos: m2.F[fPresetsNamePrefix].Pos, Pres: Set}
+		m2.F[fPresets_NamePrefix] = FieldMeta{Pos: m2.F[fPresets_NamePrefix].Pos, Pres: Set}
 	} else {
 		c1.NamePrefix = ""
-		m2.F[fPresetsNamePrefix].Pres = Absent
+		m2.F[fPresets_NamePrefix].Pres = Absent
 	}
 }
 
@@ -1412,7 +1412,7 @@ func (s *state) getPresetsNamePrefix() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fPresetsNamePrefix].Pres != Set {
+	if m2.F[fPresets_NamePrefix].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.NamePrefix))
@@ -1438,10 +1438,10 @@ func (s *state) setPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
 	m2 := m0.PresetsMeta
 	if v.Ok {
 		c1.JobsMaxConcurrentRuns = int(v.V)
-		m2.F[fPresetsJobsMaxConcurrentRuns] = FieldMeta{Pos: m2.F[fPresetsJobsMaxConcurrentRuns].Pos, Pres: Set}
+		m2.F[fPresets_JobsMaxConcurrentRuns] = FieldMeta{Pos: m2.F[fPresets_JobsMaxConcurrentRuns].Pos, Pres: Set}
 	} else {
 		c1.JobsMaxConcurrentRuns = 0
-		m2.F[fPresetsJobsMaxConcurrentRuns].Pres = Absent
+		m2.F[fPresets_JobsMaxConcurrentRuns].Pres = Absent
 	}
 }
 
@@ -1452,7 +1452,7 @@ func (s *state) getPresetsJobsMaxConcurrentRuns() rt.Opt[int64] {
 	if m2 == nil {
 		return rt.Opt[int64]{}
 	}
-	if m2.F[fPresetsJobsMaxConcurrentRuns].Pres != Set {
+	if m2.F[fPresets_JobsMaxConcurrentRuns].Pres != Set {
 		return rt.Opt[int64]{}
 	}
 	return rt.Some(int64(c1.JobsMaxConcurrentRuns))
@@ -1467,10 +1467,10 @@ func (s *state) setPresetsTriggerPauseStatus(v rt.Opt[string]) {
 	m2 := m0.PresetsMeta
 	if v.Ok {
 		c1.TriggerPauseStatus = string(v.V)
-		m2.F[fPresetsTriggerPauseStatus] = FieldMeta{Pos: m2.F[fPresetsTriggerPauseStatus].Pos, Pres: Set}
+		m2.F[fPresets_TriggerPauseStatus] = FieldMeta{Pos: m2.F[fPresets_TriggerPauseStatus].Pos, Pres: Set}
 	} else {
 		c1.TriggerPauseStatus = ""
-		m2.F[fPresetsTriggerPauseStatus].Pres = Absent
+		m2.F[fPresets_TriggerPauseStatus].Pres = Absent
 	}
 }
 
@@ -1481,7 +1481,7 @@ func (s *state) getPresetsTriggerPauseStatus() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fPresetsTriggerPauseStatus].Pres != Set {
+	if m2.F[fPresets_TriggerPauseStatus].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.TriggerPauseStatus))
@@ -1505,7 +1505,7 @@ func (s *state) hasPresetsTriggerPauseStatus() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fPresetsTriggerPauseStatus].Pres != Set {
+	if m2.F[fPresets_TriggerPauseStatus].Pres != Set {
 		return false
 	}
 	_ = c1
@@ -1525,7 +1525,7 @@ func (s *state) getExperimentalSkipNamePrefixForSchema() rt.Opt[bool] {
 	if c1.SkipNamePrefixForSchema == nil {
 		return rt.Opt[bool]{}
 	}
-	if m2.F[fExperimentalSkipNamePrefixForSchema].Pres != Set {
+	if m2.F[fExperimental_SkipNamePrefixForSchema].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(*c1.SkipNamePrefixForSchema))
@@ -1549,7 +1549,7 @@ func (s *state) getResourcesJobsName(k0 rt.Opt[string]) rt.Opt[string] {
 	if c5 == nil || m6 == nil {
 		return rt.Opt[string]{}
 	}
-	if m6.F[fJobName].Pres != Set {
+	if m6.F[fJob_Name].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.JobSettings.Name))
@@ -1572,10 +1572,10 @@ func (s *state) setResourcesJobsName(k0 rt.Opt[string], v rt.Opt[string]) {
 	}
 	if v.Ok {
 		c5.JobSettings.Name = string(v.V)
-		m6.F[fJobName] = FieldMeta{Pos: m6.F[fJobName].Pos, Pres: Set}
+		m6.F[fJob_Name] = FieldMeta{Pos: m6.F[fJob_Name].Pos, Pres: Set}
 	} else {
 		c5.JobSettings.Name = ""
-		m6.F[fJobName].Pres = Absent
+		m6.F[fJob_Name].Pres = Absent
 	}
 }
 
@@ -1607,10 +1607,10 @@ func (s *state) setResourcesJobsMaxConcurrentRuns(k0 rt.Opt[string], v rt.Opt[in
 	}
 	if v.Ok {
 		c5.JobSettings.MaxConcurrentRuns = int(v.V)
-		m6.F[fJobMaxConcurrentRuns] = FieldMeta{Pos: m6.F[fJobMaxConcurrentRuns].Pos, Pres: Set}
+		m6.F[fJob_MaxConcurrentRuns] = FieldMeta{Pos: m6.F[fJob_MaxConcurrentRuns].Pos, Pres: Set}
 	} else {
 		c5.JobSettings.MaxConcurrentRuns = 0
-		m6.F[fJobMaxConcurrentRuns].Pres = Absent
+		m6.F[fJob_MaxConcurrentRuns].Pres = Absent
 	}
 }
 
@@ -1632,7 +1632,7 @@ func (s *state) getResourcesJobsMaxConcurrentRuns(k0 rt.Opt[string]) rt.Opt[int6
 	if c5 == nil || m6 == nil {
 		return rt.Opt[int64]{}
 	}
-	if m6.F[fJobMaxConcurrentRuns].Pres != Set {
+	if m6.F[fJob_MaxConcurrentRuns].Pres != Set {
 		return rt.Opt[int64]{}
 	}
 	return rt.Some(int64(c5.JobSettings.MaxConcurrentRuns))
@@ -1645,7 +1645,7 @@ func (s *state) hasPresetsJobsMaxConcurrentRuns() bool {
 	if m2 == nil {
 		return false
 	}
-	if m2.F[fPresetsJobsMaxConcurrentRuns].Pres != Set {
+	if m2.F[fPresets_JobsMaxConcurrentRuns].Pres != Set {
 		return false
 	}
 	_ = c1
@@ -1669,7 +1669,7 @@ func (s *state) setObjResourcesJobsQueue(k0 rt.Opt[string], obj *jobs.QueueSetti
 	}
 	c5.JobSettings.Queue = obj
 	m6.QueueMeta = mm
-	m6.F[fJobQueue] = FieldMeta{Pos: m6.F[fJobQueue].Pos, Pres: Set}
+	m6.F[fJob_Queue] = FieldMeta{Pos: m6.F[fJob_Queue].Pos, Pres: Set}
 }
 
 func (s *state) hasResourcesJobsQueue(k0 rt.Opt[string]) bool {
@@ -1728,7 +1728,7 @@ func (s *state) hasResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) bool {
 	if m8 == nil {
 		return false
 	}
-	if m8.F[fCronSchedulePauseStatus].Pres != Set {
+	if m8.F[fjobs_CronSchedule_PauseStatus].Pres != Set {
 		return false
 	}
 	_ = c7
@@ -1761,7 +1761,7 @@ func (s *state) getResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) rt.Opt[st
 	if m8 == nil {
 		return rt.Opt[string]{}
 	}
-	if m8.F[fCronSchedulePauseStatus].Pres != Set {
+	if m8.F[fjobs_CronSchedule_PauseStatus].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c7.PauseStatus))
@@ -1787,15 +1787,15 @@ func (s *state) setResourcesJobsSchedulePauseStatus(k0 rt.Opt[string], v rt.Opt[
 	}
 	c7 := c5.JobSettings.Schedule
 	if m6.ScheduleMeta == nil {
-		m6.ScheduleMeta = &CronScheduleMeta{}
+		m6.ScheduleMeta = &jobs_CronScheduleMeta{}
 	}
 	m8 := m6.ScheduleMeta
 	if v.Ok {
 		c7.PauseStatus = jobs.PauseStatus(v.V)
-		m8.F[fCronSchedulePauseStatus] = FieldMeta{Pos: m8.F[fCronSchedulePauseStatus].Pos, Pres: Set}
+		m8.F[fjobs_CronSchedule_PauseStatus] = FieldMeta{Pos: m8.F[fjobs_CronSchedule_PauseStatus].Pos, Pres: Set}
 	} else {
 		c7.PauseStatus = ""
-		m8.F[fCronSchedulePauseStatus].Pres = Absent
+		m8.F[fjobs_CronSchedule_PauseStatus].Pres = Absent
 	}
 }
 
@@ -1836,7 +1836,7 @@ func (s *state) hasResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) bool {
 	if m8 == nil {
 		return false
 	}
-	if m8.F[fContinuousPauseStatus].Pres != Set {
+	if m8.F[fContinuous_PauseStatus].Pres != Set {
 		return false
 	}
 	_ = c7
@@ -1869,7 +1869,7 @@ func (s *state) getResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) rt.Opt[
 	if m8 == nil {
 		return rt.Opt[string]{}
 	}
-	if m8.F[fContinuousPauseStatus].Pres != Set {
+	if m8.F[fContinuous_PauseStatus].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c7.PauseStatus))
@@ -1900,10 +1900,10 @@ func (s *state) setResourcesJobsContinuousPauseStatus(k0 rt.Opt[string], v rt.Op
 	m8 := m6.ContinuousMeta
 	if v.Ok {
 		c7.PauseStatus = jobs.PauseStatus(v.V)
-		m8.F[fContinuousPauseStatus] = FieldMeta{Pos: m8.F[fContinuousPauseStatus].Pos, Pres: Set}
+		m8.F[fContinuous_PauseStatus] = FieldMeta{Pos: m8.F[fContinuous_PauseStatus].Pos, Pres: Set}
 	} else {
 		c7.PauseStatus = ""
-		m8.F[fContinuousPauseStatus].Pres = Absent
+		m8.F[fContinuous_PauseStatus].Pres = Absent
 	}
 }
 
@@ -1944,7 +1944,7 @@ func (s *state) hasResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) bool {
 	if m8 == nil {
 		return false
 	}
-	if m8.F[fTriggerSettingsPauseStatus].Pres != Set {
+	if m8.F[fTriggerSettings_PauseStatus].Pres != Set {
 		return false
 	}
 	_ = c7
@@ -1977,7 +1977,7 @@ func (s *state) getResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) rt.Opt[str
 	if m8 == nil {
 		return rt.Opt[string]{}
 	}
-	if m8.F[fTriggerSettingsPauseStatus].Pres != Set {
+	if m8.F[fTriggerSettings_PauseStatus].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c7.PauseStatus))
@@ -2008,10 +2008,10 @@ func (s *state) setResourcesJobsTriggerPauseStatus(k0 rt.Opt[string], v rt.Opt[s
 	m8 := m6.TriggerMeta
 	if v.Ok {
 		c7.PauseStatus = jobs.PauseStatus(v.V)
-		m8.F[fTriggerSettingsPauseStatus] = FieldMeta{Pos: m8.F[fTriggerSettingsPauseStatus].Pos, Pres: Set}
+		m8.F[fTriggerSettings_PauseStatus] = FieldMeta{Pos: m8.F[fTriggerSettings_PauseStatus].Pos, Pres: Set}
 	} else {
 		c7.PauseStatus = ""
-		m8.F[fTriggerSettingsPauseStatus].Pres = Absent
+		m8.F[fTriggerSettings_PauseStatus].Pres = Absent
 	}
 }
 
@@ -2055,7 +2055,7 @@ func (s *state) getVariablesValue(k0 rt.Opt[string]) rt.Opt[any] {
 	if c3 == nil || m4 == nil {
 		return rt.Opt[any]{}
 	}
-	if m4.F[fVariableValue].Pres != Set {
+	if m4.F[fVariable_Value].Pres != Set {
 		return rt.Opt[any]{}
 	}
 	return rt.Some(c3.Value)
@@ -2068,7 +2068,7 @@ func (s *state) getBundleName() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleName].Pres != Set {
+	if m2.F[fBundle_Name].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Name))
@@ -2081,7 +2081,7 @@ func (s *state) getBundleForce() rt.Opt[bool] {
 	if m2 == nil {
 		return rt.Opt[bool]{}
 	}
-	if m2.F[fBundleForce].Pres != Set {
+	if m2.F[fBundle_Force].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(c1.Force))
@@ -2094,7 +2094,7 @@ func (s *state) getBundleEngine() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleEngine].Pres != Set {
+	if m2.F[fBundle_Engine].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Engine))
@@ -2107,7 +2107,7 @@ func (s *state) getBundleDatabricksCliVersion() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleDatabricksCliVersion].Pres != Set {
+	if m2.F[fBundle_DatabricksCliVersion].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.DatabricksCliVersion))
@@ -2120,7 +2120,7 @@ func (s *state) getBundleUuid() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fBundleUuid].Pres != Set {
+	if m2.F[fBundle_Uuid].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Uuid))
@@ -2133,7 +2133,7 @@ func (s *state) getWorkspaceHost() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceHost].Pres != Set {
+	if m2.F[fWorkspace_Host].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Host))
@@ -2146,7 +2146,7 @@ func (s *state) getWorkspaceProfile() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceProfile].Pres != Set {
+	if m2.F[fWorkspace_Profile].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Profile))
@@ -2159,7 +2159,7 @@ func (s *state) getWorkspaceAuthType() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceAuthType].Pres != Set {
+	if m2.F[fWorkspace_AuthType].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.AuthType))
@@ -2172,7 +2172,7 @@ func (s *state) getWorkspaceMetadataServiceUrl() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceMetadataServiceUrl].Pres != Set {
+	if m2.F[fWorkspace_MetadataServiceUrl].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.MetadataServiceURL))
@@ -2185,7 +2185,7 @@ func (s *state) getWorkspaceClientId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceClientId].Pres != Set {
+	if m2.F[fWorkspace_ClientId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.ClientID))
@@ -2198,7 +2198,7 @@ func (s *state) getWorkspaceGoogleServiceAccount() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceGoogleServiceAccount].Pres != Set {
+	if m2.F[fWorkspace_GoogleServiceAccount].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.GoogleServiceAccount))
@@ -2211,7 +2211,7 @@ func (s *state) getWorkspaceAzureWorkspaceResourceId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceAzureWorkspaceResourceId].Pres != Set {
+	if m2.F[fWorkspace_AzureWorkspaceResourceId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.AzureResourceID))
@@ -2227,7 +2227,7 @@ func (s *state) getWorkspaceAzureUseMsi() rt.Opt[bool] {
 	if c1.AzureUseMSI == nil {
 		return rt.Opt[bool]{}
 	}
-	if m2.F[fWorkspaceAzureUseMsi].Pres != Set {
+	if m2.F[fWorkspace_AzureUseMsi].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(*c1.AzureUseMSI))
@@ -2240,7 +2240,7 @@ func (s *state) getWorkspaceAzureClientId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceAzureClientId].Pres != Set {
+	if m2.F[fWorkspace_AzureClientId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.AzureClientID))
@@ -2253,7 +2253,7 @@ func (s *state) getWorkspaceAzureTenantId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceAzureTenantId].Pres != Set {
+	if m2.F[fWorkspace_AzureTenantId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.AzureTenantID))
@@ -2266,7 +2266,7 @@ func (s *state) getWorkspaceAzureEnvironment() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceAzureEnvironment].Pres != Set {
+	if m2.F[fWorkspace_AzureEnvironment].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.AzureEnvironment))
@@ -2279,7 +2279,7 @@ func (s *state) getWorkspaceAzureLoginAppId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceAzureLoginAppId].Pres != Set {
+	if m2.F[fWorkspace_AzureLoginAppId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.AzureLoginAppID))
@@ -2295,7 +2295,7 @@ func (s *state) getWorkspaceExperimentalIsUnifiedHost() rt.Opt[bool] {
 	if c1.ExperimentalIsUnifiedHost == nil {
 		return rt.Opt[bool]{}
 	}
-	if m2.F[fWorkspaceExperimentalIsUnifiedHost].Pres != Set {
+	if m2.F[fWorkspace_ExperimentalIsUnifiedHost].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(*c1.ExperimentalIsUnifiedHost))
@@ -2308,7 +2308,7 @@ func (s *state) getWorkspaceAccountId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceAccountId].Pres != Set {
+	if m2.F[fWorkspace_AccountId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.AccountID))
@@ -2321,7 +2321,7 @@ func (s *state) getWorkspaceWorkspaceId() rt.Opt[string] {
 	if m2 == nil {
 		return rt.Opt[string]{}
 	}
-	if m2.F[fWorkspaceWorkspaceId].Pres != Set {
+	if m2.F[fWorkspace_WorkspaceId].Pres != Set {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.WorkspaceID))
@@ -2337,7 +2337,7 @@ func (s *state) getPresetsPipelinesDevelopment() rt.Opt[bool] {
 	if c1.PipelinesDevelopment == nil {
 		return rt.Opt[bool]{}
 	}
-	if m2.F[fPresetsPipelinesDevelopment].Pres != Set {
+	if m2.F[fPresets_PipelinesDevelopment].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(*c1.PipelinesDevelopment))
@@ -2350,7 +2350,7 @@ func (s *state) getPresetsArtifactsDynamicVersion() rt.Opt[bool] {
 	if m2 == nil {
 		return rt.Opt[bool]{}
 	}
-	if m2.F[fPresetsArtifactsDynamicVersion].Pres != Set {
+	if m2.F[fPresets_ArtifactsDynamicVersion].Pres != Set {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(c1.ArtifactsDynamicVersion))

@@ -51,11 +51,13 @@ func run(specPath, outDir string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("schema: %d units in the slice, %d reached through the default allowlist\n", len(schema.Order), len(schema.auto))
+	fmt.Printf("schema: %d units reachable from the config root\n", len(schema.Order))
 
-	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}}
+	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}, plainFuncs: map[string]string{}}
 	units := schema.Sorted()
-	e.emitTypes(units)
+	if err := e.emitTypes(units); err != nil {
+		return err
+	}
 	for _, u := range units {
 		if err := e.emitDecode(u); err != nil {
 			return err
@@ -70,7 +72,7 @@ func run(specPath, outDir string) error {
 	}
 	files := []struct{ name, body string }{
 		{"gen_types.go", e.types.String()},
-		{"gen_decode.go", e.decode.String()},
+		{"gen_decode.go", e.decode.String() + e.plain.String()},
 		{"gen_merge.go", e.merge.String() + e.equal.String()},
 		{"gen_rules.go", rules},
 	}

@@ -77,15 +77,18 @@ func (e *emitter) emitMerge(u *Unit) error {
 func (e *emitter) emitMergeList(u *Unit, f *Field, c, acc string) error {
 	class := fieldClass(u.Name, f)
 	w := &e.merge
-	if f.Elem.Kind == KString {
+	if f.Elem.Kind != KObj {
 		fmt.Fprintf(w, "\tif sm.F[%s].Pres == Set {\n", c)
 		switch class {
 		case "":
 			fmt.Fprintf(w, "\t\tdst.%s = append(dst.%s, src.%s...)\n", acc, acc, acc)
 		case "set":
+			if !isScalar(f.Elem) || f.Elem.Kind == KAny {
+				return fmt.Errorf("%s.%s: class set needs a list of comparable scalars", u.Name, f.JSON)
+			}
 			fmt.Fprintf(w, "\t\tfor _, x := range src.%s {\n\t\t\tif !slices.Contains(dst.%s, x) {\n\t\t\t\tdst.%s = append(dst.%s, x)\n\t\t\t}\n\t\t}\n", acc, acc, acc, acc)
 		default:
-			return fmt.Errorf("%s.%s: class %s is not for a list of strings", u.Name, f.JSON, class)
+			return fmt.Errorf("%s.%s: class %s is not for a plain list", u.Name, f.JSON, class)
 		}
 		fmt.Fprintf(w, "\t\tif dm.F[%s].Pres == Absent {\n\t\t\tdm.F[%s] = sm.F[%s]\n\t\t}\n\t}\n", c, c, c)
 		return nil
@@ -136,16 +139,29 @@ func (e *emitter) emitMergeMap(f *Field, c, acc string) error {
 	metaType := e.childMetaType(f)
 	fmt.Fprintf(w, "\tif sm.F[%s].Pres == Set {\n", c)
 	fmt.Fprintf(w, "\t\tif dst.%s == nil {\n\t\t\tdst.%s = make(%s, len(src.%s))\n\t\t}\n", acc, acc, valType(f), acc)
-	fmt.Fprintf(w, "\t\tif dm.%sMeta == nil {\n\t\t\tdm.%sMeta = make(%s, len(src.%s))\n\t\t}\n", f.Name, f.Name, metaType, acc)
-	if f.Elem.Kind == KString {
+	switch {
+	case isScalar(f.Elem):
+		fmt.Fprintf(w, "\t\tif dm.%sMeta == nil {\n\t\t\tdm.%sMeta = make(%s, len(src.%s))\n\t\t}\n", f.Name, f.Name, metaType, acc)
 		fmt.Fprintf(w, "\t\tfor k, v := range src.%s {\n\t\t\tdst.%s[k] = v\n\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t}\n", acc, acc, f.Name, f.Name)
-	} else {
+	case f.Elem.Kind != KObj:
+		// a map of lists or maps: its entries are replaced whole, and carry no meta of their own
+		fmt.Fprintf(w, "\t\tfor k, v := range src.%s {\n\t\t\tdst.%s[k] = v\n\t\t}\n", acc, acc)
+	default:
+		fmt.Fprintf(w, "\t\tif dm.%sMeta == nil {\n\t\t\tdm.%sMeta = make(%s, len(src.%s))\n\t\t}\n", f.Name, f.Name, metaType, acc)
 		child := e.id(f.Elem.Unit)
-		fmt.Fprintf(w, "\t\tfor k, sv := range src.%s {\n\t\t\tif sv == nil {\n\t\t\t\tcontinue\n\t\t\t}\n", acc)
-		fmt.Fprintf(w, "\t\t\tif dv, ok := dst.%s[k]; ok && dv != nil {\n", acc)
-		fmt.Fprintf(w, "\t\t\t\tif dm.%sMeta[k] == nil {\n\t\t\t\t\tdm.%sMeta[k] = &%sMeta{}\n\t\t\t\t}\n", f.Name, f.Name, child)
-		fmt.Fprintf(w, "\t\t\t\tmerge%s(dv, dm.%sMeta[k], sv, sm.%sMeta[k])\n", child, f.Name, f.Name)
-		fmt.Fprintf(w, "\t\t\t} else {\n\t\t\t\tdst.%s[k] = sv\n\t\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t\t}\n\t\t}\n", acc, f.Name, f.Name)
+		if f.Elem.Ptr {
+			fmt.Fprintf(w, "\t\tfor k, sv := range src.%s {\n\t\t\tif sv == nil {\n\t\t\t\tcontinue\n\t\t\t}\n", acc)
+			fmt.Fprintf(w, "\t\t\tif dv, ok := dst.%s[k]; ok && dv != nil {\n", acc)
+			fmt.Fprintf(w, "\t\t\t\tif dm.%sMeta[k] == nil {\n\t\t\t\t\tdm.%sMeta[k] = &%sMeta{}\n\t\t\t\t}\n", f.Name, f.Name, child)
+			fmt.Fprintf(w, "\t\t\t\tmerge%s(dv, dm.%sMeta[k], sv, sm.%sMeta[k])\n", child, f.Name, f.Name)
+			fmt.Fprintf(w, "\t\t\t} else {\n\t\t\t\tdst.%s[k] = sv\n\t\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t\t}\n\t\t}\n", acc, f.Name, f.Name)
+		} else {
+			// a struct value is copied out of the map, merged, and stored back
+			fmt.Fprintf(w, "\t\tfor k, sv := range src.%s {\n\t\t\tif dv, ok := dst.%s[k]; ok {\n", acc, acc)
+			fmt.Fprintf(w, "\t\t\t\tif dm.%sMeta[k] == nil {\n\t\t\t\t\tdm.%sMeta[k] = &%sMeta{}\n\t\t\t\t}\n", f.Name, f.Name, child)
+			fmt.Fprintf(w, "\t\t\t\tmerge%s(&dv, dm.%sMeta[k], &sv, sm.%sMeta[k])\n\t\t\t\tdst.%s[k] = dv\n", child, f.Name, f.Name, acc)
+			fmt.Fprintf(w, "\t\t\t} else {\n\t\t\t\tdst.%s[k] = sv\n\t\t\t\tdm.%sMeta[k] = sm.%sMeta[k]\n\t\t\t}\n\t\t}\n", acc, f.Name, f.Name)
+		}
 	}
 	fmt.Fprintf(w, "\t\tif dm.F[%s].Pres == Absent {\n\t\t\tdm.F[%s] = sm.F[%s]\n\t\t}\n\t}\n", c, c, c)
 	return nil

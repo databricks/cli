@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // classRules is the merge class of a list by its path, from the spec's merge_class let. The path
@@ -49,7 +50,7 @@ func camel(s string) string {
 	up := true
 	for _, r := range s {
 		switch {
-		case r == '_' || r == '-':
+		case !unicode.IsLetter(r) && !unicode.IsDigit(r):
 			up = true
 		case up:
 			sb.WriteString(strings.ToUpper(string(r)))
@@ -71,13 +72,16 @@ type emitter struct {
 	equal  strings.Builder
 	// eqDone tracks units whose equality is generated (for the set class).
 	eqDone map[string]bool
+	// plain holds the generated decoders of plain values, and plainFuncs their names by Go type.
+	plain      strings.Builder
+	plainFuncs map[string]string
 }
 
 func (e *emitter) id(u *Unit) string { return e.ident[u.Name] }
 
 // constName names the F index of a field: fRootBundle style, unique within the package.
 func (e *emitter) constName(u *Unit, f *Field) string {
-	return "f" + e.id(u) + camel(f.JSON)
+	return "f" + e.id(u) + "_" + camel(f.JSON)
 }
 
 // valType is the Go type of a scalar field without the pointer.
@@ -93,16 +97,19 @@ func (e *emitter) childMetaType(f *Field) string {
 			return "[]" + e.id(f.Elem.Unit) + "Meta"
 		}
 	case KMap:
-		if f.Elem.Kind == KString {
-			return "map[string]FieldMeta"
+		if f.Elem.Kind == KObj {
+			return "map[" + f.KeyType + "]*" + e.id(f.Elem.Unit) + "Meta"
 		}
-		return "map[string]*" + e.id(f.Elem.Unit) + "Meta"
+		if isScalar(f.Elem) {
+			return "map[" + f.KeyType + "]FieldMeta"
+		}
 	}
 	return ""
 }
 
 // emitTypes writes the meta struct and the field index constants of every unit.
-func (e *emitter) emitTypes(units []*Unit) {
+func (e *emitter) emitTypes(units []*Unit) error {
+	consts := map[string]string{}
 	for _, u := range units {
 		id := e.id(u)
 		fmt.Fprintf(&e.types, "// %sMeta is the meta of a %s (see meta.go).\n", id, u.Name)
@@ -116,15 +123,21 @@ func (e *emitter) emitTypes(units []*Unit) {
 		if len(u.Fields) > 0 {
 			fmt.Fprintf(&e.types, "const (\n")
 			for i, f := range u.Fields {
+				c := e.constName(u, f)
+				if other, dup := consts[c]; dup {
+					return fmt.Errorf("field constant %s names both %s and %s.%s", c, other, u.Name, f.JSON)
+				}
+				consts[c] = u.Name + "." + f.JSON
 				if i == 0 {
-					fmt.Fprintf(&e.types, "\t%s = iota\n", e.constName(u, f))
+					fmt.Fprintf(&e.types, "\t%s = iota\n", c)
 				} else {
-					fmt.Fprintf(&e.types, "\t%s\n", e.constName(u, f))
+					fmt.Fprintf(&e.types, "\t%s\n", c)
 				}
 			}
 			e.types.WriteString(")\n\n")
 		}
 	}
+	return nil
 }
 
 // emitDecode writes decode<Unit>: one case per decoded key, unknown keys warn, ignored keys pass.
@@ -133,18 +146,16 @@ func (e *emitter) emitDecode(u *Unit) error {
 	fmt.Fprintf(&e.decode, "// decode%s decodes a %s mapping into dst. The caller has checked that n is a mapping.\n", id, u.Name)
 	fmt.Fprintf(&e.decode, "func (d *decoder) decode%s(n *yaml.Node, dst *%s, m *%sMeta) {\n", id, u.GoType, id)
 	e.decode.WriteString("\tm.Self = FieldMeta{Pos: d.pos(n), Pres: Set}\n")
+	if len(u.Fields) == 0 {
+		// no field to decode: every key is unknown
+		e.decode.WriteString("\tfor i := 0; i+1 < len(n.Content); i += 2 {\n\t\td.unknown(n.Content[i])\n\t}\n}\n\n")
+		return nil
+	}
 	e.decode.WriteString("\tfor i := 0; i+1 < len(n.Content); i += 2 {\n\t\tk, v := n.Content[i], n.Content[i+1]\n\t\tswitch k.Value {\n")
 	for _, f := range u.Fields {
 		if err := e.emitField(&e.decode, u, f); err != nil {
 			return err
 		}
-	}
-	if len(u.Ignored) > 0 {
-		var quoted []string
-		for _, k := range u.Ignored {
-			quoted = append(quoted, fmt.Sprintf("%q", k))
-		}
-		fmt.Fprintf(&e.decode, "\tcase %s:\n\t\t// Known to the schema, outside the slice: accepted, not decoded.\n", strings.Join(quoted, ", "))
 	}
 	e.decode.WriteString("\tdefault:\n\t\td.unknown(k)\n\t}\n\t}\n}\n\n")
 	return nil
@@ -172,12 +183,18 @@ func (e *emitter) emitField(w *strings.Builder, u *Unit, f *Field) error {
 		}
 		w.WriteString("\t\t}\n")
 	case KList:
-		if err := e.emitList(w, u, f, acc, mf); err != nil {
-			return err
+		if f.Elem.Kind == KObj {
+			e.emitObjectList(w, f, acc, mf)
+		} else {
+			fmt.Fprintf(w, "\t\tif x, ok := %s(d, v, %s); ok {\n\t\t\t%s = x\n\t\t}\n", e.plainHelper(f), mf, acc)
 		}
 	case KMap:
-		if err := e.emitMap(w, f, acc, mf); err != nil {
-			return err
+		if isScalar(f.Elem) {
+			e.emitScalarMap(w, f, acc, mf)
+		} else if f.Elem.Kind == KObj {
+			e.emitObjectMap(w, f, acc, mf)
+		} else {
+			fmt.Fprintf(w, "\t\tif x, ok := %s(d, v, %s); ok {\n\t\t\t%s = x\n\t\t}\n", e.plainHelper(f), mf, acc)
 		}
 	}
 	w.WriteString("\t\td.pop()\n")
@@ -198,18 +215,30 @@ func (e *emitter) emitScalar(w *strings.Builder, f *Field, acc, mf string) error
 	return nil
 }
 
-func (e *emitter) emitList(w *strings.Builder, u *Unit, f *Field, acc, mf string) error {
-	fmt.Fprintf(w, "\t\tif items, ok := d.sequence(v, %s); ok {\n", mf)
-	if f.Elem.Kind == KString {
-		fmt.Fprintf(w, "\t\t\tout := make(%s, 0, len(items))\n", valType(f))
-		w.WriteString("\t\t\tfor _, it := range items {\n\t\t\t\tvar em FieldMeta\n")
-		w.WriteString("\t\t\t\td.pushIndex(len(out))\n")
-		fmt.Fprintf(w, "\t\t\t\tif x, ok := d.str(it, &em); ok {\n\t\t\t\t\tout = append(out, %s(x))\n\t\t\t\t}\n", strings.TrimPrefix(f.Elem.GoType, "*"))
-		w.WriteString("\t\t\t\td.pop()\n\t\t\t}\n")
-		fmt.Fprintf(w, "\t\t\t%s = out\n", acc)
-		w.WriteString("\t\t}\n")
-		return nil
+// scalarDecoder is the decoder helper of a scalar kind (see decode.go).
+var scalarDecoder = map[Kind]string{KString: "str", KBool: "boolean", KInt: "integer", KFloat: "float", KAny: "anyField"}
+
+// keyExpr is the Go expression of a map key of f from a key text s: a named key type converts it.
+func keyExpr(f *Field, s string) string {
+	if f.KeyType == "string" {
+		return s
 	}
+	return f.KeyType + "(" + s + ")"
+}
+
+// scalarConv converts a value of a scalar decoder to the element type of f. A value of type any
+// needs no conversion.
+func scalarConv(f *Field, x string) string {
+	if f.Kind == KAny {
+		return x
+	}
+	return fmt.Sprintf("%s(%s)", strings.TrimPrefix(f.GoType, "*"), x)
+}
+
+// emitObjectList writes the case of a list of objects: one element meta per element, kept aligned
+// with the elements.
+func (e *emitter) emitObjectList(w *strings.Builder, f *Field, acc, mf string) {
+	fmt.Fprintf(w, "\t\tif items, ok := d.sequence(v, %s); ok {\n", mf)
 	el := e.id(f.Elem.Unit)
 	fmt.Fprintf(w, "\t\t\tout := make(%s, 0, len(items))\n", valType(f))
 	fmt.Fprintf(w, "\t\t\toutm := make([]%sMeta, 0, len(items))\n", el)
@@ -226,37 +255,100 @@ func (e *emitter) emitList(w *strings.Builder, u *Unit, f *Field, acc, mf string
 	w.WriteString("\t\t\t\t\toutm = append(outm, em)\n\t\t\t\t}\n\t\t\t\td.pop()\n\t\t\t}\n")
 	fmt.Fprintf(w, "\t\t\t%s = out\n\t\t\tm.%sMeta = outm\n", acc, f.Name)
 	w.WriteString("\t\t}\n")
-	return nil
 }
 
-func (e *emitter) emitMap(w *strings.Builder, f *Field, acc, mf string) error {
+// emitScalarMap writes the case of a map of scalars: one meta per entry, and a warning for a key
+// written twice.
+func (e *emitter) emitScalarMap(w *strings.Builder, f *Field, acc, mf string) {
 	fmt.Fprintf(w, "\t\tif mv, ok := d.object(v, %s); ok {\n", mf)
 	fmt.Fprintf(w, "\t\t\tout := make(%s, len(mv.Content)/2)\n", valType(f))
-	if f.Elem.Kind == KString {
-		fmt.Fprintf(w, "\t\t\toutm := make(map[string]FieldMeta, len(mv.Content)/2)\n")
-		w.WriteString("\t\t\tfor j := 0; j+1 < len(mv.Content); j += 2 {\n\t\t\t\tkk, vv := mv.Content[j], mv.Content[j+1]\n")
-		w.WriteString("\t\t\t\tif prev, dup := outm[kk.Value]; dup {\n\t\t\t\t\td.duplicate(kk, &prev)\n\t\t\t\t}\n")
-		w.WriteString("\t\t\t\td.pushKey(kk.Value)\n\t\t\t\tvar em FieldMeta\n")
-		fmt.Fprintf(w, "\t\t\t\tif x, ok := d.str(vv, &em); ok {\n\t\t\t\t\tout[kk.Value] = %s(x)\n\t\t\t\t}\n", strings.TrimPrefix(f.Elem.GoType, "*"))
-		w.WriteString("\t\t\t\td.pop()\n\t\t\t\toutm[kk.Value] = em\n\t\t\t}\n")
-		fmt.Fprintf(w, "\t\t\t%s = out\n\t\t\tm.%sMeta = outm\n", acc, f.Name)
-		w.WriteString("\t\t}\n")
-		return nil
-	}
+	fmt.Fprintf(w, "\t\t\toutm := make(map[%s]FieldMeta, len(mv.Content)/2)\n", f.KeyType)
+	w.WriteString("\t\t\tfor j := 0; j+1 < len(mv.Content); j += 2 {\n\t\t\t\tkk, vv := mv.Content[j], mv.Content[j+1]\n")
+	fmt.Fprintf(w, "\t\t\t\tif prev, dup := outm[%s]; dup {\n\t\t\t\t\td.duplicate(kk, &prev)\n\t\t\t\t}\n", keyExpr(f, "kk.Value"))
+	w.WriteString("\t\t\t\td.pushKey(kk.Value)\n\t\t\t\tvar em FieldMeta\n")
+	fmt.Fprintf(w, "\t\t\t\tif x, ok := d.%s(vv, &em); ok {\n\t\t\t\t\tout[%s] = %s\n\t\t\t\t}\n", scalarDecoder[f.Elem.Kind], keyExpr(f, "kk.Value"), scalarConv(f.Elem, "x"))
+	fmt.Fprintf(w, "\t\t\t\td.pop()\n\t\t\t\toutm[%s] = em\n\t\t\t}\n", keyExpr(f, "kk.Value"))
+	fmt.Fprintf(w, "\t\t\t%s = out\n\t\t\tm.%sMeta = outm\n", acc, f.Name)
+	w.WriteString("\t\t}\n")
+}
+
+// emitObjectMap writes the case of a map of objects: one meta per entry.
+func (e *emitter) emitObjectMap(w *strings.Builder, f *Field, acc, mf string) {
+	fmt.Fprintf(w, "\t\tif mv, ok := d.object(v, %s); ok {\n", mf)
+	fmt.Fprintf(w, "\t\t\tout := make(%s, len(mv.Content)/2)\n", valType(f))
 	el := e.id(f.Elem.Unit)
-	fmt.Fprintf(w, "\t\t\toutm := make(map[string]*%sMeta, len(mv.Content)/2)\n", el)
+	fmt.Fprintf(w, "\t\t\toutm := make(map[%s]*%sMeta, len(mv.Content)/2)\n", f.KeyType, el)
 	w.WriteString("\t\t\tvar scratch FieldMeta\n")
 	w.WriteString("\t\t\tfor j := 0; j+1 < len(mv.Content); j += 2 {\n\t\t\t\tkk, vv := mv.Content[j], mv.Content[j+1]\n")
 	w.WriteString("\t\t\t\td.pushKey(kk.Value)\n")
 	fmt.Fprintf(w, "\t\t\t\tif ev, ok := d.object(vv, &scratch); ok {\n")
 	fmt.Fprintf(w, "\t\t\t\t\tem := &%sMeta{}\n", el)
 	if f.Elem.Ptr {
-		fmt.Fprintf(w, "\t\t\t\t\tep := new(%s)\n\t\t\t\t\td.decode%s(ev, ep, em)\n\t\t\t\t\tout[kk.Value] = ep\n", strings.TrimPrefix(f.Elem.GoType, "*"), el)
+		fmt.Fprintf(w, "\t\t\t\t\tep := new(%s)\n\t\t\t\t\td.decode%s(ev, ep, em)\n\t\t\t\t\tout[%s] = ep\n", strings.TrimPrefix(f.Elem.GoType, "*"), el, keyExpr(f, "kk.Value"))
 	} else {
-		fmt.Fprintf(w, "\t\t\t\t\tvar ov %s\n\t\t\t\t\td.decode%s(ev, &ov, em)\n\t\t\t\t\tout[kk.Value] = ov\n", strings.TrimPrefix(f.Elem.GoType, "*"), el)
+		fmt.Fprintf(w, "\t\t\t\t\tvar ov %s\n\t\t\t\t\td.decode%s(ev, &ov, em)\n\t\t\t\t\tout[%s] = ov\n", strings.TrimPrefix(f.Elem.GoType, "*"), el, keyExpr(f, "kk.Value"))
 	}
-	w.WriteString("\t\t\t\t\toutm[kk.Value] = em\n\t\t\t\t}\n\t\t\t\td.pop()\n\t\t\t}\n")
+	fmt.Fprintf(w, "\t\t\t\t\toutm[%s] = em\n\t\t\t\t}\n\t\t\t\td.pop()\n\t\t\t}\n", keyExpr(f, "kk.Value"))
 	fmt.Fprintf(w, "\t\t\t%s = out\n\t\t\tm.%sMeta = outm\n", acc, f.Name)
 	w.WriteString("\t\t}\n")
-	return nil
+}
+
+// plainHelper names the generated decoder of a plain value of type f.GoType, and writes it the first
+// time. The decoder is a function of the field's type, so a list of lists gets one helper per level.
+func (e *emitter) plainHelper(f *Field) string {
+	if name, ok := e.plainFuncs[f.GoType]; ok {
+		return name
+	}
+	name := "decodeValue" + plainIdent(f.GoType)
+	e.plainFuncs[f.GoType] = name
+	// elem decodes one element node into x (with its meta in em), and conv is x as the element type.
+	var elem, conv string
+	if isScalar(f.Elem) {
+		elem = fmt.Sprintf("d.%s(%%s, &em)", scalarDecoder[f.Elem.Kind])
+		conv = scalarConv(f.Elem, "x")
+	} else {
+		elem = e.plainHelper(f.Elem) + "(d, %s, &em)"
+		conv = "x"
+	}
+	fmt.Fprintf(&e.plain, "// %s decodes a %s. A plain value records the meta of its field only.\n", name, f.GoType)
+	fmt.Fprintf(&e.plain, "func %s(d *decoder, n *yaml.Node, m *FieldMeta) (%s, bool) {\n", name, f.GoType)
+	switch f.Kind {
+	case KList:
+		fmt.Fprintf(&e.plain, "\titems, ok := d.sequence(n, m)\n\tif !ok {\n\t\treturn nil, false\n\t}\n")
+		fmt.Fprintf(&e.plain, "\tout := make(%s, 0, len(items))\n", f.GoType)
+		fmt.Fprintf(&e.plain, "\tfor _, it := range items {\n\t\td.pushIndex(len(out))\n\t\tvar em FieldMeta\n")
+		fmt.Fprintf(&e.plain, "\t\tif x, ok := %s; ok {\n\t\t\tout = append(out, %s)\n\t\t}\n\t\td.pop()\n\t}\n", fmt.Sprintf(elem, "it"), conv)
+		fmt.Fprintf(&e.plain, "\treturn out, true\n}\n\n")
+	case KMap:
+		fmt.Fprintf(&e.plain, "\tmv, ok := d.object(n, m)\n\tif !ok {\n\t\treturn nil, false\n\t}\n")
+		fmt.Fprintf(&e.plain, "\tout := make(%s, len(mv.Content)/2)\n", f.GoType)
+		fmt.Fprintf(&e.plain, "\tseen := map[string]FieldMeta{}\n")
+		fmt.Fprintf(&e.plain, "\tfor j := 0; j+1 < len(mv.Content); j += 2 {\n\t\tkk, vv := mv.Content[j], mv.Content[j+1]\n")
+		fmt.Fprintf(&e.plain, "\t\tif prev, dup := seen[kk.Value]; dup {\n\t\t\td.duplicate(kk, &prev)\n\t\t}\n")
+		fmt.Fprintf(&e.plain, "\t\tseen[kk.Value] = FieldMeta{Pos: d.pos(kk), Pres: Set}\n")
+		fmt.Fprintf(&e.plain, "\t\td.pushKey(kk.Value)\n\t\tvar em FieldMeta\n")
+		fmt.Fprintf(&e.plain, "\t\tif x, ok := %s; ok {\n\t\t\tout[%s] = %s\n\t\t}\n\t\td.pop()\n\t}\n", fmt.Sprintf(elem, "vv"), keyExpr(f, "kk.Value"), conv)
+		fmt.Fprintf(&e.plain, "\treturn out, true\n}\n\n")
+	}
+	return name
+}
+
+// plainIdent turns a Go type expression into an identifier part: "[][]int" gives "SliceSliceInt".
+func plainIdent(t string) string {
+	r := strings.NewReplacer("[]", "Slice", "map[string]", "Map", "*", "Ptr", ".", "_")
+	var sb strings.Builder
+	up := true
+	for _, c := range r.Replace(t) {
+		if c == '_' {
+			up = true
+			continue
+		}
+		if up {
+			sb.WriteString(strings.ToUpper(string(c)))
+			up = false
+		} else {
+			sb.WriteRune(c)
+		}
+	}
+	return sb.String()
 }
