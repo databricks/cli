@@ -1991,6 +1991,11 @@ func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta)
 		}
 	}
 	if len(o.Command) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.CommandMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("command")
 		for i := range o.Command {
 			s.refIndex(i)
@@ -2000,12 +2005,15 @@ func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta)
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Command = refCompact(o.Command, lm) })
+		}
 	}
 	if nv := s.refText(o.CreateTime, "create_time"); nv != o.CreateTime {
-		s.refUpd = append(s.refUpd, func() { o.CreateTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateTime = refKept(nv) })
 	}
 	if nv := s.refText(o.Creator, "creator"); nv != o.Creator {
-		s.refUpd = append(s.refUpd, func() { o.Creator = nv })
+		s.refUpd = append(s.refUpd, func() { o.Creator = refKept(nv) })
 	}
 	if o.DeploymentArtifacts != nil {
 		var cm *AppDeploymentArtifactsMeta
@@ -2017,7 +2025,7 @@ func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta)
 		s.refPop()
 	}
 	if nv := s.refText(o.DeploymentId, "deployment_id"); nv != o.DeploymentId {
-		s.refUpd = append(s.refUpd, func() { o.DeploymentId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DeploymentId = refKept(nv) })
 	}
 	if len(o.EnvVars) > 0 {
 		var lm []EnvVarMeta
@@ -2055,13 +2063,13 @@ func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta)
 		s.refPop()
 	}
 	if nv := s.refText(string(o.Mode), "mode"); nv != string(o.Mode) {
-		s.refUpd = append(s.refUpd, func() { o.Mode = apps.AppDeploymentMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Mode = apps.AppDeploymentMode(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.ScanStatus), "scan_status"); nv != string(o.ScanStatus) {
-		s.refUpd = append(s.refUpd, func() { o.ScanStatus = apps.AppDeploymentScanStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ScanStatus = apps.AppDeploymentScanStatus(refKept(nv)) })
 	}
 	if nv := s.refText(o.SourceCodePath, "source_code_path"); nv != o.SourceCodePath {
-		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = refKept(nv) })
 	}
 	if o.Status != nil {
 		var cm *AppDeploymentStatusMeta
@@ -2073,22 +2081,22 @@ func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta)
 		s.refPop()
 	}
 	if nv := s.refText(o.UpdateTime, "update_time"); nv != o.UpdateTime {
-		s.refUpd = append(s.refUpd, func() { o.UpdateTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.UpdateTime = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAppDeploymentArtifacts(o *apps.AppDeploymentArtifacts, m *AppDeploymentArtifactsMeta) {
 	if nv := s.refText(o.SourceCodePath, "source_code_path"); nv != o.SourceCodePath {
-		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAppDeploymentStatus(o *apps.AppDeploymentStatus, m *AppDeploymentStatusMeta) {
 	if nv := s.refText(o.Message, "message"); nv != o.Message {
-		s.refUpd = append(s.refUpd, func() { o.Message = nv })
+		s.refUpd = append(s.refUpd, func() { o.Message = refKept(nv) })
 	}
 	if nv := s.refText(string(o.State), "state"); nv != string(o.State) {
-		s.refUpd = append(s.refUpd, func() { o.State = apps.AppDeploymentState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.State = apps.AppDeploymentState(refKept(nv)) })
 	}
 }
 
@@ -2115,7 +2123,7 @@ func (s *state) refsOfAppHealthCheck(o *apps.AppHealthCheck, m *AppHealthCheckMe
 		}
 	}
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
-		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
 	}
 	if o.Timeout != nil {
 		var cm *DurationMeta
@@ -2178,7 +2186,7 @@ func (s *state) refsOfAppResource(o *apps.AppResource, m *AppResourceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if o.Experiment != nil {
 		var cm *AppResourceExperimentMeta
@@ -2208,7 +2216,7 @@ func (s *state) refsOfAppResource(o *apps.AppResource, m *AppResourceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if o.Postgres != nil {
 		var cm *AppResourcePostgresMeta
@@ -2259,109 +2267,109 @@ func (s *state) refsOfAppResource(o *apps.AppResource, m *AppResourceMeta) {
 
 func (s *state) refsOfAppResourceApp(o *apps.AppResourceApp, m *AppResourceAppMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceAppAppPermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceAppAppPermission(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfAppResourceDatabase(o *apps.AppResourceDatabase, m *AppResourceDatabaseMeta) {
 	if nv := s.refText(o.DatabaseName, "database_name"); nv != o.DatabaseName {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseName = refKept(nv) })
 	}
 	if nv := s.refText(o.InstanceName, "instance_name"); nv != o.InstanceName {
-		s.refUpd = append(s.refUpd, func() { o.InstanceName = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstanceName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceDatabaseDatabasePermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceDatabaseDatabasePermission(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfAppResourceExperiment(o *apps.AppResourceExperiment, m *AppResourceExperimentMeta) {
 	if nv := s.refText(o.ExperimentId, "experiment_id"); nv != o.ExperimentId {
-		s.refUpd = append(s.refUpd, func() { o.ExperimentId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ExperimentId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceExperimentExperimentPermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceExperimentExperimentPermission(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfAppResourceGenieSpace(o *apps.AppResourceGenieSpace, m *AppResourceGenieSpaceMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceGenieSpaceGenieSpacePermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceGenieSpaceGenieSpacePermission(refKept(nv)) })
 	}
 	if nv := s.refText(o.SpaceId, "space_id"); nv != o.SpaceId {
-		s.refUpd = append(s.refUpd, func() { o.SpaceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.SpaceId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAppResourceJob(o *apps.AppResourceJob, m *AppResourceJobMeta) {
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceJobJobPermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceJobJobPermission(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfAppResourcePostgres(o *apps.AppResourcePostgres, m *AppResourcePostgresMeta) {
 	if nv := s.refText(o.Branch, "branch"); nv != o.Branch {
-		s.refUpd = append(s.refUpd, func() { o.Branch = nv })
+		s.refUpd = append(s.refUpd, func() { o.Branch = refKept(nv) })
 	}
 	if nv := s.refText(o.Database, "database"); nv != o.Database {
-		s.refUpd = append(s.refUpd, func() { o.Database = nv })
+		s.refUpd = append(s.refUpd, func() { o.Database = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourcePostgresPostgresPermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourcePostgresPostgresPermission(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfAppResourceSecret(o *apps.AppResourceSecret, m *AppResourceSecretMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceSecretSecretPermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceSecretSecretPermission(refKept(nv)) })
 	}
 	if nv := s.refText(o.Scope, "scope"); nv != o.Scope {
-		s.refUpd = append(s.refUpd, func() { o.Scope = nv })
+		s.refUpd = append(s.refUpd, func() { o.Scope = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAppResourceServingEndpoint(o *apps.AppResourceServingEndpoint, m *AppResourceServingEndpointMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceServingEndpointServingEndpointPermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceServingEndpointServingEndpointPermission(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfAppResourceSqlWarehouse(o *apps.AppResourceSqlWarehouse, m *AppResourceSqlWarehouseMeta) {
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceSqlWarehouseSqlWarehousePermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceSqlWarehouseSqlWarehousePermission(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfAppResourceUcSecurable(o *apps.AppResourceUcSecurable, m *AppResourceUcSecurableMeta) {
 	if nv := s.refText(string(o.Permission), "permission"); nv != string(o.Permission) {
-		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceUcSecurableUcSecurablePermission(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceUcSecurableUcSecurablePermission(refKept(nv)) })
 	}
 	if nv := s.refText(o.SecurableFullName, "securable_full_name"); nv != o.SecurableFullName {
-		s.refUpd = append(s.refUpd, func() { o.SecurableFullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SecurableFullName = refKept(nv) })
 	}
 	if nv := s.refText(o.SecurableKind, "securable_kind"); nv != o.SecurableKind {
-		s.refUpd = append(s.refUpd, func() { o.SecurableKind = nv })
+		s.refUpd = append(s.refUpd, func() { o.SecurableKind = refKept(nv) })
 	}
 	if nv := s.refText(string(o.SecurableType), "securable_type"); nv != string(o.SecurableType) {
-		s.refUpd = append(s.refUpd, func() { o.SecurableType = apps.AppResourceUcSecurableUcSecurableType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.SecurableType = apps.AppResourceUcSecurableUcSecurableType(refKept(nv)) })
 	}
 }
 
@@ -2388,10 +2396,10 @@ func (s *state) refsOfApplicationStatus(o *apps.ApplicationStatus, m *Applicatio
 		}
 	}
 	if nv := s.refText(o.Message, "message"); nv != o.Message {
-		s.refUpd = append(s.refUpd, func() { o.Message = nv })
+		s.refUpd = append(s.refUpd, func() { o.Message = refKept(nv) })
 	}
 	if nv := s.refText(string(o.State), "state"); nv != string(o.State) {
-		s.refUpd = append(s.refUpd, func() { o.State = apps.ApplicationState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.State = apps.ApplicationState(refKept(nv)) })
 	}
 }
 
@@ -2418,22 +2426,22 @@ func (s *state) refsOfComputeStatus(o *apps.ComputeStatus, m *ComputeStatusMeta)
 		}
 	}
 	if nv := s.refText(o.Message, "message"); nv != o.Message {
-		s.refUpd = append(s.refUpd, func() { o.Message = nv })
+		s.refUpd = append(s.refUpd, func() { o.Message = refKept(nv) })
 	}
 	if nv := s.refText(string(o.State), "state"); nv != string(o.State) {
-		s.refUpd = append(s.refUpd, func() { o.State = apps.ComputeState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.State = apps.ComputeState(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfEnvVar(o *apps.EnvVar, m *EnvVarMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 	if nv := s.refText(o.ValueFrom, "value_from"); nv != o.ValueFrom {
-		s.refUpd = append(s.refUpd, func() { o.ValueFrom = nv })
+		s.refUpd = append(s.refUpd, func() { o.ValueFrom = refKept(nv) })
 	}
 }
 
@@ -2461,10 +2469,10 @@ func (s *state) refsOfGitRepository(o *apps.GitRepository, m *GitRepositoryMeta)
 		}
 	}
 	if nv := s.refText(o.Provider, "provider"); nv != o.Provider {
-		s.refUpd = append(s.refUpd, func() { o.Provider = nv })
+		s.refUpd = append(s.refUpd, func() { o.Provider = refKept(nv) })
 	}
 	if nv := s.refText(o.Url, "url"); nv != o.Url {
-		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+		s.refUpd = append(s.refUpd, func() { o.Url = refKept(nv) })
 	}
 }
 
@@ -2491,10 +2499,10 @@ func (s *state) refsOfGitSource(o *apps.GitSource, m *GitSourceMeta) {
 		}
 	}
 	if nv := s.refText(o.Branch, "branch"); nv != o.Branch {
-		s.refUpd = append(s.refUpd, func() { o.Branch = nv })
+		s.refUpd = append(s.refUpd, func() { o.Branch = refKept(nv) })
 	}
 	if nv := s.refText(o.Commit, "commit"); nv != o.Commit {
-		s.refUpd = append(s.refUpd, func() { o.Commit = nv })
+		s.refUpd = append(s.refUpd, func() { o.Commit = refKept(nv) })
 	}
 	if o.GitRepository != nil {
 		var cm *GitRepositoryMeta
@@ -2506,13 +2514,13 @@ func (s *state) refsOfGitSource(o *apps.GitSource, m *GitSourceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ResolvedCommit, "resolved_commit"); nv != o.ResolvedCommit {
-		s.refUpd = append(s.refUpd, func() { o.ResolvedCommit = nv })
+		s.refUpd = append(s.refUpd, func() { o.ResolvedCommit = refKept(nv) })
 	}
 	if nv := s.refText(o.SourceCodePath, "source_code_path"); nv != o.SourceCodePath {
-		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = refKept(nv) })
 	}
 	if nv := s.refText(o.Tag, "tag"); nv != o.Tag {
-		s.refUpd = append(s.refUpd, func() { o.Tag = nv })
+		s.refUpd = append(s.refUpd, func() { o.Tag = refKept(nv) })
 	}
 }
 
@@ -2551,49 +2559,49 @@ func (s *state) refsOfTelemetryExportDestination(o *apps.TelemetryExportDestinat
 
 func (s *state) refsOfUnityCatalog(o *apps.UnityCatalog, m *UnityCatalogMeta) {
 	if nv := s.refText(o.LogsTable, "logs_table"); nv != o.LogsTable {
-		s.refUpd = append(s.refUpd, func() { o.LogsTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.LogsTable = refKept(nv) })
 	}
 	if nv := s.refText(o.MetricsTable, "metrics_table"); nv != o.MetricsTable {
-		s.refUpd = append(s.refUpd, func() { o.MetricsTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.MetricsTable = refKept(nv) })
 	}
 	if nv := s.refText(o.TracesTable, "traces_table"); nv != o.TracesTable {
-		s.refUpd = append(s.refUpd, func() { o.TracesTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.TracesTable = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAwsSqsQueue(o *catalog.AwsSqsQueue, m *AwsSqsQueueMeta) {
 	if nv := s.refText(o.ManagedResourceId, "managed_resource_id"); nv != o.ManagedResourceId {
-		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = refKept(nv) })
 	}
 	if nv := s.refText(o.QueueUrl, "queue_url"); nv != o.QueueUrl {
-		s.refUpd = append(s.refUpd, func() { o.QueueUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.QueueUrl = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAzureEncryptionSettings(o *catalog.AzureEncryptionSettings, m *AzureEncryptionSettingsMeta) {
 	if nv := s.refText(o.AzureCmkAccessConnectorId, "azure_cmk_access_connector_id"); nv != o.AzureCmkAccessConnectorId {
-		s.refUpd = append(s.refUpd, func() { o.AzureCmkAccessConnectorId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureCmkAccessConnectorId = refKept(nv) })
 	}
 	if nv := s.refText(o.AzureCmkManagedIdentityId, "azure_cmk_managed_identity_id"); nv != o.AzureCmkManagedIdentityId {
-		s.refUpd = append(s.refUpd, func() { o.AzureCmkManagedIdentityId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureCmkManagedIdentityId = refKept(nv) })
 	}
 	if nv := s.refText(o.AzureTenantId, "azure_tenant_id"); nv != o.AzureTenantId {
-		s.refUpd = append(s.refUpd, func() { o.AzureTenantId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureTenantId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAzureQueueStorage(o *catalog.AzureQueueStorage, m *AzureQueueStorageMeta) {
 	if nv := s.refText(o.ManagedResourceId, "managed_resource_id"); nv != o.ManagedResourceId {
-		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = refKept(nv) })
 	}
 	if nv := s.refText(o.QueueUrl, "queue_url"); nv != o.QueueUrl {
-		s.refUpd = append(s.refUpd, func() { o.QueueUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.QueueUrl = refKept(nv) })
 	}
 	if nv := s.refText(o.ResourceGroup, "resource_group"); nv != o.ResourceGroup {
-		s.refUpd = append(s.refUpd, func() { o.ResourceGroup = nv })
+		s.refUpd = append(s.refUpd, func() { o.ResourceGroup = refKept(nv) })
 	}
 	if nv := s.refText(o.SubscriptionId, "subscription_id"); nv != o.SubscriptionId {
-		s.refUpd = append(s.refUpd, func() { o.SubscriptionId = nv })
+		s.refUpd = append(s.refUpd, func() { o.SubscriptionId = refKept(nv) })
 	}
 }
 
@@ -2662,10 +2670,10 @@ func (s *state) refsOfEncryptionSettings(o *catalog.EncryptionSettings, m *Encry
 		s.refPop()
 	}
 	if nv := s.refText(o.AzureKeyVaultKeyId, "azure_key_vault_key_id"); nv != o.AzureKeyVaultKeyId {
-		s.refUpd = append(s.refUpd, func() { o.AzureKeyVaultKeyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureKeyVaultKeyId = refKept(nv) })
 	}
 	if nv := s.refText(o.CustomerManagedKeyId, "customer_managed_key_id"); nv != o.CustomerManagedKeyId {
-		s.refUpd = append(s.refUpd, func() { o.CustomerManagedKeyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CustomerManagedKeyId = refKept(nv) })
 	}
 }
 
@@ -2754,10 +2762,10 @@ func (s *state) refsOfFileEventQueue(o *catalog.FileEventQueue, m *FileEventQueu
 
 func (s *state) refsOfGcpPubsub(o *catalog.GcpPubsub, m *GcpPubsubMeta) {
 	if nv := s.refText(o.ManagedResourceId, "managed_resource_id"); nv != o.ManagedResourceId {
-		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = refKept(nv) })
 	}
 	if nv := s.refText(o.SubscriptionName, "subscription_name"); nv != o.SubscriptionName {
-		s.refUpd = append(s.refUpd, func() { o.SubscriptionName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SubscriptionName = refKept(nv) })
 	}
 }
 
@@ -2785,13 +2793,13 @@ func (s *state) refsOfInferenceTableConfig(o *catalog.InferenceTableConfig, m *I
 		}
 	}
 	if nv := s.refText(o.Parent, "parent"); nv != o.Parent {
-		s.refUpd = append(s.refUpd, func() { o.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.Parent = refKept(nv) })
 	}
 	if nv := s.refText(o.Table, "table"); nv != o.Table {
-		s.refUpd = append(s.refUpd, func() { o.Table = nv })
+		s.refUpd = append(s.refUpd, func() { o.Table = refKept(nv) })
 	}
 	if nv := s.refText(o.TableNamePrefix, "table_name_prefix"); nv != o.TableNamePrefix {
-		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = refKept(nv) })
 	}
 }
 
@@ -2820,6 +2828,11 @@ func (s *state) refsOfMcpServiceConfig(o *catalog.McpServiceConfig, m *McpServic
 		}
 	}
 	if len(o.IncludeToolSelectors) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeToolSelectorsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_tool_selectors")
 		for i := range o.IncludeToolSelectors {
 			s.refIndex(i)
@@ -2829,6 +2842,9 @@ func (s *state) refsOfMcpServiceConfig(o *catalog.McpServiceConfig, m *McpServic
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeToolSelectors = refCompact(o.IncludeToolSelectors, lm) })
+		}
 	}
 	if len(o.RateLimits) > 0 {
 		var lm []RateLimitMeta
@@ -2882,9 +2898,13 @@ func (s *state) refsOfMcpServiceConfigSourceConnection(o *catalog.McpServiceConf
 		}
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if len(o.Options) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.OptionsMeta
+		}
 		s.refPush("options")
 		for k, e := range o.Options {
 			n := len(s.refUpd)
@@ -2894,7 +2914,14 @@ func (s *state) refsOfMcpServiceConfigSourceConnection(o *catalog.McpServiceConf
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Options[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Options, k)
+						delete(mm, k)
+					} else {
+						o.Options[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -3029,7 +3056,7 @@ func (s *state) refsOfModelProviderServiceConfig(o *catalog.ModelProviderService
 		s.refPop()
 	}
 	if nv := s.refText(string(o.ProviderType), "provider_type"); nv != string(o.ProviderType) {
-		s.refUpd = append(s.refUpd, func() { o.ProviderType = catalog.ModelProviderServiceConfigExternalModelProviderType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ProviderType = catalog.ModelProviderServiceConfigExternalModelProviderType(refKept(nv)) })
 	}
 	if len(o.RateLimits) > 0 {
 		var lm []RateLimitMeta
@@ -3133,7 +3160,7 @@ func (s *state) refsOfModelProviderServiceConfigAmazonBedrockProviderDirectConfi
 		s.refPop()
 	}
 	if nv := s.refText(o.Region, "region"); nv != o.Region {
-		s.refUpd = append(s.refUpd, func() { o.Region = nv })
+		s.refUpd = append(s.refUpd, func() { o.Region = refKept(nv) })
 	}
 	if o.ServiceCredential != nil {
 		var cm *ModelProviderServiceConfigServiceCredentialMeta
@@ -3248,7 +3275,7 @@ func (s *state) refsOfModelProviderServiceConfigAwsAccessKey(o *catalog.ModelPro
 		}
 	}
 	if nv := s.refText(o.AccessKeyId, "access_key_id"); nv != o.AccessKeyId {
-		s.refUpd = append(s.refUpd, func() { o.AccessKeyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AccessKeyId = refKept(nv) })
 	}
 	if o.SecretAccessKey != nil {
 		var cm *ModelProviderServiceConfigProviderSecretMeta
@@ -3328,7 +3355,7 @@ func (s *state) refsOfModelProviderServiceConfigAzureOpenAiProviderDirectConfig(
 		s.refPop()
 	}
 	if nv := s.refText(o.BaseUrl, "base_url"); nv != o.BaseUrl {
-		s.refUpd = append(s.refUpd, func() { o.BaseUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseUrl = refKept(nv) })
 	}
 	if o.EntraServicePrincipal != nil {
 		var cm *ModelProviderServiceConfigEntraServicePrincipalMeta
@@ -3373,7 +3400,7 @@ func (s *state) refsOfModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(o
 		}
 	}
 	if nv := s.refText(o.ApiKeyName, "api_key_name"); nv != o.ApiKeyName {
-		s.refUpd = append(s.refUpd, func() { o.ApiKeyName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ApiKeyName = refKept(nv) })
 	}
 	if o.ApiKeyValue != nil {
 		var cm *ModelProviderServiceConfigProviderSecretMeta
@@ -3452,7 +3479,7 @@ func (s *state) refsOfModelProviderServiceConfigCustomProviderDirectConfig(o *ca
 		s.refPop()
 	}
 	if nv := s.refText(o.BaseUrl, "base_url"); nv != o.BaseUrl {
-		s.refUpd = append(s.refUpd, func() { o.BaseUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseUrl = refKept(nv) })
 	}
 	if o.HeaderAuth != nil {
 		var cm *ModelProviderServiceConfigCustomProviderApiKeyHeaderAuthMeta
@@ -3488,7 +3515,7 @@ func (s *state) refsOfModelProviderServiceConfigEntraServicePrincipal(o *catalog
 		}
 	}
 	if nv := s.refText(o.ClientId, "client_id"); nv != o.ClientId {
-		s.refUpd = append(s.refUpd, func() { o.ClientId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClientId = refKept(nv) })
 	}
 	if o.ClientSecret != nil {
 		var cm *ModelProviderServiceConfigProviderSecretMeta
@@ -3500,7 +3527,7 @@ func (s *state) refsOfModelProviderServiceConfigEntraServicePrincipal(o *catalog
 		s.refPop()
 	}
 	if nv := s.refText(o.TenantId, "tenant_id"); nv != o.TenantId {
-		s.refUpd = append(s.refUpd, func() { o.TenantId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TenantId = refKept(nv) })
 	}
 }
 
@@ -3570,10 +3597,10 @@ func (s *state) refsOfModelProviderServiceConfigGeminiEnterpriseProviderDirectCo
 		s.refPop()
 	}
 	if nv := s.refText(o.ProjectId, "project_id"); nv != o.ProjectId {
-		s.refUpd = append(s.refUpd, func() { o.ProjectId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ProjectId = refKept(nv) })
 	}
 	if nv := s.refText(o.Region, "region"); nv != o.Region {
-		s.refUpd = append(s.refUpd, func() { o.Region = nv })
+		s.refUpd = append(s.refUpd, func() { o.Region = refKept(nv) })
 	}
 	if o.ServiceCredential != nil {
 		var cm *ModelProviderServiceConfigServiceCredentialMeta
@@ -3653,7 +3680,7 @@ func (s *state) refsOfModelProviderServiceConfigMicrosoftFoundryProviderDirectCo
 		s.refPop()
 	}
 	if nv := s.refText(o.BaseUrl, "base_url"); nv != o.BaseUrl {
-		s.refUpd = append(s.refUpd, func() { o.BaseUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseUrl = refKept(nv) })
 	}
 	if o.EntraServicePrincipal != nil {
 		var cm *ModelProviderServiceConfigEntraServicePrincipalMeta
@@ -3698,12 +3725,17 @@ func (s *state) refsOfModelProviderServiceConfigModelTargetConfig(o *catalog.Mod
 		}
 	}
 	if nv := s.refText(o.EndpointRoute, "endpoint_route"); nv != o.EndpointRoute {
-		s.refUpd = append(s.refUpd, func() { o.EndpointRoute = nv })
+		s.refUpd = append(s.refUpd, func() { o.EndpointRoute = refKept(nv) })
 	}
 	if nv := s.refText(o.Model, "model"); nv != o.Model {
-		s.refUpd = append(s.refUpd, func() { o.Model = nv })
+		s.refUpd = append(s.refUpd, func() { o.Model = refKept(nv) })
 	}
 	if len(o.NativeApiTypes) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.NativeApiTypesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("native_api_types")
 		for i := range o.NativeApiTypes {
 			s.refIndex(i)
@@ -3713,6 +3745,9 @@ func (s *state) refsOfModelProviderServiceConfigModelTargetConfig(o *catalog.Mod
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.NativeApiTypes = refCompact(o.NativeApiTypes, lm) })
+		}
 	}
 }
 
@@ -3781,10 +3816,10 @@ func (s *state) refsOfModelProviderServiceConfigOpenAiProviderDirectConfig(o *ca
 		s.refPop()
 	}
 	if nv := s.refText(o.BaseUrl, "base_url"); nv != o.BaseUrl {
-		s.refUpd = append(s.refUpd, func() { o.BaseUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseUrl = refKept(nv) })
 	}
 	if nv := s.refText(o.Organization, "organization"); nv != o.Organization {
-		s.refUpd = append(s.refUpd, func() { o.Organization = nv })
+		s.refUpd = append(s.refUpd, func() { o.Organization = refKept(nv) })
 	}
 }
 
@@ -3835,7 +3870,7 @@ func (s *state) refsOfModelProviderServiceConfigProviderSecret(o *catalog.ModelP
 		}
 	}
 	if nv := s.refText(o.Plaintext, "plaintext"); nv != o.Plaintext {
-		s.refUpd = append(s.refUpd, func() { o.Plaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.Plaintext = refKept(nv) })
 	}
 	if o.SecretReference != nil {
 		var cm *ModelProviderServiceConfigSecretReferenceMeta
@@ -3850,13 +3885,13 @@ func (s *state) refsOfModelProviderServiceConfigProviderSecret(o *catalog.ModelP
 
 func (s *state) refsOfModelProviderServiceConfigSecretReference(o *catalog.ModelProviderServiceConfigSecretReference, m *ModelProviderServiceConfigSecretReferenceMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfModelProviderServiceConfigServiceCredential(o *catalog.ModelProviderServiceConfigServiceCredential, m *ModelProviderServiceConfigServiceCredentialMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
@@ -3948,7 +3983,7 @@ func (s *state) refsOfModelServiceConfigDestinationConfig(o *catalog.ModelServic
 		}
 	}
 	if nv := s.refText(string(o.DestinationType), "destination_type"); nv != string(o.DestinationType) {
-		s.refUpd = append(s.refUpd, func() { o.DestinationType = catalog.ModelServiceConfigDestinationConfigDestinationType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DestinationType = catalog.ModelServiceConfigDestinationConfigDestinationType(refKept(nv)) })
 	}
 	if o.ExternalModelConfig != nil {
 		var cm *ModelServiceConfigExternalModelConfigMeta
@@ -3960,7 +3995,7 @@ func (s *state) refsOfModelServiceConfigDestinationConfig(o *catalog.ModelServic
 		s.refPop()
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if o.PayPerTokenConfig != nil {
 		var cm *ModelServiceConfigPayPerTokenConfigMeta
@@ -4005,7 +4040,7 @@ func (s *state) refsOfModelServiceConfigExternalModelConfig(o *catalog.ModelServ
 		}
 	}
 	if nv := s.refText(o.ModelProviderService, "model_provider_service"); nv != o.ModelProviderService {
-		s.refUpd = append(s.refUpd, func() { o.ModelProviderService = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelProviderService = refKept(nv) })
 	}
 	if m != nil && m.TargetMeta != nil {
 		cm := m.TargetMeta
@@ -4058,16 +4093,16 @@ func (s *state) refsOfModelServiceConfigFallbackConfig(o *catalog.ModelServiceCo
 
 func (s *state) refsOfModelServiceConfigPayPerTokenConfig(o *catalog.ModelServiceConfigPayPerTokenConfig, m *ModelServiceConfigPayPerTokenConfigMeta) {
 	if nv := s.refText(o.Model, "model"); nv != o.Model {
-		s.refUpd = append(s.refUpd, func() { o.Model = nv })
+		s.refUpd = append(s.refUpd, func() { o.Model = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfModelServiceConfigProvisionedThroughputConfig(o *catalog.ModelServiceConfigProvisionedThroughputConfig, m *ModelServiceConfigProvisionedThroughputConfigMeta) {
 	if nv := s.refText(o.Model, "model"); nv != o.Model {
-		s.refUpd = append(s.refUpd, func() { o.Model = nv })
+		s.refUpd = append(s.refUpd, func() { o.Model = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelServingEndpoint, "model_serving_endpoint"); nv != o.ModelServingEndpoint {
-		s.refUpd = append(s.refUpd, func() { o.ModelServingEndpoint = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelServingEndpoint = refKept(nv) })
 	}
 }
 
@@ -4124,13 +4159,13 @@ func (s *state) refsOfModelServiceConfigRoutingConfig(o *catalog.ModelServiceCon
 
 func (s *state) refsOfMonitorCronSchedule(o *catalog.MonitorCronSchedule, m *MonitorCronScheduleMeta) {
 	if nv := s.refText(string(o.PauseStatus), "pause_status"); nv != string(o.PauseStatus) {
-		s.refUpd = append(s.refUpd, func() { o.PauseStatus = catalog.MonitorCronSchedulePauseStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = catalog.MonitorCronSchedulePauseStatus(refKept(nv)) })
 	}
 	if nv := s.refText(o.QuartzCronExpression, "quartz_cron_expression"); nv != o.QuartzCronExpression {
-		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = nv })
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = refKept(nv) })
 	}
 	if nv := s.refText(o.TimezoneId, "timezone_id"); nv != o.TimezoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = refKept(nv) })
 	}
 }
 
@@ -4181,6 +4216,11 @@ func (s *state) refsOfMonitorDestination(o *catalog.MonitorDestination, m *Monit
 		}
 	}
 	if len(o.EmailAddresses) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.EmailAddressesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("email_addresses")
 		for i := range o.EmailAddresses {
 			s.refIndex(i)
@@ -4190,6 +4230,9 @@ func (s *state) refsOfMonitorDestination(o *catalog.MonitorDestination, m *Monit
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses = refCompact(o.EmailAddresses, lm) })
+		}
 	}
 }
 
@@ -4216,6 +4259,11 @@ func (s *state) refsOfMonitorInferenceLog(o *catalog.MonitorInferenceLog, m *Mon
 		}
 	}
 	if len(o.Granularities) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.GranularitiesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("granularities")
 		for i := range o.Granularities {
 			s.refIndex(i)
@@ -4225,24 +4273,27 @@ func (s *state) refsOfMonitorInferenceLog(o *catalog.MonitorInferenceLog, m *Mon
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Granularities = refCompact(o.Granularities, lm) })
+		}
 	}
 	if nv := s.refText(o.LabelCol, "label_col"); nv != o.LabelCol {
-		s.refUpd = append(s.refUpd, func() { o.LabelCol = nv })
+		s.refUpd = append(s.refUpd, func() { o.LabelCol = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelIdCol, "model_id_col"); nv != o.ModelIdCol {
-		s.refUpd = append(s.refUpd, func() { o.ModelIdCol = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelIdCol = refKept(nv) })
 	}
 	if nv := s.refText(o.PredictionCol, "prediction_col"); nv != o.PredictionCol {
-		s.refUpd = append(s.refUpd, func() { o.PredictionCol = nv })
+		s.refUpd = append(s.refUpd, func() { o.PredictionCol = refKept(nv) })
 	}
 	if nv := s.refText(o.PredictionProbaCol, "prediction_proba_col"); nv != o.PredictionProbaCol {
-		s.refUpd = append(s.refUpd, func() { o.PredictionProbaCol = nv })
+		s.refUpd = append(s.refUpd, func() { o.PredictionProbaCol = refKept(nv) })
 	}
 	if nv := s.refText(string(o.ProblemType), "problem_type"); nv != string(o.ProblemType) {
-		s.refUpd = append(s.refUpd, func() { o.ProblemType = catalog.MonitorInferenceLogProblemType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ProblemType = catalog.MonitorInferenceLogProblemType(refKept(nv)) })
 	}
 	if nv := s.refText(o.TimestampCol, "timestamp_col"); nv != o.TimestampCol {
-		s.refUpd = append(s.refUpd, func() { o.TimestampCol = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimestampCol = refKept(nv) })
 	}
 }
 
@@ -4269,9 +4320,14 @@ func (s *state) refsOfMonitorMetric(o *catalog.MonitorMetric, m *MonitorMetricMe
 		}
 	}
 	if nv := s.refText(o.Definition, "definition"); nv != o.Definition {
-		s.refUpd = append(s.refUpd, func() { o.Definition = nv })
+		s.refUpd = append(s.refUpd, func() { o.Definition = refKept(nv) })
 	}
 	if len(o.InputColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.InputColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("input_columns")
 		for i := range o.InputColumns {
 			s.refIndex(i)
@@ -4281,15 +4337,18 @@ func (s *state) refsOfMonitorMetric(o *catalog.MonitorMetric, m *MonitorMetricMe
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.InputColumns = refCompact(o.InputColumns, lm) })
+		}
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.OutputDataType, "output_data_type"); nv != o.OutputDataType {
-		s.refUpd = append(s.refUpd, func() { o.OutputDataType = nv })
+		s.refUpd = append(s.refUpd, func() { o.OutputDataType = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Type), "type"); nv != string(o.Type) {
-		s.refUpd = append(s.refUpd, func() { o.Type = catalog.MonitorMetricType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Type = catalog.MonitorMetricType(refKept(nv)) })
 	}
 }
 
@@ -4362,6 +4421,11 @@ func (s *state) refsOfMonitorTimeSeries(o *catalog.MonitorTimeSeries, m *Monitor
 		}
 	}
 	if len(o.Granularities) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.GranularitiesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("granularities")
 		for i := range o.Granularities {
 			s.refIndex(i)
@@ -4371,9 +4435,12 @@ func (s *state) refsOfMonitorTimeSeries(o *catalog.MonitorTimeSeries, m *Monitor
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Granularities = refCompact(o.Granularities, lm) })
+		}
 	}
 	if nv := s.refText(o.TimestampCol, "timestamp_col"); nv != o.TimestampCol {
-		s.refUpd = append(s.refUpd, func() { o.TimestampCol = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimestampCol = refKept(nv) })
 	}
 }
 
@@ -4400,9 +4467,10 @@ func (s *state) refsOfPrivilegeAssignment(o *catalog.PrivilegeAssignment, m *Pri
 		}
 	}
 	if nv := s.refText(o.Principal, "principal"); nv != o.Principal {
-		s.refUpd = append(s.refUpd, func() { o.Principal = nv })
+		s.refUpd = append(s.refUpd, func() { o.Principal = refKept(nv) })
 	}
 	if len(o.Privileges) > 0 {
+		n := len(s.refUpd)
 		s.refPush("privileges")
 		for i := range o.Privileges {
 			s.refIndex(i)
@@ -4412,6 +4480,9 @@ func (s *state) refsOfPrivilegeAssignment(o *catalog.PrivilegeAssignment, m *Pri
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Privileges = refCompact(o.Privileges, nil) })
+		}
 	}
 }
 
@@ -4439,13 +4510,13 @@ func (s *state) refsOfRateLimit(o *catalog.RateLimit, m *RateLimitMeta) {
 		}
 	}
 	if nv := s.refText(string(o.Key), "key"); nv != string(o.Key) {
-		s.refUpd = append(s.refUpd, func() { o.Key = catalog.RateLimitRateLimitKey(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Key = catalog.RateLimitRateLimitKey(refKept(nv)) })
 	}
 	if nv := s.refText(o.Principal, "principal"); nv != o.Principal {
-		s.refUpd = append(s.refUpd, func() { o.Principal = nv })
+		s.refUpd = append(s.refUpd, func() { o.Principal = refKept(nv) })
 	}
 	if nv := s.refText(string(o.RenewalPeriod), "renewal_period"); nv != string(o.RenewalPeriod) {
-		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = catalog.RateLimitRateLimitRenewalPeriod(nv) })
+		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = catalog.RateLimitRateLimitRenewalPeriod(refKept(nv)) })
 	}
 }
 
@@ -4472,43 +4543,43 @@ func (s *state) refsOfRegisteredModelAlias(o *catalog.RegisteredModelAlias, m *R
 		}
 	}
 	if nv := s.refText(o.AliasName, "alias_name"); nv != o.AliasName {
-		s.refUpd = append(s.refUpd, func() { o.AliasName = nv })
+		s.refUpd = append(s.refUpd, func() { o.AliasName = refKept(nv) })
 	}
 	if nv := s.refText(o.CatalogName, "catalog_name"); nv != o.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelName, "model_name"); nv != o.ModelName {
-		s.refUpd = append(s.refUpd, func() { o.ModelName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelName = refKept(nv) })
 	}
 	if nv := s.refText(o.SchemaName, "schema_name"); nv != o.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfSchemaInfoSchemaSecretStorage(o *catalog.SchemaInfoSchemaSecretStorage, m *SchemaInfoSchemaSecretStorageMeta) {
 	if nv := s.refText(o.ConnectionName, "connection_name"); nv != o.ConnectionName {
-		s.refUpd = append(s.refUpd, func() { o.ConnectionName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ConnectionName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.StorageType), "storage_type"); nv != string(o.StorageType) {
-		s.refUpd = append(s.refUpd, func() { o.StorageType = catalog.SchemaInfoSchemaSecretStorageStorageType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.StorageType = catalog.SchemaInfoSchemaSecretStorageStorageType(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfSseEncryptionDetails(o *catalog.SseEncryptionDetails, m *SseEncryptionDetailsMeta) {
 	if nv := s.refText(string(o.Algorithm), "algorithm"); nv != string(o.Algorithm) {
-		s.refUpd = append(s.refUpd, func() { o.Algorithm = catalog.SseEncryptionDetailsAlgorithm(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Algorithm = catalog.SseEncryptionDetailsAlgorithm(refKept(nv)) })
 	}
 	if nv := s.refText(o.AwsKmsKeyArn, "aws_kms_key_arn"); nv != o.AwsKmsKeyArn {
-		s.refUpd = append(s.refUpd, func() { o.AwsKmsKeyArn = nv })
+		s.refUpd = append(s.refUpd, func() { o.AwsKmsKeyArn = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAdlsgen2Info(o *compute.Adlsgen2Info, m *Adlsgen2InfoMeta) {
 	if nv := s.refText(o.Destination, "destination"); nv != o.Destination {
-		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+		s.refUpd = append(s.refUpd, func() { o.Destination = refKept(nv) })
 	}
 }
 
@@ -4565,16 +4636,16 @@ func (s *state) refsOfAwsAttributes(o *compute.AwsAttributes, m *AwsAttributesMe
 		}
 	}
 	if nv := s.refText(string(o.Availability), "availability"); nv != string(o.Availability) {
-		s.refUpd = append(s.refUpd, func() { o.Availability = compute.AwsAvailability(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.AwsAvailability(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.EbsVolumeType), "ebs_volume_type"); nv != string(o.EbsVolumeType) {
-		s.refUpd = append(s.refUpd, func() { o.EbsVolumeType = compute.EbsVolumeType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.EbsVolumeType = compute.EbsVolumeType(refKept(nv)) })
 	}
 	if nv := s.refText(o.InstanceProfileArn, "instance_profile_arn"); nv != o.InstanceProfileArn {
-		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = refKept(nv) })
 	}
 	if nv := s.refText(o.ZoneId, "zone_id"); nv != o.ZoneId {
-		s.refUpd = append(s.refUpd, func() { o.ZoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ZoneId = refKept(nv) })
 	}
 }
 
@@ -4603,10 +4674,10 @@ func (s *state) refsOfAzureAttributes(o *compute.AzureAttributes, m *AzureAttrib
 		}
 	}
 	if nv := s.refText(string(o.Availability), "availability"); nv != string(o.Availability) {
-		s.refUpd = append(s.refUpd, func() { o.Availability = compute.AzureAvailability(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.AzureAvailability(refKept(nv)) })
 	}
 	if nv := s.refText(o.CapacityReservationGroup, "capacity_reservation_group"); nv != o.CapacityReservationGroup {
-		s.refUpd = append(s.refUpd, func() { o.CapacityReservationGroup = nv })
+		s.refUpd = append(s.refUpd, func() { o.CapacityReservationGroup = refKept(nv) })
 	}
 	if o.LogAnalyticsInfo != nil {
 		var cm *LogAnalyticsInfoMeta
@@ -4778,9 +4849,13 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ClusterName, "cluster_name"); nv != o.ClusterName {
-		s.refUpd = append(s.refUpd, func() { o.ClusterName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterName = refKept(nv) })
 	}
 	if len(o.CustomTags) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.CustomTagsMeta
+		}
 		s.refPush("custom_tags")
 		for k, e := range o.CustomTags {
 			n := len(s.refUpd)
@@ -4790,16 +4865,23 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CustomTags[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CustomTags, k)
+						delete(mm, k)
+					} else {
+						o.CustomTags[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(string(o.DataSecurityMode), "data_security_mode"); nv != string(o.DataSecurityMode) {
-		s.refUpd = append(s.refUpd, func() { o.DataSecurityMode = compute.DataSecurityMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DataSecurityMode = compute.DataSecurityMode(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.DependencyMode), "dependency_mode"); nv != string(o.DependencyMode) {
-		s.refUpd = append(s.refUpd, func() { o.DependencyMode = compute.DependencyMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DependencyMode = compute.DependencyMode(refKept(nv)) })
 	}
 	if o.DockerImage != nil {
 		var cm *DockerImageMeta
@@ -4811,7 +4893,7 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.DriverInstancePoolId, "driver_instance_pool_id"); nv != o.DriverInstancePoolId {
-		s.refUpd = append(s.refUpd, func() { o.DriverInstancePoolId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DriverInstancePoolId = refKept(nv) })
 	}
 	if o.DriverNodeTypeFlexibility != nil {
 		var cm *NodeTypeFlexibilityMeta
@@ -4823,7 +4905,7 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.DriverNodeTypeId, "driver_node_type_id"); nv != o.DriverNodeTypeId {
-		s.refUpd = append(s.refUpd, func() { o.DriverNodeTypeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DriverNodeTypeId = refKept(nv) })
 	}
 	if o.GcpAttributes != nil {
 		var cm *GcpAttributesMeta
@@ -4852,24 +4934,28 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.InstancePoolId, "instance_pool_id"); nv != o.InstancePoolId {
-		s.refUpd = append(s.refUpd, func() { o.InstancePoolId = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstancePoolId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Kind), "kind"); nv != string(o.Kind) {
-		s.refUpd = append(s.refUpd, func() { o.Kind = compute.Kind(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Kind = compute.Kind(refKept(nv)) })
 	}
 	if nv := s.refText(o.NodeTypeId, "node_type_id"); nv != o.NodeTypeId {
-		s.refUpd = append(s.refUpd, func() { o.NodeTypeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.NodeTypeId = refKept(nv) })
 	}
 	if nv := s.refText(o.PolicyId, "policy_id"); nv != o.PolicyId {
-		s.refUpd = append(s.refUpd, func() { o.PolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PolicyId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.RuntimeEngine), "runtime_engine"); nv != string(o.RuntimeEngine) {
-		s.refUpd = append(s.refUpd, func() { o.RuntimeEngine = compute.RuntimeEngine(nv) })
+		s.refUpd = append(s.refUpd, func() { o.RuntimeEngine = compute.RuntimeEngine(refKept(nv)) })
 	}
 	if nv := s.refText(o.SingleUserName, "single_user_name"); nv != o.SingleUserName {
-		s.refUpd = append(s.refUpd, func() { o.SingleUserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SingleUserName = refKept(nv) })
 	}
 	if len(o.SparkConf) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.SparkConfMeta
+		}
 		s.refPush("spark_conf")
 		for k, e := range o.SparkConf {
 			n := len(s.refUpd)
@@ -4879,12 +4965,23 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.SparkConf[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.SparkConf, k)
+						delete(mm, k)
+					} else {
+						o.SparkConf[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.SparkEnvVars) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.SparkEnvVarsMeta
+		}
 		s.refPush("spark_env_vars")
 		for k, e := range o.SparkEnvVars {
 			n := len(s.refUpd)
@@ -4894,15 +4991,27 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.SparkEnvVars[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.SparkEnvVars, k)
+						delete(mm, k)
+					} else {
+						o.SparkEnvVars[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.SparkVersion, "spark_version"); nv != o.SparkVersion {
-		s.refUpd = append(s.refUpd, func() { o.SparkVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.SparkVersion = refKept(nv) })
 	}
 	if len(o.SshPublicKeys) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SshPublicKeysMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("ssh_public_keys")
 		for i := range o.SshPublicKeys {
 			s.refIndex(i)
@@ -4912,6 +5021,9 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SshPublicKeys = refCompact(o.SshPublicKeys, lm) })
+		}
 	}
 	if o.WorkerNodeTypeFlexibility != nil {
 		var cm *NodeTypeFlexibilityMeta
@@ -4935,7 +5047,7 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 
 func (s *state) refsOfDbfsStorageInfo(o *compute.DbfsStorageInfo, m *DbfsStorageInfoMeta) {
 	if nv := s.refText(o.Destination, "destination"); nv != o.Destination {
-		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+		s.refUpd = append(s.refUpd, func() { o.Destination = refKept(nv) })
 	}
 }
 
@@ -4978,19 +5090,19 @@ func (s *state) refsOfDiskSpec(o *compute.DiskSpec, m *DiskSpecMeta) {
 
 func (s *state) refsOfDiskType(o *compute.DiskType, m *DiskTypeMeta) {
 	if nv := s.refText(string(o.AzureDiskVolumeType), "azure_disk_volume_type"); nv != string(o.AzureDiskVolumeType) {
-		s.refUpd = append(s.refUpd, func() { o.AzureDiskVolumeType = compute.DiskTypeAzureDiskVolumeType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.AzureDiskVolumeType = compute.DiskTypeAzureDiskVolumeType(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.EbsVolumeType), "ebs_volume_type"); nv != string(o.EbsVolumeType) {
-		s.refUpd = append(s.refUpd, func() { o.EbsVolumeType = compute.DiskTypeEbsVolumeType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.EbsVolumeType = compute.DiskTypeEbsVolumeType(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfDockerBasicAuth(o *compute.DockerBasicAuth, m *DockerBasicAuthMeta) {
 	if nv := s.refText(o.Password, "password"); nv != o.Password {
-		s.refUpd = append(s.refUpd, func() { o.Password = nv })
+		s.refUpd = append(s.refUpd, func() { o.Password = refKept(nv) })
 	}
 	if nv := s.refText(o.Username, "username"); nv != o.Username {
-		s.refUpd = append(s.refUpd, func() { o.Username = nv })
+		s.refUpd = append(s.refUpd, func() { o.Username = refKept(nv) })
 	}
 }
 
@@ -5026,7 +5138,7 @@ func (s *state) refsOfDockerImage(o *compute.DockerImage, m *DockerImageMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Url, "url"); nv != o.Url {
-		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+		s.refUpd = append(s.refUpd, func() { o.Url = refKept(nv) })
 	}
 }
 
@@ -5054,12 +5166,17 @@ func (s *state) refsOfEnvironment(o *compute.Environment, m *EnvironmentMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseEnvironment, "base_environment"); nv != o.BaseEnvironment {
-		s.refUpd = append(s.refUpd, func() { o.BaseEnvironment = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseEnvironment = refKept(nv) })
 	}
 	if nv := s.refText(o.Client, "client"); nv != o.Client {
-		s.refUpd = append(s.refUpd, func() { o.Client = nv })
+		s.refUpd = append(s.refUpd, func() { o.Client = refKept(nv) })
 	}
 	if len(o.Dependencies) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DependenciesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("dependencies")
 		for i := range o.Dependencies {
 			s.refIndex(i)
@@ -5069,14 +5186,22 @@ func (s *state) refsOfEnvironment(o *compute.Environment, m *EnvironmentMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Dependencies = refCompact(o.Dependencies, lm) })
+		}
 	}
 	if nv := s.refText(o.EnvironmentVersion, "environment_version"); nv != o.EnvironmentVersion {
-		s.refUpd = append(s.refUpd, func() { o.EnvironmentVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentVersion = refKept(nv) })
 	}
 	if nv := s.refText(o.ImageUri, "image_uri"); nv != o.ImageUri {
-		s.refUpd = append(s.refUpd, func() { o.ImageUri = nv })
+		s.refUpd = append(s.refUpd, func() { o.ImageUri = refKept(nv) })
 	}
 	if len(o.JavaDependencies) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.JavaDependenciesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("java_dependencies")
 		for i := range o.JavaDependencies {
 			s.refIndex(i)
@@ -5086,9 +5211,12 @@ func (s *state) refsOfEnvironment(o *compute.Environment, m *EnvironmentMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.JavaDependencies = refCompact(o.JavaDependencies, lm) })
+		}
 	}
 	if nv := s.refText(o.ProjectEnvironment, "project_environment"); nv != o.ProjectEnvironment {
-		s.refUpd = append(s.refUpd, func() { o.ProjectEnvironment = nv })
+		s.refUpd = append(s.refUpd, func() { o.ProjectEnvironment = refKept(nv) })
 	}
 }
 
@@ -5118,22 +5246,22 @@ func (s *state) refsOfGcpAttributes(o *compute.GcpAttributes, m *GcpAttributesMe
 		}
 	}
 	if nv := s.refText(string(o.Availability), "availability"); nv != string(o.Availability) {
-		s.refUpd = append(s.refUpd, func() { o.Availability = compute.GcpAvailability(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.GcpAvailability(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.ConfidentialComputeType), "confidential_compute_type"); nv != string(o.ConfidentialComputeType) {
-		s.refUpd = append(s.refUpd, func() { o.ConfidentialComputeType = compute.ConfidentialComputeType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ConfidentialComputeType = compute.ConfidentialComputeType(refKept(nv)) })
 	}
 	if nv := s.refText(o.GoogleServiceAccount, "google_service_account"); nv != o.GoogleServiceAccount {
-		s.refUpd = append(s.refUpd, func() { o.GoogleServiceAccount = nv })
+		s.refUpd = append(s.refUpd, func() { o.GoogleServiceAccount = refKept(nv) })
 	}
 	if nv := s.refText(o.ZoneId, "zone_id"); nv != o.ZoneId {
-		s.refUpd = append(s.refUpd, func() { o.ZoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ZoneId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfGcsStorageInfo(o *compute.GcsStorageInfo, m *GcsStorageInfoMeta) {
 	if nv := s.refText(o.Destination, "destination"); nv != o.Destination {
-		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+		s.refUpd = append(s.refUpd, func() { o.Destination = refKept(nv) })
 	}
 }
 
@@ -5253,13 +5381,13 @@ func (s *state) refsOfInstancePoolAwsAttributes(o *compute.InstancePoolAwsAttrib
 		}
 	}
 	if nv := s.refText(string(o.Availability), "availability"); nv != string(o.Availability) {
-		s.refUpd = append(s.refUpd, func() { o.Availability = compute.InstancePoolAwsAttributesAvailability(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.InstancePoolAwsAttributesAvailability(refKept(nv)) })
 	}
 	if nv := s.refText(o.InstanceProfileArn, "instance_profile_arn"); nv != o.InstanceProfileArn {
-		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = refKept(nv) })
 	}
 	if nv := s.refText(o.ZoneId, "zone_id"); nv != o.ZoneId {
-		s.refUpd = append(s.refUpd, func() { o.ZoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ZoneId = refKept(nv) })
 	}
 }
 
@@ -5286,10 +5414,10 @@ func (s *state) refsOfInstancePoolAzureAttributes(o *compute.InstancePoolAzureAt
 		}
 	}
 	if nv := s.refText(string(o.Availability), "availability"); nv != string(o.Availability) {
-		s.refUpd = append(s.refUpd, func() { o.Availability = compute.InstancePoolAzureAttributesAvailability(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.InstancePoolAzureAttributesAvailability(refKept(nv)) })
 	}
 	if nv := s.refText(o.CapacityReservationGroup, "capacity_reservation_group"); nv != o.CapacityReservationGroup {
-		s.refUpd = append(s.refUpd, func() { o.CapacityReservationGroup = nv })
+		s.refUpd = append(s.refUpd, func() { o.CapacityReservationGroup = refKept(nv) })
 	}
 }
 
@@ -5316,10 +5444,10 @@ func (s *state) refsOfInstancePoolGcpAttributes(o *compute.InstancePoolGcpAttrib
 		}
 	}
 	if nv := s.refText(string(o.GcpAvailability), "gcp_availability"); nv != string(o.GcpAvailability) {
-		s.refUpd = append(s.refUpd, func() { o.GcpAvailability = compute.GcpAvailability(nv) })
+		s.refUpd = append(s.refUpd, func() { o.GcpAvailability = compute.GcpAvailability(refKept(nv)) })
 	}
 	if nv := s.refText(o.ZoneId, "zone_id"); nv != o.ZoneId {
-		s.refUpd = append(s.refUpd, func() { o.ZoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ZoneId = refKept(nv) })
 	}
 }
 
@@ -5357,10 +5485,10 @@ func (s *state) refsOfLibrary(o *compute.Library, m *LibraryMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Egg, "egg"); nv != o.Egg {
-		s.refUpd = append(s.refUpd, func() { o.Egg = nv })
+		s.refUpd = append(s.refUpd, func() { o.Egg = refKept(nv) })
 	}
 	if nv := s.refText(o.Jar, "jar"); nv != o.Jar {
-		s.refUpd = append(s.refUpd, func() { o.Jar = nv })
+		s.refUpd = append(s.refUpd, func() { o.Jar = refKept(nv) })
 	}
 	if o.Maven != nil {
 		var cm *MavenLibraryMeta
@@ -5381,25 +5509,25 @@ func (s *state) refsOfLibrary(o *compute.Library, m *LibraryMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Requirements, "requirements"); nv != o.Requirements {
-		s.refUpd = append(s.refUpd, func() { o.Requirements = nv })
+		s.refUpd = append(s.refUpd, func() { o.Requirements = refKept(nv) })
 	}
 	if nv := s.refText(o.Whl, "whl"); nv != o.Whl {
-		s.refUpd = append(s.refUpd, func() { o.Whl = nv })
+		s.refUpd = append(s.refUpd, func() { o.Whl = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfLocalFileInfo(o *compute.LocalFileInfo, m *LocalFileInfoMeta) {
 	if nv := s.refText(o.Destination, "destination"); nv != o.Destination {
-		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+		s.refUpd = append(s.refUpd, func() { o.Destination = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfLogAnalyticsInfo(o *compute.LogAnalyticsInfo, m *LogAnalyticsInfoMeta) {
 	if nv := s.refText(o.LogAnalyticsPrimaryKey, "log_analytics_primary_key"); nv != o.LogAnalyticsPrimaryKey {
-		s.refUpd = append(s.refUpd, func() { o.LogAnalyticsPrimaryKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.LogAnalyticsPrimaryKey = refKept(nv) })
 	}
 	if nv := s.refText(o.LogAnalyticsWorkspaceId, "log_analytics_workspace_id"); nv != o.LogAnalyticsWorkspaceId {
-		s.refUpd = append(s.refUpd, func() { o.LogAnalyticsWorkspaceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.LogAnalyticsWorkspaceId = refKept(nv) })
 	}
 }
 
@@ -5426,9 +5554,14 @@ func (s *state) refsOfMavenLibrary(o *compute.MavenLibrary, m *MavenLibraryMeta)
 		}
 	}
 	if nv := s.refText(o.Coordinates, "coordinates"); nv != o.Coordinates {
-		s.refUpd = append(s.refUpd, func() { o.Coordinates = nv })
+		s.refUpd = append(s.refUpd, func() { o.Coordinates = refKept(nv) })
 	}
 	if len(o.Exclusions) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ExclusionsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("exclusions")
 		for i := range o.Exclusions {
 			s.refIndex(i)
@@ -5438,9 +5571,12 @@ func (s *state) refsOfMavenLibrary(o *compute.MavenLibrary, m *MavenLibraryMeta)
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Exclusions = refCompact(o.Exclusions, lm) })
+		}
 	}
 	if nv := s.refText(o.Repo, "repo"); nv != o.Repo {
-		s.refUpd = append(s.refUpd, func() { o.Repo = nv })
+		s.refUpd = append(s.refUpd, func() { o.Repo = refKept(nv) })
 	}
 }
 
@@ -5467,6 +5603,11 @@ func (s *state) refsOfNodeTypeFlexibility(o *compute.NodeTypeFlexibility, m *Nod
 		}
 	}
 	if len(o.AlternateNodeTypeIds) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.AlternateNodeTypeIdsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("alternate_node_type_ids")
 		for i := range o.AlternateNodeTypeIds {
 			s.refIndex(i)
@@ -5476,27 +5617,30 @@ func (s *state) refsOfNodeTypeFlexibility(o *compute.NodeTypeFlexibility, m *Nod
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.AlternateNodeTypeIds = refCompact(o.AlternateNodeTypeIds, lm) })
+		}
 	}
 	if nv := s.refText(o.AwsContextId, "aws_context_id"); nv != o.AwsContextId {
-		s.refUpd = append(s.refUpd, func() { o.AwsContextId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AwsContextId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfPythonPyPiLibrary(o *compute.PythonPyPiLibrary, m *PythonPyPiLibraryMeta) {
 	if nv := s.refText(o.Package, "package"); nv != o.Package {
-		s.refUpd = append(s.refUpd, func() { o.Package = nv })
+		s.refUpd = append(s.refUpd, func() { o.Package = refKept(nv) })
 	}
 	if nv := s.refText(o.Repo, "repo"); nv != o.Repo {
-		s.refUpd = append(s.refUpd, func() { o.Repo = nv })
+		s.refUpd = append(s.refUpd, func() { o.Repo = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfRCranLibrary(o *compute.RCranLibrary, m *RCranLibraryMeta) {
 	if nv := s.refText(o.Package, "package"); nv != o.Package {
-		s.refUpd = append(s.refUpd, func() { o.Package = nv })
+		s.refUpd = append(s.refUpd, func() { o.Package = refKept(nv) })
 	}
 	if nv := s.refText(o.Repo, "repo"); nv != o.Repo {
-		s.refUpd = append(s.refUpd, func() { o.Repo = nv })
+		s.refUpd = append(s.refUpd, func() { o.Repo = refKept(nv) })
 	}
 }
 
@@ -5523,28 +5667,28 @@ func (s *state) refsOfS3StorageInfo(o *compute.S3StorageInfo, m *S3StorageInfoMe
 		}
 	}
 	if nv := s.refText(o.CannedAcl, "canned_acl"); nv != o.CannedAcl {
-		s.refUpd = append(s.refUpd, func() { o.CannedAcl = nv })
+		s.refUpd = append(s.refUpd, func() { o.CannedAcl = refKept(nv) })
 	}
 	if nv := s.refText(o.Destination, "destination"); nv != o.Destination {
-		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+		s.refUpd = append(s.refUpd, func() { o.Destination = refKept(nv) })
 	}
 	if nv := s.refText(o.EncryptionType, "encryption_type"); nv != o.EncryptionType {
-		s.refUpd = append(s.refUpd, func() { o.EncryptionType = nv })
+		s.refUpd = append(s.refUpd, func() { o.EncryptionType = refKept(nv) })
 	}
 	if nv := s.refText(o.Endpoint, "endpoint"); nv != o.Endpoint {
-		s.refUpd = append(s.refUpd, func() { o.Endpoint = nv })
+		s.refUpd = append(s.refUpd, func() { o.Endpoint = refKept(nv) })
 	}
 	if nv := s.refText(o.KmsKey, "kms_key"); nv != o.KmsKey {
-		s.refUpd = append(s.refUpd, func() { o.KmsKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.KmsKey = refKept(nv) })
 	}
 	if nv := s.refText(o.Region, "region"); nv != o.Region {
-		s.refUpd = append(s.refUpd, func() { o.Region = nv })
+		s.refUpd = append(s.refUpd, func() { o.Region = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfVolumesStorageInfo(o *compute.VolumesStorageInfo, m *VolumesStorageInfoMeta) {
 	if nv := s.refText(o.Destination, "destination"); nv != o.Destination {
-		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+		s.refUpd = append(s.refUpd, func() { o.Destination = refKept(nv) })
 	}
 }
 
@@ -5580,7 +5724,7 @@ func (s *state) refsOfWorkloadType(o *compute.WorkloadType, m *WorkloadTypeMeta)
 
 func (s *state) refsOfWorkspaceStorageInfo(o *compute.WorkspaceStorageInfo, m *WorkspaceStorageInfoMeta) {
 	if nv := s.refText(o.Destination, "destination"); nv != o.Destination {
-		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+		s.refUpd = append(s.refUpd, func() { o.Destination = refKept(nv) })
 	}
 }
 
@@ -5610,10 +5754,10 @@ func (s *state) refsOfArtifact(o *config.Artifact, m *ArtifactMeta) {
 		}
 	}
 	if nv := s.refText(string(o.Type), "type"); nv != string(o.Type) {
-		s.refUpd = append(s.refUpd, func() { o.Type = config.ArtifactType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Type = config.ArtifactType(refKept(nv)) })
 	}
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
-		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
 	}
 	if len(o.Files) > 0 {
 		var lm []ArtifactFileMeta
@@ -5633,12 +5777,17 @@ func (s *state) refsOfArtifact(o *config.Artifact, m *ArtifactMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.BuildCommand, "build"); nv != o.BuildCommand {
-		s.refUpd = append(s.refUpd, func() { o.BuildCommand = nv })
+		s.refUpd = append(s.refUpd, func() { o.BuildCommand = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Executable), "executable"); nv != string(o.Executable) {
-		s.refUpd = append(s.refUpd, func() { o.Executable = exec.ExecutableType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Executable = exec.ExecutableType(refKept(nv)) })
 	}
 	if len(o.Include) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include")
 		for i := range o.Include {
 			s.refIndex(i)
@@ -5648,6 +5797,9 @@ func (s *state) refsOfArtifact(o *config.Artifact, m *ArtifactMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Include = refCompact(o.Include, lm) })
+		}
 	}
 	if o.Git != nil {
 		var cm *ArtifactGitMeta
@@ -5662,22 +5814,22 @@ func (s *state) refsOfArtifact(o *config.Artifact, m *ArtifactMeta) {
 
 func (s *state) refsOfArtifactFile(o *config.ArtifactFile, m *ArtifactFileMeta) {
 	if nv := s.refText(o.Source, "source"); nv != o.Source {
-		s.refUpd = append(s.refUpd, func() { o.Source = nv })
+		s.refUpd = append(s.refUpd, func() { o.Source = refKept(nv) })
 	}
 	if nv := s.refText(o.Patched, "patched"); nv != o.Patched {
-		s.refUpd = append(s.refUpd, func() { o.Patched = nv })
+		s.refUpd = append(s.refUpd, func() { o.Patched = refKept(nv) })
 	}
 	if nv := s.refText(o.RemotePath, "remote_path"); nv != o.RemotePath {
-		s.refUpd = append(s.refUpd, func() { o.RemotePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.RemotePath = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfArtifactGit(o *config.ArtifactGit, m *ArtifactGitMeta) {
 	if nv := s.refText(o.Branch, "branch"); nv != o.Branch {
-		s.refUpd = append(s.refUpd, func() { o.Branch = nv })
+		s.refUpd = append(s.refUpd, func() { o.Branch = refKept(nv) })
 	}
 	if nv := s.refText(o.Commit, "commit"); nv != o.Commit {
-		s.refUpd = append(s.refUpd, func() { o.Commit = nv })
+		s.refUpd = append(s.refUpd, func() { o.Commit = refKept(nv) })
 	}
 }
 
@@ -5707,13 +5859,13 @@ func (s *state) refsOfBundle(o *config.Bundle, m *BundleMeta) {
 		}
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Target, "target"); nv != o.Target {
-		s.refUpd = append(s.refUpd, func() { o.Target = nv })
+		s.refUpd = append(s.refUpd, func() { o.Target = refKept(nv) })
 	}
 	if nv := s.refText(o.Environment, "environment"); nv != o.Environment {
-		s.refUpd = append(s.refUpd, func() { o.Environment = nv })
+		s.refUpd = append(s.refUpd, func() { o.Environment = refKept(nv) })
 	}
 	if o.Terraform != nil {
 		var cm *TerraformMeta
@@ -5731,16 +5883,16 @@ func (s *state) refsOfBundle(o *config.Bundle, m *BundleMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(string(o.Mode), "mode"); nv != string(o.Mode) {
-		s.refUpd = append(s.refUpd, func() { o.Mode = config.Mode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Mode = config.Mode(refKept(nv)) })
 	}
 	if nv := s.refText(o.ComputeId, "compute_id"); nv != o.ComputeId {
-		s.refUpd = append(s.refUpd, func() { o.ComputeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ComputeId = refKept(nv) })
 	}
 	if nv := s.refText(o.ClusterId, "cluster_id"); nv != o.ClusterId {
-		s.refUpd = append(s.refUpd, func() { o.ClusterId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Engine), "engine"); nv != string(o.Engine) {
-		s.refUpd = append(s.refUpd, func() { o.Engine = engine.EngineType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Engine = engine.EngineType(refKept(nv)) })
 	}
 	if m != nil && m.DeploymentMeta != nil {
 		cm := m.DeploymentMeta
@@ -5749,10 +5901,10 @@ func (s *state) refsOfBundle(o *config.Bundle, m *BundleMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.DatabricksCliVersion, "databricks_cli_version"); nv != o.DatabricksCliVersion {
-		s.refUpd = append(s.refUpd, func() { o.DatabricksCliVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabricksCliVersion = refKept(nv) })
 	}
 	if nv := s.refText(o.Uuid, "uuid"); nv != o.Uuid {
-		s.refUpd = append(s.refUpd, func() { o.Uuid = nv })
+		s.refUpd = append(s.refUpd, func() { o.Uuid = refKept(nv) })
 	}
 }
 
@@ -5787,7 +5939,7 @@ func (s *state) refsOfDeployment(o *config.Deployment, m *DeploymentMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.DeploymentID, "deployment_id"); nv != o.DeploymentID {
-		s.refUpd = append(s.refUpd, func() { o.DeploymentID = nv })
+		s.refUpd = append(s.refUpd, func() { o.DeploymentID = refKept(nv) })
 	}
 }
 
@@ -5822,6 +5974,10 @@ func (s *state) refsOfExperimental(o *config.Experimental, m *ExperimentalMeta) 
 		}
 	}
 	if len(o.Scripts) > 0 {
+		var mm map[config.ScriptHook]FieldMeta
+		if m != nil {
+			mm = m.ScriptsMeta
+		}
 		s.refPush("scripts")
 		for k, e := range o.Scripts {
 			n := len(s.refUpd)
@@ -5831,7 +5987,14 @@ func (s *state) refsOfExperimental(o *config.Experimental, m *ExperimentalMeta) 
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Scripts[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Scripts, k)
+						delete(mm, k)
+					} else {
+						o.Scripts[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -5852,19 +6015,19 @@ func (s *state) refsOfExperimental(o *config.Experimental, m *ExperimentalMeta) 
 
 func (s *state) refsOfGit(o *config.Git, m *GitMeta) {
 	if nv := s.refText(o.Branch, "branch"); nv != o.Branch {
-		s.refUpd = append(s.refUpd, func() { o.Branch = nv })
+		s.refUpd = append(s.refUpd, func() { o.Branch = refKept(nv) })
 	}
 	if nv := s.refText(o.OriginURL, "origin_url"); nv != o.OriginURL {
-		s.refUpd = append(s.refUpd, func() { o.OriginURL = nv })
+		s.refUpd = append(s.refUpd, func() { o.OriginURL = refKept(nv) })
 	}
 	if nv := s.refText(o.Commit, "commit"); nv != o.Commit {
-		s.refUpd = append(s.refUpd, func() { o.Commit = nv })
+		s.refUpd = append(s.refUpd, func() { o.Commit = refKept(nv) })
 	}
 	if nv := s.refText(o.BundleRootPath, "bundle_root_path"); nv != o.BundleRootPath {
-		s.refUpd = append(s.refUpd, func() { o.BundleRootPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.BundleRootPath = refKept(nv) })
 	}
 	if nv := s.refText(o.ActualBranch, "actual_branch"); nv != o.ActualBranch {
-		s.refUpd = append(s.refUpd, func() { o.ActualBranch = nv })
+		s.refUpd = append(s.refUpd, func() { o.ActualBranch = refKept(nv) })
 	}
 }
 
@@ -5920,12 +6083,16 @@ func (s *state) refsOfPresets(o *config.Presets, m *PresetsMeta) {
 		}
 	}
 	if nv := s.refText(o.NamePrefix, "name_prefix"); nv != o.NamePrefix {
-		s.refUpd = append(s.refUpd, func() { o.NamePrefix = nv })
+		s.refUpd = append(s.refUpd, func() { o.NamePrefix = refKept(nv) })
 	}
 	if nv := s.refText(o.TriggerPauseStatus, "trigger_pause_status"); nv != o.TriggerPauseStatus {
-		s.refUpd = append(s.refUpd, func() { o.TriggerPauseStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.TriggerPauseStatus = refKept(nv) })
 	}
 	if len(o.Tags) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.TagsMeta
+		}
 		s.refPush("tags")
 		for k, e := range o.Tags {
 			n := len(s.refUpd)
@@ -5935,7 +6102,14 @@ func (s *state) refsOfPresets(o *config.Presets, m *PresetsMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Tags[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Tags, k)
+						delete(mm, k)
+					} else {
+						o.Tags[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -5990,6 +6164,11 @@ func (s *state) refsOfPython(o *config.Python, m *PythonMeta) {
 		}
 	}
 	if len(o.Resources) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ResourcesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("resources")
 		for i := range o.Resources {
 			s.refIndex(i)
@@ -5999,8 +6178,16 @@ func (s *state) refsOfPython(o *config.Python, m *PythonMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Resources = refCompact(o.Resources, lm) })
+		}
 	}
 	if len(o.Mutators) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.MutatorsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("mutators")
 		for i := range o.Mutators {
 			s.refIndex(i)
@@ -6010,9 +6197,12 @@ func (s *state) refsOfPython(o *config.Python, m *PythonMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Mutators = refCompact(o.Mutators, lm) })
+		}
 	}
 	if nv := s.refText(o.VEnvPath, "venv_path"); nv != o.VEnvPath {
-		s.refUpd = append(s.refUpd, func() { o.VEnvPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.VEnvPath = refKept(nv) })
 	}
 }
 
@@ -7003,6 +7193,11 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 		s.refPop()
 	}
 	if len(o.Include) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include")
 		for i := range o.Include {
 			s.refIndex(i)
@@ -7012,6 +7207,9 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Include = refCompact(o.Include, lm) })
+		}
 	}
 	if m != nil && m.WorkspaceMeta != nil {
 		cm := m.WorkspaceMeta
@@ -7198,9 +7396,13 @@ func (s *state) refsOfScript(o *config.Script, m *ScriptMeta) {
 		}
 	}
 	if nv := s.refText(o.Content, "content"); nv != o.Content {
-		s.refUpd = append(s.refUpd, func() { o.Content = nv })
+		s.refUpd = append(s.refUpd, func() { o.Content = refKept(nv) })
 	}
 	if len(o.Env) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.EnvMeta
+		}
 		s.refPush("env")
 		for k, e := range o.Env {
 			n := len(s.refUpd)
@@ -7210,7 +7412,14 @@ func (s *state) refsOfScript(o *config.Script, m *ScriptMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Env[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Env, k)
+						delete(mm, k)
+					} else {
+						o.Env[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -7242,6 +7451,11 @@ func (s *state) refsOfSync(o *config.Sync, m *SyncMeta) {
 		}
 	}
 	if len(o.Paths) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PathsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("paths")
 		for i := range o.Paths {
 			s.refIndex(i)
@@ -7251,8 +7465,16 @@ func (s *state) refsOfSync(o *config.Sync, m *SyncMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Paths = refCompact(o.Paths, lm) })
+		}
 	}
 	if len(o.Include) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include")
 		for i := range o.Include {
 			s.refIndex(i)
@@ -7262,8 +7484,16 @@ func (s *state) refsOfSync(o *config.Sync, m *SyncMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Include = refCompact(o.Include, lm) })
+		}
 	}
 	if len(o.Exclude) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ExcludeMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("exclude")
 		for i := range o.Exclude {
 			s.refIndex(i)
@@ -7273,6 +7503,9 @@ func (s *state) refsOfSync(o *config.Sync, m *SyncMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Exclude = refCompact(o.Exclude, lm) })
+		}
 	}
 }
 
@@ -7309,7 +7542,7 @@ func (s *state) refsOfTarget(o *config.Target, m *TargetMeta) {
 		}
 	}
 	if nv := s.refText(string(o.Mode), "mode"); nv != string(o.Mode) {
-		s.refUpd = append(s.refUpd, func() { o.Mode = config.Mode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Mode = config.Mode(refKept(nv)) })
 	}
 	if m != nil && m.PresetsMeta != nil {
 		cm := m.PresetsMeta
@@ -7318,10 +7551,10 @@ func (s *state) refsOfTarget(o *config.Target, m *TargetMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ComputeId, "compute_id"); nv != o.ComputeId {
-		s.refUpd = append(s.refUpd, func() { o.ComputeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ComputeId = refKept(nv) })
 	}
 	if nv := s.refText(o.ClusterId, "cluster_id"); nv != o.ClusterId {
-		s.refUpd = append(s.refUpd, func() { o.ClusterId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterId = refKept(nv) })
 	}
 	if o.Bundle != nil {
 		var cm *BundleMeta
@@ -7433,7 +7666,7 @@ func (s *state) refsOfTarget(o *config.Target, m *TargetMeta) {
 
 func (s *state) refsOfTerraform(o *config.Terraform, m *TerraformMeta) {
 	if nv := s.refText(o.ExecPath, "exec_path"); nv != o.ExecPath {
-		s.refUpd = append(s.refUpd, func() { o.ExecPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.ExecPath = refKept(nv) })
 	}
 }
 
@@ -7466,13 +7699,13 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 		}
 	}
 	if nv := s.refText(o.ShortName, "short_name"); nv != o.ShortName {
-		s.refUpd = append(s.refUpd, func() { o.ShortName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ShortName = refKept(nv) })
 	}
 	if nv := s.refText(o.DomainFriendlyName, "domain_friendly_name"); nv != o.DomainFriendlyName {
-		s.refUpd = append(s.refUpd, func() { o.DomainFriendlyName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DomainFriendlyName = refKept(nv) })
 	}
 	if nv := s.refText(o.User.DisplayName, "displayName"); nv != o.User.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.User.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.User.DisplayName = refKept(nv) })
 	}
 	if len(o.User.Emails) > 0 {
 		var lm []ComplexValueMeta
@@ -7509,7 +7742,7 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.User.ExternalId, "externalId"); nv != o.User.ExternalId {
-		s.refUpd = append(s.refUpd, func() { o.User.ExternalId = nv })
+		s.refUpd = append(s.refUpd, func() { o.User.ExternalId = refKept(nv) })
 	}
 	if len(o.User.Groups) > 0 {
 		var lm []ComplexValueMeta
@@ -7529,7 +7762,7 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.User.Id, "id"); nv != o.User.Id {
-		s.refUpd = append(s.refUpd, func() { o.User.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.User.Id = refKept(nv) })
 	}
 	if o.User.Name != nil {
 		var cm *NameMeta
@@ -7558,6 +7791,7 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 		s.refPop()
 	}
 	if len(o.User.Schemas) > 0 {
+		n := len(s.refUpd)
 		s.refPush("schemas")
 		for i := range o.User.Schemas {
 			s.refIndex(i)
@@ -7567,9 +7801,12 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.User.Schemas = refCompact(o.User.Schemas, nil) })
+		}
 	}
 	if nv := s.refText(o.User.UserName, "userName"); nv != o.User.UserName {
-		s.refUpd = append(s.refUpd, func() { o.User.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.User.UserName = refKept(nv) })
 	}
 }
 
@@ -7598,43 +7835,43 @@ func (s *state) refsOfWorkspace(o *config.Workspace, m *WorkspaceMeta) {
 		}
 	}
 	if nv := s.refText(o.Host, "host"); nv != o.Host {
-		s.refUpd = append(s.refUpd, func() { o.Host = nv })
+		s.refUpd = append(s.refUpd, func() { o.Host = refKept(nv) })
 	}
 	if nv := s.refText(o.Profile, "profile"); nv != o.Profile {
-		s.refUpd = append(s.refUpd, func() { o.Profile = nv })
+		s.refUpd = append(s.refUpd, func() { o.Profile = refKept(nv) })
 	}
 	if nv := s.refText(o.AuthType, "auth_type"); nv != o.AuthType {
-		s.refUpd = append(s.refUpd, func() { o.AuthType = nv })
+		s.refUpd = append(s.refUpd, func() { o.AuthType = refKept(nv) })
 	}
 	if nv := s.refText(o.MetadataServiceURL, "metadata_service_url"); nv != o.MetadataServiceURL {
-		s.refUpd = append(s.refUpd, func() { o.MetadataServiceURL = nv })
+		s.refUpd = append(s.refUpd, func() { o.MetadataServiceURL = refKept(nv) })
 	}
 	if nv := s.refText(o.ClientID, "client_id"); nv != o.ClientID {
-		s.refUpd = append(s.refUpd, func() { o.ClientID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClientID = refKept(nv) })
 	}
 	if nv := s.refText(o.GoogleServiceAccount, "google_service_account"); nv != o.GoogleServiceAccount {
-		s.refUpd = append(s.refUpd, func() { o.GoogleServiceAccount = nv })
+		s.refUpd = append(s.refUpd, func() { o.GoogleServiceAccount = refKept(nv) })
 	}
 	if nv := s.refText(o.AzureResourceID, "azure_workspace_resource_id"); nv != o.AzureResourceID {
-		s.refUpd = append(s.refUpd, func() { o.AzureResourceID = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureResourceID = refKept(nv) })
 	}
 	if nv := s.refText(o.AzureClientID, "azure_client_id"); nv != o.AzureClientID {
-		s.refUpd = append(s.refUpd, func() { o.AzureClientID = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureClientID = refKept(nv) })
 	}
 	if nv := s.refText(o.AzureTenantID, "azure_tenant_id"); nv != o.AzureTenantID {
-		s.refUpd = append(s.refUpd, func() { o.AzureTenantID = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureTenantID = refKept(nv) })
 	}
 	if nv := s.refText(o.AzureEnvironment, "azure_environment"); nv != o.AzureEnvironment {
-		s.refUpd = append(s.refUpd, func() { o.AzureEnvironment = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureEnvironment = refKept(nv) })
 	}
 	if nv := s.refText(o.AzureLoginAppID, "azure_login_app_id"); nv != o.AzureLoginAppID {
-		s.refUpd = append(s.refUpd, func() { o.AzureLoginAppID = nv })
+		s.refUpd = append(s.refUpd, func() { o.AzureLoginAppID = refKept(nv) })
 	}
 	if nv := s.refText(o.AccountID, "account_id"); nv != o.AccountID {
-		s.refUpd = append(s.refUpd, func() { o.AccountID = nv })
+		s.refUpd = append(s.refUpd, func() { o.AccountID = refKept(nv) })
 	}
 	if nv := s.refText(o.WorkspaceID, "workspace_id"); nv != o.WorkspaceID {
-		s.refUpd = append(s.refUpd, func() { o.WorkspaceID = nv })
+		s.refUpd = append(s.refUpd, func() { o.WorkspaceID = refKept(nv) })
 	}
 	if o.CurrentUser != nil {
 		var cm *UserMeta
@@ -7646,49 +7883,49 @@ func (s *state) refsOfWorkspace(o *config.Workspace, m *WorkspaceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.RootPath, "root_path"); nv != o.RootPath {
-		s.refUpd = append(s.refUpd, func() { o.RootPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.RootPath = refKept(nv) })
 	}
 	if nv := s.refText(o.FilePath, "file_path"); nv != o.FilePath {
-		s.refUpd = append(s.refUpd, func() { o.FilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilePath = refKept(nv) })
 	}
 	if nv := s.refText(o.ResourcePath, "resource_path"); nv != o.ResourcePath {
-		s.refUpd = append(s.refUpd, func() { o.ResourcePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.ResourcePath = refKept(nv) })
 	}
 	if nv := s.refText(o.ArtifactPath, "artifact_path"); nv != o.ArtifactPath {
-		s.refUpd = append(s.refUpd, func() { o.ArtifactPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.ArtifactPath = refKept(nv) })
 	}
 	if nv := s.refText(o.StatePath, "state_path"); nv != o.StatePath {
-		s.refUpd = append(s.refUpd, func() { o.StatePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.StatePath = refKept(nv) })
 	}
 	if nv := s.refText(string(o.SyncMode), "sync_mode"); nv != string(o.SyncMode) {
-		s.refUpd = append(s.refUpd, func() { o.SyncMode = config.SyncMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.SyncMode = config.SyncMode(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfCustomTag(o *database.CustomTag, m *CustomTagMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfDatabaseInstanceRef(o *database.DatabaseInstanceRef, m *DatabaseInstanceRefMeta) {
 	if nv := s.refText(o.BranchTime, "branch_time"); nv != o.BranchTime {
-		s.refUpd = append(s.refUpd, func() { o.BranchTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.BranchTime = refKept(nv) })
 	}
 	if nv := s.refText(o.EffectiveLsn, "effective_lsn"); nv != o.EffectiveLsn {
-		s.refUpd = append(s.refUpd, func() { o.EffectiveLsn = nv })
+		s.refUpd = append(s.refUpd, func() { o.EffectiveLsn = refKept(nv) })
 	}
 	if nv := s.refText(o.Lsn, "lsn"); nv != o.Lsn {
-		s.refUpd = append(s.refUpd, func() { o.Lsn = nv })
+		s.refUpd = append(s.refUpd, func() { o.Lsn = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Uid, "uid"); nv != o.Uid {
-		s.refUpd = append(s.refUpd, func() { o.Uid = nv })
+		s.refUpd = append(s.refUpd, func() { o.Uid = refKept(nv) })
 	}
 }
 
@@ -7715,19 +7952,19 @@ func (s *state) refsOfDeltaTableSyncInfo(o *database.DeltaTableSyncInfo, m *Delt
 		}
 	}
 	if nv := s.refText(o.DeltaCommitTimestamp, "delta_commit_timestamp"); nv != o.DeltaCommitTimestamp {
-		s.refUpd = append(s.refUpd, func() { o.DeltaCommitTimestamp = nv })
+		s.refUpd = append(s.refUpd, func() { o.DeltaCommitTimestamp = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfNewPipelineSpec(o *database.NewPipelineSpec, m *NewPipelineSpecMeta) {
 	if nv := s.refText(o.BudgetPolicyId, "budget_policy_id"); nv != o.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = refKept(nv) })
 	}
 	if nv := s.refText(o.StorageCatalog, "storage_catalog"); nv != o.StorageCatalog {
-		s.refUpd = append(s.refUpd, func() { o.StorageCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.StorageCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.StorageSchema, "storage_schema"); nv != o.StorageSchema {
-		s.refUpd = append(s.refUpd, func() { o.StorageSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.StorageSchema = refKept(nv) })
 	}
 }
 
@@ -7764,7 +8001,7 @@ func (s *state) refsOfSyncedTableContinuousUpdateStatus(o *database.SyncedTableC
 		s.refPop()
 	}
 	if nv := s.refText(o.Timestamp, "timestamp"); nv != o.Timestamp {
-		s.refUpd = append(s.refUpd, func() { o.Timestamp = nv })
+		s.refUpd = append(s.refUpd, func() { o.Timestamp = refKept(nv) })
 	}
 }
 
@@ -7791,7 +8028,7 @@ func (s *state) refsOfSyncedTableFailedStatus(o *database.SyncedTableFailedStatu
 		}
 	}
 	if nv := s.refText(o.Timestamp, "timestamp"); nv != o.Timestamp {
-		s.refUpd = append(s.refUpd, func() { o.Timestamp = nv })
+		s.refUpd = append(s.refUpd, func() { o.Timestamp = refKept(nv) })
 	}
 }
 
@@ -7822,7 +8059,7 @@ func (s *state) refsOfSyncedTablePipelineProgress(o *database.SyncedTablePipelin
 		}
 	}
 	if nv := s.refText(string(o.ProvisioningPhase), "provisioning_phase"); nv != string(o.ProvisioningPhase) {
-		s.refUpd = append(s.refUpd, func() { o.ProvisioningPhase = database.ProvisioningPhase(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ProvisioningPhase = database.ProvisioningPhase(refKept(nv)) })
 	}
 }
 
@@ -7858,10 +8095,10 @@ func (s *state) refsOfSyncedTablePosition(o *database.SyncedTablePosition, m *Sy
 		s.refPop()
 	}
 	if nv := s.refText(o.SyncEndTimestamp, "sync_end_timestamp"); nv != o.SyncEndTimestamp {
-		s.refUpd = append(s.refUpd, func() { o.SyncEndTimestamp = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncEndTimestamp = refKept(nv) })
 	}
 	if nv := s.refText(o.SyncStartTimestamp, "sync_start_timestamp"); nv != o.SyncStartTimestamp {
-		s.refUpd = append(s.refUpd, func() { o.SyncStartTimestamp = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncStartTimestamp = refKept(nv) })
 	}
 }
 
@@ -7925,7 +8162,7 @@ func (s *state) refsOfSyncedTableSpec(o *database.SyncedTableSpec, m *SyncedTabl
 		}
 	}
 	if nv := s.refText(o.ExistingPipelineId, "existing_pipeline_id"); nv != o.ExistingPipelineId {
-		s.refUpd = append(s.refUpd, func() { o.ExistingPipelineId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ExistingPipelineId = refKept(nv) })
 	}
 	if o.NewPipelineSpec != nil {
 		var cm *NewPipelineSpecMeta
@@ -7937,6 +8174,11 @@ func (s *state) refsOfSyncedTableSpec(o *database.SyncedTableSpec, m *SyncedTabl
 		s.refPop()
 	}
 	if len(o.PrimaryKeyColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PrimaryKeyColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("primary_key_columns")
 		for i := range o.PrimaryKeyColumns {
 			s.refIndex(i)
@@ -7946,15 +8188,18 @@ func (s *state) refsOfSyncedTableSpec(o *database.SyncedTableSpec, m *SyncedTabl
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PrimaryKeyColumns = refCompact(o.PrimaryKeyColumns, lm) })
+		}
 	}
 	if nv := s.refText(string(o.SchedulingPolicy), "scheduling_policy"); nv != string(o.SchedulingPolicy) {
-		s.refUpd = append(s.refUpd, func() { o.SchedulingPolicy = database.SyncedTableSchedulingPolicy(nv) })
+		s.refUpd = append(s.refUpd, func() { o.SchedulingPolicy = database.SyncedTableSchedulingPolicy(refKept(nv)) })
 	}
 	if nv := s.refText(o.SourceTableFullName, "source_table_full_name"); nv != o.SourceTableFullName {
-		s.refUpd = append(s.refUpd, func() { o.SourceTableFullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceTableFullName = refKept(nv) })
 	}
 	if nv := s.refText(o.TimeseriesKey, "timeseries_key"); nv != o.TimeseriesKey {
-		s.refUpd = append(s.refUpd, func() { o.TimeseriesKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimeseriesKey = refKept(nv) })
 	}
 	if len(o.TypeOverrides) > 0 {
 		var lm []SyncedTableSpecTypeOverrideMeta
@@ -7998,10 +8243,10 @@ func (s *state) refsOfSyncedTableSpecTypeOverride(o *database.SyncedTableSpecTyp
 		}
 	}
 	if nv := s.refText(o.ColumnName, "column_name"); nv != o.ColumnName {
-		s.refUpd = append(s.refUpd, func() { o.ColumnName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ColumnName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PgType), "pg_type"); nv != string(o.PgType) {
-		s.refUpd = append(s.refUpd, func() { o.PgType = database.SyncedTableSpecPgSpecificType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PgType = database.SyncedTableSpecPgSpecificType(refKept(nv)) })
 	}
 }
 
@@ -8041,7 +8286,7 @@ func (s *state) refsOfSyncedTableStatus(o *database.SyncedTableStatus, m *Synced
 		s.refPop()
 	}
 	if nv := s.refText(string(o.DetailedState), "detailed_state"); nv != string(o.DetailedState) {
-		s.refUpd = append(s.refUpd, func() { o.DetailedState = database.SyncedTableState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DetailedState = database.SyncedTableState(refKept(nv)) })
 	}
 	if o.FailedStatus != nil {
 		var cm *SyncedTableFailedStatusMeta
@@ -8062,10 +8307,10 @@ func (s *state) refsOfSyncedTableStatus(o *database.SyncedTableStatus, m *Synced
 		s.refPop()
 	}
 	if nv := s.refText(o.Message, "message"); nv != o.Message {
-		s.refUpd = append(s.refUpd, func() { o.Message = nv })
+		s.refUpd = append(s.refUpd, func() { o.Message = refKept(nv) })
 	}
 	if nv := s.refText(o.PipelineId, "pipeline_id"); nv != o.PipelineId {
-		s.refUpd = append(s.refUpd, func() { o.PipelineId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PipelineId = refKept(nv) })
 	}
 	if o.ProvisioningStatus != nil {
 		var cm *SyncedTableProvisioningStatusMeta
@@ -8111,7 +8356,7 @@ func (s *state) refsOfSyncedTableTriggeredUpdateStatus(o *database.SyncedTableTr
 		}
 	}
 	if nv := s.refText(o.Timestamp, "timestamp"); nv != o.Timestamp {
-		s.refUpd = append(s.refUpd, func() { o.Timestamp = nv })
+		s.refUpd = append(s.refUpd, func() { o.Timestamp = refKept(nv) })
 	}
 	if o.TriggeredUpdateProgress != nil {
 		var cm *SyncedTablePipelineProgressMeta
@@ -8148,6 +8393,11 @@ func (s *state) refsOfAnomalyDetectionConfig(o *dataquality.AnomalyDetectionConf
 		}
 	}
 	if len(o.ExcludedTableFullNames) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ExcludedTableFullNamesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("excluded_table_full_names")
 		for i := range o.ExcludedTableFullNames {
 			s.refIndex(i)
@@ -8157,6 +8407,9 @@ func (s *state) refsOfAnomalyDetectionConfig(o *dataquality.AnomalyDetectionConf
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ExcludedTableFullNames = refCompact(o.ExcludedTableFullNames, lm) })
+		}
 	}
 	if o.NotificationSettings != nil {
 		var cm *NotificationSettingsMeta
@@ -8171,13 +8424,13 @@ func (s *state) refsOfAnomalyDetectionConfig(o *dataquality.AnomalyDetectionConf
 
 func (s *state) refsOfCronSchedule(o *dataquality.CronSchedule, m *CronScheduleMeta) {
 	if nv := s.refText(string(o.PauseStatus), "pause_status"); nv != string(o.PauseStatus) {
-		s.refUpd = append(s.refUpd, func() { o.PauseStatus = dataquality.CronSchedulePauseStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = dataquality.CronSchedulePauseStatus(refKept(nv)) })
 	}
 	if nv := s.refText(o.QuartzCronExpression, "quartz_cron_expression"); nv != o.QuartzCronExpression {
-		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = nv })
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = refKept(nv) })
 	}
 	if nv := s.refText(o.TimezoneId, "timezone_id"); nv != o.TimezoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = refKept(nv) })
 	}
 }
 
@@ -8212,10 +8465,10 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 		}
 	}
 	if nv := s.refText(o.AssetsDir, "assets_dir"); nv != o.AssetsDir {
-		s.refUpd = append(s.refUpd, func() { o.AssetsDir = nv })
+		s.refUpd = append(s.refUpd, func() { o.AssetsDir = refKept(nv) })
 	}
 	if nv := s.refText(o.BaselineTableName, "baseline_table_name"); nv != o.BaselineTableName {
-		s.refUpd = append(s.refUpd, func() { o.BaselineTableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaselineTableName = refKept(nv) })
 	}
 	if len(o.CustomMetrics) > 0 {
 		var lm []DataProfilingCustomMetricMeta
@@ -8235,13 +8488,13 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.DashboardId, "dashboard_id"); nv != o.DashboardId {
-		s.refUpd = append(s.refUpd, func() { o.DashboardId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardId = refKept(nv) })
 	}
 	if nv := s.refText(o.DriftMetricsTableName, "drift_metrics_table_name"); nv != o.DriftMetricsTableName {
-		s.refUpd = append(s.refUpd, func() { o.DriftMetricsTableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DriftMetricsTableName = refKept(nv) })
 	}
 	if nv := s.refText(o.EffectiveWarehouseId, "effective_warehouse_id"); nv != o.EffectiveWarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.EffectiveWarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.EffectiveWarehouseId = refKept(nv) })
 	}
 	if o.InferenceLog != nil {
 		var cm *InferenceLogConfigMeta
@@ -8253,10 +8506,10 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.LatestMonitorFailureMessage, "latest_monitor_failure_message"); nv != o.LatestMonitorFailureMessage {
-		s.refUpd = append(s.refUpd, func() { o.LatestMonitorFailureMessage = nv })
+		s.refUpd = append(s.refUpd, func() { o.LatestMonitorFailureMessage = refKept(nv) })
 	}
 	if nv := s.refText(o.MonitoredTableName, "monitored_table_name"); nv != o.MonitoredTableName {
-		s.refUpd = append(s.refUpd, func() { o.MonitoredTableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.MonitoredTableName = refKept(nv) })
 	}
 	if o.NotificationSettings != nil {
 		var cm *NotificationSettingsMeta
@@ -8268,10 +8521,10 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.OutputSchemaId, "output_schema_id"); nv != o.OutputSchemaId {
-		s.refUpd = append(s.refUpd, func() { o.OutputSchemaId = nv })
+		s.refUpd = append(s.refUpd, func() { o.OutputSchemaId = refKept(nv) })
 	}
 	if nv := s.refText(o.ProfileMetricsTableName, "profile_metrics_table_name"); nv != o.ProfileMetricsTableName {
-		s.refUpd = append(s.refUpd, func() { o.ProfileMetricsTableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ProfileMetricsTableName = refKept(nv) })
 	}
 	if o.Schedule != nil {
 		var cm *CronScheduleMeta
@@ -8283,6 +8536,11 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 		s.refPop()
 	}
 	if len(o.SlicingExprs) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SlicingExprsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("slicing_exprs")
 		for i := range o.SlicingExprs {
 			s.refIndex(i)
@@ -8292,6 +8550,9 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SlicingExprs = refCompact(o.SlicingExprs, lm) })
+		}
 	}
 	if o.Snapshot != nil {
 		var cm *SnapshotConfigMeta
@@ -8303,7 +8564,7 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 		s.refPop()
 	}
 	if nv := s.refText(string(o.Status), "status"); nv != string(o.Status) {
-		s.refUpd = append(s.refUpd, func() { o.Status = dataquality.DataProfilingStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Status = dataquality.DataProfilingStatus(refKept(nv)) })
 	}
 	if o.TimeSeries != nil {
 		var cm *TimeSeriesConfigMeta
@@ -8315,7 +8576,7 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.WarehouseId, "warehouse_id"); nv != o.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = refKept(nv) })
 	}
 }
 
@@ -8342,9 +8603,14 @@ func (s *state) refsOfDataProfilingCustomMetric(o *dataquality.DataProfilingCust
 		}
 	}
 	if nv := s.refText(o.Definition, "definition"); nv != o.Definition {
-		s.refUpd = append(s.refUpd, func() { o.Definition = nv })
+		s.refUpd = append(s.refUpd, func() { o.Definition = refKept(nv) })
 	}
 	if len(o.InputColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.InputColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("input_columns")
 		for i := range o.InputColumns {
 			s.refIndex(i)
@@ -8354,15 +8620,18 @@ func (s *state) refsOfDataProfilingCustomMetric(o *dataquality.DataProfilingCust
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.InputColumns = refCompact(o.InputColumns, lm) })
+		}
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.OutputDataType, "output_data_type"); nv != o.OutputDataType {
-		s.refUpd = append(s.refUpd, func() { o.OutputDataType = nv })
+		s.refUpd = append(s.refUpd, func() { o.OutputDataType = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Type), "type"); nv != string(o.Type) {
-		s.refUpd = append(s.refUpd, func() { o.Type = dataquality.DataProfilingCustomMetricType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Type = dataquality.DataProfilingCustomMetricType(refKept(nv)) })
 	}
 }
 
@@ -8389,6 +8658,7 @@ func (s *state) refsOfInferenceLogConfig(o *dataquality.InferenceLogConfig, m *I
 		}
 	}
 	if len(o.Granularities) > 0 {
+		n := len(s.refUpd)
 		s.refPush("granularities")
 		for i := range o.Granularities {
 			s.refIndex(i)
@@ -8398,21 +8668,24 @@ func (s *state) refsOfInferenceLogConfig(o *dataquality.InferenceLogConfig, m *I
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Granularities = refCompact(o.Granularities, nil) })
+		}
 	}
 	if nv := s.refText(o.LabelColumn, "label_column"); nv != o.LabelColumn {
-		s.refUpd = append(s.refUpd, func() { o.LabelColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.LabelColumn = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelIdColumn, "model_id_column"); nv != o.ModelIdColumn {
-		s.refUpd = append(s.refUpd, func() { o.ModelIdColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelIdColumn = refKept(nv) })
 	}
 	if nv := s.refText(o.PredictionColumn, "prediction_column"); nv != o.PredictionColumn {
-		s.refUpd = append(s.refUpd, func() { o.PredictionColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.PredictionColumn = refKept(nv) })
 	}
 	if nv := s.refText(string(o.ProblemType), "problem_type"); nv != string(o.ProblemType) {
-		s.refUpd = append(s.refUpd, func() { o.ProblemType = dataquality.InferenceProblemType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ProblemType = dataquality.InferenceProblemType(refKept(nv)) })
 	}
 	if nv := s.refText(o.TimestampColumn, "timestamp_column"); nv != o.TimestampColumn {
-		s.refUpd = append(s.refUpd, func() { o.TimestampColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimestampColumn = refKept(nv) })
 	}
 }
 
@@ -8441,6 +8714,11 @@ func (s *state) refsOfNotificationDestination(o *dataquality.NotificationDestina
 		}
 	}
 	if len(o.DestinationIds) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DestinationIdsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("destination_ids")
 		for i := range o.DestinationIds {
 			s.refIndex(i)
@@ -8450,8 +8728,16 @@ func (s *state) refsOfNotificationDestination(o *dataquality.NotificationDestina
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DestinationIds = refCompact(o.DestinationIds, lm) })
+		}
 	}
 	if len(o.EmailAddresses) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.EmailAddressesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("email_addresses")
 		for i := range o.EmailAddresses {
 			s.refIndex(i)
@@ -8461,6 +8747,9 @@ func (s *state) refsOfNotificationDestination(o *dataquality.NotificationDestina
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses = refCompact(o.EmailAddresses, lm) })
+		}
 	}
 }
 
@@ -8533,6 +8822,7 @@ func (s *state) refsOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig, m *TimeS
 		}
 	}
 	if len(o.Granularities) > 0 {
+		n := len(s.refUpd)
 		s.refPush("granularities")
 		for i := range o.Granularities {
 			s.refIndex(i)
@@ -8542,9 +8832,12 @@ func (s *state) refsOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig, m *TimeS
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Granularities = refCompact(o.Granularities, nil) })
+		}
 	}
 	if nv := s.refText(o.TimestampColumn, "timestamp_column"); nv != o.TimestampColumn {
-		s.refUpd = append(s.refUpd, func() { o.TimestampColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimestampColumn = refKept(nv) })
 	}
 }
 
@@ -8576,6 +8869,11 @@ func (s *state) refsOfLocations(o *dynloc.Locations, m *LocationsMeta) {
 		}
 	}
 	if len(o.Files) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.FilesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("files")
 		for i := range o.Files {
 			s.refIndex(i)
@@ -8585,6 +8883,9 @@ func (s *state) refsOfLocations(o *dynloc.Locations, m *LocationsMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Files = refCompact(o.Files, lm) })
+		}
 	}
 }
 
@@ -8615,6 +8916,10 @@ func (s *state) refsOfReferences(o *dynref.References, m *ReferencesMeta) {
 		}
 	}
 	if len(o.Expressions) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ExpressionsMeta
+		}
 		s.refPush("expressions")
 		for k, e := range o.Expressions {
 			n := len(s.refUpd)
@@ -8624,7 +8929,14 @@ func (s *state) refsOfReferences(o *dynref.References, m *ReferencesMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Expressions[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Expressions, k)
+						delete(mm, k)
+					} else {
+						o.Expressions[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -8633,10 +8945,10 @@ func (s *state) refsOfReferences(o *dynref.References, m *ReferencesMeta) {
 
 func (s *state) refsOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer, m *GenieAgentBenchmarkAnswerMeta) {
 	if nv := s.refText(o.Content, "content"); nv != o.Content {
-		s.refUpd = append(s.refUpd, func() { o.Content = nv })
+		s.refUpd = append(s.refUpd, func() { o.Content = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Format), "format"); nv != string(o.Format) {
-		s.refUpd = append(s.refUpd, func() { o.Format = genieagents.GenieAgentBenchmarkAnswerFormat(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Format = genieagents.GenieAgentBenchmarkAnswerFormat(refKept(nv)) })
 	}
 }
 
@@ -8680,13 +8992,13 @@ func (s *state) refsOfGenieAgentBenchmarkQuestion(o *genieagents.GenieAgentBench
 		s.refPop()
 	}
 	if nv := s.refText(o.EvaluationNote, "evaluation_note"); nv != o.EvaluationNote {
-		s.refUpd = append(s.refUpd, func() { o.EvaluationNote = nv })
+		s.refUpd = append(s.refUpd, func() { o.EvaluationNote = refKept(nv) })
 	}
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(o.Question, "question"); nv != o.Question {
-		s.refUpd = append(s.refUpd, func() { o.Question = nv })
+		s.refUpd = append(s.refUpd, func() { o.Question = refKept(nv) })
 	}
 }
 
@@ -8757,15 +9069,20 @@ func (s *state) refsOfGenieAgentColumnConfig(o *genieagents.GenieAgentColumnConf
 		}
 	}
 	if nv := s.refText(o.Column, "column"); nv != o.Column {
-		s.refUpd = append(s.refUpd, func() { o.Column = nv })
+		s.refUpd = append(s.refUpd, func() { o.Column = refKept(nv) })
 	}
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.DisplayName, "display_name"); nv != o.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DisplayName = refKept(nv) })
 	}
 	if len(o.Synonyms) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SynonymsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("synonyms")
 		for i := range o.Synonyms {
 			s.refIndex(i)
@@ -8775,6 +9092,9 @@ func (s *state) refsOfGenieAgentColumnConfig(o *genieagents.GenieAgentColumnConf
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Synonyms = refCompact(o.Synonyms, lm) })
+		}
 	}
 }
 
@@ -8905,7 +9225,7 @@ func (s *state) refsOfGenieAgentExampleQuestionSql(o *genieagents.GenieAgentExam
 		}
 	}
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if len(o.Parameters) > 0 {
 		var lm []GenieAgentSqlParameterMeta
@@ -8925,13 +9245,13 @@ func (s *state) refsOfGenieAgentExampleQuestionSql(o *genieagents.GenieAgentExam
 		s.refPop()
 	}
 	if nv := s.refText(o.Question, "question"); nv != o.Question {
-		s.refUpd = append(s.refUpd, func() { o.Question = nv })
+		s.refUpd = append(s.refUpd, func() { o.Question = refKept(nv) })
 	}
 	if nv := s.refText(o.Sql, "sql"); nv != o.Sql {
-		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+		s.refUpd = append(s.refUpd, func() { o.Sql = refKept(nv) })
 	}
 	if nv := s.refText(o.UsageGuidance, "usage_guidance"); nv != o.UsageGuidance {
-		s.refUpd = append(s.refUpd, func() { o.UsageGuidance = nv })
+		s.refUpd = append(s.refUpd, func() { o.UsageGuidance = refKept(nv) })
 	}
 }
 
@@ -9016,10 +9336,10 @@ func (s *state) refsOfGenieAgentInstructions(o *genieagents.GenieAgentInstructio
 
 func (s *state) refsOfGenieAgentJoinSource(o *genieagents.GenieAgentJoinSource, m *GenieAgentJoinSourceMeta) {
 	if nv := s.refText(o.Alias, "alias"); nv != o.Alias {
-		s.refUpd = append(s.refUpd, func() { o.Alias = nv })
+		s.refUpd = append(s.refUpd, func() { o.Alias = refKept(nv) })
 	}
 	if nv := s.refText(o.Identifier, "identifier"); nv != o.Identifier {
-		s.refUpd = append(s.refUpd, func() { o.Identifier = nv })
+		s.refUpd = append(s.refUpd, func() { o.Identifier = refKept(nv) })
 	}
 }
 
@@ -9047,13 +9367,13 @@ func (s *state) refsOfGenieAgentJoinSpec(o *genieagents.GenieAgentJoinSpec, m *G
 		}
 	}
 	if nv := s.refText(o.Comment, "comment"); nv != o.Comment {
-		s.refUpd = append(s.refUpd, func() { o.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.Comment = refKept(nv) })
 	}
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(o.Instruction, "instruction"); nv != o.Instruction {
-		s.refUpd = append(s.refUpd, func() { o.Instruction = nv })
+		s.refUpd = append(s.refUpd, func() { o.Instruction = refKept(nv) })
 	}
 	if m != nil && m.LeftMeta != nil {
 		cm := m.LeftMeta
@@ -9062,7 +9382,7 @@ func (s *state) refsOfGenieAgentJoinSpec(o *genieagents.GenieAgentJoinSpec, m *G
 		s.refPop()
 	}
 	if nv := s.refText(string(o.RelationshipType), "relationship_type"); nv != string(o.RelationshipType) {
-		s.refUpd = append(s.refUpd, func() { o.RelationshipType = genieagents.GenieAgentJoinRelationshipType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.RelationshipType = genieagents.GenieAgentJoinRelationshipType(refKept(nv)) })
 	}
 	if m != nil && m.RightMeta != nil {
 		cm := m.RightMeta
@@ -9071,13 +9391,13 @@ func (s *state) refsOfGenieAgentJoinSpec(o *genieagents.GenieAgentJoinSpec, m *G
 		s.refPop()
 	}
 	if nv := s.refText(o.Sql, "sql"); nv != o.Sql {
-		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+		s.refUpd = append(s.refUpd, func() { o.Sql = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfGenieAgentMcpConnection(o *genieagents.GenieAgentMcpConnection, m *GenieAgentMcpConnectionMeta) {
 	if nv := s.refText(o.McpConnection, "mcp_connection"); nv != o.McpConnection {
-		s.refUpd = append(s.refUpd, func() { o.McpConnection = nv })
+		s.refUpd = append(s.refUpd, func() { o.McpConnection = refKept(nv) })
 	}
 }
 
@@ -9178,10 +9498,10 @@ func (s *state) refsOfGenieAgentResources(o *genieagents.GenieAgentResources, m 
 
 func (s *state) refsOfGenieAgentSampleQuestion(o *genieagents.GenieAgentSampleQuestion, m *GenieAgentSampleQuestionMeta) {
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(o.Question, "question"); nv != o.Question {
-		s.refUpd = append(s.refUpd, func() { o.Question = nv })
+		s.refUpd = append(s.refUpd, func() { o.Question = refKept(nv) })
 	}
 }
 
@@ -9208,21 +9528,26 @@ func (s *state) refsOfGenieAgentSqlExpression(o *genieagents.GenieAgentSqlExpres
 		}
 	}
 	if nv := s.refText(o.Alias, "alias"); nv != o.Alias {
-		s.refUpd = append(s.refUpd, func() { o.Alias = nv })
+		s.refUpd = append(s.refUpd, func() { o.Alias = refKept(nv) })
 	}
 	if nv := s.refText(o.DisplayName, "display_name"); nv != o.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DisplayName = refKept(nv) })
 	}
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(o.Instruction, "instruction"); nv != o.Instruction {
-		s.refUpd = append(s.refUpd, func() { o.Instruction = nv })
+		s.refUpd = append(s.refUpd, func() { o.Instruction = refKept(nv) })
 	}
 	if nv := s.refText(o.Sql, "sql"); nv != o.Sql {
-		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+		s.refUpd = append(s.refUpd, func() { o.Sql = refKept(nv) })
 	}
 	if len(o.Synonyms) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SynonymsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("synonyms")
 		for i := range o.Synonyms {
 			s.refIndex(i)
@@ -9232,6 +9557,9 @@ func (s *state) refsOfGenieAgentSqlExpression(o *genieagents.GenieAgentSqlExpres
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Synonyms = refCompact(o.Synonyms, lm) })
+		}
 	}
 }
 
@@ -9258,18 +9586,23 @@ func (s *state) refsOfGenieAgentSqlFilter(o *genieagents.GenieAgentSqlFilter, m 
 		}
 	}
 	if nv := s.refText(o.DisplayName, "display_name"); nv != o.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DisplayName = refKept(nv) })
 	}
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(o.Instruction, "instruction"); nv != o.Instruction {
-		s.refUpd = append(s.refUpd, func() { o.Instruction = nv })
+		s.refUpd = append(s.refUpd, func() { o.Instruction = refKept(nv) })
 	}
 	if nv := s.refText(o.Sql, "sql"); nv != o.Sql {
-		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+		s.refUpd = append(s.refUpd, func() { o.Sql = refKept(nv) })
 	}
 	if len(o.Synonyms) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SynonymsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("synonyms")
 		for i := range o.Synonyms {
 			s.refIndex(i)
@@ -9279,15 +9612,18 @@ func (s *state) refsOfGenieAgentSqlFilter(o *genieagents.GenieAgentSqlFilter, m 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Synonyms = refCompact(o.Synonyms, lm) })
+		}
 	}
 }
 
 func (s *state) refsOfGenieAgentSqlFunction(o *genieagents.GenieAgentSqlFunction, m *GenieAgentSqlFunctionMeta) {
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(o.Identifier, "identifier"); nv != o.Identifier {
-		s.refUpd = append(s.refUpd, func() { o.Identifier = nv })
+		s.refUpd = append(s.refUpd, func() { o.Identifier = refKept(nv) })
 	}
 }
 
@@ -9314,21 +9650,26 @@ func (s *state) refsOfGenieAgentSqlMeasure(o *genieagents.GenieAgentSqlMeasure, 
 		}
 	}
 	if nv := s.refText(o.Alias, "alias"); nv != o.Alias {
-		s.refUpd = append(s.refUpd, func() { o.Alias = nv })
+		s.refUpd = append(s.refUpd, func() { o.Alias = refKept(nv) })
 	}
 	if nv := s.refText(o.DisplayName, "display_name"); nv != o.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DisplayName = refKept(nv) })
 	}
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 	if nv := s.refText(o.Instruction, "instruction"); nv != o.Instruction {
-		s.refUpd = append(s.refUpd, func() { o.Instruction = nv })
+		s.refUpd = append(s.refUpd, func() { o.Instruction = refKept(nv) })
 	}
 	if nv := s.refText(o.Sql, "sql"); nv != o.Sql {
-		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+		s.refUpd = append(s.refUpd, func() { o.Sql = refKept(nv) })
 	}
 	if len(o.Synonyms) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SynonymsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("synonyms")
 		for i := range o.Synonyms {
 			s.refIndex(i)
@@ -9338,6 +9679,9 @@ func (s *state) refsOfGenieAgentSqlMeasure(o *genieagents.GenieAgentSqlMeasure, 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Synonyms = refCompact(o.Synonyms, lm) })
+		}
 	}
 }
 
@@ -9373,22 +9717,22 @@ func (s *state) refsOfGenieAgentSqlParameter(o *genieagents.GenieAgentSqlParamet
 		s.refPop()
 	}
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.TypeHint, "type_hint"); nv != o.TypeHint {
-		s.refUpd = append(s.refUpd, func() { o.TypeHint = nv })
+		s.refUpd = append(s.refUpd, func() { o.TypeHint = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfGenieAgentSqlParameterDefaultRange(o *genieagents.GenieAgentSqlParameterDefaultRange, m *GenieAgentSqlParameterDefaultRangeMeta) {
 	if nv := s.refText(o.Max, "max"); nv != o.Max {
-		s.refUpd = append(s.refUpd, func() { o.Max = nv })
+		s.refUpd = append(s.refUpd, func() { o.Max = refKept(nv) })
 	}
 	if nv := s.refText(o.Min, "min"); nv != o.Min {
-		s.refUpd = append(s.refUpd, func() { o.Min = nv })
+		s.refUpd = append(s.refUpd, func() { o.Min = refKept(nv) })
 	}
 }
 
@@ -9425,6 +9769,11 @@ func (s *state) refsOfGenieAgentSqlParameterDefaultValue(o *genieagents.GenieAge
 		s.refPop()
 	}
 	if len(o.Values) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ValuesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("values")
 		for i := range o.Values {
 			s.refIndex(i)
@@ -9434,6 +9783,9 @@ func (s *state) refsOfGenieAgentSqlParameterDefaultValue(o *genieagents.GenieAge
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Values = refCompact(o.Values, lm) })
+		}
 	}
 }
 
@@ -9554,28 +9906,28 @@ func (s *state) refsOfGenieAgentTable(o *genieagents.GenieAgentTable, m *GenieAg
 		s.refPop()
 	}
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.Identifier, "identifier"); nv != o.Identifier {
-		s.refUpd = append(s.refUpd, func() { o.Identifier = nv })
+		s.refUpd = append(s.refUpd, func() { o.Identifier = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfGenieAgentTextInstruction(o *genieagents.GenieAgentTextInstruction, m *GenieAgentTextInstructionMeta) {
 	if nv := s.refText(o.Content, "content"); nv != o.Content {
-		s.refUpd = append(s.refUpd, func() { o.Content = nv })
+		s.refUpd = append(s.refUpd, func() { o.Content = refKept(nv) })
 	}
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfGenieAgentVolume(o *genieagents.GenieAgentVolume, m *GenieAgentVolumeMeta) {
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
-		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
 	}
 }
 
@@ -9602,25 +9954,25 @@ func (s *state) refsOfComplexValue(o *iam.ComplexValue, m *ComplexValueMeta) {
 		}
 	}
 	if nv := s.refText(o.Display, "display"); nv != o.Display {
-		s.refUpd = append(s.refUpd, func() { o.Display = nv })
+		s.refUpd = append(s.refUpd, func() { o.Display = refKept(nv) })
 	}
 	if nv := s.refText(o.Ref, "$ref"); nv != o.Ref {
-		s.refUpd = append(s.refUpd, func() { o.Ref = nv })
+		s.refUpd = append(s.refUpd, func() { o.Ref = refKept(nv) })
 	}
 	if nv := s.refText(o.Type, "type"); nv != o.Type {
-		s.refUpd = append(s.refUpd, func() { o.Type = nv })
+		s.refUpd = append(s.refUpd, func() { o.Type = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfName(o *iam.Name, m *NameMeta) {
 	if nv := s.refText(o.FamilyName, "familyName"); nv != o.FamilyName {
-		s.refUpd = append(s.refUpd, func() { o.FamilyName = nv })
+		s.refUpd = append(s.refUpd, func() { o.FamilyName = refKept(nv) })
 	}
 	if nv := s.refText(o.GivenName, "givenName"); nv != o.GivenName {
-		s.refUpd = append(s.refUpd, func() { o.GivenName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GivenName = refKept(nv) })
 	}
 }
 
@@ -9659,10 +10011,10 @@ func (s *state) refsOfAiClassifyFunction(o *jobs.AiClassifyFunction, m *AiClassi
 		s.refPop()
 	}
 	if nv := s.refText(o.Instructions, "instructions"); nv != o.Instructions {
-		s.refUpd = append(s.refUpd, func() { o.Instructions = nv })
+		s.refUpd = append(s.refUpd, func() { o.Instructions = refKept(nv) })
 	}
 	if nv := s.refText(o.Version, "version"); nv != o.Version {
-		s.refUpd = append(s.refUpd, func() { o.Version = nv })
+		s.refUpd = append(s.refUpd, func() { o.Version = refKept(nv) })
 	}
 }
 
@@ -9709,10 +10061,10 @@ func (s *state) refsOfAiClassifyFunctionInlineLabels(o *jobs.AiClassifyFunctionI
 
 func (s *state) refsOfAiClassifyFunctionLabel(o *jobs.AiClassifyFunctionLabel, m *AiClassifyFunctionLabelMeta) {
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
@@ -9740,16 +10092,16 @@ func (s *state) refsOfAiExtractFunction(o *jobs.AiExtractFunction, m *AiExtractF
 		}
 	}
 	if nv := s.refText(o.Instructions, "instructions"); nv != o.Instructions {
-		s.refUpd = append(s.refUpd, func() { o.Instructions = nv })
+		s.refUpd = append(s.refUpd, func() { o.Instructions = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Mode), "mode"); nv != string(o.Mode) {
-		s.refUpd = append(s.refUpd, func() { o.Mode = jobs.AiExtractFunctionMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Mode = jobs.AiExtractFunctionMode(refKept(nv)) })
 	}
 	if nv := s.refText(o.Schema, "schema"); nv != o.Schema {
-		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.Schema = refKept(nv) })
 	}
 	if nv := s.refText(o.Version, "version"); nv != o.Version {
-		s.refUpd = append(s.refUpd, func() { o.Version = nv })
+		s.refUpd = append(s.refUpd, func() { o.Version = refKept(nv) })
 	}
 }
 
@@ -9856,6 +10208,7 @@ func (s *state) refsOfAiParseDocumentFunction(o *jobs.AiParseDocumentFunction, m
 		}
 	}
 	if len(o.DescriptionElementTypes) > 0 {
+		n := len(s.refUpd)
 		s.refPush("description_element_types")
 		for i := range o.DescriptionElementTypes {
 			s.refIndex(i)
@@ -9865,15 +10218,18 @@ func (s *state) refsOfAiParseDocumentFunction(o *jobs.AiParseDocumentFunction, m
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DescriptionElementTypes = refCompact(o.DescriptionElementTypes, nil) })
+		}
 	}
 	if nv := s.refText(o.ImageOutputPath, "image_output_path"); nv != o.ImageOutputPath {
-		s.refUpd = append(s.refUpd, func() { o.ImageOutputPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.ImageOutputPath = refKept(nv) })
 	}
 	if nv := s.refText(o.PageRange, "page_range"); nv != o.PageRange {
-		s.refUpd = append(s.refUpd, func() { o.PageRange = nv })
+		s.refUpd = append(s.refUpd, func() { o.PageRange = refKept(nv) })
 	}
 	if nv := s.refText(o.Version, "version"); nv != o.Version {
-		s.refUpd = append(s.refUpd, func() { o.Version = nv })
+		s.refUpd = append(s.refUpd, func() { o.Version = refKept(nv) })
 	}
 }
 
@@ -9900,7 +10256,7 @@ func (s *state) refsOfAiRuntimeTask(o *jobs.AiRuntimeTask, m *AiRuntimeTaskMeta)
 		}
 	}
 	if nv := s.refText(o.CodeSourcePath, "code_source_path"); nv != o.CodeSourcePath {
-		s.refUpd = append(s.refUpd, func() { o.CodeSourcePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.CodeSourcePath = refKept(nv) })
 	}
 	if len(o.Deployments) > 0 {
 		var lm []DeploymentSpecMeta
@@ -9920,25 +10276,25 @@ func (s *state) refsOfAiRuntimeTask(o *jobs.AiRuntimeTask, m *AiRuntimeTaskMeta)
 		s.refPop()
 	}
 	if nv := s.refText(o.DockerImageUrl, "docker_image_url"); nv != o.DockerImageUrl {
-		s.refUpd = append(s.refUpd, func() { o.DockerImageUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.DockerImageUrl = refKept(nv) })
 	}
 	if nv := s.refText(o.Experiment, "experiment"); nv != o.Experiment {
-		s.refUpd = append(s.refUpd, func() { o.Experiment = nv })
+		s.refUpd = append(s.refUpd, func() { o.Experiment = refKept(nv) })
 	}
 	if nv := s.refText(o.MlflowArtifactLocation, "mlflow_artifact_location"); nv != o.MlflowArtifactLocation {
-		s.refUpd = append(s.refUpd, func() { o.MlflowArtifactLocation = nv })
+		s.refUpd = append(s.refUpd, func() { o.MlflowArtifactLocation = refKept(nv) })
 	}
 	if nv := s.refText(o.MlflowExperimentDirectory, "mlflow_experiment_directory"); nv != o.MlflowExperimentDirectory {
-		s.refUpd = append(s.refUpd, func() { o.MlflowExperimentDirectory = nv })
+		s.refUpd = append(s.refUpd, func() { o.MlflowExperimentDirectory = refKept(nv) })
 	}
 	if nv := s.refText(o.MlflowRun, "mlflow_run"); nv != o.MlflowRun {
-		s.refUpd = append(s.refUpd, func() { o.MlflowRun = nv })
+		s.refUpd = append(s.refUpd, func() { o.MlflowRun = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PriorityClass), "priority_class"); nv != string(o.PriorityClass) {
-		s.refUpd = append(s.refUpd, func() { o.PriorityClass = jobs.AiRuntimeTaskPriorityClass(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PriorityClass = jobs.AiRuntimeTaskPriorityClass(refKept(nv)) })
 	}
 	if nv := s.refText(o.UnityCatalogImagePath, "unity_catalog_image_path"); nv != o.UnityCatalogImagePath {
-		s.refUpd = append(s.refUpd, func() { o.UnityCatalogImagePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.UnityCatalogImagePath = refKept(nv) })
 	}
 }
 
@@ -9966,9 +10322,13 @@ func (s *state) refsOfAlertTask(o *jobs.AlertTask, m *AlertTaskMeta) {
 		}
 	}
 	if nv := s.refText(o.AlertId, "alert_id"); nv != o.AlertId {
-		s.refUpd = append(s.refUpd, func() { o.AlertId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertId = refKept(nv) })
 	}
 	if len(o.Parameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ParametersMeta
+		}
 		s.refPush("parameters")
 		for k, e := range o.Parameters {
 			n := len(s.refUpd)
@@ -9978,7 +10338,14 @@ func (s *state) refsOfAlertTask(o *jobs.AlertTask, m *AlertTaskMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Parameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Parameters, k)
+						delete(mm, k)
+					} else {
+						o.Parameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -10001,19 +10368,19 @@ func (s *state) refsOfAlertTask(o *jobs.AlertTask, m *AlertTaskMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.WarehouseId, "warehouse_id"); nv != o.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = refKept(nv) })
 	}
 	if nv := s.refText(o.WorkspacePath, "workspace_path"); nv != o.WorkspacePath {
-		s.refUpd = append(s.refUpd, func() { o.WorkspacePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.WorkspacePath = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAlertTaskSubscriber(o *jobs.AlertTaskSubscriber, m *AlertTaskSubscriberMeta) {
 	if nv := s.refText(o.DestinationId, "destination_id"); nv != o.DestinationId {
-		s.refUpd = append(s.refUpd, func() { o.DestinationId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationId = refKept(nv) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 }
 
@@ -10040,12 +10407,16 @@ func (s *state) refsOfCleanRoomsNotebookTask(o *jobs.CleanRoomsNotebookTask, m *
 		}
 	}
 	if nv := s.refText(o.CleanRoomName, "clean_room_name"); nv != o.CleanRoomName {
-		s.refUpd = append(s.refUpd, func() { o.CleanRoomName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CleanRoomName = refKept(nv) })
 	}
 	if nv := s.refText(o.Etag, "etag"); nv != o.Etag {
-		s.refUpd = append(s.refUpd, func() { o.Etag = nv })
+		s.refUpd = append(s.refUpd, func() { o.Etag = refKept(nv) })
 	}
 	if len(o.NotebookBaseParameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.NotebookBaseParametersMeta
+		}
 		s.refPush("notebook_base_parameters")
 		for k, e := range o.NotebookBaseParameters {
 			n := len(s.refUpd)
@@ -10055,19 +10426,26 @@ func (s *state) refsOfCleanRoomsNotebookTask(o *jobs.CleanRoomsNotebookTask, m *
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.NotebookBaseParameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.NotebookBaseParameters, k)
+						delete(mm, k)
+					} else {
+						o.NotebookBaseParameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.NotebookName, "notebook_name"); nv != o.NotebookName {
-		s.refUpd = append(s.refUpd, func() { o.NotebookName = nv })
+		s.refUpd = append(s.refUpd, func() { o.NotebookName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfCompute(o *jobs.Compute, m *ComputeMeta) {
 	if nv := s.refText(string(o.HardwareAccelerator), "hardware_accelerator"); nv != string(o.HardwareAccelerator) {
-		s.refUpd = append(s.refUpd, func() { o.HardwareAccelerator = compute.HardwareAcceleratorType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.HardwareAccelerator = compute.HardwareAcceleratorType(refKept(nv)) })
 	}
 }
 
@@ -10094,10 +10472,10 @@ func (s *state) refsOfComputeConfig(o *jobs.ComputeConfig, m *ComputeConfigMeta)
 		}
 	}
 	if nv := s.refText(o.GpuNodePoolId, "gpu_node_pool_id"); nv != o.GpuNodePoolId {
-		s.refUpd = append(s.refUpd, func() { o.GpuNodePoolId = nv })
+		s.refUpd = append(s.refUpd, func() { o.GpuNodePoolId = refKept(nv) })
 	}
 	if nv := s.refText(o.GpuType, "gpu_type"); nv != o.GpuType {
-		s.refUpd = append(s.refUpd, func() { o.GpuType = nv })
+		s.refUpd = append(s.refUpd, func() { o.GpuType = refKept(nv) })
 	}
 }
 
@@ -10124,25 +10502,25 @@ func (s *state) refsOfComputeSpec(o *jobs.ComputeSpec, m *ComputeSpecMeta) {
 		}
 	}
 	if nv := s.refText(o.AcceleratorPoolId, "accelerator_pool_id"); nv != o.AcceleratorPoolId {
-		s.refUpd = append(s.refUpd, func() { o.AcceleratorPoolId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AcceleratorPoolId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.AcceleratorType), "accelerator_type"); nv != string(o.AcceleratorType) {
-		s.refUpd = append(s.refUpd, func() { o.AcceleratorType = jobs.ComputeSpecAcceleratorType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.AcceleratorType = jobs.ComputeSpecAcceleratorType(refKept(nv)) })
 	}
 	if nv := s.refText(o.ProvisionedCapacityId, "provisioned_capacity_id"); nv != o.ProvisionedCapacityId {
-		s.refUpd = append(s.refUpd, func() { o.ProvisionedCapacityId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ProvisionedCapacityId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfConditionTask(o *jobs.ConditionTask, m *ConditionTaskMeta) {
 	if nv := s.refText(o.Left, "left"); nv != o.Left {
-		s.refUpd = append(s.refUpd, func() { o.Left = nv })
+		s.refUpd = append(s.refUpd, func() { o.Left = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Op), "op"); nv != string(o.Op) {
-		s.refUpd = append(s.refUpd, func() { o.Op = jobs.ConditionTaskOp(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Op = jobs.ConditionTaskOp(refKept(nv)) })
 	}
 	if nv := s.refText(o.Right, "right"); nv != o.Right {
-		s.refUpd = append(s.refUpd, func() { o.Right = nv })
+		s.refUpd = append(s.refUpd, func() { o.Right = refKept(nv) })
 	}
 }
 
@@ -10178,10 +10556,10 @@ func (s *state) refsOfContinuous(o *jobs.Continuous, m *ContinuousMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(string(o.PauseStatus), "pause_status"); nv != string(o.PauseStatus) {
-		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.TaskRetryMode), "task_retry_mode"); nv != string(o.TaskRetryMode) {
-		s.refUpd = append(s.refUpd, func() { o.TaskRetryMode = jobs.TaskRetryMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.TaskRetryMode = jobs.TaskRetryMode(refKept(nv)) })
 	}
 }
 
@@ -10217,7 +10595,7 @@ func (s *state) refsOfContinuousTriggerConfiguration(o *jobs.ContinuousTriggerCo
 		s.refPop()
 	}
 	if nv := s.refText(string(o.TaskRetryMode), "task_retry_mode"); nv != string(o.TaskRetryMode) {
-		s.refUpd = append(s.refUpd, func() { o.TaskRetryMode = jobs.TaskRetryMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.TaskRetryMode = jobs.TaskRetryMode(refKept(nv)) })
 	}
 }
 
@@ -10244,10 +10622,10 @@ func (s *state) refsOfjobs_CronSchedule(o *jobs.CronSchedule, m *jobs_CronSchedu
 		}
 	}
 	if nv := s.refText(string(o.PauseStatus), "pause_status"); nv != string(o.PauseStatus) {
-		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(refKept(nv)) })
 	}
 	if nv := s.refText(o.QuartzCronExpression, "quartz_cron_expression"); nv != o.QuartzCronExpression {
-		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = nv })
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = refKept(nv) })
 	}
 	if o.SqlCondition != nil {
 		var cm *SqlConditionConfigurationMeta
@@ -10259,16 +10637,16 @@ func (s *state) refsOfjobs_CronSchedule(o *jobs.CronSchedule, m *jobs_CronSchedu
 		s.refPop()
 	}
 	if nv := s.refText(o.TimezoneId, "timezone_id"); nv != o.TimezoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfCronTriggerConfiguration(o *jobs.CronTriggerConfiguration, m *CronTriggerConfigurationMeta) {
 	if nv := s.refText(o.QuartzCronExpression, "quartz_cron_expression"); nv != o.QuartzCronExpression {
-		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = nv })
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = refKept(nv) })
 	}
 	if nv := s.refText(o.TimezoneId, "timezone_id"); nv != o.TimezoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = refKept(nv) })
 	}
 }
 
@@ -10296,9 +10674,13 @@ func (s *state) refsOfDashboardTask(o *jobs.DashboardTask, m *DashboardTaskMeta)
 		}
 	}
 	if nv := s.refText(o.DashboardId, "dashboard_id"); nv != o.DashboardId {
-		s.refUpd = append(s.refUpd, func() { o.DashboardId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardId = refKept(nv) })
 	}
 	if len(o.Filters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.FiltersMeta
+		}
 		s.refPush("filters")
 		for k, e := range o.Filters {
 			n := len(s.refUpd)
@@ -10308,7 +10690,14 @@ func (s *state) refsOfDashboardTask(o *jobs.DashboardTask, m *DashboardTaskMeta)
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Filters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Filters, k)
+						delete(mm, k)
+					} else {
+						o.Filters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -10323,7 +10712,7 @@ func (s *state) refsOfDashboardTask(o *jobs.DashboardTask, m *DashboardTaskMeta)
 		s.refPop()
 	}
 	if nv := s.refText(o.WarehouseId, "warehouse_id"); nv != o.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = refKept(nv) })
 	}
 }
 
@@ -10350,16 +10739,16 @@ func (s *state) refsOfDbtCloudTask(o *jobs.DbtCloudTask, m *DbtCloudTaskMeta) {
 		}
 	}
 	if nv := s.refText(o.ConnectionResourceName, "connection_resource_name"); nv != o.ConnectionResourceName {
-		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfDbtPlatformTask(o *jobs.DbtPlatformTask, m *DbtPlatformTaskMeta) {
 	if nv := s.refText(o.ConnectionResourceName, "connection_resource_name"); nv != o.ConnectionResourceName {
-		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = refKept(nv) })
 	}
 	if nv := s.refText(o.DbtPlatformJobId, "dbt_platform_job_id"); nv != o.DbtPlatformJobId {
-		s.refUpd = append(s.refUpd, func() { o.DbtPlatformJobId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DbtPlatformJobId = refKept(nv) })
 	}
 }
 
@@ -10386,9 +10775,14 @@ func (s *state) refsOfDbtTask(o *jobs.DbtTask, m *DbtTaskMeta) {
 		}
 	}
 	if nv := s.refText(o.Catalog, "catalog"); nv != o.Catalog {
-		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.Catalog = refKept(nv) })
 	}
 	if len(o.Commands) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.CommandsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("commands")
 		for i := range o.Commands {
 			s.refIndex(i)
@@ -10398,21 +10792,24 @@ func (s *state) refsOfDbtTask(o *jobs.DbtTask, m *DbtTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Commands = refCompact(o.Commands, lm) })
+		}
 	}
 	if nv := s.refText(o.ProfilesDirectory, "profiles_directory"); nv != o.ProfilesDirectory {
-		s.refUpd = append(s.refUpd, func() { o.ProfilesDirectory = nv })
+		s.refUpd = append(s.refUpd, func() { o.ProfilesDirectory = refKept(nv) })
 	}
 	if nv := s.refText(o.ProjectDirectory, "project_directory"); nv != o.ProjectDirectory {
-		s.refUpd = append(s.refUpd, func() { o.ProjectDirectory = nv })
+		s.refUpd = append(s.refUpd, func() { o.ProjectDirectory = refKept(nv) })
 	}
 	if nv := s.refText(o.Schema, "schema"); nv != o.Schema {
-		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.Schema = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Source), "source"); nv != string(o.Source) {
-		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(refKept(nv)) })
 	}
 	if nv := s.refText(o.WarehouseId, "warehouse_id"); nv != o.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = refKept(nv) })
 	}
 }
 
@@ -10439,9 +10836,14 @@ func (s *state) refsOfDeltaTableSource(o *jobs.DeltaTableSource, m *DeltaTableSo
 		}
 	}
 	if nv := s.refText(o.InputColumn, "input_column"); nv != o.InputColumn {
-		s.refUpd = append(s.refUpd, func() { o.InputColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.InputColumn = refKept(nv) })
 	}
 	if len(o.MergeKeyColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.MergeKeyColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("merge_key_columns")
 		for i := range o.MergeKeyColumns {
 			s.refIndex(i)
@@ -10451,9 +10853,12 @@ func (s *state) refsOfDeltaTableSource(o *jobs.DeltaTableSource, m *DeltaTableSo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.MergeKeyColumns = refCompact(o.MergeKeyColumns, lm) })
+		}
 	}
 	if nv := s.refText(o.TableName, "table_name"); nv != o.TableName {
-		s.refUpd = append(s.refUpd, func() { o.TableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.TableName = refKept(nv) })
 	}
 }
 
@@ -10480,7 +10885,7 @@ func (s *state) refsOfDeploymentSpec(o *jobs.DeploymentSpec, m *DeploymentSpecMe
 		}
 	}
 	if nv := s.refText(o.CommandPath, "command_path"); nv != o.CommandPath {
-		s.refUpd = append(s.refUpd, func() { o.CommandPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.CommandPath = refKept(nv) })
 	}
 	if m != nil && m.ComputeMeta != nil {
 		cm := m.ComputeMeta
@@ -10489,7 +10894,7 @@ func (s *state) refsOfDeploymentSpec(o *jobs.DeploymentSpec, m *DeploymentSpecMe
 		s.refPop()
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
@@ -10517,7 +10922,7 @@ func (s *state) refsOfFileArrivalTriggerConfiguration(o *jobs.FileArrivalTrigger
 		}
 	}
 	if nv := s.refText(o.Url, "url"); nv != o.Url {
-		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+		s.refUpd = append(s.refUpd, func() { o.Url = refKept(nv) })
 	}
 }
 
@@ -10545,7 +10950,7 @@ func (s *state) refsOfForEachTask(o *jobs.ForEachTask, m *ForEachTaskMeta) {
 		}
 	}
 	if nv := s.refText(o.Inputs, "inputs"); nv != o.Inputs {
-		s.refUpd = append(s.refUpd, func() { o.Inputs = nv })
+		s.refUpd = append(s.refUpd, func() { o.Inputs = refKept(nv) })
 	}
 	if m != nil && m.TaskMeta != nil {
 		cm := m.TaskMeta
@@ -10578,7 +10983,7 @@ func (s *state) refsOfGenAiComputeTask(o *jobs.GenAiComputeTask, m *GenAiCompute
 		}
 	}
 	if nv := s.refText(o.Command, "command"); nv != o.Command {
-		s.refUpd = append(s.refUpd, func() { o.Command = nv })
+		s.refUpd = append(s.refUpd, func() { o.Command = refKept(nv) })
 	}
 	if o.Compute != nil {
 		var cm *ComputeConfigMeta
@@ -10590,28 +10995,28 @@ func (s *state) refsOfGenAiComputeTask(o *jobs.GenAiComputeTask, m *GenAiCompute
 		s.refPop()
 	}
 	if nv := s.refText(o.DlRuntimeImage, "dl_runtime_image"); nv != o.DlRuntimeImage {
-		s.refUpd = append(s.refUpd, func() { o.DlRuntimeImage = nv })
+		s.refUpd = append(s.refUpd, func() { o.DlRuntimeImage = refKept(nv) })
 	}
 	if nv := s.refText(o.MlflowExperimentName, "mlflow_experiment_name"); nv != o.MlflowExperimentName {
-		s.refUpd = append(s.refUpd, func() { o.MlflowExperimentName = nv })
+		s.refUpd = append(s.refUpd, func() { o.MlflowExperimentName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Source), "source"); nv != string(o.Source) {
-		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(refKept(nv)) })
 	}
 	if nv := s.refText(o.TrainingScriptPath, "training_script_path"); nv != o.TrainingScriptPath {
-		s.refUpd = append(s.refUpd, func() { o.TrainingScriptPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.TrainingScriptPath = refKept(nv) })
 	}
 	if nv := s.refText(o.YamlParameters, "yaml_parameters"); nv != o.YamlParameters {
-		s.refUpd = append(s.refUpd, func() { o.YamlParameters = nv })
+		s.refUpd = append(s.refUpd, func() { o.YamlParameters = refKept(nv) })
 	}
 	if nv := s.refText(o.YamlParametersFilePath, "yaml_parameters_file_path"); nv != o.YamlParametersFilePath {
-		s.refUpd = append(s.refUpd, func() { o.YamlParametersFilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.YamlParametersFilePath = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfGitSnapshot(o *jobs.GitSnapshot, m *GitSnapshotMeta) {
 	if nv := s.refText(o.UsedCommit, "used_commit"); nv != o.UsedCommit {
-		s.refUpd = append(s.refUpd, func() { o.UsedCommit = nv })
+		s.refUpd = append(s.refUpd, func() { o.UsedCommit = refKept(nv) })
 	}
 }
 
@@ -10640,13 +11045,13 @@ func (s *state) refsOfjobs_GitSource(o *jobs.GitSource, m *jobs_GitSourceMeta) {
 		}
 	}
 	if nv := s.refText(o.GitBranch, "git_branch"); nv != o.GitBranch {
-		s.refUpd = append(s.refUpd, func() { o.GitBranch = nv })
+		s.refUpd = append(s.refUpd, func() { o.GitBranch = refKept(nv) })
 	}
 	if nv := s.refText(o.GitCommit, "git_commit"); nv != o.GitCommit {
-		s.refUpd = append(s.refUpd, func() { o.GitCommit = nv })
+		s.refUpd = append(s.refUpd, func() { o.GitCommit = refKept(nv) })
 	}
 	if nv := s.refText(string(o.GitProvider), "git_provider"); nv != string(o.GitProvider) {
-		s.refUpd = append(s.refUpd, func() { o.GitProvider = jobs.GitProvider(nv) })
+		s.refUpd = append(s.refUpd, func() { o.GitProvider = jobs.GitProvider(refKept(nv)) })
 	}
 	if o.GitSnapshot != nil {
 		var cm *GitSnapshotMeta
@@ -10658,10 +11063,10 @@ func (s *state) refsOfjobs_GitSource(o *jobs.GitSource, m *jobs_GitSourceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.GitTag, "git_tag"); nv != o.GitTag {
-		s.refUpd = append(s.refUpd, func() { o.GitTag = nv })
+		s.refUpd = append(s.refUpd, func() { o.GitTag = refKept(nv) })
 	}
 	if nv := s.refText(o.GitUrl, "git_url"); nv != o.GitUrl {
-		s.refUpd = append(s.refUpd, func() { o.GitUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.GitUrl = refKept(nv) })
 	}
 	if o.JobSource != nil {
 		var cm *JobSourceMeta
@@ -10707,7 +11112,7 @@ func (s *state) refsOfJobCluster(o *jobs.JobCluster, m *JobClusterMeta) {
 		}
 	}
 	if nv := s.refText(o.JobClusterKey, "job_cluster_key"); nv != o.JobClusterKey {
-		s.refUpd = append(s.refUpd, func() { o.JobClusterKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobClusterKey = refKept(nv) })
 	}
 	if o.NewCluster != nil {
 		var cm *ClusterSpecMeta
@@ -10728,13 +11133,13 @@ func (s *state) refsOfJobCluster(o *jobs.JobCluster, m *JobClusterMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ServerlessComputeId, "serverless_compute_id"); nv != o.ServerlessComputeId {
-		s.refUpd = append(s.refUpd, func() { o.ServerlessComputeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServerlessComputeId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfJobClusterServerlessCompute(o *jobs.JobClusterServerlessCompute, m *JobClusterServerlessComputeMeta) {
 	if nv := s.refText(o.PolicyId, "policy_id"); nv != o.PolicyId {
-		s.refUpd = append(s.refUpd, func() { o.PolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PolicyId = refKept(nv) })
 	}
 }
 
@@ -10761,7 +11166,7 @@ func (s *state) refsOfJobCompletionTriggerConfiguration(o *jobs.JobCompletionTri
 		}
 	}
 	if nv := s.refText(string(o.IfStatus), "if_status"); nv != string(o.IfStatus) {
-		s.refUpd = append(s.refUpd, func() { o.IfStatus = jobs.JobCompletionTriggerConfigurationIfStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.IfStatus = jobs.JobCompletionTriggerConfigurationIfStatus(refKept(nv)) })
 	}
 	if len(o.Jobs) > 0 {
 		var lm []JobCompletionTriggerConfigurationMonitoredJobMeta
@@ -10784,25 +11189,25 @@ func (s *state) refsOfJobCompletionTriggerConfiguration(o *jobs.JobCompletionTri
 
 func (s *state) refsOfJobCompletionTriggerConfigurationMonitoredJob(o *jobs.JobCompletionTriggerConfigurationMonitoredJob, m *JobCompletionTriggerConfigurationMonitoredJobMeta) {
 	if nv := s.refText(o.JobId, "job_id"); nv != o.JobId {
-		s.refUpd = append(s.refUpd, func() { o.JobId = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobId = refKept(nv) })
 	}
 	if nv := s.refText(o.WorkspaceId, "workspace_id"); nv != o.WorkspaceId {
-		s.refUpd = append(s.refUpd, func() { o.WorkspaceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WorkspaceId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfJobDeployment(o *jobs.JobDeployment, m *JobDeploymentMeta) {
 	if nv := s.refText(o.DeploymentId, "deployment_id"); nv != o.DeploymentId {
-		s.refUpd = append(s.refUpd, func() { o.DeploymentId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DeploymentId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Kind), "kind"); nv != string(o.Kind) {
-		s.refUpd = append(s.refUpd, func() { o.Kind = jobs.JobDeploymentKind(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Kind = jobs.JobDeploymentKind(refKept(nv)) })
 	}
 	if nv := s.refText(o.MetadataFilePath, "metadata_file_path"); nv != o.MetadataFilePath {
-		s.refUpd = append(s.refUpd, func() { o.MetadataFilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.MetadataFilePath = refKept(nv) })
 	}
 	if nv := s.refText(o.VersionId, "version_id"); nv != o.VersionId {
-		s.refUpd = append(s.refUpd, func() { o.VersionId = nv })
+		s.refUpd = append(s.refUpd, func() { o.VersionId = refKept(nv) })
 	}
 }
 
@@ -10836,6 +11241,11 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 		}
 	}
 	if len(o.OnDurationWarningThresholdExceeded) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnDurationWarningThresholdExceededMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_duration_warning_threshold_exceeded")
 		for i := range o.OnDurationWarningThresholdExceeded {
 			s.refIndex(i)
@@ -10845,8 +11255,16 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnDurationWarningThresholdExceeded = refCompact(o.OnDurationWarningThresholdExceeded, lm) })
+		}
 	}
 	if len(o.OnFailure) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnFailureMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_failure")
 		for i := range o.OnFailure {
 			s.refIndex(i)
@@ -10856,8 +11274,16 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnFailure = refCompact(o.OnFailure, lm) })
+		}
 	}
 	if len(o.OnMaintenanceComplete) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnMaintenanceCompleteMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_maintenance_complete")
 		for i := range o.OnMaintenanceComplete {
 			s.refIndex(i)
@@ -10867,8 +11293,16 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnMaintenanceComplete = refCompact(o.OnMaintenanceComplete, lm) })
+		}
 	}
 	if len(o.OnMaintenanceStart) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnMaintenanceStartMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_maintenance_start")
 		for i := range o.OnMaintenanceStart {
 			s.refIndex(i)
@@ -10878,8 +11312,16 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnMaintenanceStart = refCompact(o.OnMaintenanceStart, lm) })
+		}
 	}
 	if len(o.OnStart) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnStartMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_start")
 		for i := range o.OnStart {
 			s.refIndex(i)
@@ -10889,8 +11331,16 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnStart = refCompact(o.OnStart, lm) })
+		}
 	}
 	if len(o.OnStreamingBacklogExceeded) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnStreamingBacklogExceededMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_streaming_backlog_exceeded")
 		for i := range o.OnStreamingBacklogExceeded {
 			s.refIndex(i)
@@ -10900,8 +11350,16 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnStreamingBacklogExceeded = refCompact(o.OnStreamingBacklogExceeded, lm) })
+		}
 	}
 	if len(o.OnSuccess) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnSuccessMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_success")
 		for i := range o.OnSuccess {
 			s.refIndex(i)
@@ -10911,6 +11369,9 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnSuccess = refCompact(o.OnSuccess, lm) })
+		}
 	}
 }
 
@@ -10937,7 +11398,7 @@ func (s *state) refsOfJobEnvironment(o *jobs.JobEnvironment, m *JobEnvironmentMe
 		}
 	}
 	if nv := s.refText(o.EnvironmentKey, "environment_key"); nv != o.EnvironmentKey {
-		s.refUpd = append(s.refUpd, func() { o.EnvironmentKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentKey = refKept(nv) })
 	}
 	if o.Spec != nil {
 		var cm *EnvironmentMeta
@@ -10973,7 +11434,7 @@ func (s *state) refsOfJobEnvironmentVariables(o *jobs.JobEnvironmentVariables, m
 		}
 	}
 	if nv := s.refText(o.EnvironmentVariablesKey, "environment_variables_key"); nv != o.EnvironmentVariablesKey {
-		s.refUpd = append(s.refUpd, func() { o.EnvironmentVariablesKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentVariablesKey = refKept(nv) })
 	}
 	if o.Spec != nil {
 		var cm *JobEnvironmentVariablesSpecMeta
@@ -11010,6 +11471,11 @@ func (s *state) refsOfJobEnvironmentVariablesSpec(o *jobs.JobEnvironmentVariable
 		}
 	}
 	if len(o.Files) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.FilesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("files")
 		for i := range o.Files {
 			s.refIndex(i)
@@ -11019,8 +11485,15 @@ func (s *state) refsOfJobEnvironmentVariablesSpec(o *jobs.JobEnvironmentVariable
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Files = refCompact(o.Files, lm) })
+		}
 	}
 	if len(o.Variables) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.VariablesMeta
+		}
 		s.refPush("variables")
 		for k, e := range o.Variables {
 			n := len(s.refUpd)
@@ -11030,7 +11503,14 @@ func (s *state) refsOfJobEnvironmentVariablesSpec(o *jobs.JobEnvironmentVariable
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Variables[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Variables, k)
+						delete(mm, k)
+					} else {
+						o.Variables[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -11064,34 +11544,34 @@ func (s *state) refsOfJobNotificationSettings(o *jobs.JobNotificationSettings, m
 
 func (s *state) refsOfJobParameterDefinition(o *jobs.JobParameterDefinition, m *JobParameterDefinitionMeta) {
 	if nv := s.refText(o.Default, "default"); nv != o.Default {
-		s.refUpd = append(s.refUpd, func() { o.Default = nv })
+		s.refUpd = append(s.refUpd, func() { o.Default = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfJobRunAs(o *jobs.JobRunAs, m *JobRunAsMeta) {
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfJobSource(o *jobs.JobSource, m *JobSourceMeta) {
 	if nv := s.refText(string(o.DirtyState), "dirty_state"); nv != string(o.DirtyState) {
-		s.refUpd = append(s.refUpd, func() { o.DirtyState = jobs.JobSourceDirtyState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DirtyState = jobs.JobSourceDirtyState(refKept(nv)) })
 	}
 	if nv := s.refText(o.ImportFromGitBranch, "import_from_git_branch"); nv != o.ImportFromGitBranch {
-		s.refUpd = append(s.refUpd, func() { o.ImportFromGitBranch = nv })
+		s.refUpd = append(s.refUpd, func() { o.ImportFromGitBranch = refKept(nv) })
 	}
 	if nv := s.refText(o.JobConfigPath, "job_config_path"); nv != o.JobConfigPath {
-		s.refUpd = append(s.refUpd, func() { o.JobConfigPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobConfigPath = refKept(nv) })
 	}
 }
 
@@ -11118,10 +11598,10 @@ func (s *state) refsOfJobsHealthRule(o *jobs.JobsHealthRule, m *JobsHealthRuleMe
 		}
 	}
 	if nv := s.refText(string(o.Metric), "metric"); nv != string(o.Metric) {
-		s.refUpd = append(s.refUpd, func() { o.Metric = jobs.JobsHealthMetric(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Metric = jobs.JobsHealthMetric(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.Op), "op"); nv != string(o.Op) {
-		s.refUpd = append(s.refUpd, func() { o.Op = jobs.JobsHealthOperator(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Op = jobs.JobsHealthOperator(refKept(nv)) })
 	}
 }
 
@@ -11189,10 +11669,10 @@ func (s *state) refsOfMaintenanceWindow(o *jobs.MaintenanceWindow, m *Maintenanc
 		}
 	}
 	if nv := s.refText(string(o.DayOfWeek), "day_of_week"); nv != string(o.DayOfWeek) {
-		s.refUpd = append(s.refUpd, func() { o.DayOfWeek = jobs.DayOfWeek(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DayOfWeek = jobs.DayOfWeek(refKept(nv)) })
 	}
 	if nv := s.refText(o.TimezoneId, "timezone_id"); nv != o.TimezoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = refKept(nv) })
 	}
 }
 
@@ -11221,6 +11701,11 @@ func (s *state) refsOfModelTriggerConfiguration(o *jobs.ModelTriggerConfiguratio
 		}
 	}
 	if len(o.Aliases) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.AliasesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("aliases")
 		for i := range o.Aliases {
 			s.refIndex(i)
@@ -11230,12 +11715,15 @@ func (s *state) refsOfModelTriggerConfiguration(o *jobs.ModelTriggerConfiguratio
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Aliases = refCompact(o.Aliases, lm) })
+		}
 	}
 	if nv := s.refText(string(o.Condition), "condition"); nv != string(o.Condition) {
-		s.refUpd = append(s.refUpd, func() { o.Condition = jobs.ModelTriggerConfigurationCondition(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Condition = jobs.ModelTriggerConfigurationCondition(refKept(nv)) })
 	}
 	if nv := s.refText(o.SecurableName, "securable_name"); nv != o.SecurableName {
-		s.refUpd = append(s.refUpd, func() { o.SecurableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SecurableName = refKept(nv) })
 	}
 }
 
@@ -11262,6 +11750,10 @@ func (s *state) refsOfNotebookTask(o *jobs.NotebookTask, m *NotebookTaskMeta) {
 		}
 	}
 	if len(o.BaseParameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.BaseParametersMeta
+		}
 		s.refPush("base_parameters")
 		for k, e := range o.BaseParameters {
 			n := len(s.refUpd)
@@ -11271,19 +11763,26 @@ func (s *state) refsOfNotebookTask(o *jobs.NotebookTask, m *NotebookTaskMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.BaseParameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.BaseParameters, k)
+						delete(mm, k)
+					} else {
+						o.BaseParameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.NotebookPath, "notebook_path"); nv != o.NotebookPath {
-		s.refUpd = append(s.refUpd, func() { o.NotebookPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.NotebookPath = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Source), "source"); nv != string(o.Source) {
-		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(refKept(nv)) })
 	}
 	if nv := s.refText(o.WarehouseId, "warehouse_id"); nv != o.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = refKept(nv) })
 	}
 }
 
@@ -11310,7 +11809,7 @@ func (s *state) refsOfPeriodicTriggerConfiguration(o *jobs.PeriodicTriggerConfig
 		}
 	}
 	if nv := s.refText(string(o.Unit), "unit"); nv != string(o.Unit) {
-		s.refUpd = append(s.refUpd, func() { o.Unit = jobs.PeriodicTriggerConfigurationTimeUnit(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Unit = jobs.PeriodicTriggerConfigurationTimeUnit(refKept(nv)) })
 	}
 }
 
@@ -11341,6 +11840,11 @@ func (s *state) refsOfPipelineParams(o *jobs.PipelineParams, m *PipelineParamsMe
 		}
 	}
 	if len(o.FullRefreshSelection) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.FullRefreshSelectionMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("full_refresh_selection")
 		for i := range o.FullRefreshSelection {
 			s.refIndex(i)
@@ -11350,8 +11854,16 @@ func (s *state) refsOfPipelineParams(o *jobs.PipelineParams, m *PipelineParamsMe
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.FullRefreshSelection = refCompact(o.FullRefreshSelection, lm) })
+		}
 	}
 	if len(o.RefreshFlowSelection) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.RefreshFlowSelectionMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("refresh_flow_selection")
 		for i := range o.RefreshFlowSelection {
 			s.refIndex(i)
@@ -11361,8 +11873,16 @@ func (s *state) refsOfPipelineParams(o *jobs.PipelineParams, m *PipelineParamsMe
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RefreshFlowSelection = refCompact(o.RefreshFlowSelection, lm) })
+		}
 	}
 	if len(o.RefreshSelection) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.RefreshSelectionMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("refresh_selection")
 		for i := range o.RefreshSelection {
 			s.refIndex(i)
@@ -11372,8 +11892,16 @@ func (s *state) refsOfPipelineParams(o *jobs.PipelineParams, m *PipelineParamsMe
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RefreshSelection = refCompact(o.RefreshSelection, lm) })
+		}
 	}
 	if len(o.ResetCheckpointSelection) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ResetCheckpointSelectionMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("reset_checkpoint_selection")
 		for i := range o.ResetCheckpointSelection {
 			s.refIndex(i)
@@ -11383,6 +11911,9 @@ func (s *state) refsOfPipelineParams(o *jobs.PipelineParams, m *PipelineParamsMe
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ResetCheckpointSelection = refCompact(o.ResetCheckpointSelection, lm) })
+		}
 	}
 }
 
@@ -11414,6 +11945,11 @@ func (s *state) refsOfPipelineTask(o *jobs.PipelineTask, m *PipelineTaskMeta) {
 		}
 	}
 	if len(o.FullRefreshSelection) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.FullRefreshSelectionMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("full_refresh_selection")
 		for i := range o.FullRefreshSelection {
 			s.refIndex(i)
@@ -11423,8 +11959,15 @@ func (s *state) refsOfPipelineTask(o *jobs.PipelineTask, m *PipelineTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.FullRefreshSelection = refCompact(o.FullRefreshSelection, lm) })
+		}
 	}
 	if len(o.Parameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ParametersMeta
+		}
 		s.refPush("parameters")
 		for k, e := range o.Parameters {
 			n := len(s.refUpd)
@@ -11434,15 +11977,27 @@ func (s *state) refsOfPipelineTask(o *jobs.PipelineTask, m *PipelineTaskMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Parameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Parameters, k)
+						delete(mm, k)
+					} else {
+						o.Parameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.PipelineId, "pipeline_id"); nv != o.PipelineId {
-		s.refUpd = append(s.refUpd, func() { o.PipelineId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PipelineId = refKept(nv) })
 	}
 	if len(o.RefreshFlowSelection) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.RefreshFlowSelectionMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("refresh_flow_selection")
 		for i := range o.RefreshFlowSelection {
 			s.refIndex(i)
@@ -11452,8 +12007,16 @@ func (s *state) refsOfPipelineTask(o *jobs.PipelineTask, m *PipelineTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RefreshFlowSelection = refCompact(o.RefreshFlowSelection, lm) })
+		}
 	}
 	if len(o.RefreshSelection) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.RefreshSelectionMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("refresh_selection")
 		for i := range o.RefreshSelection {
 			s.refIndex(i)
@@ -11463,8 +12026,16 @@ func (s *state) refsOfPipelineTask(o *jobs.PipelineTask, m *PipelineTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RefreshSelection = refCompact(o.RefreshSelection, lm) })
+		}
 	}
 	if len(o.ResetCheckpointSelection) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ResetCheckpointSelectionMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("reset_checkpoint_selection")
 		for i := range o.ResetCheckpointSelection {
 			s.refIndex(i)
@@ -11474,6 +12045,9 @@ func (s *state) refsOfPipelineTask(o *jobs.PipelineTask, m *PipelineTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ResetCheckpointSelection = refCompact(o.ResetCheckpointSelection, lm) })
+		}
 	}
 }
 
@@ -11500,31 +12074,31 @@ func (s *state) refsOfPowerBiModel(o *jobs.PowerBiModel, m *PowerBiModelMeta) {
 		}
 	}
 	if nv := s.refText(string(o.AuthenticationMethod), "authentication_method"); nv != string(o.AuthenticationMethod) {
-		s.refUpd = append(s.refUpd, func() { o.AuthenticationMethod = jobs.AuthenticationMethod(nv) })
+		s.refUpd = append(s.refUpd, func() { o.AuthenticationMethod = jobs.AuthenticationMethod(refKept(nv)) })
 	}
 	if nv := s.refText(o.ModelName, "model_name"); nv != o.ModelName {
-		s.refUpd = append(s.refUpd, func() { o.ModelName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.StorageMode), "storage_mode"); nv != string(o.StorageMode) {
-		s.refUpd = append(s.refUpd, func() { o.StorageMode = jobs.StorageMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.StorageMode = jobs.StorageMode(refKept(nv)) })
 	}
 	if nv := s.refText(o.WorkspaceName, "workspace_name"); nv != o.WorkspaceName {
-		s.refUpd = append(s.refUpd, func() { o.WorkspaceName = nv })
+		s.refUpd = append(s.refUpd, func() { o.WorkspaceName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfPowerBiTable(o *jobs.PowerBiTable, m *PowerBiTableMeta) {
 	if nv := s.refText(o.Catalog, "catalog"); nv != o.Catalog {
-		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.Catalog = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Schema, "schema"); nv != o.Schema {
-		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.Schema = refKept(nv) })
 	}
 	if nv := s.refText(string(o.StorageMode), "storage_mode"); nv != string(o.StorageMode) {
-		s.refUpd = append(s.refUpd, func() { o.StorageMode = jobs.StorageMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.StorageMode = jobs.StorageMode(refKept(nv)) })
 	}
 }
 
@@ -11553,7 +12127,7 @@ func (s *state) refsOfPowerBiTask(o *jobs.PowerBiTask, m *PowerBiTaskMeta) {
 		}
 	}
 	if nv := s.refText(o.ConnectionResourceName, "connection_resource_name"); nv != o.ConnectionResourceName {
-		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = refKept(nv) })
 	}
 	if o.PowerBiModel != nil {
 		var cm *PowerBiModelMeta
@@ -11582,7 +12156,7 @@ func (s *state) refsOfPowerBiTask(o *jobs.PowerBiTask, m *PowerBiTaskMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.WarehouseId, "warehouse_id"); nv != o.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = refKept(nv) })
 	}
 }
 
@@ -11609,7 +12183,7 @@ func (s *state) refsOfPythonOperatorTask(o *jobs.PythonOperatorTask, m *PythonOp
 		}
 	}
 	if nv := s.refText(o.Main, "main"); nv != o.Main {
-		s.refUpd = append(s.refUpd, func() { o.Main = nv })
+		s.refUpd = append(s.refUpd, func() { o.Main = refKept(nv) })
 	}
 	if len(o.Parameters) > 0 {
 		var lm []PythonOperatorTaskParameterMeta
@@ -11632,10 +12206,10 @@ func (s *state) refsOfPythonOperatorTask(o *jobs.PythonOperatorTask, m *PythonOp
 
 func (s *state) refsOfPythonOperatorTaskParameter(o *jobs.PythonOperatorTaskParameter, m *PythonOperatorTaskParameterMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
@@ -11663,9 +12237,13 @@ func (s *state) refsOfPythonWheelTask(o *jobs.PythonWheelTask, m *PythonWheelTas
 		}
 	}
 	if nv := s.refText(o.EntryPoint, "entry_point"); nv != o.EntryPoint {
-		s.refUpd = append(s.refUpd, func() { o.EntryPoint = nv })
+		s.refUpd = append(s.refUpd, func() { o.EntryPoint = refKept(nv) })
 	}
 	if len(o.NamedParameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.NamedParametersMeta
+		}
 		s.refPush("named_parameters")
 		for k, e := range o.NamedParameters {
 			n := len(s.refUpd)
@@ -11675,15 +12253,27 @@ func (s *state) refsOfPythonWheelTask(o *jobs.PythonWheelTask, m *PythonWheelTas
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.NamedParameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.NamedParameters, k)
+						delete(mm, k)
+					} else {
+						o.NamedParameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.PackageName, "package_name"); nv != o.PackageName {
-		s.refUpd = append(s.refUpd, func() { o.PackageName = nv })
+		s.refUpd = append(s.refUpd, func() { o.PackageName = refKept(nv) })
 	}
 	if len(o.Parameters) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ParametersMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("parameters")
 		for i := range o.Parameters {
 			s.refIndex(i)
@@ -11693,18 +12283,21 @@ func (s *state) refsOfPythonWheelTask(o *jobs.PythonWheelTask, m *PythonWheelTas
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Parameters = refCompact(o.Parameters, lm) })
+		}
 	}
 }
 
 func (s *state) refsOfQualifiedName(o *jobs.QualifiedName, m *QualifiedNameMeta) {
 	if nv := s.refText(o.Catalog, "catalog"); nv != o.Catalog {
-		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.Catalog = refKept(nv) })
 	}
 	if nv := s.refText(o.Schema, "schema"); nv != o.Schema {
-		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.Schema = refKept(nv) })
 	}
 	if nv := s.refText(o.Table, "table"); nv != o.Table {
-		s.refUpd = append(s.refUpd, func() { o.Table = nv })
+		s.refUpd = append(s.refUpd, func() { o.Table = refKept(nv) })
 	}
 }
 
@@ -11764,6 +12357,11 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 		}
 	}
 	if len(o.DbtCommands) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DbtCommandsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("dbt_commands")
 		for i := range o.DbtCommands {
 			s.refIndex(i)
@@ -11773,8 +12371,16 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DbtCommands = refCompact(o.DbtCommands, lm) })
+		}
 	}
 	if len(o.JarParams) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.JarParamsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("jar_params")
 		for i := range o.JarParams {
 			s.refIndex(i)
@@ -11784,8 +12390,15 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.JarParams = refCompact(o.JarParams, lm) })
+		}
 	}
 	if len(o.JobParameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.JobParametersMeta
+		}
 		s.refPush("job_parameters")
 		for k, e := range o.JobParameters {
 			n := len(s.refUpd)
@@ -11795,12 +12408,23 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.JobParameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.JobParameters, k)
+						delete(mm, k)
+					} else {
+						o.JobParameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.NotebookParams) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.NotebookParamsMeta
+		}
 		s.refPush("notebook_params")
 		for k, e := range o.NotebookParams {
 			n := len(s.refUpd)
@@ -11810,7 +12434,14 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.NotebookParams[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.NotebookParams, k)
+						delete(mm, k)
+					} else {
+						o.NotebookParams[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -11825,6 +12456,10 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 		s.refPop()
 	}
 	if len(o.PythonNamedParams) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.PythonNamedParamsMeta
+		}
 		s.refPush("python_named_params")
 		for k, e := range o.PythonNamedParams {
 			n := len(s.refUpd)
@@ -11834,12 +12469,24 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.PythonNamedParams[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.PythonNamedParams, k)
+						delete(mm, k)
+					} else {
+						o.PythonNamedParams[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.PythonParams) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PythonParamsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("python_params")
 		for i := range o.PythonParams {
 			s.refIndex(i)
@@ -11849,8 +12496,16 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PythonParams = refCompact(o.PythonParams, lm) })
+		}
 	}
 	if len(o.SparkSubmitParams) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SparkSubmitParamsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("spark_submit_params")
 		for i := range o.SparkSubmitParams {
 			s.refIndex(i)
@@ -11860,8 +12515,15 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SparkSubmitParams = refCompact(o.SparkSubmitParams, lm) })
+		}
 	}
 	if len(o.SqlParams) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.SqlParamsMeta
+		}
 		s.refPush("sql_params")
 		for k, e := range o.SqlParams {
 			n := len(s.refUpd)
@@ -11871,7 +12533,14 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.SqlParams[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.SqlParams, k)
+						delete(mm, k)
+					} else {
+						o.SqlParams[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -11902,12 +12571,17 @@ func (s *state) refsOfSparkJarTask(o *jobs.SparkJarTask, m *SparkJarTaskMeta) {
 		}
 	}
 	if nv := s.refText(o.JarUri, "jar_uri"); nv != o.JarUri {
-		s.refUpd = append(s.refUpd, func() { o.JarUri = nv })
+		s.refUpd = append(s.refUpd, func() { o.JarUri = refKept(nv) })
 	}
 	if nv := s.refText(o.MainClassName, "main_class_name"); nv != o.MainClassName {
-		s.refUpd = append(s.refUpd, func() { o.MainClassName = nv })
+		s.refUpd = append(s.refUpd, func() { o.MainClassName = refKept(nv) })
 	}
 	if len(o.Parameters) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ParametersMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("parameters")
 		for i := range o.Parameters {
 			s.refIndex(i)
@@ -11917,6 +12591,9 @@ func (s *state) refsOfSparkJarTask(o *jobs.SparkJarTask, m *SparkJarTaskMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Parameters = refCompact(o.Parameters, lm) })
+		}
 	}
 }
 
@@ -11943,6 +12620,11 @@ func (s *state) refsOfSparkPythonTask(o *jobs.SparkPythonTask, m *SparkPythonTas
 		}
 	}
 	if len(o.Parameters) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ParametersMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("parameters")
 		for i := range o.Parameters {
 			s.refIndex(i)
@@ -11952,12 +12634,15 @@ func (s *state) refsOfSparkPythonTask(o *jobs.SparkPythonTask, m *SparkPythonTas
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Parameters = refCompact(o.Parameters, lm) })
+		}
 	}
 	if nv := s.refText(o.PythonFile, "python_file"); nv != o.PythonFile {
-		s.refUpd = append(s.refUpd, func() { o.PythonFile = nv })
+		s.refUpd = append(s.refUpd, func() { o.PythonFile = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Source), "source"); nv != string(o.Source) {
-		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(refKept(nv)) })
 	}
 }
 
@@ -11984,6 +12669,11 @@ func (s *state) refsOfSparkSubmitTask(o *jobs.SparkSubmitTask, m *SparkSubmitTas
 		}
 	}
 	if len(o.Parameters) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ParametersMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("parameters")
 		for i := range o.Parameters {
 			s.refIndex(i)
@@ -11993,6 +12683,9 @@ func (s *state) refsOfSparkSubmitTask(o *jobs.SparkSubmitTask, m *SparkSubmitTas
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Parameters = refCompact(o.Parameters, lm) })
+		}
 	}
 }
 
@@ -12019,6 +12712,11 @@ func (s *state) refsOfSparseCheckout(o *jobs.SparseCheckout, m *SparseCheckoutMe
 		}
 	}
 	if len(o.Patterns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PatternsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("patterns")
 		for i := range o.Patterns {
 			s.refIndex(i)
@@ -12028,6 +12726,9 @@ func (s *state) refsOfSparseCheckout(o *jobs.SparseCheckout, m *SparseCheckoutMe
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Patterns = refCompact(o.Patterns, lm) })
+		}
 	}
 }
 
@@ -12063,22 +12764,22 @@ func (s *state) refsOfSqlConditionConfiguration(o *jobs.SqlConditionConfiguratio
 		s.refPop()
 	}
 	if nv := s.refText(o.SqlQueryId, "sql_query_id"); nv != o.SqlQueryId {
-		s.refUpd = append(s.refUpd, func() { o.SqlQueryId = nv })
+		s.refUpd = append(s.refUpd, func() { o.SqlQueryId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.TriggerMode), "trigger_mode"); nv != string(o.TriggerMode) {
-		s.refUpd = append(s.refUpd, func() { o.TriggerMode = jobs.SqlConditionTriggerMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.TriggerMode = jobs.SqlConditionTriggerMode(refKept(nv)) })
 	}
 	if nv := s.refText(o.WarehouseId, "warehouse_id"); nv != o.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfSqlConditionFile(o *jobs.SqlConditionFile, m *SqlConditionFileMeta) {
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
-		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Source), "source"); nv != string(o.Source) {
-		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(refKept(nv)) })
 	}
 }
 
@@ -12136,6 +12837,10 @@ func (s *state) refsOfSqlTask(o *jobs.SqlTask, m *SqlTaskMeta) {
 		s.refPop()
 	}
 	if len(o.Parameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ParametersMeta
+		}
 		s.refPush("parameters")
 		for k, e := range o.Parameters {
 			n := len(s.refUpd)
@@ -12145,7 +12850,14 @@ func (s *state) refsOfSqlTask(o *jobs.SqlTask, m *SqlTaskMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Parameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Parameters, k)
+						delete(mm, k)
+					} else {
+						o.Parameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -12160,7 +12872,7 @@ func (s *state) refsOfSqlTask(o *jobs.SqlTask, m *SqlTaskMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.WarehouseId, "warehouse_id"); nv != o.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = refKept(nv) })
 	}
 }
 
@@ -12188,7 +12900,7 @@ func (s *state) refsOfSqlTaskAlert(o *jobs.SqlTaskAlert, m *SqlTaskAlertMeta) {
 		}
 	}
 	if nv := s.refText(o.AlertId, "alert_id"); nv != o.AlertId {
-		s.refUpd = append(s.refUpd, func() { o.AlertId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertId = refKept(nv) })
 	}
 	if len(o.Subscriptions) > 0 {
 		var lm []SqlTaskSubscriptionMeta
@@ -12233,10 +12945,10 @@ func (s *state) refsOfSqlTaskDashboard(o *jobs.SqlTaskDashboard, m *SqlTaskDashb
 		}
 	}
 	if nv := s.refText(o.CustomSubject, "custom_subject"); nv != o.CustomSubject {
-		s.refUpd = append(s.refUpd, func() { o.CustomSubject = nv })
+		s.refUpd = append(s.refUpd, func() { o.CustomSubject = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardId, "dashboard_id"); nv != o.DashboardId {
-		s.refUpd = append(s.refUpd, func() { o.DashboardId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardId = refKept(nv) })
 	}
 	if len(o.Subscriptions) > 0 {
 		var lm []SqlTaskSubscriptionMeta
@@ -12259,25 +12971,25 @@ func (s *state) refsOfSqlTaskDashboard(o *jobs.SqlTaskDashboard, m *SqlTaskDashb
 
 func (s *state) refsOfSqlTaskFile(o *jobs.SqlTaskFile, m *SqlTaskFileMeta) {
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
-		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Source), "source"); nv != string(o.Source) {
-		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfSqlTaskQuery(o *jobs.SqlTaskQuery, m *SqlTaskQueryMeta) {
 	if nv := s.refText(o.QueryId, "query_id"); nv != o.QueryId {
-		s.refUpd = append(s.refUpd, func() { o.QueryId = nv })
+		s.refUpd = append(s.refUpd, func() { o.QueryId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfSqlTaskSubscription(o *jobs.SqlTaskSubscription, m *SqlTaskSubscriptionMeta) {
 	if nv := s.refText(o.DestinationId, "destination_id"); nv != o.DestinationId {
-		s.refUpd = append(s.refUpd, func() { o.DestinationId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationId = refKept(nv) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 }
 
@@ -12315,7 +13027,7 @@ func (s *state) refsOfSubscription(o *jobs.Subscription, m *SubscriptionMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CustomSubject, "custom_subject"); nv != o.CustomSubject {
-		s.refUpd = append(s.refUpd, func() { o.CustomSubject = nv })
+		s.refUpd = append(s.refUpd, func() { o.CustomSubject = refKept(nv) })
 	}
 	if len(o.Subscribers) > 0 {
 		var lm []SubscriptionSubscriberMeta
@@ -12403,7 +13115,7 @@ func (s *state) refsOfSubscriptionAttachmentDataAttachment(o *jobs.SubscriptionA
 		}
 	}
 	if nv := s.refText(string(o.FileFormat), "file_format"); nv != string(o.FileFormat) {
-		s.refUpd = append(s.refUpd, func() { o.FileFormat = jobs.SubscriptionAttachmentDataAttachmentFileFormat(nv) })
+		s.refUpd = append(s.refUpd, func() { o.FileFormat = jobs.SubscriptionAttachmentDataAttachmentFileFormat(refKept(nv)) })
 	}
 	if len(o.Widgets) > 0 {
 		var lm []SubscriptionAttachmentDataAttachmentWidgetMeta
@@ -12426,10 +13138,10 @@ func (s *state) refsOfSubscriptionAttachmentDataAttachment(o *jobs.SubscriptionA
 
 func (s *state) refsOfSubscriptionAttachmentDataAttachmentWidget(o *jobs.SubscriptionAttachmentDataAttachmentWidget, m *SubscriptionAttachmentDataAttachmentWidgetMeta) {
 	if nv := s.refText(o.PageId, "page_id"); nv != o.PageId {
-		s.refUpd = append(s.refUpd, func() { o.PageId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PageId = refKept(nv) })
 	}
 	if nv := s.refText(o.WidgetId, "widget_id"); nv != o.WidgetId {
-		s.refUpd = append(s.refUpd, func() { o.WidgetId = nv })
+		s.refUpd = append(s.refUpd, func() { o.WidgetId = refKept(nv) })
 	}
 }
 
@@ -12456,6 +13168,11 @@ func (s *state) refsOfSubscriptionAttachmentPageAttachment(o *jobs.SubscriptionA
 		}
 	}
 	if len(o.PageIds) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PageIdsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("page_ids")
 		for i := range o.PageIds {
 			s.refIndex(i)
@@ -12465,18 +13182,21 @@ func (s *state) refsOfSubscriptionAttachmentPageAttachment(o *jobs.SubscriptionA
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PageIds = refCompact(o.PageIds, lm) })
+		}
 	}
 	if nv := s.refText(string(o.PageSelection), "page_selection"); nv != string(o.PageSelection) {
-		s.refUpd = append(s.refUpd, func() { o.PageSelection = jobs.SubscriptionAttachmentPageAttachmentPageSelection(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PageSelection = jobs.SubscriptionAttachmentPageAttachmentPageSelection(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfSubscriptionSubscriber(o *jobs.SubscriptionSubscriber, m *SubscriptionSubscriberMeta) {
 	if nv := s.refText(o.DestinationId, "destination_id"); nv != o.DestinationId {
-		s.refUpd = append(s.refUpd, func() { o.DestinationId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationId = refKept(nv) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 }
 
@@ -12505,9 +13225,14 @@ func (s *state) refsOfTableUpdateTriggerConfiguration(o *jobs.TableUpdateTrigger
 		}
 	}
 	if nv := s.refText(string(o.Condition), "condition"); nv != string(o.Condition) {
-		s.refUpd = append(s.refUpd, func() { o.Condition = jobs.Condition(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Condition = jobs.Condition(refKept(nv)) })
 	}
 	if len(o.TableNames) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.TableNamesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("table_names")
 		for i := range o.TableNames {
 			s.refIndex(i)
@@ -12517,6 +13242,9 @@ func (s *state) refsOfTableUpdateTriggerConfiguration(o *jobs.TableUpdateTrigger
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.TableNames = refCompact(o.TableNames, lm) })
+		}
 	}
 }
 
@@ -12684,7 +13412,7 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if o.EmailNotifications != nil {
 		var cm *TaskEmailNotificationsMeta
@@ -12696,13 +13424,13 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.EnvironmentKey, "environment_key"); nv != o.EnvironmentKey {
-		s.refUpd = append(s.refUpd, func() { o.EnvironmentKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentKey = refKept(nv) })
 	}
 	if nv := s.refText(o.EnvironmentVariablesKey, "environment_variables_key"); nv != o.EnvironmentVariablesKey {
-		s.refUpd = append(s.refUpd, func() { o.EnvironmentVariablesKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentVariablesKey = refKept(nv) })
 	}
 	if nv := s.refText(o.ExistingClusterId, "existing_cluster_id"); nv != o.ExistingClusterId {
-		s.refUpd = append(s.refUpd, func() { o.ExistingClusterId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ExistingClusterId = refKept(nv) })
 	}
 	if o.ForEachTask != nil {
 		var cm *ForEachTaskMeta
@@ -12732,7 +13460,7 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.JobClusterKey, "job_cluster_key"); nv != o.JobClusterKey {
-		s.refUpd = append(s.refUpd, func() { o.JobClusterKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobClusterKey = refKept(nv) })
 	}
 	if len(o.Libraries) > 0 {
 		var lm []LibraryMeta
@@ -12815,7 +13543,7 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(string(o.RunIf), "run_if"); nv != string(o.RunIf) {
-		s.refUpd = append(s.refUpd, func() { o.RunIf = jobs.RunIf(nv) })
+		s.refUpd = append(s.refUpd, func() { o.RunIf = jobs.RunIf(refKept(nv)) })
 	}
 	if o.RunJobTask != nil {
 		var cm *RunJobTaskMeta
@@ -12863,7 +13591,7 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.TaskKey, "task_key"); nv != o.TaskKey {
-		s.refUpd = append(s.refUpd, func() { o.TaskKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.TaskKey = refKept(nv) })
 	}
 	if o.WebhookNotifications != nil {
 		var cm *WebhookNotificationsMeta
@@ -12878,10 +13606,10 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 
 func (s *state) refsOfTaskDependency(o *jobs.TaskDependency, m *TaskDependencyMeta) {
 	if nv := s.refText(o.Outcome, "outcome"); nv != o.Outcome {
-		s.refUpd = append(s.refUpd, func() { o.Outcome = nv })
+		s.refUpd = append(s.refUpd, func() { o.Outcome = refKept(nv) })
 	}
 	if nv := s.refText(o.TaskKey, "task_key"); nv != o.TaskKey {
-		s.refUpd = append(s.refUpd, func() { o.TaskKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.TaskKey = refKept(nv) })
 	}
 }
 
@@ -12915,6 +13643,11 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 		}
 	}
 	if len(o.OnDurationWarningThresholdExceeded) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnDurationWarningThresholdExceededMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_duration_warning_threshold_exceeded")
 		for i := range o.OnDurationWarningThresholdExceeded {
 			s.refIndex(i)
@@ -12924,8 +13657,16 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnDurationWarningThresholdExceeded = refCompact(o.OnDurationWarningThresholdExceeded, lm) })
+		}
 	}
 	if len(o.OnFailure) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnFailureMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_failure")
 		for i := range o.OnFailure {
 			s.refIndex(i)
@@ -12935,8 +13676,16 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnFailure = refCompact(o.OnFailure, lm) })
+		}
 	}
 	if len(o.OnMaintenanceComplete) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnMaintenanceCompleteMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_maintenance_complete")
 		for i := range o.OnMaintenanceComplete {
 			s.refIndex(i)
@@ -12946,8 +13695,16 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnMaintenanceComplete = refCompact(o.OnMaintenanceComplete, lm) })
+		}
 	}
 	if len(o.OnMaintenanceStart) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnMaintenanceStartMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_maintenance_start")
 		for i := range o.OnMaintenanceStart {
 			s.refIndex(i)
@@ -12957,8 +13714,16 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnMaintenanceStart = refCompact(o.OnMaintenanceStart, lm) })
+		}
 	}
 	if len(o.OnStart) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnStartMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_start")
 		for i := range o.OnStart {
 			s.refIndex(i)
@@ -12968,8 +13733,16 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnStart = refCompact(o.OnStart, lm) })
+		}
 	}
 	if len(o.OnStreamingBacklogExceeded) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnStreamingBacklogExceededMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_streaming_backlog_exceeded")
 		for i := range o.OnStreamingBacklogExceeded {
 			s.refIndex(i)
@@ -12979,8 +13752,16 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnStreamingBacklogExceeded = refCompact(o.OnStreamingBacklogExceeded, lm) })
+		}
 	}
 	if len(o.OnSuccess) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnSuccessMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_success")
 		for i := range o.OnSuccess {
 			s.refIndex(i)
@@ -12990,6 +13771,9 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnSuccess = refCompact(o.OnSuccess, lm) })
+		}
 	}
 }
 
@@ -13095,7 +13879,7 @@ func (s *state) refsOfTriggerConfiguration(o *jobs.TriggerConfiguration, m *Trig
 		s.refPop()
 	}
 	if nv := s.refText(string(o.PauseStatus), "pause_status"); nv != string(o.PauseStatus) {
-		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(refKept(nv)) })
 	}
 	if o.Periodic != nil {
 		var cm *PeriodicTriggerConfigurationMeta
@@ -13158,6 +13942,10 @@ func (s *state) refsOfTriggerConfigurationOverrides(o *jobs.TriggerConfiguration
 		}
 	}
 	if len(o.JobParameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.JobParametersMeta
+		}
 		s.refPush("job_parameters")
 		for k, e := range o.JobParameters {
 			n := len(s.refUpd)
@@ -13167,7 +13955,14 @@ func (s *state) refsOfTriggerConfigurationOverrides(o *jobs.TriggerConfiguration
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.JobParameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.JobParameters, k)
+						delete(mm, k)
+					} else {
+						o.JobParameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -13229,7 +14024,7 @@ func (s *state) refsOfTriggerSettings(o *jobs.TriggerSettings, m *TriggerSetting
 		s.refPop()
 	}
 	if nv := s.refText(string(o.PauseStatus), "pause_status"); nv != string(o.PauseStatus) {
-		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(refKept(nv)) })
 	}
 	if o.Periodic != nil {
 		var cm *PeriodicTriggerConfigurationMeta
@@ -13262,13 +14057,13 @@ func (s *state) refsOfTriggerSettings(o *jobs.TriggerSettings, m *TriggerSetting
 
 func (s *state) refsOfVolumeSource(o *jobs.VolumeSource, m *VolumeSourceMeta) {
 	if nv := s.refText(o.VolumePath, "volume_path"); nv != o.VolumePath {
-		s.refUpd = append(s.refUpd, func() { o.VolumePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.VolumePath = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfWebhook(o *jobs.Webhook, m *WebhookMeta) {
 	if nv := s.refText(o.Id, "id"); nv != o.Id {
-		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+		s.refUpd = append(s.refUpd, func() { o.Id = refKept(nv) })
 	}
 }
 
@@ -13648,7 +14443,7 @@ func (s *state) refsOfApproxCountDistinctFunction(o *ml.ApproxCountDistinctFunct
 		}
 	}
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -13677,40 +14472,40 @@ func (s *state) refsOfApproxPercentileFunction(o *ml.ApproxPercentileFunction, m
 		}
 	}
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAvgFunction(o *ml.AvgFunction, m *AvgFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfColumnIdentifier(o *ml.ColumnIdentifier, m *ColumnIdentifierMeta) {
 	if nv := s.refText(o.VariantExprPath, "variant_expr_path"); nv != o.VariantExprPath {
-		s.refUpd = append(s.refUpd, func() { o.VariantExprPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.VariantExprPath = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfColumnSelection(o *ml.ColumnSelection, m *ColumnSelectionMeta) {
 	if nv := s.refText(o.Column, "column"); nv != o.Column {
-		s.refUpd = append(s.refUpd, func() { o.Column = nv })
+		s.refUpd = append(s.refUpd, func() { o.Column = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfContinuousWindow(o *ml.ContinuousWindow, m *ContinuousWindowMeta) {
 	if nv := s.refText(o.Offset, "offset"); nv != o.Offset {
-		s.refUpd = append(s.refUpd, func() { o.Offset = nv })
+		s.refUpd = append(s.refUpd, func() { o.Offset = refKept(nv) })
 	}
 	if nv := s.refText(o.WindowDuration, "window_duration"); nv != o.WindowDuration {
-		s.refUpd = append(s.refUpd, func() { o.WindowDuration = nv })
+		s.refUpd = append(s.refUpd, func() { o.WindowDuration = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfCountFunction(o *ml.CountFunction, m *CountFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -13737,13 +14532,13 @@ func (s *state) refsOfml_CronSchedule(o *ml.CronSchedule, m *ml_CronScheduleMeta
 		}
 	}
 	if nv := s.refText(o.CronExpression, "cron_expression"); nv != o.CronExpression {
-		s.refUpd = append(s.refUpd, func() { o.CronExpression = nv })
+		s.refUpd = append(s.refUpd, func() { o.CronExpression = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Mode), "mode"); nv != string(o.Mode) {
-		s.refUpd = append(s.refUpd, func() { o.Mode = ml.CronScheduleMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Mode = ml.CronScheduleMode(refKept(nv)) })
 	}
 	if nv := s.refText(o.TimezoneId, "timezone_id"); nv != o.TimezoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = refKept(nv) })
 	}
 }
 
@@ -13770,7 +14565,7 @@ func (s *state) refsOfCustomUdf(o *ml.CustomUdf, m *CustomUdfMeta) {
 		}
 	}
 	if nv := s.refText(o.FunctionPath, "function_path"); nv != o.FunctionPath {
-		s.refUpd = append(s.refUpd, func() { o.FunctionPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.FunctionPath = refKept(nv) })
 	}
 	if len(o.InputBindings) > 0 {
 		var lm []InputBindingMeta
@@ -13896,25 +14691,25 @@ func (s *state) refsOfDataSource(o *ml.DataSource, m *DataSourceMeta) {
 
 func (s *state) refsOfDatePartition(o *ml.DatePartition, m *DatePartitionMeta) {
 	if nv := s.refText(o.Column, "column"); nv != o.Column {
-		s.refUpd = append(s.refUpd, func() { o.Column = nv })
+		s.refUpd = append(s.refUpd, func() { o.Column = refKept(nv) })
 	}
 	if nv := s.refText(o.SparkDatetimeFormat, "spark_datetime_format"); nv != o.SparkDatetimeFormat {
-		s.refUpd = append(s.refUpd, func() { o.SparkDatetimeFormat = nv })
+		s.refUpd = append(s.refUpd, func() { o.SparkDatetimeFormat = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfDeclarativeFeature(o *ml.DeclarativeFeature, m *DeclarativeFeatureMeta) {
 	if nv := s.refText(o.Feature, "feature"); nv != o.Feature {
-		s.refUpd = append(s.refUpd, func() { o.Feature = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfDefaultValue(o *ml.DefaultValue, m *DefaultValueMeta) {
 	if nv := s.refText(o.DefaultValue, "default_value"); nv != o.DefaultValue {
-		s.refUpd = append(s.refUpd, func() { o.DefaultValue = nv })
+		s.refUpd = append(s.refUpd, func() { o.DefaultValue = refKept(nv) })
 	}
 	if nv := s.refText(o.Feature, "feature"); nv != o.Feature {
-		s.refUpd = append(s.refUpd, func() { o.Feature = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature = refKept(nv) })
 	}
 }
 
@@ -13942,7 +14737,7 @@ func (s *state) refsOfml_DeltaTableSource(o *ml.DeltaTableSource, m *ml_DeltaTab
 		}
 	}
 	if nv := s.refText(o.DataframeSchema, "dataframe_schema"); nv != o.DataframeSchema {
-		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = refKept(nv) })
 	}
 	if o.DatePartition != nil {
 		var cm *DatePartitionMeta
@@ -13954,6 +14749,11 @@ func (s *state) refsOfml_DeltaTableSource(o *ml.DeltaTableSource, m *ml_DeltaTab
 		s.refPop()
 	}
 	if len(o.EntityColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.EntityColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("entity_columns")
 		for i := range o.EntityColumns {
 			s.refIndex(i)
@@ -13963,18 +14763,21 @@ func (s *state) refsOfml_DeltaTableSource(o *ml.DeltaTableSource, m *ml_DeltaTab
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EntityColumns = refCompact(o.EntityColumns, lm) })
+		}
 	}
 	if nv := s.refText(o.FilterCondition, "filter_condition"); nv != o.FilterCondition {
-		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = refKept(nv) })
 	}
 	if nv := s.refText(o.FullName, "full_name"); nv != o.FullName {
-		s.refUpd = append(s.refUpd, func() { o.FullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.FullName = refKept(nv) })
 	}
 	if nv := s.refText(o.TimeseriesColumn, "timeseries_column"); nv != o.TimeseriesColumn {
-		s.refUpd = append(s.refUpd, func() { o.TimeseriesColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimeseriesColumn = refKept(nv) })
 	}
 	if nv := s.refText(o.TransformationSql, "transformation_sql"); nv != o.TransformationSql {
-		s.refUpd = append(s.refUpd, func() { o.TransformationSql = nv })
+		s.refUpd = append(s.refUpd, func() { o.TransformationSql = refKept(nv) })
 	}
 }
 
@@ -14001,7 +14804,7 @@ func (s *state) refsOfEntityBinding(o *ml.EntityBinding, m *EntityBindingMeta) {
 		}
 	}
 	if nv := s.refText(o.Entity, "entity"); nv != o.Entity {
-		s.refUpd = append(s.refUpd, func() { o.Entity = nv })
+		s.refUpd = append(s.refUpd, func() { o.Entity = refKept(nv) })
 	}
 	if m != nil && m.InputMeta != nil {
 		cm := m.InputMeta
@@ -14013,16 +14816,16 @@ func (s *state) refsOfEntityBinding(o *ml.EntityBinding, m *EntityBindingMeta) {
 
 func (s *state) refsOfEntityColumn(o *ml.EntityColumn, m *EntityColumnMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfExperimentTag(o *ml.ExperimentTag, m *ExperimentTagMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
@@ -14102,19 +14905,19 @@ func (s *state) refsOfFeatureFunction(o *ml.FeatureFunction, m *FeatureFunctionM
 		s.refPop()
 	}
 	if nv := s.refText(o.Output, "output"); nv != o.Output {
-		s.refUpd = append(s.refUpd, func() { o.Output = nv })
+		s.refUpd = append(s.refUpd, func() { o.Output = refKept(nv) })
 	}
 	if nv := s.refText(o.Udf, "udf"); nv != o.Udf {
-		s.refUpd = append(s.refUpd, func() { o.Udf = nv })
+		s.refUpd = append(s.refUpd, func() { o.Udf = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfFeatureFunctionInputBinding(o *ml.FeatureFunctionInputBinding, m *FeatureFunctionInputBindingMeta) {
 	if nv := s.refText(o.BoundFeature, "bound_feature"); nv != o.BoundFeature {
-		s.refUpd = append(s.refUpd, func() { o.BoundFeature = nv })
+		s.refUpd = append(s.refUpd, func() { o.BoundFeature = refKept(nv) })
 	}
 	if nv := s.refText(o.Parameter, "parameter"); nv != o.Parameter {
-		s.refUpd = append(s.refUpd, func() { o.Parameter = nv })
+		s.refUpd = append(s.refUpd, func() { o.Parameter = refKept(nv) })
 	}
 }
 
@@ -14163,6 +14966,11 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 		s.refPop()
 	}
 	if len(o.FeatureNames) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.FeatureNamesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("feature_names")
 		for i := range o.FeatureNames {
 			s.refIndex(i)
@@ -14172,6 +14980,9 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.FeatureNames = refCompact(o.FeatureNames, lm) })
+		}
 	}
 	if o.LookbackWindow != nil {
 		var cm *DurationMeta
@@ -14183,6 +14994,11 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 		s.refPop()
 	}
 	if len(o.LookupKeys) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.LookupKeysMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("lookup_keys")
 		for i := range o.LookupKeys {
 			s.refIndex(i)
@@ -14192,6 +15008,9 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.LookupKeys = refCompact(o.LookupKeys, lm) })
+		}
 	}
 	if len(o.RenameOutputs) > 0 {
 		var lm []RenameOutputMeta
@@ -14211,9 +15030,14 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Table, "table"); nv != o.Table {
-		s.refUpd = append(s.refUpd, func() { o.Table = nv })
+		s.refUpd = append(s.refUpd, func() { o.Table = refKept(nv) })
 	}
 	if len(o.TimestampLookupKeys) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.TimestampLookupKeysMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("timestamp_lookup_keys")
 		for i := range o.TimestampLookupKeys {
 			s.refIndex(i)
@@ -14223,12 +15047,15 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.TimestampLookupKeys = refCompact(o.TimestampLookupKeys, lm) })
+		}
 	}
 }
 
 func (s *state) refsOfFeatureReference(o *ml.FeatureReference, m *FeatureReferenceMeta) {
 	if nv := s.refText(o.Feature, "feature"); nv != o.Feature {
-		s.refUpd = append(s.refUpd, func() { o.Feature = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature = refKept(nv) })
 	}
 }
 
@@ -14328,10 +15155,10 @@ func (s *state) refsOfFeatures(o *ml.Features, m *FeaturesMeta) {
 
 func (s *state) refsOfFieldDefinition(o *ml.FieldDefinition, m *FieldDefinitionMeta) {
 	if nv := s.refText(string(o.DataType), "data_type"); nv != string(o.DataType) {
-		s.refUpd = append(s.refUpd, func() { o.DataType = ml.ScalarDataType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DataType = ml.ScalarDataType(refKept(nv)) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
@@ -14359,7 +15186,7 @@ func (s *state) refsOfFirstDistinctFunction(o *ml.FirstDistinctFunction, m *Firs
 		}
 	}
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -14386,7 +15213,7 @@ func (s *state) refsOfFirstFunction(o *ml.FirstFunction, m *FirstFunctionMeta) {
 		}
 	}
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -14414,7 +15241,7 @@ func (s *state) refsOfFirstNFunction(o *ml.FirstNFunction, m *FirstNFunctionMeta
 		}
 	}
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -14531,7 +15358,7 @@ func (s *state) refsOfFunction(o *ml.Function, m *FunctionMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(string(o.FunctionType), "function_type"); nv != string(o.FunctionType) {
-		s.refUpd = append(s.refUpd, func() { o.FunctionType = ml.FunctionFunctionType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.FunctionType = ml.FunctionFunctionType(refKept(nv)) })
 	}
 	if o.Lookup != nil {
 		var cm *LookupMeta
@@ -14555,10 +15382,10 @@ func (s *state) refsOfFunction(o *ml.Function, m *FunctionMeta) {
 
 func (s *state) refsOfFunctionExtraParameter(o *ml.FunctionExtraParameter, m *FunctionExtraParameterMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
@@ -14585,7 +15412,7 @@ func (s *state) refsOfIcebergTableSource(o *ml.IcebergTableSource, m *IcebergTab
 		}
 	}
 	if nv := s.refText(o.DataframeSchema, "dataframe_schema"); nv != o.DataframeSchema {
-		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = refKept(nv) })
 	}
 	if o.DatePartition != nil {
 		var cm *DatePartitionMeta
@@ -14597,22 +15424,22 @@ func (s *state) refsOfIcebergTableSource(o *ml.IcebergTableSource, m *IcebergTab
 		s.refPop()
 	}
 	if nv := s.refText(o.FilterCondition, "filter_condition"); nv != o.FilterCondition {
-		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = refKept(nv) })
 	}
 	if nv := s.refText(o.FullName, "full_name"); nv != o.FullName {
-		s.refUpd = append(s.refUpd, func() { o.FullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.FullName = refKept(nv) })
 	}
 	if nv := s.refText(o.TransformationSql, "transformation_sql"); nv != o.TransformationSql {
-		s.refUpd = append(s.refUpd, func() { o.TransformationSql = nv })
+		s.refUpd = append(s.refUpd, func() { o.TransformationSql = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfInputBinding(o *ml.InputBinding, m *InputBindingMeta) {
 	if nv := s.refText(o.Column, "column"); nv != o.Column {
-		s.refUpd = append(s.refUpd, func() { o.Column = nv })
+		s.refUpd = append(s.refUpd, func() { o.Column = refKept(nv) })
 	}
 	if nv := s.refText(o.Parameter, "parameter"); nv != o.Parameter {
-		s.refUpd = append(s.refUpd, func() { o.Parameter = nv })
+		s.refUpd = append(s.refUpd, func() { o.Parameter = refKept(nv) })
 	}
 }
 
@@ -14715,10 +15542,10 @@ func (s *state) refsOfKafkaSource(o *ml.KafkaSource, m *KafkaSourceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.FilterCondition, "filter_condition"); nv != o.FilterCondition {
-		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if o.TimeseriesColumnIdentifier != nil {
 		var cm *ColumnIdentifierMeta
@@ -14755,7 +15582,7 @@ func (s *state) refsOfLastDistinctFunction(o *ml.LastDistinctFunction, m *LastDi
 		}
 	}
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -14782,7 +15609,7 @@ func (s *state) refsOfLastFunction(o *ml.LastFunction, m *LastFunctionMeta) {
 		}
 	}
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -14810,7 +15637,7 @@ func (s *state) refsOfLastNFunction(o *ml.LastNFunction, m *LastNFunctionMeta) {
 		}
 	}
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -14921,6 +15748,11 @@ func (s *state) refsOfMaterializationDurationWarningNotification(o *ml.Materiali
 		}
 	}
 	if len(o.DestinationIds) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DestinationIdsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("destination_ids")
 		for i := range o.DestinationIds {
 			s.refIndex(i)
@@ -14930,8 +15762,16 @@ func (s *state) refsOfMaterializationDurationWarningNotification(o *ml.Materiali
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DestinationIds = refCompact(o.DestinationIds, lm) })
+		}
 	}
 	if len(o.EmailAddresses) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.EmailAddressesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("email_addresses")
 		for i := range o.EmailAddresses {
 			s.refIndex(i)
@@ -14941,6 +15781,9 @@ func (s *state) refsOfMaterializationDurationWarningNotification(o *ml.Materiali
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses = refCompact(o.EmailAddresses, lm) })
+		}
 	}
 	if m != nil && m.ThresholdMeta != nil {
 		cm := m.ThresholdMeta
@@ -14974,6 +15817,11 @@ func (s *state) refsOfMaterializationFailureNotification(o *ml.MaterializationFa
 		}
 	}
 	if len(o.DestinationIds) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DestinationIdsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("destination_ids")
 		for i := range o.DestinationIds {
 			s.refIndex(i)
@@ -14983,8 +15831,16 @@ func (s *state) refsOfMaterializationFailureNotification(o *ml.MaterializationFa
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DestinationIds = refCompact(o.DestinationIds, lm) })
+		}
 	}
 	if len(o.EmailAddresses) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.EmailAddressesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("email_addresses")
 		for i := range o.EmailAddresses {
 			s.refIndex(i)
@@ -14994,6 +15850,9 @@ func (s *state) refsOfMaterializationFailureNotification(o *ml.MaterializationFa
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses = refCompact(o.EmailAddresses, lm) })
+		}
 	}
 }
 
@@ -15074,6 +15933,11 @@ func (s *state) refsOfMaterializationSuccessNotification(o *ml.MaterializationSu
 		}
 	}
 	if len(o.DestinationIds) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DestinationIdsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("destination_ids")
 		for i := range o.DestinationIds {
 			s.refIndex(i)
@@ -15083,8 +15947,16 @@ func (s *state) refsOfMaterializationSuccessNotification(o *ml.MaterializationSu
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DestinationIds = refCompact(o.DestinationIds, lm) })
+		}
 	}
 	if len(o.EmailAddresses) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.EmailAddressesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("email_addresses")
 		for i := range o.EmailAddresses {
 			s.refIndex(i)
@@ -15094,6 +15966,9 @@ func (s *state) refsOfMaterializationSuccessNotification(o *ml.MaterializationSu
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses = refCompact(o.EmailAddresses, lm) })
+		}
 	}
 }
 
@@ -15130,10 +16005,10 @@ func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *Material
 		}
 	}
 	if nv := s.refText(o.BudgetPolicyId, "budget_policy_id"); nv != o.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = refKept(nv) })
 	}
 	if nv := s.refText(o.CronSchedule, "cron_schedule"); nv != o.CronSchedule {
-		s.refUpd = append(s.refUpd, func() { o.CronSchedule = nv })
+		s.refUpd = append(s.refUpd, func() { o.CronSchedule = refKept(nv) })
 	}
 	if o.CronScheduleTrigger != nil {
 		var cm *ml_CronScheduleMeta
@@ -15154,19 +16029,19 @@ func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *Material
 		s.refPop()
 	}
 	if nv := s.refText(o.FeatureName, "feature_name"); nv != o.FeatureName {
-		s.refUpd = append(s.refUpd, func() { o.FeatureName = nv })
+		s.refUpd = append(s.refUpd, func() { o.FeatureName = refKept(nv) })
 	}
 	if nv := s.refText(o.LastMaterializationTime, "last_materialization_time"); nv != o.LastMaterializationTime {
-		s.refUpd = append(s.refUpd, func() { o.LastMaterializationTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.LastMaterializationTime = refKept(nv) })
 	}
 	if nv := s.refText(o.LatestBackfillOperation, "latest_backfill_operation"); nv != o.LatestBackfillOperation {
-		s.refUpd = append(s.refUpd, func() { o.LatestBackfillOperation = nv })
+		s.refUpd = append(s.refUpd, func() { o.LatestBackfillOperation = refKept(nv) })
 	}
 	if nv := s.refText(o.MaterializationSetId, "materialization_set_id"); nv != o.MaterializationSetId {
-		s.refUpd = append(s.refUpd, func() { o.MaterializationSetId = nv })
+		s.refUpd = append(s.refUpd, func() { o.MaterializationSetId = refKept(nv) })
 	}
 	if nv := s.refText(o.MaterializedFeatureId, "materialized_feature_id"); nv != o.MaterializedFeatureId {
-		s.refUpd = append(s.refUpd, func() { o.MaterializedFeatureId = nv })
+		s.refUpd = append(s.refUpd, func() { o.MaterializedFeatureId = refKept(nv) })
 	}
 	if o.Notifications != nil {
 		var cm *MaterializationNotificationsMeta
@@ -15205,10 +16080,10 @@ func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *Material
 		s.refPop()
 	}
 	if nv := s.refText(o.PipelineId, "pipeline_id"); nv != o.PipelineId {
-		s.refUpd = append(s.refUpd, func() { o.PipelineId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PipelineId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PipelineScheduleState), "pipeline_schedule_state"); nv != string(o.PipelineScheduleState) {
-		s.refUpd = append(s.refUpd, func() { o.PipelineScheduleState = ml.MaterializedFeaturePipelineScheduleState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PipelineScheduleState = ml.MaterializedFeaturePipelineScheduleState(refKept(nv)) })
 	}
 	if o.StreamingMode != nil {
 		var cm *StreamingModeMeta
@@ -15220,7 +16095,7 @@ func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *Material
 		s.refPop()
 	}
 	if nv := s.refText(o.TableName, "table_name"); nv != o.TableName {
-		s.refUpd = append(s.refUpd, func() { o.TableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.TableName = refKept(nv) })
 	}
 	if o.TableTrigger != nil {
 		var cm *TableTriggerMeta
@@ -15232,6 +16107,10 @@ func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *Material
 		s.refPop()
 	}
 	if len(o.Tags) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.TagsMeta
+		}
 		s.refPush("tags")
 		for k, e := range o.Tags {
 			n := len(s.refUpd)
@@ -15241,7 +16120,14 @@ func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *Material
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Tags[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Tags, k)
+						delete(mm, k)
+					} else {
+						o.Tags[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -15250,40 +16136,40 @@ func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *Material
 
 func (s *state) refsOfMaterializedFeatureOperations(o *ml.MaterializedFeatureOperations, m *MaterializedFeatureOperationsMeta) {
 	if nv := s.refText(o.LatestEntityPurgeOperation, "latest_entity_purge_operation"); nv != o.LatestEntityPurgeOperation {
-		s.refUpd = append(s.refUpd, func() { o.LatestEntityPurgeOperation = nv })
+		s.refUpd = append(s.refUpd, func() { o.LatestEntityPurgeOperation = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfMaxFunction(o *ml.MaxFunction, m *MaxFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfMinFunction(o *ml.MinFunction, m *MinFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfModelTag(o *ml.ModelTag, m *ModelTagMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfOfflineStoreConfig(o *ml.OfflineStoreConfig, m *OfflineStoreConfigMeta) {
 	if nv := s.refText(o.CatalogName, "catalog_name"); nv != o.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.SchemaName, "schema_name"); nv != o.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = refKept(nv) })
 	}
 	if nv := s.refText(o.TableNamePrefix, "table_name_prefix"); nv != o.TableNamePrefix {
-		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = refKept(nv) })
 	}
 }
 
@@ -15310,13 +16196,13 @@ func (s *state) refsOfOnlineStoreConfig(o *ml.OnlineStoreConfig, m *OnlineStoreC
 		}
 	}
 	if nv := s.refText(o.CatalogName, "catalog_name"); nv != o.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.OnlineStoreName, "online_store_name"); nv != o.OnlineStoreName {
-		s.refUpd = append(s.refUpd, func() { o.OnlineStoreName = nv })
+		s.refUpd = append(s.refUpd, func() { o.OnlineStoreName = refKept(nv) })
 	}
 	if nv := s.refText(o.SchemaName, "schema_name"); nv != o.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = refKept(nv) })
 	}
 	if o.ServingOptimizations != nil {
 		var cm *OnlineStoreConfigServingOptimizationsMeta
@@ -15328,7 +16214,7 @@ func (s *state) refsOfOnlineStoreConfig(o *ml.OnlineStoreConfig, m *OnlineStoreC
 		s.refPop()
 	}
 	if nv := s.refText(o.TableNamePrefix, "table_name_prefix"); nv != o.TableNamePrefix {
-		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = refKept(nv) })
 	}
 }
 
@@ -15379,6 +16265,11 @@ func (s *state) refsOfPipRequirements(o *ml.PipRequirements, m *PipRequirementsM
 		}
 	}
 	if len(o.Requirements) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.RequirementsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("requirements")
 		for i := range o.Requirements {
 			s.refIndex(i)
@@ -15388,15 +16279,18 @@ func (s *state) refsOfPipRequirements(o *ml.PipRequirements, m *PipRequirementsM
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Requirements = refCompact(o.Requirements, lm) })
+		}
 	}
 }
 
 func (s *state) refsOfRenameOutput(o *ml.RenameOutput, m *RenameOutputMeta) {
 	if nv := s.refText(o.Feature, "feature"); nv != o.Feature {
-		s.refUpd = append(s.refUpd, func() { o.Feature = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature = refKept(nv) })
 	}
 	if nv := s.refText(o.Output, "output"); nv != o.Output {
-		s.refUpd = append(s.refUpd, func() { o.Output = nv })
+		s.refUpd = append(s.refUpd, func() { o.Output = refKept(nv) })
 	}
 }
 
@@ -15423,7 +16317,7 @@ func (s *state) refsOfRequestSource(o *ml.RequestSource, m *RequestSourceMeta) {
 		}
 	}
 	if nv := s.refText(o.DataframeSchema, "dataframe_schema"); nv != o.DataframeSchema {
-		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = refKept(nv) })
 	}
 	if o.FlatSchema != nil {
 		var cm *FlatSchemaMeta
@@ -15542,7 +16436,7 @@ func (s *state) refsOfSawtoothWindow(o *ml.SawtoothWindow, m *SawtoothWindowMeta
 		s.refPop()
 	}
 	if nv := s.refText(string(o.StepPolicy), "step_policy"); nv != string(o.StepPolicy) {
-		s.refUpd = append(s.refUpd, func() { o.StepPolicy = ml.SawtoothWindowStepPolicy(nv) })
+		s.refUpd = append(s.refUpd, func() { o.StepPolicy = ml.SawtoothWindowStepPolicy(refKept(nv)) })
 	}
 	if o.WindowDuration != nil {
 		var cm *DurationMeta
@@ -15579,7 +16473,7 @@ func (s *state) refsOfSdpSource(o *ml.SdpSource, m *SdpSourceMeta) {
 		}
 	}
 	if nv := s.refText(o.DataframeSchema, "dataframe_schema"); nv != o.DataframeSchema {
-		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = refKept(nv) })
 	}
 	if o.DatePartition != nil {
 		var cm *DatePartitionMeta
@@ -15591,9 +16485,14 @@ func (s *state) refsOfSdpSource(o *ml.SdpSource, m *SdpSourceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.FilterCondition, "filter_condition"); nv != o.FilterCondition {
-		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = refKept(nv) })
 	}
 	if len(o.InputTables) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.InputTablesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("input_tables")
 		for i := range o.InputTables {
 			s.refIndex(i)
@@ -15603,18 +16502,21 @@ func (s *state) refsOfSdpSource(o *ml.SdpSource, m *SdpSourceMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.InputTables = refCompact(o.InputTables, lm) })
+		}
 	}
 	if nv := s.refText(o.OutputTable, "output_table"); nv != o.OutputTable {
-		s.refUpd = append(s.refUpd, func() { o.OutputTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.OutputTable = refKept(nv) })
 	}
 	if nv := s.refText(o.PipelineId, "pipeline_id"); nv != o.PipelineId {
-		s.refUpd = append(s.refUpd, func() { o.PipelineId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PipelineId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PipelineState), "pipeline_state"); nv != string(o.PipelineState) {
-		s.refUpd = append(s.refUpd, func() { o.PipelineState = ml.SdpSourceState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PipelineState = ml.SdpSourceState(refKept(nv)) })
 	}
 	if nv := s.refText(o.TransformationSql, "transformation_sql"); nv != o.TransformationSql {
-		s.refUpd = append(s.refUpd, func() { o.TransformationSql = nv })
+		s.refUpd = append(s.refUpd, func() { o.TransformationSql = refKept(nv) })
 	}
 }
 
@@ -15648,7 +16550,7 @@ func (s *state) refsOfSecondaryKeys(o *ml.SecondaryKeys, m *SecondaryKeysMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 }
 
@@ -15694,10 +16596,10 @@ func (s *state) refsOfSlidingWindow(o *ml.SlidingWindow, m *SlidingWindowMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.SlideDuration, "slide_duration"); nv != o.SlideDuration {
-		s.refUpd = append(s.refUpd, func() { o.SlideDuration = nv })
+		s.refUpd = append(s.refUpd, func() { o.SlideDuration = refKept(nv) })
 	}
 	if nv := s.refText(o.WindowDuration, "window_duration"); nv != o.WindowDuration {
-		s.refUpd = append(s.refUpd, func() { o.WindowDuration = nv })
+		s.refUpd = append(s.refUpd, func() { o.WindowDuration = refKept(nv) })
 	}
 }
 
@@ -15736,13 +16638,13 @@ func (s *state) refsOfSourceLateness(o *ml.SourceLateness, m *SourceLatenessMeta
 
 func (s *state) refsOfStddevPopFunction(o *ml.StddevPopFunction, m *StddevPopFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfStddevSampFunction(o *ml.StddevSampFunction, m *StddevSampFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -15769,7 +16671,7 @@ func (s *state) refsOfStreamSource(o *ml.StreamSource, m *StreamSourceMeta) {
 		}
 	}
 	if nv := s.refText(o.DataframeSchema, "dataframe_schema"); nv != o.DataframeSchema {
-		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = refKept(nv) })
 	}
 	if o.DatePartition != nil {
 		var cm *DatePartitionMeta
@@ -15781,13 +16683,13 @@ func (s *state) refsOfStreamSource(o *ml.StreamSource, m *StreamSourceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.FilterCondition, "filter_condition"); nv != o.FilterCondition {
-		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = refKept(nv) })
 	}
 	if nv := s.refText(o.FullName, "full_name"); nv != o.FullName {
-		s.refUpd = append(s.refUpd, func() { o.FullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.FullName = refKept(nv) })
 	}
 	if nv := s.refText(o.TransformationSql, "transformation_sql"); nv != o.TransformationSql {
-		s.refUpd = append(s.refUpd, func() { o.TransformationSql = nv })
+		s.refUpd = append(s.refUpd, func() { o.TransformationSql = refKept(nv) })
 	}
 }
 
@@ -15815,16 +16717,16 @@ func (s *state) refsOfStreamingMode(o *ml.StreamingMode, m *StreamingModeMeta) {
 		}
 	}
 	if nv := s.refText(o.FreshnessTarget, "freshness_target"); nv != o.FreshnessTarget {
-		s.refUpd = append(s.refUpd, func() { o.FreshnessTarget = nv })
+		s.refUpd = append(s.refUpd, func() { o.FreshnessTarget = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Mode), "mode"); nv != string(o.Mode) {
-		s.refUpd = append(s.refUpd, func() { o.Mode = ml.StreamingModeStreamingModeType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Mode = ml.StreamingModeStreamingModeType(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfSumFunction(o *ml.SumFunction, m *SumFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -15853,7 +16755,7 @@ func (s *state) refsOfTableTrigger(o *ml.TableTrigger, m *TableTriggerMeta) {
 		}
 	}
 	if nv := s.refText(string(o.Condition), "condition"); nv != string(o.Condition) {
-		s.refUpd = append(s.refUpd, func() { o.Condition = ml.TableTriggerTableTriggerCondition(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Condition = ml.TableTriggerTableTriggerCondition(refKept(nv)) })
 	}
 	if o.MinTimeBetweenTriggers != nil {
 		var cm *DurationMeta
@@ -15960,7 +16862,7 @@ func (s *state) refsOfTimeWindow(o *ml.TimeWindow, m *TimeWindowMeta) {
 
 func (s *state) refsOfTimeseriesColumn(o *ml.TimeseriesColumn, m *TimeseriesColumnMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
@@ -16006,34 +16908,34 @@ func (s *state) refsOfTumblingWindow(o *ml.TumblingWindow, m *TumblingWindowMeta
 		s.refPop()
 	}
 	if nv := s.refText(o.WindowDuration, "window_duration"); nv != o.WindowDuration {
-		s.refUpd = append(s.refUpd, func() { o.WindowDuration = nv })
+		s.refUpd = append(s.refUpd, func() { o.WindowDuration = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfUcTraceLocation(o *ml.UcTraceLocation, m *UcTraceLocationMeta) {
 	if nv := s.refText(o.Catalog, "catalog"); nv != o.Catalog {
-		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.Catalog = refKept(nv) })
 	}
 	if nv := s.refText(o.EffectiveTablePrefix, "effective_table_prefix"); nv != o.EffectiveTablePrefix {
-		s.refUpd = append(s.refUpd, func() { o.EffectiveTablePrefix = nv })
+		s.refUpd = append(s.refUpd, func() { o.EffectiveTablePrefix = refKept(nv) })
 	}
 	if nv := s.refText(o.Schema, "schema"); nv != o.Schema {
-		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.Schema = refKept(nv) })
 	}
 	if nv := s.refText(o.TablePrefix, "table_prefix"); nv != o.TablePrefix {
-		s.refUpd = append(s.refUpd, func() { o.TablePrefix = nv })
+		s.refUpd = append(s.refUpd, func() { o.TablePrefix = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfVarPopFunction(o *ml.VarPopFunction, m *VarPopFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfVarSampFunction(o *ml.VarSampFunction, m *VarSampFunctionMeta) {
 	if nv := s.refText(o.Input, "input"); nv != o.Input {
-		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+		s.refUpd = append(s.refUpd, func() { o.Input = refKept(nv) })
 	}
 }
 
@@ -16060,7 +16962,9 @@ func (s *state) refsOfAdobeAnalyticsOptions(o *pipelines.AdobeAnalyticsOptions, 
 		}
 	}
 	if nv := s.refText(string(o.AggregationWindow), "aggregation_window"); nv != string(o.AggregationWindow) {
-		s.refUpd = append(s.refUpd, func() { o.AggregationWindow = pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow(nv) })
+		s.refUpd = append(s.refUpd, func() {
+			o.AggregationWindow = pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow(refKept(nv))
+		})
 	}
 	if m != nil && m.CustomReportOptionsMeta != nil {
 		cm := m.CustomReportOptionsMeta
@@ -16069,7 +16973,7 @@ func (s *state) refsOfAdobeAnalyticsOptions(o *pipelines.AdobeAnalyticsOptions, 
 		s.refPop()
 	}
 	if nv := s.refText(o.SyncStartDate, "sync_start_date"); nv != o.SyncStartDate {
-		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = refKept(nv) })
 	}
 }
 
@@ -16101,6 +17005,11 @@ func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *
 		}
 	}
 	if len(o.CalculatedMetrics) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.CalculatedMetricsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("calculated_metrics")
 		for i := range o.CalculatedMetrics {
 			s.refIndex(i)
@@ -16110,8 +17019,16 @@ func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CalculatedMetrics = refCompact(o.CalculatedMetrics, lm) })
+		}
 	}
 	if len(o.Dimensions) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DimensionsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("dimensions")
 		for i := range o.Dimensions {
 			s.refIndex(i)
@@ -16121,8 +17038,16 @@ func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Dimensions = refCompact(o.Dimensions, lm) })
+		}
 	}
 	if len(o.IncludeSpecificReportSuites) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeSpecificReportSuitesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_specific_report_suites")
 		for i := range o.IncludeSpecificReportSuites {
 			s.refIndex(i)
@@ -16132,8 +17057,16 @@ func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeSpecificReportSuites = refCompact(o.IncludeSpecificReportSuites, lm) })
+		}
 	}
 	if len(o.Metrics) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.MetricsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("metrics")
 		for i := range o.Metrics {
 			s.refIndex(i)
@@ -16143,8 +17076,16 @@ func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Metrics = refCompact(o.Metrics, lm) })
+		}
 	}
 	if len(o.Segments) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SegmentsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("segments")
 		for i := range o.Segments {
 			s.refIndex(i)
@@ -16154,6 +17095,9 @@ func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Segments = refCompact(o.Segments, lm) })
+		}
 	}
 }
 
@@ -16180,6 +17124,10 @@ func (s *state) refsOfApiSourceConnectorConfig(o *pipelines.ApiSourceConnectorCo
 		}
 	}
 	if len(o.Configs) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ConfigsMeta
+		}
 		s.refPush("configs")
 		for k, e := range o.Configs {
 			n := len(s.refUpd)
@@ -16189,7 +17137,14 @@ func (s *state) refsOfApiSourceConnectorConfig(o *pipelines.ApiSourceConnectorCo
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Configs[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Configs, k)
+						delete(mm, k)
+					} else {
+						o.Configs[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -16219,6 +17174,10 @@ func (s *state) refsOfApiSourceConnectorOptions(o *pipelines.ApiSourceConnectorO
 		}
 	}
 	if len(o.Options) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.OptionsMeta
+		}
 		s.refPush("options")
 		for k, e := range o.Options {
 			n := len(s.refUpd)
@@ -16228,7 +17187,14 @@ func (s *state) refsOfApiSourceConnectorOptions(o *pipelines.ApiSourceConnectorO
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Options[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Options, k)
+						delete(mm, k)
+					} else {
+						o.Options[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -16283,13 +17249,13 @@ func (s *state) refsOfAvroTransformerOptions(o *pipelines.AvroTransformerOptions
 		}
 	}
 	if nv := s.refText(string(o.ParseMode), "parse_mode"); nv != string(o.ParseMode) {
-		s.refUpd = append(s.refUpd, func() { o.ParseMode = pipelines.ParseMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ParseMode = pipelines.ParseMode(refKept(nv)) })
 	}
 	if nv := s.refText(o.Schema, "schema"); nv != o.Schema {
-		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.Schema = refKept(nv) })
 	}
 	if nv := s.refText(o.SchemaFilePath, "schema_file_path"); nv != o.SchemaFilePath {
-		s.refUpd = append(s.refUpd, func() { o.SchemaFilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaFilePath = refKept(nv) })
 	}
 	if o.SchemaRegistry != nil {
 		var cm *SchemaRegistryConfigMeta
@@ -16325,6 +17291,11 @@ func (s *state) refsOfConfluenceConnectorOptions(o *pipelines.ConfluenceConnecto
 		}
 	}
 	if len(o.IncludeConfluenceSpaces) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeConfluenceSpacesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_confluence_spaces")
 		for i := range o.IncludeConfluenceSpaces {
 			s.refIndex(i)
@@ -16334,18 +17305,21 @@ func (s *state) refsOfConfluenceConnectorOptions(o *pipelines.ConfluenceConnecto
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeConfluenceSpaces = refCompact(o.IncludeConfluenceSpaces, lm) })
+		}
 	}
 }
 
 func (s *state) refsOfConfluentSchemaRegistryOptions(o *pipelines.ConfluentSchemaRegistryOptions, m *ConfluentSchemaRegistryOptionsMeta) {
 	if nv := s.refText(o.Subject, "subject"); nv != o.Subject {
-		s.refUpd = append(s.refUpd, func() { o.Subject = nv })
+		s.refUpd = append(s.refUpd, func() { o.Subject = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfConnectionParameters(o *pipelines.ConnectionParameters, m *ConnectionParametersMeta) {
 	if nv := s.refText(o.SourceCatalog, "source_catalog"); nv != o.SourceCatalog {
-		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = refKept(nv) })
 	}
 }
 
@@ -16554,46 +17528,46 @@ func (s *state) refsOfConnectorOptions(o *pipelines.ConnectorOptions, m *Connect
 
 func (s *state) refsOfCronTrigger(o *pipelines.CronTrigger, m *CronTriggerMeta) {
 	if nv := s.refText(o.QuartzCronSchedule, "quartz_cron_schedule"); nv != o.QuartzCronSchedule {
-		s.refUpd = append(s.refUpd, func() { o.QuartzCronSchedule = nv })
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronSchedule = refKept(nv) })
 	}
 	if nv := s.refText(o.TimezoneId, "timezone_id"); nv != o.TimezoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfDataStagingOptions(o *pipelines.DataStagingOptions, m *DataStagingOptionsMeta) {
 	if nv := s.refText(o.CatalogName, "catalog_name"); nv != o.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.SchemaName, "schema_name"); nv != o.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = refKept(nv) })
 	}
 	if nv := s.refText(o.VolumeName, "volume_name"); nv != o.VolumeName {
-		s.refUpd = append(s.refUpd, func() { o.VolumeName = nv })
+		s.refUpd = append(s.refUpd, func() { o.VolumeName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfEventLogSpec(o *pipelines.EventLogSpec, m *EventLogSpecMeta) {
 	if nv := s.refText(o.Catalog, "catalog"); nv != o.Catalog {
-		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.Catalog = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Schema, "schema"); nv != o.Schema {
-		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.Schema = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfFileFilter(o *pipelines.FileFilter, m *FileFilterMeta) {
 	if nv := s.refText(o.ModifiedAfter, "modified_after"); nv != o.ModifiedAfter {
-		s.refUpd = append(s.refUpd, func() { o.ModifiedAfter = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModifiedAfter = refKept(nv) })
 	}
 	if nv := s.refText(o.ModifiedBefore, "modified_before"); nv != o.ModifiedBefore {
-		s.refUpd = append(s.refUpd, func() { o.ModifiedBefore = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModifiedBefore = refKept(nv) })
 	}
 	if nv := s.refText(o.PathFilter, "path_filter"); nv != o.PathFilter {
-		s.refUpd = append(s.refUpd, func() { o.PathFilter = nv })
+		s.refUpd = append(s.refUpd, func() { o.PathFilter = refKept(nv) })
 	}
 }
 
@@ -16624,7 +17598,7 @@ func (s *state) refsOfFileIngestionOptions(o *pipelines.FileIngestionOptions, m 
 		}
 	}
 	if nv := s.refText(o.CorruptRecordColumn, "corrupt_record_column"); nv != o.CorruptRecordColumn {
-		s.refUpd = append(s.refUpd, func() { o.CorruptRecordColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.CorruptRecordColumn = refKept(nv) })
 	}
 	if len(o.FileFilters) > 0 {
 		var lm []FileFilterMeta
@@ -16644,9 +17618,13 @@ func (s *state) refsOfFileIngestionOptions(o *pipelines.FileIngestionOptions, m 
 		s.refPop()
 	}
 	if nv := s.refText(string(o.Format), "format"); nv != string(o.Format) {
-		s.refUpd = append(s.refUpd, func() { o.Format = pipelines.FileIngestionOptionsFileFormat(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Format = pipelines.FileIngestionOptionsFileFormat(refKept(nv)) })
 	}
 	if len(o.FormatOptions) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.FormatOptionsMeta
+		}
 		s.refPush("format_options")
 		for k, e := range o.FormatOptions {
 			n := len(s.refUpd)
@@ -16656,28 +17634,35 @@ func (s *state) refsOfFileIngestionOptions(o *pipelines.FileIngestionOptions, m 
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.FormatOptions[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.FormatOptions, k)
+						delete(mm, k)
+					} else {
+						o.FormatOptions[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.RescuedDataColumn, "rescued_data_column"); nv != o.RescuedDataColumn {
-		s.refUpd = append(s.refUpd, func() { o.RescuedDataColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.RescuedDataColumn = refKept(nv) })
 	}
 	if nv := s.refText(string(o.SchemaEvolutionMode), "schema_evolution_mode"); nv != string(o.SchemaEvolutionMode) {
-		s.refUpd = append(s.refUpd, func() { o.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(refKept(nv)) })
 	}
 	if nv := s.refText(o.SchemaHints, "schema_hints"); nv != o.SchemaHints {
-		s.refUpd = append(s.refUpd, func() { o.SchemaHints = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaHints = refKept(nv) })
 	}
 	if nv := s.refText(o.SingleVariantColumn, "single_variant_column"); nv != o.SingleVariantColumn {
-		s.refUpd = append(s.refUpd, func() { o.SingleVariantColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.SingleVariantColumn = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfFileLibrary(o *pipelines.FileLibrary, m *FileLibraryMeta) {
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
-		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
 	}
 }
 
@@ -16705,6 +17690,11 @@ func (s *state) refsOfFilters(o *pipelines.Filters, m *FiltersMeta) {
 		}
 	}
 	if len(o.Exclude) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ExcludeMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("exclude")
 		for i := range o.Exclude {
 			s.refIndex(i)
@@ -16714,8 +17704,16 @@ func (s *state) refsOfFilters(o *pipelines.Filters, m *FiltersMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Exclude = refCompact(o.Exclude, lm) })
+		}
 	}
 	if len(o.Include) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include")
 		for i := range o.Include {
 			s.refIndex(i)
@@ -16725,12 +17723,15 @@ func (s *state) refsOfFilters(o *pipelines.Filters, m *FiltersMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Include = refCompact(o.Include, lm) })
+		}
 	}
 }
 
 func (s *state) refsOfGoogleAdsConfig(o *pipelines.GoogleAdsConfig, m *GoogleAdsConfigMeta) {
 	if nv := s.refText(o.ManagerAccountId, "manager_account_id"); nv != o.ManagerAccountId {
-		s.refUpd = append(s.refUpd, func() { o.ManagerAccountId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ManagerAccountId = refKept(nv) })
 	}
 }
 
@@ -16759,6 +17760,11 @@ func (s *state) refsOfGoogleAdsCustomReportOptions(o *pipelines.GoogleAdsCustomR
 		}
 	}
 	if len(o.Metrics) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.MetricsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("metrics")
 		for i := range o.Metrics {
 			s.refIndex(i)
@@ -16768,11 +17774,19 @@ func (s *state) refsOfGoogleAdsCustomReportOptions(o *pipelines.GoogleAdsCustomR
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Metrics = refCompact(o.Metrics, lm) })
+		}
 	}
 	if nv := s.refText(o.Resource, "resource"); nv != o.Resource {
-		s.refUpd = append(s.refUpd, func() { o.Resource = nv })
+		s.refUpd = append(s.refUpd, func() { o.Resource = refKept(nv) })
 	}
 	if len(o.ResourceFields) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ResourceFieldsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("resource_fields")
 		for i := range o.ResourceFields {
 			s.refIndex(i)
@@ -16782,8 +17796,16 @@ func (s *state) refsOfGoogleAdsCustomReportOptions(o *pipelines.GoogleAdsCustomR
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ResourceFields = refCompact(o.ResourceFields, lm) })
+		}
 	}
 	if len(o.Segments) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SegmentsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("segments")
 		for i := range o.Segments {
 			s.refIndex(i)
@@ -16793,6 +17815,9 @@ func (s *state) refsOfGoogleAdsCustomReportOptions(o *pipelines.GoogleAdsCustomR
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Segments = refCompact(o.Segments, lm) })
+		}
 	}
 }
 
@@ -16829,10 +17854,10 @@ func (s *state) refsOfGoogleAdsOptions(o *pipelines.GoogleAdsOptions, m *GoogleA
 		s.refPop()
 	}
 	if nv := s.refText(o.ManagerAccountId, "manager_account_id"); nv != o.ManagerAccountId {
-		s.refUpd = append(s.refUpd, func() { o.ManagerAccountId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ManagerAccountId = refKept(nv) })
 	}
 	if nv := s.refText(o.SyncStartDate, "sync_start_date"); nv != o.SyncStartDate {
-		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = refKept(nv) })
 	}
 }
 
@@ -16859,7 +17884,7 @@ func (s *state) refsOfGoogleDriveOptions(o *pipelines.GoogleDriveOptions, m *Goo
 		}
 	}
 	if nv := s.refText(string(o.EntityType), "entity_type"); nv != string(o.EntityType) {
-		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.GoogleDriveOptionsGoogleDriveEntityType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.GoogleDriveOptionsGoogleDriveEntityType(refKept(nv)) })
 	}
 	if o.FileIngestionOptions != nil {
 		var cm *FileIngestionOptionsMeta
@@ -16871,7 +17896,7 @@ func (s *state) refsOfGoogleDriveOptions(o *pipelines.GoogleDriveOptions, m *Goo
 		s.refPop()
 	}
 	if nv := s.refText(o.Url, "url"); nv != o.Url {
-		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+		s.refUpd = append(s.refUpd, func() { o.Url = refKept(nv) })
 	}
 }
 
@@ -16951,10 +17976,10 @@ func (s *state) refsOfIngestionGatewayPipelineDefinition(o *pipelines.IngestionG
 		}
 	}
 	if nv := s.refText(o.ConnectionId, "connection_id"); nv != o.ConnectionId {
-		s.refUpd = append(s.refUpd, func() { o.ConnectionId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ConnectionId = refKept(nv) })
 	}
 	if nv := s.refText(o.ConnectionName, "connection_name"); nv != o.ConnectionName {
-		s.refUpd = append(s.refUpd, func() { o.ConnectionName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ConnectionName = refKept(nv) })
 	}
 	if o.ConnectionParameters != nil {
 		var cm *ConnectionParametersMeta
@@ -16966,13 +17991,13 @@ func (s *state) refsOfIngestionGatewayPipelineDefinition(o *pipelines.IngestionG
 		s.refPop()
 	}
 	if nv := s.refText(o.GatewayStorageCatalog, "gateway_storage_catalog"); nv != o.GatewayStorageCatalog {
-		s.refUpd = append(s.refUpd, func() { o.GatewayStorageCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.GatewayStorageCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.GatewayStorageName, "gateway_storage_name"); nv != o.GatewayStorageName {
-		s.refUpd = append(s.refUpd, func() { o.GatewayStorageName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GatewayStorageName = refKept(nv) })
 	}
 	if nv := s.refText(o.GatewayStorageSchema, "gateway_storage_schema"); nv != o.GatewayStorageSchema {
-		s.refUpd = append(s.refUpd, func() { o.GatewayStorageSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.GatewayStorageSchema = refKept(nv) })
 	}
 }
 
@@ -17004,10 +18029,10 @@ func (s *state) refsOfIngestionPipelineDefinition(o *pipelines.IngestionPipeline
 		}
 	}
 	if nv := s.refText(o.ConnectionName, "connection_name"); nv != o.ConnectionName {
-		s.refUpd = append(s.refUpd, func() { o.ConnectionName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ConnectionName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.ConnectorType), "connector_type"); nv != string(o.ConnectorType) {
-		s.refUpd = append(s.refUpd, func() { o.ConnectorType = pipelines.ConnectorType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ConnectorType = pipelines.ConnectorType(refKept(nv)) })
 	}
 	if o.DataStagingOptions != nil {
 		var cm *DataStagingOptionsMeta
@@ -17028,10 +18053,10 @@ func (s *state) refsOfIngestionPipelineDefinition(o *pipelines.IngestionPipeline
 		s.refPop()
 	}
 	if nv := s.refText(o.IngestionGatewayId, "ingestion_gateway_id"); nv != o.IngestionGatewayId {
-		s.refUpd = append(s.refUpd, func() { o.IngestionGatewayId = nv })
+		s.refUpd = append(s.refUpd, func() { o.IngestionGatewayId = refKept(nv) })
 	}
 	if nv := s.refText(o.NetsuiteJarPath, "netsuite_jar_path"); nv != o.NetsuiteJarPath {
-		s.refUpd = append(s.refUpd, func() { o.NetsuiteJarPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.NetsuiteJarPath = refKept(nv) })
 	}
 	if len(o.Objects) > 0 {
 		var lm []IngestionConfigMeta
@@ -17068,7 +18093,7 @@ func (s *state) refsOfIngestionPipelineDefinition(o *pipelines.IngestionPipeline
 		s.refPop()
 	}
 	if nv := s.refText(string(o.SourceType), "source_type"); nv != string(o.SourceType) {
-		s.refUpd = append(s.refUpd, func() { o.SourceType = pipelines.IngestionSourceType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.SourceType = pipelines.IngestionSourceType(refKept(nv)) })
 	}
 	if o.TableConfiguration != nil {
 		var cm *TableSpecificConfigMeta
@@ -17104,7 +18129,7 @@ func (s *state) refsOfIngestionPipelineDefinitionFanoutOptions(o *pipelines.Inge
 		}
 	}
 	if nv := s.refText(o.FanoutBy, "fanout_by"); nv != o.FanoutBy {
-		s.refUpd = append(s.refUpd, func() { o.FanoutBy = nv })
+		s.refUpd = append(s.refUpd, func() { o.FanoutBy = refKept(nv) })
 	}
 	if len(o.Transforms) > 0 {
 		var lm []TransformerMeta
@@ -17149,6 +18174,11 @@ func (s *state) refsOfIngestionPipelineDefinitionTableSpecificConfigQueryBasedCo
 		}
 	}
 	if len(o.CursorColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.CursorColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("cursor_columns")
 		for i := range o.CursorColumns {
 			s.refIndex(i)
@@ -17158,9 +18188,12 @@ func (s *state) refsOfIngestionPipelineDefinitionTableSpecificConfigQueryBasedCo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CursorColumns = refCompact(o.CursorColumns, lm) })
+		}
 	}
 	if nv := s.refText(o.DeletionCondition, "deletion_condition"); nv != o.DeletionCondition {
-		s.refUpd = append(s.refUpd, func() { o.DeletionCondition = nv })
+		s.refUpd = append(s.refUpd, func() { o.DeletionCondition = refKept(nv) })
 	}
 }
 
@@ -17189,6 +18222,10 @@ func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParameters(o *pipe
 		}
 	}
 	if len(o.Parameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ParametersMeta
+		}
 		s.refPush("parameters")
 		for k, e := range o.Parameters {
 			n := len(s.refUpd)
@@ -17198,7 +18235,14 @@ func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParameters(o *pipe
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.Parameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.Parameters, k)
+						delete(mm, k)
+					} else {
+						o.Parameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -17224,10 +18268,10 @@ func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParameters(o *pipe
 
 func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(o *pipelines.IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue, m *IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValueMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
@@ -17254,6 +18298,11 @@ func (s *state) refsOfJiraConnectorOptions(o *pipelines.JiraConnectorOptions, m 
 		}
 	}
 	if len(o.IncludeJiraSpaces) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeJiraSpacesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_jira_spaces")
 		for i := range o.IncludeJiraSpaces {
 			s.refIndex(i)
@@ -17263,6 +18312,9 @@ func (s *state) refsOfJiraConnectorOptions(o *pipelines.JiraConnectorOptions, m 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeJiraSpaces = refCompact(o.IncludeJiraSpaces, lm) })
+		}
 	}
 }
 
@@ -17289,16 +18341,16 @@ func (s *state) refsOfJsonTransformerOptions(o *pipelines.JsonTransformerOptions
 		}
 	}
 	if nv := s.refText(o.Schema, "schema"); nv != o.Schema {
-		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.Schema = refKept(nv) })
 	}
 	if nv := s.refText(string(o.SchemaEvolutionMode), "schema_evolution_mode"); nv != string(o.SchemaEvolutionMode) {
-		s.refUpd = append(s.refUpd, func() { o.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(refKept(nv)) })
 	}
 	if nv := s.refText(o.SchemaFilePath, "schema_file_path"); nv != o.SchemaFilePath {
-		s.refUpd = append(s.refUpd, func() { o.SchemaFilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaFilePath = refKept(nv) })
 	}
 	if nv := s.refText(o.SchemaHints, "schema_hints"); nv != o.SchemaHints {
-		s.refUpd = append(s.refUpd, func() { o.SchemaHints = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaHints = refKept(nv) })
 	}
 }
 
@@ -17329,6 +18381,10 @@ func (s *state) refsOfKafkaOptions(o *pipelines.KafkaOptions, m *KafkaOptionsMet
 		}
 	}
 	if len(o.ClientConfig) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ClientConfigMeta
+		}
 		s.refPush("client_config")
 		for k, e := range o.ClientConfig {
 			n := len(s.refUpd)
@@ -17338,7 +18394,14 @@ func (s *state) refsOfKafkaOptions(o *pipelines.KafkaOptions, m *KafkaOptionsMet
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.ClientConfig[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.ClientConfig, k)
+						delete(mm, k)
+					} else {
+						o.ClientConfig[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -17353,12 +18416,17 @@ func (s *state) refsOfKafkaOptions(o *pipelines.KafkaOptions, m *KafkaOptionsMet
 		s.refPop()
 	}
 	if nv := s.refText(o.StartingOffset, "starting_offset"); nv != o.StartingOffset {
-		s.refUpd = append(s.refUpd, func() { o.StartingOffset = nv })
+		s.refUpd = append(s.refUpd, func() { o.StartingOffset = refKept(nv) })
 	}
 	if nv := s.refText(o.TopicPattern, "topic_pattern"); nv != o.TopicPattern {
-		s.refUpd = append(s.refUpd, func() { o.TopicPattern = nv })
+		s.refUpd = append(s.refUpd, func() { o.TopicPattern = refKept(nv) })
 	}
 	if len(o.Topics) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.TopicsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("topics")
 		for i := range o.Topics {
 			s.refIndex(i)
@@ -17368,6 +18436,9 @@ func (s *state) refsOfKafkaOptions(o *pipelines.KafkaOptions, m *KafkaOptionsMet
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Topics = refCompact(o.Topics, lm) })
+		}
 	}
 	if o.ValueTransformer != nil {
 		var cm *TransformerMeta
@@ -17413,7 +18484,7 @@ func (s *state) refsOfLinkedInAdsOptions(o *pipelines.LinkedInAdsOptions, m *Lin
 		s.refPop()
 	}
 	if nv := s.refText(o.SyncStartDate, "sync_start_date"); nv != o.SyncStartDate {
-		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = refKept(nv) })
 	}
 }
 
@@ -17441,6 +18512,7 @@ func (s *state) refsOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(o *pipeli
 		}
 	}
 	if len(o.EntityGranularity) > 0 {
+		n := len(s.refUpd)
 		s.refPush("entity_granularity")
 		for i := range o.EntityGranularity {
 			s.refIndex(i)
@@ -17452,11 +18524,21 @@ func (s *state) refsOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(o *pipeli
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EntityGranularity = refCompact(o.EntityGranularity, nil) })
+		}
 	}
 	if nv := s.refText(string(o.Finder), "finder"); nv != string(o.Finder) {
-		s.refUpd = append(s.refUpd, func() { o.Finder = pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsFinder(nv) })
+		s.refUpd = append(s.refUpd, func() {
+			o.Finder = pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsFinder(refKept(nv))
+		})
 	}
 	if len(o.Metrics) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.MetricsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("metrics")
 		for i := range o.Metrics {
 			s.refIndex(i)
@@ -17466,10 +18548,13 @@ func (s *state) refsOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(o *pipeli
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Metrics = refCompact(o.Metrics, lm) })
+		}
 	}
 	if nv := s.refText(string(o.TimeGranularity), "time_granularity"); nv != string(o.TimeGranularity) {
 		s.refUpd = append(s.refUpd, func() {
-			o.TimeGranularity = pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsTimeGranularity(nv)
+			o.TimeGranularity = pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsTimeGranularity(refKept(nv))
 		})
 	}
 }
@@ -17479,7 +18564,7 @@ func (s *state) refsOfManualTrigger(o *pipelines.ManualTrigger, m *ManualTrigger
 
 func (s *state) refsOfMarketoOptions(o *pipelines.MarketoOptions, m *MarketoOptionsMeta) {
 	if nv := s.refText(o.SyncStartDate, "sync_start_date"); nv != o.SyncStartDate {
-		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = refKept(nv) })
 	}
 }
 
@@ -17510,6 +18595,11 @@ func (s *state) refsOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions, m 
 		}
 	}
 	if len(o.ActionAttributionWindows) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ActionAttributionWindowsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("action_attribution_windows")
 		for i := range o.ActionAttributionWindows {
 			s.refIndex(i)
@@ -17519,8 +18609,16 @@ func (s *state) refsOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions, m 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ActionAttributionWindows = refCompact(o.ActionAttributionWindows, lm) })
+		}
 	}
 	if len(o.ActionBreakdowns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ActionBreakdownsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("action_breakdowns")
 		for i := range o.ActionBreakdowns {
 			s.refIndex(i)
@@ -17530,11 +18628,19 @@ func (s *state) refsOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions, m 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ActionBreakdowns = refCompact(o.ActionBreakdowns, lm) })
+		}
 	}
 	if nv := s.refText(o.ActionReportTime, "action_report_time"); nv != o.ActionReportTime {
-		s.refUpd = append(s.refUpd, func() { o.ActionReportTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.ActionReportTime = refKept(nv) })
 	}
 	if len(o.Breakdowns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.BreakdownsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("breakdowns")
 		for i := range o.Breakdowns {
 			s.refIndex(i)
@@ -17544,6 +18650,9 @@ func (s *state) refsOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions, m 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Breakdowns = refCompact(o.Breakdowns, lm) })
+		}
 	}
 	if o.CustomReportOptions != nil {
 		var cm *MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta
@@ -17555,13 +18664,13 @@ func (s *state) refsOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.Level, "level"); nv != o.Level {
-		s.refUpd = append(s.refUpd, func() { o.Level = nv })
+		s.refUpd = append(s.refUpd, func() { o.Level = refKept(nv) })
 	}
 	if nv := s.refText(o.StartDate, "start_date"); nv != o.StartDate {
-		s.refUpd = append(s.refUpd, func() { o.StartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.StartDate = refKept(nv) })
 	}
 	if nv := s.refText(o.TimeIncrement, "time_increment"); nv != o.TimeIncrement {
-		s.refUpd = append(s.refUpd, func() { o.TimeIncrement = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimeIncrement = refKept(nv) })
 	}
 }
 
@@ -17590,6 +18699,11 @@ func (s *state) refsOfMetaMarketingOptionsMetaMarketingCustomReportOptions(o *pi
 		}
 	}
 	if len(o.ActionAttributionWindows) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ActionAttributionWindowsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("action_attribution_windows")
 		for i := range o.ActionAttributionWindows {
 			s.refIndex(i)
@@ -17599,8 +18713,16 @@ func (s *state) refsOfMetaMarketingOptionsMetaMarketingCustomReportOptions(o *pi
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ActionAttributionWindows = refCompact(o.ActionAttributionWindows, lm) })
+		}
 	}
 	if len(o.ActionBreakdowns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ActionBreakdownsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("action_breakdowns")
 		for i := range o.ActionBreakdowns {
 			s.refIndex(i)
@@ -17610,11 +18732,19 @@ func (s *state) refsOfMetaMarketingOptionsMetaMarketingCustomReportOptions(o *pi
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ActionBreakdowns = refCompact(o.ActionBreakdowns, lm) })
+		}
 	}
 	if nv := s.refText(o.ActionReportTime, "action_report_time"); nv != o.ActionReportTime {
-		s.refUpd = append(s.refUpd, func() { o.ActionReportTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.ActionReportTime = refKept(nv) })
 	}
 	if len(o.Breakdowns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.BreakdownsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("breakdowns")
 		for i := range o.Breakdowns {
 			s.refIndex(i)
@@ -17624,18 +18754,21 @@ func (s *state) refsOfMetaMarketingOptionsMetaMarketingCustomReportOptions(o *pi
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Breakdowns = refCompact(o.Breakdowns, lm) })
+		}
 	}
 	if nv := s.refText(o.Level, "level"); nv != o.Level {
-		s.refUpd = append(s.refUpd, func() { o.Level = nv })
+		s.refUpd = append(s.refUpd, func() { o.Level = refKept(nv) })
 	}
 	if nv := s.refText(o.TimeIncrement, "time_increment"); nv != o.TimeIncrement {
-		s.refUpd = append(s.refUpd, func() { o.TimeIncrement = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimeIncrement = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfNotebookLibrary(o *pipelines.NotebookLibrary, m *NotebookLibraryMeta) {
 	if nv := s.refText(o.Path, "path"); nv != o.Path {
-		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+		s.refUpd = append(s.refUpd, func() { o.Path = refKept(nv) })
 	}
 }
 
@@ -17663,6 +18796,11 @@ func (s *state) refsOfNotifications(o *pipelines.Notifications, m *Notifications
 		}
 	}
 	if len(o.Alerts) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.AlertsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("alerts")
 		for i := range o.Alerts {
 			s.refIndex(i)
@@ -17672,8 +18810,16 @@ func (s *state) refsOfNotifications(o *pipelines.Notifications, m *Notifications
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Alerts = refCompact(o.Alerts, lm) })
+		}
 	}
 	if len(o.EmailRecipients) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.EmailRecipientsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("email_recipients")
 		for i := range o.EmailRecipients {
 			s.refIndex(i)
@@ -17683,6 +18829,9 @@ func (s *state) refsOfNotifications(o *pipelines.Notifications, m *Notifications
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EmailRecipients = refCompact(o.EmailRecipients, lm) })
+		}
 	}
 }
 
@@ -17709,7 +18858,7 @@ func (s *state) refsOfOneDriveOptions(o *pipelines.OneDriveOptions, m *OneDriveO
 		}
 	}
 	if nv := s.refText(string(o.EntityType), "entity_type"); nv != string(o.EntityType) {
-		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.OneDriveOptionsOneDriveEntityType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.OneDriveOptionsOneDriveEntityType(refKept(nv)) })
 	}
 	if o.FileIngestionOptions != nil {
 		var cm *FileIngestionOptionsMeta
@@ -17721,7 +18870,7 @@ func (s *state) refsOfOneDriveOptions(o *pipelines.OneDriveOptions, m *OneDriveO
 		s.refPop()
 	}
 	if nv := s.refText(o.Url, "url"); nv != o.Url {
-		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+		s.refUpd = append(s.refUpd, func() { o.Url = refKept(nv) })
 	}
 }
 
@@ -17749,6 +18898,7 @@ func (s *state) refsOfOperationTimeWindow(o *pipelines.OperationTimeWindow, m *O
 		}
 	}
 	if len(o.DaysOfWeek) > 0 {
+		n := len(s.refUpd)
 		s.refPush("days_of_week")
 		for i := range o.DaysOfWeek {
 			s.refIndex(i)
@@ -17758,9 +18908,12 @@ func (s *state) refsOfOperationTimeWindow(o *pipelines.OperationTimeWindow, m *O
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DaysOfWeek = refCompact(o.DaysOfWeek, nil) })
+		}
 	}
 	if nv := s.refText(o.TimeZoneId, "time_zone_id"); nv != o.TimeZoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimeZoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimeZoneId = refKept(nv) })
 	}
 }
 
@@ -17793,12 +18946,17 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 		}
 	}
 	if nv := s.refText(string(o.AttachmentMode), "attachment_mode"); nv != string(o.AttachmentMode) {
-		s.refUpd = append(s.refUpd, func() { o.AttachmentMode = pipelines.OutlookAttachmentMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.AttachmentMode = pipelines.OutlookAttachmentMode(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.BodyFormat), "body_format"); nv != string(o.BodyFormat) {
-		s.refUpd = append(s.refUpd, func() { o.BodyFormat = pipelines.OutlookBodyFormat(nv) })
+		s.refUpd = append(s.refUpd, func() { o.BodyFormat = pipelines.OutlookBodyFormat(refKept(nv)) })
 	}
 	if len(o.FolderFilter) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.FolderFilterMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("folder_filter")
 		for i := range o.FolderFilter {
 			s.refIndex(i)
@@ -17808,8 +18966,16 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.FolderFilter = refCompact(o.FolderFilter, lm) })
+		}
 	}
 	if len(o.IncludeFolders) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeFoldersMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_folders")
 		for i := range o.IncludeFolders {
 			s.refIndex(i)
@@ -17819,8 +18985,16 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeFolders = refCompact(o.IncludeFolders, lm) })
+		}
 	}
 	if len(o.IncludeMailboxes) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeMailboxesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_mailboxes")
 		for i := range o.IncludeMailboxes {
 			s.refIndex(i)
@@ -17830,8 +19004,16 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeMailboxes = refCompact(o.IncludeMailboxes, lm) })
+		}
 	}
 	if len(o.IncludeSenders) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeSendersMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_senders")
 		for i := range o.IncludeSenders {
 			s.refIndex(i)
@@ -17841,8 +19023,16 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeSenders = refCompact(o.IncludeSenders, lm) })
+		}
 	}
 	if len(o.IncludeSubjects) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeSubjectsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_subjects")
 		for i := range o.IncludeSubjects {
 			s.refIndex(i)
@@ -17852,8 +19042,16 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeSubjects = refCompact(o.IncludeSubjects, lm) })
+		}
 	}
 	if len(o.SenderFilter) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SenderFilterMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("sender_filter")
 		for i := range o.SenderFilter {
 			s.refIndex(i)
@@ -17863,11 +19061,19 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SenderFilter = refCompact(o.SenderFilter, lm) })
+		}
 	}
 	if nv := s.refText(o.StartDate, "start_date"); nv != o.StartDate {
-		s.refUpd = append(s.refUpd, func() { o.StartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.StartDate = refKept(nv) })
 	}
 	if len(o.SubjectFilter) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SubjectFilterMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("subject_filter")
 		for i := range o.SubjectFilter {
 			s.refIndex(i)
@@ -17877,12 +19083,15 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SubjectFilter = refCompact(o.SubjectFilter, lm) })
+		}
 	}
 }
 
 func (s *state) refsOfPathPattern(o *pipelines.PathPattern, m *PathPatternMeta) {
 	if nv := s.refText(o.Include, "include"); nv != o.Include {
-		s.refUpd = append(s.refUpd, func() { o.Include = nv })
+		s.refUpd = append(s.refUpd, func() { o.Include = refKept(nv) })
 	}
 }
 
@@ -17957,6 +19166,10 @@ func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineC
 		s.refPop()
 	}
 	if len(o.CustomTags) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.CustomTagsMeta
+		}
 		s.refPush("custom_tags")
 		for k, e := range o.CustomTags {
 			n := len(s.refUpd)
@@ -17966,16 +19179,23 @@ func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineC
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CustomTags[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CustomTags, k)
+						delete(mm, k)
+					} else {
+						o.CustomTags[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.DriverInstancePoolId, "driver_instance_pool_id"); nv != o.DriverInstancePoolId {
-		s.refUpd = append(s.refUpd, func() { o.DriverInstancePoolId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DriverInstancePoolId = refKept(nv) })
 	}
 	if nv := s.refText(o.DriverNodeTypeId, "driver_node_type_id"); nv != o.DriverNodeTypeId {
-		s.refUpd = append(s.refUpd, func() { o.DriverNodeTypeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DriverNodeTypeId = refKept(nv) })
 	}
 	if o.GcpAttributes != nil {
 		var cm *GcpAttributesMeta
@@ -18004,18 +19224,22 @@ func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineC
 		s.refPop()
 	}
 	if nv := s.refText(o.InstancePoolId, "instance_pool_id"); nv != o.InstancePoolId {
-		s.refUpd = append(s.refUpd, func() { o.InstancePoolId = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstancePoolId = refKept(nv) })
 	}
 	if nv := s.refText(o.Label, "label"); nv != o.Label {
-		s.refUpd = append(s.refUpd, func() { o.Label = nv })
+		s.refUpd = append(s.refUpd, func() { o.Label = refKept(nv) })
 	}
 	if nv := s.refText(o.NodeTypeId, "node_type_id"); nv != o.NodeTypeId {
-		s.refUpd = append(s.refUpd, func() { o.NodeTypeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.NodeTypeId = refKept(nv) })
 	}
 	if nv := s.refText(o.PolicyId, "policy_id"); nv != o.PolicyId {
-		s.refUpd = append(s.refUpd, func() { o.PolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PolicyId = refKept(nv) })
 	}
 	if len(o.SparkConf) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.SparkConfMeta
+		}
 		s.refPush("spark_conf")
 		for k, e := range o.SparkConf {
 			n := len(s.refUpd)
@@ -18025,12 +19249,23 @@ func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineC
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.SparkConf[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.SparkConf, k)
+						delete(mm, k)
+					} else {
+						o.SparkConf[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.SparkEnvVars) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.SparkEnvVarsMeta
+		}
 		s.refPush("spark_env_vars")
 		for k, e := range o.SparkEnvVars {
 			n := len(s.refUpd)
@@ -18040,12 +19275,24 @@ func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineC
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.SparkEnvVars[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.SparkEnvVars, k)
+						delete(mm, k)
+					} else {
+						o.SparkEnvVars[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.SshPublicKeys) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SshPublicKeysMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("ssh_public_keys")
 		for i := range o.SshPublicKeys {
 			s.refIndex(i)
@@ -18055,6 +19302,9 @@ func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineC
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SshPublicKeys = refCompact(o.SshPublicKeys, lm) })
+		}
 	}
 }
 
@@ -18082,22 +19332,22 @@ func (s *state) refsOfPipelineClusterAutoscale(o *pipelines.PipelineClusterAutos
 		}
 	}
 	if nv := s.refText(string(o.Mode), "mode"); nv != string(o.Mode) {
-		s.refUpd = append(s.refUpd, func() { o.Mode = pipelines.PipelineClusterAutoscaleMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Mode = pipelines.PipelineClusterAutoscaleMode(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfPipelineDeployment(o *pipelines.PipelineDeployment, m *PipelineDeploymentMeta) {
 	if nv := s.refText(o.DeploymentId, "deployment_id"); nv != o.DeploymentId {
-		s.refUpd = append(s.refUpd, func() { o.DeploymentId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DeploymentId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Kind), "kind"); nv != string(o.Kind) {
-		s.refUpd = append(s.refUpd, func() { o.Kind = pipelines.DeploymentKind(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Kind = pipelines.DeploymentKind(refKept(nv)) })
 	}
 	if nv := s.refText(o.MetadataFilePath, "metadata_file_path"); nv != o.MetadataFilePath {
-		s.refUpd = append(s.refUpd, func() { o.MetadataFilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.MetadataFilePath = refKept(nv) })
 	}
 	if nv := s.refText(o.VersionId, "version_id"); nv != o.VersionId {
-		s.refUpd = append(s.refUpd, func() { o.VersionId = nv })
+		s.refUpd = append(s.refUpd, func() { o.VersionId = refKept(nv) })
 	}
 }
 
@@ -18145,7 +19395,7 @@ func (s *state) refsOfPipelineLibrary(o *pipelines.PipelineLibrary, m *PipelineL
 		s.refPop()
 	}
 	if nv := s.refText(o.Jar, "jar"); nv != o.Jar {
-		s.refUpd = append(s.refUpd, func() { o.Jar = nv })
+		s.refUpd = append(s.refUpd, func() { o.Jar = refKept(nv) })
 	}
 	if o.Maven != nil {
 		var cm *MavenLibraryMeta
@@ -18166,7 +19416,7 @@ func (s *state) refsOfPipelineLibrary(o *pipelines.PipelineLibrary, m *PipelineL
 		s.refPop()
 	}
 	if nv := s.refText(o.Whl, "whl"); nv != o.Whl {
-		s.refUpd = append(s.refUpd, func() { o.Whl = nv })
+		s.refUpd = append(s.refUpd, func() { o.Whl = refKept(nv) })
 	}
 }
 
@@ -18193,6 +19443,11 @@ func (s *state) refsOfPipelineTestEnvironment(o *pipelines.PipelineTestEnvironme
 		}
 	}
 	if len(o.Dependencies) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DependenciesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("dependencies")
 		for i := range o.Dependencies {
 			s.refIndex(i)
@@ -18202,6 +19457,9 @@ func (s *state) refsOfPipelineTestEnvironment(o *pipelines.PipelineTestEnvironme
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Dependencies = refCompact(o.Dependencies, lm) })
+		}
 	}
 }
 
@@ -18355,6 +19613,11 @@ func (s *state) refsOfPipelinesEnvironment(o *pipelines.PipelinesEnvironment, m 
 		}
 	}
 	if len(o.Dependencies) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DependenciesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("dependencies")
 		for i := range o.Dependencies {
 			s.refIndex(i)
@@ -18364,9 +19627,12 @@ func (s *state) refsOfPipelinesEnvironment(o *pipelines.PipelinesEnvironment, m 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Dependencies = refCompact(o.Dependencies, lm) })
+		}
 	}
 	if nv := s.refText(o.EnvironmentVersion, "environment_version"); nv != o.EnvironmentVersion {
-		s.refUpd = append(s.refUpd, func() { o.EnvironmentVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentVersion = refKept(nv) })
 	}
 }
 
@@ -18405,10 +19671,10 @@ func (s *state) refsOfPostgresCatalogConfig(o *pipelines.PostgresCatalogConfig, 
 
 func (s *state) refsOfPostgresSlotConfig(o *pipelines.PostgresSlotConfig, m *PostgresSlotConfigMeta) {
 	if nv := s.refText(o.PublicationName, "publication_name"); nv != o.PublicationName {
-		s.refUpd = append(s.refUpd, func() { o.PublicationName = nv })
+		s.refUpd = append(s.refUpd, func() { o.PublicationName = refKept(nv) })
 	}
 	if nv := s.refText(o.SlotName, "slot_name"); nv != o.SlotName {
-		s.refUpd = append(s.refUpd, func() { o.SlotName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SlotName = refKept(nv) })
 	}
 }
 
@@ -18436,13 +19702,13 @@ func (s *state) refsOfProtobufTransformerOptions(o *pipelines.ProtobufTransforme
 		}
 	}
 	if nv := s.refText(o.DescFilePath, "desc_file_path"); nv != o.DescFilePath {
-		s.refUpd = append(s.refUpd, func() { o.DescFilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.DescFilePath = refKept(nv) })
 	}
 	if nv := s.refText(o.MessageName, "message_name"); nv != o.MessageName {
-		s.refUpd = append(s.refUpd, func() { o.MessageName = nv })
+		s.refUpd = append(s.refUpd, func() { o.MessageName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.ParseMode), "parse_mode"); nv != string(o.ParseMode) {
-		s.refUpd = append(s.refUpd, func() { o.ParseMode = pipelines.ParseMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ParseMode = pipelines.ParseMode(refKept(nv)) })
 	}
 	if o.SchemaRegistry != nil {
 		var cm *SchemaRegistryConfigMeta
@@ -18457,7 +19723,7 @@ func (s *state) refsOfProtobufTransformerOptions(o *pipelines.ProtobufTransforme
 
 func (s *state) refsOfRabbitmqOptions(o *pipelines.RabbitmqOptions, m *RabbitmqOptionsMeta) {
 	if nv := s.refText(o.Queue, "queue"); nv != o.Queue {
-		s.refUpd = append(s.refUpd, func() { o.Queue = nv })
+		s.refUpd = append(s.refUpd, func() { o.Queue = refKept(nv) })
 	}
 }
 
@@ -18494,7 +19760,7 @@ func (s *state) refsOfRedditAdsOptions(o *pipelines.RedditAdsOptions, m *RedditA
 		s.refPop()
 	}
 	if nv := s.refText(o.SyncStartDate, "sync_start_date"); nv != o.SyncStartDate {
-		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = refKept(nv) })
 	}
 }
 
@@ -18522,6 +19788,11 @@ func (s *state) refsOfRedditAdsOptionsRedditAdsCustomReportOptions(o *pipelines.
 		}
 	}
 	if len(o.Breakdowns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.BreakdownsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("breakdowns")
 		for i := range o.Breakdowns {
 			s.refIndex(i)
@@ -18531,8 +19802,16 @@ func (s *state) refsOfRedditAdsOptionsRedditAdsCustomReportOptions(o *pipelines.
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Breakdowns = refCompact(o.Breakdowns, lm) })
+		}
 	}
 	if len(o.Fields) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.FieldsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("fields")
 		for i := range o.Fields {
 			s.refIndex(i)
@@ -18542,6 +19821,9 @@ func (s *state) refsOfRedditAdsOptionsRedditAdsCustomReportOptions(o *pipelines.
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Fields = refCompact(o.Fields, lm) })
+		}
 	}
 }
 
@@ -18568,16 +19850,16 @@ func (s *state) refsOfReportSpec(o *pipelines.ReportSpec, m *ReportSpecMeta) {
 		}
 	}
 	if nv := s.refText(o.DestinationCatalog, "destination_catalog"); nv != o.DestinationCatalog {
-		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.DestinationSchema, "destination_schema"); nv != o.DestinationSchema {
-		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = refKept(nv) })
 	}
 	if nv := s.refText(o.DestinationTable, "destination_table"); nv != o.DestinationTable {
-		s.refUpd = append(s.refUpd, func() { o.DestinationTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationTable = refKept(nv) })
 	}
 	if nv := s.refText(o.SourceUrl, "source_url"); nv != o.SourceUrl {
-		s.refUpd = append(s.refUpd, func() { o.SourceUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceUrl = refKept(nv) })
 	}
 	if o.TableConfiguration != nil {
 		var cm *TableSpecificConfigMeta
@@ -18614,6 +19896,7 @@ func (s *state) refsOfRestartWindow(o *pipelines.RestartWindow, m *RestartWindow
 		}
 	}
 	if len(o.DaysOfWeek) > 0 {
+		n := len(s.refUpd)
 		s.refPush("days_of_week")
 		for i := range o.DaysOfWeek {
 			s.refIndex(i)
@@ -18623,21 +19906,24 @@ func (s *state) refsOfRestartWindow(o *pipelines.RestartWindow, m *RestartWindow
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DaysOfWeek = refCompact(o.DaysOfWeek, nil) })
+		}
 	}
 	if nv := s.refText(o.TimeZoneId, "time_zone_id"); nv != o.TimeZoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimeZoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimeZoneId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfRunAs(o *pipelines.RunAs, m *RunAsMeta) {
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 }
 
@@ -18673,10 +19959,10 @@ func (s *state) refsOfSchemaRegistryConfig(o *pipelines.SchemaRegistryConfig, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.ConnectionName, "connection_name"); nv != o.ConnectionName {
-		s.refUpd = append(s.refUpd, func() { o.ConnectionName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ConnectionName = refKept(nv) })
 	}
 	if nv := s.refText(o.ProtobufMessageName, "protobuf_message_name"); nv != o.ProtobufMessageName {
-		s.refUpd = append(s.refUpd, func() { o.ProtobufMessageName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ProtobufMessageName = refKept(nv) })
 	}
 }
 
@@ -18714,10 +20000,10 @@ func (s *state) refsOfSchemaSpec(o *pipelines.SchemaSpec, m *SchemaSpecMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.DestinationCatalog, "destination_catalog"); nv != o.DestinationCatalog {
-		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.DestinationSchema, "destination_schema"); nv != o.DestinationSchema {
-		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = refKept(nv) })
 	}
 	if o.FanoutOptions != nil {
 		var cm *IngestionPipelineDefinitionFanoutOptionsMeta
@@ -18729,10 +20015,10 @@ func (s *state) refsOfSchemaSpec(o *pipelines.SchemaSpec, m *SchemaSpecMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.SourceCatalog, "source_catalog"); nv != o.SourceCatalog {
-		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.SourceSchema, "source_schema"); nv != o.SourceSchema {
-		s.refUpd = append(s.refUpd, func() { o.SourceSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceSchema = refKept(nv) })
 	}
 	if o.TableConfiguration != nil {
 		var cm *TableSpecificConfigMeta
@@ -18768,7 +20054,7 @@ func (s *state) refsOfSharepointOptions(o *pipelines.SharepointOptions, m *Share
 		}
 	}
 	if nv := s.refText(string(o.EntityType), "entity_type"); nv != string(o.EntityType) {
-		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.SharepointOptionsSharepointEntityType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.SharepointOptionsSharepointEntityType(refKept(nv)) })
 	}
 	if o.FileIngestionOptions != nil {
 		var cm *FileIngestionOptionsMeta
@@ -18780,7 +20066,7 @@ func (s *state) refsOfSharepointOptions(o *pipelines.SharepointOptions, m *Share
 		s.refPop()
 	}
 	if nv := s.refText(o.Url, "url"); nv != o.Url {
-		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+		s.refUpd = append(s.refUpd, func() { o.Url = refKept(nv) })
 	}
 }
 
@@ -18840,7 +20126,7 @@ func (s *state) refsOfSourceCatalogConfig(o *pipelines.SourceCatalogConfig, m *S
 		s.refPop()
 	}
 	if nv := s.refText(o.SourceCatalog, "source_catalog"); nv != o.SourceCatalog {
-		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = refKept(nv) })
 	}
 }
 
@@ -18930,22 +20216,22 @@ func (s *state) refsOfTableSpec(o *pipelines.TableSpec, m *TableSpecMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.DestinationCatalog, "destination_catalog"); nv != o.DestinationCatalog {
-		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.DestinationSchema, "destination_schema"); nv != o.DestinationSchema {
-		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = refKept(nv) })
 	}
 	if nv := s.refText(o.DestinationTable, "destination_table"); nv != o.DestinationTable {
-		s.refUpd = append(s.refUpd, func() { o.DestinationTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationTable = refKept(nv) })
 	}
 	if nv := s.refText(o.SourceCatalog, "source_catalog"); nv != o.SourceCatalog {
-		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.SourceSchema, "source_schema"); nv != o.SourceSchema {
-		s.refUpd = append(s.refUpd, func() { o.SourceSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceSchema = refKept(nv) })
 	}
 	if nv := s.refText(o.SourceTable, "source_table"); nv != o.SourceTable {
-		s.refUpd = append(s.refUpd, func() { o.SourceTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceTable = refKept(nv) })
 	}
 	if o.TableConfiguration != nil {
 		var cm *TableSpecificConfigMeta
@@ -19000,6 +20286,11 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 		s.refPop()
 	}
 	if len(o.ClusteringColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ClusteringColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("clustering_columns")
 		for i := range o.ClusteringColumns {
 			s.refIndex(i)
@@ -19009,8 +20300,16 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ClusteringColumns = refCompact(o.ClusteringColumns, lm) })
+		}
 	}
 	if len(o.ExcludeColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ExcludeColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("exclude_columns")
 		for i := range o.ExcludeColumns {
 			s.refIndex(i)
@@ -19020,8 +20319,16 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ExcludeColumns = refCompact(o.ExcludeColumns, lm) })
+		}
 	}
 	if len(o.IncludeColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.IncludeColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("include_columns")
 		for i := range o.IncludeColumns {
 			s.refIndex(i)
@@ -19031,8 +20338,16 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.IncludeColumns = refCompact(o.IncludeColumns, lm) })
+		}
 	}
 	if len(o.PrimaryKeys) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PrimaryKeysMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("primary_keys")
 		for i := range o.PrimaryKeys {
 			s.refIndex(i)
@@ -19042,6 +20357,9 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PrimaryKeys = refCompact(o.PrimaryKeys, lm) })
+		}
 	}
 	if o.QueryBasedConnectorConfig != nil {
 		var cm *IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta
@@ -19053,12 +20371,17 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 		s.refPop()
 	}
 	if nv := s.refText(o.RowFilter, "row_filter"); nv != o.RowFilter {
-		s.refUpd = append(s.refUpd, func() { o.RowFilter = nv })
+		s.refUpd = append(s.refUpd, func() { o.RowFilter = refKept(nv) })
 	}
 	if nv := s.refText(string(o.ScdType), "scd_type"); nv != string(o.ScdType) {
-		s.refUpd = append(s.refUpd, func() { o.ScdType = pipelines.TableSpecificConfigScdType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ScdType = pipelines.TableSpecificConfigScdType(refKept(nv)) })
 	}
 	if len(o.SequenceBy) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SequenceByMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("sequence_by")
 		for i := range o.SequenceBy {
 			s.refIndex(i)
@@ -19068,11 +20391,18 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SequenceBy = refCompact(o.SequenceBy, lm) })
+		}
 	}
 	if nv := s.refText(o.SourceMetadataColumn, "source_metadata_column"); nv != o.SourceMetadataColumn {
-		s.refUpd = append(s.refUpd, func() { o.SourceMetadataColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceMetadataColumn = refKept(nv) })
 	}
 	if len(o.TableProperties) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.TablePropertiesMeta
+		}
 		s.refPush("table_properties")
 		for k, e := range o.TableProperties {
 			n := len(s.refUpd)
@@ -19082,7 +20412,14 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.TableProperties[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.TableProperties, k)
+						delete(mm, k)
+					} else {
+						o.TableProperties[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -19134,9 +20471,14 @@ func (s *state) refsOfTikTokAdsOptions(o *pipelines.TikTokAdsOptions, m *TikTokA
 		s.refPop()
 	}
 	if nv := s.refText(string(o.DataLevel), "data_level"); nv != string(o.DataLevel) {
-		s.refUpd = append(s.refUpd, func() { o.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(refKept(nv)) })
 	}
 	if len(o.Dimensions) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DimensionsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("dimensions")
 		for i := range o.Dimensions {
 			s.refIndex(i)
@@ -19146,8 +20488,16 @@ func (s *state) refsOfTikTokAdsOptions(o *pipelines.TikTokAdsOptions, m *TikTokA
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Dimensions = refCompact(o.Dimensions, lm) })
+		}
 	}
 	if len(o.Metrics) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.MetricsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("metrics")
 		for i := range o.Metrics {
 			s.refIndex(i)
@@ -19157,12 +20507,15 @@ func (s *state) refsOfTikTokAdsOptions(o *pipelines.TikTokAdsOptions, m *TikTokA
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Metrics = refCompact(o.Metrics, lm) })
+		}
 	}
 	if nv := s.refText(string(o.ReportType), "report_type"); nv != string(o.ReportType) {
-		s.refUpd = append(s.refUpd, func() { o.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(refKept(nv)) })
 	}
 	if nv := s.refText(o.SyncStartDate, "sync_start_date"); nv != o.SyncStartDate {
-		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = refKept(nv) })
 	}
 }
 
@@ -19191,9 +20544,14 @@ func (s *state) refsOfTikTokAdsOptionsTikTokAdsCustomReportOptions(o *pipelines.
 		}
 	}
 	if nv := s.refText(string(o.DataLevel), "data_level"); nv != string(o.DataLevel) {
-		s.refUpd = append(s.refUpd, func() { o.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(refKept(nv)) })
 	}
 	if len(o.Dimensions) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DimensionsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("dimensions")
 		for i := range o.Dimensions {
 			s.refIndex(i)
@@ -19203,8 +20561,16 @@ func (s *state) refsOfTikTokAdsOptionsTikTokAdsCustomReportOptions(o *pipelines.
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Dimensions = refCompact(o.Dimensions, lm) })
+		}
 	}
 	if len(o.Metrics) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.MetricsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("metrics")
 		for i := range o.Metrics {
 			s.refIndex(i)
@@ -19214,9 +20580,12 @@ func (s *state) refsOfTikTokAdsOptionsTikTokAdsCustomReportOptions(o *pipelines.
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Metrics = refCompact(o.Metrics, lm) })
+		}
 	}
 	if nv := s.refText(string(o.ReportType), "report_type"); nv != string(o.ReportType) {
-		s.refUpd = append(s.refUpd, func() { o.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(refKept(nv)) })
 	}
 }
 
@@ -19254,10 +20623,10 @@ func (s *state) refsOfTransformer(o *pipelines.Transformer, m *TransformerMeta) 
 		s.refPop()
 	}
 	if nv := s.refText(string(o.Format), "format"); nv != string(o.Format) {
-		s.refUpd = append(s.refUpd, func() { o.Format = pipelines.TransformerFormat(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Format = pipelines.TransformerFormat(refKept(nv)) })
 	}
 	if nv := s.refText(o.InputColumn, "input_column"); nv != o.InputColumn {
-		s.refUpd = append(s.refUpd, func() { o.InputColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.InputColumn = refKept(nv) })
 	}
 	if o.JsonOptions != nil {
 		var cm *JsonTransformerOptionsMeta
@@ -19269,7 +20638,7 @@ func (s *state) refsOfTransformer(o *pipelines.Transformer, m *TransformerMeta) 
 		s.refPop()
 	}
 	if nv := s.refText(o.OutputColumn, "output_column"); nv != o.OutputColumn {
-		s.refUpd = append(s.refUpd, func() { o.OutputColumn = nv })
+		s.refUpd = append(s.refUpd, func() { o.OutputColumn = refKept(nv) })
 	}
 	if o.ProtobufOptions != nil {
 		var cm *ProtobufTransformerOptionsMeta
@@ -19284,7 +20653,7 @@ func (s *state) refsOfTransformer(o *pipelines.Transformer, m *TransformerMeta) 
 
 func (s *state) refsOfZendeskSupportOptions(o *pipelines.ZendeskSupportOptions, m *ZendeskSupportOptionsMeta) {
 	if nv := s.refText(o.StartDate, "start_date"); nv != o.StartDate {
-		s.refUpd = append(s.refUpd, func() { o.StartDate = nv })
+		s.refUpd = append(s.refUpd, func() { o.StartDate = refKept(nv) })
 	}
 }
 
@@ -19361,6 +20730,10 @@ func (s *state) refsOfEndpointSettings(o *postgres.EndpointSettings, m *Endpoint
 		}
 	}
 	if len(o.PgSettings) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.PgSettingsMeta
+		}
 		s.refPush("pg_settings")
 		for k, e := range o.PgSettings {
 			n := len(s.refUpd)
@@ -19370,7 +20743,14 @@ func (s *state) refsOfEndpointSettings(o *postgres.EndpointSettings, m *Endpoint
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.PgSettings[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.PgSettings, k)
+						delete(mm, k)
+					} else {
+						o.PgSettings[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -19404,25 +20784,25 @@ func (s *state) refsOfMonthlySchedule(o *postgres.MonthlySchedule, m *MonthlySch
 
 func (s *state) refsOfpostgres_NewPipelineSpec(o *postgres.NewPipelineSpec, m *postgres_NewPipelineSpecMeta) {
 	if nv := s.refText(o.BudgetPolicyId, "budget_policy_id"); nv != o.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PipelineChannel), "pipeline_channel"); nv != string(o.PipelineChannel) {
-		s.refUpd = append(s.refUpd, func() { o.PipelineChannel = postgres.NewPipelineSpecPipelineChannel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PipelineChannel = postgres.NewPipelineSpecPipelineChannel(refKept(nv)) })
 	}
 	if nv := s.refText(o.StorageCatalog, "storage_catalog"); nv != o.StorageCatalog {
-		s.refUpd = append(s.refUpd, func() { o.StorageCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.StorageCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.StorageSchema, "storage_schema"); nv != o.StorageSchema {
-		s.refUpd = append(s.refUpd, func() { o.StorageSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.StorageSchema = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfProjectCustomTag(o *postgres.ProjectCustomTag, m *ProjectCustomTagMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
@@ -19453,6 +20833,10 @@ func (s *state) refsOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultE
 		}
 	}
 	if len(o.PgSettings) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.PgSettingsMeta
+		}
 		s.refPush("pg_settings")
 		for k, e := range o.PgSettings {
 			n := len(s.refUpd)
@@ -19462,7 +20846,14 @@ func (s *state) refsOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultE
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.PgSettings[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.PgSettings, k)
+						delete(mm, k)
+					} else {
+						o.PgSettings[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -19566,16 +20957,16 @@ func (s *state) refsOfScheduleCadence(o *postgres.ScheduleCadence, m *ScheduleCa
 
 func (s *state) refsOfSyncedTableSyncedTableSpecExtraColumn(o *postgres.SyncedTableSyncedTableSpecExtraColumn, m *SyncedTableSyncedTableSpecExtraColumnMeta) {
 	if nv := s.refText(o.ColumnName, "column_name"); nv != o.ColumnName {
-		s.refUpd = append(s.refUpd, func() { o.ColumnName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ColumnName = refKept(nv) })
 	}
 	if nv := s.refText(o.ColumnType, "column_type"); nv != o.ColumnType {
-		s.refUpd = append(s.refUpd, func() { o.ColumnType = nv })
+		s.refUpd = append(s.refUpd, func() { o.ColumnType = refKept(nv) })
 	}
 	if nv := s.refText(o.Compute, "compute"); nv != o.Compute {
-		s.refUpd = append(s.refUpd, func() { o.Compute = nv })
+		s.refUpd = append(s.refUpd, func() { o.Compute = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Maintenance), "maintenance"); nv != string(o.Maintenance) {
-		s.refUpd = append(s.refUpd, func() { o.Maintenance = postgres.SyncedTableSyncedTableSpecExtraColumnMaintenance(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Maintenance = postgres.SyncedTableSyncedTableSpecExtraColumnMaintenance(refKept(nv)) })
 	}
 }
 
@@ -19602,10 +20993,10 @@ func (s *state) refsOfSyncedTableSyncedTableSpecTypeOverride(o *postgres.SyncedT
 		}
 	}
 	if nv := s.refText(o.ColumnName, "column_name"); nv != o.ColumnName {
-		s.refUpd = append(s.refUpd, func() { o.ColumnName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ColumnName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PgType), "pg_type"); nv != string(o.PgType) {
-		s.refUpd = append(s.refUpd, func() { o.PgType = postgres.SyncedTableSyncedTableSpecPgSpecificType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PgType = postgres.SyncedTableSyncedTableSpecPgSpecificType(refKept(nv)) })
 	}
 }
 
@@ -19632,7 +21023,7 @@ func (s *state) refsOfWeeklySchedule(o *postgres.WeeklySchedule, m *WeeklySchedu
 		}
 	}
 	if nv := s.refText(string(o.DayOfWeek), "day_of_week"); nv != string(o.DayOfWeek) {
-		s.refUpd = append(s.refUpd, func() { o.DayOfWeek = postgres.DayOfWeek(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DayOfWeek = postgres.DayOfWeek(refKept(nv)) })
 	}
 }
 
@@ -19665,10 +21056,10 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -19677,19 +21068,19 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.AlertV2.CreateTime, "create_time"); nv != o.AlertV2.CreateTime {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.CreateTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.CreateTime = refKept(nv) })
 	}
 	if nv := s.refText(o.AlertV2.CustomDescription, "custom_description"); nv != o.AlertV2.CustomDescription {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomDescription = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomDescription = refKept(nv) })
 	}
 	if nv := s.refText(o.AlertV2.CustomSummary, "custom_summary"); nv != o.AlertV2.CustomSummary {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomSummary = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomSummary = refKept(nv) })
 	}
 	if nv := s.refText(string(o.AlertV2.CustomTemplateFormat), "custom_template_format"); nv != string(o.AlertV2.CustomTemplateFormat) {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomTemplateFormat = sql.CustomTemplateFormat(nv) })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomTemplateFormat = sql.CustomTemplateFormat(refKept(nv)) })
 	}
 	if nv := s.refText(o.AlertV2.DisplayName, "display_name"); nv != o.AlertV2.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.DisplayName = refKept(nv) })
 	}
 	if o.AlertV2.EffectiveRunAs != nil {
 		var cm *AlertV2RunAsMeta
@@ -19707,10 +21098,10 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(string(o.AlertV2.LifecycleState), "lifecycle_state"); nv != string(o.AlertV2.LifecycleState) {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.LifecycleState = sql.AlertLifecycleState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.LifecycleState = sql.AlertLifecycleState(refKept(nv)) })
 	}
 	if nv := s.refText(o.AlertV2.OwnerUserName, "owner_user_name"); nv != o.AlertV2.OwnerUserName {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.OwnerUserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.OwnerUserName = refKept(nv) })
 	}
 	if len(o.AlertV2.Parameters) > 0 {
 		var lm []AlertStatementParameterMeta
@@ -19730,10 +21121,10 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.AlertV2.ParentPath, "parent_path"); nv != o.AlertV2.ParentPath {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.ParentPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.ParentPath = refKept(nv) })
 	}
 	if nv := s.refText(o.AlertV2.QueryText, "query_text"); nv != o.AlertV2.QueryText {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.QueryText = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.QueryText = refKept(nv) })
 	}
 	if o.AlertV2.RunAs != nil {
 		var cm *AlertV2RunAsMeta
@@ -19745,7 +21136,7 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.AlertV2.RunAsUserName, "run_as_user_name"); nv != o.AlertV2.RunAsUserName {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.RunAsUserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.RunAsUserName = refKept(nv) })
 	}
 	if m != nil && m.ScheduleMeta != nil {
 		cm := m.ScheduleMeta
@@ -19754,13 +21145,13 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.AlertV2.UpdateTime, "update_time"); nv != o.AlertV2.UpdateTime {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.UpdateTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.UpdateTime = refKept(nv) })
 	}
 	if nv := s.refText(o.AlertV2.WarehouseId, "warehouse_id"); nv != o.AlertV2.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.AlertV2.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.WarehouseId = refKept(nv) })
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []PermissionMeta
@@ -19780,7 +21171,7 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.FilePath, "file_path"); nv != o.FilePath {
-		s.refUpd = append(s.refUpd, func() { o.FilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilePath = refKept(nv) })
 	}
 }
 
@@ -19825,7 +21216,7 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if o.App.ActiveDeployment != nil {
 		var cm *AppDeploymentMeta
@@ -19846,10 +21237,10 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.App.BudgetPolicyId, "budget_policy_id"); nv != o.App.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.App.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.BudgetPolicyId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.App.ComputeSize), "compute_size"); nv != string(o.App.ComputeSize) {
-		s.refUpd = append(s.refUpd, func() { o.App.ComputeSize = apps.ComputeSize(nv) })
+		s.refUpd = append(s.refUpd, func() { o.App.ComputeSize = apps.ComputeSize(refKept(nv)) })
 	}
 	if o.App.ComputeStatus != nil {
 		var cm *ComputeStatusMeta
@@ -19861,10 +21252,10 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.App.CreateTime, "create_time"); nv != o.App.CreateTime {
-		s.refUpd = append(s.refUpd, func() { o.App.CreateTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.CreateTime = refKept(nv) })
 	}
 	if nv := s.refText(o.App.Creator, "creator"); nv != o.App.Creator {
-		s.refUpd = append(s.refUpd, func() { o.App.Creator = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.Creator = refKept(nv) })
 	}
 	if o.App.DefaultGitSource != nil {
 		var cm *GitSourceMeta
@@ -19876,13 +21267,13 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.App.DefaultSourceCodePath, "default_source_code_path"); nv != o.App.DefaultSourceCodePath {
-		s.refUpd = append(s.refUpd, func() { o.App.DefaultSourceCodePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.DefaultSourceCodePath = refKept(nv) })
 	}
 	if nv := s.refText(o.App.Description, "description"); nv != o.App.Description {
-		s.refUpd = append(s.refUpd, func() { o.App.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.App.EffectiveBudgetPolicyId, "effective_budget_policy_id"); nv != o.App.EffectiveBudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.App.EffectiveBudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.EffectiveBudgetPolicyId = refKept(nv) })
 	}
 	if len(o.App.EffectiveResources) > 0 {
 		var lm []AppResourceMeta
@@ -19902,9 +21293,14 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.App.EffectiveUsagePolicyId, "effective_usage_policy_id"); nv != o.App.EffectiveUsagePolicyId {
-		s.refUpd = append(s.refUpd, func() { o.App.EffectiveUsagePolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.EffectiveUsagePolicyId = refKept(nv) })
 	}
 	if len(o.App.EffectiveUserApiScopes) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.EffectiveUserApiScopesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("effective_user_api_scopes")
 		for i := range o.App.EffectiveUserApiScopes {
 			s.refIndex(i)
@@ -19914,6 +21310,9 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.App.EffectiveUserApiScopes = refCompact(o.App.EffectiveUserApiScopes, lm) })
+		}
 	}
 	if o.App.GitRepository != nil {
 		var cm *GitRepositoryMeta
@@ -19934,13 +21333,13 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.App.Name, "name"); nv != o.App.Name {
-		s.refUpd = append(s.refUpd, func() { o.App.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.App.Oauth2AppClientId, "oauth2_app_client_id"); nv != o.App.Oauth2AppClientId {
-		s.refUpd = append(s.refUpd, func() { o.App.Oauth2AppClientId = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.Oauth2AppClientId = refKept(nv) })
 	}
 	if nv := s.refText(o.App.Oauth2AppIntegrationId, "oauth2_app_integration_id"); nv != o.App.Oauth2AppIntegrationId {
-		s.refUpd = append(s.refUpd, func() { o.App.Oauth2AppIntegrationId = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.Oauth2AppIntegrationId = refKept(nv) })
 	}
 	if o.App.PendingDeployment != nil {
 		var cm *AppDeploymentMeta
@@ -19969,16 +21368,16 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.App.ServicePrincipalClientId, "service_principal_client_id"); nv != o.App.ServicePrincipalClientId {
-		s.refUpd = append(s.refUpd, func() { o.App.ServicePrincipalClientId = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.ServicePrincipalClientId = refKept(nv) })
 	}
 	if nv := s.refText(o.App.ServicePrincipalName, "service_principal_name"); nv != o.App.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.App.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.App.SourceCodePath, "source_code_path"); nv != o.App.SourceCodePath {
-		s.refUpd = append(s.refUpd, func() { o.App.SourceCodePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.SourceCodePath = refKept(nv) })
 	}
 	if nv := s.refText(o.App.Space, "space"); nv != o.App.Space {
-		s.refUpd = append(s.refUpd, func() { o.App.Space = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.Space = refKept(nv) })
 	}
 	if len(o.App.TelemetryExportDestinations) > 0 {
 		var lm []TelemetryExportDestinationMeta
@@ -19998,18 +21397,23 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.App.ThumbnailUrl, "thumbnail_url"); nv != o.App.ThumbnailUrl {
-		s.refUpd = append(s.refUpd, func() { o.App.ThumbnailUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.ThumbnailUrl = refKept(nv) })
 	}
 	if nv := s.refText(o.App.UpdateTime, "update_time"); nv != o.App.UpdateTime {
-		s.refUpd = append(s.refUpd, func() { o.App.UpdateTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.UpdateTime = refKept(nv) })
 	}
 	if nv := s.refText(o.App.Updater, "updater"); nv != o.App.Updater {
-		s.refUpd = append(s.refUpd, func() { o.App.Updater = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.Updater = refKept(nv) })
 	}
 	if nv := s.refText(o.App.UsagePolicyId, "usage_policy_id"); nv != o.App.UsagePolicyId {
-		s.refUpd = append(s.refUpd, func() { o.App.UsagePolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.App.UsagePolicyId = refKept(nv) })
 	}
 	if len(o.App.UserApiScopes) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.UserApiScopesMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("user_api_scopes")
 		for i := range o.App.UserApiScopes {
 			s.refIndex(i)
@@ -20019,12 +21423,15 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.App.UserApiScopes = refCompact(o.App.UserApiScopes, lm) })
+		}
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.URL, "url"); nv != o.URL {
-		s.refUpd = append(s.refUpd, func() { o.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.URL = refKept(nv) })
 	}
 	if o.Lifecycle != nil {
 		var cm *LifecycleWithStartedMeta
@@ -20045,13 +21452,13 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ThumbnailPath, "thumbnail_path"); nv != o.ThumbnailPath {
-		s.refUpd = append(s.refUpd, func() { o.ThumbnailPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.ThumbnailPath = refKept(nv) })
 	}
 	if nv := s.refText(o.Thumbnail, "thumbnail"); nv != o.Thumbnail {
-		s.refUpd = append(s.refUpd, func() { o.Thumbnail = nv })
+		s.refUpd = append(s.refUpd, func() { o.Thumbnail = refKept(nv) })
 	}
 	if nv := s.refText(o.SourceCodeDigest, "source_code_digest"); nv != o.SourceCodeDigest {
-		s.refUpd = append(s.refUpd, func() { o.SourceCodeDigest = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceCodeDigest = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []AppPermissionMeta
@@ -20096,6 +21503,11 @@ func (s *state) refsOfAppConfig(o *resources.AppConfig, m *AppConfigMeta) {
 		}
 	}
 	if len(o.Command) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.CommandMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("command")
 		for i := range o.Command {
 			s.refIndex(i)
@@ -20105,6 +21517,9 @@ func (s *state) refsOfAppConfig(o *resources.AppConfig, m *AppConfigMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Command = refCompact(o.Command, lm) })
+		}
 	}
 	if len(o.Env) > 0 {
 		var lm []AppEnvVarMeta
@@ -20127,28 +21542,28 @@ func (s *state) refsOfAppConfig(o *resources.AppConfig, m *AppConfigMeta) {
 
 func (s *state) refsOfAppEnvVar(o *resources.AppEnvVar, m *AppEnvVarMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 	if nv := s.refText(o.ValueFrom, "value_from"); nv != o.ValueFrom {
-		s.refUpd = append(s.refUpd, func() { o.ValueFrom = nv })
+		s.refUpd = append(s.refUpd, func() { o.ValueFrom = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAppPermission(o *resources.AppPermission, m *AppPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = apps.AppPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = apps.AppPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -20180,10 +21595,10 @@ func (s *state) refsOfCatalog(o *resources.Catalog, m *CatalogMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -20192,13 +21607,13 @@ func (s *state) refsOfCatalog(o *resources.Catalog, m *CatalogMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateCatalog.Comment, "comment"); nv != o.CreateCatalog.Comment {
-		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Comment = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateCatalog.ConnectionName, "connection_name"); nv != o.CreateCatalog.ConnectionName {
-		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ConnectionName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ConnectionName = refKept(nv) })
 	}
 	if o.CreateCatalog.ManagedEncryptionSettings != nil {
 		var cm *EncryptionSettingsMeta
@@ -20210,9 +21625,13 @@ func (s *state) refsOfCatalog(o *resources.Catalog, m *CatalogMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateCatalog.Name, "name"); nv != o.CreateCatalog.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Name = refKept(nv) })
 	}
 	if len(o.CreateCatalog.Options) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.OptionsMeta
+		}
 		s.refPush("options")
 		for k, e := range o.CreateCatalog.Options {
 			n := len(s.refUpd)
@@ -20222,12 +21641,23 @@ func (s *state) refsOfCatalog(o *resources.Catalog, m *CatalogMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Options[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CreateCatalog.Options, k)
+						delete(mm, k)
+					} else {
+						o.CreateCatalog.Options[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.CreateCatalog.Properties) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.PropertiesMeta
+		}
 		s.refPush("properties")
 		for k, e := range o.CreateCatalog.Properties {
 			n := len(s.refUpd)
@@ -20237,22 +21667,29 @@ func (s *state) refsOfCatalog(o *resources.Catalog, m *CatalogMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Properties[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CreateCatalog.Properties, k)
+						delete(mm, k)
+					} else {
+						o.CreateCatalog.Properties[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateCatalog.ProviderName, "provider_name"); nv != o.CreateCatalog.ProviderName {
-		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ProviderName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ProviderName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateCatalog.ShareName, "share_name"); nv != o.CreateCatalog.ShareName {
-		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ShareName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ShareName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateCatalog.StorageRoot, "storage_root"); nv != o.CreateCatalog.StorageRoot {
-		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.StorageRoot = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.StorageRoot = refKept(nv) })
 	}
 	if nv := s.refText(string(o.IsolationMode), "isolation_mode"); nv != string(o.IsolationMode) {
-		s.refUpd = append(s.refUpd, func() { o.IsolationMode = catalog.CatalogIsolationMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.IsolationMode = catalog.CatalogIsolationMode(refKept(nv)) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -20321,13 +21758,13 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.ClusterSpec.Autoscale != nil {
 		var cm *AutoScaleMeta
@@ -20366,9 +21803,13 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ClusterSpec.ClusterName, "cluster_name"); nv != o.ClusterSpec.ClusterName {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.ClusterName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.ClusterName = refKept(nv) })
 	}
 	if len(o.ClusterSpec.CustomTags) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.CustomTagsMeta
+		}
 		s.refPush("custom_tags")
 		for k, e := range o.ClusterSpec.CustomTags {
 			n := len(s.refUpd)
@@ -20378,16 +21819,23 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.ClusterSpec.CustomTags[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.ClusterSpec.CustomTags, k)
+						delete(mm, k)
+					} else {
+						o.ClusterSpec.CustomTags[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(string(o.ClusterSpec.DataSecurityMode), "data_security_mode"); nv != string(o.ClusterSpec.DataSecurityMode) {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DataSecurityMode = compute.DataSecurityMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DataSecurityMode = compute.DataSecurityMode(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.ClusterSpec.DependencyMode), "dependency_mode"); nv != string(o.ClusterSpec.DependencyMode) {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DependencyMode = compute.DependencyMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DependencyMode = compute.DependencyMode(refKept(nv)) })
 	}
 	if o.ClusterSpec.DockerImage != nil {
 		var cm *DockerImageMeta
@@ -20399,7 +21847,7 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ClusterSpec.DriverInstancePoolId, "driver_instance_pool_id"); nv != o.ClusterSpec.DriverInstancePoolId {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DriverInstancePoolId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DriverInstancePoolId = refKept(nv) })
 	}
 	if o.ClusterSpec.DriverNodeTypeFlexibility != nil {
 		var cm *NodeTypeFlexibilityMeta
@@ -20411,7 +21859,7 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ClusterSpec.DriverNodeTypeId, "driver_node_type_id"); nv != o.ClusterSpec.DriverNodeTypeId {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DriverNodeTypeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DriverNodeTypeId = refKept(nv) })
 	}
 	if o.ClusterSpec.GcpAttributes != nil {
 		var cm *GcpAttributesMeta
@@ -20440,24 +21888,28 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ClusterSpec.InstancePoolId, "instance_pool_id"); nv != o.ClusterSpec.InstancePoolId {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.InstancePoolId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.InstancePoolId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.ClusterSpec.Kind), "kind"); nv != string(o.ClusterSpec.Kind) {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.Kind = compute.Kind(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.Kind = compute.Kind(refKept(nv)) })
 	}
 	if nv := s.refText(o.ClusterSpec.NodeTypeId, "node_type_id"); nv != o.ClusterSpec.NodeTypeId {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.NodeTypeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.NodeTypeId = refKept(nv) })
 	}
 	if nv := s.refText(o.ClusterSpec.PolicyId, "policy_id"); nv != o.ClusterSpec.PolicyId {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.PolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.PolicyId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.ClusterSpec.RuntimeEngine), "runtime_engine"); nv != string(o.ClusterSpec.RuntimeEngine) {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.RuntimeEngine = compute.RuntimeEngine(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.RuntimeEngine = compute.RuntimeEngine(refKept(nv)) })
 	}
 	if nv := s.refText(o.ClusterSpec.SingleUserName, "single_user_name"); nv != o.ClusterSpec.SingleUserName {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SingleUserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SingleUserName = refKept(nv) })
 	}
 	if len(o.ClusterSpec.SparkConf) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.SparkConfMeta
+		}
 		s.refPush("spark_conf")
 		for k, e := range o.ClusterSpec.SparkConf {
 			n := len(s.refUpd)
@@ -20467,12 +21919,23 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SparkConf[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.ClusterSpec.SparkConf, k)
+						delete(mm, k)
+					} else {
+						o.ClusterSpec.SparkConf[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.ClusterSpec.SparkEnvVars) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.SparkEnvVarsMeta
+		}
 		s.refPush("spark_env_vars")
 		for k, e := range o.ClusterSpec.SparkEnvVars {
 			n := len(s.refUpd)
@@ -20482,15 +21945,27 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SparkEnvVars[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.ClusterSpec.SparkEnvVars, k)
+						delete(mm, k)
+					} else {
+						o.ClusterSpec.SparkEnvVars[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.ClusterSpec.SparkVersion, "spark_version"); nv != o.ClusterSpec.SparkVersion {
-		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SparkVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SparkVersion = refKept(nv) })
 	}
 	if len(o.ClusterSpec.SshPublicKeys) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SshPublicKeysMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("ssh_public_keys")
 		for i := range o.ClusterSpec.SshPublicKeys {
 			s.refIndex(i)
@@ -20500,6 +21975,9 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SshPublicKeys = refCompact(o.ClusterSpec.SshPublicKeys, lm) })
+		}
 	}
 	if o.ClusterSpec.WorkerNodeTypeFlexibility != nil {
 		var cm *NodeTypeFlexibilityMeta
@@ -20566,16 +22044,16 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 
 func (s *state) refsOfClusterPermission(o *resources.ClusterPermission, m *ClusterPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = compute.ClusterPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = compute.ClusterPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -20605,10 +22083,10 @@ func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy, m *ClusterPolicy
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -20617,10 +22095,10 @@ func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy, m *ClusterPolicy
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.CreatePolicy.Description, "description"); nv != o.CreatePolicy.Description {
-		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.Description = refKept(nv) })
 	}
 	if len(o.CreatePolicy.Libraries) > 0 {
 		var lm []LibraryMeta
@@ -20640,10 +22118,10 @@ func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy, m *ClusterPolicy
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePolicy.Name, "name"); nv != o.CreatePolicy.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.CreatePolicy.PolicyFamilyId, "policy_family_id"); nv != o.CreatePolicy.PolicyFamilyId {
-		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.PolicyFamilyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.PolicyFamilyId = refKept(nv) })
 	}
 	if nv, ok := s.refAny(o.Definition, "definition"); ok {
 		s.refUpd = append(s.refUpd, func() { o.Definition = nv })
@@ -20672,16 +22150,16 @@ func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy, m *ClusterPolicy
 
 func (s *state) refsOfClusterPolicyPermission(o *resources.ClusterPolicyPermission, m *ClusterPolicyPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = compute.ClusterPolicyPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = compute.ClusterPolicyPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -20710,10 +22188,10 @@ func (s *state) refsOfDashboard(o *resources.Dashboard, m *DashboardMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -20722,43 +22200,43 @@ func (s *state) refsOfDashboard(o *resources.Dashboard, m *DashboardMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardConfig.CreateTime, "create_time"); nv != o.DashboardConfig.CreateTime {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.CreateTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.CreateTime = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardConfig.DashboardId, "dashboard_id"); nv != o.DashboardConfig.DashboardId {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DashboardId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DashboardId = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardConfig.DisplayName, "display_name"); nv != o.DashboardConfig.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DisplayName = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardConfig.Etag, "etag"); nv != o.DashboardConfig.Etag {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.Etag = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.Etag = refKept(nv) })
 	}
 	if nv := s.refText(string(o.DashboardConfig.LifecycleState), "lifecycle_state"); nv != string(o.DashboardConfig.LifecycleState) {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.LifecycleState = dashboards.LifecycleState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.LifecycleState = dashboards.LifecycleState(refKept(nv)) })
 	}
 	if nv := s.refText(o.DashboardConfig.ParentPath, "parent_path"); nv != o.DashboardConfig.ParentPath {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.ParentPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.ParentPath = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardConfig.Path, "path"); nv != o.DashboardConfig.Path {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.Path = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.Path = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardConfig.UpdateTime, "update_time"); nv != o.DashboardConfig.UpdateTime {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.UpdateTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.UpdateTime = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardConfig.WarehouseId, "warehouse_id"); nv != o.DashboardConfig.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.WarehouseId = refKept(nv) })
 	}
 	if nv, ok := s.refAny(o.DashboardConfig.SerializedDashboard, "serialized_dashboard"); ok {
 		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.SerializedDashboard = nv })
 	}
 	if nv := s.refText(o.DashboardConfig.DatasetCatalog, "dataset_catalog"); nv != o.DashboardConfig.DatasetCatalog {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DatasetCatalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DatasetCatalog = refKept(nv) })
 	}
 	if nv := s.refText(o.DashboardConfig.DatasetSchema, "dataset_schema"); nv != o.DashboardConfig.DatasetSchema {
-		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DatasetSchema = nv })
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DatasetSchema = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []PermissionMeta
@@ -20778,7 +22256,7 @@ func (s *state) refsOfDashboard(o *resources.Dashboard, m *DashboardMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.FilePath, "file_path"); nv != o.FilePath {
-		s.refUpd = append(s.refUpd, func() { o.FilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilePath = refKept(nv) })
 	}
 }
 
@@ -20807,10 +22285,10 @@ func (s *state) refsOfDataQualityMonitor(o *resources.DataQualityMonitor, m *Dat
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -20819,7 +22297,7 @@ func (s *state) refsOfDataQualityMonitor(o *resources.DataQualityMonitor, m *Dat
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.Monitor.AnomalyDetectionConfig != nil {
 		var cm *AnomalyDetectionConfigMeta
@@ -20840,10 +22318,10 @@ func (s *state) refsOfDataQualityMonitor(o *resources.DataQualityMonitor, m *Dat
 		s.refPop()
 	}
 	if nv := s.refText(o.Monitor.ObjectId, "object_id"); nv != o.Monitor.ObjectId {
-		s.refUpd = append(s.refUpd, func() { o.Monitor.ObjectId = nv })
+		s.refUpd = append(s.refUpd, func() { o.Monitor.ObjectId = refKept(nv) })
 	}
 	if nv := s.refText(o.Monitor.ObjectType, "object_type"); nv != o.Monitor.ObjectType {
-		s.refUpd = append(s.refUpd, func() { o.Monitor.ObjectType = nv })
+		s.refUpd = append(s.refUpd, func() { o.Monitor.ObjectType = refKept(nv) })
 	}
 }
 
@@ -20871,10 +22349,10 @@ func (s *state) refsOfDatabaseCatalog(o *resources.DatabaseCatalog, m *DatabaseC
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -20883,19 +22361,19 @@ func (s *state) refsOfDatabaseCatalog(o *resources.DatabaseCatalog, m *DatabaseC
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseCatalog.DatabaseInstanceName, "database_instance_name"); nv != o.DatabaseCatalog.DatabaseInstanceName {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.DatabaseInstanceName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.DatabaseInstanceName = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseCatalog.DatabaseName, "database_name"); nv != o.DatabaseCatalog.DatabaseName {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.DatabaseName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.DatabaseName = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseCatalog.Name, "name"); nv != o.DatabaseCatalog.Name {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseCatalog.Uid, "uid"); nv != o.DatabaseCatalog.Uid {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.Uid = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.Uid = refKept(nv) })
 	}
 }
 
@@ -20937,10 +22415,10 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -20949,10 +22427,10 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseInstance.Capacity, "capacity"); nv != o.DatabaseInstance.Capacity {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Capacity = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Capacity = refKept(nv) })
 	}
 	if len(o.DatabaseInstance.ChildInstanceRefs) > 0 {
 		var lm []DatabaseInstanceRefMeta
@@ -20972,10 +22450,10 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 		s.refPop()
 	}
 	if nv := s.refText(o.DatabaseInstance.CreationTime, "creation_time"); nv != o.DatabaseInstance.CreationTime {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.CreationTime = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.CreationTime = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseInstance.Creator, "creator"); nv != o.DatabaseInstance.Creator {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Creator = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Creator = refKept(nv) })
 	}
 	if len(o.DatabaseInstance.CustomTags) > 0 {
 		var lm []CustomTagMeta
@@ -20995,7 +22473,7 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 		s.refPop()
 	}
 	if nv := s.refText(o.DatabaseInstance.EffectiveCapacity, "effective_capacity"); nv != o.DatabaseInstance.EffectiveCapacity {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.EffectiveCapacity = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.EffectiveCapacity = refKept(nv) })
 	}
 	if len(o.DatabaseInstance.EffectiveCustomTags) > 0 {
 		var lm []CustomTagMeta
@@ -21015,10 +22493,10 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 		s.refPop()
 	}
 	if nv := s.refText(o.DatabaseInstance.EffectiveUsagePolicyId, "effective_usage_policy_id"); nv != o.DatabaseInstance.EffectiveUsagePolicyId {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.EffectiveUsagePolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.EffectiveUsagePolicyId = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseInstance.Name, "name"); nv != o.DatabaseInstance.Name {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Name = refKept(nv) })
 	}
 	if o.DatabaseInstance.ParentInstanceRef != nil {
 		var cm *DatabaseInstanceRefMeta
@@ -21030,22 +22508,22 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 		s.refPop()
 	}
 	if nv := s.refText(o.DatabaseInstance.PgVersion, "pg_version"); nv != o.DatabaseInstance.PgVersion {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.PgVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.PgVersion = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseInstance.ReadOnlyDns, "read_only_dns"); nv != o.DatabaseInstance.ReadOnlyDns {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.ReadOnlyDns = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.ReadOnlyDns = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseInstance.ReadWriteDns, "read_write_dns"); nv != o.DatabaseInstance.ReadWriteDns {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.ReadWriteDns = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.ReadWriteDns = refKept(nv) })
 	}
 	if nv := s.refText(string(o.DatabaseInstance.State), "state"); nv != string(o.DatabaseInstance.State) {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.State = database.DatabaseInstanceState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.State = database.DatabaseInstanceState(refKept(nv)) })
 	}
 	if nv := s.refText(o.DatabaseInstance.Uid, "uid"); nv != o.DatabaseInstance.Uid {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Uid = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Uid = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabaseInstance.UsagePolicyId, "usage_policy_id"); nv != o.DatabaseInstance.UsagePolicyId {
-		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.UsagePolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.UsagePolicyId = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []PermissionMeta
@@ -21068,7 +22546,7 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 
 func (s *state) refsOfDependsOn(o *resources.DependsOn, m *DependsOnMeta) {
 	if nv := s.refText(o.Resource, "resource"); nv != o.Resource {
-		s.refUpd = append(s.refUpd, func() { o.Resource = nv })
+		s.refUpd = append(s.refUpd, func() { o.Resource = refKept(nv) })
 	}
 }
 
@@ -21104,10 +22582,10 @@ func (s *state) refsOfExternalLocation(o *resources.ExternalLocation, m *Externa
 		}
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.ModifiedStatus, "modified_status"); nv != o.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -21116,10 +22594,10 @@ func (s *state) refsOfExternalLocation(o *resources.ExternalLocation, m *Externa
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateExternalLocation.Comment, "comment"); nv != o.CreateExternalLocation.Comment {
-		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Comment = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateExternalLocation.CredentialName, "credential_name"); nv != o.CreateExternalLocation.CredentialName {
-		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.CredentialName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.CredentialName = refKept(nv) })
 	}
 	if o.CreateExternalLocation.EffectiveFileEventQueue != nil {
 		var cm *FileEventQueueMeta
@@ -21149,10 +22627,10 @@ func (s *state) refsOfExternalLocation(o *resources.ExternalLocation, m *Externa
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateExternalLocation.Name, "name"); nv != o.CreateExternalLocation.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateExternalLocation.Url, "url"); nv != o.CreateExternalLocation.Url {
-		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Url = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Url = refKept(nv) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -21204,10 +22682,10 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -21216,10 +22694,10 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.Feature.CatalogName, "catalog_name"); nv != o.Feature.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.Feature.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature.CatalogName = refKept(nv) })
 	}
 	if o.Feature.CreatedAt != nil {
 		var cm *TimeMeta
@@ -21231,10 +22709,10 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Feature.CreatedBy, "created_by"); nv != o.Feature.CreatedBy {
-		s.refUpd = append(s.refUpd, func() { o.Feature.CreatedBy = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature.CreatedBy = refKept(nv) })
 	}
 	if nv := s.refText(o.Feature.Description, "description"); nv != o.Feature.Description {
-		s.refUpd = append(s.refUpd, func() { o.Feature.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature.Description = refKept(nv) })
 	}
 	if len(o.Feature.Entities) > 0 {
 		var lm []EntityColumnMeta
@@ -21254,10 +22732,10 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Feature.FilterCondition, "filter_condition"); nv != o.Feature.FilterCondition {
-		s.refUpd = append(s.refUpd, func() { o.Feature.FilterCondition = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature.FilterCondition = refKept(nv) })
 	}
 	if nv := s.refText(o.Feature.FullName, "full_name"); nv != o.Feature.FullName {
-		s.refUpd = append(s.refUpd, func() { o.Feature.FullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature.FullName = refKept(nv) })
 	}
 	if m != nil && m.FunctionMeta != nil {
 		cm := m.FunctionMeta
@@ -21266,6 +22744,11 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 		s.refPop()
 	}
 	if len(o.Feature.Inputs) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.InputsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("inputs")
 		for i := range o.Feature.Inputs {
 			s.refIndex(i)
@@ -21275,6 +22758,9 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Feature.Inputs = refCompact(o.Feature.Inputs, lm) })
+		}
 	}
 	if o.Feature.LineageContext != nil {
 		var cm *LineageContextMeta
@@ -21286,13 +22772,13 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Feature.Name, "name"); nv != o.Feature.Name {
-		s.refUpd = append(s.refUpd, func() { o.Feature.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Feature.OutputTypeText, "output_type_text"); nv != o.Feature.OutputTypeText {
-		s.refUpd = append(s.refUpd, func() { o.Feature.OutputTypeText = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature.OutputTypeText = refKept(nv) })
 	}
 	if nv := s.refText(o.Feature.SchemaName, "schema_name"); nv != o.Feature.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.Feature.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.Feature.SchemaName = refKept(nv) })
 	}
 	if m != nil && m.SourceMeta != nil {
 		cm := m.SourceMeta
@@ -21347,10 +22833,10 @@ func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec, m *FeatureSpecMeta) 
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -21359,9 +22845,14 @@ func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec, m *FeatureSpecMeta) 
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if len(o.FeatureSpec.ExcludeColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ExcludeColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("exclude_columns")
 		for i := range o.FeatureSpec.ExcludeColumns {
 			s.refIndex(i)
@@ -21371,6 +22862,9 @@ func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec, m *FeatureSpecMeta) 
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.FeatureSpec.ExcludeColumns = refCompact(o.FeatureSpec.ExcludeColumns, lm) })
+		}
 	}
 	if o.FeatureSpec.ExtraPipRequirements != nil {
 		var cm *PipRequirementsMeta
@@ -21399,7 +22893,7 @@ func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec, m *FeatureSpecMeta) 
 		s.refPop()
 	}
 	if nv := s.refText(o.FeatureSpec.Name, "name"); nv != o.FeatureSpec.Name {
-		s.refUpd = append(s.refUpd, func() { o.FeatureSpec.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.FeatureSpec.Name = refKept(nv) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -21447,10 +22941,10 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -21459,7 +22953,7 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.GenieAgentConfig.GenieAgent.CreateTime != nil {
 		var cm *TimeMeta
@@ -21477,22 +22971,22 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.Description, "description"); nv != o.GenieAgentConfig.GenieAgent.Description {
-		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.DisplayName, "display_name"); nv != o.GenieAgentConfig.GenieAgent.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.DisplayName = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.EffectiveParentPath, "effective_parent_path"); nv != o.GenieAgentConfig.GenieAgent.EffectiveParentPath {
-		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.EffectiveParentPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.EffectiveParentPath = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.Etag, "etag"); nv != o.GenieAgentConfig.GenieAgent.Etag {
-		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Etag = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Etag = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.Name, "name"); nv != o.GenieAgentConfig.GenieAgent.Name {
-		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.ParentPath, "parent_path"); nv != o.GenieAgentConfig.GenieAgent.ParentPath {
-		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.ParentPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.ParentPath = refKept(nv) })
 	}
 	if o.GenieAgentConfig.GenieAgent.UpdateTime != nil {
 		var cm *TimeMeta
@@ -21504,10 +22998,10 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgent.WarehouseId, "warehouse_id"); nv != o.GenieAgentConfig.GenieAgent.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.WarehouseId = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieAgentConfig.GenieAgentId, "genie_agent_id"); nv != o.GenieAgentConfig.GenieAgentId {
-		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgentId = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgentId = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []PermissionMeta
@@ -21552,10 +23046,10 @@ func (s *state) refsOfGenieSpace(o *resources.GenieSpace, m *GenieSpaceMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -21564,22 +23058,22 @@ func (s *state) refsOfGenieSpace(o *resources.GenieSpace, m *GenieSpaceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieSpaceConfig.Description, "description"); nv != o.GenieSpaceConfig.Description {
-		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieSpaceConfig.Etag, "etag"); nv != o.GenieSpaceConfig.Etag {
-		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Etag = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Etag = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieSpaceConfig.Title, "title"); nv != o.GenieSpaceConfig.Title {
-		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Title = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Title = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieSpaceConfig.WarehouseId, "warehouse_id"); nv != o.GenieSpaceConfig.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.WarehouseId = refKept(nv) })
 	}
 	if nv := s.refText(o.GenieSpaceConfig.ParentPath, "parent_path"); nv != o.GenieSpaceConfig.ParentPath {
-		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.ParentPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.ParentPath = refKept(nv) })
 	}
 	if nv, ok := s.refAny(o.GenieSpaceConfig.SerializedSpace, "serialized_space"); ok {
 		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.SerializedSpace = nv })
@@ -21602,7 +23096,7 @@ func (s *state) refsOfGenieSpace(o *resources.GenieSpace, m *GenieSpaceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.FilePath, "file_path"); nv != o.FilePath {
-		s.refUpd = append(s.refUpd, func() { o.FilePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.FilePath = refKept(nv) })
 	}
 }
 
@@ -21644,10 +23138,10 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -21656,7 +23150,7 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.CreateInstancePool.AwsAttributes != nil {
 		var cm *InstancePoolAwsAttributesMeta
@@ -21677,6 +23171,10 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 		s.refPop()
 	}
 	if len(o.CreateInstancePool.CustomTags) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.CustomTagsMeta
+		}
 		s.refPush("custom_tags")
 		for k, e := range o.CreateInstancePool.CustomTags {
 			n := len(s.refUpd)
@@ -21686,7 +23184,14 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.CustomTags[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CreateInstancePool.CustomTags, k)
+						delete(mm, k)
+					} else {
+						o.CreateInstancePool.CustomTags[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -21710,7 +23215,7 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateInstancePool.InstancePoolName, "instance_pool_name"); nv != o.CreateInstancePool.InstancePoolName {
-		s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.InstancePoolName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.InstancePoolName = refKept(nv) })
 	}
 	if o.CreateInstancePool.NodeTypeFlexibility != nil {
 		var cm *NodeTypeFlexibilityMeta
@@ -21722,7 +23227,7 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateInstancePool.NodeTypeId, "node_type_id"); nv != o.CreateInstancePool.NodeTypeId {
-		s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.NodeTypeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.NodeTypeId = refKept(nv) })
 	}
 	if len(o.CreateInstancePool.PreloadedDockerImages) > 0 {
 		var lm []DockerImageMeta
@@ -21742,6 +23247,11 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 		s.refPop()
 	}
 	if len(o.CreateInstancePool.PreloadedSparkVersions) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PreloadedSparkVersionsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("preloaded_spark_versions")
 		for i := range o.CreateInstancePool.PreloadedSparkVersions {
 			s.refIndex(i)
@@ -21751,6 +23261,11 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() {
+				o.CreateInstancePool.PreloadedSparkVersions = refCompact(o.CreateInstancePool.PreloadedSparkVersions, lm)
+			})
+		}
 	}
 	if len(o.Permissions) > 0 {
 		var lm []InstancePoolPermissionMeta
@@ -21773,16 +23288,16 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 
 func (s *state) refsOfInstancePoolPermission(o *resources.InstancePoolPermission, m *InstancePoolPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = compute.InstancePoolPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = compute.InstancePoolPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -21830,10 +23345,10 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -21842,10 +23357,10 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.JobSettings.BudgetPolicyId, "budget_policy_id"); nv != o.JobSettings.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.BudgetPolicyId = refKept(nv) })
 	}
 	if o.JobSettings.Continuous != nil {
 		var cm *ContinuousMeta
@@ -21866,13 +23381,13 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.JobSettings.Description, "description"); nv != o.JobSettings.Description {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.JobSettings.DurationTarget, "duration_target"); nv != o.JobSettings.DurationTarget {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.DurationTarget = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.DurationTarget = refKept(nv) })
 	}
 	if nv := s.refText(string(o.JobSettings.EditMode), "edit_mode"); nv != string(o.JobSettings.EditMode) {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.EditMode = jobs.JobEditMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.EditMode = jobs.JobEditMode(refKept(nv)) })
 	}
 	if o.JobSettings.EmailNotifications != nil {
 		var cm *JobEmailNotificationsMeta
@@ -21918,7 +23433,7 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(string(o.JobSettings.Format), "format"); nv != string(o.JobSettings.Format) {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.Format = jobs.Format(nv) })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.Format = jobs.Format(refKept(nv)) })
 	}
 	if o.JobSettings.GitSource != nil {
 		var cm *jobs_GitSourceMeta
@@ -21956,7 +23471,7 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.JobSettings.Name, "name"); nv != o.JobSettings.Name {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.Name = refKept(nv) })
 	}
 	if o.JobSettings.NotificationSettings != nil {
 		var cm *JobNotificationSettingsMeta
@@ -21985,10 +23500,10 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.JobSettings.ParentPath, "parent_path"); nv != o.JobSettings.ParentPath {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.ParentPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.ParentPath = refKept(nv) })
 	}
 	if nv := s.refText(string(o.JobSettings.PerformanceTarget), "performance_target"); nv != string(o.JobSettings.PerformanceTarget) {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.PerformanceTarget = jobs.PerformanceTarget(nv) })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.PerformanceTarget = jobs.PerformanceTarget(refKept(nv)) })
 	}
 	if o.JobSettings.Queue != nil {
 		var cm *QueueSettingsMeta
@@ -22018,6 +23533,10 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 		s.refPop()
 	}
 	if len(o.JobSettings.Tags) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.TagsMeta
+		}
 		s.refPush("tags")
 		for k, e := range o.JobSettings.Tags {
 			n := len(s.refUpd)
@@ -22027,7 +23546,14 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.JobSettings.Tags[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.JobSettings.Tags, k)
+						delete(mm, k)
+					} else {
+						o.JobSettings.Tags[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -22076,7 +23602,7 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.JobSettings.UsagePolicyId, "usage_policy_id"); nv != o.JobSettings.UsagePolicyId {
-		s.refUpd = append(s.refUpd, func() { o.JobSettings.UsagePolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.UsagePolicyId = refKept(nv) })
 	}
 	if o.JobSettings.WebhookNotifications != nil {
 		var cm *WebhookNotificationsMeta
@@ -22108,16 +23634,16 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 
 func (s *state) refsOfJobPermission(o *resources.JobPermission, m *JobPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = jobs.JobPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = jobs.JobPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -22157,15 +23683,20 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if len(o.RunNow.DbtCommands) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DbtCommandsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("dbt_commands")
 		for i := range o.RunNow.DbtCommands {
 			s.refIndex(i)
@@ -22175,14 +23706,22 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.DbtCommands = refCompact(o.RunNow.DbtCommands, lm) })
+		}
 	}
 	if nv := s.refText(o.RunNow.DurationTarget, "duration_target"); nv != o.RunNow.DurationTarget {
-		s.refUpd = append(s.refUpd, func() { o.RunNow.DurationTarget = nv })
+		s.refUpd = append(s.refUpd, func() { o.RunNow.DurationTarget = refKept(nv) })
 	}
 	if nv := s.refText(o.RunNow.IdempotencyToken, "idempotency_token"); nv != o.RunNow.IdempotencyToken {
-		s.refUpd = append(s.refUpd, func() { o.RunNow.IdempotencyToken = nv })
+		s.refUpd = append(s.refUpd, func() { o.RunNow.IdempotencyToken = refKept(nv) })
 	}
 	if len(o.RunNow.JarParams) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.JarParamsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("jar_params")
 		for i := range o.RunNow.JarParams {
 			s.refIndex(i)
@@ -22192,8 +23731,15 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.JarParams = refCompact(o.RunNow.JarParams, lm) })
+		}
 	}
 	if len(o.RunNow.JobParameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.JobParametersMeta
+		}
 		s.refPush("job_parameters")
 		for k, e := range o.RunNow.JobParameters {
 			n := len(s.refUpd)
@@ -22203,12 +23749,23 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.RunNow.JobParameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.RunNow.JobParameters, k)
+						delete(mm, k)
+					} else {
+						o.RunNow.JobParameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.RunNow.NotebookParams) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.NotebookParamsMeta
+		}
 		s.refPush("notebook_params")
 		for k, e := range o.RunNow.NotebookParams {
 			n := len(s.refUpd)
@@ -22218,12 +23775,24 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.RunNow.NotebookParams[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.RunNow.NotebookParams, k)
+						delete(mm, k)
+					} else {
+						o.RunNow.NotebookParams[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.RunNow.Only) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnlyMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("only")
 		for i := range o.RunNow.Only {
 			s.refIndex(i)
@@ -22233,9 +23802,12 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.Only = refCompact(o.RunNow.Only, lm) })
+		}
 	}
 	if nv := s.refText(string(o.RunNow.PerformanceTarget), "performance_target"); nv != string(o.RunNow.PerformanceTarget) {
-		s.refUpd = append(s.refUpd, func() { o.RunNow.PerformanceTarget = jobs.PerformanceTarget(nv) })
+		s.refUpd = append(s.refUpd, func() { o.RunNow.PerformanceTarget = jobs.PerformanceTarget(refKept(nv)) })
 	}
 	if o.RunNow.PipelineParams != nil {
 		var cm *PipelineParamsMeta
@@ -22247,6 +23819,10 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 		s.refPop()
 	}
 	if len(o.RunNow.PythonNamedParams) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.PythonNamedParamsMeta
+		}
 		s.refPush("python_named_params")
 		for k, e := range o.RunNow.PythonNamedParams {
 			n := len(s.refUpd)
@@ -22256,12 +23832,24 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.RunNow.PythonNamedParams[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.RunNow.PythonNamedParams, k)
+						delete(mm, k)
+					} else {
+						o.RunNow.PythonNamedParams[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.RunNow.PythonParams) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PythonParamsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("python_params")
 		for i := range o.RunNow.PythonParams {
 			s.refIndex(i)
@@ -22271,6 +23859,9 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.PythonParams = refCompact(o.RunNow.PythonParams, lm) })
+		}
 	}
 	if o.RunNow.Queue != nil {
 		var cm *QueueSettingsMeta
@@ -22282,6 +23873,11 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 		s.refPop()
 	}
 	if len(o.RunNow.SparkSubmitParams) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SparkSubmitParamsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("spark_submit_params")
 		for i := range o.RunNow.SparkSubmitParams {
 			s.refIndex(i)
@@ -22291,8 +23887,15 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.SparkSubmitParams = refCompact(o.RunNow.SparkSubmitParams, lm) })
+		}
 	}
 	if len(o.RunNow.SqlParams) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.SqlParamsMeta
+		}
 		s.refPush("sql_params")
 		for k, e := range o.RunNow.SqlParams {
 			n := len(s.refUpd)
@@ -22302,7 +23905,14 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.RunNow.SqlParams[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.RunNow.SqlParams, k)
+						delete(mm, k)
+					} else {
+						o.RunNow.SqlParams[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -22412,7 +24022,7 @@ func (s *state) refsOfJobRunTrigger(o *resources.JobRunTrigger, m *JobRunTrigger
 	}
 	if o.OnFileChange != nil {
 		if nv := s.refText((*o.OnFileChange), "on_file_change"); nv != (*o.OnFileChange) {
-			s.refUpd = append(s.refUpd, func() { (*o.OnFileChange) = nv })
+			s.refUpd = append(s.refUpd, func() { (*o.OnFileChange) = refKept(nv) })
 		}
 	}
 	if nv, ok := s.refAny(o.OnValueChange, "on_value_change"); ok {
@@ -22444,9 +24054,13 @@ func (s *state) refsOfJobRunTriggersState(o *resources.JobRunTriggersState, m *J
 		}
 	}
 	if nv := s.refText(o.OnBundleDeploy, "on_bundle_deploy"); nv != o.OnBundleDeploy {
-		s.refUpd = append(s.refUpd, func() { o.OnBundleDeploy = nv })
+		s.refUpd = append(s.refUpd, func() { o.OnBundleDeploy = refKept(nv) })
 	}
 	if len(o.OnFileChange) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.OnFileChangeMeta
+		}
 		s.refPush("on_file_change")
 		for k, e := range o.OnFileChange {
 			n := len(s.refUpd)
@@ -22456,12 +24070,23 @@ func (s *state) refsOfJobRunTriggersState(o *resources.JobRunTriggersState, m *J
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.OnFileChange[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.OnFileChange, k)
+						delete(mm, k)
+					} else {
+						o.OnFileChange[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if len(o.OnValueChange) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.OnValueChangeMeta
+		}
 		s.refPush("on_value_change")
 		for k, e := range o.OnValueChange {
 			n := len(s.refUpd)
@@ -22471,7 +24096,14 @@ func (s *state) refsOfJobRunTriggersState(o *resources.JobRunTriggersState, m *J
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.OnValueChange[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.OnValueChange, k)
+						delete(mm, k)
+					} else {
+						o.OnValueChange[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -22587,10 +24219,10 @@ func (s *state) refsOfMaterializationSet(o *resources.MaterializationSet, m *Mat
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -22599,10 +24231,10 @@ func (s *state) refsOfMaterializationSet(o *resources.MaterializationSet, m *Mat
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.MaterializationSet.MaterializationSetId, "materialization_set_id"); nv != o.MaterializationSet.MaterializationSetId {
-		s.refUpd = append(s.refUpd, func() { o.MaterializationSet.MaterializationSetId = nv })
+		s.refUpd = append(s.refUpd, func() { o.MaterializationSet.MaterializationSetId = refKept(nv) })
 	}
 	if len(o.MaterializationSet.MaterializedFeatures) > 0 {
 		var lm []MaterializedFeatureMeta
@@ -22648,10 +24280,10 @@ func (s *state) refsOfMcpService(o *resources.McpService, m *McpServiceMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -22660,16 +24292,16 @@ func (s *state) refsOfMcpService(o *resources.McpService, m *McpServiceMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.McpServiceConfig.Parent, "parent"); nv != o.McpServiceConfig.Parent {
-		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.Parent = refKept(nv) })
 	}
 	if nv := s.refText(o.McpServiceConfig.McpServiceId, "mcp_service_id"); nv != o.McpServiceConfig.McpServiceId {
-		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.McpServiceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.McpServiceId = refKept(nv) })
 	}
 	if nv := s.refText(o.McpServiceConfig.Comment, "comment"); nv != o.McpServiceConfig.Comment {
-		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.Comment = refKept(nv) })
 	}
 	if o.McpServiceConfig.Config != nil {
 		var cm *McpServiceConfigMeta
@@ -22725,10 +24357,10 @@ func (s *state) refsOfMlflowExperiment(o *resources.MlflowExperiment, m *MlflowE
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -22737,13 +24369,13 @@ func (s *state) refsOfMlflowExperiment(o *resources.MlflowExperiment, m *MlflowE
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateExperiment.ArtifactLocation, "artifact_location"); nv != o.CreateExperiment.ArtifactLocation {
-		s.refUpd = append(s.refUpd, func() { o.CreateExperiment.ArtifactLocation = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateExperiment.ArtifactLocation = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateExperiment.Name, "name"); nv != o.CreateExperiment.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateExperiment.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateExperiment.Name = refKept(nv) })
 	}
 	if len(o.CreateExperiment.Tags) > 0 {
 		var lm []ExperimentTagMeta
@@ -22792,16 +24424,16 @@ func (s *state) refsOfMlflowExperiment(o *resources.MlflowExperiment, m *MlflowE
 
 func (s *state) refsOfMlflowExperimentPermission(o *resources.MlflowExperimentPermission, m *MlflowExperimentPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = ml.ExperimentPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = ml.ExperimentPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -22830,10 +24462,10 @@ func (s *state) refsOfMlflowModel(o *resources.MlflowModel, m *MlflowModelMeta) 
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -22842,13 +24474,13 @@ func (s *state) refsOfMlflowModel(o *resources.MlflowModel, m *MlflowModelMeta) 
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateModelRequest.Description, "description"); nv != o.CreateModelRequest.Description {
-		s.refUpd = append(s.refUpd, func() { o.CreateModelRequest.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateModelRequest.Description = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateModelRequest.Name, "name"); nv != o.CreateModelRequest.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateModelRequest.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateModelRequest.Name = refKept(nv) })
 	}
 	if len(o.CreateModelRequest.Tags) > 0 {
 		var lm []ModelTagMeta
@@ -22888,16 +24520,16 @@ func (s *state) refsOfMlflowModel(o *resources.MlflowModel, m *MlflowModelMeta) 
 
 func (s *state) refsOfMlflowModelPermission(o *resources.MlflowModelPermission, m *MlflowModelPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = ml.RegisteredModelPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = ml.RegisteredModelPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -22926,10 +24558,10 @@ func (s *state) refsOfModelProviderService(o *resources.ModelProviderService, m 
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -22938,16 +24570,16 @@ func (s *state) refsOfModelProviderService(o *resources.ModelProviderService, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelProviderServiceConfig.Parent, "parent"); nv != o.ModelProviderServiceConfig.Parent {
-		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.Parent = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelProviderServiceConfig.ModelProviderServiceId, "model_provider_service_id"); nv != o.ModelProviderServiceConfig.ModelProviderServiceId {
-		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.ModelProviderServiceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.ModelProviderServiceId = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelProviderServiceConfig.Comment, "comment"); nv != o.ModelProviderServiceConfig.Comment {
-		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.Comment = refKept(nv) })
 	}
 	if o.ModelProviderServiceConfig.Config != nil {
 		var cm *ModelProviderServiceConfigMeta
@@ -23002,10 +24634,10 @@ func (s *state) refsOfModelService(o *resources.ModelService, m *ModelServiceMet
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23014,13 +24646,13 @@ func (s *state) refsOfModelService(o *resources.ModelService, m *ModelServiceMet
 		s.refPop()
 	}
 	if nv := s.refText(o.ModelServiceConfig.Parent, "parent"); nv != o.ModelServiceConfig.Parent {
-		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.Parent = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelServiceConfig.ModelServiceId, "model_service_id"); nv != o.ModelServiceConfig.ModelServiceId {
-		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.ModelServiceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.ModelServiceId = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelServiceConfig.Comment, "comment"); nv != o.ModelServiceConfig.Comment {
-		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.Comment = refKept(nv) })
 	}
 	if o.ModelServiceConfig.Config != nil {
 		var cm *ModelServiceConfigMeta
@@ -23032,7 +24664,7 @@ func (s *state) refsOfModelService(o *resources.ModelService, m *ModelServiceMet
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -23084,10 +24716,10 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23096,7 +24728,7 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.CreateServingEndpoint.AiGateway != nil {
 		var cm *AiGatewayConfigMeta
@@ -23108,7 +24740,7 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateServingEndpoint.BudgetPolicyId, "budget_policy_id"); nv != o.CreateServingEndpoint.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.BudgetPolicyId = refKept(nv) })
 	}
 	if o.CreateServingEndpoint.Config != nil {
 		var cm *EndpointCoreConfigInputMeta
@@ -23120,7 +24752,7 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateServingEndpoint.Description, "description"); nv != o.CreateServingEndpoint.Description {
-		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.Description = refKept(nv) })
 	}
 	if o.CreateServingEndpoint.EmailNotifications != nil {
 		var cm *EmailNotificationsMeta
@@ -23132,7 +24764,7 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateServingEndpoint.Name, "name"); nv != o.CreateServingEndpoint.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.Name = refKept(nv) })
 	}
 	if len(o.CreateServingEndpoint.RateLimits) > 0 {
 		var lm []serving_RateLimitMeta
@@ -23198,31 +24830,31 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 
 func (s *state) refsOfModelServingEndpointPermission(o *resources.ModelServingEndpointPermission, m *ModelServingEndpointPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = serving.ServingEndpointPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = serving.ServingEndpointPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfPermission(o *resources.Permission, m *PermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = iam.PermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = iam.PermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -23273,10 +24905,10 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23285,13 +24917,13 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePipeline.BudgetPolicyId, "budget_policy_id"); nv != o.CreatePipeline.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.BudgetPolicyId = refKept(nv) })
 	}
 	if nv := s.refText(o.CreatePipeline.Catalog, "catalog"); nv != o.CreatePipeline.Catalog {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Catalog = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Catalog = refKept(nv) })
 	}
 	if nv := s.refText(o.CreatePipeline.Channel, "channel"); nv != o.CreatePipeline.Channel {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Channel = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Channel = refKept(nv) })
 	}
 	if len(o.CreatePipeline.Clusters) > 0 {
 		var lm []PipelineClusterMeta
@@ -23311,6 +24943,10 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		s.refPop()
 	}
 	if len(o.CreatePipeline.Configuration) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ConfigurationMeta
+		}
 		s.refPush("configuration")
 		for k, e := range o.CreatePipeline.Configuration {
 			n := len(s.refUpd)
@@ -23320,7 +24956,14 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Configuration[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CreatePipeline.Configuration, k)
+						delete(mm, k)
+					} else {
+						o.CreatePipeline.Configuration[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -23335,7 +24978,7 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePipeline.Edition, "edition"); nv != o.CreatePipeline.Edition {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Edition = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Edition = refKept(nv) })
 	}
 	if o.CreatePipeline.Environment != nil {
 		var cm *PipelinesEnvironmentMeta
@@ -23400,7 +25043,7 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePipeline.Name, "name"); nv != o.CreatePipeline.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Name = refKept(nv) })
 	}
 	if len(o.CreatePipeline.Notifications) > 0 {
 		var lm []NotificationsMeta
@@ -23420,6 +25063,10 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		s.refPop()
 	}
 	if len(o.CreatePipeline.Parameters) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.ParametersMeta
+		}
 		s.refPush("parameters")
 		for k, e := range o.CreatePipeline.Parameters {
 			n := len(s.refUpd)
@@ -23429,13 +25076,20 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Parameters[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CreatePipeline.Parameters, k)
+						delete(mm, k)
+					} else {
+						o.CreatePipeline.Parameters[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePipeline.ParentPath, "parent_path"); nv != o.CreatePipeline.ParentPath {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.ParentPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.ParentPath = refKept(nv) })
 	}
 	if o.CreatePipeline.RestartWindow != nil {
 		var cm *RestartWindowMeta
@@ -23447,7 +25101,7 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePipeline.RootPath, "root_path"); nv != o.CreatePipeline.RootPath {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.RootPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.RootPath = refKept(nv) })
 	}
 	if o.CreatePipeline.RunAs != nil {
 		var cm *RunAsMeta
@@ -23459,15 +25113,19 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePipeline.Schema, "schema"); nv != o.CreatePipeline.Schema {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Schema = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Schema = refKept(nv) })
 	}
 	if nv := s.refText(o.CreatePipeline.ServerlessComputeId, "serverless_compute_id"); nv != o.CreatePipeline.ServerlessComputeId {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.ServerlessComputeId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.ServerlessComputeId = refKept(nv) })
 	}
 	if nv := s.refText(o.CreatePipeline.Storage, "storage"); nv != o.CreatePipeline.Storage {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Storage = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Storage = refKept(nv) })
 	}
 	if len(o.CreatePipeline.Tags) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.TagsMeta
+		}
 		s.refPush("tags")
 		for k, e := range o.CreatePipeline.Tags {
 			n := len(s.refUpd)
@@ -23477,13 +25135,20 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Tags[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CreatePipeline.Tags, k)
+						delete(mm, k)
+					} else {
+						o.CreatePipeline.Tags[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePipeline.Target, "target"); nv != o.CreatePipeline.Target {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Target = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Target = refKept(nv) })
 	}
 	if o.CreatePipeline.Testing != nil {
 		var cm *PipelineTestingMeta
@@ -23504,10 +25169,10 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CreatePipeline.UsagePolicyId, "usage_policy_id"); nv != o.CreatePipeline.UsagePolicyId {
-		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.UsagePolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.UsagePolicyId = refKept(nv) })
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []PipelinePermissionMeta
@@ -23530,16 +25195,16 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 
 func (s *state) refsOfPipelinePermission(o *resources.PipelinePermission, m *PipelinePermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = pipelines.PipelinePermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = pipelines.PipelinePermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -23573,10 +25238,10 @@ func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBra
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23585,7 +25250,7 @@ func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBra
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.PostgresBranchConfig.BranchSpec.ExpireTime != nil {
 		var cm *TimeMeta
@@ -23597,10 +25262,10 @@ func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBra
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceBranch, "source_branch"); nv != o.PostgresBranchConfig.BranchSpec.SourceBranch {
-		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranch = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranch = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceBranchLsn, "source_branch_lsn"); nv != o.PostgresBranchConfig.BranchSpec.SourceBranchLsn {
-		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranchLsn = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranchLsn = refKept(nv) })
 	}
 	if o.PostgresBranchConfig.BranchSpec.SourceBranchTime != nil {
 		var cm *TimeMeta
@@ -23612,7 +25277,7 @@ func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBra
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceSnapshot, "source_snapshot"); nv != o.PostgresBranchConfig.BranchSpec.SourceSnapshot {
-		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceSnapshot = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceSnapshot = refKept(nv) })
 	}
 	if o.PostgresBranchConfig.BranchSpec.Ttl != nil {
 		var cm *DurationMeta
@@ -23624,10 +25289,10 @@ func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBra
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresBranchConfig.BranchId, "branch_id"); nv != o.PostgresBranchConfig.BranchId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchId = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresBranchConfig.Parent, "parent"); nv != o.PostgresBranchConfig.Parent {
-		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.Parent = refKept(nv) })
 	}
 }
 
@@ -23655,10 +25320,10 @@ func (s *state) refsOfPostgresCatalog(o *resources.PostgresCatalog, m *PostgresC
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23667,16 +25332,16 @@ func (s *state) refsOfPostgresCatalog(o *resources.PostgresCatalog, m *PostgresC
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresCatalogConfig.CatalogCatalogSpec.Branch, "branch"); nv != o.PostgresCatalogConfig.CatalogCatalogSpec.Branch {
-		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogCatalogSpec.Branch = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogCatalogSpec.Branch = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase, "postgres_database"); nv != o.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase {
-		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresCatalogConfig.CatalogId, "catalog_id"); nv != o.PostgresCatalogConfig.CatalogId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogId = refKept(nv) })
 	}
 }
 
@@ -23710,10 +25375,10 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23722,9 +25387,14 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if len(o.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DbExtraSearchPathMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("db_extra_search_path")
 		for i := range o.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath {
 			s.refIndex(i)
@@ -23734,8 +25404,18 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() {
+				o.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath = refCompact(o.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath, lm)
+			})
+		}
 	}
 	if len(o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.DbSchemasMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("db_schemas")
 		for i := range o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas {
 			s.refIndex(i)
@@ -23745,6 +25425,11 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() {
+				o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas = refCompact(o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas, lm)
+			})
+		}
 	}
 	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime != nil {
 		var cm *DurationMeta
@@ -23756,12 +25441,17 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey, "jwt_role_claim_key"); nv != o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey {
-		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode), "openapi_mode"); nv != string(o.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode) {
-		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode = postgres.OpenApiMode(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode = postgres.OpenApiMode(refKept(nv)) })
 	}
 	if len(o.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ServerCorsAllowedOriginsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("server_cors_allowed_origins")
 		for i := range o.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins {
 			s.refIndex(i)
@@ -23771,9 +25461,14 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() {
+				o.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins = refCompact(o.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins, lm)
+			})
+		}
 	}
 	if nv := s.refText(o.PostgresDataApiConfig.Parent, "parent"); nv != o.PostgresDataApiConfig.Parent {
-		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.Parent = refKept(nv) })
 	}
 }
 
@@ -23801,10 +25496,10 @@ func (s *state) refsOfPostgresDatabase(o *resources.PostgresDatabase, m *Postgre
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23813,19 +25508,19 @@ func (s *state) refsOfPostgresDatabase(o *resources.PostgresDatabase, m *Postgre
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase, "postgres_database"); nv != o.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase {
-		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role, "role"); nv != o.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role {
-		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresDatabaseConfig.DatabaseId, "database_id"); nv != o.PostgresDatabaseConfig.DatabaseId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseId = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresDatabaseConfig.Parent, "parent"); nv != o.PostgresDatabaseConfig.Parent {
-		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.Parent = refKept(nv) })
 	}
 }
 
@@ -23860,10 +25555,10 @@ func (s *state) refsOfPostgresEndpoint(o *resources.PostgresEndpoint, m *Postgre
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23872,10 +25567,10 @@ func (s *state) refsOfPostgresEndpoint(o *resources.PostgresEndpoint, m *Postgre
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PostgresEndpointConfig.EndpointSpec.EndpointType), "endpoint_type"); nv != string(o.PostgresEndpointConfig.EndpointSpec.EndpointType) {
-		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.EndpointSpec.EndpointType = postgres.EndpointType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.EndpointSpec.EndpointType = postgres.EndpointType(refKept(nv)) })
 	}
 	if o.PostgresEndpointConfig.EndpointSpec.Group != nil {
 		var cm *EndpointGroupSpecMeta
@@ -23905,10 +25600,10 @@ func (s *state) refsOfPostgresEndpoint(o *resources.PostgresEndpoint, m *Postgre
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresEndpointConfig.EndpointId, "endpoint_id"); nv != o.PostgresEndpointConfig.EndpointId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.EndpointId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.EndpointId = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresEndpointConfig.Parent, "parent"); nv != o.PostgresEndpointConfig.Parent {
-		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.Parent = refKept(nv) })
 	}
 }
 
@@ -23942,10 +25637,10 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -23954,10 +25649,10 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresProjectConfig.ProjectSpec.BudgetPolicyId, "budget_policy_id"); nv != o.PostgresProjectConfig.ProjectSpec.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.BudgetPolicyId = refKept(nv) })
 	}
 	if len(o.PostgresProjectConfig.ProjectSpec.CustomTags) > 0 {
 		var lm []ProjectCustomTagMeta
@@ -23977,7 +25672,7 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresProjectConfig.ProjectSpec.DefaultBranch, "default_branch"); nv != o.PostgresProjectConfig.ProjectSpec.DefaultBranch {
-		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.DefaultBranch = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.DefaultBranch = refKept(nv) })
 	}
 	if o.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings != nil {
 		var cm *ProjectDefaultEndpointSettingsMeta
@@ -23989,7 +25684,7 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresProjectConfig.ProjectSpec.DisplayName, "display_name"); nv != o.PostgresProjectConfig.ProjectSpec.DisplayName {
-		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.DisplayName = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.DisplayName = refKept(nv) })
 	}
 	if o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration != nil {
 		var cm *DurationMeta
@@ -24001,7 +25696,7 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresProjectConfig.ProjectId, "project_id"); nv != o.PostgresProjectConfig.ProjectId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectId = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []PermissionMeta
@@ -24021,7 +25716,7 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 		s.refPop()
 	}
 	if nv := s.refText(o.Uid, "uid"); nv != o.Uid {
-		s.refUpd = append(s.refUpd, func() { o.Uid = nv })
+		s.refUpd = append(s.refUpd, func() { o.Uid = refKept(nv) })
 	}
 }
 
@@ -24051,10 +25746,10 @@ func (s *state) refsOfPostgresRole(o *resources.PostgresRole, m *PostgresRoleMet
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -24063,7 +25758,7 @@ func (s *state) refsOfPostgresRole(o *resources.PostgresRole, m *PostgresRoleMet
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.PostgresRoleConfig.RoleRoleSpec.Attributes != nil {
 		var cm *RoleAttributesMeta
@@ -24075,12 +25770,13 @@ func (s *state) refsOfPostgresRole(o *resources.PostgresRole, m *PostgresRoleMet
 		s.refPop()
 	}
 	if nv := s.refText(string(o.PostgresRoleConfig.RoleRoleSpec.AuthMethod), "auth_method"); nv != string(o.PostgresRoleConfig.RoleRoleSpec.AuthMethod) {
-		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.AuthMethod = postgres.RoleAuthMethod(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.AuthMethod = postgres.RoleAuthMethod(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.PostgresRoleConfig.RoleRoleSpec.IdentityType), "identity_type"); nv != string(o.PostgresRoleConfig.RoleRoleSpec.IdentityType) {
-		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.IdentityType = postgres.RoleIdentityType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.IdentityType = postgres.RoleIdentityType(refKept(nv)) })
 	}
 	if len(o.PostgresRoleConfig.RoleRoleSpec.MembershipRoles) > 0 {
+		n := len(s.refUpd)
 		s.refPush("membership_roles")
 		for i := range o.PostgresRoleConfig.RoleRoleSpec.MembershipRoles {
 			s.refIndex(i)
@@ -24090,15 +25786,20 @@ func (s *state) refsOfPostgresRole(o *resources.PostgresRole, m *PostgresRoleMet
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() {
+				o.PostgresRoleConfig.RoleRoleSpec.MembershipRoles = refCompact(o.PostgresRoleConfig.RoleRoleSpec.MembershipRoles, nil)
+			})
+		}
 	}
 	if nv := s.refText(o.PostgresRoleConfig.RoleRoleSpec.PostgresRole, "postgres_role"); nv != o.PostgresRoleConfig.RoleRoleSpec.PostgresRole {
-		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.PostgresRole = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.PostgresRole = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresRoleConfig.RoleId, "role_id"); nv != o.PostgresRoleConfig.RoleId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleId = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresRoleConfig.Parent, "parent"); nv != o.PostgresRoleConfig.Parent {
-		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.Parent = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.Parent = refKept(nv) })
 	}
 }
 
@@ -24126,10 +25827,10 @@ func (s *state) refsOfPostgresSnapshotSchedule(o *resources.PostgresSnapshotSche
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -24138,10 +25839,10 @@ func (s *state) refsOfPostgresSnapshotSchedule(o *resources.PostgresSnapshotSche
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresSnapshotScheduleConfig.Branch, "branch"); nv != o.PostgresSnapshotScheduleConfig.Branch {
-		s.refUpd = append(s.refUpd, func() { o.PostgresSnapshotScheduleConfig.Branch = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresSnapshotScheduleConfig.Branch = refKept(nv) })
 	}
 	if len(o.PostgresSnapshotScheduleConfig.Schedule) > 0 {
 		var lm []ScheduleCadenceMeta
@@ -24191,10 +25892,10 @@ func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *P
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -24203,13 +25904,13 @@ func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *P
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch, "branch"); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch {
-		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId, "existing_pipeline_id"); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId = refKept(nv) })
 	}
 	if len(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns) > 0 {
 		var lm []SyncedTableSyncedTableSpecExtraColumnMeta
@@ -24238,9 +25939,14 @@ func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *P
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase, "postgres_database"); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase {
-		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase = refKept(nv) })
 	}
 	if len(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.PrimaryKeyColumnsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("primary_key_columns")
 		for i := range o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns {
 			s.refIndex(i)
@@ -24250,17 +25956,22 @@ func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *P
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() {
+				o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns = refCompact(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns, lm)
+			})
+		}
 	}
 	if nv := s.refText(string(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy), "scheduling_policy"); nv != string(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy) {
 		s.refUpd = append(s.refUpd, func() {
-			o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy = postgres.SyncedTableSyncedTableSpecSyncedTableSchedulingPolicy(nv)
+			o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy = postgres.SyncedTableSyncedTableSpecSyncedTableSchedulingPolicy(refKept(nv))
 		})
 	}
 	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName, "source_table_full_name"); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName {
-		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName = refKept(nv) })
 	}
 	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey, "timeseries_key"); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey {
-		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey = refKept(nv) })
 	}
 	if len(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides) > 0 {
 		var lm []SyncedTableSyncedTableSpecTypeOverrideMeta
@@ -24280,7 +25991,7 @@ func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *P
 		s.refPop()
 	}
 	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableId, "synced_table_id"); nv != o.PostgresSyncedTableConfig.SyncedTableId {
-		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableId = nv })
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableId = refKept(nv) })
 	}
 }
 
@@ -24316,10 +26027,10 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -24328,13 +26039,13 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateMonitor.AssetsDir, "assets_dir"); nv != o.CreateMonitor.AssetsDir {
-		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.AssetsDir = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.AssetsDir = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateMonitor.BaselineTableName, "baseline_table_name"); nv != o.CreateMonitor.BaselineTableName {
-		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.BaselineTableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.BaselineTableName = refKept(nv) })
 	}
 	if len(o.CreateMonitor.CustomMetrics) > 0 {
 		var lm []MonitorMetricMeta
@@ -24372,7 +26083,7 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateMonitor.LatestMonitorFailureMsg, "latest_monitor_failure_msg"); nv != o.CreateMonitor.LatestMonitorFailureMsg {
-		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.LatestMonitorFailureMsg = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.LatestMonitorFailureMsg = refKept(nv) })
 	}
 	if o.CreateMonitor.Notifications != nil {
 		var cm *MonitorNotificationsMeta
@@ -24384,7 +26095,7 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateMonitor.OutputSchemaName, "output_schema_name"); nv != o.CreateMonitor.OutputSchemaName {
-		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.OutputSchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.OutputSchemaName = refKept(nv) })
 	}
 	if o.CreateMonitor.Schedule != nil {
 		var cm *MonitorCronScheduleMeta
@@ -24396,6 +26107,11 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 		s.refPop()
 	}
 	if len(o.CreateMonitor.SlicingExprs) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.SlicingExprsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("slicing_exprs")
 		for i := range o.CreateMonitor.SlicingExprs {
 			s.refIndex(i)
@@ -24405,6 +26121,9 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CreateMonitor.SlicingExprs = refCompact(o.CreateMonitor.SlicingExprs, lm) })
+		}
 	}
 	if o.CreateMonitor.Snapshot != nil {
 		var cm *MonitorSnapshotMeta
@@ -24425,10 +26144,10 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateMonitor.WarehouseId, "warehouse_id"); nv != o.CreateMonitor.WarehouseId {
-		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.WarehouseId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.WarehouseId = refKept(nv) })
 	}
 	if nv := s.refText(o.TableName, "table_name"); nv != o.TableName {
-		s.refUpd = append(s.refUpd, func() { o.TableName = nv })
+		s.refUpd = append(s.refUpd, func() { o.TableName = refKept(nv) })
 	}
 }
 
@@ -24460,10 +26179,10 @@ func (s *state) refsOfRegisteredModel(o *resources.RegisteredModel, m *Registere
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -24472,7 +26191,7 @@ func (s *state) refsOfRegisteredModel(o *resources.RegisteredModel, m *Registere
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if len(o.CreateRegisteredModelRequest.Aliases) > 0 {
 		var lm []RegisteredModelAliasMeta
@@ -24492,34 +26211,34 @@ func (s *state) refsOfRegisteredModel(o *resources.RegisteredModel, m *Registere
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.CatalogName, "catalog_name"); nv != o.CreateRegisteredModelRequest.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.Comment, "comment"); nv != o.CreateRegisteredModelRequest.Comment {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Comment = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.CreatedBy, "created_by"); nv != o.CreateRegisteredModelRequest.CreatedBy {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.CreatedBy = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.CreatedBy = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.FullName, "full_name"); nv != o.CreateRegisteredModelRequest.FullName {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.FullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.FullName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.MetastoreId, "metastore_id"); nv != o.CreateRegisteredModelRequest.MetastoreId {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.MetastoreId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.MetastoreId = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.Name, "name"); nv != o.CreateRegisteredModelRequest.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.Owner, "owner"); nv != o.CreateRegisteredModelRequest.Owner {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Owner = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Owner = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.SchemaName, "schema_name"); nv != o.CreateRegisteredModelRequest.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.SchemaName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.StorageLocation, "storage_location"); nv != o.CreateRegisteredModelRequest.StorageLocation {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.StorageLocation = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.StorageLocation = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateRegisteredModelRequest.UpdatedBy, "updated_by"); nv != o.CreateRegisteredModelRequest.UpdatedBy {
-		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.UpdatedBy = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.UpdatedBy = refKept(nv) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -24567,10 +26286,10 @@ func (s *state) refsOfSchema(o *resources.Schema, m *SchemaMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -24579,18 +26298,22 @@ func (s *state) refsOfSchema(o *resources.Schema, m *SchemaMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateSchema.CatalogName, "catalog_name"); nv != o.CreateSchema.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CreateSchema.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateSchema.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateSchema.Comment, "comment"); nv != o.CreateSchema.Comment {
-		s.refUpd = append(s.refUpd, func() { o.CreateSchema.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateSchema.Comment = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateSchema.Name, "name"); nv != o.CreateSchema.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateSchema.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateSchema.Name = refKept(nv) })
 	}
 	if len(o.CreateSchema.Properties) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.PropertiesMeta
+		}
 		s.refPush("properties")
 		for k, e := range o.CreateSchema.Properties {
 			n := len(s.refUpd)
@@ -24600,7 +26323,14 @@ func (s *state) refsOfSchema(o *resources.Schema, m *SchemaMeta) {
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.CreateSchema.Properties[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.CreateSchema.Properties, k)
+						delete(mm, k)
+					} else {
+						o.CreateSchema.Properties[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -24615,7 +26345,7 @@ func (s *state) refsOfSchema(o *resources.Schema, m *SchemaMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateSchema.StorageRoot, "storage_root"); nv != o.CreateSchema.StorageRoot {
-		s.refUpd = append(s.refUpd, func() { o.CreateSchema.StorageRoot = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateSchema.StorageRoot = refKept(nv) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -24663,10 +26393,10 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -24675,13 +26405,13 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.CatalogName, "catalog_name"); nv != o.Secret.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.Secret.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.Comment, "comment"); nv != o.Secret.Comment {
-		s.refUpd = append(s.refUpd, func() { o.Secret.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.Comment = refKept(nv) })
 	}
 	if o.Secret.CreateTime != nil {
 		var cm *TimeMeta
@@ -24693,13 +26423,13 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Secret.CreatedBy, "created_by"); nv != o.Secret.CreatedBy {
-		s.refUpd = append(s.refUpd, func() { o.Secret.CreatedBy = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.CreatedBy = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.EffectiveOwner, "effective_owner"); nv != o.Secret.EffectiveOwner {
-		s.refUpd = append(s.refUpd, func() { o.Secret.EffectiveOwner = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.EffectiveOwner = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.EffectiveValue, "effective_value"); nv != o.Secret.EffectiveValue {
-		s.refUpd = append(s.refUpd, func() { o.Secret.EffectiveValue = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.EffectiveValue = refKept(nv) })
 	}
 	if o.Secret.ExpireTime != nil {
 		var cm *TimeMeta
@@ -24711,19 +26441,19 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Secret.FullName, "full_name"); nv != o.Secret.FullName {
-		s.refUpd = append(s.refUpd, func() { o.Secret.FullName = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.FullName = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.MetastoreId, "metastore_id"); nv != o.Secret.MetastoreId {
-		s.refUpd = append(s.refUpd, func() { o.Secret.MetastoreId = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.MetastoreId = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.Name, "name"); nv != o.Secret.Name {
-		s.refUpd = append(s.refUpd, func() { o.Secret.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.Owner, "owner"); nv != o.Secret.Owner {
-		s.refUpd = append(s.refUpd, func() { o.Secret.Owner = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.Owner = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.SchemaName, "schema_name"); nv != o.Secret.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.Secret.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.SchemaName = refKept(nv) })
 	}
 	if o.Secret.UpdateTime != nil {
 		var cm *TimeMeta
@@ -24735,10 +26465,10 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.Secret.UpdatedBy, "updated_by"); nv != o.Secret.UpdatedBy {
-		s.refUpd = append(s.refUpd, func() { o.Secret.UpdatedBy = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.UpdatedBy = refKept(nv) })
 	}
 	if nv := s.refText(o.Secret.Value, "value"); nv != o.Secret.Value {
-		s.refUpd = append(s.refUpd, func() { o.Secret.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Secret.Value = refKept(nv) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -24784,10 +26514,10 @@ func (s *state) refsOfSecretScope(o *resources.SecretScope, m *SecretScopeMeta) 
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -24796,10 +26526,10 @@ func (s *state) refsOfSecretScope(o *resources.SecretScope, m *SecretScopeMeta) 
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []SecretScopePermissionMeta
@@ -24819,7 +26549,7 @@ func (s *state) refsOfSecretScope(o *resources.SecretScope, m *SecretScopeMeta) 
 		s.refPop()
 	}
 	if nv := s.refText(string(o.BackendType), "backend_type"); nv != string(o.BackendType) {
-		s.refUpd = append(s.refUpd, func() { o.BackendType = workspace.ScopeBackendType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.BackendType = workspace.ScopeBackendType(refKept(nv)) })
 	}
 	if o.KeyvaultMetadata != nil {
 		var cm *AzureKeyVaultSecretScopeMetadataMeta
@@ -24834,16 +26564,16 @@ func (s *state) refsOfSecretScope(o *resources.SecretScope, m *SecretScopeMeta) 
 
 func (s *state) refsOfSecretScopePermission(o *resources.SecretScopePermission, m *SecretScopePermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = resources.SecretScopePermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = resources.SecretScopePermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -24871,7 +26601,7 @@ func (s *state) refsOfSnapshot(o *resources.Snapshot, m *SnapshotMeta) {
 		}
 	}
 	if nv := s.refText(o.BundleID, "bundle_id"); nv != o.BundleID {
-		s.refUpd = append(s.refUpd, func() { o.BundleID = nv })
+		s.refUpd = append(s.refUpd, func() { o.BundleID = refKept(nv) })
 	}
 	if len(o.ACL) > 0 {
 		var lm []ACLEntryMeta
@@ -24908,10 +26638,10 @@ func (s *state) refsOfSnapshot(o *resources.Snapshot, m *SnapshotMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ZipPath, "zip_path"); nv != o.ZipPath {
-		s.refUpd = append(s.refUpd, func() { o.ZipPath = nv })
+		s.refUpd = append(s.refUpd, func() { o.ZipPath = refKept(nv) })
 	}
 	if nv := s.refText(o.RemoteRoot, "remote_root"); nv != o.RemoteRoot {
-		s.refUpd = append(s.refUpd, func() { o.RemoteRoot = nv })
+		s.refUpd = append(s.refUpd, func() { o.RemoteRoot = refKept(nv) })
 	}
 }
 
@@ -24949,13 +26679,13 @@ func (s *state) refsOfSqlWarehouse(o *resources.SqlWarehouse, m *SqlWarehouseMet
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.CreateWarehouseRequest.Channel != nil {
 		var cm *ChannelMeta
@@ -24967,22 +26697,22 @@ func (s *state) refsOfSqlWarehouse(o *resources.SqlWarehouse, m *SqlWarehouseMet
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateWarehouseRequest.ClusterSize, "cluster_size"); nv != o.CreateWarehouseRequest.ClusterSize {
-		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.ClusterSize = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.ClusterSize = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateWarehouseRequest.CreatorName, "creator_name"); nv != o.CreateWarehouseRequest.CreatorName {
-		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.CreatorName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.CreatorName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateWarehouseRequest.CustomerVersionLabel, "customer_version_label"); nv != o.CreateWarehouseRequest.CustomerVersionLabel {
-		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.CustomerVersionLabel = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.CustomerVersionLabel = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateWarehouseRequest.InstanceProfileArn, "instance_profile_arn"); nv != o.CreateWarehouseRequest.InstanceProfileArn {
-		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.InstanceProfileArn = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.InstanceProfileArn = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateWarehouseRequest.Name, "name"); nv != o.CreateWarehouseRequest.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.Name = refKept(nv) })
 	}
 	if nv := s.refText(string(o.CreateWarehouseRequest.SpotInstancePolicy), "spot_instance_policy"); nv != string(o.CreateWarehouseRequest.SpotInstancePolicy) {
-		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.SpotInstancePolicy = sql.SpotInstancePolicy(nv) })
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.SpotInstancePolicy = sql.SpotInstancePolicy(refKept(nv)) })
 	}
 	if o.CreateWarehouseRequest.Tags != nil {
 		var cm *EndpointTagsMeta
@@ -24994,7 +26724,7 @@ func (s *state) refsOfSqlWarehouse(o *resources.SqlWarehouse, m *SqlWarehouseMet
 		s.refPop()
 	}
 	if nv := s.refText(string(o.CreateWarehouseRequest.WarehouseType), "warehouse_type"); nv != string(o.CreateWarehouseRequest.WarehouseType) {
-		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.WarehouseType = sql.CreateWarehouseRequestWarehouseType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.WarehouseType = sql.CreateWarehouseRequestWarehouseType(refKept(nv)) })
 	}
 	if o.Lifecycle != nil {
 		var cm *LifecycleWithStartedMeta
@@ -25026,16 +26756,16 @@ func (s *state) refsOfSqlWarehouse(o *resources.SqlWarehouse, m *SqlWarehouseMet
 
 func (s *state) refsOfSqlWarehousePermission(o *resources.SqlWarehousePermission, m *SqlWarehousePermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = sql.WarehousePermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = sql.WarehousePermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -25064,10 +26794,10 @@ func (s *state) refsOfSyncedDatabaseTable(o *resources.SyncedDatabaseTable, m *S
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -25076,7 +26806,7 @@ func (s *state) refsOfSyncedDatabaseTable(o *resources.SyncedDatabaseTable, m *S
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.SyncedDatabaseTable.DataSynchronizationStatus != nil {
 		var cm *SyncedTableStatusMeta
@@ -25088,19 +26818,19 @@ func (s *state) refsOfSyncedDatabaseTable(o *resources.SyncedDatabaseTable, m *S
 		s.refPop()
 	}
 	if nv := s.refText(o.SyncedDatabaseTable.DatabaseInstanceName, "database_instance_name"); nv != o.SyncedDatabaseTable.DatabaseInstanceName {
-		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.DatabaseInstanceName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.DatabaseInstanceName = refKept(nv) })
 	}
 	if nv := s.refText(o.SyncedDatabaseTable.EffectiveDatabaseInstanceName, "effective_database_instance_name"); nv != o.SyncedDatabaseTable.EffectiveDatabaseInstanceName {
-		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.EffectiveDatabaseInstanceName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.EffectiveDatabaseInstanceName = refKept(nv) })
 	}
 	if nv := s.refText(o.SyncedDatabaseTable.EffectiveLogicalDatabaseName, "effective_logical_database_name"); nv != o.SyncedDatabaseTable.EffectiveLogicalDatabaseName {
-		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.EffectiveLogicalDatabaseName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.EffectiveLogicalDatabaseName = refKept(nv) })
 	}
 	if nv := s.refText(o.SyncedDatabaseTable.LogicalDatabaseName, "logical_database_name"); nv != o.SyncedDatabaseTable.LogicalDatabaseName {
-		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.LogicalDatabaseName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.LogicalDatabaseName = refKept(nv) })
 	}
 	if nv := s.refText(o.SyncedDatabaseTable.Name, "name"); nv != o.SyncedDatabaseTable.Name {
-		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.Name = refKept(nv) })
 	}
 	if o.SyncedDatabaseTable.Spec != nil {
 		var cm *SyncedTableSpecMeta
@@ -25112,7 +26842,9 @@ func (s *state) refsOfSyncedDatabaseTable(o *resources.SyncedDatabaseTable, m *S
 		s.refPop()
 	}
 	if nv := s.refText(string(o.SyncedDatabaseTable.UnityCatalogProvisioningState), "unity_catalog_provisioning_state"); nv != string(o.SyncedDatabaseTable.UnityCatalogProvisioningState) {
-		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.UnityCatalogProvisioningState = database.ProvisioningInfoState(nv) })
+		s.refUpd = append(s.refUpd, func() {
+			o.SyncedDatabaseTable.UnityCatalogProvisioningState = database.ProvisioningInfoState(refKept(nv))
+		})
 	}
 }
 
@@ -25141,10 +26873,10 @@ func (s *state) refsOfVectorSearchEndpoint(o *resources.VectorSearchEndpoint, m 
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -25153,19 +26885,19 @@ func (s *state) refsOfVectorSearchEndpoint(o *resources.VectorSearchEndpoint, m 
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateEndpoint.BudgetPolicyId, "budget_policy_id"); nv != o.CreateEndpoint.BudgetPolicyId {
-		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.BudgetPolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.BudgetPolicyId = refKept(nv) })
 	}
 	if nv := s.refText(string(o.CreateEndpoint.EndpointType), "endpoint_type"); nv != string(o.CreateEndpoint.EndpointType) {
-		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.EndpointType = vectorsearch.EndpointType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.EndpointType = vectorsearch.EndpointType(refKept(nv)) })
 	}
 	if nv := s.refText(o.CreateEndpoint.Name, "name"); nv != o.CreateEndpoint.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateEndpoint.UsagePolicyId, "usage_policy_id"); nv != o.CreateEndpoint.UsagePolicyId {
-		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.UsagePolicyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.UsagePolicyId = refKept(nv) })
 	}
 	if len(o.Permissions) > 0 {
 		var lm []VectorSearchEndpointPermissionMeta
@@ -25188,16 +26920,16 @@ func (s *state) refsOfVectorSearchEndpoint(o *resources.VectorSearchEndpoint, m 
 
 func (s *state) refsOfVectorSearchEndpointPermission(o *resources.VectorSearchEndpointPermission, m *VectorSearchEndpointPermissionMeta) {
 	if nv := s.refText(string(o.Level), "level"); nv != string(o.Level) {
-		s.refUpd = append(s.refUpd, func() { o.Level = vectorsearch.VectorSearchEndpointPermissionLevel(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Level = vectorsearch.VectorSearchEndpointPermissionLevel(refKept(nv)) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 }
 
@@ -25227,10 +26959,10 @@ func (s *state) refsOfVectorSearchIndex(o *resources.VectorSearchIndex, m *Vecto
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -25239,7 +26971,7 @@ func (s *state) refsOfVectorSearchIndex(o *resources.VectorSearchIndex, m *Vecto
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if o.CreateVectorIndexRequest.DeltaSyncIndexSpec != nil {
 		var cm *DeltaSyncVectorIndexSpecRequestMeta
@@ -25260,19 +26992,19 @@ func (s *state) refsOfVectorSearchIndex(o *resources.VectorSearchIndex, m *Vecto
 		s.refPop()
 	}
 	if nv := s.refText(o.CreateVectorIndexRequest.EndpointName, "endpoint_name"); nv != o.CreateVectorIndexRequest.EndpointName {
-		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.EndpointName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.EndpointName = refKept(nv) })
 	}
 	if nv := s.refText(string(o.CreateVectorIndexRequest.IndexSubtype), "index_subtype"); nv != string(o.CreateVectorIndexRequest.IndexSubtype) {
-		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.IndexSubtype = vectorsearch.IndexSubtype(nv) })
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.IndexSubtype = vectorsearch.IndexSubtype(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.CreateVectorIndexRequest.IndexType), "index_type"); nv != string(o.CreateVectorIndexRequest.IndexType) {
-		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.IndexType = vectorsearch.VectorIndexType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.IndexType = vectorsearch.VectorIndexType(refKept(nv)) })
 	}
 	if nv := s.refText(o.CreateVectorIndexRequest.Name, "name"); nv != o.CreateVectorIndexRequest.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateVectorIndexRequest.PrimaryKey, "primary_key"); nv != o.CreateVectorIndexRequest.PrimaryKey {
-		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.PrimaryKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.PrimaryKey = refKept(nv) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -25317,10 +27049,10 @@ func (s *state) refsOfVolume(o *resources.Volume, m *VolumeMeta) {
 		}
 	}
 	if nv := s.refText(o.BaseResource.URL, "url"); nv != o.BaseResource.URL {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = refKept(nv) })
 	}
 	if nv := s.refText(o.BaseResource.ModifiedStatus, "modified_status"); nv != o.BaseResource.ModifiedStatus {
-		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = refKept(nv) })
 	}
 	if m != nil && m.LifecycleMeta != nil {
 		cm := m.LifecycleMeta
@@ -25329,28 +27061,28 @@ func (s *state) refsOfVolume(o *resources.Volume, m *VolumeMeta) {
 		s.refPop()
 	}
 	if nv := s.refText(o.ID, "id"); nv != o.ID {
-		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+		s.refUpd = append(s.refUpd, func() { o.ID = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateVolumeRequestContent.CatalogName, "catalog_name"); nv != o.CreateVolumeRequestContent.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateVolumeRequestContent.Comment, "comment"); nv != o.CreateVolumeRequestContent.Comment {
-		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.Comment = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.Comment = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateVolumeRequestContent.Name, "name"); nv != o.CreateVolumeRequestContent.Name {
-		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateVolumeRequestContent.SchemaName, "schema_name"); nv != o.CreateVolumeRequestContent.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.SchemaName = refKept(nv) })
 	}
 	if nv := s.refText(o.CreateVolumeRequestContent.StorageLocation, "storage_location"); nv != o.CreateVolumeRequestContent.StorageLocation {
-		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.StorageLocation = nv })
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.StorageLocation = refKept(nv) })
 	}
 	if nv := s.refText(string(o.CreateVolumeRequestContent.VolumeType), "volume_type"); nv != string(o.CreateVolumeRequestContent.VolumeType) {
-		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.VolumeType = catalog.VolumeType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.VolumeType = catalog.VolumeType(refKept(nv)) })
 	}
 	if nv := s.refText(o.VolumePath, "volume_path"); nv != o.VolumePath {
-		s.refUpd = append(s.refUpd, func() { o.VolumePath = nv })
+		s.refUpd = append(s.refUpd, func() { o.VolumePath = refKept(nv) })
 	}
 	if len(o.Grants) > 0 {
 		var lm []PrivilegeAssignmentMeta
@@ -25373,10 +27105,10 @@ func (s *state) refsOfVolume(o *resources.Volume, m *VolumeMeta) {
 
 func (s *state) refsOfAi21LabsConfig(o *serving.Ai21LabsConfig, m *Ai21LabsConfigMeta) {
 	if nv := s.refText(o.Ai21labsApiKey, "ai21labs_api_key"); nv != o.Ai21labsApiKey {
-		s.refUpd = append(s.refUpd, func() { o.Ai21labsApiKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.Ai21labsApiKey = refKept(nv) })
 	}
 	if nv := s.refText(o.Ai21labsApiKeyPlaintext, "ai21labs_api_key_plaintext"); nv != o.Ai21labsApiKeyPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.Ai21labsApiKeyPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.Ai21labsApiKeyPlaintext = refKept(nv) })
 	}
 }
 
@@ -25487,6 +27219,11 @@ func (s *state) refsOfAiGatewayGuardrailParameters(o *serving.AiGatewayGuardrail
 		}
 	}
 	if len(o.InvalidKeywords) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.InvalidKeywordsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("invalid_keywords")
 		for i := range o.InvalidKeywords {
 			s.refIndex(i)
@@ -25496,6 +27233,9 @@ func (s *state) refsOfAiGatewayGuardrailParameters(o *serving.AiGatewayGuardrail
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.InvalidKeywords = refCompact(o.InvalidKeywords, lm) })
+		}
 	}
 	if o.Pii != nil {
 		var cm *AiGatewayGuardrailPiiBehaviorMeta
@@ -25507,6 +27247,11 @@ func (s *state) refsOfAiGatewayGuardrailParameters(o *serving.AiGatewayGuardrail
 		s.refPop()
 	}
 	if len(o.ValidTopics) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ValidTopicsMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("valid_topics")
 		for i := range o.ValidTopics {
 			s.refIndex(i)
@@ -25516,12 +27261,15 @@ func (s *state) refsOfAiGatewayGuardrailParameters(o *serving.AiGatewayGuardrail
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ValidTopics = refCompact(o.ValidTopics, lm) })
+		}
 	}
 }
 
 func (s *state) refsOfAiGatewayGuardrailPiiBehavior(o *serving.AiGatewayGuardrailPiiBehavior, m *AiGatewayGuardrailPiiBehaviorMeta) {
 	if nv := s.refText(string(o.Behavior), "behavior"); nv != string(o.Behavior) {
-		s.refUpd = append(s.refUpd, func() { o.Behavior = serving.AiGatewayGuardrailPiiBehaviorBehavior(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Behavior = serving.AiGatewayGuardrailPiiBehaviorBehavior(refKept(nv)) })
 	}
 }
 
@@ -25591,13 +27339,13 @@ func (s *state) refsOfAiGatewayInferenceTableConfig(o *serving.AiGatewayInferenc
 		}
 	}
 	if nv := s.refText(o.CatalogName, "catalog_name"); nv != o.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.SchemaName, "schema_name"); nv != o.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = refKept(nv) })
 	}
 	if nv := s.refText(o.TableNamePrefix, "table_name_prefix"); nv != o.TableNamePrefix {
-		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = refKept(nv) })
 	}
 }
 
@@ -25625,13 +27373,13 @@ func (s *state) refsOfAiGatewayRateLimit(o *serving.AiGatewayRateLimit, m *AiGat
 		}
 	}
 	if nv := s.refText(string(o.Key), "key"); nv != string(o.Key) {
-		s.refUpd = append(s.refUpd, func() { o.Key = serving.AiGatewayRateLimitKey(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Key = serving.AiGatewayRateLimitKey(refKept(nv)) })
 	}
 	if nv := s.refText(o.Principal, "principal"); nv != o.Principal {
-		s.refUpd = append(s.refUpd, func() { o.Principal = nv })
+		s.refUpd = append(s.refUpd, func() { o.Principal = refKept(nv) })
 	}
 	if nv := s.refText(string(o.RenewalPeriod), "renewal_period"); nv != string(o.RenewalPeriod) {
-		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = serving.AiGatewayRateLimitRenewalPeriod(nv) })
+		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = serving.AiGatewayRateLimitRenewalPeriod(refKept(nv)) })
 	}
 }
 
@@ -25661,49 +27409,49 @@ func (s *state) refsOfAiGatewayUsageTrackingConfig(o *serving.AiGatewayUsageTrac
 
 func (s *state) refsOfAmazonBedrockConfig(o *serving.AmazonBedrockConfig, m *AmazonBedrockConfigMeta) {
 	if nv := s.refText(o.AwsAccessKeyId, "aws_access_key_id"); nv != o.AwsAccessKeyId {
-		s.refUpd = append(s.refUpd, func() { o.AwsAccessKeyId = nv })
+		s.refUpd = append(s.refUpd, func() { o.AwsAccessKeyId = refKept(nv) })
 	}
 	if nv := s.refText(o.AwsAccessKeyIdPlaintext, "aws_access_key_id_plaintext"); nv != o.AwsAccessKeyIdPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.AwsAccessKeyIdPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.AwsAccessKeyIdPlaintext = refKept(nv) })
 	}
 	if nv := s.refText(o.AwsRegion, "aws_region"); nv != o.AwsRegion {
-		s.refUpd = append(s.refUpd, func() { o.AwsRegion = nv })
+		s.refUpd = append(s.refUpd, func() { o.AwsRegion = refKept(nv) })
 	}
 	if nv := s.refText(o.AwsSecretAccessKey, "aws_secret_access_key"); nv != o.AwsSecretAccessKey {
-		s.refUpd = append(s.refUpd, func() { o.AwsSecretAccessKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.AwsSecretAccessKey = refKept(nv) })
 	}
 	if nv := s.refText(o.AwsSecretAccessKeyPlaintext, "aws_secret_access_key_plaintext"); nv != o.AwsSecretAccessKeyPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.AwsSecretAccessKeyPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.AwsSecretAccessKeyPlaintext = refKept(nv) })
 	}
 	if nv := s.refText(string(o.BedrockProvider), "bedrock_provider"); nv != string(o.BedrockProvider) {
-		s.refUpd = append(s.refUpd, func() { o.BedrockProvider = serving.AmazonBedrockConfigBedrockProvider(nv) })
+		s.refUpd = append(s.refUpd, func() { o.BedrockProvider = serving.AmazonBedrockConfigBedrockProvider(refKept(nv)) })
 	}
 	if nv := s.refText(o.InstanceProfileArn, "instance_profile_arn"); nv != o.InstanceProfileArn {
-		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = refKept(nv) })
 	}
 	if nv := s.refText(o.UcServiceCredentialName, "uc_service_credential_name"); nv != o.UcServiceCredentialName {
-		s.refUpd = append(s.refUpd, func() { o.UcServiceCredentialName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UcServiceCredentialName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAnthropicConfig(o *serving.AnthropicConfig, m *AnthropicConfigMeta) {
 	if nv := s.refText(o.AnthropicApiKey, "anthropic_api_key"); nv != o.AnthropicApiKey {
-		s.refUpd = append(s.refUpd, func() { o.AnthropicApiKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.AnthropicApiKey = refKept(nv) })
 	}
 	if nv := s.refText(o.AnthropicApiKeyPlaintext, "anthropic_api_key_plaintext"); nv != o.AnthropicApiKeyPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.AnthropicApiKeyPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.AnthropicApiKeyPlaintext = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfApiKeyAuth(o *serving.ApiKeyAuth, m *ApiKeyAuthMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 	if nv := s.refText(o.ValuePlaintext, "value_plaintext"); nv != o.ValuePlaintext {
-		s.refUpd = append(s.refUpd, func() { o.ValuePlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.ValuePlaintext = refKept(nv) })
 	}
 }
 
@@ -25730,34 +27478,34 @@ func (s *state) refsOfAutoCaptureConfigInput(o *serving.AutoCaptureConfigInput, 
 		}
 	}
 	if nv := s.refText(o.CatalogName, "catalog_name"); nv != o.CatalogName {
-		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = refKept(nv) })
 	}
 	if nv := s.refText(o.SchemaName, "schema_name"); nv != o.SchemaName {
-		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = refKept(nv) })
 	}
 	if nv := s.refText(o.TableNamePrefix, "table_name_prefix"); nv != o.TableNamePrefix {
-		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfBearerTokenAuth(o *serving.BearerTokenAuth, m *BearerTokenAuthMeta) {
 	if nv := s.refText(o.Token, "token"); nv != o.Token {
-		s.refUpd = append(s.refUpd, func() { o.Token = nv })
+		s.refUpd = append(s.refUpd, func() { o.Token = refKept(nv) })
 	}
 	if nv := s.refText(o.TokenPlaintext, "token_plaintext"); nv != o.TokenPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.TokenPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.TokenPlaintext = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfCohereConfig(o *serving.CohereConfig, m *CohereConfigMeta) {
 	if nv := s.refText(o.CohereApiBase, "cohere_api_base"); nv != o.CohereApiBase {
-		s.refUpd = append(s.refUpd, func() { o.CohereApiBase = nv })
+		s.refUpd = append(s.refUpd, func() { o.CohereApiBase = refKept(nv) })
 	}
 	if nv := s.refText(o.CohereApiKey, "cohere_api_key"); nv != o.CohereApiKey {
-		s.refUpd = append(s.refUpd, func() { o.CohereApiKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.CohereApiKey = refKept(nv) })
 	}
 	if nv := s.refText(o.CohereApiKeyPlaintext, "cohere_api_key_plaintext"); nv != o.CohereApiKeyPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.CohereApiKeyPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.CohereApiKeyPlaintext = refKept(nv) })
 	}
 }
 
@@ -25803,19 +27551,19 @@ func (s *state) refsOfCustomProviderConfig(o *serving.CustomProviderConfig, m *C
 		s.refPop()
 	}
 	if nv := s.refText(o.CustomProviderUrl, "custom_provider_url"); nv != o.CustomProviderUrl {
-		s.refUpd = append(s.refUpd, func() { o.CustomProviderUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.CustomProviderUrl = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfDatabricksModelServingConfig(o *serving.DatabricksModelServingConfig, m *DatabricksModelServingConfigMeta) {
 	if nv := s.refText(o.DatabricksApiToken, "databricks_api_token"); nv != o.DatabricksApiToken {
-		s.refUpd = append(s.refUpd, func() { o.DatabricksApiToken = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabricksApiToken = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabricksApiTokenPlaintext, "databricks_api_token_plaintext"); nv != o.DatabricksApiTokenPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.DatabricksApiTokenPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabricksApiTokenPlaintext = refKept(nv) })
 	}
 	if nv := s.refText(o.DatabricksWorkspaceUrl, "databricks_workspace_url"); nv != o.DatabricksWorkspaceUrl {
-		s.refUpd = append(s.refUpd, func() { o.DatabricksWorkspaceUrl = nv })
+		s.refUpd = append(s.refUpd, func() { o.DatabricksWorkspaceUrl = refKept(nv) })
 	}
 }
 
@@ -25843,6 +27591,11 @@ func (s *state) refsOfEmailNotifications(o *serving.EmailNotifications, m *Email
 		}
 	}
 	if len(o.OnUpdateFailure) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnUpdateFailureMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_update_failure")
 		for i := range o.OnUpdateFailure {
 			s.refIndex(i)
@@ -25852,8 +27605,16 @@ func (s *state) refsOfEmailNotifications(o *serving.EmailNotifications, m *Email
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnUpdateFailure = refCompact(o.OnUpdateFailure, lm) })
+		}
 	}
 	if len(o.OnUpdateSuccess) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.OnUpdateSuccessMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("on_update_success")
 		for i := range o.OnUpdateSuccess {
 			s.refIndex(i)
@@ -25863,6 +27624,9 @@ func (s *state) refsOfEmailNotifications(o *serving.EmailNotifications, m *Email
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnUpdateSuccess = refCompact(o.OnUpdateSuccess, lm) })
+		}
 	}
 }
 
@@ -25947,10 +27711,10 @@ func (s *state) refsOfEndpointCoreConfigInput(o *serving.EndpointCoreConfigInput
 
 func (s *state) refsOfEndpointTag(o *serving.EndpointTag, m *EndpointTagMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
@@ -26048,7 +27812,7 @@ func (s *state) refsOfExternalModel(o *serving.ExternalModel, m *ExternalModelMe
 		s.refPop()
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if o.OpenaiConfig != nil {
 		var cm *OpenAiConfigMeta
@@ -26069,10 +27833,10 @@ func (s *state) refsOfExternalModel(o *serving.ExternalModel, m *ExternalModelMe
 		s.refPop()
 	}
 	if nv := s.refText(string(o.Provider), "provider"); nv != string(o.Provider) {
-		s.refUpd = append(s.refUpd, func() { o.Provider = serving.ExternalModelProvider(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Provider = serving.ExternalModelProvider(refKept(nv)) })
 	}
 	if nv := s.refText(o.Task, "task"); nv != o.Task {
-		s.refUpd = append(s.refUpd, func() { o.Task = nv })
+		s.refUpd = append(s.refUpd, func() { o.Task = refKept(nv) })
 	}
 }
 
@@ -26102,61 +27866,61 @@ func (s *state) refsOfFallbackConfig(o *serving.FallbackConfig, m *FallbackConfi
 
 func (s *state) refsOfGoogleCloudVertexAiConfig(o *serving.GoogleCloudVertexAiConfig, m *GoogleCloudVertexAiConfigMeta) {
 	if nv := s.refText(o.PrivateKey, "private_key"); nv != o.PrivateKey {
-		s.refUpd = append(s.refUpd, func() { o.PrivateKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.PrivateKey = refKept(nv) })
 	}
 	if nv := s.refText(o.PrivateKeyPlaintext, "private_key_plaintext"); nv != o.PrivateKeyPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.PrivateKeyPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.PrivateKeyPlaintext = refKept(nv) })
 	}
 	if nv := s.refText(o.ProjectId, "project_id"); nv != o.ProjectId {
-		s.refUpd = append(s.refUpd, func() { o.ProjectId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ProjectId = refKept(nv) })
 	}
 	if nv := s.refText(o.Region, "region"); nv != o.Region {
-		s.refUpd = append(s.refUpd, func() { o.Region = nv })
+		s.refUpd = append(s.refUpd, func() { o.Region = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfOpenAiConfig(o *serving.OpenAiConfig, m *OpenAiConfigMeta) {
 	if nv := s.refText(o.MicrosoftEntraClientId, "microsoft_entra_client_id"); nv != o.MicrosoftEntraClientId {
-		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientId = nv })
+		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientId = refKept(nv) })
 	}
 	if nv := s.refText(o.MicrosoftEntraClientSecret, "microsoft_entra_client_secret"); nv != o.MicrosoftEntraClientSecret {
-		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientSecret = nv })
+		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientSecret = refKept(nv) })
 	}
 	if nv := s.refText(o.MicrosoftEntraClientSecretPlaintext, "microsoft_entra_client_secret_plaintext"); nv != o.MicrosoftEntraClientSecretPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientSecretPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientSecretPlaintext = refKept(nv) })
 	}
 	if nv := s.refText(o.MicrosoftEntraTenantId, "microsoft_entra_tenant_id"); nv != o.MicrosoftEntraTenantId {
-		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraTenantId = nv })
+		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraTenantId = refKept(nv) })
 	}
 	if nv := s.refText(o.OpenaiApiBase, "openai_api_base"); nv != o.OpenaiApiBase {
-		s.refUpd = append(s.refUpd, func() { o.OpenaiApiBase = nv })
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiBase = refKept(nv) })
 	}
 	if nv := s.refText(o.OpenaiApiKey, "openai_api_key"); nv != o.OpenaiApiKey {
-		s.refUpd = append(s.refUpd, func() { o.OpenaiApiKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiKey = refKept(nv) })
 	}
 	if nv := s.refText(o.OpenaiApiKeyPlaintext, "openai_api_key_plaintext"); nv != o.OpenaiApiKeyPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.OpenaiApiKeyPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiKeyPlaintext = refKept(nv) })
 	}
 	if nv := s.refText(o.OpenaiApiType, "openai_api_type"); nv != o.OpenaiApiType {
-		s.refUpd = append(s.refUpd, func() { o.OpenaiApiType = nv })
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiType = refKept(nv) })
 	}
 	if nv := s.refText(o.OpenaiApiVersion, "openai_api_version"); nv != o.OpenaiApiVersion {
-		s.refUpd = append(s.refUpd, func() { o.OpenaiApiVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiVersion = refKept(nv) })
 	}
 	if nv := s.refText(o.OpenaiDeploymentName, "openai_deployment_name"); nv != o.OpenaiDeploymentName {
-		s.refUpd = append(s.refUpd, func() { o.OpenaiDeploymentName = nv })
+		s.refUpd = append(s.refUpd, func() { o.OpenaiDeploymentName = refKept(nv) })
 	}
 	if nv := s.refText(o.OpenaiOrganization, "openai_organization"); nv != o.OpenaiOrganization {
-		s.refUpd = append(s.refUpd, func() { o.OpenaiOrganization = nv })
+		s.refUpd = append(s.refUpd, func() { o.OpenaiOrganization = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfPaLmConfig(o *serving.PaLmConfig, m *PaLmConfigMeta) {
 	if nv := s.refText(o.PalmApiKey, "palm_api_key"); nv != o.PalmApiKey {
-		s.refUpd = append(s.refUpd, func() { o.PalmApiKey = nv })
+		s.refUpd = append(s.refUpd, func() { o.PalmApiKey = refKept(nv) })
 	}
 	if nv := s.refText(o.PalmApiKeyPlaintext, "palm_api_key_plaintext"); nv != o.PalmApiKeyPlaintext {
-		s.refUpd = append(s.refUpd, func() { o.PalmApiKeyPlaintext = nv })
+		s.refUpd = append(s.refUpd, func() { o.PalmApiKeyPlaintext = refKept(nv) })
 	}
 }
 
@@ -26183,10 +27947,10 @@ func (s *state) refsOfserving_RateLimit(o *serving.RateLimit, m *serving_RateLim
 		}
 	}
 	if nv := s.refText(string(o.Key), "key"); nv != string(o.Key) {
-		s.refUpd = append(s.refUpd, func() { o.Key = serving.RateLimitKey(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Key = serving.RateLimitKey(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.RenewalPeriod), "renewal_period"); nv != string(o.RenewalPeriod) {
-		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = serving.RateLimitRenewalPeriod(nv) })
+		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = serving.RateLimitRenewalPeriod(refKept(nv)) })
 	}
 }
 
@@ -26213,10 +27977,10 @@ func (s *state) refsOfRoute(o *serving.Route, m *RouteMeta) {
 		}
 	}
 	if nv := s.refText(o.ServedEntityName, "served_entity_name"); nv != o.ServedEntityName {
-		s.refUpd = append(s.refUpd, func() { o.ServedEntityName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServedEntityName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServedModelName, "served_model_name"); nv != o.ServedModelName {
-		s.refUpd = append(s.refUpd, func() { o.ServedModelName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServedModelName = refKept(nv) })
 	}
 }
 
@@ -26253,12 +28017,16 @@ func (s *state) refsOfServedEntityInput(o *serving.ServedEntityInput, m *ServedE
 		}
 	}
 	if nv := s.refText(o.EntityName, "entity_name"); nv != o.EntityName {
-		s.refUpd = append(s.refUpd, func() { o.EntityName = nv })
+		s.refUpd = append(s.refUpd, func() { o.EntityName = refKept(nv) })
 	}
 	if nv := s.refText(o.EntityVersion, "entity_version"); nv != o.EntityVersion {
-		s.refUpd = append(s.refUpd, func() { o.EntityVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.EntityVersion = refKept(nv) })
 	}
 	if len(o.EnvironmentVars) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.EnvironmentVarsMeta
+		}
 		s.refPush("environment_vars")
 		for k, e := range o.EnvironmentVars {
 			n := len(s.refUpd)
@@ -26268,7 +28036,14 @@ func (s *state) refsOfServedEntityInput(o *serving.ServedEntityInput, m *ServedE
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.EnvironmentVars[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.EnvironmentVars, k)
+						delete(mm, k)
+					} else {
+						o.EnvironmentVars[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
@@ -26283,16 +28058,16 @@ func (s *state) refsOfServedEntityInput(o *serving.ServedEntityInput, m *ServedE
 		s.refPop()
 	}
 	if nv := s.refText(o.InstanceProfileArn, "instance_profile_arn"); nv != o.InstanceProfileArn {
-		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.WorkloadSize, "workload_size"); nv != o.WorkloadSize {
-		s.refUpd = append(s.refUpd, func() { o.WorkloadSize = nv })
+		s.refUpd = append(s.refUpd, func() { o.WorkloadSize = refKept(nv) })
 	}
 	if nv := s.refText(string(o.WorkloadType), "workload_type"); nv != string(o.WorkloadType) {
-		s.refUpd = append(s.refUpd, func() { o.WorkloadType = serving.ServingModelWorkloadType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.WorkloadType = serving.ServingModelWorkloadType(refKept(nv)) })
 	}
 }
 
@@ -26326,6 +28101,10 @@ func (s *state) refsOfServedModelInput(o *serving.ServedModelInput, m *ServedMod
 		}
 	}
 	if len(o.EnvironmentVars) > 0 {
+		var mm map[string]FieldMeta
+		if m != nil {
+			mm = m.EnvironmentVarsMeta
+		}
 		s.refPush("environment_vars")
 		for k, e := range o.EnvironmentVars {
 			n := len(s.refUpd)
@@ -26335,28 +28114,35 @@ func (s *state) refsOfServedModelInput(o *serving.ServedModelInput, m *ServedMod
 			}
 			s.refPop()
 			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() { o.EnvironmentVars[k] = e })
+				s.refUpd = append(s.refUpd, func() {
+					if string(e) == refDropped {
+						delete(o.EnvironmentVars, k)
+						delete(mm, k)
+					} else {
+						o.EnvironmentVars[k] = e
+					}
+				})
 			}
 		}
 		s.refPop()
 	}
 	if nv := s.refText(o.InstanceProfileArn, "instance_profile_arn"); nv != o.InstanceProfileArn {
-		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelName, "model_name"); nv != o.ModelName {
-		s.refUpd = append(s.refUpd, func() { o.ModelName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelName = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelVersion, "model_version"); nv != o.ModelVersion {
-		s.refUpd = append(s.refUpd, func() { o.ModelVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelVersion = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.WorkloadSize, "workload_size"); nv != o.WorkloadSize {
-		s.refUpd = append(s.refUpd, func() { o.WorkloadSize = nv })
+		s.refUpd = append(s.refUpd, func() { o.WorkloadSize = refKept(nv) })
 	}
 	if nv := s.refText(string(o.WorkloadType), "workload_type"); nv != string(o.WorkloadType) {
-		s.refUpd = append(s.refUpd, func() { o.WorkloadType = serving.ServedModelInputWorkloadType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.WorkloadType = serving.ServedModelInputWorkloadType(refKept(nv)) })
 	}
 }
 
@@ -26385,6 +28171,7 @@ func (s *state) refsOfTelemetryConfig(o *serving.TelemetryConfig, m *TelemetryCo
 		}
 	}
 	if len(o.EnabledTelemetryFeatures) > 0 {
+		n := len(s.refUpd)
 		s.refPush("enabled_telemetry_features")
 		for i := range o.EnabledTelemetryFeatures {
 			s.refIndex(i)
@@ -26394,6 +28181,9 @@ func (s *state) refsOfTelemetryConfig(o *serving.TelemetryConfig, m *TelemetryCo
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EnabledTelemetryFeatures = refCompact(o.EnabledTelemetryFeatures, nil) })
+		}
 	}
 	if o.InferenceTableConfig != nil {
 		var cm *TelemetryInferenceTableConfigMeta
@@ -26414,7 +28204,7 @@ func (s *state) refsOfTelemetryConfig(o *serving.TelemetryConfig, m *TelemetryCo
 		s.refPop()
 	}
 	if nv := s.refText(o.TelemetryProfileId, "telemetry_profile_id"); nv != o.TelemetryProfileId {
-		s.refUpd = append(s.refUpd, func() { o.TelemetryProfileId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TelemetryProfileId = refKept(nv) })
 	}
 }
 
@@ -26441,7 +28231,7 @@ func (s *state) refsOfTelemetryInferenceTableConfig(o *serving.TelemetryInferenc
 		}
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
@@ -26488,55 +28278,55 @@ func (s *state) refsOfTrafficConfig(o *serving.TrafficConfig, m *TrafficConfigMe
 
 func (s *state) refsOfUnityCatalogTableNames(o *serving.UnityCatalogTableNames, m *UnityCatalogTableNamesMeta) {
 	if nv := s.refText(o.AnnotationsTable, "annotations_table"); nv != o.AnnotationsTable {
-		s.refUpd = append(s.refUpd, func() { o.AnnotationsTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.AnnotationsTable = refKept(nv) })
 	}
 	if nv := s.refText(o.LogsTable, "logs_table"); nv != o.LogsTable {
-		s.refUpd = append(s.refUpd, func() { o.LogsTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.LogsTable = refKept(nv) })
 	}
 	if nv := s.refText(o.MetricsTable, "metrics_table"); nv != o.MetricsTable {
-		s.refUpd = append(s.refUpd, func() { o.MetricsTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.MetricsTable = refKept(nv) })
 	}
 	if nv := s.refText(o.TracesTable, "traces_table"); nv != o.TracesTable {
-		s.refUpd = append(s.refUpd, func() { o.TracesTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.TracesTable = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfACLEntry(o *snapshot.ACLEntry, m *ACLEntryMeta) {
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.PermissionLevel, "permission_level"); nv != o.PermissionLevel {
-		s.refUpd = append(s.refUpd, func() { o.PermissionLevel = nv })
+		s.refUpd = append(s.refUpd, func() { o.PermissionLevel = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfManagePrincipal(o *snapshot.ManagePrincipal, m *ManagePrincipalMeta) {
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 	if nv := s.refText(o.GroupName, "group_name"); nv != o.GroupName {
-		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+		s.refUpd = append(s.refUpd, func() { o.GroupName = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAlertStatementParameter(o *sql.AlertStatementParameter, m *AlertStatementParameterMeta) {
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 	if nv := s.refText(o.Type, "type"); nv != o.Type {
-		s.refUpd = append(s.refUpd, func() { o.Type = nv })
+		s.refUpd = append(s.refUpd, func() { o.Type = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
@@ -26565,13 +28355,13 @@ func (s *state) refsOfAlertV2Evaluation(o *sql.AlertV2Evaluation, m *AlertV2Eval
 		}
 	}
 	if nv := s.refText(string(o.ComparisonOperator), "comparison_operator"); nv != string(o.ComparisonOperator) {
-		s.refUpd = append(s.refUpd, func() { o.ComparisonOperator = sql.ComparisonOperator(nv) })
+		s.refUpd = append(s.refUpd, func() { o.ComparisonOperator = sql.ComparisonOperator(refKept(nv)) })
 	}
 	if nv := s.refText(string(o.EmptyResultState), "empty_result_state"); nv != string(o.EmptyResultState) {
-		s.refUpd = append(s.refUpd, func() { o.EmptyResultState = sql.AlertEvaluationState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.EmptyResultState = sql.AlertEvaluationState(refKept(nv)) })
 	}
 	if nv := s.refText(o.LastEvaluatedAt, "last_evaluated_at"); nv != o.LastEvaluatedAt {
-		s.refUpd = append(s.refUpd, func() { o.LastEvaluatedAt = nv })
+		s.refUpd = append(s.refUpd, func() { o.LastEvaluatedAt = refKept(nv) })
 	}
 	if o.Notification != nil {
 		var cm *AlertV2NotificationMeta
@@ -26589,7 +28379,7 @@ func (s *state) refsOfAlertV2Evaluation(o *sql.AlertV2Evaluation, m *AlertV2Eval
 		s.refPop()
 	}
 	if nv := s.refText(string(o.State), "state"); nv != string(o.State) {
-		s.refUpd = append(s.refUpd, func() { o.State = sql.AlertEvaluationState(nv) })
+		s.refUpd = append(s.refUpd, func() { o.State = sql.AlertEvaluationState(refKept(nv)) })
 	}
 	if o.Threshold != nil {
 		var cm *AlertV2OperandMeta
@@ -26690,13 +28480,13 @@ func (s *state) refsOfAlertV2Operand(o *sql.AlertV2Operand, m *AlertV2OperandMet
 
 func (s *state) refsOfAlertV2OperandColumn(o *sql.AlertV2OperandColumn, m *AlertV2OperandColumnMeta) {
 	if nv := s.refText(string(o.Aggregation), "aggregation"); nv != string(o.Aggregation) {
-		s.refUpd = append(s.refUpd, func() { o.Aggregation = sql.Aggregation(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Aggregation = sql.Aggregation(refKept(nv)) })
 	}
 	if nv := s.refText(o.Display, "display"); nv != o.Display {
-		s.refUpd = append(s.refUpd, func() { o.Display = nv })
+		s.refUpd = append(s.refUpd, func() { o.Display = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
@@ -26724,55 +28514,55 @@ func (s *state) refsOfAlertV2OperandValue(o *sql.AlertV2OperandValue, m *AlertV2
 		}
 	}
 	if nv := s.refText(o.StringValue, "string_value"); nv != o.StringValue {
-		s.refUpd = append(s.refUpd, func() { o.StringValue = nv })
+		s.refUpd = append(s.refUpd, func() { o.StringValue = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAlertV2RunAs(o *sql.AlertV2RunAs, m *AlertV2RunAsMeta) {
 	if nv := s.refText(o.ServicePrincipalName, "service_principal_name"); nv != o.ServicePrincipalName {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = refKept(nv) })
 	}
 	if nv := s.refText(o.UserName, "user_name"); nv != o.UserName {
-		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserName = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAlertV2Subscription(o *sql.AlertV2Subscription, m *AlertV2SubscriptionMeta) {
 	if nv := s.refText(o.DestinationId, "destination_id"); nv != o.DestinationId {
-		s.refUpd = append(s.refUpd, func() { o.DestinationId = nv })
+		s.refUpd = append(s.refUpd, func() { o.DestinationId = refKept(nv) })
 	}
 	if nv := s.refText(o.UserEmail, "user_email"); nv != o.UserEmail {
-		s.refUpd = append(s.refUpd, func() { o.UserEmail = nv })
+		s.refUpd = append(s.refUpd, func() { o.UserEmail = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfChannel(o *sql.Channel, m *ChannelMeta) {
 	if nv := s.refText(o.DbsqlVersion, "dbsql_version"); nv != o.DbsqlVersion {
-		s.refUpd = append(s.refUpd, func() { o.DbsqlVersion = nv })
+		s.refUpd = append(s.refUpd, func() { o.DbsqlVersion = refKept(nv) })
 	}
 	if nv := s.refText(string(o.Name), "name"); nv != string(o.Name) {
-		s.refUpd = append(s.refUpd, func() { o.Name = sql.ChannelName(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Name = sql.ChannelName(refKept(nv)) })
 	}
 }
 
 func (s *state) refsOfsql_CronSchedule(o *sql.CronSchedule, m *sql_CronScheduleMeta) {
 	if nv := s.refText(string(o.PauseStatus), "pause_status"); nv != string(o.PauseStatus) {
-		s.refUpd = append(s.refUpd, func() { o.PauseStatus = sql.SchedulePauseStatus(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = sql.SchedulePauseStatus(refKept(nv)) })
 	}
 	if nv := s.refText(o.QuartzCronSchedule, "quartz_cron_schedule"); nv != o.QuartzCronSchedule {
-		s.refUpd = append(s.refUpd, func() { o.QuartzCronSchedule = nv })
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronSchedule = refKept(nv) })
 	}
 	if nv := s.refText(o.TimezoneId, "timezone_id"); nv != o.TimezoneId {
-		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfEndpointTagPair(o *sql.EndpointTagPair, m *EndpointTagPairMeta) {
 	if nv := s.refText(o.Key, "key"); nv != o.Key {
-		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+		s.refUpd = append(s.refUpd, func() { o.Key = refKept(nv) })
 	}
 	if nv := s.refText(o.Value, "value"); nv != o.Value {
-		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+		s.refUpd = append(s.refUpd, func() { o.Value = refKept(nv) })
 	}
 }
 
@@ -26822,43 +28612,43 @@ func (s *state) refsOfTime(o *time.Time, m *TimeMeta) {
 
 func (s *state) refsOfvariable_Lookup(o *variable.Lookup, m *variable_LookupMeta) {
 	if nv := s.refText(o.Alert, "alert"); nv != o.Alert {
-		s.refUpd = append(s.refUpd, func() { o.Alert = nv })
+		s.refUpd = append(s.refUpd, func() { o.Alert = refKept(nv) })
 	}
 	if nv := s.refText(o.ClusterPolicy, "cluster_policy"); nv != o.ClusterPolicy {
-		s.refUpd = append(s.refUpd, func() { o.ClusterPolicy = nv })
+		s.refUpd = append(s.refUpd, func() { o.ClusterPolicy = refKept(nv) })
 	}
 	if nv := s.refText(o.Cluster, "cluster"); nv != o.Cluster {
-		s.refUpd = append(s.refUpd, func() { o.Cluster = nv })
+		s.refUpd = append(s.refUpd, func() { o.Cluster = refKept(nv) })
 	}
 	if nv := s.refText(o.Dashboard, "dashboard"); nv != o.Dashboard {
-		s.refUpd = append(s.refUpd, func() { o.Dashboard = nv })
+		s.refUpd = append(s.refUpd, func() { o.Dashboard = refKept(nv) })
 	}
 	if nv := s.refText(o.InstancePool, "instance_pool"); nv != o.InstancePool {
-		s.refUpd = append(s.refUpd, func() { o.InstancePool = nv })
+		s.refUpd = append(s.refUpd, func() { o.InstancePool = refKept(nv) })
 	}
 	if nv := s.refText(o.Job, "job"); nv != o.Job {
-		s.refUpd = append(s.refUpd, func() { o.Job = nv })
+		s.refUpd = append(s.refUpd, func() { o.Job = refKept(nv) })
 	}
 	if nv := s.refText(o.Metastore, "metastore"); nv != o.Metastore {
-		s.refUpd = append(s.refUpd, func() { o.Metastore = nv })
+		s.refUpd = append(s.refUpd, func() { o.Metastore = refKept(nv) })
 	}
 	if nv := s.refText(o.NotificationDestination, "notification_destination"); nv != o.NotificationDestination {
-		s.refUpd = append(s.refUpd, func() { o.NotificationDestination = nv })
+		s.refUpd = append(s.refUpd, func() { o.NotificationDestination = refKept(nv) })
 	}
 	if nv := s.refText(o.Pipeline, "pipeline"); nv != o.Pipeline {
-		s.refUpd = append(s.refUpd, func() { o.Pipeline = nv })
+		s.refUpd = append(s.refUpd, func() { o.Pipeline = refKept(nv) })
 	}
 	if nv := s.refText(o.Query, "query"); nv != o.Query {
-		s.refUpd = append(s.refUpd, func() { o.Query = nv })
+		s.refUpd = append(s.refUpd, func() { o.Query = refKept(nv) })
 	}
 	if nv := s.refText(o.ServicePrincipal, "service_principal"); nv != o.ServicePrincipal {
-		s.refUpd = append(s.refUpd, func() { o.ServicePrincipal = nv })
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipal = refKept(nv) })
 	}
 	if nv := s.refText(o.UsagePolicy, "usage_policy"); nv != o.UsagePolicy {
-		s.refUpd = append(s.refUpd, func() { o.UsagePolicy = nv })
+		s.refUpd = append(s.refUpd, func() { o.UsagePolicy = refKept(nv) })
 	}
 	if nv := s.refText(o.Warehouse, "warehouse"); nv != o.Warehouse {
-		s.refUpd = append(s.refUpd, func() { o.Warehouse = nv })
+		s.refUpd = append(s.refUpd, func() { o.Warehouse = refKept(nv) })
 	}
 }
 
@@ -26886,13 +28676,13 @@ func (s *state) refsOfTargetVariable(o *variable.TargetVariable, m *TargetVariab
 		}
 	}
 	if nv := s.refText(string(o.Type), "type"); nv != string(o.Type) {
-		s.refUpd = append(s.refUpd, func() { o.Type = variable.VariableType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Type = variable.VariableType(refKept(nv)) })
 	}
 	if nv, ok := s.refAny(o.Default, "default"); ok {
 		s.refUpd = append(s.refUpd, func() { o.Default = nv })
 	}
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if nv, ok := s.refAny(o.Value, "value"); ok {
 		s.refUpd = append(s.refUpd, func() { o.Value = nv })
@@ -26932,13 +28722,13 @@ func (s *state) refsOfVariable(o *variable.Variable, m *VariableMeta) {
 		}
 	}
 	if nv := s.refText(string(o.Type), "type"); nv != string(o.Type) {
-		s.refUpd = append(s.refUpd, func() { o.Type = variable.VariableType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.Type = variable.VariableType(refKept(nv)) })
 	}
 	if nv, ok := s.refAny(o.Default, "default"); ok {
 		s.refUpd = append(s.refUpd, func() { o.Default = nv })
 	}
 	if nv := s.refText(o.Description, "description"); nv != o.Description {
-		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+		s.refUpd = append(s.refUpd, func() { o.Description = refKept(nv) })
 	}
 	if nv, ok := s.refAny(o.Value, "value"); ok {
 		s.refUpd = append(s.refUpd, func() { o.Value = nv })
@@ -26980,6 +28770,11 @@ func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncV
 		}
 	}
 	if len(o.ColumnsToIndex) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ColumnsToIndexMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("columns_to_index")
 		for i := range o.ColumnsToIndex {
 			s.refIndex(i)
@@ -26989,8 +28784,16 @@ func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncV
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ColumnsToIndex = refCompact(o.ColumnsToIndex, lm) })
+		}
 	}
 	if len(o.ColumnsToSync) > 0 {
+		var lm *[]FieldMeta
+		if m != nil {
+			lm = &m.ColumnsToSyncMeta
+		}
+		n := len(s.refUpd)
 		s.refPush("columns_to_sync")
 		for i := range o.ColumnsToSync {
 			s.refIndex(i)
@@ -27000,6 +28803,9 @@ func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncV
 			s.refPop()
 		}
 		s.refPop()
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ColumnsToSync = refCompact(o.ColumnsToSync, lm) })
+		}
 	}
 	if len(o.EmbeddingSourceColumns) > 0 {
 		var lm []EmbeddingSourceColumnMeta
@@ -27036,13 +28842,13 @@ func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncV
 		s.refPop()
 	}
 	if nv := s.refText(o.EmbeddingWritebackTable, "embedding_writeback_table"); nv != o.EmbeddingWritebackTable {
-		s.refUpd = append(s.refUpd, func() { o.EmbeddingWritebackTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.EmbeddingWritebackTable = refKept(nv) })
 	}
 	if nv := s.refText(string(o.PipelineType), "pipeline_type"); nv != string(o.PipelineType) {
-		s.refUpd = append(s.refUpd, func() { o.PipelineType = vectorsearch.PipelineType(nv) })
+		s.refUpd = append(s.refUpd, func() { o.PipelineType = vectorsearch.PipelineType(refKept(nv)) })
 	}
 	if nv := s.refText(o.SourceTable, "source_table"); nv != o.SourceTable {
-		s.refUpd = append(s.refUpd, func() { o.SourceTable = nv })
+		s.refUpd = append(s.refUpd, func() { o.SourceTable = refKept(nv) })
 	}
 }
 
@@ -27104,19 +28910,19 @@ func (s *state) refsOfDirectAccessVectorIndexSpec(o *vectorsearch.DirectAccessVe
 		s.refPop()
 	}
 	if nv := s.refText(o.SchemaJson, "schema_json"); nv != o.SchemaJson {
-		s.refUpd = append(s.refUpd, func() { o.SchemaJson = nv })
+		s.refUpd = append(s.refUpd, func() { o.SchemaJson = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfEmbeddingSourceColumn(o *vectorsearch.EmbeddingSourceColumn, m *EmbeddingSourceColumnMeta) {
 	if nv := s.refText(o.EmbeddingModelEndpointName, "embedding_model_endpoint_name"); nv != o.EmbeddingModelEndpointName {
-		s.refUpd = append(s.refUpd, func() { o.EmbeddingModelEndpointName = nv })
+		s.refUpd = append(s.refUpd, func() { o.EmbeddingModelEndpointName = refKept(nv) })
 	}
 	if nv := s.refText(o.ModelEndpointNameForQuery, "model_endpoint_name_for_query"); nv != o.ModelEndpointNameForQuery {
-		s.refUpd = append(s.refUpd, func() { o.ModelEndpointNameForQuery = nv })
+		s.refUpd = append(s.refUpd, func() { o.ModelEndpointNameForQuery = refKept(nv) })
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
@@ -27143,16 +28949,16 @@ func (s *state) refsOfEmbeddingVectorColumn(o *vectorsearch.EmbeddingVectorColum
 		}
 	}
 	if nv := s.refText(o.Name, "name"); nv != o.Name {
-		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+		s.refUpd = append(s.refUpd, func() { o.Name = refKept(nv) })
 	}
 }
 
 func (s *state) refsOfAzureKeyVaultSecretScopeMetadata(o *workspace.AzureKeyVaultSecretScopeMetadata, m *AzureKeyVaultSecretScopeMetadataMeta) {
 	if nv := s.refText(o.DnsName, "dns_name"); nv != o.DnsName {
-		s.refUpd = append(s.refUpd, func() { o.DnsName = nv })
+		s.refUpd = append(s.refUpd, func() { o.DnsName = refKept(nv) })
 	}
 	if nv := s.refText(o.ResourceId, "resource_id"); nv != o.ResourceId {
-		s.refUpd = append(s.refUpd, func() { o.ResourceId = nv })
+		s.refUpd = append(s.refUpd, func() { o.ResourceId = refKept(nv) })
 	}
 }
 

@@ -41,11 +41,12 @@ type state struct {
 	sep   rune
 	diags Diagnostics
 	// The state of reference resolution (refs.go): the queue of updates of one round, the path of
-	// the value the walkers are at, the errors of the round, the error of the lookup in progress, and
-	// the start of a chain of keys.
+	// the value the walkers are at, the errors and the warnings of the round, the error of the lookup
+	// in progress, and the start of a chain of keys.
 	refUpd     []func()
 	refPath    []pathPart
 	refErrs    []refError
+	refWarns   Diagnostics
 	refFailure refError
 	refSeen    []string
 	// ran marks the nodes that run once, on demand or in their turn (gen/strata.go).

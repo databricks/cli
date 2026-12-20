@@ -206,6 +206,9 @@ func (s *state) refGet(key string) (any, refStatus) {
 		}
 		return v, st
 	case "var":
+		if name := key[len("var."):]; !strings.ContainsAny(name, ".[") {
+			return s.refVariable(key, name, "value", nil)
+		}
 		segs := rt.RefSegs(key)
 		if len(segs) < 2 || segs[1].IsIndex {
 			return nil, refSkip
@@ -225,24 +228,25 @@ func (s *state) refGet(key string) (any, refStatus) {
 // refVariable is the lookup of a field of variable name, and of the path rest below its value.
 // key is the reference as written, for the error.
 func (s *state) refVariable(key, name, field string, rest []rt.RefSeg) (any, refStatus) {
-	names := s.refVarNames()
-	if !slices.Contains(names, name) {
-		return nil, s.failMissing(key, name, names)
-	}
 	var v rt.Opt[any]
 	switch field {
 	case "value":
 		v = s.refVarValue(name)
 	case "default":
 		v = s.refVarDefault(name)
-	default:
+	}
+	if !v.Ok {
+		// the names are listed only for the error: a lookup that succeeds does not build the list
+		if names := s.refVarNames(); !slices.Contains(names, name) {
+			return nil, s.failMissing(key, name, names)
+		}
 		if !slices.Contains(refVariableFields, field) {
 			return nil, s.failMissing(key, field, refVariableFields)
 		}
-		// description, type and lookup are not values a config refers to: left as written
-		return nil, refSkip
-	}
-	if !v.Ok {
+		if field != "value" && field != "default" {
+			// description, type and lookup are not values a config refers to: left as written
+			return nil, refSkip
+		}
 		return nil, s.failMissing(key, field, nil)
 	}
 	// Below the value Go reports a key that a map does not have, and a value of the wrong kind. An
@@ -435,7 +439,48 @@ func (s *state) refText(v, name string) string {
 	if t, ok := fieldText(nv); ok {
 		return t
 	}
-	return v
+	if nv == nil {
+		return v
+	}
+	// A map or a list is not the value of a string: Go's normalizer warns and drops the value (X8).
+	s.refWarns = append(s.refWarns, Diagnostic{
+		Severity: diag.Warning, Summary: "expected string, found " + refKind(nv), Paths: structPaths(s.refPath),
+		Rule: Rule{Line: refRuleNormalize},
+	})
+	return refDropped
+}
+
+// refDropped is the text refText gives a string whose reference names a map or a list: the update
+// of the round removes the value (refKept for a field, refCompact for the elements of a list, and
+// the generated write-back of a map entry).
+const refDropped = "\x00dropped"
+
+// refKept is the text a string field takes from refText: empty when the value is dropped.
+func refKept(nv string) string {
+	if nv == refDropped {
+		return ""
+	}
+	return nv
+}
+
+// refCompact removes the dropped elements of a list of strings, and their metas when the list has
+// them.
+func refCompact[T ~string](xs []T, metas *[]FieldMeta) []T {
+	out := xs[:0]
+	var keep []FieldMeta
+	for i, x := range xs {
+		if string(x) == refDropped {
+			continue
+		}
+		out = append(out, x)
+		if metas != nil && i < len(*metas) {
+			keep = append(keep, (*metas)[i])
+		}
+	}
+	if metas != nil {
+		*metas = keep
+	}
+	return out
 }
 
 // refAny is one round over a free-form value: the strings inside its maps and lists are resolved, and
@@ -636,6 +681,7 @@ func (s *state) resolveRefs() {
 	for round := 1; round <= rt.MaxResolveRounds; round++ {
 		s.refUpd = s.refUpd[:0]
 		s.refErrs = s.refErrs[:0]
+		s.refWarns = s.refWarns[:0]
 		s.refPath = s.refPath[:0]
 		s.collectRefUpdates()
 		if len(s.refErrs) > 0 {
@@ -648,6 +694,7 @@ func (s *state) resolveRefs() {
 		for _, apply := range s.refUpd {
 			apply()
 		}
+		s.diags = append(s.diags, s.refWarns...)
 		if round == rt.MaxResolveRounds {
 			s.diags = append(s.diags, Diagnostic{
 				Severity: diag.Warning,
