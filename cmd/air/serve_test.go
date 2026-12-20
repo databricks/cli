@@ -1566,7 +1566,7 @@ func TestServeIsHidden(t *testing.T) {
 
 // A flag the command rejects exits 2, in JSON mode as in text mode.
 func TestServeArgumentErrorsAreUsageErrors(t *testing.T) {
-	srv, _ := serveServer(t, nil, "")
+	srv, _ := serveServer(t, newFakeEndpoints(t, nil), commandMLmodel)
 	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
 		for _, flagValues := range [][]string{
 			{"uc-model", "main.models.qwen", "endpoint-name", "ep", "model-version", "abc"},
