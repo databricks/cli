@@ -100,6 +100,12 @@ func (s *state) runSelectRules() {
 	if s.failed() {
 		return
 	}
+	s.rule_select_step_stepSelectArtifacts()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	if s.failed() {
+		return
+	}
 	s.rule_select_step_stepSelectPermissions()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -2559,6 +2565,10 @@ func (s *state) rule_resources_apps_x_description(k0 rt.Opt[string], ck0 *resour
 		s.setDResourcesAppsDescriptionIn3(ck0, mk0, rt.Some(``))
 		s.resolveResourcesAppsDescriptionIn3(ck0, mk0)
 	}
+}
+
+func (s *state) rule_select_step_stepSelectArtifacts() {
+	s.stepSelectArtifacts()
 }
 
 func (s *state) rule_step_stepPythonArtifact() {

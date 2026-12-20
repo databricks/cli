@@ -17,6 +17,44 @@ import (
 // pythonArtifact is the name of the artifact that stepPythonArtifact adds.
 const pythonArtifact = "python_artifact"
 
+// stepSelectArtifacts merges the artifacts of the selected target into the root's: an artifact of the
+// target with the name of one of the root is merged into it field by field, the target's values
+// last; another one is added (Go MergeTargetOverrides). The generator compiles this rule for the
+// root sections that are objects; artifacts is a map.
+//
+//spec:phase select
+//spec:claims bundle, workspace, artifacts, resources, sync, permissions, presets#input#1 @ artifacts
+//spec:reads targets bundle.target
+//spec:writes artifacts
+func (s *state) stepSelectArtifacts() {
+	t, tm := s.cfg.Targets[s.cfg.Bundle.Target], s.root.TargetsMeta[s.cfg.Bundle.Target]
+	if t == nil || tm == nil || tm.F[fTarget_Artifacts].Pres != Set {
+		return
+	}
+	if s.cfg.Artifacts == nil {
+		s.cfg.Artifacts = make(map[string]*config.Artifact, len(t.Artifacts))
+	}
+	if s.root.ArtifactsMeta == nil {
+		s.root.ArtifactsMeta = make(map[string]*ArtifactMeta, len(t.Artifacts))
+	}
+	for k, a := range t.Artifacts {
+		if a == nil {
+			continue
+		}
+		if dst := s.cfg.Artifacts[k]; dst != nil && tm.ArtifactsMeta[k] != nil {
+			if s.root.ArtifactsMeta[k] == nil {
+				s.root.ArtifactsMeta[k] = &ArtifactMeta{}
+			}
+			mergeArtifact(dst, s.root.ArtifactsMeta[k], a, tm.ArtifactsMeta[k])
+		} else {
+			s.cfg.Artifacts[k], s.root.ArtifactsMeta[k] = a, tm.ArtifactsMeta[k]
+		}
+	}
+	if s.root.F[fRoot_Artifacts].Pres == Absent {
+		s.root.F[fRoot_Artifacts] = tm.F[fTarget_Artifacts]
+	}
+}
+
 // stepPythonArtifact adds the artifact of a Python wheel project when the bundle declares no
 // artifacts, a task has a local library, and the bundle root has a setup.py (Go
 // artifacts.InsertPythonArtifact). An artifacts section that is written, even empty, is left alone.

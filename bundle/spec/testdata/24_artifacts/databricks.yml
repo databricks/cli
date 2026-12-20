@@ -34,3 +34,12 @@ targets:
   dynamic:
     presets:
       artifacts_dynamic_version: true
+  # the artifacts of a target are merged into the root's: by field for one of the same name
+  merged:
+    artifacts:
+      built:
+        build: make wheel
+      extra:
+        type: whl
+        build: make extra
+        dynamic_version: true

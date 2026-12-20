@@ -81,6 +81,7 @@ var stepCases = []stepCase{
 	{"19_job_lists", "prod", jobListFields, ""},
 	{"24_artifacts", "dev", []string{"artifacts"}, ""},
 	{"24_artifacts", "dynamic", []string{"artifacts"}, ""},
+	{"24_artifacts", "merged", []string{"artifacts"}, ""},
 	{"25_python_artifact", "dev", []string{"artifacts"}, ""},
 	{"25_python_artifact", "dynamic", []string{"artifacts"}, ""},
 	{"26_uc_names", "prod", ucNameFields, ""},
