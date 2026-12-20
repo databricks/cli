@@ -30,6 +30,7 @@ import (
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/process"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -283,8 +284,11 @@ Exit codes:
       after retries; the command tries later batches, but a service failure may
       or may not have written that batch, while a token failure was not sent
 
-  130 interrupted (Ctrl-C); the batch in flight may or may not have been
-      written, and later batches were not sent
+  130 stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier
+      batches stay written, the batch in flight may or may not have been
+      written, and later batches were not sent. After the report, the command
+      ends by the signal, so a shell shows 128 plus the signal number
+      (130 for Ctrl-C; always 130 on Windows)
 
 Exit code 12 means no batch was confirmed written. An interrupt stays 130 even
 after a written batch. Run the command with --debug to see the underlying error.
@@ -504,13 +508,12 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	}
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config), Store: store, CacheError: cacheError}
-	// An interrupt cancels the write so it can report the outcome.
-	ingestCtx, stop := signal.NotifyContext(ctx, os.Interrupt)
-	defer stop()
-	context.AfterFunc(ingestCtx, stop)
+	ingestCtx, caught := catchStop(ctx)
 	batches, err := ingestUnary(ingestCtx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
+	// Root ends the CLI by the signal after the report.
+	root.SetCaughtSignal(ctx, caught())
 	if err != nil {
 		return err
 	}
@@ -529,6 +532,42 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return fmt.Errorf("the records were written to %s, but printing the result failed: %w", table, err)
 	}
 	return nil
+}
+
+// catchStop returns a context that the first stop signal cancels: Ctrl-C,
+// SIGTERM (a canceled CI job, `timeout`) or the terminal closing. The write
+// then stops, so the command can still report which records were written. A
+// second signal ends the process at once. caught stops catching and returns the
+// signal that was caught, or nil.
+func catchStop(parent context.Context) (ctx context.Context, caught func() os.Signal) {
+	ctx, cancel := context.WithCancel(parent)
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, process.InterruptSignals()...)
+	got := make(chan os.Signal, 1)
+	go func() {
+		select {
+		case sig := <-sigCh:
+			signal.Stop(sigCh)
+			got <- sig
+			cancel()
+		case <-ctx.Done():
+			got <- nil
+		}
+	}()
+	return ctx, func() os.Signal {
+		cancel()
+		signal.Stop(sigCh)
+		if sig := <-got; sig != nil {
+			return sig
+		}
+		// One that arrived as the write ended, before signal.Stop.
+		select {
+		case sig := <-sigCh:
+			return sig
+		default:
+			return nil
+		}
+	}
 }
 
 // profileCredentials returns the service principal of the current OAuth M2M

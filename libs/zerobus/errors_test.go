@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,16 +22,55 @@ func TestDescribeStatusExitCodeAndOutcome(t *testing.T) {
 		exit    int
 		outcome BatchOutcome
 	}{
-		codes.InvalidArgument:    {exit: 15, outcome: BatchRejected},
-		codes.OutOfRange:         {exit: 15, outcome: BatchRejected},
-		codes.FailedPrecondition: {exit: 15, outcome: BatchRejected},
-		codes.NotFound:           {exit: 14, outcome: BatchRejected},
-		codes.PermissionDenied:   {exit: 13, outcome: BatchRejected},
-		codes.Unauthenticated:    {exit: 13, outcome: BatchRejected},
-		codes.Unimplemented:      {exit: 1, outcome: BatchRejected},
-		codes.Unavailable:        {exit: 17, outcome: BatchUnknown},
-		codes.ResourceExhausted:  {exit: 17, outcome: BatchUnknown},
-		codes.DeadlineExceeded:   {exit: 17, outcome: BatchUnknown},
+		codes.InvalidArgument: {
+			exit:    15,
+			outcome: BatchRejected,
+		},
+		codes.OutOfRange: {
+			exit:    15,
+			outcome: BatchRejected,
+		},
+		codes.FailedPrecondition: {
+			exit:    15,
+			outcome: BatchRejected,
+		},
+		codes.NotFound: {
+			exit:    14,
+			outcome: BatchRejected,
+		},
+		codes.PermissionDenied: {
+			exit:    13,
+			outcome: BatchRejected,
+		},
+		codes.Unauthenticated: {
+			exit:    13,
+			outcome: BatchRejected,
+		},
+		codes.Unimplemented: {
+			exit:    1,
+			outcome: BatchRejected,
+		},
+		codes.Unavailable: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
+		codes.ResourceExhausted: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
+		codes.DeadlineExceeded: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
+		// The SDK retries Internal and Aborted (they are not terminal statuses).
+		codes.Internal: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
+		codes.Aborted: {
+			exit:    17,
+			outcome: BatchUnknown,
+		},
 	} {
 		err := fmt.Errorf("zerobus: IngestRecords: %w", status.Error(code, "x"))
 		f := describeStatus(err, "profile P", "c.s.t", "https://1.zerobus.test")
@@ -65,6 +105,40 @@ func TestDescribeStatusQuotesServerMessage(t *testing.T) {
 	err := status.Error(codes.InvalidArgument, "Record decoder/encoder error: invalid digit found in string.")
 	f := describeStatus(err, "profile P", "c.s.t", "https://1.zerobus.test")
 	assert.Equal(t, `the server rejected the records (server message: "Record decoder/encoder error: invalid digit found in string.")`, f.cause)
+}
+
+func TestServerMessageIsCut(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		msg  string
+		want string
+	}{
+		{
+			name: "299 bytes are kept",
+			msg:  strings.Repeat("a", 299),
+			want: strings.Repeat("a", 299),
+		},
+		{
+			name: "300 bytes are kept",
+			msg:  strings.Repeat("a", 300),
+			want: strings.Repeat("a", 300),
+		},
+		{
+			name: "301 bytes are cut to 300",
+			msg:  strings.Repeat("a", 301),
+			want: strings.Repeat("a", 300) + "...",
+		},
+		{
+			// The 2-byte character takes bytes 300 and 301, so its first byte is dropped too.
+			name: "a multibyte character at the cut is dropped",
+			msg:  strings.Repeat("a", 299) + "éb",
+			want: strings.Repeat("a", 299) + "...",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, fmt.Sprintf(" (server message: %q)", tc.want), serverMessage(status.New(codes.InvalidArgument, tc.msg)))
+		})
+	}
 }
 
 func TestTokenErrorClassification(t *testing.T) {

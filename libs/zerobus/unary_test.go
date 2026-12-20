@@ -404,6 +404,12 @@ func TestWriteBatchesInterrupted(t *testing.T) {
 			want:         "no records written (batch 1 of 3 failed): the command was interrupted. Run the command again",
 		},
 		{
+			name:    "an interrupt after an auth rejection wrote nothing",
+			err:     status.Error(codes.Unauthenticated, "token expired"),
+			outcome: BatchNotSent,
+			want:    "no records written (batch 1 of 3 failed): the command was interrupted. Run the command again",
+		},
+		{
 			name:    "an interrupt while the second batch waited for its token sent nothing",
 			failAt:  1,
 			err:     &TokenError{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Err: context.Canceled},

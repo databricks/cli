@@ -33,7 +33,8 @@ const (
 	// throttled or unreachable after retries. The command tries later batches. A failed
 	// service request may or may not have been written; a token failure was not sent.
 	ExitUnavailable = 17
-	// ExitInterrupted is an interrupt (Ctrl-C), by the shell convention 128+SIGINT.
+	// ExitInterrupted is a stop signal (Ctrl-C, SIGTERM, SIGHUP), by the shell
+	// convention 128+SIGINT.
 	// The failed batch may or may not have been written, unless it was not sent yet.
 	ExitInterrupted = 130
 )

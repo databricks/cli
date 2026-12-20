@@ -101,9 +101,8 @@ func (a *attemptTracker) startBatch() {
 	a.rejected.Store(0)
 }
 
-// earlierAttemptSent reports whether an attempt got headers and was not
-// rejected on auth, so it may have written the batch. It is asked after a last
-// attempt that got no headers.
+// earlierAttemptSent reports whether an attempt of the current batch got
+// headers and was not rejected on auth, so it may have written the batch.
 func (a *attemptTracker) earlierAttemptSent() bool {
 	return a.sent.Load()-a.rejected.Load() > 0
 }
@@ -284,10 +283,11 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 	var f batchFailure
 	switch {
 	case ctx.Err() != nil:
-		// Only the interrupt handler cancels the command's context. An attempt
-		// that got no headers, such as one that waited for its token, sent nothing.
+		// Only the stop signal handler cancels the command's context. An attempt
+		// that got no headers, such as one that waited for its token, sent nothing,
+		// and one that the server rejected on auth wrote nothing.
 		outcome := BatchUnknown
-		if attempts.sent.Load() == 0 {
+		if !attempts.earlierAttemptSent() {
 			outcome = BatchNotSent
 		}
 		f = batchFailure{code: ExitInterrupted, outcome: outcome, cause: "the command was interrupted"}
@@ -308,6 +308,11 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 		}
 	default:
 		f = describeStatus(err, source, table, endpoint)
+		// A wrong endpoint behind a load balancer can complete TLS and answer
+		// Unavailable; after a written batch, the endpoint is right.
+		if written == 0 && grpcStatus(err).Code() == codes.Unavailable {
+			f.note = "If it persists, check zerobus_endpoint in " + source
+		}
 	}
 	if !attempts.connected.Load() {
 		// Without a TLS connection, no attempt sent the batch.

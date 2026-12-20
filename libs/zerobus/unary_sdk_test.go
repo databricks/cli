@@ -2,6 +2,7 @@ package zerobus
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -65,16 +66,29 @@ func fail(code codes.Code) func(context.Context) error {
 
 func succeed(context.Context) error { return nil }
 
-// writeWithSDK writes the batches with the SDK unary client, as IngestUnary
-// does, but with a short retry backoff.
-func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte) (int, error) {
+// startTokenServer starts a workspace token endpoint and returns a token source
+// for it. With refreshFails, only the first token request succeeds; later ones
+// are rejected as a wrong client secret.
+func startTokenServer(t *testing.T, refreshFails bool) *TokenSource {
+	var requests atomic.Int32
 	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests.Add(1) > 1 && refreshFails {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = fmt.Fprint(w, `{"error":"invalid_client"}`)
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"access_token":"tok","expires_in":3600}`)
 	}))
 	t.Cleanup(tokenSrv.Close)
-	tokens := &TokenSource{Host: tokenSrv.URL, WorkspaceID: "1", Table: "c.s.t", Source: "profile P", Creds: Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenSrv.Client()}
+	return &TokenSource{Host: tokenSrv.URL, WorkspaceID: "1", Table: "c.s.t", Source: "profile P", Creds: Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenSrv.Client()}
+}
+
+// writeWithSDK writes the batches with the SDK unary client, as IngestUnary
+// does, but with a short retry backoff.
+func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches [][][]byte, refreshFails bool) (int, error) {
+	tokens := startTokenServer(t, refreshFails)
 	attempts := &attemptTracker{TokenSource: tokens}
-	client, err := sdk.New(endpoint, tokenSrv.URL, sdk.WithTLSConfig(attempts.tlsConfig(true)))
+	client, err := sdk.New(endpoint, tokens.Host, sdk.WithTLSConfig(attempts.tlsConfig(true)))
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	unary, err := client.NewUnaryClientWithProvider(tokens.Table, attempts, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes), sdk.WithUnaryRecoveryBackoff(time.Millisecond))
@@ -87,11 +101,12 @@ func writeWithSDK(t *testing.T, ctx context.Context, endpoint string, batches []
 func TestWriteBatchesWithSDK(t *testing.T) {
 	batches := [][][]byte{{[]byte(`{"a":1}`)}, {[]byte(`{"a":2}`)}}
 	for _, tc := range []struct {
-		name     string
-		answers  []func(context.Context) error
-		written  int
-		exitCode int
-		progress WriteProgress
+		name         string
+		answers      []func(context.Context) error
+		refreshFails bool
+		written      int
+		exitCode     int
+		progress     WriteProgress
 	}{
 		{
 			name:    "all batches are written",
@@ -119,6 +134,25 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 			progress: WriteProgress{Failed: 1, Total: 2, Outcome: BatchRejected},
 		},
 		{
+			name: "a failed token refresh after an auth rejection was not written",
+			answers: []func(context.Context) error{
+				fail(codes.Unauthenticated),
+			},
+			refreshFails: true,
+			exitCode:     ExitCredentialsRejected,
+			progress:     WriteProgress{Failed: 1, Total: 2, Outcome: BatchNotSent},
+		},
+		{
+			name: "a failed token refresh after an unavailable attempt may have been written",
+			answers: []func(context.Context) error{
+				fail(codes.Unavailable),
+				fail(codes.Unauthenticated),
+			},
+			refreshFails: true,
+			exitCode:     ExitCredentialsRejected,
+			progress:     WriteProgress{Failed: 1, Total: 2, Outcome: BatchUnknown},
+		},
+		{
 			name:     "an endpoint without Zerobus",
 			answers:  []func(context.Context) error{fail(codes.Unimplemented)},
 			exitCode: 1,
@@ -134,7 +168,7 @@ func TestWriteBatchesWithSDK(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			endpoint := startZerobusServer(t, tc.answers...)
-			written, err := writeWithSDK(t, t.Context(), endpoint, batches)
+			written, err := writeWithSDK(t, t.Context(), endpoint, batches, tc.refreshFails)
 			assert.Equal(t, tc.written, written)
 			if tc.exitCode == 0 {
 				require.NoError(t, err)
@@ -160,7 +194,7 @@ func TestWriteBatchesWithSDKWithoutConnection(t *testing.T) {
 	endpoint := "https://" + lis.Addr().String()
 	require.NoError(t, lis.Close())
 
-	_, err = writeWithSDK(t, t.Context(), endpoint, [][][]byte{{[]byte(`{"a":1}`)}})
+	_, err = writeWithSDK(t, t.Context(), endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false)
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitUnavailable, exitErr.Code)
@@ -179,7 +213,7 @@ func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
 		<-callCtx.Done()
 		return callCtx.Err()
 	})
-	_, err := writeWithSDK(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}})
+	_, err := writeWithSDK(t, ctx, endpoint, [][][]byte{{[]byte(`{"a":1}`)}}, false)
 	exitErr, ok := errors.AsType[*ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, ExitInterrupted, exitErr.Code)
@@ -187,4 +221,19 @@ func TestWriteBatchesWithSDKInterrupted(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchUnknown}, writeErr.Progress)
 	assert.EqualError(t, err, "record 1 failed, so it may or may not have been written: the command was interrupted. Check the table for record 1 before you run the command again: a new run can write it twice")
+}
+
+// IngestUnary must connect through the attempt tracker: otherwise every server
+// rejection reads as "could not connect".
+func TestIngestUnaryReportsServerRejection(t *testing.T) {
+	endpoint := startZerobusServer(t, fail(codes.InvalidArgument))
+	tokens := startTokenServer(t, false)
+	_, err := IngestUnary(t.Context(), endpoint, tokens.Host, tokens, []json.RawMessage{json.RawMessage(`{"a":1}`)}, true)
+	exitErr, ok := errors.AsType[*ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, ExitInvalidInput, exitErr.Code)
+	writeErr, ok := errors.AsType[*WriteError](err)
+	require.True(t, ok)
+	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchRejected}, writeErr.Progress)
+	assert.Contains(t, err.Error(), `(server message: "server says InvalidArgument")`)
 }

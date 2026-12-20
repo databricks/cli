@@ -81,8 +81,11 @@ Exit codes:
       after retries; the command tries later batches, but a service failure may
       or may not have written that batch, while a token failure was not sent
 
-  130 interrupted (Ctrl-C); the batch in flight may or may not have been
-      written, and later batches were not sent
+  130 stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier
+      batches stay written, the batch in flight may or may not have been
+      written, and later batches were not sent. After the report, the command
+      ends by the signal, so a shell shows 128 plus the signal number
+      (130 for Ctrl-C; always 130 on Windows)
 
 Exit code 12 means no batch was confirmed written. An interrupt stays 130 even
 after a written batch. Run the command with --debug to see the underlying error.
