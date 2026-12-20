@@ -174,7 +174,7 @@ func (d *decoder) reflPlain(v *yaml.Node, t *reflType, dst reflect.Value, fm *Fi
 			*dst.Addr().Interface().(*[]string) = out
 			return true
 		}
-		reflResize(dst, t.empty, len(items))
+		reflResize(dst, len(items))
 		kept := 0
 		for _, it := range items {
 			d.pushIndex(kept)
@@ -242,8 +242,8 @@ func (d *decoder) reflObjectList(v *yaml.Node, f *reflField, dst, dstMeta reflec
 	}
 	el := f.t.elem
 	st := el.info()
-	reflResize(dst, f.t.empty, len(items))
-	reflResize(dstMeta, f.metaEmpty, len(items))
+	reflResize(dst, len(items))
+	reflResize(dstMeta, len(items))
 	var scratch FieldMeta
 	kept := 0
 	for _, it := range items {

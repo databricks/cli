@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -47,8 +48,6 @@ type reflType struct {
 	shorthand bool
 	// zero is the nil of a pointer type, for a map entry written as null.
 	zero reflect.Value
-	// empty is the list type's slice of no elements, for a list written empty.
-	empty reflect.Value
 }
 
 // reflField is one decoded key of a struct. Its number in the meta's F array is its index in
@@ -62,8 +61,6 @@ type reflField struct {
 	// meta is the index of the field's child meta in the meta struct, or -1; metaTyp is its type.
 	meta    int
 	metaTyp reflect.Type
-	// metaEmpty is the child meta of an empty list of objects.
-	metaEmpty reflect.Value
 	// strMetas marks a child meta of type map[string]FieldMeta, written without reflection.
 	strMetas bool
 	// forceSend is the path of the ForceSendFields list that takes a written zero, or nil.
@@ -78,7 +75,6 @@ type reflStruct struct {
 var (
 	reflStructs       sync.Map // reflect.Type of a struct -> *reflStruct
 	fieldMetaType     = reflect.TypeFor[FieldMeta]()
-	stringType        = reflect.TypeFor[string]()
 	stringsType       = reflect.TypeFor[[]string]()
 	stringMapType     = reflect.TypeFor[map[string]string]()
 	stringMetasType   = reflect.TypeFor[map[string]FieldMeta]()
@@ -100,9 +96,105 @@ func (t *reflType) info() *reflStruct {
 	return st
 }
 
+// reflCand is a field of a struct or of a struct it embeds, before the choice between fields of
+// the same key.
+type reflCand struct {
+	sf    reflect.StructField
+	key   string
+	omit  bool
+	depth int
+	index []int
+	// forceSend is the path of the ForceSendFields list of the struct that declares the field, or nil.
+	forceSend []int
+}
+
+// reflCollect lists the encoded fields of t in order, with the fields of embedded structs in the
+// place of the embedding, as the generator's model does.
+func reflCollect(out []reflCand, t reflect.Type, prefix []int, depth int) []reflCand {
+	first := len(out)
+	var forceSend []int
+	for i := range t.NumField() {
+		sf := t.Field(i)
+		index := append(append(make([]int, 0, len(prefix)+1), prefix...), i)
+		if sf.Anonymous {
+			if emb := reflEmbedded(sf.Type); emb != nil {
+				out = reflCollect(out, emb, index, depth+1)
+				continue
+			}
+		}
+		if sf.Name == "ForceSendFields" {
+			forceSend = index
+		}
+		if !sf.IsExported() {
+			continue
+		}
+		key, omit := reflJSONKey(sf)
+		if key == "" {
+			continue
+		}
+		out = append(out, reflCand{sf: sf, key: key, omit: omit, depth: depth, index: index})
+	}
+	if forceSend != nil {
+		for i := first; i < len(out); i++ {
+			if out[i].depth == depth {
+				out[i].forceSend = forceSend
+			}
+		}
+	}
+	return out
+}
+
+// buildReflStruct is the table of struct t, whose meta struct is meta. A key that several fields
+// have goes to the shallowest one, as in encoding/json, and to the first of these.
 func buildReflStruct(t, meta reflect.Type) *reflStruct {
-	st := &reflStruct{byName: map[string]int32{}}
-	st.flatten(t, meta, nil, 0, reflJSONDepths(t, 0, map[string]int{}))
+	cands := reflCollect(make([]reflCand, 0, 2*t.NumField()), t, nil, 0)
+	depths := make(map[string]int, len(cands))
+	for i := range cands {
+		if d, ok := depths[cands[i].key]; !ok || cands[i].depth < d {
+			depths[cands[i].key] = cands[i].depth
+		}
+	}
+	// the child metas follow Self and F, each named after its field
+	type childMeta struct {
+		index int
+		typ   reflect.Type
+	}
+	metas := make(map[string]childMeta, meta.NumField())
+	for j := 2; j < meta.NumField(); j++ {
+		mf := meta.Field(j)
+		metas[strings.TrimSuffix(mf.Name, "Meta")] = childMeta{j, mf.Type}
+	}
+	st := &reflStruct{byName: make(map[string]int32, len(depths)), fields: make([]reflField, 0, len(depths))}
+	types := make([]reflType, len(depths))
+	for i := range cands {
+		c := &cands[i]
+		if depths[c.key] != c.depth {
+			continue
+		}
+		if _, ok := st.byName[c.key]; ok {
+			continue
+		}
+		ft := &types[len(st.fields)]
+		initReflType(ft, c.sf.Type)
+		f := reflField{name: c.key, goName: c.sf.Name, index: c.index, t: ft, meta: -1}
+		if mf, ok := metas[c.sf.Name]; ok {
+			f.meta, f.metaTyp = mf.index, mf.typ
+			f.strMetas = mf.typ == stringMetasType
+			switch {
+			case ft.kind == rObj:
+				ft.metaTyp = mf.typ.Elem()
+			case ft.kind == rList && ft.elem.kind == rObj:
+				ft.elem.metaTyp = mf.typ.Elem()
+			case ft.kind == rMap && ft.elem.kind == rObj:
+				ft.elem.metaTyp = mf.typ.Elem().Elem()
+			}
+		}
+		if c.omit && !ft.ptr && ft.kind < rAny {
+			f.forceSend = c.forceSend
+		}
+		st.byName[c.key] = int32(len(st.fields))
+		st.fields = append(st.fields, f)
+	}
 	return st
 }
 
@@ -123,7 +215,7 @@ func reflJSONKey(sf reflect.StructField) (string, bool) {
 	key := sf.Name
 	omit := false
 	if tag, ok := sf.Tag.Lookup("json"); ok {
-		name, opts, _ := cutComma(tag)
+		name, opts, _ := strings.Cut(tag, ",")
 		if name == "-" {
 			return "", false
 		}
@@ -132,94 +224,14 @@ func reflJSONKey(sf reflect.StructField) (string, bool) {
 		}
 		for opts != "" {
 			var o string
-			o, opts, _ = cutComma(opts)
+			o, opts, _ = strings.Cut(opts, ",")
 			omit = omit || o == "omitempty" || o == "omitzero"
 		}
 	}
 	return key, omit
 }
 
-func cutComma(s string) (string, string, bool) {
-	for i := range len(s) {
-		if s[i] == ',' {
-			return s[:i], s[i+1:], true
-		}
-	}
-	return s, "", false
-}
-
-// reflJSONDepths maps every JSON key of t to the depth of the field encoding/json uses for it:
-// the shallowest one.
-func reflJSONDepths(t reflect.Type, depth int, out map[string]int) map[string]int {
-	for i := range t.NumField() {
-		sf := t.Field(i)
-		if sf.Anonymous && reflEmbedded(sf.Type) != nil {
-			reflJSONDepths(reflEmbedded(sf.Type), depth+1, out)
-			continue
-		}
-		if !sf.IsExported() {
-			continue
-		}
-		key, _ := reflJSONKey(sf)
-		if key == "" {
-			continue
-		}
-		if d, ok := out[key]; !ok || depth < d {
-			out[key] = depth
-		}
-	}
-	return out
-}
-
-// flatten adds the JSON keys of t, promoting the keys of embedded structs as encoding/json does.
-func (st *reflStruct) flatten(t, meta reflect.Type, prefix []int, depth int, depths map[string]int) {
-	forceSend := -1
-	for i := range t.NumField() {
-		if sf := t.Field(i); sf.Name == "ForceSendFields" && !sf.Anonymous {
-			forceSend = i
-		}
-	}
-	for i := range t.NumField() {
-		sf := t.Field(i)
-		index := append(append(make([]int, 0, len(prefix)+1), prefix...), i)
-		if sf.Anonymous && reflEmbedded(sf.Type) != nil {
-			st.flatten(reflEmbedded(sf.Type), meta, index, depth+1, depths)
-			continue
-		}
-		if !sf.IsExported() {
-			continue
-		}
-		key, omit := reflJSONKey(sf)
-		if key == "" || depths[key] != depth {
-			continue
-		}
-		if _, ok := st.byName[key]; ok {
-			continue
-		}
-		f := reflField{name: key, goName: sf.Name, index: index, t: newReflType(sf.Type), meta: -1}
-		if mf, ok := meta.FieldByName(sf.Name + "Meta"); ok {
-			f.meta, f.metaTyp = mf.Index[0], mf.Type
-			f.strMetas = mf.Type == stringMetasType
-			switch {
-			case f.t.kind == rObj:
-				f.t.metaTyp = mf.Type.Elem()
-			case f.t.kind == rList && f.t.elem.kind == rObj:
-				f.t.elem.metaTyp = mf.Type.Elem()
-				f.metaEmpty = reflect.MakeSlice(mf.Type, 0, 0)
-			case f.t.kind == rMap && f.t.elem.kind == rObj:
-				f.t.elem.metaTyp = mf.Type.Elem().Elem()
-			}
-		}
-		if forceSend >= 0 && omit && !f.t.ptr && f.t.kind < rAny {
-			f.forceSend = append(index[:len(index)-1:len(index)-1], forceSend)
-		}
-		st.byName[key] = int32(len(st.fields))
-		st.fields = append(st.fields, f)
-	}
-}
-
-func newReflType(t reflect.Type) *reflType {
-	rt := &reflType{}
+func initReflType(rt *reflType, t reflect.Type) {
 	if t.Kind() == reflect.Pointer {
 		rt.ptr = true
 		rt.zero = reflect.Zero(t)
@@ -241,19 +253,19 @@ func newReflType(t reflect.Type) *reflType {
 		rt.kind = rObj
 		rt.shorthand = rt.ptr && t == shorthandElemType
 	case reflect.Slice:
-		rt.kind, rt.elem = rList, newReflType(t.Elem())
+		rt.kind, rt.elem = rList, &reflType{}
+		initReflType(rt.elem, t.Elem())
 		rt.strs = t == stringsType
-		rt.empty = reflect.MakeSlice(t, 0, 0)
 	case reflect.Map:
 		if t.Key().Kind() != reflect.String {
 			panic(fmt.Sprintf("map key %s is not a string", t.Key()))
 		}
-		rt.kind, rt.elem = rMap, newReflType(t.Elem())
+		rt.kind, rt.elem = rMap, &reflType{}
+		initReflType(rt.elem, t.Elem())
 		rt.strs = t == stringMapType
 	default:
 		panic(fmt.Sprintf("kind %s is not supported", t.Kind()))
 	}
-	return rt
 }
 
 // reflAt is the field of v at the index path. An embedded pointer on the way is allocated.
@@ -272,9 +284,9 @@ func reflAt(v reflect.Value, index []int) reflect.Value {
 
 // reflResize makes the slice dst, which is addressable, a new slice of n zero elements. The slice
 // is grown in place, since a slice made by reflection costs an allocation for its header.
-func reflResize(dst, empty reflect.Value, n int) {
+func reflResize(dst reflect.Value, n int) {
 	if n == 0 {
-		dst.Set(empty)
+		dst.Set(reflect.MakeSlice(dst.Type(), 0, 0))
 		return
 	}
 	dst.SetZero()

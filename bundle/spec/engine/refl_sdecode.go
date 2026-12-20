@@ -168,7 +168,7 @@ func (d *sdec) sreflPlain(v int32, t *reflType, dst reflect.Value, fm *FieldMeta
 			*dst.Addr().Interface().(*[]string) = out
 			return true
 		}
-		reflResize(dst, t.empty, size)
+		reflResize(dst, size)
 		kept := 0
 		for it, end := sv+1, d.ev[sv].End; it < end; it = d.after(it) {
 			d.pushIndex(kept)
@@ -237,8 +237,8 @@ func (d *sdec) sreflObjectList(v int32, f *reflField, dst, dstMeta reflect.Value
 	el := f.t.elem
 	st := el.info()
 	size := d.count(sv)
-	reflResize(dst, f.t.empty, size)
-	reflResize(dstMeta, f.metaEmpty, size)
+	reflResize(dst, size)
+	reflResize(dstMeta, size)
 	var scratch FieldMeta
 	kept := 0
 	for it, end := sv+1, d.ev[sv].End; it < end; it = d.after(it) {
