@@ -182,7 +182,7 @@ func validateServeFlags(opts serveOptions) error {
 // the result.
 func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, error) {
 	if err := validateServeFlags(opts); err != nil {
-		return nil, err
+		return nil, exitcode.AsUsage(err)
 	}
 	cfg := &serveConfig{}
 	blankVersion := false
@@ -211,7 +211,7 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		cfg.ModelVersion = &opts.modelVersion
 	}
 	if opts.file == "" && (cfg.UCModel == "" || cfg.Endpoint == "") {
-		return nil, errors.New("set --file, or both --uc-model and --endpoint-name")
+		return nil, exitcode.AsUsage(errors.New("set --file, or both --uc-model and --endpoint-name"))
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err

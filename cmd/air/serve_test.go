@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
@@ -1083,4 +1084,20 @@ func TestStoppedBeforeServing(t *testing.T) {
 
 func TestServeIsHidden(t *testing.T) {
 	assert.True(t, newServeCommand().Hidden)
+}
+
+// A flag the command rejects exits 2, in JSON mode as in text mode.
+func TestServeArgumentErrorsAreUsageErrors(t *testing.T) {
+	srv, _ := serveServer(t, nil, "")
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		for _, flagValues := range [][]string{
+			{"uc-model", "main.models.qwen", "endpoint-name", "ep", "model-version", "abc"},
+			{"uc-model", "main.models.qwen"},
+		} {
+			var buf bytes.Buffer
+			err := runModelCmd(t, newServeCommand(), out, &buf, srv.URL, flagValues...)
+			require.Error(t, err)
+			assert.Equal(t, exitcode.Usage, root.ExitStatus(err), "%s %v", out, flagValues)
+		}
+	}
 }
