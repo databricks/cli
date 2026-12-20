@@ -33,12 +33,12 @@ func TestSignalExitCodeHelper(t *testing.T) {
 		t.Skip("run by TestSignalExitCodes")
 	}
 	original := ingestUnary
-	ingestUnary = func(ctx context.Context, _, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, onBatchError func(string)) (int, error) {
+	ingestUnary = func(ctx context.Context, _, host string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool, logRetry, onBatchError func(string)) (int, error) {
 		fmt.Fprintln(os.Stderr, "SIGNAL_READY")
 		<-ctx.Done()
 		// Two batches make the text report include the batch exit code.
 		row := json.RawMessage(`{"a":"` + strings.Repeat("x", 5*1024*1024) + `"}`)
-		return original(ctx, "https://127.0.0.1:1", host, tokens, []json.RawMessage{row, row}, false, onBatchError)
+		return original(ctx, "https://127.0.0.1:1", host, tokens, []json.RawMessage{row, row}, false, logRetry, onBatchError)
 	}
 	cli := root.NewTree(t.Context())
 	cli.Add(Spec)

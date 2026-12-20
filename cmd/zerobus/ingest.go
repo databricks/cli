@@ -511,7 +511,9 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: cfg.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(cfg), Store: store, CacheError: cacheError}
 	ingestCtx, caught := catchStop(ctx)
-	batches, err := ingestUnary(ingestCtx, endpoint, cfg.Host, tokens, rows, cfg.InsecureSkipVerify, func(message string) {
+	batches, err := ingestUnary(ingestCtx, endpoint, cfg.Host, tokens, rows, cfg.InsecureSkipVerify, func(line string) {
+		cmdio.LogString(ctx, line)
+	}, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
 	// Root ends the CLI by the signal after the report.
