@@ -286,8 +286,8 @@ Exit codes:
   130 interrupted (Ctrl-C); the batch in flight may or may not have been
       written, and later batches were not sent
 
-Exit code 12 means no batch was confirmed written. Run the command with --debug
-to see the underlying error.
+Exit code 12 means no batch was confirmed written. An interrupt stays 130 even
+after a written batch. Run the command with --debug to see the underlying error.
 
 With --output json, errors that the command reports go to stdout as a JSON
 object. For a failed write, of one batch or many, error.batches lists each
