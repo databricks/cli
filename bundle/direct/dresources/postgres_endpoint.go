@@ -3,6 +3,7 @@ package dresources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -180,7 +181,7 @@ func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, req postgres
 	remote, err := r.waitForReconciliation(ctx, result.Name)
 	if err != nil {
 		// The operation finished, so the endpoint exists even though it has not settled yet.
-		return nil, createdPartially(result.Name, config, err)
+		return nil, createdPartially(result.Name, config, fmt.Errorf("waiting for it to settle failed: %w", err))
 	}
 	return remote, nil
 }

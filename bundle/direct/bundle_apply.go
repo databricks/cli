@@ -216,7 +216,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 					warning := diag.Warningf("%s: recording failure: %s", errorPrefix, recordErr)
 					logdiag.LogDiag(ctx, warning[0])
 				}
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				logdiag.LogError(ctx, applyError(errorPrefix, resourceKey, err))
 				return false
 			}
 			if d.createNotWaited {
@@ -445,4 +445,21 @@ func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) s
 		return fmt.Sprintf("Skipped %s: its references resolved to the deployed values, so the planned %s is not needed", key, planned)
 	}
 	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned, key, actual)
+}
+
+// applyError is the error a deploy reports for a resource whose Deploy failed. A resource the
+// failed call still changed (see dresources.PartialStateError) is reported as what was done and
+// then what failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
+// since "cannot create" would say it does not exist. The summary still counts it as failed: the
+// next deploy finishes it.
+func applyError(errorPrefix, resourceKey string, err error) error {
+	partial, ok := errors.AsType[*dresources.PartialStateError](err)
+	if !ok {
+		return fmt.Errorf("%s: %w", errorPrefix, err)
+	}
+	done := "updated"
+	if partial.ID != "" {
+		done = "created"
+	}
+	return fmt.Errorf("%s %s, but %w", done, resourceKey, err)
 }

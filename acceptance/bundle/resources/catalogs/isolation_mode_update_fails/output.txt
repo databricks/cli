@@ -4,7 +4,7 @@
 >>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot create resources.catalogs.catalog1: catalog mycatalog was created but setting isolation_mode failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+Error: created resources.catalogs.catalog1, but setting isolation_mode failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/catalogs/mycatalog
 HTTP Status: 400 Bad Request

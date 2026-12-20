@@ -22,13 +22,16 @@ func (e *PartialStateError) Error() string { return e.err.Error() }
 func (e *PartialStateError) Unwrap() error { return e.err }
 
 // createdPartially is returned by DoCreate when the resource was created with id but a later
-// call that configures it, or the wait for it, failed with err.
+// call that configures it, or the wait for it, failed with err. err names the step that failed,
+// e.g. "setting isolation_mode failed: ...": the deploy reports it as "created <resource>, but
+// <err>".
 func createdPartially(id string, state any, err error) error {
 	return &PartialStateError{ID: id, State: state, err: err}
 }
 
 // updatedPartially is returned by DoUpdate when some of its calls were applied before one failed
-// with err.
+// with err. As for createdPartially, err names the step that failed; the deploy reports it as
+// "updated <resource>, but <err>".
 func updatedPartially(state any, err error) error {
 	return &PartialStateError{ID: "", State: state, err: err}
 }
