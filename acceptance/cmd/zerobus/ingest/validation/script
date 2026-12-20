@@ -202,6 +202,10 @@ title "an auth_type from the environment names the variable"
 trace musterr DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL_WITH_ENDPOINT DATABRICKS_AUTH_TYPE=pat $CLI zerobus ingest main.default.events --records "$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "an auth_type from the environment is named for a profile without credentials"
+trace musterr DATABRICKS_CONFIG_PROFILE=CLIENT_ID_ONLY DATABRICKS_AUTH_TYPE=pat $CLI zerobus ingest main.default.events --records "$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "a host that is not a URL is refused"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile INVALID_HOST
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
