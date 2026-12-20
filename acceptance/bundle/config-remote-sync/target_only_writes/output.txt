@@ -88,6 +88,10 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
       "description": {
         "operation": "remove"
       },
+      "tags['dev']": {
+        "operation": "add",
+        "value": "preset-edit"
+      },
       "tags['team']": {
         "operation": "add",
         "value": "data"
@@ -124,12 +128,13 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 +        owner: all
 
  targets:
-@@ -34,6 +38,6 @@
+@@ -34,6 +38,7 @@
          target_job:
            name: target-[UNIQUE_NAME]
 -          # An alias of shared_job's anchor, which shared_job keeps when this is removed.
 -          description: *shared_description
 +          tags:
++            dev: preset-edit
 +            team: data
          shared_job:
            max_concurrent_runs: 2

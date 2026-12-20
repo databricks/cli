@@ -15,9 +15,11 @@ split_id="$(read_id.py split_job)"
 top_merge_id="$(read_id.py top_merge_job)"
 
 title "Edit the jobs in the UI"
-# The tag goes under targets.dev, and the alias is removed from targets.dev only.
+# The new tag and the dev tag that mode: development sets go under targets.dev, and the
+# alias is removed from targets.dev only.
 edit_resource.py jobs $target_id <<EOF2
 r["tags"]["team"] = "data"
+r["tags"]["dev"] = "preset-edit"
 r.pop("description", None)
 EOF2
 # The top level and targets.dev both set the description and run_as of both_job, so
