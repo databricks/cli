@@ -81,6 +81,7 @@ func genTable(g *schema.Graph) []byte {
 		}
 	}
 
+	w("// SchemaFingerprint is schema.Graph.Fingerprint at generation time.\nconst SchemaFingerprint = %q\n\n", g.Fingerprint())
 	w("const rootType = %d\n\n", g.Root.ID)
 	w("var types = [%d]tdesc{\n", len(g.Types))
 	for _, t := range g.Types {

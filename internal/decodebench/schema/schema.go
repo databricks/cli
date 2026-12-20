@@ -6,6 +6,8 @@
 package schema
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"reflect"
 	"sort"
@@ -232,4 +234,26 @@ func (g *Graph) NumFields() (structs, fields int) {
 		}
 	}
 	return
+}
+
+// Fingerprint hashes everything the generated decoders depend on: types,
+// kinds, field names, Go paths and ForceSendFields ownership. Generated code
+// records it; a test compares it with the live structs so that a stale
+// generation fails CI instead of silently dropping new fields.
+func (g *Graph) Fingerprint() string {
+	h := sha256.New()
+	for _, t := range g.Types {
+		fmt.Fprintf(h, "%d %s %s", t.ID, t.Kind, t.RT)
+		if t.Elem != nil {
+			fmt.Fprintf(h, " elem=%d", t.Elem.ID)
+		}
+		if t.Key != nil {
+			fmt.Fprintf(h, " key=%s", t.Key.RT)
+		}
+		h.Write([]byte{'\n'})
+		for _, f := range t.Fields {
+			fmt.Fprintf(h, "  %s %s %v %d %v %v\n", f.Name, f.GoName, f.Index, f.Type.ID, f.HasFSF, f.FSFIndex)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }

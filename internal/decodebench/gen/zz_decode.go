@@ -33,6 +33,9 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+// SchemaFingerprint is schema.Graph.Fingerprint at generation time.
+const SchemaFingerprint = "d9d7e85d2c915dd2"
+
 func Decode(file string, doc *yaml.Node, out *config.Root) *core.Result {
 	st := core.NewState(file)
 	root := core.Root(doc)

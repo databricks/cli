@@ -33,6 +33,9 @@ import (
 	"unsafe"
 )
 
+// SchemaFingerprint is schema.Graph.Fingerprint at generation time.
+const SchemaFingerprint = "d9d7e85d2c915dd2"
+
 const rootType = 0
 
 var types = [1314]tdesc{

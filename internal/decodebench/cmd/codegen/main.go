@@ -132,6 +132,7 @@ func genDecoders(g *schema.Graph) []byte {
 	var body bytes.Buffer
 	w := func(format string, args ...any) { fmt.Fprintf(&body, format, args...) }
 
+	w("// SchemaFingerprint is schema.Graph.Fingerprint at generation time.\nconst SchemaFingerprint = %q\n\n", g.Fingerprint())
 	rootExpr := im.expr(g.Root.RT)
 	w("func Decode(file string, doc *yaml.Node, out *%s) *core.Result {\n", rootExpr)
 	w("st := core.NewState(file)\nroot := core.Root(doc)\nif root == nil { return st.Result() }\n")
