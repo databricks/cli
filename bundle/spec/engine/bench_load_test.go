@@ -66,8 +66,8 @@ func BenchmarkLoad(b *testing.B)   { benchStage(b, StageLoad, true) }
 func BenchmarkTarget(b *testing.B) { benchStage(b, StageTarget, false) }
 func BenchmarkFull(b *testing.B)   { benchStage(b, StageInit, false) }
 
-// shapeBundle is a bundle of files included files with jobs jobs each, every job with tasks tasks,
-// each task nested in depth for_each_task levels.
+// shapeBundle is a bundle with the given number of included files, of jobs in each file and of
+// tasks in each job; depth is the number of for_each_task levels every task is nested in.
 func shapeBundle(b *testing.B, files, jobs, tasks, depth int) string {
 	dir := b.TempDir()
 	root := fmt.Sprintf("bundle:\n  name: big\nworkspace:\n  host: %s\ninclude:\n  - jobs_*.yml\ntargets:\n  dev:\n    mode: development\n", benchHost(b))
@@ -171,7 +171,7 @@ func BenchmarkPassDecodeStream(b *testing.B) {
 	defer func() { b.ReportMetric(float64(processCPU()-cpu)/float64(b.N)/1e6, "cpu-ms/op") }()
 	for b.Loop() {
 		for i, f := range read {
-			d := &sdec{decoder: decoder{meta: meta, file: int32(i + 2)}, ev: f.Events, buf: f.Buf}
+			d := &sdec{meta: meta, file: int32(i + 2), ev: f.Events, buf: f.Buf}
 			d.sdecodeRoot(0, &config.Root{}, &RootMeta{})
 			if len(d.diags) > 0 {
 				b.Fatal(d.diags)

@@ -103,12 +103,6 @@ func kindName(n *yaml.Node) string {
 var pureRefRE = regexp.MustCompile(`^\$\{[^{}]*\}$`)
 
 // isPureRef reports whether s is one ${...} reference, the case the normalizer keeps verbatim.
-// isNull reports whether a node is a null scalar.
-func isNull(n *yaml.Node) bool {
-	n = deref(n)
-	return n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null"
-}
-
 func isPureRef(s string) bool {
 	return pureRefRE.MatchString(s)
 }
@@ -392,15 +386,4 @@ func (d *decoder) anyValue(n *yaml.Node) any {
 		d.meta.RefSeen = true
 	}
 	return n.Value
-}
-
-// anyField decodes a field of type any and records it as set.
-func (d *decoder) anyField(n *yaml.Node, fm *FieldMeta) (any, bool) {
-	n = deref(n)
-	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" {
-		d.null(n, fm, "value", false)
-		return nil, false
-	}
-	fm.Pos, fm.Pres = d.pos(n), Set
-	return d.anyValue(n), true
 }

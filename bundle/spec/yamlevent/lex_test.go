@@ -98,16 +98,6 @@ func stripEnds(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-func firstDiff(a, b string) string {
-	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
-	for i := range min(len(al), len(bl)) {
-		if al[i] != bl[i] {
-			return fmt.Sprintf("go-yaml %q, lexer %q", al[i], bl[i])
-		}
-	}
-	return fmt.Sprintf("lengths %d and %d", len(al), len(bl))
-}
-
 // TestLexerEdgeCases compares the lexer with go-yaml on inputs the corpus has few of. Each input is
 // either read by the lexer with go-yaml's events, or left to the fallback.
 func TestLexerEdgeCases(t *testing.T) {

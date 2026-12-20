@@ -121,7 +121,7 @@ var edgeCases = []struct {
 	{"no final line break", "a: 1", true},
 	{"spaces only", "   ", true},
 	// line breaks and bytes outside the subset
-	{"CR CR LF", "a: 1\r\r\nb: 2\n", false},
+	{"two CRs before an LF", "a: 1\r\r\nb: 2\n", false},
 	{"CR at the end", "a: 1\r", false},
 	{"lone CR", "a: 1\rb: 2\n", false},
 	{"CR in a quoted scalar", "a: \"x\ry\"\n", false},

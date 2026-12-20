@@ -152,7 +152,7 @@ func (d *sdec) sisNull(v int32) bool {
 	return e.Kind == yamlevent.KindScalar && e.Tag == yamlevent.TagNull
 }
 
-// sanyField is decoder.anyField.
+// sanyField decodes a field of type any and records it as set. A null is recorded and gives no value.
 func (d *sdec) sanyField(v int32, fm *FieldMeta) (any, bool) {
 	v = d.at(v)
 	if d.sisNull(v) {
@@ -303,7 +303,7 @@ func readStream(path string) (*yamlevent.Stream, error) {
 // meta's file table, so the caller decodes files in order to keep the indices in the load order.
 func decodeStream(meta *Meta, path string, s *yamlevent.Stream) (*config.Root, *RootMeta, *decoder) {
 	meta.Files = append(meta.Files, path)
-	d := &sdec{decoder: decoder{meta: meta, file: int32(len(meta.Files) - 1)}, ev: s.Events, buf: s.Buf}
+	d := &sdec{meta: meta, file: int32(len(meta.Files) - 1), ev: s.Events, buf: s.Buf}
 	cfg := &config.Root{}
 	m := &RootMeta{}
 	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {

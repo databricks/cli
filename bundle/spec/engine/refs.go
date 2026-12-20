@@ -560,7 +560,7 @@ func (s *state) refPending(fm *FieldMeta, name string) *sdec {
 		return nil
 	}
 	// the decoder pushes the field's key itself
-	d := &sdec{decoder: decoder{meta: s.meta, file: fm.Pos.File, path: slices.Clone(s.refPath[:len(s.refPath)-1])}}
+	d := &sdec{meta: s.meta, file: fm.Pos.File, path: slices.Clone(s.refPath[:len(s.refPath)-1])}
 	e := yamlevent.Event{Line: fm.Pos.Line, Col: fm.Pos.Col}
 	d.open(e, yamlevent.KindMapStart)
 	d.scalar(e, yamlevent.KindKey, yamlevent.TagStr, name)
