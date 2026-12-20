@@ -63,10 +63,13 @@ type pair struct {
 
 // result is the comparison of one pair at one stage.
 type result struct {
-	Name   string `json:"name"`
-	Status string `json:"status"` // clean, differ, skipped, panic
-	Skip   string `json:"skip,omitempty"`
-	Diffs  []diff `json:"-"`
+	Name      string `json:"name"`
+	Status    string `json:"status"` // clean, differ, skipped, panic
+	Skip      string `json:"skip,omitempty"`
+	ErrorPair bool   `json:"errorPair,omitempty"` // the old side reports an error: diagnostics only
+	Diffs     []diff `json:"-"`
+	// Expected are the Δn markers of the expected differences of the pair (expected.go)
+	Expected []string `json:"expected,omitempty"`
 }
 
 // diff is one difference of the configs (JSON) or of the diagnostics.
@@ -400,12 +403,30 @@ func comparePair(p pair, st engine.Stage, host string) (res result) {
 	}
 	newCfg, _, newDiags := engine.LoadAt(dir, st, engine.Inputs{Target: p.target, User: testUser, Git: gitInfo})
 
-	res.Diffs = append(configDiffs(oldCfg, newCfg), diagDiffs(oldDiags, newDiags)...)
+	// An error pair (the old side reports an error) compares diagnostics only: the old pipeline stops at
+	// its first failing mutator, so the config it leaves is a partial state, not a contract (P1).
+	res.ErrorPair = hasError(oldDiags)
+	if res.ErrorPair {
+		res.Diffs = errorDiffs(oldDiags, newDiags)
+	} else {
+		diags, expected := diagDiffs(oldDiags, newDiags)
+		res.Diffs = append(configDiffs(oldCfg, newCfg), diags...)
+		res.Expected = expected
+	}
 	res.Status = "clean"
 	if len(res.Diffs) > 0 {
 		res.Status = "differ"
 	}
 	return res
+}
+
+func hasError(ds diag.Diagnostics) bool {
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			return true
+		}
+	}
+	return false
 }
 
 // runOld runs the old pipeline to stage and returns its config as JSON-ready data and its
@@ -686,42 +707,82 @@ var (
 	}
 )
 
-// diagDiffs compares the diagnostics: severity and path, as a multiset.
-func diagDiffs(old, nw diag.Diagnostics) []diff {
-	count := func(ds diag.Diagnostics) map[string]int {
-		m := map[string]int{}
-		for _, d := range ds {
-			m[diagKey(d)]++
-		}
-		return m
-	}
-	oc, nc := count(old), count(nw)
+// diagDiffs matches the diagnostics of the two sides as a multiset. A diagnostic matches when its
+// severity and message are equal and, when the old side has a path, its path pattern is equal too:
+// the old pipeline leaves the path unset on some diagnostics, and the engine always sets it (P2).
+func diagDiffs(old, nw diag.Diagnostics) ([]diff, []string) {
+	used := make([]bool, len(nw))
 	var out []diff
-	for _, k := range sortedMapKeys(oc) {
-		if n := oc[k] - nc[k]; n > 0 {
-			out = append(out, diff{Class: "diagnostic missing in new: " + k, Message: fmt.Sprintf("%d %s", n, summaryOf(old, k))})
+	var expected []string
+	for _, o := range old {
+		if j := matchDiag(o, nw, used); j >= 0 {
+			used[j] = true
+			continue
 		}
+		out = append(out, diff{Class: "diagnostic missing in new: " + diagLabel(o), Message: o.Summary})
 	}
-	for _, k := range sortedMapKeys(nc) {
-		if n := nc[k] - oc[k]; n > 0 {
-			out = append(out, diff{Class: "diagnostic extra in new: " + k, Message: fmt.Sprintf("%d %s", n, summaryOf(nw, k))})
+	for j, n := range nw {
+		if used[j] {
+			continue
 		}
+		if e := expectedFor(n); e != nil {
+			expected = append(expected, e.marker)
+			continue
+		}
+		out = append(out, diff{Class: "diagnostic extra in new: " + diagLabel(n), Message: n.Summary})
+	}
+	return out, expected
+}
+
+// errorDiffs is the comparison of an error pair (P1): every error the old side reports must be
+// reported by the new side. The new side may report more errors, and warnings are not compared.
+func errorDiffs(old, nw diag.Diagnostics) []diff {
+	used := make([]bool, len(nw))
+	var out []diff
+	for _, o := range old {
+		if o.Severity != diag.Error {
+			continue
+		}
+		if j := matchDiag(o, nw, used); j >= 0 {
+			used[j] = true
+			continue
+		}
+		out = append(out, diff{Class: "diagnostic missing in new: " + diagLabel(o), Message: o.Summary})
 	}
 	return out
 }
 
-// summaryOf is the summary of the first diagnostic with key k, for the report's examples.
-func summaryOf(ds diag.Diagnostics, k string) string {
-	for _, d := range ds {
-		if diagKey(d) == k {
-			return d.Summary
+// matchDiag is the first unused diagnostic of nw that matches o, or -1.
+func matchDiag(o diag.Diagnostic, nw diag.Diagnostics, used []bool) int {
+	for j, n := range nw {
+		if used[j] || n.Severity != o.Severity || n.Summary != o.Summary {
+			continue
+		}
+		if len(o.Paths) == 0 || diagPath(o) == diagPath(n) {
+			return j
 		}
 	}
-	return ""
+	return -1
 }
 
-// diagKey is a diagnostic's severity and the pattern of its paths.
-func diagKey(d diag.Diagnostic) string {
+// diagLabel is a diagnostic's severity, its path pattern and its message, for the class key.
+func diagLabel(d diag.Diagnostic) string {
+	return fmt.Sprintf("%s %s: %s", severityName(d.Severity), diagPath(d), d.Summary)
+}
+
+func severityName(s diag.Severity) string {
+	switch s {
+	case diag.Error:
+		return "error"
+	case diag.Recommendation:
+		return "recommendation"
+	default:
+		return "warning"
+	}
+}
+
+// diagPath is the path pattern of a diagnostic's paths, or "(no path)".
+func diagPath(d diag.Diagnostic) string {
 	var paths []string
 	for _, p := range d.Paths {
 		s := idxRe.ReplaceAllString(p.String(), "[]")
@@ -731,46 +792,49 @@ func diagKey(d diag.Diagnostic) string {
 		paths = append(paths, s)
 	}
 	if len(paths) == 0 {
-		paths = []string{"(no path)"}
+		return "(no path)"
 	}
-	return fmt.Sprintf("%d %s", d.Severity, strings.Join(paths, ","))
+	return strings.Join(paths, ",")
 }
 
-func sortedMapKeys(m map[string]int) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
-}
-
-// report is the whole comparison at one stage.
+// report is the whole comparison at one stage. Clean and Differ count the pairs compared in full;
+// ErrClean and ErrDiffer count the error pairs, compared by their diagnostics (P1).
 type report struct {
-	Stage   string         `json:"stage"`
-	Pairs   int            `json:"pairs"`
-	Clean   int            `json:"clean"`
-	Differ  int            `json:"differ"`
-	Panics  int            `json:"panics"`
-	Skipped map[string]int `json:"skipped"`
-	Classes []class        `json:"classes"`
-	Results []result       `json:"results"`
+	Stage     string         `json:"stage"`
+	Pairs     int            `json:"pairs"`
+	Clean     int            `json:"clean"`
+	Differ    int            `json:"differ"`
+	ErrClean  int            `json:"errClean"`
+	ErrDiffer int            `json:"errDiffer"`
+	Panics    int            `json:"panics"`
+	Skipped   map[string]int `json:"skipped"`
+	// Expected counts the pairs with each expected difference (expected.go), by marker.
+	Expected map[string]int `json:"expected"`
+	Classes  []class        `json:"classes"`
+	Results  []result       `json:"results"`
 }
 
 // summarize groups the differences of every pair into classes, ordered by the number of pairs.
 func summarize(stage string, pairs []pair, results []result) report {
-	rep := report{Stage: stage, Pairs: len(pairs), Skipped: map[string]int{}}
+	rep := report{Stage: stage, Pairs: len(pairs), Skipped: map[string]int{}, Expected: map[string]int{}}
 	byKey := map[string]*class{}
 	for i, r := range results {
 		rep.Results = append(rep.Results, r)
-		switch r.Status {
-		case "clean":
+		for _, m := range slices.Compact(slices.Sorted(slices.Values(r.Expected))) {
+			rep.Expected[m]++
+		}
+		switch {
+		case r.Status == "clean" && r.ErrorPair:
+			rep.ErrClean++
+		case r.Status == "differ" && r.ErrorPair:
+			rep.ErrDiffer++
+		case r.Status == "clean":
 			rep.Clean++
-		case "differ":
+		case r.Status == "differ":
 			rep.Differ++
-		case "panic":
+		case r.Status == "panic":
 			rep.Panics++
-		case "skipped":
+		case r.Status == "skipped":
 			rep.Skipped[r.Skip]++
 		}
 		seen := map[string]bool{}
@@ -812,13 +876,20 @@ func kindOf(key string) string {
 
 func renderText(rep report) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "stage %s: %d pairs, %d clean, %d differ, %d panics\n", rep.Stage, rep.Pairs, rep.Clean, rep.Differ, rep.Panics)
+	fmt.Fprintf(&b, "stage %s: %d pairs, %d clean, %d differ, %d error pairs clean, %d error pairs differ, %d panics\n",
+		rep.Stage, rep.Pairs, rep.Clean, rep.Differ, rep.ErrClean, rep.ErrDiffer, rep.Panics)
 	var reasons []string
 	for r, n := range rep.Skipped {
 		reasons = append(reasons, fmt.Sprintf("%d %s", n, r))
 	}
 	slices.Sort(reasons)
-	fmt.Fprintf(&b, "skipped %d: %s\n\n", rep.Pairs-rep.Clean-rep.Differ-rep.Panics, strings.Join(reasons, "; "))
+	fmt.Fprintf(&b, "skipped %d: %s\n\n", rep.Pairs-rep.Clean-rep.Differ-rep.ErrClean-rep.ErrDiffer-rep.Panics, strings.Join(reasons, "; "))
+	var markers []string
+	for m, n := range rep.Expected {
+		markers = append(markers, fmt.Sprintf("%s %d", m, n))
+	}
+	slices.Sort(markers)
+	fmt.Fprintf(&b, "expected differences (pairs by marker): %s\n\n", strings.Join(markers, ", "))
 	fmt.Fprintf(&b, "classes (pairs, count, key):\n")
 	for i, c := range rep.Classes {
 		if i == 60 {
