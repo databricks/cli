@@ -9,7 +9,10 @@ Folders:
  - config: [TEST_TMP_DIR]/home/.databricks/labs/foo/config
 
 >>> [CLI] labs show bar
+Error: not found: bar
 
 >>> [CLI] labs show bar -o json
+Error: not found: bar
 
 >>> [CLI] labs show .
+Error: not found: .
