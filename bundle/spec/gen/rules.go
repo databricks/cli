@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -56,6 +57,36 @@ var sliceNodes = []string{
 	"resources.jobs.*.schedule.pause_status",
 	"resources.jobs.*.continuous.pause_status",
 	"resources.jobs.*.trigger.pause_status",
+
+	// group 4: managed job and pipeline fields, and the defaults of the other resource types
+	"resources.jobs.*.deployment",
+	"resources.jobs.*.format",
+	"resources.jobs.*.edit_mode",
+	"resources.pipelines.*.edition",
+	"resources.pipelines.*.channel",
+	"resources.pipelines.*.deployment",
+	"resources.sql_warehouses.*.auto_stop_mins",
+	"resources.sql_warehouses.*.enable_photon",
+	"resources.sql_warehouses.*.max_num_clusters",
+	"resources.sql_warehouses.*.spot_instance_policy",
+	"resources.clusters.*.autotermination_minutes",
+	"resources.volumes.*.volume_type",
+	"resources.apps.*.description",
+	"resources.dashboards.*.embed_credentials",
+	"bundle.deployment.lock.enabled",
+
+	// group 7: presets and the development defaults of pipelines and jobs
+	"presets.pipelines_development",
+	"resources.pipelines.*.development",
+	"resources.pipelines.*.continuous",
+	"resources.jobs.*.schedule",
+	"resources.jobs.*.continuous",
+	"resources.jobs.*.trigger",
+	"resources.*.*.name",
+	"resources.*.*.display_name",
+	"resources.*.*.title",
+	"resources.*.*.cluster_name",
+	"resources.*.*.instance_pool_name",
 }
 
 // handBuiltin is a spec function or let the engine implements in Go, because its body needs a
@@ -91,6 +122,10 @@ type compiler struct {
 	refReads map[string]bool
 	// preReads are the shapes read before their field's xform (@resolved), see noteRead.
 	preReads map[string]bool
+	// defaultSet is set while a default's value is written: Go writes a default through the typed
+	// struct access, which lists an omitempty field with an empty value in ForceSendFields. Other
+	// rules assign the field directly, so their sets do not list it.
+	defaultSet bool
 }
 
 // val is a compiled expression: a Go expression of type rt.Opt[ty] (scalar), or a path into the
@@ -176,6 +211,36 @@ type nodeRules struct {
 // resourceGroups are the resource groups (config.Resources fields by JSON name), set by emitRules.
 var resourceGroups = map[string]bool{}
 
+// groupUnits are the element structs of the resource groups, by group name, set by emitRules. A
+// header "resources.*.*.f" names field f of every group whose elements have it (a type wildcard).
+var groupUnits = map[string]*Unit{}
+
+// groupOf splits a resource pattern "resources.<group>.<rest>" into its group and rest, or "" when the
+// pattern is not one.
+func groupOf(pat string) (group, rest string) {
+	after, ok := strings.CutPrefix(pat, "resources.")
+	if !ok {
+		return "", ""
+	}
+	group, rest, ok = strings.Cut(after, ".")
+	if !ok || !resourceGroups[group] {
+		return "", ""
+	}
+	return group, rest
+}
+
+// inSlice reports whether a node pattern is in sliceNodes, either by its name or as an expansion of a
+// type wildcard ("resources.*.*.f" lists every group with f).
+func inSlice(pat string) bool {
+	if contains(sliceNodes, pat) {
+		return true
+	}
+	if _, rest := groupOf(pat); rest != "" {
+		return contains(sliceNodes, "resources.*.*."+strings.TrimPrefix(rest, "*."))
+	}
+	return false
+}
+
 func expandHeader(h string) []string {
 	h = strings.TrimSpace(h)
 	if i := strings.Index(h, " : "); i >= 0 {
@@ -194,7 +259,13 @@ func expandHeader(h string) []string {
 				p = "resources." + p
 			}
 			if after, ok := strings.CutPrefix(p, "resources.*.*."); ok {
-				p = "resources.jobs.*." + after
+				for _, g := range slices.Sorted(maps.Keys(groupUnits)) {
+					first, _, _ := strings.Cut(strings.TrimSuffix(after, "[*]"), ".")
+					if fieldByJSON(groupUnits[g], first) != nil {
+						out = append(out, "resources."+g+".*."+after)
+					}
+				}
+				continue
 			}
 			out = append(out, p)
 		}
@@ -288,7 +359,7 @@ var compiledLines = map[int]bool{}
 func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeRules, skipped int) {
 	byPattern := map[string]*nodeRules{}
 	for _, r := range results {
-		if r.Status != dspec.X || r.Rule.Kind == "let" || r.Rule.Field == "" || r.Rule.Kind == "alias" || r.Rule.Kind == "expand" || r.Rule.Kind == "fill" {
+		if r.Status != dspec.X || r.Rule.Kind == "let" || r.Rule.Field == "" || r.Rule.Kind == "alias" || r.Rule.Kind == "expand" {
 			skipped++
 			continue
 		}
@@ -300,7 +371,7 @@ func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeR
 		pre := r.Rule.Kind == "input" || inInput(r.Rule.Line)
 		matched := false
 		for _, pat := range expandHeader(r.Rule.Field) {
-			if !contains(sliceNodes, pat) {
+			if !inSlice(pat) {
 				continue
 			}
 			matched = true
@@ -361,10 +432,21 @@ func newCompiler(spec *dspec.File, s *Schema, e *emitter) *compiler {
 // runTargetRules (stage target: the state after target selection), the rest in runRules (stage init).
 func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, error) {
 	resourceGroups = map[string]bool{}
+	groupUnits = map[string]*Unit{}
 	rt := reflect.TypeFor[config.Resources]()
 	for f := range rt.Fields() {
 		if key := jsonKey(f); key != "" {
 			resourceGroups[key] = true
+		}
+	}
+	for _, f := range s.Units["config.Root"].Fields {
+		if f.JSON != "resources" || f.Unit == nil {
+			continue
+		}
+		for _, g := range f.Unit.Fields {
+			if g.Kind == KMap && g.Elem != nil && g.Elem.Unit != nil {
+				groupUnits[g.JSON] = g.Elem.Unit
+			}
 		}
 	}
 	results := dspec.Classify(spec)

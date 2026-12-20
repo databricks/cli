@@ -330,3 +330,16 @@ func ResolveText(v Opt[string], lookup func(path string) (Opt[string], bool)) Op
 	}
 	return Some(text)
 }
+
+// AddForceSend lists an omitempty field whose value is empty, so the JSON keeps it: the list of the
+// struct's ForceSendFields. The Go SDK marshal reads the list (Go structaccess updateForceSendFields).
+func AddForceSend(fields *[]string, name string) {
+	if !slices.Contains(*fields, name) {
+		*fields = append(*fields, name)
+	}
+}
+
+// RemoveForceSend unlists a field that is cleared, so the JSON drops its zero value again.
+func RemoveForceSend(fields *[]string, name string) {
+	*fields = slices.DeleteFunc(*fields, func(f string) bool { return f == name })
+}

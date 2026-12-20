@@ -38,6 +38,11 @@ type Field struct {
 	Key     string // for keyed(k): the Go field name of the key
 	Num     int    // index in the unit's F array
 	Base    string // Go type of the scalar before any named type, e.g. "string" for Mode
+	// OmitEmpty is the field's JSON tag. ForceSend is the access of the ForceSendFields list of the
+	// struct that declares the field ("" when it has none): an empty value of an omitempty field is
+	// kept in the JSON only when it is listed there (libs/structs/structaccess, updateForceSendFields).
+	OmitEmpty bool
+	ForceSend string
 }
 
 // plain reports whether a value holds no object: a scalar, or a list or map of plain values. Plain
@@ -205,9 +210,29 @@ func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, depth int, dept
 		f.JSON = key
 		f.Name = sf.Name
 		f.Access = prefix + sf.Name
+		f.OmitEmpty = hasOmitEmpty(sf)
+		if declaresForceSend(t) {
+			f.ForceSend = prefix + "ForceSendFields"
+		}
 		u.Fields = append(u.Fields, f)
 	}
 	return nil
+}
+
+// hasOmitEmpty is whether a field's JSON tag has omitempty (or omitzero, which drops the same zero values).
+func hasOmitEmpty(sf reflect.StructField) bool {
+	_, opts, _ := strings.Cut(sf.Tag.Get("json"), ",")
+	return strings.Contains(","+opts+",", ",omitempty,") || strings.Contains(","+opts+",", ",omitzero,")
+}
+
+// declaresForceSend is whether struct t has its own ForceSendFields list (a promoted one is not used).
+func declaresForceSend(t reflect.Type) bool {
+	for sf := range t.Fields() {
+		if sf.Name == "ForceSendFields" && !sf.Anonymous {
+			return true
+		}
+	}
+	return false
 }
 
 // jsonKey is the JSON key of a field, or "" when the field is not encoded.

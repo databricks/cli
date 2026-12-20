@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -144,6 +145,8 @@ func (c *compiler) lit(x *dspec.Lit) (val, error) {
 	return val{}, errors.New("literal")
 }
 
+var enumName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+
 // name resolves a bare name: a context name, a root field, a let, or a macro variable.
 func (c *compiler) name(n string, sc *scope) (val, error) {
 	if v, ok := sc.vars[n]; ok {
@@ -162,6 +165,10 @@ func (c *compiler) name(n string, sc *scope) (val, error) {
 		return val{opt: fmt.Sprintf("rt.Some(%q)", sc.typ), ty: "string"}, nil
 	case "true", "false":
 		return boolVal(fmt.Sprintf("rt.Bool(%s)", n)), nil
+	}
+	// an enum name (ENUM_NAME in LANG) is a string literal: config fields are lowercase
+	if enumName.MatchString(n) {
+		return val{opt: fmt.Sprintf("rt.Some(%q)", n), ty: "string"}, nil
 	}
 	if n == "me" {
 		// workspace.current_user is not a decoded field: the engine sets it. Its path is kept only so

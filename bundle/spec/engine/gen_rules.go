@@ -11,7 +11,10 @@ import (
 	"sync"
 
 	config "github.com/databricks/cli/bundle/config"
+	catalog "github.com/databricks/databricks-sdk-go/service/catalog"
 	jobs "github.com/databricks/databricks-sdk-go/service/jobs"
+	pipelines "github.com/databricks/databricks-sdk-go/service/pipelines"
+	sql "github.com/databricks/databricks-sdk-go/service/sql"
 )
 
 func (s *state) runLoadRules() {
@@ -71,6 +74,7 @@ func (s *state) runSelectRules() {
 }
 
 func (s *state) runRules() {
+	s.rule_bundle_deployment_lock_enabled()
 	for _, k0 := range s.keysVariables().V {
 		s.rule_variables_x_value(rt.Some(k0))
 	}
@@ -93,8 +97,96 @@ func (s *state) runRules() {
 	s.rule_presets_name_prefix()
 	s.rule_presets_jobs_max_concurrent_runs()
 	s.rule_presets_trigger_pause_status()
+	s.rule_presets_pipelines_development()
+	for _, k0 := range s.keysResourcesApps().V {
+		s.rule_resources_apps_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesCatalogs().V {
+		s.rule_resources_catalogs_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesClusterPolicies().V {
+		s.rule_resources_cluster_policies_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesDatabaseCatalogs().V {
+		s.rule_resources_database_catalogs_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesDatabaseInstances().V {
+		s.rule_resources_database_instances_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesExperiments().V {
+		s.rule_resources_experiments_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesExternalLocations().V {
+		s.rule_resources_external_locations_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesFeatureSpecs().V {
+		s.rule_resources_feature_specs_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesFeatures().V {
+		s.rule_resources_features_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesGenieAgents().V {
+		s.rule_resources_genie_agents_x_name(rt.Some(k0))
+	}
 	for _, k0 := range s.keysResourcesJobs().V {
 		s.rule_resources_jobs_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesModelServingEndpoints().V {
+		s.rule_resources_model_serving_endpoints_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesModels().V {
+		s.rule_resources_models_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		s.rule_resources_pipelines_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesRegisteredModels().V {
+		s.rule_resources_registered_models_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSchemas().V {
+		s.rule_resources_schemas_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSecretScopes().V {
+		s.rule_resources_secret_scopes_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSecrets().V {
+		s.rule_resources_secrets_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSqlWarehouses().V {
+		s.rule_resources_sql_warehouses_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSyncedDatabaseTables().V {
+		s.rule_resources_synced_database_tables_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesVectorSearchEndpoints().V {
+		s.rule_resources_vector_search_endpoints_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesVectorSearchIndexes().V {
+		s.rule_resources_vector_search_indexes_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesVolumes().V {
+		s.rule_resources_volumes_x_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesAlerts().V {
+		s.rule_resources_alerts_x_display_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		s.rule_resources_dashboards_x_display_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesGenieAgents().V {
+		s.rule_resources_genie_agents_x_display_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesPostgresProjects().V {
+		s.rule_resources_postgres_projects_x_display_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesGenieSpaces().V {
+		s.rule_resources_genie_spaces_x_title(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesClusters().V {
+		s.rule_resources_clusters_x_cluster_name(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesInstancePools().V {
+		s.rule_resources_instance_pools_x_instance_pool_name(rt.Some(k0))
 	}
 	for _, k0 := range s.keysResourcesDashboards().V {
 		s.rule_resources_dashboards_x_parent_path(rt.Some(k0))
@@ -119,6 +211,63 @@ func (s *state) runRules() {
 	}
 	for _, k0 := range s.keysResourcesJobs().V {
 		s.rule_resources_jobs_x_trigger_pause_status(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		s.rule_resources_jobs_x_schedule(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		s.rule_resources_jobs_x_continuous(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		s.rule_resources_jobs_x_trigger(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		s.rule_resources_jobs_x_deployment(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		s.rule_resources_jobs_x_format(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesJobs().V {
+		s.rule_resources_jobs_x_edit_mode(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		s.rule_resources_pipelines_x_edition(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		s.rule_resources_pipelines_x_channel(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		s.rule_resources_pipelines_x_continuous(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		s.rule_resources_pipelines_x_development(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesPipelines().V {
+		s.rule_resources_pipelines_x_deployment(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesDashboards().V {
+		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSqlWarehouses().V {
+		s.rule_resources_sql_warehouses_x_auto_stop_mins(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSqlWarehouses().V {
+		s.rule_resources_sql_warehouses_x_enable_photon(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSqlWarehouses().V {
+		s.rule_resources_sql_warehouses_x_max_num_clusters(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesSqlWarehouses().V {
+		s.rule_resources_sql_warehouses_x_spot_instance_policy(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesClusters().V {
+		s.rule_resources_clusters_x_autotermination_minutes(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesVolumes().V {
+		s.rule_resources_volumes_x_volume_type(rt.Some(k0))
+	}
+	for _, k0 := range s.keysResourcesApps().V {
+		s.rule_resources_apps_x_description(rt.Some(k0))
 	}
 }
 
@@ -219,6 +368,14 @@ func (s *state) rule_select_bundle_environment() {
 	s.resolveBundleEnvironment()
 	if !rt.Truthy(rt.Not(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_BUNDLE_ENV`).V), rt.Some(``))))) {
 		s.report(diag.Warning, "DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET", Pos{}, "bundle", "environment")
+	}
+}
+
+func (s *state) rule_bundle_deployment_lock_enabled() {
+	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
+		if !s.getBundleDeploymentLockEnabled().Ok {
+			s.setBundleDeploymentLockEnabled(rt.Bool(false))
+		}
 	}
 }
 
@@ -325,13 +482,13 @@ func (s *state) rule_workspace_root_path() {
 		s.report(diag.Error, "spec line 343", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceRootPath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(diag.Error, "spec line 344", Pos{}, "workspace", "root_path")
+		s.report(diag.Error, "root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Or2(rt.Matches(s.getWorkspaceCurrentUserUserName(), re1()), s.macroAll67(s.keysResourcesJobs())))) {
-		s.report(diag.Error, "production: must set root_path on the target", Pos{}, "workspace", "root_path")
+		s.report(diag.Error, "target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)", Pos{}, "workspace", "root_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Ne(s.getBundleMode(), rt.Some(`production`)), rt.And(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Ne(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsWorkspaceRootPath(s.getBundleTarget())), rt.Some(``)))), rt.Not(rt.Or2(rt.Matches(s.getWorkspaceCurrentUserUserName(), re1()), s.macroAll68(s.keysResourcesJobs()))))) {
-		s.report(diag.Warning, "production: should set root_path (run_as or SP)", Pos{}, "workspace", "root_path")
+		s.report(diag.Recommendation, "target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)", Pos{}, "workspace", "root_path")
 	}
 }
 
@@ -373,7 +530,7 @@ func (s *state) rule_workspace_resource_path() {
 		s.report(diag.Error, "spec line 362", Pos{}, "workspace", "resource_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceResourcePath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(diag.Error, "spec line 363", Pos{}, "workspace", "resource_path")
+		s.report(diag.Error, "resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "resource_path")
 	}
 }
 
@@ -388,7 +545,7 @@ func (s *state) rule_workspace_state_path() {
 		s.report(diag.Error, "spec line 367", Pos{}, "workspace", "state_path")
 	}
 	if !rt.Truthy(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Or2(rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getWorkspaceStatePath(), s.getWorkspaceCurrentUserShortName())))) {
-		s.report(diag.Error, "spec line 368", Pos{}, "workspace", "state_path")
+		s.report(diag.Error, "state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)", Pos{}, "workspace", "state_path")
 	}
 }
 
@@ -402,7 +559,7 @@ func (s *state) rule_variables_x_value(k0 rt.Opt[string]) {
 func (s *state) rule_presets_name_prefix() {
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
 		if !s.getPresetsNamePrefix().Ok {
-			s.setPresetsNamePrefix(rt.Concat(rt.Concat(rt.Some(`[dev `), s.getWorkspaceCurrentUserShortName()), rt.Some(`] `)))
+			s.setDPresetsNamePrefix(rt.Concat(rt.Concat(rt.Some(`[dev `), s.getWorkspaceCurrentUserShortName()), rt.Some(`] `)))
 			s.resolvePresetsNamePrefix()
 		}
 	}
@@ -411,14 +568,14 @@ func (s *state) rule_presets_name_prefix() {
 		s.resolvePresetsNamePrefix()
 	}
 	if !rt.Truthy(rt.Or2(rt.Or2(rt.Not(rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.Eq(s.getPresetsNamePrefix(), rt.Some(``))), rt.Or2(rt.Or2(rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserUserName()), rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserShortName())), rt.And(rt.And(rt.Bool(s.hasWorkspaceCurrentUserDomainFriendlyName()), rt.Ne(s.getWorkspaceCurrentUserDomainFriendlyName(), rt.Some(``))), rt.Contains(s.getPresetsNamePrefix(), s.getWorkspaceCurrentUserDomainFriendlyName()))))) {
-		s.report(diag.Error, "spec line 394", Pos{}, "presets", "name_prefix")
+		s.report(diag.Error, "prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:79)", Pos{}, "presets", "name_prefix")
 	}
 }
 
 func (s *state) rule_presets_jobs_max_concurrent_runs() {
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
 		if !s.getPresetsJobsMaxConcurrentRuns().Ok {
-			s.setPresetsJobsMaxConcurrentRuns(rt.Some(int64(4)))
+			s.setDPresetsJobsMaxConcurrentRuns(rt.Some(int64(4)))
 		}
 	}
 	if rt.Truthy(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`development`)), rt.Eq(s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(0))))) {
@@ -429,7 +586,7 @@ func (s *state) rule_presets_jobs_max_concurrent_runs() {
 func (s *state) rule_presets_trigger_pause_status() {
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
 		if !s.getPresetsTriggerPauseStatus().Ok {
-			s.setPresetsTriggerPauseStatus(rt.Some(`PAUSED`))
+			s.setDPresetsTriggerPauseStatus(rt.Some(`PAUSED`))
 			s.resolvePresetsTriggerPauseStatus()
 		}
 	}
@@ -438,7 +595,85 @@ func (s *state) rule_presets_trigger_pause_status() {
 		s.resolvePresetsTriggerPauseStatus()
 	}
 	if !rt.Truthy(rt.Not(rt.And(rt.Eq(s.getBundleMode(), rt.Some(`development`)), rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`))))) {
-		s.report(diag.Error, "spec line 403", Pos{}, "presets", "trigger_pause_status")
+		s.report(diag.Error, "target with 'mode: development' cannot set trigger pause status to UNPAUSED by default (Go validate_target_mode.go:57)", Pos{}, "presets", "trigger_pause_status")
+	}
+}
+
+func (s *state) rule_presets_pipelines_development() {
+	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
+		if !s.getPresetsPipelinesDevelopment().Ok {
+			s.setPresetsPipelinesDevelopment(rt.Bool(true))
+		}
+	}
+}
+
+func (s *state) rule_resources_apps_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("apps"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesAppsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesAppsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesAppsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesAppsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesAppsName(k0))))))
+		s.resolveResourcesAppsName(k0)
+	}
+}
+
+func (s *state) rule_resources_catalogs_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("catalogs"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesCatalogsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesCatalogsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesCatalogsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesCatalogsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesCatalogsName(k0))))))
+		s.resolveResourcesCatalogsName(k0)
+	}
+}
+
+func (s *state) rule_resources_cluster_policies_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("cluster_policies"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesClusterPoliciesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesClusterPoliciesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesClusterPoliciesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesClusterPoliciesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesClusterPoliciesName(k0))))))
+		s.resolveResourcesClusterPoliciesName(k0)
+	}
+}
+
+func (s *state) rule_resources_database_catalogs_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("database_catalogs"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesDatabaseCatalogsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDatabaseCatalogsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDatabaseCatalogsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDatabaseCatalogsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDatabaseCatalogsName(k0))))))
+		s.resolveResourcesDatabaseCatalogsName(k0)
+	}
+}
+
+func (s *state) rule_resources_database_instances_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("database_instances"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesDatabaseInstancesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDatabaseInstancesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDatabaseInstancesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDatabaseInstancesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDatabaseInstancesName(k0))))))
+		s.resolveResourcesDatabaseInstancesName(k0)
+	}
+}
+
+func (s *state) rule_resources_experiments_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("experiments"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesExperimentsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`path`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesExperimentsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`path`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesExperimentsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesExperimentsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesExperimentsName(k0))))))
+		s.resolveResourcesExperimentsName(k0)
+	}
+}
+
+func (s *state) rule_resources_external_locations_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("external_locations"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesExternalLocationsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesExternalLocationsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesExternalLocationsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesExternalLocationsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesExternalLocationsName(k0))))))
+		s.resolveResourcesExternalLocationsName(k0)
+	}
+}
+
+func (s *state) rule_resources_feature_specs_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("feature_specs"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesFeatureSpecsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesFeatureSpecsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesFeatureSpecsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesFeatureSpecsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesFeatureSpecsName(k0))))))
+		s.resolveResourcesFeatureSpecsName(k0)
+	}
+}
+
+func (s *state) rule_resources_features_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("features"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesFeaturesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesFeaturesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesFeaturesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesFeaturesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesFeaturesName(k0))))))
+		s.resolveResourcesFeaturesName(k0)
+	}
+}
+
+func (s *state) rule_resources_genie_agents_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`display_name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("genie_agents"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesGenieAgentsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieAgentsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieAgentsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieAgentsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieAgentsName(k0))))))
+		s.resolveResourcesGenieAgentsName(k0)
 	}
 }
 
@@ -448,14 +683,153 @@ func (s *state) rule_resources_jobs_x_name(k0 rt.Opt[string]) {
 		s.resolveResourcesJobsName(k0)
 	}
 	if !s.getResourcesJobsName(k0).Ok {
-		s.setResourcesJobsName(k0, rt.Some(`Untitled`))
+		s.setDResourcesJobsName(k0, rt.Some(`Untitled`))
 		s.resolveResourcesJobsName(k0)
+	}
+}
+
+func (s *state) rule_resources_model_serving_endpoints_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("model_serving_endpoints"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesModelServingEndpointsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesModelServingEndpointsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesModelServingEndpointsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesModelServingEndpointsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesModelServingEndpointsName(k0))))))
+		s.resolveResourcesModelServingEndpointsName(k0)
+	}
+}
+
+func (s *state) rule_resources_models_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("models"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesModelsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesModelsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesModelsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesModelsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesModelsName(k0))))))
+		s.resolveResourcesModelsName(k0)
+	}
+}
+
+func (s *state) rule_resources_pipelines_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("pipelines"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesPipelinesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesPipelinesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesPipelinesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesPipelinesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesPipelinesName(k0))))))
+		s.resolveResourcesPipelinesName(k0)
+	}
+}
+
+func (s *state) rule_resources_registered_models_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("registered_models"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesRegisteredModelsName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesRegisteredModelsName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesRegisteredModelsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesRegisteredModelsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesRegisteredModelsName(k0))))))
+		s.resolveResourcesRegisteredModelsName(k0)
+	}
+}
+
+func (s *state) rule_resources_schemas_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("schemas"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesSchemasName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSchemasName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`id`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSchemasName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSchemasName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSchemasName(k0))))))
+		s.resolveResourcesSchemasName(k0)
+	}
+}
+
+func (s *state) rule_resources_secret_scopes_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("secret_scopes"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesSecretScopesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSecretScopesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSecretScopesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSecretScopesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSecretScopesName(k0))))))
+		s.resolveResourcesSecretScopesName(k0)
+	}
+}
+
+func (s *state) rule_resources_secrets_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("secrets"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesSecretsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSecretsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSecretsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSecretsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSecretsName(k0))))))
+		s.resolveResourcesSecretsName(k0)
+	}
+}
+
+func (s *state) rule_resources_sql_warehouses_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`name`), rt.Some(`name`)), rt.Not(rt.And(rt.Eq(rt.Some("sql_warehouses"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesSqlWarehousesName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSqlWarehousesName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSqlWarehousesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSqlWarehousesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSqlWarehousesName(k0))))))
+		s.resolveResourcesSqlWarehousesName(k0)
+	}
+	if !rt.Truthy(rt.Not(rt.Matches(s.getResourcesSqlWarehousesName(k0), re7()))) {
+		s.report(diag.Error, "spec line 738", Pos{}, "resources", "sql_warehouses", keyText(k0), "name")
+	}
+}
+
+func (s *state) rule_resources_synced_database_tables_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("synced_database_tables"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesSyncedDatabaseTablesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesSyncedDatabaseTablesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesSyncedDatabaseTablesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesSyncedDatabaseTablesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesSyncedDatabaseTablesName(k0))))))
+		s.resolveResourcesSyncedDatabaseTablesName(k0)
+	}
+}
+
+func (s *state) rule_resources_vector_search_endpoints_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("vector_search_endpoints"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesVectorSearchEndpointsName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVectorSearchEndpointsName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVectorSearchEndpointsName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVectorSearchEndpointsName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVectorSearchEndpointsName(k0))))))
+		s.resolveResourcesVectorSearchEndpointsName(k0)
+	}
+}
+
+func (s *state) rule_resources_vector_search_indexes_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("vector_search_indexes"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesVectorSearchIndexesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVectorSearchIndexesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVectorSearchIndexesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVectorSearchIndexesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVectorSearchIndexesName(k0))))))
+		s.resolveResourcesVectorSearchIndexesName(k0)
+	}
+}
+
+func (s *state) rule_resources_volumes_x_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("volumes"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesVolumesName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesVolumesName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesVolumesName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesVolumesName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesVolumesName(k0))))))
+		s.resolveResourcesVolumesName(k0)
+	}
+}
+
+func (s *state) rule_resources_alerts_x_display_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`)), rt.Not(rt.And(rt.Eq(rt.Some("alerts"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesAlertsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesAlertsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesAlertsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesAlertsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesAlertsDisplayName(k0))))))
+		s.resolveResourcesAlertsDisplayName(k0)
+	}
+}
+
+func (s *state) rule_resources_dashboards_x_display_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`)), rt.Not(rt.And(rt.Eq(rt.Some("dashboards"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesDashboardsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesDashboardsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesDashboardsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesDashboardsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesDashboardsDisplayName(k0))))))
+		s.resolveResourcesDashboardsDisplayName(k0)
+	}
+	if !rt.Truthy(rt.And(rt.Bool(s.hasResourcesDashboardsDisplayName(k0)), rt.Ne(s.getResourcesDashboardsDisplayName(k0), rt.Some(``)))) {
+		s.report(diag.Error, "required (Go required.go: == \"\")", Pos{}, "resources", "dashboards", keyText(k0), "display_name")
+	}
+}
+
+func (s *state) rule_resources_genie_agents_x_display_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`display_name`), rt.Some(`display_name`)), rt.Not(rt.And(rt.Eq(rt.Some("genie_agents"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesGenieAgentsDisplayName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieAgentsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieAgentsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieAgentsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieAgentsDisplayName(k0))))))
+		s.resolveResourcesGenieAgentsDisplayName(k0)
+	}
+}
+
+func (s *state) rule_resources_postgres_projects_x_display_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Bool(false), rt.Not(rt.And(rt.Eq(rt.Some("postgres_projects"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesPostgresProjectsDisplayName(k0, rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesPostgresProjectsDisplayName(k0)), rt.Cond(rt.Truthy(rt.Bool(false)), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesPostgresProjectsDisplayName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesPostgresProjectsDisplayName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesPostgresProjectsDisplayName(k0))))))
+		s.resolveResourcesPostgresProjectsDisplayName(k0)
+	}
+}
+
+func (s *state) rule_resources_genie_spaces_x_title(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`title`), rt.Some(`title`)), rt.Not(rt.And(rt.Eq(rt.Some("genie_spaces"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesGenieSpacesTitle(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesGenieSpacesTitle(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesGenieSpacesTitle(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesGenieSpacesTitle(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesGenieSpacesTitle(k0))))))
+		s.resolveResourcesGenieSpacesTitle(k0)
+	}
+}
+
+func (s *state) rule_resources_clusters_x_cluster_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`cluster_name`), rt.Some(`cluster_name`)), rt.Not(rt.And(rt.Eq(rt.Some("clusters"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesClustersClusterName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesClustersClusterName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesClustersClusterName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesClustersClusterName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesClustersClusterName(k0))))))
+		s.resolveResourcesClustersClusterName(k0)
+	}
+}
+
+func (s *state) rule_resources_instance_pools_x_instance_pool_name(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.And(rt.Eq(rt.Some(`instance_pool_name`), rt.Some(`instance_pool_name`)), rt.Not(rt.And(rt.Eq(rt.Some("instance_pools"), rt.Some(`schemas`)), rt.Eq(s.getExperimentalSkipNamePrefixForSchema(), rt.Bool(true)))))) {
+		s.setResourcesInstancePoolsInstancePoolName(k0, rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`raw`))), rt.Concat(s.getPresetsNamePrefix(), s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Cond(rt.Truthy(rt.Eq(rt.Some(`raw`), rt.Some(`id`))), rt.Concat(rt.Concat(rt.Trim(rt.ReplaceAll(rt.Lower(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `))), re2(), `_`), rt.Some(`_`)), rt.Cond(rt.Truthy(rt.EndsWith(rt.Trim(rt.ReplaceAll(s.getPresetsNamePrefix(), re6(), ``), rt.Some(` `)), rt.Some(`]`))), rt.Some(`_`), rt.Some(``))), s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Concat(rt.Concat(rt.Cond(rt.Truthy(rt.Or2(rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(`.`)), rt.Eq(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(``)))), rt.Some(``), rt.Concat(rt.Dir(s.getResourcesInstancePoolsInstancePoolName(k0)), rt.Some(`/`))), s.getPresetsNamePrefix()), rt.Base(s.getResourcesInstancePoolsInstancePoolName(k0))))))
+		s.resolveResourcesInstancePoolsInstancePoolName(k0)
 	}
 }
 
 func (s *state) rule_resources_dashboards_x_parent_path(k0 rt.Opt[string]) {
 	if !s.getResourcesDashboardsParentPath(k0).Ok {
-		s.setResourcesDashboardsParentPath(k0, s.getWorkspaceResourcePath())
+		s.setDResourcesDashboardsParentPath(k0, s.getWorkspaceResourcePath())
 		s.resolveResourcesDashboardsParentPath(k0)
 	}
 	s.setResourcesDashboardsParentPath(k0, rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Eq(s.getResourcesDashboardsParentPath(k0), rt.Some(`/Workspace`)), rt.StartsWith(s.getResourcesDashboardsParentPath(k0), rt.Some(`/Workspace/`))), rt.StartsWith(s.getResourcesDashboardsParentPath(k0), rt.Some(`${`)))), s.getResourcesDashboardsParentPath(k0), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Some(`/Workspace`), rt.Some(`/`)), s.getResourcesDashboardsParentPath(k0)), re4(), `/`), re5(), `$1`)))
@@ -464,7 +838,7 @@ func (s *state) rule_resources_dashboards_x_parent_path(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_genie_spaces_x_parent_path(k0 rt.Opt[string]) {
 	if !s.getResourcesGenieSpacesParentPath(k0).Ok {
-		s.setResourcesGenieSpacesParentPath(k0, s.getWorkspaceResourcePath())
+		s.setDResourcesGenieSpacesParentPath(k0, s.getWorkspaceResourcePath())
 		s.resolveResourcesGenieSpacesParentPath(k0)
 	}
 	s.setResourcesGenieSpacesParentPath(k0, rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Eq(s.getResourcesGenieSpacesParentPath(k0), rt.Some(`/Workspace`)), rt.StartsWith(s.getResourcesGenieSpacesParentPath(k0), rt.Some(`/Workspace/`))), rt.StartsWith(s.getResourcesGenieSpacesParentPath(k0), rt.Some(`${`)))), s.getResourcesGenieSpacesParentPath(k0), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Some(`/Workspace`), rt.Some(`/`)), s.getResourcesGenieSpacesParentPath(k0)), re4(), `/`), re5(), `$1`)))
@@ -473,7 +847,7 @@ func (s *state) rule_resources_genie_spaces_x_parent_path(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_genie_agents_x_parent_path(k0 rt.Opt[string]) {
 	if !s.getResourcesGenieAgentsParentPath(k0).Ok {
-		s.setResourcesGenieAgentsParentPath(k0, s.getWorkspaceResourcePath())
+		s.setDResourcesGenieAgentsParentPath(k0, s.getWorkspaceResourcePath())
 		s.resolveResourcesGenieAgentsParentPath(k0)
 	}
 	s.setResourcesGenieAgentsParentPath(k0, rt.Cond(rt.Truthy(rt.Or2(rt.Or2(rt.Eq(s.getResourcesGenieAgentsParentPath(k0), rt.Some(`/Workspace`)), rt.StartsWith(s.getResourcesGenieAgentsParentPath(k0), rt.Some(`/Workspace/`))), rt.StartsWith(s.getResourcesGenieAgentsParentPath(k0), rt.Some(`${`)))), s.getResourcesGenieAgentsParentPath(k0), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(rt.Some(`/Workspace`), rt.Some(`/`)), s.getResourcesGenieAgentsParentPath(k0)), re4(), `/`), re5(), `$1`)))
@@ -482,7 +856,7 @@ func (s *state) rule_resources_genie_agents_x_parent_path(k0 rt.Opt[string]) {
 
 func (s *state) rule_resources_jobs_x_max_concurrent_runs(k0 rt.Opt[string]) {
 	if !s.getResourcesJobsMaxConcurrentRuns(k0).Ok {
-		s.setResourcesJobsMaxConcurrentRuns(k0, rt.Or(s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(1))))
+		s.setDResourcesJobsMaxConcurrentRuns(k0, rt.Or(s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(1))))
 	}
 	if rt.Truthy(rt.And(rt.Eq(s.getResourcesJobsMaxConcurrentRuns(k0), rt.Some(int64(0))), rt.Bool(s.hasPresetsJobsMaxConcurrentRuns()))) {
 		s.setResourcesJobsMaxConcurrentRuns(k0, s.getPresetsJobsMaxConcurrentRuns())
@@ -511,6 +885,167 @@ func (s *state) rule_resources_jobs_x_continuous_pause_status(k0 rt.Opt[string])
 func (s *state) rule_resources_jobs_x_trigger_pause_status(k0 rt.Opt[string]) {
 	s.setResourcesJobsTriggerPauseStatus(k0, rt.Cond(rt.Truthy(rt.Or2(rt.And(rt.Bool(s.hasResourcesJobsTriggerPauseStatus(k0)), rt.Ne(s.getResourcesJobsTriggerPauseStatus(k0), rt.Some(``))), rt.Not(rt.And(rt.Bool(s.hasPresetsTriggerPauseStatus()), rt.Ne(s.getPresetsTriggerPauseStatus(), rt.Some(``)))))), s.getResourcesJobsTriggerPauseStatus(k0), s.getPresetsTriggerPauseStatus()))
 	s.resolveResourcesJobsTriggerPauseStatus(k0)
+}
+
+func (s *state) rule_resources_jobs_x_schedule(k0 rt.Opt[string]) {
+	if s.hasResourcesJobsSchedule(k0) {
+		if !s.getResourcesJobsSchedulePauseStatus(k0).Ok {
+			s.setResourcesJobsSchedulePauseStatus(k0, rt.Or(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`)))
+			s.resolveResourcesJobsSchedulePauseStatus(k0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_continuous(k0 rt.Opt[string]) {
+	if s.hasResourcesJobsContinuous(k0) {
+		if !s.getResourcesJobsContinuousPauseStatus(k0).Ok {
+			s.setResourcesJobsContinuousPauseStatus(k0, rt.Or(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`)))
+			s.resolveResourcesJobsContinuousPauseStatus(k0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_trigger(k0 rt.Opt[string]) {
+	if s.hasResourcesJobsTrigger(k0) {
+		if !s.getResourcesJobsTriggerPauseStatus(k0).Ok {
+			s.setResourcesJobsTriggerPauseStatus(k0, rt.Or(s.getPresetsTriggerPauseStatus(), rt.Some(`UNPAUSED`)))
+			s.resolveResourcesJobsTriggerPauseStatus(k0)
+		}
+	}
+}
+
+func (s *state) rule_resources_jobs_x_deployment(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Bool(s.hasResourcesJobsDeployment(k0))) {
+		s.report(diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "deployment")
+	}
+	if !s.hasResourcesJobsDeployment(k0) {
+		obj := &jobs.JobDeployment{}
+		mm := &JobDeploymentMeta{Self: FieldMeta{Pres: Set}}
+
+		s.setObjResourcesJobsDeployment(k0, obj, mm)
+	}
+	s.setResourcesJobsDeploymentKind(k0, rt.Some("BUNDLE"))
+	s.resolveResourcesJobsDeploymentKind(k0)
+	s.setResourcesJobsDeploymentMetadataFilePath(k0, rt.Concat(s.getWorkspaceStatePath(), rt.Some(`/metadata.json`)))
+	s.resolveResourcesJobsDeploymentMetadataFilePath(k0)
+}
+
+func (s *state) rule_resources_jobs_x_format(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Bool(s.hasResourcesJobsFormat(k0))) {
+		s.report(diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "format")
+	}
+	s.setResourcesJobsFormat(k0, rt.Some("MULTI_TASK"))
+	s.resolveResourcesJobsFormat(k0)
+}
+
+func (s *state) rule_resources_jobs_x_edit_mode(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Bool(s.hasResourcesJobsEditMode(k0))) {
+		s.report(diag.Warning, "user value replaced by the CLI value (Go annotate_jobs.go)", Pos{}, "resources", "jobs", keyText(k0), "edit_mode")
+	}
+	s.setResourcesJobsEditMode(k0, rt.Cond(rt.Truthy(rt.And(rt.And(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter71(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter74(k0, rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`))), rt.Eq(s.getBundleMode(), rt.Some(`development`))), rt.IsSet(s.env(rt.Some(`DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC`).V)))), rt.Some("EDITABLE"), rt.Some("UI_LOCKED")))
+	s.resolveResourcesJobsEditMode(k0)
+}
+
+func (s *state) rule_resources_pipelines_x_edition(k0 rt.Opt[string]) {
+	if !s.getResourcesPipelinesEdition(k0).Ok {
+		s.setDResourcesPipelinesEdition(k0, rt.Some("ADVANCED"))
+		s.resolveResourcesPipelinesEdition(k0)
+	}
+}
+
+func (s *state) rule_resources_pipelines_x_channel(k0 rt.Opt[string]) {
+	if !s.getResourcesPipelinesChannel(k0).Ok {
+		s.setDResourcesPipelinesChannel(k0, rt.Some("CURRENT"))
+		s.resolveResourcesPipelinesChannel(k0)
+	}
+}
+
+func (s *state) rule_resources_pipelines_x_continuous(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Eq(s.getPresetsTriggerPauseStatus(), rt.Some(`PAUSED`))) {
+		s.setResourcesPipelinesContinuous(k0, rt.Bool(false))
+	}
+	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasResourcesPipelinesContinuous(k0))), rt.Eq(s.getResourcesPipelinesContinuous(k0), s.getResourcesPipelinesContinuous(k0)))) {
+		s.report(diag.Warning, "continuous set by trigger_pause_status (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "continuous")
+	}
+}
+
+func (s *state) rule_resources_pipelines_x_development(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Eq(s.getPresetsPipelinesDevelopment(), rt.Bool(true))) {
+		s.setResourcesPipelinesDevelopment(k0, rt.Bool(true))
+	}
+	if !rt.Truthy(rt.Or2(rt.Not(rt.Bool(s.hasResourcesPipelinesDevelopment(k0))), rt.Eq(s.getResourcesPipelinesDevelopment(k0), s.getResourcesPipelinesDevelopment(k0)))) {
+		s.report(diag.Warning, "development set by the presets (Go apply_presets.go)", Pos{}, "resources", "pipelines", keyText(k0), "development")
+	}
+	if !rt.Truthy(rt.Not(rt.Bool(s.hasResourcesPipelinesDevelopment(k0)))) {
+		s.report(diag.Warning, "The \"development\" property of pipelines is deprecated. Use \"mode: development\" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles", Pos{}, "resources", "pipelines", keyText(k0), "development")
+	}
+}
+
+func (s *state) rule_resources_pipelines_x_deployment(k0 rt.Opt[string]) {
+	if rt.Truthy(rt.Bool(s.hasResourcesPipelinesDeployment(k0))) {
+		s.report(diag.Warning, "user value replaced by the CLI value (Go annotate_pipelines.go)", Pos{}, "resources", "pipelines", keyText(k0), "deployment")
+	}
+	if !s.hasResourcesPipelinesDeployment(k0) {
+		obj := &pipelines.PipelineDeployment{}
+		mm := &PipelineDeploymentMeta{Self: FieldMeta{Pres: Set}}
+
+		s.setObjResourcesPipelinesDeployment(k0, obj, mm)
+	}
+	s.setResourcesPipelinesDeploymentKind(k0, rt.Some("BUNDLE"))
+	s.resolveResourcesPipelinesDeploymentKind(k0)
+	s.setResourcesPipelinesDeploymentMetadataFilePath(k0, rt.Concat(s.getWorkspaceStatePath(), rt.Some(`/metadata.json`)))
+	s.resolveResourcesPipelinesDeploymentMetadataFilePath(k0)
+}
+
+func (s *state) rule_resources_dashboards_x_embed_credentials(k0 rt.Opt[string]) {
+	if !s.getResourcesDashboardsEmbedCredentials(k0).Ok {
+		s.setDResourcesDashboardsEmbedCredentials(k0, rt.Bool(false))
+	}
+}
+
+func (s *state) rule_resources_sql_warehouses_x_auto_stop_mins(k0 rt.Opt[string]) {
+	if !s.getResourcesSqlWarehousesAutoStopMins(k0).Ok {
+		s.setDResourcesSqlWarehousesAutoStopMins(k0, rt.Some(int64(120)))
+	}
+}
+
+func (s *state) rule_resources_sql_warehouses_x_enable_photon(k0 rt.Opt[string]) {
+	if !s.getResourcesSqlWarehousesEnablePhoton(k0).Ok {
+		s.setDResourcesSqlWarehousesEnablePhoton(k0, rt.Bool(true))
+	}
+}
+
+func (s *state) rule_resources_sql_warehouses_x_max_num_clusters(k0 rt.Opt[string]) {
+	if !s.getResourcesSqlWarehousesMaxNumClusters(k0).Ok {
+		s.setDResourcesSqlWarehousesMaxNumClusters(k0, rt.Some(int64(1)))
+	}
+}
+
+func (s *state) rule_resources_sql_warehouses_x_spot_instance_policy(k0 rt.Opt[string]) {
+	if !s.getResourcesSqlWarehousesSpotInstancePolicy(k0).Ok {
+		s.setDResourcesSqlWarehousesSpotInstancePolicy(k0, rt.Some("COST_OPTIMIZED"))
+		s.resolveResourcesSqlWarehousesSpotInstancePolicy(k0)
+	}
+}
+
+func (s *state) rule_resources_clusters_x_autotermination_minutes(k0 rt.Opt[string]) {
+	if !s.getResourcesClustersAutoterminationMinutes(k0).Ok {
+		s.setDResourcesClustersAutoterminationMinutes(k0, rt.Some(int64(60)))
+	}
+}
+
+func (s *state) rule_resources_volumes_x_volume_type(k0 rt.Opt[string]) {
+	if !s.getResourcesVolumesVolumeType(k0).Ok {
+		s.setResourcesVolumesVolumeType(k0, rt.Some("MANAGED"))
+		s.resolveResourcesVolumesVolumeType(k0)
+	}
+}
+
+func (s *state) rule_resources_apps_x_description(k0 rt.Opt[string]) {
+	if !s.getResourcesAppsDescription(k0).Ok {
+		s.setDResourcesAppsDescription(k0, rt.Some(``))
+		s.resolveResourcesAppsDescription(k0)
+	}
 }
 
 func (s *state) refLookup(path string) (rt.Opt[string], bool) {
@@ -1291,6 +1826,59 @@ func (s *state) resolveBundleEnvironment() {
 	if r.V != v.V {
 		s.setBundleEnvironment(r)
 	}
+}
+
+func (s *state) setBundleDeploymentLockEnabled(v rt.Opt[bool]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	if m0.BundleMeta == nil {
+		m0.BundleMeta = &BundleMeta{}
+	}
+	m2 := m0.BundleMeta
+	c3 := &c1.Deployment
+	if m2.DeploymentMeta == nil {
+		m2.DeploymentMeta = &DeploymentMeta{}
+	}
+	m4 := m2.DeploymentMeta
+	c5 := &c3.Lock
+	if m4.LockMeta == nil {
+		m4.LockMeta = &LockMeta{}
+	}
+	m6 := m4.LockMeta
+	if v.Ok {
+		x := bool(v.V)
+		c5.Enabled = &x
+		m6.F[fLock_Enabled] = FieldMeta{Pos: m6.F[fLock_Enabled].Pos, Pres: Set}
+	} else {
+		c5.Enabled = nil
+		m6.F[fLock_Enabled].Pres = Absent
+	}
+}
+
+func (s *state) getBundleDeploymentLockEnabled() rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	c3 := &c1.Deployment
+	m4 := m2.DeploymentMeta
+	if m4 == nil {
+		return rt.Opt[bool]{}
+	}
+	c5 := &c3.Lock
+	m6 := m4.LockMeta
+	if m6 == nil {
+		return rt.Opt[bool]{}
+	}
+	if c5.Enabled == nil {
+		return rt.Opt[bool]{}
+	}
+	if m6.F[fLock_Enabled].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(*c5.Enabled))
 }
 
 func (s *state) setBundleGitBranch(v rt.Opt[string]) {
@@ -3094,7 +3682,7 @@ func (s *state) hasVariablesValue(k0 rt.Opt[string]) bool {
 	return true
 }
 
-func (s *state) setPresetsNamePrefix(v rt.Opt[string]) {
+func (s *state) setDPresetsNamePrefix(v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Presets
 	if m0.PresetsMeta == nil {
@@ -3102,10 +3690,15 @@ func (s *state) setPresetsNamePrefix(v rt.Opt[string]) {
 	}
 	m2 := m0.PresetsMeta
 	if v.Ok {
-		c1.NamePrefix = string(v.V)
+		fsv := string(v.V)
+		c1.NamePrefix = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c1.ForceSendFields, "NamePrefix")
+		}
 		m2.F[fPresets_NamePrefix] = FieldMeta{Pos: m2.F[fPresets_NamePrefix].Pos, Pres: Set}
 	} else {
 		c1.NamePrefix = ""
+		rt.RemoveForceSend(&c1.ForceSendFields, "NamePrefix")
 		m2.F[fPresets_NamePrefix].Pres = Absent
 	}
 }
@@ -3130,7 +3723,23 @@ func (s *state) resolvePresetsNamePrefix() {
 	}
 	r := rt.ResolveText(v, s.refLookup)
 	if r.V != v.V {
-		s.setPresetsNamePrefix(r)
+		s.setDPresetsNamePrefix(r)
+	}
+}
+
+func (s *state) setPresetsNamePrefix(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	if m0.PresetsMeta == nil {
+		m0.PresetsMeta = &PresetsMeta{}
+	}
+	m2 := m0.PresetsMeta
+	if v.Ok {
+		c1.NamePrefix = string(v.V)
+		m2.F[fPresets_NamePrefix] = FieldMeta{Pos: m2.F[fPresets_NamePrefix].Pos, Pres: Set}
+	} else {
+		c1.NamePrefix = ""
+		m2.F[fPresets_NamePrefix].Pres = Absent
 	}
 }
 
@@ -3156,7 +3765,7 @@ func (s *state) hasWorkspaceCurrentUserDomainFriendlyName() bool {
 	return true
 }
 
-func (s *state) setPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
+func (s *state) setDPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Presets
 	if m0.PresetsMeta == nil {
@@ -3164,10 +3773,15 @@ func (s *state) setPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
 	}
 	m2 := m0.PresetsMeta
 	if v.Ok {
-		c1.JobsMaxConcurrentRuns = int(v.V)
+		fsv := int(v.V)
+		c1.JobsMaxConcurrentRuns = fsv
+		if fsv == 0 {
+			rt.AddForceSend(&c1.ForceSendFields, "JobsMaxConcurrentRuns")
+		}
 		m2.F[fPresets_JobsMaxConcurrentRuns] = FieldMeta{Pos: m2.F[fPresets_JobsMaxConcurrentRuns].Pos, Pres: Set}
 	} else {
 		c1.JobsMaxConcurrentRuns = 0
+		rt.RemoveForceSend(&c1.ForceSendFields, "JobsMaxConcurrentRuns")
 		m2.F[fPresets_JobsMaxConcurrentRuns].Pres = Absent
 	}
 }
@@ -3185,7 +3799,7 @@ func (s *state) getPresetsJobsMaxConcurrentRuns() rt.Opt[int64] {
 	return rt.Some(int64(c1.JobsMaxConcurrentRuns))
 }
 
-func (s *state) setPresetsTriggerPauseStatus(v rt.Opt[string]) {
+func (s *state) setPresetsJobsMaxConcurrentRuns(v rt.Opt[int64]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Presets
 	if m0.PresetsMeta == nil {
@@ -3193,10 +3807,31 @@ func (s *state) setPresetsTriggerPauseStatus(v rt.Opt[string]) {
 	}
 	m2 := m0.PresetsMeta
 	if v.Ok {
-		c1.TriggerPauseStatus = string(v.V)
+		c1.JobsMaxConcurrentRuns = int(v.V)
+		m2.F[fPresets_JobsMaxConcurrentRuns] = FieldMeta{Pos: m2.F[fPresets_JobsMaxConcurrentRuns].Pos, Pres: Set}
+	} else {
+		c1.JobsMaxConcurrentRuns = 0
+		m2.F[fPresets_JobsMaxConcurrentRuns].Pres = Absent
+	}
+}
+
+func (s *state) setDPresetsTriggerPauseStatus(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	if m0.PresetsMeta == nil {
+		m0.PresetsMeta = &PresetsMeta{}
+	}
+	m2 := m0.PresetsMeta
+	if v.Ok {
+		fsv := string(v.V)
+		c1.TriggerPauseStatus = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c1.ForceSendFields, "TriggerPauseStatus")
+		}
 		m2.F[fPresets_TriggerPauseStatus] = FieldMeta{Pos: m2.F[fPresets_TriggerPauseStatus].Pos, Pres: Set}
 	} else {
 		c1.TriggerPauseStatus = ""
+		rt.RemoveForceSend(&c1.ForceSendFields, "TriggerPauseStatus")
 		m2.F[fPresets_TriggerPauseStatus].Pres = Absent
 	}
 }
@@ -3221,7 +3856,7 @@ func (s *state) resolvePresetsTriggerPauseStatus() {
 	}
 	r := rt.ResolveText(v, s.refLookup)
 	if r.V != v.V {
-		s.setPresetsTriggerPauseStatus(r)
+		s.setDPresetsTriggerPauseStatus(r)
 	}
 }
 
@@ -3237,6 +3872,55 @@ func (s *state) hasPresetsTriggerPauseStatus() bool {
 	}
 	_ = c1
 	return true
+}
+
+func (s *state) setPresetsTriggerPauseStatus(v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	if m0.PresetsMeta == nil {
+		m0.PresetsMeta = &PresetsMeta{}
+	}
+	m2 := m0.PresetsMeta
+	if v.Ok {
+		c1.TriggerPauseStatus = string(v.V)
+		m2.F[fPresets_TriggerPauseStatus] = FieldMeta{Pos: m2.F[fPresets_TriggerPauseStatus].Pos, Pres: Set}
+	} else {
+		c1.TriggerPauseStatus = ""
+		m2.F[fPresets_TriggerPauseStatus].Pres = Absent
+	}
+}
+
+func (s *state) setPresetsPipelinesDevelopment(v rt.Opt[bool]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	if m0.PresetsMeta == nil {
+		m0.PresetsMeta = &PresetsMeta{}
+	}
+	m2 := m0.PresetsMeta
+	if v.Ok {
+		x := bool(v.V)
+		c1.PipelinesDevelopment = &x
+		m2.F[fPresets_PipelinesDevelopment] = FieldMeta{Pos: m2.F[fPresets_PipelinesDevelopment].Pos, Pres: Set}
+	} else {
+		c1.PipelinesDevelopment = nil
+		m2.F[fPresets_PipelinesDevelopment].Pres = Absent
+	}
+}
+
+func (s *state) getPresetsPipelinesDevelopment() rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	if c1.PipelinesDevelopment == nil {
+		return rt.Opt[bool]{}
+	}
+	if m2.F[fPresets_PipelinesDevelopment].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(*c1.PipelinesDevelopment))
 }
 
 func (s *state) getExperimentalSkipNamePrefixForSchema() rt.Opt[bool] {
@@ -3256,6 +3940,596 @@ func (s *state) getExperimentalSkipNamePrefixForSchema() rt.Opt[bool] {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(*c1.SkipNamePrefixForSchema))
+}
+
+func (s *state) getResourcesAppsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fApp_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.App.Name))
+}
+
+func (s *state) setResourcesAppsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.App.Name = string(v.V)
+		m6.F[fApp_Name] = FieldMeta{Pos: m6.F[fApp_Name].Pos, Pres: Set}
+	} else {
+		c5.App.Name = ""
+		m6.F[fApp_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesAppsName(k0 rt.Opt[string]) {
+	v := s.getResourcesAppsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesAppsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesCatalogsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Catalogs, m2.CatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fCatalog_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateCatalog.Name))
+}
+
+func (s *state) setResourcesCatalogsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Catalogs, m2.CatalogsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateCatalog.Name = string(v.V)
+		m6.F[fCatalog_Name] = FieldMeta{Pos: m6.F[fCatalog_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateCatalog.Name = ""
+		m6.F[fCatalog_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesCatalogsName(k0 rt.Opt[string]) {
+	v := s.getResourcesCatalogsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesCatalogsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesClusterPoliciesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.ClusterPolicies, m2.ClusterPoliciesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fClusterPolicy_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreatePolicy.Name))
+}
+
+func (s *state) setResourcesClusterPoliciesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.ClusterPolicies, m2.ClusterPoliciesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreatePolicy.Name = string(v.V)
+		m6.F[fClusterPolicy_Name] = FieldMeta{Pos: m6.F[fClusterPolicy_Name].Pos, Pres: Set}
+	} else {
+		c5.CreatePolicy.Name = ""
+		m6.F[fClusterPolicy_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesClusterPoliciesName(k0 rt.Opt[string]) {
+	v := s.getResourcesClusterPoliciesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesClusterPoliciesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesDatabaseCatalogsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.DatabaseCatalogs, m2.DatabaseCatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fDatabaseCatalog_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.DatabaseCatalog.Name))
+}
+
+func (s *state) setResourcesDatabaseCatalogsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.DatabaseCatalogs, m2.DatabaseCatalogsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.DatabaseCatalog.Name = string(v.V)
+		m6.F[fDatabaseCatalog_Name] = FieldMeta{Pos: m6.F[fDatabaseCatalog_Name].Pos, Pres: Set}
+	} else {
+		c5.DatabaseCatalog.Name = ""
+		m6.F[fDatabaseCatalog_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesDatabaseCatalogsName(k0 rt.Opt[string]) {
+	v := s.getResourcesDatabaseCatalogsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesDatabaseCatalogsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesDatabaseInstancesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.DatabaseInstances, m2.DatabaseInstancesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fDatabaseInstance_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.DatabaseInstance.Name))
+}
+
+func (s *state) setResourcesDatabaseInstancesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.DatabaseInstances, m2.DatabaseInstancesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.DatabaseInstance.Name = string(v.V)
+		m6.F[fDatabaseInstance_Name] = FieldMeta{Pos: m6.F[fDatabaseInstance_Name].Pos, Pres: Set}
+	} else {
+		c5.DatabaseInstance.Name = ""
+		m6.F[fDatabaseInstance_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesDatabaseInstancesName(k0 rt.Opt[string]) {
+	v := s.getResourcesDatabaseInstancesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesDatabaseInstancesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesExperimentsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fMlflowExperiment_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateExperiment.Name))
+}
+
+func (s *state) setResourcesExperimentsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateExperiment.Name = string(v.V)
+		m6.F[fMlflowExperiment_Name] = FieldMeta{Pos: m6.F[fMlflowExperiment_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateExperiment.Name = ""
+		m6.F[fMlflowExperiment_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesExperimentsName(k0 rt.Opt[string]) {
+	v := s.getResourcesExperimentsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesExperimentsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesExternalLocationsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.ExternalLocations, m2.ExternalLocationsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fExternalLocation_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateExternalLocation.Name))
+}
+
+func (s *state) setResourcesExternalLocationsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.ExternalLocations, m2.ExternalLocationsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateExternalLocation.Name = string(v.V)
+		m6.F[fExternalLocation_Name] = FieldMeta{Pos: m6.F[fExternalLocation_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateExternalLocation.Name = ""
+		m6.F[fExternalLocation_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesExternalLocationsName(k0 rt.Opt[string]) {
+	v := s.getResourcesExternalLocationsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesExternalLocationsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesFeatureSpecsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.FeatureSpecs, m2.FeatureSpecsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fFeatureSpec_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.FeatureSpec.Name))
+}
+
+func (s *state) setResourcesFeatureSpecsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.FeatureSpecs, m2.FeatureSpecsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.FeatureSpec.Name = string(v.V)
+		m6.F[fFeatureSpec_Name] = FieldMeta{Pos: m6.F[fFeatureSpec_Name].Pos, Pres: Set}
+	} else {
+		c5.FeatureSpec.Name = ""
+		m6.F[fFeatureSpec_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesFeatureSpecsName(k0 rt.Opt[string]) {
+	v := s.getResourcesFeatureSpecsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesFeatureSpecsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesFeaturesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Features, m2.FeaturesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fFeature_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.Feature.Name))
+}
+
+func (s *state) setResourcesFeaturesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Features, m2.FeaturesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.Feature.Name = string(v.V)
+		m6.F[fFeature_Name] = FieldMeta{Pos: m6.F[fFeature_Name].Pos, Pres: Set}
+	} else {
+		c5.Feature.Name = ""
+		m6.F[fFeature_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesFeaturesName(k0 rt.Opt[string]) {
+	v := s.getResourcesFeaturesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesFeaturesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesGenieAgentsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenieAgent_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.GenieAgentConfig.GenieAgent.Name))
+}
+
+func (s *state) setResourcesGenieAgentsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.GenieAgentConfig.GenieAgent.Name = string(v.V)
+		m6.F[fGenieAgent_Name] = FieldMeta{Pos: m6.F[fGenieAgent_Name].Pos, Pres: Set}
+	} else {
+		c5.GenieAgentConfig.GenieAgent.Name = ""
+		m6.F[fGenieAgent_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesGenieAgentsName(k0 rt.Opt[string]) {
+	v := s.getResourcesGenieAgentsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesGenieAgentsName(k0, r)
+	}
 }
 
 func (s *state) getResourcesJobsName(k0 rt.Opt[string]) rt.Opt[string] {
@@ -3317,7 +4591,827 @@ func (s *state) resolveResourcesJobsName(k0 rt.Opt[string]) {
 	}
 }
 
-func (s *state) setResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+func (s *state) setDResourcesJobsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := string(v.V)
+		c5.JobSettings.Name = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.JobSettings.ForceSendFields, "Name")
+		}
+		m6.F[fJob_Name] = FieldMeta{Pos: m6.F[fJob_Name].Pos, Pres: Set}
+	} else {
+		c5.JobSettings.Name = ""
+		rt.RemoveForceSend(&c5.JobSettings.ForceSendFields, "Name")
+		m6.F[fJob_Name].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesModelServingEndpointsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.ModelServingEndpoints, m2.ModelServingEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fModelServingEndpoint_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateServingEndpoint.Name))
+}
+
+func (s *state) setResourcesModelServingEndpointsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.ModelServingEndpoints, m2.ModelServingEndpointsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateServingEndpoint.Name = string(v.V)
+		m6.F[fModelServingEndpoint_Name] = FieldMeta{Pos: m6.F[fModelServingEndpoint_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateServingEndpoint.Name = ""
+		m6.F[fModelServingEndpoint_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesModelServingEndpointsName(k0 rt.Opt[string]) {
+	v := s.getResourcesModelServingEndpointsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesModelServingEndpointsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesModelsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Models, m2.ModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fMlflowModel_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateModelRequest.Name))
+}
+
+func (s *state) setResourcesModelsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Models, m2.ModelsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateModelRequest.Name = string(v.V)
+		m6.F[fMlflowModel_Name] = FieldMeta{Pos: m6.F[fMlflowModel_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateModelRequest.Name = ""
+		m6.F[fMlflowModel_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesModelsName(k0 rt.Opt[string]) {
+	v := s.getResourcesModelsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesModelsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesPipelinesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fPipeline_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreatePipeline.Name))
+}
+
+func (s *state) setResourcesPipelinesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreatePipeline.Name = string(v.V)
+		m6.F[fPipeline_Name] = FieldMeta{Pos: m6.F[fPipeline_Name].Pos, Pres: Set}
+	} else {
+		c5.CreatePipeline.Name = ""
+		m6.F[fPipeline_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesPipelinesName(k0 rt.Opt[string]) {
+	v := s.getResourcesPipelinesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesPipelinesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesRegisteredModelsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.RegisteredModels, m2.RegisteredModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fRegisteredModel_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateRegisteredModelRequest.Name))
+}
+
+func (s *state) setResourcesRegisteredModelsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.RegisteredModels, m2.RegisteredModelsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateRegisteredModelRequest.Name = string(v.V)
+		m6.F[fRegisteredModel_Name] = FieldMeta{Pos: m6.F[fRegisteredModel_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateRegisteredModelRequest.Name = ""
+		m6.F[fRegisteredModel_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesRegisteredModelsName(k0 rt.Opt[string]) {
+	v := s.getResourcesRegisteredModelsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesRegisteredModelsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesSchemasName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Schemas, m2.SchemasMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSchema_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateSchema.Name))
+}
+
+func (s *state) setResourcesSchemasName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Schemas, m2.SchemasMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateSchema.Name = string(v.V)
+		m6.F[fSchema_Name] = FieldMeta{Pos: m6.F[fSchema_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateSchema.Name = ""
+		m6.F[fSchema_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesSchemasName(k0 rt.Opt[string]) {
+	v := s.getResourcesSchemasName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesSchemasName(k0, r)
+	}
+}
+
+func (s *state) getResourcesSecretScopesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.SecretScopes, m2.SecretScopesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSecretScope_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.Name))
+}
+
+func (s *state) setResourcesSecretScopesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.SecretScopes, m2.SecretScopesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.Name = string(v.V)
+		m6.F[fSecretScope_Name] = FieldMeta{Pos: m6.F[fSecretScope_Name].Pos, Pres: Set}
+	} else {
+		c5.Name = ""
+		m6.F[fSecretScope_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesSecretScopesName(k0 rt.Opt[string]) {
+	v := s.getResourcesSecretScopesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesSecretScopesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesSecretsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Secrets, m2.SecretsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSecret_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.Secret.Name))
+}
+
+func (s *state) setResourcesSecretsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Secrets, m2.SecretsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.Secret.Name = string(v.V)
+		m6.F[fSecret_Name] = FieldMeta{Pos: m6.F[fSecret_Name].Pos, Pres: Set}
+	} else {
+		c5.Secret.Name = ""
+		m6.F[fSecret_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesSecretsName(k0 rt.Opt[string]) {
+	v := s.getResourcesSecretsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesSecretsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesSqlWarehousesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSqlWarehouse_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateWarehouseRequest.Name))
+}
+
+func (s *state) setResourcesSqlWarehousesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateWarehouseRequest.Name = string(v.V)
+		m6.F[fSqlWarehouse_Name] = FieldMeta{Pos: m6.F[fSqlWarehouse_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateWarehouseRequest.Name = ""
+		m6.F[fSqlWarehouse_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesSqlWarehousesName(k0 rt.Opt[string]) {
+	v := s.getResourcesSqlWarehousesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesSqlWarehousesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesSyncedDatabaseTablesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.SyncedDatabaseTables, m2.SyncedDatabaseTablesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSyncedDatabaseTable_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.SyncedDatabaseTable.Name))
+}
+
+func (s *state) setResourcesSyncedDatabaseTablesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.SyncedDatabaseTables, m2.SyncedDatabaseTablesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.SyncedDatabaseTable.Name = string(v.V)
+		m6.F[fSyncedDatabaseTable_Name] = FieldMeta{Pos: m6.F[fSyncedDatabaseTable_Name].Pos, Pres: Set}
+	} else {
+		c5.SyncedDatabaseTable.Name = ""
+		m6.F[fSyncedDatabaseTable_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesSyncedDatabaseTablesName(k0 rt.Opt[string]) {
+	v := s.getResourcesSyncedDatabaseTablesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesSyncedDatabaseTablesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesVectorSearchEndpointsName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.VectorSearchEndpoints, m2.VectorSearchEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fVectorSearchEndpoint_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateEndpoint.Name))
+}
+
+func (s *state) setResourcesVectorSearchEndpointsName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.VectorSearchEndpoints, m2.VectorSearchEndpointsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateEndpoint.Name = string(v.V)
+		m6.F[fVectorSearchEndpoint_Name] = FieldMeta{Pos: m6.F[fVectorSearchEndpoint_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateEndpoint.Name = ""
+		m6.F[fVectorSearchEndpoint_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesVectorSearchEndpointsName(k0 rt.Opt[string]) {
+	v := s.getResourcesVectorSearchEndpointsName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesVectorSearchEndpointsName(k0, r)
+	}
+}
+
+func (s *state) getResourcesVectorSearchIndexesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.VectorSearchIndexes, m2.VectorSearchIndexesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fVectorSearchIndex_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateVectorIndexRequest.Name))
+}
+
+func (s *state) setResourcesVectorSearchIndexesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.VectorSearchIndexes, m2.VectorSearchIndexesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateVectorIndexRequest.Name = string(v.V)
+		m6.F[fVectorSearchIndex_Name] = FieldMeta{Pos: m6.F[fVectorSearchIndex_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateVectorIndexRequest.Name = ""
+		m6.F[fVectorSearchIndex_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesVectorSearchIndexesName(k0 rt.Opt[string]) {
+	v := s.getResourcesVectorSearchIndexesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesVectorSearchIndexesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesVolumesName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fVolume_Name].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateVolumeRequestContent.Name))
+}
+
+func (s *state) setResourcesVolumesName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateVolumeRequestContent.Name = string(v.V)
+		m6.F[fVolume_Name] = FieldMeta{Pos: m6.F[fVolume_Name].Pos, Pres: Set}
+	} else {
+		c5.CreateVolumeRequestContent.Name = ""
+		m6.F[fVolume_Name].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesVolumesName(k0 rt.Opt[string]) {
+	v := s.getResourcesVolumesName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesVolumesName(k0, r)
+	}
+}
+
+func (s *state) getResourcesAlertsDisplayName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Alerts, m2.AlertsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fAlert_DisplayName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.AlertV2.DisplayName))
+}
+
+func (s *state) setResourcesAlertsDisplayName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Alerts, m2.AlertsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.AlertV2.DisplayName = string(v.V)
+		m6.F[fAlert_DisplayName] = FieldMeta{Pos: m6.F[fAlert_DisplayName].Pos, Pres: Set}
+	} else {
+		c5.AlertV2.DisplayName = ""
+		m6.F[fAlert_DisplayName].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesAlertsDisplayName(k0 rt.Opt[string]) {
+	v := s.getResourcesAlertsDisplayName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesAlertsDisplayName(k0, r)
+	}
+}
+
+func (s *state) getResourcesDashboardsDisplayName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fDashboard_DisplayName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.DashboardConfig.DisplayName))
+}
+
+func (s *state) setResourcesDashboardsDisplayName(k0 rt.Opt[string], v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	if m0.ResourcesMeta == nil {
@@ -3333,10 +5427,370 @@ func (s *state) setResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[str
 		return
 	}
 	if v.Ok {
-		c5.DashboardConfig.ParentPath = string(v.V)
+		c5.DashboardConfig.DisplayName = string(v.V)
+		m6.F[fDashboard_DisplayName] = FieldMeta{Pos: m6.F[fDashboard_DisplayName].Pos, Pres: Set}
+	} else {
+		c5.DashboardConfig.DisplayName = ""
+		m6.F[fDashboard_DisplayName].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesDashboardsDisplayName(k0 rt.Opt[string]) {
+	v := s.getResourcesDashboardsDisplayName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesDashboardsDisplayName(k0, r)
+	}
+}
+
+func (s *state) hasResourcesDashboardsDisplayName(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if m6.F[fDashboard_DisplayName].Pres != Set {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) getResourcesGenieAgentsDisplayName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenieAgent_DisplayName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.GenieAgentConfig.GenieAgent.DisplayName))
+}
+
+func (s *state) setResourcesGenieAgentsDisplayName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.GenieAgentConfig.GenieAgent.DisplayName = string(v.V)
+		m6.F[fGenieAgent_DisplayName] = FieldMeta{Pos: m6.F[fGenieAgent_DisplayName].Pos, Pres: Set}
+	} else {
+		c5.GenieAgentConfig.GenieAgent.DisplayName = ""
+		m6.F[fGenieAgent_DisplayName].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesGenieAgentsDisplayName(k0 rt.Opt[string]) {
+	v := s.getResourcesGenieAgentsDisplayName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesGenieAgentsDisplayName(k0, r)
+	}
+}
+
+func (s *state) getResourcesPostgresProjectsDisplayName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.PostgresProjects, m2.PostgresProjectsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fPostgresProject_DisplayName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.PostgresProjectConfig.ProjectSpec.DisplayName))
+}
+
+func (s *state) setResourcesPostgresProjectsDisplayName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.PostgresProjects, m2.PostgresProjectsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.PostgresProjectConfig.ProjectSpec.DisplayName = string(v.V)
+		m6.F[fPostgresProject_DisplayName] = FieldMeta{Pos: m6.F[fPostgresProject_DisplayName].Pos, Pres: Set}
+	} else {
+		c5.PostgresProjectConfig.ProjectSpec.DisplayName = ""
+		m6.F[fPostgresProject_DisplayName].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesPostgresProjectsDisplayName(k0 rt.Opt[string]) {
+	v := s.getResourcesPostgresProjectsDisplayName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesPostgresProjectsDisplayName(k0, r)
+	}
+}
+
+func (s *state) getResourcesGenieSpacesTitle(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fGenieSpace_Title].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.GenieSpaceConfig.Title))
+}
+
+func (s *state) setResourcesGenieSpacesTitle(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.GenieSpaceConfig.Title = string(v.V)
+		m6.F[fGenieSpace_Title] = FieldMeta{Pos: m6.F[fGenieSpace_Title].Pos, Pres: Set}
+	} else {
+		c5.GenieSpaceConfig.Title = ""
+		m6.F[fGenieSpace_Title].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesGenieSpacesTitle(k0 rt.Opt[string]) {
+	v := s.getResourcesGenieSpacesTitle(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesGenieSpacesTitle(k0, r)
+	}
+}
+
+func (s *state) getResourcesClustersClusterName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fCluster_ClusterName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.ClusterSpec.ClusterName))
+}
+
+func (s *state) setResourcesClustersClusterName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.ClusterSpec.ClusterName = string(v.V)
+		m6.F[fCluster_ClusterName] = FieldMeta{Pos: m6.F[fCluster_ClusterName].Pos, Pres: Set}
+	} else {
+		c5.ClusterSpec.ClusterName = ""
+		m6.F[fCluster_ClusterName].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesClustersClusterName(k0 rt.Opt[string]) {
+	v := s.getResourcesClustersClusterName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesClustersClusterName(k0, r)
+	}
+}
+
+func (s *state) getResourcesInstancePoolsInstancePoolName(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fInstancePool_InstancePoolName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateInstancePool.InstancePoolName))
+}
+
+func (s *state) setResourcesInstancePoolsInstancePoolName(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateInstancePool.InstancePoolName = string(v.V)
+		m6.F[fInstancePool_InstancePoolName] = FieldMeta{Pos: m6.F[fInstancePool_InstancePoolName].Pos, Pres: Set}
+	} else {
+		c5.CreateInstancePool.InstancePoolName = ""
+		m6.F[fInstancePool_InstancePoolName].Pres = Absent
+	}
+}
+
+func (s *state) resolveResourcesInstancePoolsInstancePoolName(k0 rt.Opt[string]) {
+	v := s.getResourcesInstancePoolsInstancePoolName(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesInstancePoolsInstancePoolName(k0, r)
+	}
+}
+
+func (s *state) setDResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := string(v.V)
+		c5.DashboardConfig.ParentPath = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.DashboardConfig.ForceSendFields, "ParentPath")
+		}
 		m6.F[fDashboard_ParentPath] = FieldMeta{Pos: m6.F[fDashboard_ParentPath].Pos, Pres: Set}
 	} else {
 		c5.DashboardConfig.ParentPath = ""
+		rt.RemoveForceSend(&c5.DashboardConfig.ForceSendFields, "ParentPath")
 		m6.F[fDashboard_ParentPath].Pres = Absent
 	}
 }
@@ -3372,11 +5826,35 @@ func (s *state) resolveResourcesDashboardsParentPath(k0 rt.Opt[string]) {
 	}
 	r := rt.ResolveText(v, s.refLookup)
 	if r.V != v.V {
-		s.setResourcesDashboardsParentPath(k0, r)
+		s.setDResourcesDashboardsParentPath(k0, r)
 	}
 }
 
-func (s *state) setResourcesGenieSpacesParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+func (s *state) setResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.DashboardConfig.ParentPath = string(v.V)
+		m6.F[fDashboard_ParentPath] = FieldMeta{Pos: m6.F[fDashboard_ParentPath].Pos, Pres: Set}
+	} else {
+		c5.DashboardConfig.ParentPath = ""
+		m6.F[fDashboard_ParentPath].Pres = Absent
+	}
+}
+
+func (s *state) setDResourcesGenieSpacesParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	if m0.ResourcesMeta == nil {
@@ -3392,10 +5870,15 @@ func (s *state) setResourcesGenieSpacesParentPath(k0 rt.Opt[string], v rt.Opt[st
 		return
 	}
 	if v.Ok {
-		c5.GenieSpaceConfig.ParentPath = string(v.V)
+		fsv := string(v.V)
+		c5.GenieSpaceConfig.ParentPath = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.GenieSpaceConfig.ForceSendFields, "ParentPath")
+		}
 		m6.F[fGenieSpace_ParentPath] = FieldMeta{Pos: m6.F[fGenieSpace_ParentPath].Pos, Pres: Set}
 	} else {
 		c5.GenieSpaceConfig.ParentPath = ""
+		rt.RemoveForceSend(&c5.GenieSpaceConfig.ForceSendFields, "ParentPath")
 		m6.F[fGenieSpace_ParentPath].Pres = Absent
 	}
 }
@@ -3431,11 +5914,35 @@ func (s *state) resolveResourcesGenieSpacesParentPath(k0 rt.Opt[string]) {
 	}
 	r := rt.ResolveText(v, s.refLookup)
 	if r.V != v.V {
-		s.setResourcesGenieSpacesParentPath(k0, r)
+		s.setDResourcesGenieSpacesParentPath(k0, r)
 	}
 }
 
-func (s *state) setResourcesGenieAgentsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+func (s *state) setResourcesGenieSpacesParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.GenieSpaceConfig.ParentPath = string(v.V)
+		m6.F[fGenieSpace_ParentPath] = FieldMeta{Pos: m6.F[fGenieSpace_ParentPath].Pos, Pres: Set}
+	} else {
+		c5.GenieSpaceConfig.ParentPath = ""
+		m6.F[fGenieSpace_ParentPath].Pres = Absent
+	}
+}
+
+func (s *state) setDResourcesGenieAgentsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	if m0.ResourcesMeta == nil {
@@ -3451,10 +5958,15 @@ func (s *state) setResourcesGenieAgentsParentPath(k0 rt.Opt[string], v rt.Opt[st
 		return
 	}
 	if v.Ok {
-		c5.GenieAgentConfig.GenieAgent.ParentPath = string(v.V)
+		fsv := string(v.V)
+		c5.GenieAgentConfig.GenieAgent.ParentPath = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
+		}
 		m6.F[fGenieAgent_ParentPath] = FieldMeta{Pos: m6.F[fGenieAgent_ParentPath].Pos, Pres: Set}
 	} else {
 		c5.GenieAgentConfig.GenieAgent.ParentPath = ""
+		rt.RemoveForceSend(&c5.GenieAgentConfig.GenieAgent.ForceSendFields, "ParentPath")
 		m6.F[fGenieAgent_ParentPath].Pres = Absent
 	}
 }
@@ -3490,11 +6002,35 @@ func (s *state) resolveResourcesGenieAgentsParentPath(k0 rt.Opt[string]) {
 	}
 	r := rt.ResolveText(v, s.refLookup)
 	if r.V != v.V {
-		s.setResourcesGenieAgentsParentPath(k0, r)
+		s.setDResourcesGenieAgentsParentPath(k0, r)
 	}
 }
 
-func (s *state) setResourcesJobsMaxConcurrentRuns(k0 rt.Opt[string], v rt.Opt[int64]) {
+func (s *state) setResourcesGenieAgentsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.GenieAgentConfig.GenieAgent.ParentPath = string(v.V)
+		m6.F[fGenieAgent_ParentPath] = FieldMeta{Pos: m6.F[fGenieAgent_ParentPath].Pos, Pres: Set}
+	} else {
+		c5.GenieAgentConfig.GenieAgent.ParentPath = ""
+		m6.F[fGenieAgent_ParentPath].Pres = Absent
+	}
+}
+
+func (s *state) setDResourcesJobsMaxConcurrentRuns(k0 rt.Opt[string], v rt.Opt[int64]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	if m0.ResourcesMeta == nil {
@@ -3510,10 +6046,15 @@ func (s *state) setResourcesJobsMaxConcurrentRuns(k0 rt.Opt[string], v rt.Opt[in
 		return
 	}
 	if v.Ok {
-		c5.JobSettings.MaxConcurrentRuns = int(v.V)
+		fsv := int(v.V)
+		c5.JobSettings.MaxConcurrentRuns = fsv
+		if fsv == 0 {
+			rt.AddForceSend(&c5.JobSettings.ForceSendFields, "MaxConcurrentRuns")
+		}
 		m6.F[fJob_MaxConcurrentRuns] = FieldMeta{Pos: m6.F[fJob_MaxConcurrentRuns].Pos, Pres: Set}
 	} else {
 		c5.JobSettings.MaxConcurrentRuns = 0
+		rt.RemoveForceSend(&c5.JobSettings.ForceSendFields, "MaxConcurrentRuns")
 		m6.F[fJob_MaxConcurrentRuns].Pres = Absent
 	}
 }
@@ -3554,6 +6095,30 @@ func (s *state) hasPresetsJobsMaxConcurrentRuns() bool {
 	}
 	_ = c1
 	return true
+}
+
+func (s *state) setResourcesJobsMaxConcurrentRuns(k0 rt.Opt[string], v rt.Opt[int64]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.JobSettings.MaxConcurrentRuns = int(v.V)
+		m6.F[fJob_MaxConcurrentRuns] = FieldMeta{Pos: m6.F[fJob_MaxConcurrentRuns].Pos, Pres: Set}
+	} else {
+		c5.JobSettings.MaxConcurrentRuns = 0
+		m6.F[fJob_MaxConcurrentRuns].Pres = Absent
+	}
 }
 
 func (s *state) setObjResourcesJobsQueue(k0 rt.Opt[string], obj *jobs.QueueSettings, mm *QueueSettingsMeta) {
@@ -3930,6 +6495,1472 @@ func (s *state) resolveResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) {
 	}
 }
 
+func (s *state) hasResourcesJobsSchedule(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if c5.JobSettings.Schedule == nil {
+		return false
+	}
+	c7 := c5.JobSettings.Schedule
+	m8 := m6.ScheduleMeta
+	if m8 == nil {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) hasResourcesJobsContinuous(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if c5.JobSettings.Continuous == nil {
+		return false
+	}
+	c7 := c5.JobSettings.Continuous
+	m8 := m6.ContinuousMeta
+	if m8 == nil {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) hasResourcesJobsTrigger(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if c5.JobSettings.Trigger == nil {
+		return false
+	}
+	c7 := c5.JobSettings.Trigger
+	m8 := m6.TriggerMeta
+	if m8 == nil {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) setObjResourcesJobsDeployment(k0 rt.Opt[string], obj *jobs.JobDeployment, mm *JobDeploymentMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	c5.JobSettings.Deployment = obj
+	m6.DeploymentMeta = mm
+	m6.F[fJob_Deployment] = FieldMeta{Pos: m6.F[fJob_Deployment].Pos, Pres: Set}
+}
+
+func (s *state) hasResourcesJobsDeployment(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if c5.JobSettings.Deployment == nil {
+		return false
+	}
+	c7 := c5.JobSettings.Deployment
+	m8 := m6.DeploymentMeta
+	if m8 == nil {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) setResourcesJobsDeploymentKind(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.JobSettings.Deployment == nil {
+		return
+	}
+	c7 := c5.JobSettings.Deployment
+	if m6.DeploymentMeta == nil {
+		m6.DeploymentMeta = &JobDeploymentMeta{}
+	}
+	m8 := m6.DeploymentMeta
+	if v.Ok {
+		c7.Kind = jobs.JobDeploymentKind(v.V)
+		m8.F[fJobDeployment_Kind] = FieldMeta{Pos: m8.F[fJobDeployment_Kind].Pos, Pres: Set}
+	} else {
+		c7.Kind = ""
+		m8.F[fJobDeployment_Kind].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesJobsDeploymentKind(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.JobSettings.Deployment == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.JobSettings.Deployment
+	m8 := m6.DeploymentMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fJobDeployment_Kind].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.Kind))
+}
+
+func (s *state) resolveResourcesJobsDeploymentKind(k0 rt.Opt[string]) {
+	v := s.getResourcesJobsDeploymentKind(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesJobsDeploymentKind(k0, r)
+	}
+}
+
+func (s *state) setResourcesJobsDeploymentMetadataFilePath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.JobSettings.Deployment == nil {
+		return
+	}
+	c7 := c5.JobSettings.Deployment
+	if m6.DeploymentMeta == nil {
+		m6.DeploymentMeta = &JobDeploymentMeta{}
+	}
+	m8 := m6.DeploymentMeta
+	if v.Ok {
+		c7.MetadataFilePath = string(v.V)
+		m8.F[fJobDeployment_MetadataFilePath] = FieldMeta{Pos: m8.F[fJobDeployment_MetadataFilePath].Pos, Pres: Set}
+	} else {
+		c7.MetadataFilePath = ""
+		m8.F[fJobDeployment_MetadataFilePath].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesJobsDeploymentMetadataFilePath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.JobSettings.Deployment == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.JobSettings.Deployment
+	m8 := m6.DeploymentMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fJobDeployment_MetadataFilePath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.MetadataFilePath))
+}
+
+func (s *state) resolveResourcesJobsDeploymentMetadataFilePath(k0 rt.Opt[string]) {
+	v := s.getResourcesJobsDeploymentMetadataFilePath(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesJobsDeploymentMetadataFilePath(k0, r)
+	}
+}
+
+func (s *state) setResourcesJobsFormat(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.JobSettings.Format = jobs.Format(v.V)
+		m6.F[fJob_Format] = FieldMeta{Pos: m6.F[fJob_Format].Pos, Pres: Set}
+	} else {
+		c5.JobSettings.Format = ""
+		m6.F[fJob_Format].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesJobsFormat(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fJob_Format].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.JobSettings.Format))
+}
+
+func (s *state) resolveResourcesJobsFormat(k0 rt.Opt[string]) {
+	v := s.getResourcesJobsFormat(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesJobsFormat(k0, r)
+	}
+}
+
+func (s *state) hasResourcesJobsFormat(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if m6.F[fJob_Format].Pres != Set {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) macroMap69(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for i, kv := range xs.V {
+		elemMeta := metaAt(ms, i)
+		v := rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(elemMeta)), rt.Some(`/`)), rt.Some(kv)))
+		if !v.Ok {
+			return rt.Opt[[]string]{}
+		}
+		out = append(out, v.V)
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroAll70(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if !rt.Truthy(rt.Under(rt.Some(kv), rt.Some(kv))) {
+			return rt.Bool(false)
+		}
+	}
+	return rt.Bool(true)
+}
+
+func (s *state) macroFilter71(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(s.macroAll70(k0, s.macroMap69(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroMap72(k0 rt.Opt[string], xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for i, kv := range xs.V {
+		elemMeta := metaAt(ms, i)
+		v := rt.Abs(rt.Concat(rt.Concat(rt.Dir(s.fileOf(elemMeta)), rt.Some(`/`)), rt.Some(kv)))
+		if !v.Ok {
+			return rt.Opt[[]string]{}
+		}
+		out = append(out, v.V)
+	}
+	return rt.Some(out)
+}
+
+func (s *state) macroAll73(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[bool] {
+	if !xs.Ok {
+		return rt.Opt[bool]{}
+	}
+	for _, kv := range xs.V {
+		if !rt.Truthy(rt.Under(rt.Some(kv), rt.Some(kv))) {
+			return rt.Bool(false)
+		}
+	}
+	return rt.Bool(true)
+}
+
+func (s *state) macroFilter74(k0 rt.Opt[string], xs rt.Opt[[]string]) rt.Opt[[]string] {
+	if !xs.Ok {
+		return rt.Opt[[]string]{}
+	}
+	out := []string{}
+	for _, kv := range xs.V {
+		if rt.Truthy(s.macroAll73(k0, s.macroMap72(k0, s.listSyncPaths(), s.metasSyncPaths()))) {
+			out = append(out, kv)
+		}
+	}
+	return rt.Some(out)
+}
+
+func (s *state) setResourcesJobsEditMode(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.JobSettings.EditMode = jobs.JobEditMode(v.V)
+		m6.F[fJob_EditMode] = FieldMeta{Pos: m6.F[fJob_EditMode].Pos, Pres: Set}
+	} else {
+		c5.JobSettings.EditMode = ""
+		m6.F[fJob_EditMode].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesJobsEditMode(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fJob_EditMode].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.JobSettings.EditMode))
+}
+
+func (s *state) resolveResourcesJobsEditMode(k0 rt.Opt[string]) {
+	v := s.getResourcesJobsEditMode(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesJobsEditMode(k0, r)
+	}
+}
+
+func (s *state) hasResourcesJobsEditMode(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if m6.F[fJob_EditMode].Pres != Set {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) setDResourcesPipelinesEdition(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := string(v.V)
+		c5.CreatePipeline.Edition = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.CreatePipeline.ForceSendFields, "Edition")
+		}
+		m6.F[fPipeline_Edition] = FieldMeta{Pos: m6.F[fPipeline_Edition].Pos, Pres: Set}
+	} else {
+		c5.CreatePipeline.Edition = ""
+		rt.RemoveForceSend(&c5.CreatePipeline.ForceSendFields, "Edition")
+		m6.F[fPipeline_Edition].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesPipelinesEdition(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fPipeline_Edition].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreatePipeline.Edition))
+}
+
+func (s *state) resolveResourcesPipelinesEdition(k0 rt.Opt[string]) {
+	v := s.getResourcesPipelinesEdition(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setDResourcesPipelinesEdition(k0, r)
+	}
+}
+
+func (s *state) setDResourcesPipelinesChannel(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := string(v.V)
+		c5.CreatePipeline.Channel = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.CreatePipeline.ForceSendFields, "Channel")
+		}
+		m6.F[fPipeline_Channel] = FieldMeta{Pos: m6.F[fPipeline_Channel].Pos, Pres: Set}
+	} else {
+		c5.CreatePipeline.Channel = ""
+		rt.RemoveForceSend(&c5.CreatePipeline.ForceSendFields, "Channel")
+		m6.F[fPipeline_Channel].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesPipelinesChannel(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fPipeline_Channel].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreatePipeline.Channel))
+}
+
+func (s *state) resolveResourcesPipelinesChannel(k0 rt.Opt[string]) {
+	v := s.getResourcesPipelinesChannel(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setDResourcesPipelinesChannel(k0, r)
+	}
+}
+
+func (s *state) setResourcesPipelinesContinuous(k0 rt.Opt[string], v rt.Opt[bool]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreatePipeline.Continuous = bool(v.V)
+		m6.F[fPipeline_Continuous] = FieldMeta{Pos: m6.F[fPipeline_Continuous].Pos, Pres: Set}
+	} else {
+		c5.CreatePipeline.Continuous = false
+		m6.F[fPipeline_Continuous].Pres = Absent
+	}
+}
+
+func (s *state) hasResourcesPipelinesContinuous(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if m6.F[fPipeline_Continuous].Pres != Set {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) getResourcesPipelinesContinuous(k0 rt.Opt[string]) rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[bool]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[bool]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[bool]{}
+	}
+	if m6.F[fPipeline_Continuous].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(c5.CreatePipeline.Continuous))
+}
+
+func (s *state) setResourcesPipelinesDevelopment(k0 rt.Opt[string], v rt.Opt[bool]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreatePipeline.Development = bool(v.V)
+		m6.F[fPipeline_Development] = FieldMeta{Pos: m6.F[fPipeline_Development].Pos, Pres: Set}
+	} else {
+		c5.CreatePipeline.Development = false
+		m6.F[fPipeline_Development].Pres = Absent
+	}
+}
+
+func (s *state) hasResourcesPipelinesDevelopment(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if m6.F[fPipeline_Development].Pres != Set {
+		return false
+	}
+	_ = c5
+	return true
+}
+
+func (s *state) getResourcesPipelinesDevelopment(k0 rt.Opt[string]) rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[bool]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[bool]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[bool]{}
+	}
+	if m6.F[fPipeline_Development].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(c5.CreatePipeline.Development))
+}
+
+func (s *state) setObjResourcesPipelinesDeployment(k0 rt.Opt[string], obj *pipelines.PipelineDeployment, mm *PipelineDeploymentMeta) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	c5.CreatePipeline.Deployment = obj
+	m6.DeploymentMeta = mm
+	m6.F[fPipeline_Deployment] = FieldMeta{Pos: m6.F[fPipeline_Deployment].Pos, Pres: Set}
+}
+
+func (s *state) hasResourcesPipelinesDeployment(k0 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return false
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return false
+	}
+	if c5.CreatePipeline.Deployment == nil {
+		return false
+	}
+	c7 := c5.CreatePipeline.Deployment
+	m8 := m6.DeploymentMeta
+	if m8 == nil {
+		return false
+	}
+	_ = c7
+	return true
+}
+
+func (s *state) setResourcesPipelinesDeploymentKind(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.CreatePipeline.Deployment == nil {
+		return
+	}
+	c7 := c5.CreatePipeline.Deployment
+	if m6.DeploymentMeta == nil {
+		m6.DeploymentMeta = &PipelineDeploymentMeta{}
+	}
+	m8 := m6.DeploymentMeta
+	if v.Ok {
+		c7.Kind = pipelines.DeploymentKind(v.V)
+		m8.F[fPipelineDeployment_Kind] = FieldMeta{Pos: m8.F[fPipelineDeployment_Kind].Pos, Pres: Set}
+	} else {
+		c7.Kind = ""
+		m8.F[fPipelineDeployment_Kind].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesPipelinesDeploymentKind(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.CreatePipeline.Deployment == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.CreatePipeline.Deployment
+	m8 := m6.DeploymentMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fPipelineDeployment_Kind].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.Kind))
+}
+
+func (s *state) resolveResourcesPipelinesDeploymentKind(k0 rt.Opt[string]) {
+	v := s.getResourcesPipelinesDeploymentKind(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesPipelinesDeploymentKind(k0, r)
+	}
+}
+
+func (s *state) setResourcesPipelinesDeploymentMetadataFilePath(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.CreatePipeline.Deployment == nil {
+		return
+	}
+	c7 := c5.CreatePipeline.Deployment
+	if m6.DeploymentMeta == nil {
+		m6.DeploymentMeta = &PipelineDeploymentMeta{}
+	}
+	m8 := m6.DeploymentMeta
+	if v.Ok {
+		c7.MetadataFilePath = string(v.V)
+		m8.F[fPipelineDeployment_MetadataFilePath] = FieldMeta{Pos: m8.F[fPipelineDeployment_MetadataFilePath].Pos, Pres: Set}
+	} else {
+		c7.MetadataFilePath = ""
+		m8.F[fPipelineDeployment_MetadataFilePath].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesPipelinesDeploymentMetadataFilePath(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if c5.CreatePipeline.Deployment == nil {
+		return rt.Opt[string]{}
+	}
+	c7 := c5.CreatePipeline.Deployment
+	m8 := m6.DeploymentMeta
+	if m8 == nil {
+		return rt.Opt[string]{}
+	}
+	if m8.F[fPipelineDeployment_MetadataFilePath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c7.MetadataFilePath))
+}
+
+func (s *state) resolveResourcesPipelinesDeploymentMetadataFilePath(k0 rt.Opt[string]) {
+	v := s.getResourcesPipelinesDeploymentMetadataFilePath(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesPipelinesDeploymentMetadataFilePath(k0, r)
+	}
+}
+
+func (s *state) setDResourcesDashboardsEmbedCredentials(k0 rt.Opt[string], v rt.Opt[bool]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := bool(v.V)
+		c5.DashboardConfig.EmbedCredentials = fsv
+		if fsv == false {
+			rt.AddForceSend(&c5.DashboardConfig.ForceSendFields, "EmbedCredentials")
+		}
+		m6.F[fDashboard_EmbedCredentials] = FieldMeta{Pos: m6.F[fDashboard_EmbedCredentials].Pos, Pres: Set}
+	} else {
+		c5.DashboardConfig.EmbedCredentials = false
+		rt.RemoveForceSend(&c5.DashboardConfig.ForceSendFields, "EmbedCredentials")
+		m6.F[fDashboard_EmbedCredentials].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesDashboardsEmbedCredentials(k0 rt.Opt[string]) rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[bool]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[bool]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[bool]{}
+	}
+	if m6.F[fDashboard_EmbedCredentials].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(c5.DashboardConfig.EmbedCredentials))
+}
+
+func (s *state) setDResourcesSqlWarehousesAutoStopMins(k0 rt.Opt[string], v rt.Opt[int64]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := int(v.V)
+		c5.CreateWarehouseRequest.AutoStopMins = fsv
+		if fsv == 0 {
+			rt.AddForceSend(&c5.CreateWarehouseRequest.ForceSendFields, "AutoStopMins")
+		}
+		m6.F[fSqlWarehouse_AutoStopMins] = FieldMeta{Pos: m6.F[fSqlWarehouse_AutoStopMins].Pos, Pres: Set}
+	} else {
+		c5.CreateWarehouseRequest.AutoStopMins = 0
+		rt.RemoveForceSend(&c5.CreateWarehouseRequest.ForceSendFields, "AutoStopMins")
+		m6.F[fSqlWarehouse_AutoStopMins].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesSqlWarehousesAutoStopMins(k0 rt.Opt[string]) rt.Opt[int64] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[int64]{}
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[int64]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[int64]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[int64]{}
+	}
+	if m6.F[fSqlWarehouse_AutoStopMins].Pres != Set {
+		return rt.Opt[int64]{}
+	}
+	return rt.Some(int64(c5.CreateWarehouseRequest.AutoStopMins))
+}
+
+func (s *state) setDResourcesSqlWarehousesEnablePhoton(k0 rt.Opt[string], v rt.Opt[bool]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := bool(v.V)
+		c5.CreateWarehouseRequest.EnablePhoton = fsv
+		if fsv == false {
+			rt.AddForceSend(&c5.CreateWarehouseRequest.ForceSendFields, "EnablePhoton")
+		}
+		m6.F[fSqlWarehouse_EnablePhoton] = FieldMeta{Pos: m6.F[fSqlWarehouse_EnablePhoton].Pos, Pres: Set}
+	} else {
+		c5.CreateWarehouseRequest.EnablePhoton = false
+		rt.RemoveForceSend(&c5.CreateWarehouseRequest.ForceSendFields, "EnablePhoton")
+		m6.F[fSqlWarehouse_EnablePhoton].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesSqlWarehousesEnablePhoton(k0 rt.Opt[string]) rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[bool]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[bool]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[bool]{}
+	}
+	if m6.F[fSqlWarehouse_EnablePhoton].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(c5.CreateWarehouseRequest.EnablePhoton))
+}
+
+func (s *state) setDResourcesSqlWarehousesMaxNumClusters(k0 rt.Opt[string], v rt.Opt[int64]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := int(v.V)
+		c5.CreateWarehouseRequest.MaxNumClusters = fsv
+		if fsv == 0 {
+			rt.AddForceSend(&c5.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters")
+		}
+		m6.F[fSqlWarehouse_MaxNumClusters] = FieldMeta{Pos: m6.F[fSqlWarehouse_MaxNumClusters].Pos, Pres: Set}
+	} else {
+		c5.CreateWarehouseRequest.MaxNumClusters = 0
+		rt.RemoveForceSend(&c5.CreateWarehouseRequest.ForceSendFields, "MaxNumClusters")
+		m6.F[fSqlWarehouse_MaxNumClusters].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesSqlWarehousesMaxNumClusters(k0 rt.Opt[string]) rt.Opt[int64] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[int64]{}
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[int64]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[int64]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[int64]{}
+	}
+	if m6.F[fSqlWarehouse_MaxNumClusters].Pres != Set {
+		return rt.Opt[int64]{}
+	}
+	return rt.Some(int64(c5.CreateWarehouseRequest.MaxNumClusters))
+}
+
+func (s *state) setDResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := sql.SpotInstancePolicy(v.V)
+		c5.CreateWarehouseRequest.SpotInstancePolicy = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy")
+		}
+		m6.F[fSqlWarehouse_SpotInstancePolicy] = FieldMeta{Pos: m6.F[fSqlWarehouse_SpotInstancePolicy].Pos, Pres: Set}
+	} else {
+		c5.CreateWarehouseRequest.SpotInstancePolicy = ""
+		rt.RemoveForceSend(&c5.CreateWarehouseRequest.ForceSendFields, "SpotInstancePolicy")
+		m6.F[fSqlWarehouse_SpotInstancePolicy].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fSqlWarehouse_SpotInstancePolicy].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateWarehouseRequest.SpotInstancePolicy))
+}
+
+func (s *state) resolveResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string]) {
+	v := s.getResourcesSqlWarehousesSpotInstancePolicy(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setDResourcesSqlWarehousesSpotInstancePolicy(k0, r)
+	}
+}
+
+func (s *state) setDResourcesClustersAutoterminationMinutes(k0 rt.Opt[string], v rt.Opt[int64]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := int(v.V)
+		c5.ClusterSpec.AutoterminationMinutes = fsv
+		if fsv == 0 {
+			rt.AddForceSend(&c5.ClusterSpec.ForceSendFields, "AutoterminationMinutes")
+		}
+		m6.F[fCluster_AutoterminationMinutes] = FieldMeta{Pos: m6.F[fCluster_AutoterminationMinutes].Pos, Pres: Set}
+	} else {
+		c5.ClusterSpec.AutoterminationMinutes = 0
+		rt.RemoveForceSend(&c5.ClusterSpec.ForceSendFields, "AutoterminationMinutes")
+		m6.F[fCluster_AutoterminationMinutes].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesClustersAutoterminationMinutes(k0 rt.Opt[string]) rt.Opt[int64] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[int64]{}
+	}
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[int64]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[int64]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[int64]{}
+	}
+	if m6.F[fCluster_AutoterminationMinutes].Pres != Set {
+		return rt.Opt[int64]{}
+	}
+	return rt.Some(int64(c5.ClusterSpec.AutoterminationMinutes))
+}
+
+func (s *state) setResourcesVolumesVolumeType(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		c5.CreateVolumeRequestContent.VolumeType = catalog.VolumeType(v.V)
+		m6.F[fVolume_VolumeType] = FieldMeta{Pos: m6.F[fVolume_VolumeType].Pos, Pres: Set}
+	} else {
+		c5.CreateVolumeRequestContent.VolumeType = ""
+		m6.F[fVolume_VolumeType].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesVolumesVolumeType(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fVolume_VolumeType].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.CreateVolumeRequestContent.VolumeType))
+}
+
+func (s *state) resolveResourcesVolumesVolumeType(k0 rt.Opt[string]) {
+	v := s.getResourcesVolumesVolumeType(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setResourcesVolumesVolumeType(k0, r)
+	}
+}
+
+func (s *state) setDResourcesAppsDescription(k0 rt.Opt[string], v rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	if m0.ResourcesMeta == nil {
+		m0.ResourcesMeta = &ResourcesMeta{}
+	}
+	m2 := m0.ResourcesMeta
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if v.Ok {
+		fsv := string(v.V)
+		c5.App.Description = fsv
+		if fsv == "" {
+			rt.AddForceSend(&c5.App.ForceSendFields, "Description")
+		}
+		m6.F[fApp_Description] = FieldMeta{Pos: m6.F[fApp_Description].Pos, Pres: Set}
+	} else {
+		c5.App.Description = ""
+		rt.RemoveForceSend(&c5.App.ForceSendFields, "Description")
+		m6.F[fApp_Description].Pres = Absent
+	}
+}
+
+func (s *state) getResourcesAppsDescription(k0 rt.Opt[string]) rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Opt[string]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[string]{}
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fApp_Description].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.App.Description))
+}
+
+func (s *state) resolveResourcesAppsDescription(k0 rt.Opt[string]) {
+	v := s.getResourcesAppsDescription(k0)
+	if !v.Ok {
+		return
+	}
+	r := rt.ResolveText(v, s.refLookup)
+	if r.V != v.V {
+		s.setDResourcesAppsDescription(k0, r)
+	}
+}
+
 func (s *state) keysVariables() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	mc1, mm2 := c0.Variables, m0.VariablesMeta
@@ -3946,6 +7977,489 @@ func (s *state) keysVariables() rt.Opt[[]string] {
 	return rt.Some(keys)
 }
 
+func (s *state) keysResourcesApps() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesCatalogs() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Catalogs, m2.CatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesClusterPolicies() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.ClusterPolicies, m2.ClusterPoliciesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesDatabaseCatalogs() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.DatabaseCatalogs, m2.DatabaseCatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesDatabaseInstances() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.DatabaseInstances, m2.DatabaseInstancesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesExperiments() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesExternalLocations() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.ExternalLocations, m2.ExternalLocationsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesFeatureSpecs() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.FeatureSpecs, m2.FeatureSpecsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesFeatures() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Features, m2.FeaturesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesGenieAgents() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesModelServingEndpoints() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.ModelServingEndpoints, m2.ModelServingEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesModels() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Models, m2.ModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesPipelines() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesRegisteredModels() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.RegisteredModels, m2.RegisteredModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesSchemas() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Schemas, m2.SchemasMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesSecretScopes() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.SecretScopes, m2.SecretScopesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesSecrets() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Secrets, m2.SecretsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesSqlWarehouses() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesSyncedDatabaseTables() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.SyncedDatabaseTables, m2.SyncedDatabaseTablesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesVectorSearchEndpoints() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.VectorSearchEndpoints, m2.VectorSearchEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesVectorSearchIndexes() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.VectorSearchIndexes, m2.VectorSearchIndexesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesVolumes() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesAlerts() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Alerts, m2.AlertsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
 func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -3954,6 +8468,27 @@ func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
 		return rt.Some([]string{})
 	}
 	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesPostgresProjects() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.PostgresProjects, m2.PostgresProjectsMeta
 	if mc3 == nil || mm4 == nil {
 		return rt.Some([]string{})
 	}
@@ -3988,14 +8523,35 @@ func (s *state) keysResourcesGenieSpaces() rt.Opt[[]string] {
 	return rt.Some(keys)
 }
 
-func (s *state) keysResourcesGenieAgents() rt.Opt[[]string] {
+func (s *state) keysResourcesClusters() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
 		return rt.Some([]string{})
 	}
-	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
+func (s *state) keysResourcesInstancePools() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
 	if mc3 == nil || mm4 == nil {
 		return rt.Some([]string{})
 	}
@@ -4294,22 +8850,6 @@ func (s *state) getWorkspaceWorkspaceId() rt.Opt[string] {
 	return rt.Some(string(c1.WorkspaceID))
 }
 
-func (s *state) getPresetsPipelinesDevelopment() rt.Opt[bool] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Presets
-	m2 := m0.PresetsMeta
-	if m2 == nil {
-		return rt.Opt[bool]{}
-	}
-	if c1.PipelinesDevelopment == nil {
-		return rt.Opt[bool]{}
-	}
-	if m2.F[fPresets_PipelinesDevelopment].Pres != Set {
-		return rt.Opt[bool]{}
-	}
-	return rt.Some(bool(*c1.PipelinesDevelopment))
-}
-
 func (s *state) getPresetsArtifactsDynamicVersion() rt.Opt[bool] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Presets
@@ -4336,3 +8876,5 @@ var re4 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`/+`)
 var re5 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`(.)/$`) })
 
 var re6 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\x5b`) })
+
+var re7 = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\t\n\x0b\f\r\x{85}\p{Z}]*$`) })

@@ -181,7 +181,79 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		return fmt.Sprintf("\tif %s {\n%s\t}\n", g, indent(s))
 	}
 	switch r.Rule.Kind {
-	case "managed", "input", "xform":
+	case "managed":
+		// a managed value replaces a user value: E-managed (or W, with the CLI value kept) when one is set
+		var sets string
+		e, err := dspec.ParseExpr(body, c.known)
+		if err != nil {
+			return "", err
+		}
+		if ml, isMap := e.(*dspec.MapLit); isMap {
+			// a managed object: each key is written with its own value, as the CLI sets it (Go annotate_jobs.go).
+			// The object is created when it is absent: a setter does not create its parent.
+			alloc, err := c.objectLiteral(sc, &dspec.MapLit{})
+			if err != nil {
+				return "", err
+			}
+			sets = fmt.Sprintf("if !%s {\n%s}\n", c.presentExpr(sc), indent(alloc))
+			var setsSb199 strings.Builder
+			for i, k := range ml.Keys {
+				child, err := c.childScope(sc, k)
+				if err != nil {
+					return "", err
+				}
+				v, err := c.eval(ml.Vals[i], child)
+				if err != nil {
+					return "", err
+				}
+				setsSb199.WriteString(c.setStmt(child, v) + c.resolveStmt(child))
+			}
+			sets += setsSb199.String()
+		} else {
+			v, err := c.eval(e, sc)
+			if err != nil {
+				return "", err
+			}
+			sets = c.setStmt(sc, v) + c.resolveStmt(sc)
+		}
+		if sev != 0 {
+			if msg == "" {
+				msg = fmt.Sprintf("spec line %d", r.Rule.Line)
+			}
+			userSet, err := c.parseAndEval("is_set(.@userconfig)", sc)
+			if err != nil {
+				return "", err
+			}
+			sets = fmt.Sprintf("if %s {\n\ts.report(%s, %q, Pos{}, %s)\n}\n", c.truthy(userSet), severityGo(sev), msg, c.pathParts(sc)) + sets
+		}
+		return head + wrap(sets), nil
+	case "fill":
+		// fill of a struct: the keys of the map are added when the struct exists and the key is absent
+		// (spec §0 fill; the parent is not created). Only a map literal over an object is compiled.
+		e, err := dspec.ParseExpr(body, c.known)
+		if err != nil {
+			return "", err
+		}
+		ml, isMap := e.(*dspec.MapLit)
+		if !isMap || sc.this.path.unit == nil {
+			return "", errors.New("fill is compiled for a map literal over a struct only")
+		}
+		var sets string
+		var setsSb240 strings.Builder
+		for i, k := range ml.Keys {
+			child, err := c.childScope(sc, k)
+			if err != nil {
+				return "", err
+			}
+			v, err := c.eval(ml.Vals[i], child)
+			if err != nil {
+				return "", err
+			}
+			setsSb240.WriteString(fmt.Sprintf("if !%s {\n%s}\n", c.presentExpr(child), indent(c.setStmt(child, v)+c.resolveStmt(child))))
+		}
+		sets += setsSb240.String()
+		return head + wrap(fmt.Sprintf("if %s {\n%s}\n", c.presentExpr(sc), indent(sets))), nil
+	case "input", "xform":
 		v, err := c.parseAndEval(body, sc)
 		if err != nil {
 			return "", err
@@ -213,7 +285,9 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if err != nil {
 			return "", err
 		}
+		c.defaultSet = true
 		set := c.setStmt(sc, v) + c.resolveStmt(sc)
+		c.defaultSet = false
 		return head + wrap(fmt.Sprintf("if !%s {\n%s}\n", c.presentExpr(sc), indent(set))), nil
 	case "drop":
 		return head + wrap(c.clearStmt(sc)), nil
@@ -225,7 +299,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if sev == 0 {
 			return "", errors.New("check without a severity")
 		}
-		sevName := map[byte]string{'E': "diag.Error", 'W': "diag.Warning", 'R': "diag.Warning"}[sev]
+		sevName := severityGo(sev)
 		if msg == "" {
 			msg = fmt.Sprintf("spec line %d", r.Rule.Line)
 		}
@@ -233,6 +307,12 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		return head + wrap(fail), nil
 	}
 	return "", fmt.Errorf("kind %s is not in the slice", r.Rule.Kind)
+}
+
+// severityGo is the diagnostic severity of a spec severity letter. R is a recommendation: Go's production
+// target checks use diag.Recommendation (validate_target_mode.go:160).
+func severityGo(sev byte) string {
+	return map[byte]string{'E': "diag.Error", 'W': "diag.Warning", 'R': "diag.Recommendation"}[sev]
 }
 
 // indent adds a tab to every line of a statement block.
@@ -307,6 +387,29 @@ func (c *compiler) objectLiteral(sc *scope, ml *dspec.MapLit) (string, error) {
 	}
 	return fmt.Sprintf("obj := &%s{%s}\nmm := &%sMeta{Self: FieldMeta{Pres: Set}}\n%s\n%s(%s, obj, mm)\n",
 		p.unit.GoType, strings.Join(fields, ", "), c.ident(p.unit), strings.Join(metaSets, "\n"), c.setObjFunc(p), strings.Join(p.keyArgs(), ", ")), nil
+}
+
+// childScope is the scope of field key of the object (or map entry) of sc: the same node, with the
+// path extended by the field.
+func (c *compiler) childScope(sc *scope, key string) (*scope, error) {
+	p := sc.this.path
+	if p.unit == nil {
+		return nil, fmt.Errorf("%s has no fields: a map literal needs an object", key)
+	}
+	f := fieldByJSON(p.unit, key)
+	if f == nil {
+		return nil, fmt.Errorf("no field %q in the slice", key)
+	}
+	np := &ppath{segs: append(append([]pseg{}, p.segs...), pseg{field: f, owner: p.unit})}
+	if f.Kind == KObj {
+		np.unit = f.Unit
+	} else {
+		np.leaf = f
+	}
+	child := *sc
+	this := c.pathVal(np)
+	child.this = &this
+	return &child, nil
 }
 
 // objectMapDefault writes a default of a root map of structs, {k: {}, ...}: each key is added with an

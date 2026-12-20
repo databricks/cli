@@ -20,7 +20,7 @@ var (
 	kindAlt    = strings.Join(Kinds, "|")
 	kindRE     = regexp.MustCompile(`^(` + kindAlt + `)\b\s*(.*)$`)
 	inlineRE   = regexp.MustCompile(`^(.*?\S)\s{2,}(` + kindAlt + `)\b\s*(.*)$`)
-	deltaRE    = regexp.MustCompile(`\s*Δ\d+`)
+	deltaRE    = regexp.MustCompile(`\s*Δ\d+[a-z]?`)
 	deferRE    = regexp.MustCompile(`\s*deferred:\s*(skip|keep|error)`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)

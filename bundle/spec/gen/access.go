@@ -297,12 +297,18 @@ func (c *compiler) genKeys(p *ppath) string {
 }
 
 func (c *compiler) genSet(p *ppath) string {
-	name := c.methodName("set", p)
+	ir := c.lower(p, false)
+	// a default's set of an omitempty leaf lists the field in ForceSendFields when it is empty
+	fs := c.defaultSet && forceSendable(ir.steps[len(ir.steps)-1].field)
+	prefix := "set"
+	if fs {
+		prefix = "setD"
+	}
+	name := c.methodName(prefix, p)
 	if c.emitted[name] {
 		return name
 	}
 	c.emitted[name] = true
-	ir := c.lower(p, false)
 	w := &walker{c: c, fail: "return", create: true}
 	leaf := w.walkTo(ir)
 	if leaf == nil || leaf != ir.steps[len(ir.steps)-1].field {
@@ -311,14 +317,20 @@ func (c *compiler) genSet(p *ppath) string {
 	cn := c.emitterConst(lastOwner(ir), leaf)
 	base := goBase(p)
 	var assign string
-	if leaf.Ptr {
+	// an omitempty field set to its empty value is listed in ForceSendFields, and unlisted when cleared
+	forceSend := fs
+	fsList := fmt.Sprintf("&%s.%s", w.ci, leaf.ForceSend)
+	clear := fmt.Sprintf("\t\t%s.%s = %s\n", w.ci, leaf.Access, zeroOf(leaf))
+	if forceSend {
+		assign = fmt.Sprintf("\t\tfsv := %s(v.V)\n\t\t%s.%s = fsv\n\t\tif fsv == %s {\n\t\t\trt.AddForceSend(%s, %q)\n\t\t}\n", valType(leaf), w.ci, leaf.Access, zeroOf(leaf), fsList, leaf.Name)
+		clear += fmt.Sprintf("\t\trt.RemoveForceSend(%s, %q)\n", fsList, leaf.Name)
+	} else if leaf.Ptr {
 		assign = fmt.Sprintf("\t\tx := %s(v.V)\n\t\t%s.%s = &x\n", valType(leaf), w.ci, leaf.Access)
 	} else if leaf.Kind == KAny {
 		assign = fmt.Sprintf("\t\t%s.%s = v.V\n", w.ci, leaf.Access)
 	} else {
 		assign = fmt.Sprintf("\t\t%s.%s = %s(v.V)\n", w.ci, leaf.Access, valType(leaf))
 	}
-	clear := fmt.Sprintf("\t\t%s.%s = %s\n", w.ci, leaf.Access, zeroOf(leaf))
 	w.line("if v.Ok {\n%s\t\t%s.F[%s] = FieldMeta{Pos: %s.F[%s].Pos, Pres: Set}\n\t} else {\n%s\t\t%s.F[%s].Pres = Absent\n\t}", assign, w.mi, cn, w.mi, cn, clear, w.mi, cn)
 	params := keyParams(p)
 	sep := ""
@@ -327,6 +339,11 @@ func (c *compiler) genSet(p *ppath) string {
 	}
 	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sv rt.Opt[%s]) {\n%s}\n\n", name, params, sep, base, w.sb.String()))
 	return name
+}
+
+// forceSendable is whether a leaf is an omitempty scalar of a struct that lists ForceSendFields.
+func forceSendable(f *Field) bool {
+	return f.OmitEmpty && f.ForceSend != "" && !f.Ptr && f.Kind != KAny
 }
 
 // lastOwner is the unit that holds the last field of a lowered path.

@@ -341,10 +341,10 @@ workspace.root_path : Str
   check     !dev || split(., "/").exists(s, s == me.user_name || s == me.short_name)   W  no path segment names the current user; a substring match is accepted (Go)   Δ45
   check     !dev || is_filled(me.short_name)                                            W  the user name is empty: the dev user-path check cannot run   Δ45
   check     !under(., "/Volumes")                                                       E
-  check     !dev || mentions_user(.)                                                    E
+  check     !dev || mentions_user(.)                                                    E  root_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
   check     !starts_with(., "/Workspace/Shared/") || permissions.exists(p, p.group_name == "users" && p.level == "CAN_MANAGE")   W
-  check     bundle.mode != "production" || target_root_set || prod_root_soft            E  production: must set root_path on the target
-  check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  production: should set root_path (run_as or SP)
+  check     bundle.mode != "production" || target_root_set || prod_root_soft            E  target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:170)
+  check     bundle.mode != "production" || target_root_set || !prod_root_soft           R  target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed (Go validate_target_mode.go:163)
 workspace.file_path : Str
   default   workspace.sync_mode == "immutable" ? snapshot + "/files" : path_join(workspace.root_path, "files")
   xform     ws_prefix(.)
@@ -360,12 +360,12 @@ workspace.resource_path : Str
   default   path_join(workspace.root_path, "resources")
   xform     ws_prefix(.)
   check     !under(., "/Volumes")                                                       E
-  check     !dev || mentions_user(.)                                                    E
+  check     !dev || mentions_user(.)                                                    E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
 workspace.state_path : Str
   default   path_join(workspace.root_path, "state")
   xform     ws_prefix(.)
   check     !under(., "/Volumes")                                                       E
-  check     !dev || mentions_user(.)                                                    E
+  check     !dev || mentions_user(.)                                                    E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:69)
 
 ### variables
 # set_variables.go assignVariable order: --var, env, lookup (the file is not read for it), overrides file, default
@@ -391,7 +391,7 @@ flag --var k=v
 presets.name_prefix : Str
   default   "[dev " + me.short_name + "] "                 when dev
   xform     "[dev " + me.short_name + "] "                 when dev && . == ""
-  check     !dev || . == "" || mentions_user_or_domain(.)                                         E
+  check     !dev || . == "" || mentions_user_or_domain(.)                                         E  prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development' (Go validate_target_mode.go:79)
 presets.tags : map(Str)
   fill      {dev: tag_value(me.short_name)}                when dev
 presets.jobs_max_concurrent_runs : int
@@ -400,7 +400,7 @@ presets.jobs_max_concurrent_runs : int
 presets.trigger_pause_status : enum(PAUSED, UNPAUSED)
   default   "PAUSED"                                       when dev
   xform     "PAUSED"                                       when dev && !is_filled(.)
-  check     !(dev && . == "UNPAUSED")                                                   E
+  check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default (Go validate_target_mode.go:57)
 presets.pipelines_development : bool
   default   true                                           when dev
 
@@ -619,7 +619,7 @@ pipelines.*.continuous : bool?
 pipelines.*.development : bool?
   xform     true                    when presets.pipelines_development == true           (§10 E2)
   check     !is_set(.@userconfig) || .@userconfig == .                                              W  development set by the presets (Go apply_presets.go)   Δ48
-  check     !is_set(.@userconfig)                                                             W deprecated
+  check     !is_set(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles
   check     bundle.mode != "production" || . != true                 E      deferred: skip
 # expand_pipeline_glob_paths.go stays a named step: the element rules (path translation, checks) must run on the
 # generated libraries, and an xform on the list sees children that already went through those rules.
