@@ -102,19 +102,29 @@ func benchFiles(b testing.TB, dir string) []string {
 	return res.Files
 }
 
-func runCases(b *testing.B, f func(b *testing.B, dir, target string)) {
+// runCases runs a benchmark on each bundle: setup prepares the bundle and returns the operation that
+// is timed. Besides wall time it reports the process CPU time of the operations (cpu-ns/op, all
+// threads, GC included): the machine the numbers were taken on is shared, and CPU time varies less
+// with its load.
+func runCases(b *testing.B, setup func(b *testing.B, dir, target string) func()) {
 	for _, c := range benchCases {
 		b.Run(c.name, func(b *testing.B) {
-			dir := c.dir(b)
+			op := setup(b, c.dir(b), c.target)
 			b.ReportAllocs()
-			f(b, dir, c.target)
+			cpu := processCPU()
+			n := 0
+			for b.Loop() {
+				op()
+				n++
+			}
+			b.ReportMetric(float64(processCPU()-cpu)/float64(n), "cpu-ns/op")
 		})
 	}
 }
 
 // BenchmarkStreamTokenize is the tokenize of every file of the bundle (read included), sequentially.
 func BenchmarkStreamTokenize(b *testing.B) {
-	runCases(b, func(b *testing.B, dir, _ string) {
+	runCases(b, func(b *testing.B, dir, _ string) func() {
 		files := benchFiles(b, dir)
 		var size int64
 		for _, f := range files {
@@ -122,7 +132,7 @@ func BenchmarkStreamTokenize(b *testing.B) {
 			size += fi.Size()
 		}
 		b.SetBytes(size)
-		for b.Loop() {
+		return func() {
 			for _, f := range files {
 				_, _, err := tokenizeFile(f)
 				require.NoError(b, err)
@@ -136,7 +146,7 @@ func BenchmarkStreamMerge(b *testing.B) {
 	schema, _ := specSchema(b)
 	for _, stage := range []string{"load", "target"} {
 		b.Run(stage, func(b *testing.B) {
-			runCases(b, func(b *testing.B, dir, target string) {
+			runCases(b, func(b *testing.B, dir, target string) func() {
 				var streams []*yamlevent.Stream
 				for _, f := range benchFiles(b, dir) {
 					s, _, err := tokenizeFile(f)
@@ -144,7 +154,7 @@ func BenchmarkStreamMerge(b *testing.B) {
 					streams = append(streams, s)
 				}
 				opts := Options{SelectTarget: stage == "target", Target: target}
-				for b.Loop() {
+				return func() {
 					m := Merge(streams, schema, opts)
 					require.Empty(b, m.Diags)
 				}
@@ -158,9 +168,9 @@ func BenchmarkStreamLoad(b *testing.B) {
 	schema, _ := specSchema(b)
 	for _, stage := range []string{"load", "target"} {
 		b.Run(stage, func(b *testing.B) {
-			runCases(b, func(b *testing.B, dir, target string) {
+			runCases(b, func(b *testing.B, dir, target string) func() {
 				opts := Options{SelectTarget: stage == "target", Target: target}
-				for b.Loop() {
+				return func() {
 					_, err := Load(dir, schema, opts)
 					require.NoError(b, err)
 				}
@@ -172,9 +182,9 @@ func BenchmarkStreamLoad(b *testing.B) {
 // BenchmarkEngineParse is the typed engine's parse alone (its parseFile: yaml.Unmarshal into nodes),
 // the part of its load that corresponds to the tokenize.
 func BenchmarkEngineParse(b *testing.B) {
-	runCases(b, func(b *testing.B, dir, _ string) {
+	runCases(b, func(b *testing.B, dir, _ string) func() {
 		files := benchFiles(b, dir)
-		for b.Loop() {
+		return func() {
 			for _, f := range files {
 				data, err := os.ReadFile(f)
 				require.NoError(b, err)
@@ -185,13 +195,13 @@ func BenchmarkEngineParse(b *testing.B) {
 	})
 }
 
-// BenchmarkEngineLoad is the typed engine to the load and target stages (engine.LoadAt): parse,
-// decode into typed structs, typed merge, and the rules of those phases.
+// BenchmarkEngineLoad is the typed engine to the load and target stages (engine.LoadAt): parse
+// (concurrent per file), decode into typed structs, typed merge, and the rules of those phases.
 func BenchmarkEngineLoad(b *testing.B) {
 	for _, st := range []engine.Stage{engine.StageLoad, engine.StageTarget} {
 		b.Run(stageName(st), func(b *testing.B) {
-			runCases(b, func(b *testing.B, dir, target string) {
-				for b.Loop() {
+			runCases(b, func(b *testing.B, dir, target string) func() {
+				return func() {
 					cfg, _, _ := engine.LoadAt(b.Context(), dir, st, engine.Inputs{Target: target})
 					require.NotNil(b, cfg)
 				}
@@ -205,18 +215,17 @@ func BenchmarkEngineLoad(b *testing.B) {
 // part alone, on a folder with no bundle.
 func BenchmarkInterpLoad(b *testing.B) {
 	_, spec := specSchema(b)
-	in := engine.Inputs{Command: "validate", Env: map[string]string{}}
 	b.Run("empty", func(b *testing.B) {
 		dir := b.TempDir()
 		b.ReportAllocs()
 		for b.Loop() {
-			_, err := interp.New(spec, dir, engine.StageLoad, in)
+			_, err := interp.New(spec, dir, engine.StageLoad, engine.Inputs{Command: "validate", Env: map[string]string{}})
 			require.NoError(b, err)
 		}
 	})
-	runCases(b, func(b *testing.B, dir, target string) {
-		in.Target = target
-		for b.Loop() {
+	runCases(b, func(b *testing.B, dir, target string) func() {
+		in := engine.Inputs{Command: "validate", Target: target, Env: map[string]string{}}
+		return func() {
 			_, err := interp.New(spec, dir, engine.StageLoad, in)
 			require.NoError(b, err)
 		}
