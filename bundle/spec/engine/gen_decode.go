@@ -6701,7 +6701,8 @@ func (d *decoder) decodeRoot(n *yaml.Node, dst *config.Root, m *RootMeta) {
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
 					if isNull(vv) {
-						out[kk.Value] = nil
+						out[kk.Value] = new(variable.Variable)
+						outm[kk.Value] = &VariableMeta{}
 						continue
 					}
 					d.pushKey(kk.Value)

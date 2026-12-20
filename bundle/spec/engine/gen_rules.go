@@ -53,6 +53,12 @@ func (s *state) runLoadRules() {
 	if s.failed() {
 		return
 	}
+	s.rule_load_step_stepComputeID()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	if s.failed() {
+		return
+	}
 }
 
 func (s *state) runSelectRules() {
@@ -106,7 +112,19 @@ func (s *state) runSelectRules() {
 	if s.failed() {
 		return
 	}
+	s.rule_select_step_stepTargetComputeID()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	if s.failed() {
+		return
+	}
 	s.rule_select_step_stepSelectPermissions()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
+	if s.failed() {
+		return
+	}
+	s.rule_select_step_stepTargetVariables()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
 	if s.failed() {
@@ -116,7 +134,13 @@ func (s *state) runSelectRules() {
 
 func (s *state) runRules() {
 	s.epoch++
+	s.rule_bundle_name()
+	s.rule_bundle_engine()
+	s.rule_bundle_terraform()
 	s.rule_bundle_deployment_lock_enabled()
+	s.rule_step_stepVariableInputs()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
 	for _, k0 := range s.keysVariables().V {
 		ck0, mk0 := s.entryVariables(rt.Some(k0))
 		s.rule_variables_x_value(rt.Some(k0), ck0, mk0)
@@ -132,6 +156,9 @@ func (s *state) runRules() {
 	s.rule_resources()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_current_user_domain_friendly_name()
+	s.rule_step_stepLookupVariables()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
 	s.rule_step_stepRunAsJobs()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -141,6 +168,7 @@ func (s *state) runRules() {
 	s.rule_workspace_artifact_path()
 	s.rule_workspace_state_path()
 	s.resolveRefs()
+	s.mergeResolvedKeys()
 	s.epoch++
 	for _, k0 := range s.keysResourcesJobs().V {
 		ck0, mk0 := s.entryResourcesJobs(rt.Some(k0))
@@ -789,6 +817,9 @@ func (s *state) runRules() {
 	s.rule_step_stepPermissions()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
+	s.rule_step_stepWarehouseTags()
+	s.keys = [keyCaches]keyCache{}
+	s.epoch++
 	s.rule_step_stepDropEmptyStrings()
 	s.keys = [keyCaches]keyCache{}
 	s.epoch++
@@ -797,12 +828,18 @@ func (s *state) runRules() {
 	s.epoch++
 }
 
-const onceNodes = 18
+const onceNodes = 23
 
 const keyCaches = 34
 
 func (s *state) ensureRef(path string) {
 	switch path {
+	case "bundle.name":
+		s.rule_bundle_name()
+	case "bundle.engine":
+		s.rule_bundle_engine()
+	case "bundle.terraform":
+		s.rule_bundle_terraform()
 	case "bundle.deployment.lock.enabled":
 		s.rule_bundle_deployment_lock_enabled()
 	case "bundle.git.branch":
@@ -993,6 +1030,17 @@ func (s *state) rule_load_targets() {
 	}
 }
 
+func (s *state) rule_bundle_name() {
+	if s.ran[0] {
+		return
+	}
+	s.ran[0] = true
+	s.resolveBundleName()
+	if !!rt.HasRefText(s.getUserBundleName().V) {
+		s.report(Rule{Line: 325, Marker: ""}, diag.Warning, "spec line 325", Pos{}, "bundle", "name")
+	}
+}
+
 func (s *state) rule_select_bundle_target() {
 	if rt.Truthy(rt.In(s.let_target_name(), s.keysTargets())) {
 		s.setBundleTarget(s.let_target_name())
@@ -1017,11 +1065,35 @@ func (s *state) rule_select_bundle_environment() {
 	}
 }
 
-func (s *state) rule_bundle_deployment_lock_enabled() {
-	if s.ran[0] {
+func (s *state) rule_bundle_engine() {
+	if s.ran[1] {
 		return
 	}
-	s.ran[0] = true
+	s.ran[1] = true
+	s.resolveBundleEngine()
+	if !((!s.hasBundleEngine() || rt.Truthy(rt.Eq(s.getBundleEngine(), rt.Some(`direct`)))) || rt.Truthy(rt.Eq(s.getBundleEngine(), rt.Some(`terraform`)))) {
+		s.report(Rule{Line: 337, Marker: ""}, diag.Error, "invalid value \""+rt.Text(s.getBundleEngine()).V+"\" for bundle.engine (expected \"direct\")", Pos{}, "bundle", "engine")
+	}
+	if !rt.Truthy(rt.Ne(s.getBundleEngine(), rt.Some(`terraform`))) {
+		s.report(Rule{Line: 338, Marker: ""}, diag.Error, "the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "engine")
+	}
+}
+
+func (s *state) rule_bundle_terraform() {
+	if s.ran[2] {
+		return
+	}
+	s.ran[2] = true
+	if !!s.hasBundleTerraform() {
+		s.report(Rule{Line: 340, Marker: ""}, diag.Warning, "bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0", Pos{}, "bundle", "terraform")
+	}
+}
+
+func (s *state) rule_bundle_deployment_lock_enabled() {
+	if s.ran[3] {
+		return
+	}
+	s.ran[3] = true
 	s.resolveBundleMode()
 	if rt.Truthy(s.let_dev()) {
 		if !s.getBundleDeploymentLockEnabled().Ok {
@@ -1031,10 +1103,10 @@ func (s *state) rule_bundle_deployment_lock_enabled() {
 }
 
 func (s *state) rule_bundle_git_branch() {
-	if s.ran[1] {
+	if s.ran[5] {
 		return
 	}
-	s.ran[1] = true
+	s.ran[5] = true
 	if !s.getBundleGitBranch().Ok || (s.getBundleGitBranch().V == "" && !s.getUserBundleGitBranch().Ok) {
 		s.setBundleGitBranch(s.gitField("branch"))
 		s.resolveBundleGitBranch()
@@ -1046,10 +1118,10 @@ func (s *state) rule_bundle_git_branch() {
 }
 
 func (s *state) rule_bundle_git_commit() {
-	if s.ran[2] {
+	if s.ran[6] {
 		return
 	}
-	s.ran[2] = true
+	s.ran[6] = true
 	if !s.getBundleGitCommit().Ok || (s.getBundleGitCommit().V == "" && !s.getUserBundleGitCommit().Ok) {
 		s.setBundleGitCommit(s.gitField("commit"))
 		s.resolveBundleGitCommit()
@@ -1061,10 +1133,10 @@ func (s *state) rule_bundle_git_commit() {
 }
 
 func (s *state) rule_bundle_git_origin_url() {
-	if s.ran[3] {
+	if s.ran[7] {
 		return
 	}
-	s.ran[3] = true
+	s.ran[7] = true
 	if !s.getBundleGitOriginUrl().Ok || (s.getBundleGitOriginUrl().V == "" && !s.getUserBundleGitOriginUrl().Ok) {
 		s.setBundleGitOriginUrl(s.gitField("origin_url"))
 		s.resolveBundleGitOriginUrl()
@@ -1076,20 +1148,20 @@ func (s *state) rule_bundle_git_origin_url() {
 }
 
 func (s *state) rule_bundle_git_actual_branch() {
-	if s.ran[4] {
+	if s.ran[8] {
 		return
 	}
-	s.ran[4] = true
+	s.ran[8] = true
 	s.resolveBundleGitActualBranch()
 	s.setBundleGitActualBranch(s.gitField("branch"))
 	s.resolveBundleGitActualBranch()
 }
 
 func (s *state) rule_bundle_git_bundle_root_path() {
-	if s.ran[5] {
+	if s.ran[9] {
 		return
 	}
-	s.ran[5] = true
+	s.ran[9] = true
 	s.resolveBundleGitBundleRootPath()
 	s.setBundleGitBundleRootPath(rt.Rel(rt.Or(s.gitField("worktree"), s.let_sync_root()), s.bundleRoot()))
 	s.resolveBundleGitBundleRootPath()
@@ -1124,30 +1196,30 @@ func (s *state) rule_sync_exclude() {
 }
 
 func (s *state) rule_workspace_current_user_short_name() {
-	if s.ran[10] {
+	if s.ran[14] {
 		return
 	}
-	s.ran[10] = true
+	s.ran[14] = true
 	s.resolveWorkspaceCurrentUserShortName()
 	s.setWorkspaceCurrentUserShortName(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond((rt.Truthy(rt.Matches(s.userField("user_name"), re5())) && (rt.Truthy(rt.IsSet(s.userField("display_name"))) && rt.Truthy(rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re6(), `_`), rt.Some(`_`)))
 	s.resolveWorkspaceCurrentUserShortName()
 }
 
 func (s *state) rule_workspace_current_user_domain_friendly_name() {
-	if s.ran[11] {
+	if s.ran[15] {
 		return
 	}
-	s.ran[11] = true
+	s.ran[15] = true
 	s.resolveWorkspaceCurrentUserDomainFriendlyName()
 	s.setWorkspaceCurrentUserDomainFriendlyName(rt.Lower(rt.ReplaceAll(rt.StripMarks(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond((rt.Truthy(rt.Matches(s.userField("user_name"), re5())) && (rt.Truthy(rt.IsSet(s.userField("display_name"))) && rt.Truthy(rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re6(), `_`), rt.Some(`_`))), re7(), `-`)))
 	s.resolveWorkspaceCurrentUserDomainFriendlyName()
 }
 
 func (s *state) rule_workspace_sync_mode() {
-	if s.ran[8] {
+	if s.ran[12] {
 		return
 	}
-	s.ran[8] = true
+	s.ran[12] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.resolveBundleMode()
@@ -1169,15 +1241,15 @@ func (s *state) rule_workspace_sync_mode() {
 }
 
 func (s *state) rule_workspace_root_path() {
-	if s.ran[13] {
+	if s.ran[18] {
 		return
 	}
-	s.ran[13] = true
+	s.ran[18] = true
+	s.rule_bundle_name()
 	s.rule_resources()
 	s.rule_step_stepRunAsJobs()
 	s.rule_workspace_current_user_short_name()
 	s.resolveBundleMode()
-	s.resolveBundleName()
 	s.resolveBundleTarget()
 	s.resolveWorkspaceCurrentUserUserName()
 	if !s.getWorkspaceRootPath().Ok || (s.getWorkspaceRootPath().V == "" && !s.getUserWorkspaceRootPath().Ok) {
@@ -1213,10 +1285,10 @@ func (s *state) rule_workspace_root_path() {
 }
 
 func (s *state) rule_workspace_file_path() {
-	if s.ran[14] {
+	if s.ran[19] {
 		return
 	}
-	s.ran[14] = true
+	s.ran[19] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_current_user_short_name()
@@ -1247,10 +1319,10 @@ func (s *state) rule_workspace_file_path() {
 }
 
 func (s *state) rule_workspace_artifact_path() {
-	if s.ran[16] {
+	if s.ran[21] {
 		return
 	}
-	s.ran[16] = true
+	s.ran[21] = true
 	s.rule_experimental_immutable_folder()
 	s.rule_presets_source_linked_deployment()
 	s.rule_workspace_current_user_short_name()
@@ -1279,10 +1351,10 @@ func (s *state) rule_workspace_artifact_path() {
 }
 
 func (s *state) rule_workspace_resource_path() {
-	if s.ran[15] {
+	if s.ran[20] {
 		return
 	}
-	s.ran[15] = true
+	s.ran[20] = true
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
 	s.rule_workspace_root_path()
@@ -1305,10 +1377,10 @@ func (s *state) rule_workspace_resource_path() {
 }
 
 func (s *state) rule_workspace_state_path() {
-	if s.ran[17] {
+	if s.ran[22] {
 		return
 	}
-	s.ran[17] = true
+	s.ran[22] = true
 	s.rule_workspace_artifact_path()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_file_path()
@@ -1334,7 +1406,7 @@ func (s *state) rule_workspace_state_path() {
 
 func (s *state) rule_variables_x_value(k0 rt.Opt[string], ck0 *variable.Variable, mk0 *VariableMeta) {
 	if !s.getVariablesValueIn2(ck0, mk0).Ok {
-		s.setVariablesValueIn2(ck0, mk0, rt.Or(rt.Or(rt.Or(rt.Or(rt.Or(s.varFlag(k0), rt.ToAny(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V))), rt.Opt[any]{}), rt.IndexAny(s.overridesFile(), k0)), s.getUserVariablesDefaultIn2(ck0, mk0)), s.getVariablesDefaultIn2(ck0, mk0)))
+		s.setVariablesValueIn2(ck0, mk0, rt.Or(rt.Or(rt.Or(rt.Or(rt.Or(s.varFlag(k0), rt.ToAny(s.env(rt.Concat(rt.Some(`BUNDLE_VAR_`), k0).V))), s.lookup(k0)), rt.IndexAny(s.overridesFile(), k0)), s.getUserVariablesDefaultIn2(ck0, mk0)), s.getVariablesDefaultIn2(ck0, mk0)))
 	}
 	if !s.hasVariablesValueIn2(ck0, mk0) {
 		s.report(Rule{Line: 442, Marker: ""}, diag.Error, "no value assigned to required variable "+rt.Text(k0).V+". Variables are usually assigned in databricks.yml, and they can be overridden using \"--var\", the BUNDLE_VAR_"+rt.Text(k0).V+" environment variable, or .databricks/bundle/<target>/variable-overrides.json", Pos{}, "variables", keyText(k0), "value")
@@ -1416,10 +1488,10 @@ func (s *state) rule_presets_pipelines_development() {
 }
 
 func (s *state) rule_resources() {
-	if s.ran[9] {
+	if s.ran[13] {
 		return
 	}
-	s.ran[9] = true
+	s.ran[13] = true
 	if !rt.Truthy(rt.Eq(rt.Len(s.keysResourcesInternalImmutableSnapshots()), rt.Some(int64(0)))) {
 		s.report(Rule{Line: 535, Marker: ""}, diag.Error, "Internal resources cannot be set in bundle configuration", Pos{}, "resources")
 	}
@@ -2629,10 +2701,10 @@ func (s *state) rule_resources_apps_x_description(k0 rt.Opt[string], ck0 *resour
 }
 
 func (s *state) rule_experimental_immutable_folder() {
-	if s.ran[6] {
+	if s.ran[10] {
 		return
 	}
-	s.ran[6] = true
+	s.ran[10] = true
 	if !!(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))) && !(s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) {
 		s.report(Rule{Line: 1021, Marker: ""}, diag.Warning, "experimental.immutable_folder is deprecated, please set workspace.sync_mode to \"immutable\" instead", Pos{}, "experimental", "immutable_folder")
 	}
@@ -2642,10 +2714,10 @@ func (s *state) rule_experimental_immutable_folder() {
 }
 
 func (s *state) rule_presets_source_linked_deployment() {
-	if s.ran[7] {
+	if s.ran[11] {
 		return
 	}
-	s.ran[7] = true
+	s.ran[11] = true
 	s.rule_experimental_immutable_folder()
 	s.resolveBundleMode()
 	if !((!s.hasPresetsSourceLinkedDeployment() || (s.hasUserWorkspaceSyncMode() && rt.Truthy(rt.Ne(s.getUserWorkspaceSyncMode(), rt.Some(``))))) || rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true)))) {
@@ -2677,6 +2749,14 @@ func (s *state) rule_step_stepArtifacts() {
 	s.stepArtifacts()
 }
 
+func (s *state) rule_load_step_stepComputeID() {
+	s.stepComputeID()
+}
+
+func (s *state) rule_select_step_stepTargetComputeID() {
+	s.stepTargetComputeID()
+}
+
 func (s *state) rule_step_stepJobTasks() {
 	s.stepJobTasks()
 }
@@ -2698,18 +2778,22 @@ func (s *state) rule_step_stepDropEmptyStrings() {
 }
 
 func (s *state) rule_step_stepRunAsJobs() {
-	if s.ran[12] {
+	if s.ran[17] {
 		return
 	}
-	s.ran[12] = true
+	s.ran[17] = true
 	s.rule_bundle_deployment_lock_enabled()
+	s.rule_bundle_engine()
 	s.rule_bundle_git_actual_branch()
 	s.rule_bundle_git_branch()
 	s.rule_bundle_git_bundle_root_path()
 	s.rule_bundle_git_commit()
 	s.rule_bundle_git_origin_url()
+	s.rule_bundle_name()
+	s.rule_bundle_terraform()
 	s.rule_experimental_immutable_folder()
 	s.rule_resources()
+	s.rule_step_stepLookupVariables()
 	s.rule_workspace_current_user_domain_friendly_name()
 	s.rule_workspace_current_user_short_name()
 	s.stepRunAsJobs()
@@ -2739,12 +2823,45 @@ func (s *state) rule_step_stepCaptureUC() {
 	s.stepCaptureUC()
 }
 
+func (s *state) rule_select_step_stepTargetVariables() {
+	s.stepTargetVariables()
+}
+
+func (s *state) rule_step_stepVariableInputs() {
+	if s.ran[4] {
+		return
+	}
+	s.ran[4] = true
+	s.stepVariableInputs()
+}
+
+func (s *state) rule_step_stepLookupVariables() {
+	if s.ran[16] {
+		return
+	}
+	s.ran[16] = true
+	s.rule_step_stepVariableInputs()
+	s.stepLookupVariables()
+}
+
+func (s *state) rule_step_stepWarehouseTags() {
+	s.stepWarehouseTags()
+}
+
 func (s *state) fn_is_local_dependency(arg0 rt.Opt[string]) rt.Opt[bool] {
 	return rt.Bool((((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re20()))) && !(rt.Truthy(rt.Matches(arg0, re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re21()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re22())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re23(), ``))) && !rt.Truthy(s.fnIsRemoteUri148(arg0, rt.ReplaceAll(arg0, re23(), ``))))))) && !rt.Truthy(s.fnIsPackage149(arg0, rt.ReplaceAll(rt.ReplaceAll(arg0, re24(), ``), re25(), ``)))) && !rt.Truthy(s.fnIsMaven150(arg0, rt.ReplaceAll(rt.ReplaceAll(arg0, re24(), ``), re25(), ``)))))
 }
 
 func (s *state) fn_is_local_library(arg0 rt.Opt[string]) rt.Opt[bool] {
 	return rt.Bool((rt.Truthy(rt.IsSet(arg0)) && (rt.Truthy(rt.StartsWith(arg0, rt.Some(`.`))) || (((rt.Truthy(rt.Ne(arg0, rt.Some(``))) && !rt.Truthy(rt.Matches(arg0, re20()))) && !(rt.Truthy(rt.Matches(arg0, re21())) || ((rt.Truthy(rt.Eq(rt.Len(rt.Split(arg0, rt.Some(` @ `))), rt.Some(int64(2)))) && rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 0), re21()))) && (rt.Truthy(rt.Matches(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), re22())) && !rt.Truthy(rt.StartsWith(rt.At(rt.Split(arg0, rt.Some(` @ `)), 1), rt.Some(`file:/`))))))) && (!rt.Truthy(rt.IsAbs(rt.ReplaceAll(arg0, re23(), ``))) && !rt.Truthy(s.fnIsRemoteUri148(arg0, rt.ReplaceAll(arg0, re23(), ``))))))))
+}
+
+func (s *state) fn_tag_key(arg0 rt.Opt[string]) rt.Opt[string] {
+	return s.cond153(arg0)
+}
+
+func (s *state) fn_tag_value(arg0 rt.Opt[string]) rt.Opt[string] {
+	return s.cond154(arg0)
 }
 
 func (s *state) refTyped(path string) (any, refStatus) {
@@ -36562,6 +36679,25 @@ func (s *state) keysTargets() rt.Opt[[]string] {
 	return rt.Some(keys)
 }
 
+func (s *state) getUserBundleName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if fm := &m2.F[fBundle_Name]; fm.In != inWorking {
+		return rt.Some(s.meta.inputText(fm))
+	}
+	if !m2.F[fBundle_Name].hasInput() {
+		return rt.Opt[string]{}
+	}
+	if r := m2.F[fBundle_Name].Ref; r != 0 {
+		return rt.Some(s.meta.Refs[r])
+	}
+	return rt.Some(string(c1.Name))
+}
+
 func (s *state) let_legacy_target_env() rt.Opt[string] {
 	stamp := s.epoch
 	m := &s.lets.let_legacy_target_env
@@ -36717,6 +36853,52 @@ func (s *state) resolveBundleEnvironment() {
 		c1.Environment = string(r.V)
 		s.ver[fRoot_Bundle]++
 	}
+}
+
+func (s *state) hasBundleEngine() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fBundle_Engine].Pres != Set {
+		return false
+	}
+	_ = c1
+	return true
+}
+
+func (s *state) getBundleEngine() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fBundle_Engine].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.Engine))
+}
+
+func (s *state) hasBundleTerraform() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return false
+	}
+	if c1.Terraform == nil {
+		return false
+	}
+	c3 := c1.Terraform
+	m4 := m2.TerraformMeta
+	if m4 == nil {
+		return false
+	}
+	_ = c3
+	return true
 }
 
 func (s *state) setBundleDeploymentLockEnabled(v rt.Opt[bool]) {
@@ -48943,6 +49125,22 @@ func (s *state) resolveBundleName() {
 	}
 }
 
+func (s *state) resolveBundleEngine() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fBundle_Engine].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Engine))); r.V != string(c1.Engine) {
+		c1.Engine = engine.EngineType(r.V)
+		s.ver[fRoot_Bundle]++
+	}
+}
+
 func (s *state) resolveWorkspaceCurrentUserUserName() {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -50697,6 +50895,34 @@ func (s *state) fnIsMaven150(arg0 rt.Opt[string], arg1 rt.Opt[string]) rt.Opt[bo
 	return rt.Bool((rt.Truthy(rt.Matches(arg1, re26())) && !rt.Truthy(rt.Matches(rt.Lower(arg1), re27()))))
 }
 
+func (s *state) cond151(arg0 rt.Opt[string]) rt.Opt[string] {
+	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`aws`))) {
+		return rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(arg0), re13(), `_`), re15(), `_`)
+	}
+	return rt.Opt[string]{}
+}
+
+func (s *state) cond152(arg0 rt.Opt[string]) rt.Opt[string] {
+	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`gcp`))) {
+		return rt.Trim(rt.ReplaceAll(rt.ReplaceAll(rt.StripMarks(arg0), re13(), `_`), re14(), `_`), rt.Some(`-._`))
+	}
+	return s.cond151(arg0)
+}
+
+func (s *state) cond153(arg0 rt.Opt[string]) rt.Opt[string] {
+	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`azure`))) {
+		return rt.ReplaceAll(rt.ReplaceAll(arg0, re13(), `_`), re17(), `_`)
+	}
+	return s.cond152(arg0)
+}
+
+func (s *state) cond154(arg0 rt.Opt[string]) rt.Opt[string] {
+	if rt.Truthy(rt.Eq(s.let_cloud(), rt.Some(`azure`))) {
+		return rt.ReplaceAll(arg0, re13(), `_`)
+	}
+	return s.cond152(arg0)
+}
+
 func (s *state) getBundleEnvironment() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -50791,19 +51017,6 @@ func (s *state) getBundleComputeId() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.ComputeId))
-}
-
-func (s *state) getBundleEngine() rt.Opt[string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Bundle
-	m2 := m0.BundleMeta
-	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fBundle_Engine].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.Engine))
 }
 
 func (s *state) getBundleDeploymentFailOnActiveRuns() rt.Opt[bool] {

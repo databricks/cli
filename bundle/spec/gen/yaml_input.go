@@ -37,6 +37,8 @@ func yamlInputFunc(spec *dspec.File, rule dspec.Result) (string, error) {
 	for _, d := range spec.Lets {
 		y.lets[d.Name] = d
 	}
+	// the rule is applied by the decoder, on the node of the file: it is compiled
+	compiledPatterns[rule.Rule.Line] = append(compiledPatterns[rule.Rule.Line], "targets.*.variables.*")
 	body, _, _, _, err := splitRule(rule.Rule.Kind, rule.Rule.Text)
 	if err != nil {
 		return "", err
@@ -229,4 +231,26 @@ func shorthandFunc(spec *dspec.File) (string, error) {
 		}
 	}
 	return "", errors.New("the spec has no input rule of targets.*.variables.*")
+}
+
+// variableTypeName is the Go type of the elements of the root's variables map.
+const variableTypeName = "*variable.Variable"
+
+// emptyVariable is set when the spec has the rule that a variable written with no value is an empty
+// definition (variables.* default {}): the decoder then keeps such an entry as an empty variable
+// instead of dropping it with the null.
+var emptyVariable bool
+
+// emptyVariableRule finds that rule and counts it as compiled: the decoder applies it.
+func emptyVariableRule(results []dspec.Result) bool {
+	for _, r := range results {
+		if r.Rule.Kind != "default" || headerPath(r.Rule.Field) != "variables.*" {
+			continue
+		}
+		if body, guard, _, _, err := splitRule(r.Rule.Kind, r.Rule.Text); err == nil && guard == "" && strings.ReplaceAll(body, " ", "") == "{}" {
+			compiledPatterns[r.Rule.Line] = append(compiledPatterns[r.Rule.Line], "variables.*")
+			return true
+		}
+	}
+	return false
 }

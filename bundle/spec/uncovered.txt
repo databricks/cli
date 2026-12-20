@@ -10,12 +10,7 @@ experimental.scripts.postinit#check#1
 include[*]#check#4
 include#check#1
 scripts.*#check#1
-targets.*.variables.*#input#1
 targets.*.variables.*#check#1
-variables#check#1
-variables#check#2
-variables#check#3
-variables.*.lookup#input#1
 bundle.git#input#1
 var.*#alias#1
 **#check#1
@@ -25,12 +20,6 @@ bundle.databricks_cli_version#check#2
 bundle.databricks_cli_version#check#3
 resources.*.*#check#1
 targets.*.resources.*.*#check#1
-bundle.name#check#1
-bundle.engine#check#1
-bundle.engine#check#2
-bundle.terraform#check#1
-variables.*.lookup#check#1
-variables.*.lookup#check#2
 variables.*.sensitive#xform#1
 variables.*.sensitive#check#1
 variables.*.sensitive#check#2
@@ -44,7 +33,6 @@ resources.*.*.grants[*]#check#1
 resources.*.*.grants[*]#check#2
 resources.*.*.lifecycle.depends_on[*].resource#check#1
 resources.**#check#1
-resources.sql_warehouses.*.tags.custom_tags#fill#1
 alerts.*.parent_path#default#1
 alerts.*.parent_path#check#1
 jobs.*.tasks[*].python_wheel_task#check#1
@@ -79,19 +67,10 @@ job_runs.*.lifecycle.triggers[*]#check#7
 job_runs.*.lifecycle.triggers[*]#check#8
 **#check#3
 **#check#4
-bundle.cluster_id#alias#1
-variables.*#default#1
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}#check#1
-variables#check#4
-variables#check#5
-variables#check#6
-variables#check#7
-variables#check#8
-resources.sql_warehouses.*.tags#default#1
 alerts.*#fill#1
 alerts.*.*#check#1
 alerts.*.file_path#check#1
-targets.*.cluster_id#alias#1
 resources.*.*#check#6
 resources.*.*.lifecycle.depends_on[*].resource#check#2
 {jobs,pipelines}.*.deployment.deployment_id#check#1

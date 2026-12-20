@@ -78,6 +78,70 @@ func deref(n *yaml.Node) *yaml.Node {
 	return n
 }
 
+// merged is a mapping with its YAML merge key ("<<") applied, as the old loader applies it
+// (libs/dyn/yamlloader loadMapping): the maps the key names are merged in order, a later one over
+// an earlier one, and the keys the mapping writes itself win over all of them. A key keeps the
+// place of its first occurrence. A mapping without the key is returned as it is. A merge value that
+// is not a map or a list of maps is left alone: its key is then an unknown key of the mapping.
+func merged(n *yaml.Node) *yaml.Node {
+	at := -1
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if k := n.Content[i]; k.Value == "<<" && k.ShortTag() == "!!merge" {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		return n
+	}
+	var maps []*yaml.Node
+	switch m := deref(n.Content[at+1]); m.Kind {
+	case yaml.SequenceNode:
+		for _, e := range m.Content {
+			maps = append(maps, deref(e))
+		}
+	case yaml.MappingNode:
+		maps = []*yaml.Node{m}
+	default:
+		// a scalar is not a map to merge
+	}
+	if len(maps) == 0 {
+		return n
+	}
+	out := mergedMap{node: *n, index: map[string]int{}}
+	out.node.Content = nil
+	for _, m := range maps {
+		if m.Kind != yaml.MappingNode {
+			return n
+		}
+		out.addAll(merged(m), -1)
+	}
+	out.addAll(n, at)
+	return &out.node
+}
+
+// mergedMap is a mapping being built by merged: index is the place of each key in the content.
+type mergedMap struct {
+	node  yaml.Node
+	index map[string]int
+}
+
+// addAll sets the entries of m, except the one at skip: a key that is there gets the new value.
+func (o *mergedMap) addAll(m *yaml.Node, skip int) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if i == skip {
+			continue
+		}
+		k, v := m.Content[i], m.Content[i+1]
+		if at, ok := o.index[k.Value]; ok {
+			o.node.Content[at+1] = v
+			continue
+		}
+		o.index[k.Value] = len(o.node.Content)
+		o.node.Content = append(o.node.Content, k, v)
+	}
+}
+
 // kindName is dyn.Kind for a node, as the warnings name it.
 func kindName(n *yaml.Node) string {
 	switch n.Kind {
@@ -308,7 +372,7 @@ func (d *decoder) object(n *yaml.Node, fm *FieldMeta) (*yaml.Node, bool) {
 	switch {
 	case n.Kind == yaml.MappingNode:
 		fm.Pos, fm.Pres = d.pos(n), Set
-		return n, true
+		return merged(n), true
 	case n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null":
 		d.null(n, fm, "map", false)
 		return nil, false
@@ -362,6 +426,7 @@ func (d *decoder) anyValue(n *yaml.Node) any {
 	n = deref(n)
 	switch n.Kind {
 	case yaml.MappingNode:
+		n = merged(n)
 		out := make(map[string]any, len(n.Content)/2)
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			out[n.Content[i].Value] = d.anyValue(n.Content[i+1])

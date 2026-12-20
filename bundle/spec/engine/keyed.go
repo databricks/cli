@@ -1,0 +1,85 @@
+package engine
+
+import (
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+)
+
+// mergeResolvedKeys merges the elements of the keyed lists of the jobs that have the same key once
+// the references are resolved. The files and the target are merged before any reference is
+// resolved, so an element keyed "${var.k}" and one keyed with the value of that variable are two
+// elements until then. Go merges the keyed lists after it resolves the references
+// (resource_mutator.go: MergeJobClusters, MergeJobParameters and MergeJobTasks run after
+// ResolveVariableReferencesOnlyResources), so there they are one. A list without a key that was
+// written as a reference is already merged, and is not looked at.
+func (s *state) mergeResolvedKeys() {
+	rm := s.root.ResourcesMeta
+	if rm == nil || !s.meta.RefSeen {
+		return
+	}
+	changed := false
+	for k, j := range s.cfg.Resources.Jobs {
+		m := rm.JobsMeta[k]
+		if j == nil || m == nil {
+			continue
+		}
+		if len(j.JobClusters) == len(m.JobClustersMeta) && refKeyed(m.JobClustersMeta, jobClusterKeyMeta) {
+			j.JobClusters, m.JobClustersMeta = mergeByKey(j.JobClusters, m.JobClustersMeta, jobClusterKey, mergeJobCluster)
+			changed = true
+		}
+		if len(j.Tasks) == len(m.TasksMeta) && refKeyed(m.TasksMeta, taskKeyMeta) {
+			j.Tasks, m.TasksMeta = mergeByKey(j.Tasks, m.TasksMeta, taskKey, mergeTask)
+			changed = true
+		}
+		if len(j.Parameters) == len(m.ParametersMeta) && refKeyed(m.ParametersMeta, parameterKeyMeta) {
+			j.Parameters, m.ParametersMeta = mergeByKey(j.Parameters, m.ParametersMeta, parameterKey, mergeJobParameterDefinition)
+			changed = true
+		}
+	}
+	if changed {
+		s.ver[fRoot_Resources]++
+		s.keys = [keyCaches]keyCache{}
+	}
+}
+
+func jobClusterKey(c *jobs.JobCluster) string            { return c.JobClusterKey }
+func jobClusterKeyMeta(m *JobClusterMeta) *FieldMeta     { return &m.F[fJobCluster_JobClusterKey] }
+func taskKey(t *jobs.Task) string                        { return t.TaskKey }
+func taskKeyMeta(m *TaskMeta) *FieldMeta                 { return &m.F[fTask_TaskKey] }
+func parameterKey(p *jobs.JobParameterDefinition) string { return p.Name }
+func parameterKeyMeta(m *JobParameterDefinitionMeta) *FieldMeta {
+	return &m.F[fJobParameterDefinition_Name]
+}
+
+// refKeyed reports whether the key of an element of a list was written as a reference.
+func refKeyed[M any](metas []M, key func(*M) *FieldMeta) bool {
+	for i := range metas {
+		if key(&metas[i]).Ref != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeByKey merges every element into the first element with its key, the later values last, and
+// removes it, in the list and in the metas. The first elements keep their order.
+func mergeByKey[E, M any](list []E, metas []M, key func(*E) string, merge func(dst *E, dm *M, src *E, sm *M)) ([]E, []M) {
+	n := 0
+	for i := range list {
+		first := -1
+		for q := range n {
+			if key(&list[q]) == key(&list[i]) {
+				first = q
+				break
+			}
+		}
+		if first >= 0 {
+			merge(&list[first], &metas[first], &list[i], &metas[i])
+			continue
+		}
+		list[n], metas[n] = list[i], metas[i]
+		n++
+	}
+	clear(list[n:])
+	clear(metas[n:])
+	return list[:n], metas[:n]
+}

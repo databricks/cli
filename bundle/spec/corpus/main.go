@@ -38,6 +38,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/variable"
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
@@ -46,6 +47,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"go.yaml.in/yaml/v4"
 )
@@ -479,7 +481,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	// dir is the folder of the bundle root file; start is where the run begins when it finds the root
 	// itself (a test bundle with inputs may have its root in a folder of its own).
 	dir, start := top, ""
-	inputs := engine.Inputs{Command: "validate", Target: p.target, Host: host, User: testUser}
+	inputs := engine.Inputs{Command: "validate", Target: p.target, Host: host, User: testUser, Lookup: lookupAt(host)}
 	if p.in != nil {
 		dir = filepath.Join(top, p.in.Root)
 		if p.in.discovers() {
@@ -634,6 +636,18 @@ func hasError(ds diag.Diagnostics) bool {
 		}
 	}
 	return false
+}
+
+// lookupAt is the lookup effect of the engine against the local server: the resolvers of the old
+// pipeline with a client of that host, so a lookup fails on both sides with the same text.
+func lookupAt(host string) engine.LookupFunc {
+	return func(ctx context.Context, l *variable.Lookup) (string, error) {
+		w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: host, Token: "dapi-offline-test"})
+		if err != nil {
+			return "", err
+		}
+		return l.Resolve(ctx, w)
+	}
 }
 
 // runOld runs the old pipeline to stage and returns its config as JSON-ready data and its

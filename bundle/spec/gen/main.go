@@ -54,6 +54,7 @@ func run(specPath, outDir string, shrink bool) error {
 	}
 	fmt.Printf("schema: %d units reachable from the config root\n", len(schema.Order))
 
+	emptyVariable = emptyVariableRule(results)
 	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}, plainFuncs: map[string]string{}}
 	units := schema.Sorted()
 	if err := e.emitTypes(units); err != nil {

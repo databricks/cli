@@ -23,6 +23,9 @@ var sliceNodes = []string{
 	"bundle.environment",
 	"bundle.mode",
 	"bundle.cluster_id",
+	"bundle.engine",
+	"bundle.terraform",
+	"bundle.name",
 	"bundle",
 	"resources.dashboards.*.parent_path",
 	"resources.genie_spaces.*.parent_path",
@@ -678,7 +681,7 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 	sb.WriteString("// resolution, then the nodes that read the resolved config.\n")
 	sb.WriteString("func (s *state) runRules() {\n\ts.epoch++\n")
 	writeRuleCalls(&sb, c, early, false)
-	sb.WriteString("\ts.resolveRefs()\n\ts.epoch++\n")
+	sb.WriteString("\ts.resolveRefs()\n\ts.mergeResolvedKeys()\n\ts.epoch++\n")
 	writeRuleCalls(&sb, c, late, false)
 	sb.WriteString("}\n\n")
 	sb.WriteString(c.ensureFunc(early))

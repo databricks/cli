@@ -4931,6 +4931,10 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 		}
 		for k, sv := range src.Targets {
 			if sv == nil {
+				if _, ok := dst.Targets[k]; !ok {
+					dst.Targets[k] = nil
+					dm.TargetsMeta[k] = &TargetMeta{}
+				}
 				continue
 			}
 			if dv, ok := dst.Targets[k]; ok && dv != nil {
@@ -4956,6 +4960,10 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 		}
 		for k, sv := range src.Environments {
 			if sv == nil {
+				if _, ok := dst.Environments[k]; !ok {
+					dst.Environments[k] = nil
+					dm.EnvironmentsMeta[k] = &TargetMeta{}
+				}
 				continue
 			}
 			if dv, ok := dst.Environments[k]; ok && dv != nil {

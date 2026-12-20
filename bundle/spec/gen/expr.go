@@ -646,9 +646,12 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		return c.handCall(x, sc)
 	}
 	if x.Name == "lookup" {
-		// lookup(...) is stubbed as absent (the spec's version is a workspace lookup, which the
-		// engine does not make). The stub comes before the spec's definition of the function.
-		return val{null: true}, nil
+		// lookup(..lookup) is the engine's, by the key of the variable: the lookup is an effect, and
+		// it is asked once every variable has its value (step_variables.go).
+		if sc.key == "" {
+			return val{}, errors.New("lookup outside a variable")
+		}
+		return val{opt: fmt.Sprintf("s.lookup(%s)", sc.key), ty: "any"}, nil
 	}
 	if d, ok := c.funcs[x.Name]; ok {
 		body, err := dspec.ParseExpr(d.Expr, c.known)

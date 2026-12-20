@@ -11,6 +11,7 @@ var OwnedFields = []string{
 	"artifacts.*.path",
 	"bundle.cluster_id",
 	"bundle.deployment.lock.enabled",
+	"bundle.engine",
 	"bundle.environment",
 	"bundle.git.actual_branch",
 	"bundle.git.branch",
@@ -18,7 +19,9 @@ var OwnedFields = []string{
 	"bundle.git.commit",
 	"bundle.git.origin_url",
 	"bundle.mode",
+	"bundle.name",
 	"bundle.target",
+	"bundle.terraform",
 	"experimental.immutable_folder",
 	"permissions",
 	"presets.jobs_max_concurrent_runs",
@@ -192,6 +195,7 @@ var OwnedFields = []string{
 	"resources.sql_warehouses.*.name",
 	"resources.sql_warehouses.*.permissions",
 	"resources.sql_warehouses.*.spot_instance_policy",
+	"resources.sql_warehouses.*.tags",
 	"resources.synced_database_tables.*.name",
 	"resources.vector_search_endpoints.*.name",
 	"resources.vector_search_endpoints.*.permissions",
@@ -206,6 +210,7 @@ var OwnedFields = []string{
 	"sync.include",
 	"sync.paths",
 	"variables.*.default",
+	"variables.*.lookup",
 	"variables.*.value",
 	"workspace.artifact_path",
 	"workspace.current_user.domain_friendly_name",
@@ -223,7 +228,13 @@ var OwnedRules = map[int]bool{
 	102:  true, // include[*]#check#2
 	103:  true, // include[*]#check#3
 	105:  true, // include[*]#check#5
+	117:  true, // targets.*.variables.*#input#1
+	123:  true, // variables#check#1
+	124:  true, // variables#check#2
+	125:  true, // variables#check#3
+	126:  true, // variables#check#4
 	129:  true, // variables.*.default#input#1
+	131:  true, // variables.*.lookup#input#1
 	135:  true, // bundle, workspace, artifacts, resources, sync, permissions, presets#input#1
 	140:  true, // bundle.mode#input#1
 	142:  true, // bundle.cluster_id#input#1
@@ -234,11 +245,16 @@ var OwnedRules = map[int]bool{
 	164:  true, // apps.*.resources[*]#check#1
 	166:  true, // jobs.*.tasks#xform#1
 	308:  true, // targets#default#1
+	311:  true, // variables.*#default#1
+	325:  true, // bundle.name#check#1
 	328:  true, // bundle.target#managed#1
 	329:  true, // bundle.target#check#1
 	330:  true, // bundle.target#check#2
 	331:  true, // bundle.target#check#3
 	333:  true, // bundle.environment#managed#1
+	337:  true, // bundle.engine#check#1
+	338:  true, // bundle.engine#check#2
+	340:  true, // bundle.terraform#check#1
 	342:  true, // bundle.cluster_id#check#1
 	343:  true, // bundle.cluster_id#check#2
 	345:  true, // bundle.deployment.lock.enabled#default#1
@@ -296,6 +312,12 @@ var OwnedRules = map[int]bool{
 	446:  true, // variables.*.value#check#2
 	447:  true, // variables.*.value#check#3
 	448:  true, // variables.*.value#check#4
+	451:  true, // variables.*.lookup#check#1
+	452:  true, // variables.*.lookup#check#2
+	462:  true, // variables#check#5
+	463:  true, // variables#check#6
+	464:  true, // variables#check#7
+	465:  true, // variables#check#8
 	469:  true, // presets.name_prefix#default#1
 	470:  true, // presets.name_prefix#xform#1
 	471:  true, // presets.name_prefix#check#1
@@ -333,6 +355,8 @@ var OwnedRules = map[int]bool{
 	574:  true, // resources.{jobs,pipelines}.*.tags#xform#1
 	576:  true, // resources.{models,experiments}.*.tags#fill#1
 	579:  true, // resources.{clusters,instance_pools}.*.custom_tags#fill#1
+	582:  true, // resources.sql_warehouses.*.tags#default#1
+	584:  true, // resources.sql_warehouses.*.tags.custom_tags#fill#1
 	588:  true, // {dashboards,genie_spaces,genie_agents}.*.parent_path#default#1
 	589:  true, // {dashboards,genie_spaces,genie_agents}.*.parent_path#xform#1
 	599:  true, // {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1
@@ -434,6 +458,8 @@ var OwnedRules = map[int]bool{
 	996:  true, // artifacts.*#check#1
 	997:  true, // artifacts.*#check#2
 	1007: true, // bundle.environment#check#1
+	1011: true, // targets.*.cluster_id#alias#1
+	1013: true, // bundle.cluster_id#alias#1
 	1014: true, // bundle.cluster_id#check#3
 	1016: true, // targets#alias#1
 	1017: true, // targets#check#1
@@ -450,29 +476,42 @@ var OwnedRules = map[int]bool{
 
 // stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.
 var stepRules = map[string]Rule{
+	"variables#check#1":          {Line: 123, Marker: ""},
+	"variables#check#2":          {Line: 124, Marker: ""},
+	"variables#check#3":          {Line: 125, Marker: ""},
+	"variables#check#4":          {Line: 126, Marker: "Δ11"},
+	"variables.*.lookup#input#1": {Line: 131, Marker: ""},
 	"bundle, workspace, artifacts, resources, sync, permissions, presets#input#1": {Line: 135, Marker: ""},
-	"run_as#input#1":                    {Line: 144, Marker: ""},
-	"apps.*.resources[*]#check#1":       {Line: 164, Marker: "Δ2"},
-	"jobs.*.tasks#xform#1":              {Line: 166, Marker: ""},
-	"workspace.root_path#check#7":       {Line: 410, Marker: ""},
-	"permissions[*].level#check#1":      {Line: 487, Marker: ""},
-	"permissions#check#1":               {Line: 489, Marker: ""},
-	"permissions#check#2":               {Line: 490, Marker: "Δ51"},
-	"permissions#check#3":               {Line: 491, Marker: "Δ51"},
-	"run_as#check#1":                    {Line: 497, Marker: ""},
-	"run_as#check#2":                    {Line: 498, Marker: ""},
-	"run_as#check#3":                    {Line: 499, Marker: ""},
-	"run_as#check#4":                    {Line: 500, Marker: ""},
-	"run_as#check#5":                    {Line: 501, Marker: ""},
-	"run_as#check#6":                    {Line: 502, Marker: ""},
-	"run_as#check#7":                    {Line: 503, Marker: ""},
-	"run_as#check#8":                    {Line: 506, Marker: ""},
-	"run_as#check#9":                    {Line: 507, Marker: ""},
-	"run_as#check#10":                   {Line: 508, Marker: ""},
-	"resources.*.*.**#drop#1":           {Line: 541, Marker: ""},
-	"resources.*.*.permissions#xform#1": {Line: 544, Marker: ""},
-	"resources.*.*.permissions#check#1": {Line: 545, Marker: "Δ20"},
-	"resources.*.*.permissions#check#2": {Line: 546, Marker: "Δ23"},
+	"run_as#input#1":                                     {Line: 144, Marker: ""},
+	"apps.*.resources[*]#check#1":                        {Line: 164, Marker: "Δ2"},
+	"jobs.*.tasks#xform#1":                               {Line: 166, Marker: ""},
+	"workspace.root_path#check#7":                        {Line: 410, Marker: ""},
+	"variables.*.lookup#check#1":                         {Line: 451, Marker: ""},
+	"variables.*.lookup#check#2":                         {Line: 452, Marker: ""},
+	"variables#check#5":                                  {Line: 462, Marker: ""},
+	"variables#check#6":                                  {Line: 463, Marker: ""},
+	"variables#check#7":                                  {Line: 464, Marker: ""},
+	"variables#check#8":                                  {Line: 465, Marker: ""},
+	"permissions[*].level#check#1":                       {Line: 487, Marker: ""},
+	"permissions#check#1":                                {Line: 489, Marker: ""},
+	"permissions#check#2":                                {Line: 490, Marker: "Δ51"},
+	"permissions#check#3":                                {Line: 491, Marker: "Δ51"},
+	"run_as#check#1":                                     {Line: 497, Marker: ""},
+	"run_as#check#2":                                     {Line: 498, Marker: ""},
+	"run_as#check#3":                                     {Line: 499, Marker: ""},
+	"run_as#check#4":                                     {Line: 500, Marker: ""},
+	"run_as#check#5":                                     {Line: 501, Marker: ""},
+	"run_as#check#6":                                     {Line: 502, Marker: ""},
+	"run_as#check#7":                                     {Line: 503, Marker: ""},
+	"run_as#check#8":                                     {Line: 506, Marker: ""},
+	"run_as#check#9":                                     {Line: 507, Marker: ""},
+	"run_as#check#10":                                    {Line: 508, Marker: ""},
+	"resources.*.*.**#drop#1":                            {Line: 541, Marker: ""},
+	"resources.*.*.permissions#xform#1":                  {Line: 544, Marker: ""},
+	"resources.*.*.permissions#check#1":                  {Line: 545, Marker: "Δ20"},
+	"resources.*.*.permissions#check#2":                  {Line: 546, Marker: "Δ23"},
+	"resources.sql_warehouses.*.tags#default#1":          {Line: 582, Marker: ""},
+	"resources.sql_warehouses.*.tags.custom_tags#fill#1": {Line: 584, Marker: ""},
 	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1":                                  {Line: 599, Marker: "Δ15"},
 	"{volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1":                                  {Line: 600, Marker: "Δ15"},
 	"{volumes,secrets,registered_models}.*.schema_name#xform#1":                                                                                {Line: 602, Marker: "Δ15"},
@@ -508,6 +547,8 @@ var stepRules = map[string]Rule{
 	"artifacts.*.files#check#2":                {Line: 992, Marker: ""},
 	"artifacts.*#check#1":                      {Line: 996, Marker: ""},
 	"artifacts.*#check#2":                      {Line: 997, Marker: ""},
+	"targets.*.cluster_id#alias#1":             {Line: 1011, Marker: ""},
+	"bundle.cluster_id#alias#1":                {Line: 1013, Marker: ""},
 	"run_as#check#11":                          {Line: 1030, Marker: ""},
 	"experimental.use_legacy_run_as#check#1":   {Line: 1033, Marker: ""},
 }

@@ -53,7 +53,8 @@ func (c *compiler) strata(post []*nodeRules, deps map[string][]string) (early, l
 		}
 	}
 	for _, n := range post {
-		if refSource(n.pattern) {
+		// a step that writes a value a reference can name runs before the rounds too
+		if refSource(n.pattern) || n.step != nil && slices.ContainsFunc(n.writes, refSource) {
 			mark(n.pattern)
 		}
 	}

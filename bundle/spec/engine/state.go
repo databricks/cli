@@ -33,6 +33,9 @@ type Inputs struct {
 	User *iam.User
 	// Git is the effect git: the repository of the bundle root. nil when the folder is not in one.
 	Git *GitInfo
+	// Lookup is the effect behind a variable with a lookup. nil when the caller has no workspace:
+	// such a variable then has no value.
+	Lookup LookupFunc
 }
 
 // state is what the generated rules run on: the typed tree and its meta, the inputs and the
@@ -69,6 +72,10 @@ type state struct {
 	pre preValues
 	// keys are the sorted keys of the maps the nodes loop over, one per map at a fixed path.
 	keys [keyCaches]keyCache
+	// targetComputeID is where each target wrote the old name compute_id (step_compute_id.go).
+	targetComputeID map[string]Pos
+	// ovr is the variable overrides file of the selected target (step_variables.go).
+	ovr overrides
 	// addedArtifact is set when stepPythonArtifact added the artifact of a wheel project.
 	addedArtifact bool
 	// perm is the state of the permission steps (step_permissions.go).

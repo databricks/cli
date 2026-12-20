@@ -303,8 +303,11 @@ func (e *emitter) emitObjectMap(w *strings.Builder, f *Field, acc, mf string) {
 		// the input rule of this map's elements runs on the node before it is decoded
 		w.WriteString("\t\t\t\tvv = shorthandTargetVariable(vv)\n")
 	}
-	// a null entry is kept as a nil object, as the loader keeps it
-	if f.Elem.Ptr {
+	// a null entry is kept as a nil object, as the loader keeps it; a variable written with no
+	// value is an empty definition (emptyVariable)
+	if f.Elem.Ptr && f.Elem.GoType == variableTypeName && emptyVariable {
+		fmt.Fprintf(w, "\t\t\t\tif isNull(vv) {\n\t\t\t\t\tout[%[1]s] = new(%[2]s)\n\t\t\t\t\toutm[%[1]s] = &%[3]sMeta{}\n\t\t\t\t\tcontinue\n\t\t\t\t}\n", keyExpr(f, "kk.Value"), strings.TrimPrefix(f.Elem.GoType, "*"), el)
+	} else if f.Elem.Ptr {
 		fmt.Fprintf(w, "\t\t\t\tif isNull(vv) {\n\t\t\t\t\tout[%s] = nil\n\t\t\t\t\tcontinue\n\t\t\t\t}\n", keyExpr(f, "kk.Value"))
 	}
 	w.WriteString("\t\t\t\td.pushKey(kk.Value)\n")

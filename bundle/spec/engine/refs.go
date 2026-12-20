@@ -450,6 +450,23 @@ func (s *state) refText(v, name string) string {
 	return refDropped
 }
 
+// refResolved is text with its references resolved now, outside the rounds: the names of a lookup
+// are read before the rounds run. A reference that does not resolve is reported and stays.
+func (s *state) refResolved(text string) string {
+	if len(s.refSeen) == 0 {
+		s.refSeen = []string{refSelf}
+	}
+	v, st := s.refString(text, s.refSeen[:1])
+	if st == refFail {
+		s.reportRef("")
+		return text
+	}
+	if t, ok := fieldText(v); ok {
+		return t
+	}
+	return text
+}
+
 // refDropped is the text refText gives a string whose reference names a map or a list: the update
 // of the round removes the value (refKept for a field, refCompact for the elements of a list, and
 // the generated write-back of a map entry).

@@ -165,7 +165,13 @@ func (e *emitter) emitMergeMap(f *Field, c, acc string) error {
 		fmt.Fprintf(w, "\t\tif dm.%sMeta == nil {\n\t\t\tdm.%sMeta = make(%s, len(src.%s))\n\t\t}\n", f.Name, f.Name, metaType, acc)
 		child := e.id(f.Elem.Unit)
 		if f.Elem.Ptr {
-			fmt.Fprintf(w, "\t\tfor k, sv := range src.%s {\n\t\t\tif sv == nil {\n\t\t\t\tcontinue\n\t\t\t}\n", acc)
+			// A target written with no value is a target: it can be selected and changes nothing
+			// (Go keeps the key). A null entry of any other map is dropped.
+			keep := ""
+			if f.Elem.GoType == "*config.Target" {
+				keep = fmt.Sprintf("\t\t\t\tif _, ok := dst.%s[k]; !ok {\n\t\t\t\t\tdst.%s[k] = nil\n\t\t\t\t\tdm.%sMeta[k] = &%sMeta{}\n\t\t\t\t}\n", acc, acc, f.Name, child)
+			}
+			fmt.Fprintf(w, "\t\tfor k, sv := range src.%s {\n\t\t\tif sv == nil {\n%s\t\t\t\tcontinue\n\t\t\t}\n", acc, keep)
 			fmt.Fprintf(w, "\t\t\tif dv, ok := dst.%s[k]; ok && dv != nil {\n", acc)
 			fmt.Fprintf(w, "\t\t\t\tif dm.%sMeta[k] == nil {\n\t\t\t\t\tdm.%sMeta[k] = &%sMeta{}\n\t\t\t\t}\n", f.Name, f.Name, child)
 			fmt.Fprintf(w, "\t\t\t\tmerge%s(dv, dm.%sMeta[k], sv, sm.%sMeta[k])\n", child, f.Name, f.Name)

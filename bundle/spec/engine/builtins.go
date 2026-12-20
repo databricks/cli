@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,26 +25,6 @@ func (s *state) varFlag(key rt.Opt[string]) rt.Opt[any] {
 		}
 	}
 	return rt.Opt[any]{}
-}
-
-// overridesFile is overrides_file: the JSON object in .databricks/bundle/<target>/variable-overrides.json,
-// absent when the file is missing. A value that is not a JSON object is not checked here.
-func (s *state) overridesFile() rt.Opt[any] {
-	target := s.cfg.Bundle.Target
-	if target == "" {
-		return rt.Opt[any]{}
-	}
-	b, err := os.ReadFile(filepath.Join(s.dir, ".databricks", "bundle", target, "variable-overrides.json"))
-	if err != nil {
-		return rt.Opt[any]{}
-	}
-	dec := json.NewDecoder(strings.NewReader(string(b)))
-	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
-		return rt.Opt[any]{}
-	}
-	return rt.Some(v)
 }
 
 // stat is stat(p): "absent", "file", "notebook" or "dir" for the path on this machine. A notebook is a
