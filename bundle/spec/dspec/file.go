@@ -101,7 +101,7 @@ func Severity(line string) (sev byte, msg string) {
 
 // Template splits a message into its literal parts and the expressions of its {expr} holes. parts has
 // one element more than exprs: the text before each hole and the text after the last one. A "${...}"
-// is text, as Go writes it in its messages, not a hole.
+// is text, as Go writes it in its messages, not a hole. A "\n" in the message is a newline.
 func Template(msg string) (parts, exprs []string, err error) {
 	var buf strings.Builder
 	for i := 0; i < len(msg); i++ {
@@ -124,6 +124,14 @@ func Template(msg string) (parts, exprs []string, err error) {
 			i += j
 		case '}':
 			return nil, nil, fmt.Errorf("message %q: } without {", msg)
+		case '\\':
+			// "\n" is a newline: a Go message of several lines is written on the rule's one line
+			if i+1 < len(msg) && msg[i+1] == 'n' {
+				buf.WriteByte('\n')
+				i++
+				continue
+			}
+			buf.WriteByte('\\')
 		default:
 			buf.WriteByte(msg[i])
 		}
@@ -157,6 +165,8 @@ func rules(src string) []Rule {
 	var cur *Rule
 	inField := false
 	field := ""
+	// headerOpen is set while a field header is not complete: a {a, b} group may run over several lines.
+	headerOpen := false
 	flush := func() {
 		if cur != nil {
 			out = append(out, *cur)
@@ -172,6 +182,12 @@ func rules(src string) []Rule {
 			continue
 		}
 		indented := line[0] == ' '
+		if indented && headerOpen {
+			field += " " + s
+			headerOpen = openBraces(field) > 0
+			continue
+		}
+		headerOpen = false
 		if !indented {
 			flush()
 			if strings.HasPrefix(s, "let ") {
@@ -190,6 +206,7 @@ func rules(src string) []Rule {
 				cur = &Rule{Line: lineNo, Kind: m[2], Field: field, Text: m[3]}
 			} else {
 				field = s
+				headerOpen = openBraces(field) > 0
 			}
 			continue
 		}
@@ -213,6 +230,11 @@ func rules(src string) []Rule {
 	}
 	flush()
 	return out
+}
+
+// openBraces is the number of { groups of a header that are not closed yet.
+func openBraces(s string) int {
+	return strings.Count(s, "{") - strings.Count(s, "}")
 }
 
 // definitions is check.py definitions(): the lets and the FUNCTIONS section entries.

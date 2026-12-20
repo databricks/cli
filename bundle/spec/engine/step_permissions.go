@@ -356,7 +356,7 @@ func (s *state) text(v string) string {
 	if !strings.Contains(v, "${") {
 		return v
 	}
-	return rt.ResolveText(rt.Some(v), s.refLookup).V
+	return s.resolveText(rt.Some(v)).V
 }
 
 // legacyRunAs is legacy_run_as of the spec: experimental.use_legacy_run_as is true.

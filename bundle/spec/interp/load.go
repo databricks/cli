@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"go.yaml.in/yaml/v4"
 )
@@ -36,7 +37,7 @@ func (in *Interp) loadTree() error {
 	if root == nil {
 		return nil
 	}
-	in.tree = in.normalizeLeaves(root)
+	in.tree = in.normalizeFile(root)
 	var rels []string
 	for _, e := range rootEntries {
 		for _, f := range includeMatches(in.dir, e) {
@@ -46,10 +47,15 @@ func (in *Interp) loadTree() error {
 			}
 			rel, _ := filepath.Rel(in.dir, f)
 			rels = append(rels, filepath.ToSlash(rel))
-			in.tree = in.merge(nil, in.tree, in.normalizeLeaves(v))
+			in.tree = in.merge(nil, in.tree, in.normalizeFile(v))
 		}
 	}
 	in.includeFiles = rels
+	in.rootIncludes = len(root.Get("include").Elems)
+	in.foldAliases()
+	if in.stage == engine.StageInit {
+		in.tree = in.foldKeyed(nil, in.tree)
+	}
 	return nil
 }
 
@@ -105,14 +111,9 @@ func fromYAML(n *yaml.Node, file string, busy map[*yaml.Node]bool) *Value {
 	loc := Loc{File: file, Line: n.Line, Col: n.Column}
 	switch n.Kind {
 	case yaml.MappingNode:
-		out := NewMap()
-		out.Loc = loc
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			out.Set(n.Content[i].Value, fromYAML(n.Content[i+1], file, busy))
-		}
-		return out
+		return mappingValue(n, file, loc, busy)
 	case yaml.SequenceNode:
-		out := &Value{K: list, Loc: loc}
+		out := &Value{K: list, Loc: loc, Anchor: n.Anchor != ""}
 		for _, c := range n.Content {
 			out.Elems = append(out.Elems, fromYAML(c, file, busy))
 		}
@@ -121,25 +122,80 @@ func fromYAML(n *yaml.Node, file string, busy map[*yaml.Node]bool) *Value {
 		return fromYAML(n.Alias, file, busy)
 	default:
 	}
+	anchor := n.Anchor != ""
 	switch n.ShortTag() {
 	case "!!null":
-		return &Value{K: absent, Loc: loc, Null: true}
+		return &Value{K: absent, Loc: loc, Null: true, Anchor: anchor}
 	case "!!bool":
-		return &Value{K: scalar, V: n.Value == "true", Loc: loc}
+		if b, err := strconv.ParseBool(n.Value); err == nil {
+			return &Value{K: scalar, V: b, Loc: loc, Anchor: anchor}
+		}
 	case "!!int":
 		if i, err := strconv.ParseInt(n.Value, 0, 64); err == nil {
-			return &Value{K: scalar, V: i, Loc: loc}
+			return &Value{K: scalar, V: i, Loc: loc, Anchor: anchor}
 		}
 	case "!!float":
 		if f, err := strconv.ParseFloat(n.Value, 64); err == nil {
-			return &Value{K: scalar, V: f, Loc: loc}
+			return &Value{K: scalar, V: f, Loc: loc, Anchor: anchor}
 		}
 	}
-	v := &Value{K: scalar, V: n.Value, Loc: loc}
+	v := &Value{K: scalar, V: n.Value, Loc: loc, Anchor: anchor}
 	if rt.Refs(n.Value) != nil {
 		v.Raw = n.Value
 	}
 	return v
+}
+
+// mappingValue converts a YAML mapping. A merge key (<<) names one map or a list of maps: their keys
+// come first, in order, and the keys the mapping writes itself replace them (libs/dyn/yamlloader).
+func mappingValue(n *yaml.Node, file string, loc Loc, busy map[*yaml.Node]bool) *Value {
+	own := NewMap()
+	own.KeyLoc = map[string]Loc{}
+	var merge *yaml.Node
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k := n.Content[i]
+		if k.ShortTag() == "!!merge" {
+			merge = n.Content[i+1]
+			continue
+		}
+		own.Set(k.Value, fromYAML(n.Content[i+1], file, busy))
+		own.KeyLoc[k.Value] = Loc{File: file, Line: k.Line, Col: k.Column}
+	}
+	out := NewMap()
+	out.Loc = loc
+	out.Anchor = n.Anchor != ""
+	out.KeyLoc = map[string]Loc{}
+	if merge != nil {
+		nodes := []*yaml.Node{merge}
+		if merge.Kind == yaml.SequenceNode {
+			nodes = merge.Content
+		}
+		for _, m := range nodes {
+			mv := fromYAML(m, file, busy)
+			for _, k := range mv.Keys {
+				out.Set(k, mv.Fields[k])
+				out.KeyLoc[k] = mv.KeyLoc[k]
+			}
+		}
+	}
+	for _, k := range own.Keys {
+		out.Set(k, own.Fields[k])
+		out.KeyLoc[k] = own.KeyLoc[k]
+	}
+	return out
+}
+
+// normalizeFile is L2 for the value of one file: the kernel normalization against the schema (drops
+// and warnings), then the formal part of the spec, the `**` input rule, on every scalar leaf.
+func (in *Interp) normalizeFile(v *Value) *Value {
+	if !in.typed {
+		return in.normalizeLeaves(v)
+	}
+	n, ok := in.normalize(schemaRoot, nil, v)
+	if !ok {
+		return NewMap()
+	}
+	return in.normalizeLeaves(n)
 }
 
 // normalizeLeaves applies the `**` normalization (L2) to every scalar leaf, before the merge.
@@ -150,7 +206,7 @@ func (in *Interp) normalizeLeaves(v *Value) *Value {
 func (in *Interp) normalizeAt(p path, v *Value) *Value {
 	switch v.K {
 	case mapv:
-		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, Null: v.Null}
+		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, Null: v.Null, KeyLoc: v.KeyLoc}
 		for _, k := range v.Keys {
 			out.Set(k, in.normalizeAt(p.with(seg{Key: k}), v.Fields[k]))
 		}

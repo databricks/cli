@@ -54,15 +54,13 @@ type rule struct {
 	kind   string
 	header string
 	pats   []pattern
-	// plainPats are the patterns that do not name a for_each task: a default or a fill of that location
-	// would create the for_each_task of every task, so it is only for the other kinds.
-	plainPats []pattern
-	guard     dspec.Expr // nil when the rule has no when clause
-	body      dspec.Expr // nil for a drop with no body (it is true)
-	sev       byte       // E, W or R of a check or a managed rule; E when there is none
-	msgParts  []string
-	msgExprs  []dspec.Expr
-	phase     phase
+	guard  dspec.Expr // nil when the rule has no when clause
+	body   dspec.Expr // nil for a drop with no body (it is true)
+	sev    byte       // E, W or R of a check or a managed rule; E when there is none
+	// msgParts and msgExprs are the message: its literal parts and the holes between them.
+	msgParts []string
+	msgExprs []dspec.Expr
+	phase    phase
 	// deferredSkip is set for a check with deferred: skip; it is queued for plan time, not run here.
 	deferredSkip bool
 }
@@ -70,12 +68,19 @@ type rule struct {
 // Interp runs the spec on one bundle.
 type Interp struct {
 	inputs engine.Inputs
+	// typed is false when the files are not read against the schema (see build).
+	typed  bool
 	dir    string
 	stage  engine.Stage
 	lets   map[string]dspec.Def
 	funcs  map[string]dspec.Def
 	parsed map[string]dspec.Expr
 	rules  []*rule
+	// resourceTypes are the resource types (the let resource_types): a header that starts with one is
+	// relative to resources.
+	resourceTypes map[string]bool
+	// aliases are the alias rules: the old names that the load folds into their fields.
+	aliases []*aliasRule
 	// tree is the merged input tree as the files wrote it (after the load and the normalization).
 	tree *Value
 	// memoF and memoR hold the final value and the value before xform (@resolved) of a path.
@@ -97,6 +102,8 @@ type Interp struct {
 	Diags       []Diag
 	// includeFiles are the files the include entries named, relative to the bundle root.
 	includeFiles []string
+	// rootIncludes is the number of include entries the root file wrote.
+	rootIncludes int
 	// skippedLines are the executable rules the stage does not run, by reason (for the report).
 	skipped map[string]int
 }
@@ -104,11 +111,18 @@ type Interp struct {
 // New parses the spec source, loads the bundle at dir and returns the interpreter for stage. The
 // rules that the stage runs are the ones of its phases; the others are not compiled for it.
 func New(specSrc, dir string, stage engine.Stage, in engine.Inputs) (*Interp, error) {
+	return build(specSrc, dir, stage, in, true)
+}
+
+// build is New; typed says whether the files are read against the schema of the bundle config (L2).
+// A test of the rule kinds runs a small spec over fields the schema does not have, without it.
+func build(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed bool) (*Interp, error) {
 	f := dspec.Parse(specSrc)
 	_, known := dspec.Statuses(f)
 	it := &Interp{
 		inputs:      in,
-		dir:         dir,
+		typed:       typed,
+		dir:         rt.SlashPath(dir),
 		stage:       stage,
 		lets:        map[string]dspec.Def{},
 		funcs:       map[string]dspec.Def{},
@@ -141,6 +155,21 @@ func New(specSrc, dir string, stage engine.Stage, in engine.Inputs) (*Interp, er
 	return it, nil
 }
 
+// stringSet is the value of a let that is a list of strings, as a set.
+func (in *Interp) stringSet(let string) map[string]bool {
+	out := map[string]bool{}
+	d, ok := in.lets[let]
+	if !ok {
+		return out
+	}
+	for _, e := range in.evalDef(&ctx{in: in}, d).Elems {
+		if s, ok := e.Text(); ok {
+			out[s] = true
+		}
+	}
+	return out
+}
+
 // parse parses an expression of the spec, memoized by its text.
 func (in *Interp) parse(src string) (dspec.Expr, error) {
 	if e, ok := in.parsed[src]; ok {
@@ -163,21 +192,21 @@ func (in *Interp) parse(src string) (dspec.Expr, error) {
 // deferred skip, or a rule that does not parse.
 func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool) {
 	inInput := inputSection(src)
-	section := sectionOf(src)
+	in.resourceTypes = in.stringSet("resource_types")
 	for _, res := range dspec.Classify(f) {
 		r := res.Rule
 		if r.Kind == "let" {
 			continue
 		}
-		// Under "### resources.<type>" and "### resources: other types" the headers are relative to resources.
-		if sec := section(r.Line); strings.HasPrefix(sec, "### resources") && !strings.HasPrefix(r.Field, "resources") && !strings.HasPrefix(r.Field, "targets") {
-			r.Field = "resources." + r.Field
-		}
 		if res.Status == dspec.E {
 			in.skipped["english: "+res.Reason]++
 			continue
 		}
-		if r.Kind == "expand" || r.Kind == "alias" {
+		if r.Kind == "alias" {
+			in.compileAlias(r)
+			continue
+		}
+		if r.Kind == "expand" {
 			in.skipped[r.Kind+" is a named step"]++
 			continue
 		}
@@ -200,18 +229,13 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 		header: r.Field,
 		sev:    'E',
 	}
-	forEachWritten := strings.Contains(r.Field, "for_each_task")
-	for _, h := range expandHeader(r.Field) {
+	for _, h := range expandHeader(r.Field, in.resourceTypes) {
 		if strings.ContainsAny(h, " \t") {
 			// A header with a space is a form of the spec that names no path (alerts.* with file_path).
 			in.skipped["header with a space: not a path"]++
 			return nil, nil
 		}
-		pt := compilePattern(h)
-		ru.pats = append(ru.pats, pt)
-		if forEachWritten || !strings.Contains(h, ".for_each_task.task") {
-			ru.plainPats = append(ru.plainPats, pt)
-		}
+		ru.pats = append(ru.pats, compilePattern(h))
 	}
 	lines := strings.Split(r.Text, "\n")
 	var body []string
@@ -362,11 +386,7 @@ func (in *Interp) matching(p path, kind string) []*rule {
 		if r.kind != kind || !in.active(r) {
 			continue
 		}
-		pats := r.pats
-		if kind == "default" || kind == "fill" {
-			pats = r.plainPats
-		}
-		if matchAny(pats, p) {
+		if matchAny(r.pats, p) {
 			out = append(out, r)
 		}
 	}
@@ -398,8 +418,8 @@ func matchAny(pats []pattern, p path) bool {
 	return false
 }
 
-// bindings are the context names of a field: key, res, type, task and field (LANG §0). key is the map
-// key that the rule's last wildcard bound, so for resources.*.* it is the resource key.
+// bindings are the context names of a field that are values: key, type and field (LANG §0). key is the
+// map key that the rule's last wildcard bound, so for resources.*.* it is the resource key.
 func bindings(r *rule, p path) map[string]*Value {
 	b := map[string]*Value{"field": Str(p.String())}
 	for _, pt := range r.pats {
@@ -411,16 +431,29 @@ func bindings(r *rule, p path) map[string]*Value {
 		}
 	}
 	if len(p) >= 3 && p[0].Key == "resources" && !p[0].IsIdx && !p[1].IsIdx && !p[2].IsIdx {
-		b["res"] = Str("resources." + p[1].Key + "." + p[2].Key)
 		b["type"] = Str(p[1].Key)
+	}
+	return b
+}
+
+// namedPaths are the context names of a field that are paths: res, the enclosing resource, and task,
+// the enclosing task (the innermost one: a for_each task's own task).
+func namedPaths(p path) map[string]path {
+	n := map[string]path{}
+	if len(p) >= 3 && p[0].Key == "resources" && !p[0].IsIdx && !p[1].IsIdx && !p[2].IsIdx {
+		n["res"] = p[:3]
 	}
 	for i, v := range slices.Backward(p) {
 		if v.IsIdx && i > 0 && p[i-1].Key == "tasks" {
-			b["task"] = Str(p[:i+1].String())
+			t := p[:i+1]
+			if len(p) > i+2 && p[i+1].Key == "for_each_task" && p[i+2].Key == "task" {
+				t = p[:i+3]
+			}
+			n["task"] = t
 			break
 		}
 	}
-	return b
+	return n
 }
 
 // written is the value of a path as the files wrote it (the input tree), absent when none.
@@ -492,9 +525,11 @@ func (in *Interp) inputOf(p path) *Value {
 	return in.written(p)
 }
 
-// layerOf is the input layer of a field: its input rule, or its managed value, or its default, then
-// its fill keys. The layer of the parent comes first, since it gives the field its input. A layer is
-// computed once; the children of the result are given to them as their inputs.
+// layerOf is the input layer of a field: its managed value, or else its input rule, its default and
+// its fill keys. A rule of a field runs only when the parent of the field exists (LANG "Existence"): a
+// rule never creates its parent. A managed field has no input, so it does not wait for the layer of its
+// parent; for the others the layer of the parent comes first, since it gives the field its input. A
+// layer is computed once; the children of the result are given to them as their inputs.
 func (in *Interp) layerOf(p path) layerRes {
 	key := p.String()
 	if l, ok := in.layers[key]; ok {
@@ -507,31 +542,33 @@ func (in *Interp) layerOf(p path) layerRes {
 		}
 		return layerRes{v: Fail("cycle at " + key)}
 	}
-	// The parent's layer gives this field its input. A parent whose own layer is in progress (its input
-	// rule reads this field) gives nothing yet, and the field reads the file's value.
-	if len(p) > 0 && !in.lbusy[p[:len(p)-1].String()] {
-		in.layerOf(p[:len(p)-1])
-	}
 	in.lbusy[key] = true
-	raw := in.inputOf(p)
-	inp := raw
-	if r := in.pick(p, "input"); r != nil {
-		inp = in.runValue(r, p, raw, true)
-	}
-	in.pre[key] = inp
-	res := layerRes{v: inp}
-	switch {
-	case inp.IsFail():
-	default:
-		if r := in.pick(p, "managed"); r != nil {
-			// A managed value replaces the layers below: the CLI value wins, a user value is reported.
-			res = layerRes{v: in.runValue(r, p, inp, false), managed: true}
-			if raw.IsSet() && raw.Loc.File != "" {
-				in.managedDiag(r, p, raw)
-			}
-			break
+	parentExists := len(p) == 0 || in.exists(p[:len(p)-1])
+	var res layerRes
+	if r := in.managedRule(p, parentExists); r != nil {
+		// The CLI value wins; a user value is reported.
+		raw := in.written(p)
+		in.pre[key] = raw
+		res = layerRes{v: in.runValue(r, p, raw, false), managed: true}
+		if raw.IsSet() && raw.Loc.File != "" {
+			in.managedDiag(r, p, raw)
 		}
-		res.v = in.defaultAndFill(p, raw, inp)
+	} else {
+		// The parent's layer gives this field its input. A parent whose own layer is in progress (its
+		// input rule reads this field) gives nothing yet, and the field reads the file's value.
+		if len(p) > 0 && !in.lbusy[p[:len(p)-1].String()] {
+			in.layerOf(p[:len(p)-1])
+		}
+		raw := in.inputOf(p)
+		inp := raw
+		if r := in.pick(p, "input", raw); r != nil {
+			inp = in.runValue(r, p, raw, true)
+		}
+		in.pre[key] = inp
+		res = layerRes{v: inp}
+		if !inp.IsFail() && parentExists && !underTargets(p) {
+			res.v = in.defaultAndFill(p, raw, inp)
+		}
 	}
 	delete(in.lbusy, key)
 	in.layers[key] = res
@@ -539,10 +576,43 @@ func (in *Interp) layerOf(p path) layerRes {
 	return res
 }
 
-// defaultAndFill applies the default of a field that is absent (not to a whole reference) and then the
-// fill keys of a map.
+// managedRule is the managed rule of p whose guard holds, when the parent of p exists.
+func (in *Interp) managedRule(p path, parentExists bool) *rule {
+	if !parentExists || len(in.matching(p, "managed")) == 0 {
+		return nil
+	}
+	return in.pick(p, "managed", in.written(p))
+}
+
+// underTargets reports whether p is a field of a target (targets.** or its old name). A target is
+// input only: it is merged into the tree and dropped (L9, L10), so its fields get no default, are not
+// resolved and have no xform; the fields they are merged into do.
+func underTargets(p path) bool {
+	return len(p) > 1 && (p[0].Key == "targets" || p[0].Key == "environments")
+}
+
+// exists reports whether the field p exists (LANG "Existence"): a file or a rule of p gave it a value,
+// or it is a struct field of the schema under a parent that exists (Go has a value there whether or
+// not a file wrote it: bundle.git, presets, workspace). A field of a pointer type, a map key and a
+// list element exist only with a value.
+func (in *Interp) exists(p path) bool {
+	if len(p) == 0 || !in.typed {
+		return true
+	}
+	if t, isField := typeAt(p); isField && t.Kind() == reflect.Struct {
+		return in.exists(p[:len(p)-1])
+	}
+	return in.layerOf(p).v.IsSet()
+}
+
+// defaultAndFill applies the default of a field that is absent (not to a whole reference) and then
+// its fill: the entries of the fill value that the field does not have are added. An absent field is
+// created by its fill when the fill has an entry to add (Go: `if x == nil { x = make(...) }`).
 func (in *Interp) defaultAndFill(p path, raw, inp *Value) *Value {
-	if !inp.IsSet() && !isPureRef(raw) {
+	if isPureRef(raw) {
+		return inp
+	}
+	if !inp.IsSet() {
 		for _, r := range in.matching(p, "default") {
 			if !in.guardOK(r, p, inp) {
 				continue
@@ -551,26 +621,56 @@ func (in *Interp) defaultAndFill(p path, raw, inp *Value) *Value {
 			break
 		}
 	}
-	if inp.K != mapv {
+	if inp.IsFail() || inp.K == scalar {
 		return inp
 	}
 	for _, r := range in.matching(p, "fill") {
-		m := in.runValue(r, p, inp, false)
-		if m.K != mapv {
+		if !in.guardOK(r, p, inp) {
 			continue
 		}
-		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: inp.Loc}
-		for _, k := range inp.Keys {
-			out.Set(k, inp.Fields[k])
-		}
-		for _, k := range m.Keys {
-			if _, ok := out.Fields[k]; !ok {
-				out.Set(k, m.Fields[k])
+		m := in.runValue(r, p, inp, false)
+		switch {
+		case m.IsFail():
+			return m
+		case m.K == mapv && len(m.Keys) > 0 && inp.K != list:
+			out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: inp.Loc, KeyLoc: inp.KeyLoc}
+			for _, k := range inp.Keys {
+				out.Set(k, inp.Fields[k])
 			}
+			for _, k := range m.Keys {
+				if _, ok := out.Fields[k]; !ok {
+					out.Set(k, m.Fields[k])
+				}
+			}
+			inp = out
+		case m.K == list && len(m.Elems) > 0 && inp.K != mapv:
+			inp = in.fillList(p, inp, m)
 		}
-		inp = out
 	}
 	return inp
+}
+
+// fillList is fill for a keyed list: the elements of m whose key no element of the list has are
+// appended. The key is the one of the merge class of the field, else "key" (a list of {key, value}).
+func (in *Interp) fillList(p path, l, m *Value) *Value {
+	key := "key"
+	if class := in.mergeClassOf(p); strings.HasPrefix(class, "keyed(") {
+		key = strings.TrimSuffix(strings.TrimPrefix(class, "keyed("), ")")
+	}
+	out := &Value{K: list, Loc: l.Loc, Elems: append([]*Value(nil), l.Elems...)}
+	for _, e := range m.Elems {
+		has := false
+		for _, x := range out.Elems {
+			if elemKey(x, key) == elemKey(e, key) {
+				has = true
+				break
+			}
+		}
+		if !has {
+			out.Elems = append(out.Elems, e)
+		}
+	}
+	return out
 }
 
 // giveChildren records the children of a layer as the inputs of those fields.
@@ -602,15 +702,19 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 	if lr.v.IsFail() {
 		return lr.v, in.origin(lr.v, key)
 	}
-	if lr.managed {
+	if lr.managed || underTargets(p) {
 		return lr.v, in.origin(lr.v, key)
+	}
+	if len(p) > 0 && !in.exists(p[:len(p)-1]) {
+		// No rule of a field runs when its parent does not exist.
+		return lr.v, lr.v
 	}
 	res := in.resolveLayer(p, lr.v)
 	if res.IsFail() {
 		return res, in.origin(res, key)
 	}
 	final = res
-	if r := in.pick(p, "xform"); r != nil {
+	if r := in.pick(p, "xform", res); r != nil {
 		final = in.runValue(r, p, res, false)
 	}
 	if in.dropRule(p, final) != nil {
@@ -632,13 +736,14 @@ func isPureRef(v *Value) bool {
 	return v.K == scalar && v.Raw != "" && rt.IsPure(v.Raw)
 }
 
-// pick is the most specific active rule of kind that matches p and whose guard holds, or nil.
-func (in *Interp) pick(p path, kind string) *rule {
+// pick is the most specific active rule of kind that matches p and whose guard holds, or nil. dot is the
+// value of "." in the guard.
+func (in *Interp) pick(p path, kind string, dot *Value) *rule {
 	for _, r := range in.matching(p, kind) {
 		if kind == "input" && onlyDeep(r.pats) {
 			continue
 		}
-		if r.guard == nil || in.guardOK(r, p, Abs) {
+		if in.guardOK(r, p, dot) {
 			return r
 		}
 	}
@@ -668,7 +773,7 @@ func (in *Interp) dropRule(p path, dot *Value) *rule {
 
 // ctxFor is the evaluation context of a rule of the field p whose dot is dot.
 func (in *Interp) ctxFor(r *rule, p path, dot *Value, input bool) *ctx {
-	return &ctx{in: in, field: p, hasField: true, dot: dot, input: input, phase: r.phase, bind: bindings(r, p)}
+	return &ctx{in: in, field: p, hasField: true, dot: dot, input: input, phase: r.phase, bind: bindings(r, p), named: namedPaths(p)}
 }
 
 // guardOK evaluates the when clause of r: true when there is none. A guard that fails or is not a
@@ -719,31 +824,38 @@ func (in *Interp) resolveLayer(p path, v *Value) *Value {
 		}
 		return out
 	case absent:
+		// An absent field has children only when it exists all the same (a struct of the schema): the
+		// rules of its children run, and the ones that give a value make it a map.
+		if !in.exists(p) {
+			return v
+		}
 		out := NewMap()
 		for _, k := range in.childKeysOfAbsent(p) {
 			in.emitChild(out, p.with(seg{Key: k}))
 		}
-		if len(out.Keys) == 0 && !alwaysEmitted(p) {
+		if len(out.Keys) == 0 {
 			return v
 		}
 		return out
 	case scalar:
+		// References are resolved in Initialize; the load and the target selection keep them as written.
+		if in.stage != engine.StageInit {
+			return v
+		}
 		return in.resolveRefs(p, v)
 	default:
 	}
 	return v
 }
 
-// childKeys are the children of a map value: the keys the files wrote, the keys the rules name, and the
-// struct fields the encoder always writes.
+// childKeys are the children of a map value: the keys the files wrote and the keys the rules name.
 func (in *Interp) childKeys(p path, v *Value) []string {
 	keys := append([]string(nil), v.Keys...)
 	seen := map[string]bool{}
 	for _, k := range keys {
 		seen[k] = true
 	}
-	// The file wrote this value, so it is set: the struct fields the encoder always writes are its children.
-	for _, k := range append(in.literalChildren(p), alwaysFields(p)...) {
+	for _, k := range in.literalChildren(p) {
 		if !seen[k] {
 			seen[k] = true
 			keys = append(keys, k)
@@ -761,8 +873,7 @@ func (in *Interp) literalChildren(p path) []string {
 		if !in.active(r) {
 			continue
 		}
-		// A for_each alternative names no node that the files did not write (see plainPats).
-		for _, pt := range r.plainPats {
+		for _, pt := range r.pats {
 			if k, ok := pt.literalChild(p); ok && !seen[k] {
 				seen[k] = true
 				out = append(out, k)
@@ -781,6 +892,9 @@ func (in *Interp) checkPass(out *Value, phaseAt phase) {
 		}
 		for _, pt := range r.pats {
 			for _, p := range pt.paths(out) {
+				if _, isLet := in.lets[p.String()]; !isLet && len(p) > 0 && !in.exists(p[:len(p)-1]) {
+					continue
+				}
 				in.checkOne(r, p, in.checkedValue(out, p))
 			}
 		}
@@ -791,7 +905,7 @@ func (in *Interp) checkPass(out *Value, phaseAt phase) {
 // of the spec (root_file, sync.root) the value of the let, which is not part of the output.
 func (in *Interp) checkedValue(out *Value, p path) *Value {
 	if d, ok := in.lets[p.String()]; ok {
-		return in.evalDef(&ctx{in: in, field: p, hasField: true, bind: bindings(&rule{}, p)}, d)
+		return in.evalDef(&ctx{in: in, field: p, hasField: true, bind: bindings(&rule{}, p), named: namedPaths(p)}, d)
 	}
 	return valueAt(out, p)
 }
@@ -877,8 +991,8 @@ func (in *Interp) Output() (any, []Diag) {
 	}
 	// L10: once a target is selected, the targets and environments leave the tree.
 	if in.stage != engine.StageLoad && in.final(parsePath("bundle.target")).IsSet() {
-		delete(out.Fields, "targets")
-		delete(out.Fields, "environments")
+		out.Delete("targets")
+		out.Delete("environments")
 	}
 	// Failures at fields the output reads: E-effect, reported at the field that made them.
 	for key, v := range in.memoF {
@@ -889,8 +1003,16 @@ func (in *Interp) Output() (any, []Diag) {
 	in.checkPass(out, phaseLoad)
 	// The include list becomes the files it named once the load checks pass (the typed engine does the
 	// same: the checks read the entries as written).
-	if !hasError(in.Diags) && in.includeFiles != nil && out.Get("include").K == list {
-		out.Set("include", StrList(in.includeFiles))
+	if !hasError(in.Diags) && out.Get("include").K == list {
+		// The entries after the root's own are the ones the included files wrote; they are kept.
+		files := StrList(in.includeFiles)
+		if extra := out.Get("include").Elems; len(extra) > in.rootIncludes {
+			files.Elems = append(files.Elems, extra[in.rootIncludes:]...)
+		}
+		if len(files.Elems) == 0 {
+			files = Abs
+		}
+		out.Set("include", files)
 	}
 	if !hasError(in.Diags) {
 		in.checkPass(out, phaseSelect)
@@ -940,8 +1062,11 @@ func toPlain(v *Value) any {
 	case mapv:
 		out := make(map[string]any, len(v.Keys))
 		for _, k := range v.Keys {
-			if c := v.Fields[k]; c.IsSet() {
+			switch c := v.Fields[k]; {
+			case c.IsSet():
 				out[k] = toPlain(c)
+			case c.Null:
+				out[k] = nil
 			}
 		}
 		return out
@@ -956,7 +1081,7 @@ func dedupe(ds []Diag) []Diag {
 	seen := map[string]bool{}
 	out := ds[:0]
 	for _, d := range ds {
-		k := fmt.Sprint(d.Rule.Line, "|", d.Path.String(), "|", d.Summary)
+		k := fmt.Sprint(d.Rule.Line, "|", d.Path.String(), "|", d.Summary, "|", d.Loc)
 		if seen[k] {
 			continue
 		}
@@ -1003,54 +1128,23 @@ func (in *Interp) setCurrentUser() {
 	ws.Set("current_user", fromGo(x))
 }
 
-// emitChild stores the final value of the child at cp in out, as the encoder writes it: a set value
-// unless it is an empty map, list or string that its tag omits, and a struct that is always written
-// even when it is empty. A failure is stored too, so that its field reports it.
+// emitChild stores the final value of the child at cp in out. A failure is stored too, so that its
+// field reports it.
 func (in *Interp) emitChild(out *Value, cp path) {
 	k := cp[len(cp)-1].Key
 	c := in.final(cp)
-	switch {
-	case c.IsFail():
+	// An explicit null is kept: it is a key of its map (targets.dev with no value is a target).
+	if c.IsFail() || c.IsSet() || c.Null {
 		out.Set(k, c)
-	case c.IsSet() && !omittedEmpty(cp, c):
-		out.Set(k, c)
-	case !c.IsSet() && alwaysEmitted(cp):
-		out.Set(k, NewMap())
 	}
 }
 
-// childKeysOfAbsent are the children of a field no file wrote: the keys that rules name under it, and
-// the struct fields the encoder always writes.
+// childKeysOfAbsent are the children of a field no file wrote: the keys that rules name under it.
 func (in *Interp) childKeysOfAbsent(p path) []string {
 	keys := in.literalChildren(p)
 	seen := map[string]bool{}
 	for _, k := range keys {
 		seen[k] = true
 	}
-	// A nil pointer field has no children the encoder writes; its children come only from the rules.
-	if f, ok := schemaField(p); ok && f.Type.Kind() == reflect.Pointer {
-		return keys
-	}
-	for _, k := range alwaysFields(p) {
-		if !seen[k] {
-			keys = append(keys, k)
-		}
-	}
 	return keys
-}
-
-// sectionOf returns the "###" heading that a line of the spec is under, by line number.
-func sectionOf(src string) func(line int) string {
-	lines := strings.Split(src, "\n")
-	return func(line int) string {
-		for i := min(line, len(lines)) - 1; i >= 0; i-- {
-			if strings.HasPrefix(lines[i], "### ") {
-				return lines[i]
-			}
-			if strings.HasPrefix(lines[i], "## ") {
-				return ""
-			}
-		}
-		return ""
-	}
 }

@@ -155,7 +155,7 @@ func TestStepRunsAfterItsReadsAndBeforeItsReaders(t *testing.T) {
 		{pattern: "b.x", phase: phasePost, reads: map[string]bool{}},
 	}
 	nodes = append(nodes, stepNodes()...)
-	ordered, err := orderNodes(nodes, nodes)
+	ordered, _, err := orderNodes(nodes, nodes)
 	require.NoError(t, err)
 	at := map[string]int{}
 	for i, n := range ordered {
@@ -163,15 +163,15 @@ func TestStepRunsAfterItsReadsAndBeforeItsReaders(t *testing.T) {
 	}
 	// after a.k (a field below one it reads) and b.x (the generated rules of the field it writes),
 	// before c (which reads below what it writes)
-	assert.Less(t, at["a.k"], at["step:stepOne"])
-	assert.Less(t, at["b.x"], at["step:stepOne"])
-	assert.Less(t, at["step:stepOne"], at["c"])
+	assert.Less(t, at["a.k"], at["step.stepOne"])
+	assert.Less(t, at["b.x"], at["step.stepOne"])
+	assert.Less(t, at["step.stepOne"], at["c"])
 }
 
 func TestStepInACycleIsAnError(t *testing.T) {
 	withSteps(t, &stepDecl{fn: "stepOne", phase: phasePost, claims: []string{"x"}, reads: []string{"a"}, writes: []string{"b"}})
 	nodes := []*nodeRules{{pattern: "a", phase: phasePost, reads: map[string]bool{"b": true}}}
 	nodes = append(nodes, stepNodes()...)
-	_, err := orderNodes(nodes, nodes)
+	_, _, err := orderNodes(nodes, nodes)
 	assert.ErrorContains(t, err, "wait for each other")
 }

@@ -23,8 +23,11 @@ type ctx struct {
 	// dot is the value of "." (absent when there is none).
 	dot *Value
 	// bind holds the names that are not paths: function parameters, macro variables and the context
-	// names res, key, type, task and field.
+	// names key, type and field.
 	bind map[string]*Value
+	// named holds the context names that are paths: res (the enclosing resource) and task (the
+	// enclosing task). res.git_source reads that field of the resource.
+	named map[string]path
 	// input is true in an input rule: a path read is as written (no default, resolve or xform).
 	input bool
 	// phase is the phase of the rule being evaluated (input rules only read it).
@@ -60,9 +63,34 @@ func (c *ctx) eval(e dspec.Expr) *Value {
 			return Abs
 		}
 		return c.pathValue(c.field[:len(c.field)-1].with(seg{Key: e.Name}))
-	case *dspec.Select, *dspec.Index:
+	case *dspec.Select:
+		if hasWild(e.X) {
+			return mapWild(c.eval(e.X), func(x *Value) *Value { return x.Get(e.Name) })
+		}
+		return c.selectValue(e)
+	case *dspec.Index:
+		if hasWild(e.X) {
+			key := c.eval(e.I)
+			s, isIdx, ok := segOf(key)
+			if !ok {
+				return Fail("index is not a key or an element number: " + key.String())
+			}
+			return mapWild(c.eval(e.X), func(x *Value) *Value { return indexValue(x, s, isIdx) })
+		}
 		return c.selectValue(e)
 	case *dspec.Wild:
+		if hasWild(e.X) {
+			// X is itself the list of the values a * matched: the children of each one, in order.
+			xs := c.eval(e.X)
+			if xs.IsFail() {
+				return xs
+			}
+			out := &Value{K: list}
+			for _, x := range xs.Elems {
+				out.Elems = append(out.Elems, children(x)...)
+			}
+			return out
+		}
 		return c.wildValue(e.X)
 	case *dspec.Accessor:
 		return c.accessor(e)
@@ -130,6 +158,9 @@ func (c *ctx) name(n string) *Value {
 	if v, ok := c.bind[n]; ok {
 		return v
 	}
+	if p, ok := c.named[n]; ok {
+		return c.pathValue(p)
+	}
 	if d, ok := c.in.lets[n]; ok {
 		return c.in.evalDef(c, d)
 	}
@@ -163,9 +194,9 @@ func (c *ctx) pathValue(p path) *Value {
 	if d, ok := c.in.lets[p.String()]; ok {
 		return c.in.evalDef(c, d)
 	}
-	// An input rule of the select phase runs after the target is selected (Go selects, then merges
-	// the target), so a field that the CLI sets then (managed, e.g. bundle.target) is read as final.
-	if c.input && (c.phase != phaseSelect || !c.in.isManaged(p)) {
+	// A managed field has no written value (the CLI sets it, a user value is rejected), so an input
+	// rule reads the CLI's value: the target merge reads bundle.target.
+	if c.input && !c.in.isManaged(p) {
 		return c.in.written(p)
 	}
 	return c.in.final(p)
@@ -181,6 +212,11 @@ func (in *Interp) isManaged(p path) bool {
 func (c *ctx) refPath(e dspec.Expr) (path, bool, *Value) {
 	switch e := e.(type) {
 	case *dspec.Name:
+		if _, bound := c.bind[e.Name]; !bound {
+			if p, ok := c.named[e.Name]; ok {
+				return p, true, nil
+			}
+		}
 		if c.isPathRoot(e.Name) {
 			return path{{Key: e.Name}}, true, nil
 		}
@@ -249,6 +285,50 @@ func (c *ctx) selectValue(e dspec.Expr) *Value {
 		return c.pathValue(p)
 	}
 	return v
+}
+
+// hasWild reports whether a path expression has a * or [*] step: its value is the list of the matched
+// values (LANG "A path with * or [*] evaluates to the list of matched values").
+func hasWild(e dspec.Expr) bool {
+	switch e := e.(type) {
+	case *dspec.Wild:
+		return true
+	case *dspec.Select:
+		return hasWild(e.X)
+	case *dspec.Index:
+		return hasWild(e.X)
+	}
+	return false
+}
+
+// mapWild applies a step to every value a * matched; a value that does not have the step is left out.
+func mapWild(xs *Value, step func(*Value) *Value) *Value {
+	if xs.IsFail() {
+		return xs
+	}
+	out := &Value{K: list}
+	for _, x := range xs.Elems {
+		if v := step(x); v.IsFail() || v.IsSet() {
+			out.Elems = append(out.Elems, v)
+		}
+	}
+	return out
+}
+
+// children are the values of a map or the elements of a list.
+func children(v *Value) []*Value {
+	switch v.K {
+	case mapv:
+		out := make([]*Value, 0, len(v.Keys))
+		for _, k := range v.Keys {
+			out = append(out, v.Fields[k])
+		}
+		return out
+	case list:
+		return v.Elems
+	default:
+	}
+	return nil
 }
 
 // wildValue is X.* or X[*] (LANG: a path with * evaluates to the list of matched values).

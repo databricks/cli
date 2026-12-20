@@ -104,6 +104,18 @@ func TestFuncHeader(t *testing.T) {
 	assert.True(t, prose, "== is not an assignment")
 }
 
+// A field header may run over several lines while a {a, b} group is open: the rule below it belongs to
+// the whole header, and the continuation lines are not rule text.
+func TestMultiLineHeader(t *testing.T) {
+	src := "a.x : Str\n  check     is_set(.)   E\n" +
+		"workspace.{host, profile,\n           auth_type,\n           client_id}\n  check     !has_ref(.@userconfig)   W\n"
+	rs := rules(src)
+	require.Len(t, rs, 2)
+	assert.Equal(t, "is_set(.)   E", rs[0].Text, "the continuation of the next header is not text of this rule")
+	assert.Equal(t, "workspace.{host, profile, auth_type, client_id}", rs[1].Field)
+	assert.Equal(t, 6, rs[1].Line)
+}
+
 // TestClassifyAgreesWithCheckPy runs bundle/spec/check.py on initialize.dspec and requires the same
 // X, R or E status for every rule. check.py is the definition of the classification.
 func TestClassifyAgreesWithCheckPy(t *testing.T) {

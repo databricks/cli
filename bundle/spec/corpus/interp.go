@@ -1,7 +1,6 @@
 package main
 
 import (
-	"reflect"
 	"slices"
 	"strings"
 
@@ -9,6 +8,8 @@ import (
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/interp"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -71,20 +72,38 @@ func fromInterp(ds []interp.Diag) engine.Diagnostics {
 	return out
 }
 
-// interpDiffs compares the old config with the interpreter's tree, as configDiffs compares it with the
-// typed engine: both as JSON, with the path patterns named from the config types.
+// interpDiffs compares the old config with the interpreter's tree. The interpreter's tree is generic
+// data, and the old side is the typed config, whose JSON has the encoder's own rules (a zero field that
+// was written is sent, an empty struct is written as {}, a reference in an int field is 0). So the tree
+// is read into the typed config the way the old pipeline reads its own tree (convert.ToTyped), and the
+// two typed configs are compared as JSON, as configDiffs does for the typed engine.
 func interpDiffs(old, tree any) []diff {
-	oj, err := toAny(old)
-	if err != nil {
-		return []diff{{Class: "config: old encode", Message: err.Error()}}
+	var root config.Root
+	if err := convert.ToTyped(&root, toDyn(tree)); err != nil {
+		return []diff{{Class: "config: interp tree does not fit the config types", Message: err.Error()}}
 	}
-	nj, err := toAny(tree)
-	if err != nil {
-		return []diff{{Class: "config: interp encode", Message: err.Error()}}
+	return configDiffs(old, &root)
+}
+
+// toDyn is plain data (maps, lists, scalars, nil) as a dyn value, for convert.ToTyped.
+func toDyn(x any) dyn.Value {
+	switch x := x.(type) {
+	case nil:
+		return dyn.NilValue
+	case map[string]any:
+		m := make(map[string]dyn.Value, len(x))
+		for k, v := range x {
+			m[k] = toDyn(v)
+		}
+		return dyn.V(m)
+	case []any:
+		l := make([]dyn.Value, len(x))
+		for i, v := range x {
+			l[i] = toDyn(v)
+		}
+		return dyn.V(l)
 	}
-	var out []diff
-	walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", oj, nj, &out)
-	return out
+	return dyn.V(x)
 }
 
 // The comparison of the typed engine with the interpreter (vs-typed) is restricted to what the typed

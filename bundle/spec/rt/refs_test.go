@@ -17,7 +17,7 @@ type refVector struct {
 	Path       string   `json:"path"`
 }
 
-func TestRefGrammarVectors(t *testing.T) {
+func loadRefVectors(t *testing.T) []refVector {
 	data, err := os.ReadFile("../../../libs/dyn/dynvar/testdata/reference_vectors.json")
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +31,11 @@ func TestRefGrammarVectors(t *testing.T) {
 	if len(file.Vectors) == 0 {
 		t.Fatal("no vectors")
 	}
-	for _, v := range file.Vectors {
+	return file.Vectors
+}
+
+func TestRefGrammarVectors(t *testing.T) {
+	for _, v := range loadRefVectors(t) {
 		refs := Refs(v.Input)
 		if (len(refs) > 0) != v.Match {
 			t.Errorf("%s: match = %v, want %v (refs %q)", v.ID, len(refs) > 0, v.Match, refs)
@@ -48,45 +52,54 @@ func TestRefGrammarVectors(t *testing.T) {
 	}
 }
 
-func TestResolveOnceEscapesAndLookups(t *testing.T) {
-	lookup := func(path string) (Opt[string], bool) {
-		switch path {
-		case "bundle.name":
-			return Some("x"), true
-		case "var.empty":
-			return Opt[string]{}, true
-		}
-		return Opt[string]{}, false
-	}
-	cases := []struct{ in, want string }{
-		{"a ${bundle.name} b", "a x b"},
-		{"$${bundle.name}", "$${bundle.name}"},
-		{"${bundle.name}${bundle.name}", "xx"},
-		{"${bundle.other} ${var.empty}", "${bundle.other} ${var.empty}"},
-		{"plain", "plain"},
-	}
-	for _, c := range cases {
-		if got := ResolveOnce(c.in, lookup); got != c.want {
-			t.Errorf("ResolveOnce(%q) = %q, want %q", c.in, got, c.want)
+// The vectors also fix the path syntax: every reference of a vector splits and joins back.
+func TestRefSegsOnVectors(t *testing.T) {
+	for _, v := range loadRefVectors(t) {
+		for _, ref := range Refs(v.Input) {
+			if got := RefPath(RefSegs(ref)); got != ref {
+				t.Errorf("%s: RefPath(RefSegs(%q)) = %q", v.ID, ref, got)
+			}
 		}
 	}
 }
 
-func TestResolveAnyCopiesOnlyChanged(t *testing.T) {
-	lookup := func(path string) (Opt[string], bool) { return Some("v"), path == "bundle.name" }
-	in := map[string]any{"a": "${bundle.name}", "b": []any{"${bundle.name}", "c"}, "d": "plain"}
-	out, changed := ResolveAny(in, lookup)
-	if !changed {
-		t.Fatal("want changed")
+func TestRefMatchesSkipEscapes(t *testing.T) {
+	got := RefMatches("$${a.b} ${a.b} x ${c.e[0].d}")
+	want := []RefMatch{{Start: 8, End: 14, Path: "a.b"}, {Start: 17, End: 28, Path: "c.e[0].d"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("RefMatches = %v, want %v", got, want)
 	}
-	got := out.(map[string]any)
-	if got["a"] != "v" || got["b"].([]any)[0] != "v" || got["b"].([]any)[1] != "c" || got["d"] != "plain" {
-		t.Errorf("ResolveAny = %v", got)
+	if RefMatches("plain $ {x}") != nil {
+		t.Error("no reference: want nil")
 	}
-	if in["a"] != "${bundle.name}" {
-		t.Errorf("input modified: %v", in)
+}
+
+func TestRefSegs(t *testing.T) {
+	segs := RefSegs("var.x[0][12].y-z")
+	want := []RefSeg{{Key: "var"}, {Key: "x"}, {Index: 0, IsIndex: true}, {Index: 12, IsIndex: true}, {Key: "y-z"}}
+	if !slices.Equal(segs, want) {
+		t.Errorf("RefSegs = %v, want %v", segs, want)
 	}
-	if _, changed := ResolveAny(map[string]any{"d": "plain"}, lookup); changed {
-		t.Error("no reference: want unchanged")
+	if got := RefPath(segs); got != "var.x[0][12].y-z" {
+		t.Errorf("RefPath = %q", got)
+	}
+}
+
+// Suggest follows libs/dyn/suggest.go: keys within two edits, nearest first, ties in the given order.
+func TestSuggest(t *testing.T) {
+	cases := []struct {
+		keys []string
+		name string
+		want []string
+	}{
+		{[]string{"host", "hosts", "port"}, "hst", []string{"host", "hosts"}},
+		{[]string{"hosts", "host"}, "hst", []string{"host", "hosts"}},
+		{[]string{"root_path", "state_path", "file_path"}, "stot_path", []string{"root_path", "state_path"}},
+		{[]string{"alpha"}, "omega", nil},
+	}
+	for _, c := range cases {
+		if got := Suggest(c.keys, c.name); !slices.Equal(got, c.want) {
+			t.Errorf("Suggest(%v, %q) = %v, want %v", c.keys, c.name, got, c.want)
+		}
 	}
 }

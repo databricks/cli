@@ -132,7 +132,7 @@ func loadSteps(dir string) ([]*stepDecl, error) {
 func stepNodes() []*nodeRules {
 	var out []*nodeRules
 	for _, st := range stepDecls {
-		n := &nodeRules{pattern: "step:" + st.fn, phase: st.phase, step: st, reads: map[string]bool{}}
+		n := &nodeRules{pattern: "step." + st.fn, phase: st.phase, step: st, reads: map[string]bool{}}
 		for _, h := range st.writes {
 			n.writes = append(n.writes, expandHeader(h)...)
 		}
@@ -144,6 +144,13 @@ func stepNodes() []*nodeRules {
 		out = append(out, n)
 	}
 	return out
+}
+
+// stepBody is the function of a step's node: it calls the step. The node has a function of its own
+// so that the generator can make it run once and start it on demand, as it does for a generated
+// node of the early stratum (strata.go).
+func stepBody(n *nodeRules) string {
+	return fmt.Sprintf("func (s *state) %s() {\n\ts.%s()\n}\n\n", fnName(n), n.step.fn)
 }
 
 // owned are the path patterns a node writes: its own pattern, or the writes of a step.

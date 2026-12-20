@@ -34,7 +34,6 @@ bundle.name#check#1
 bundle.name#check#2
 bundle.engine#check#1
 bundle.terraform#check#1
-workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account,#check#1
 workspace.file_path#check#4
 workspace.artifact_path#check#1
 variables.*.value#check#2
@@ -45,8 +44,6 @@ variables.*.sensitive#default#1
 variables.*.sensitive#xform#1
 variables.*.sensitive#check#1
 variables.*.sensitive#check#2
-flag --var k=v#check#1
-flag --var k=v#check#2
 scripts.*.content#check#1
 scripts.*.env.*#check#1
 resources.*.*#check#2
@@ -70,17 +67,8 @@ pipelines.*.{schema,target}#xform#1
 pipelines.*.{schema,target}#check#1
 quality_monitors.*.output_schema_name#xform#1
 quality_monitors.*.output_schema_name#check#1
-.node_type_id, .driver_node_type_id#drop#1
-.node_type_id, .driver_node_type_id#check#1
-.driver_instance_pool_id#drop#1
-.enable_elastic_disk#xform#1
-.aws_attributes#xform#1
-.azure_attributes#xform#1
-.gcp_attributes#xform#1
-.aws_attributes, .azure_attributes, .gcp_attributes#check#1
 clusters.*.workload_type.clients.{notebooks,jobs}#default#1
 jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#default#1
-.num_workers#check#1
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#1
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#2
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#1
@@ -89,7 +77,6 @@ jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#defaul
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#check#2
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#check#1
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
-jobs.*.triggers[*]#fill#1
 jobs.*.tasks[*]†.existing_cluster_id#xform#1
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
 jobs.*.tasks[*]†.dbt_task.source#default#1
@@ -104,8 +91,6 @@ pipelines.*.libraries[*].notebook.path#check#1
 pipelines.*.libraries[*].file.path#check#1
 pipelines.*.lifecycle.depends_on#xform#1
 alerts.*.schedule.pause_status#default#1
-alerts.* with file_path#default#1
-alerts.* with file_path#check#1
 genie_spaces.*.etag#managed#1
 cluster_policies.*.definition#xform#1
 apps.*#check#1
@@ -152,3 +137,22 @@ targets#alias#1
 targets#check#1
 experimental.immutable_folder#check#1
 presets.source_linked_deployment#check#1
+variables.*#default#1
+workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account, azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment, azure_login_app_id, account_id, workspace_id}#check#1
+variables#check#4
+variables#check#5
+resources.sql_warehouses.*.tags#default#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#xform#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.num_workers#check#1
+jobs.*.triggers[*].pause_status#default#1
+jobs.*.triggers[*].pause_status#xform#1
+alerts.*#fill#1
+alerts.*.*#check#1
+alerts.*.file_path#check#1

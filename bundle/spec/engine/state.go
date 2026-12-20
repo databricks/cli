@@ -40,8 +40,17 @@ type state struct {
 	// it to feed the paths of another OS through the rules.
 	sep   rune
 	diags Diagnostics
-	// refUpd is the queue of reference updates of one round (refs.go).
-	refUpd []func()
+	// The state of reference resolution (refs.go): the queue of updates of one round, the path of
+	// the value the walkers are at, the errors and the warnings of the round, the error of the lookup
+	// in progress, and the start of a chain of keys.
+	refUpd     []func()
+	refPath    []pathPart
+	refErrs    []refError
+	refWarns   Diagnostics
+	refFailure refError
+	refSeen    []string
+	// ran marks the nodes that run once, on demand or in their turn (gen/strata.go).
+	ran [onceNodes]bool
 	// perm is the state of the permission steps (step_permissions.go).
 	perm permChain
 }

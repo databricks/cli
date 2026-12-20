@@ -294,6 +294,9 @@ def rules(src):
     """Yield (lineno, kind, text) for every rule and let, with continuation lines joined."""
     cur = None
     in_field = False
+    # open_braces counts the { groups of a field header that are not closed yet: the header goes on
+    # over the next indented lines until they are.
+    open_braces = 0
     for n, raw in enumerate(src.splitlines(), 1):
         line = raw.rstrip()
         s = line.strip()
@@ -303,6 +306,10 @@ def rules(src):
                 cur = None
             continue
         indented = line[0] == " "
+        if indented and open_braces > 0:
+            open_braces += s.count("{") - s.count("}")
+            continue
+        open_braces = 0
         m = None
         if not indented:
             if cur:
@@ -317,6 +324,8 @@ def rules(src):
             m = INLINE_RE.match(s) if in_field else None
             if m:
                 cur = [n, m.group(2), m.group(3)]
+            elif in_field:
+                open_braces = s.count("{") - s.count("}")
             continue
         m = KIND_RE.match(s) if in_field else None
         if not m and in_field and s.startswith("."):

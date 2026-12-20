@@ -49,12 +49,6 @@ var permissionCases = []stepCase{
 // specFixes are the places where the spec differs from Go and the steps follow Go.
 var specFixes = []struct{ old, fixed, why string }{
 	{
-		old:   "permission_result(., type, permissions, me)",
-		fixed: "permission_result(., type, permissions, user)",
-		why: "owner_fix and secret_owner read u.user_name, but me is workspace.current_user, whose field is userName: " +
-			"as written no owner entry is ever added. Go fix_permissions.go reads CurrentUser.UserName.",
-	},
-	{
 		old:   `t == "secret_scopes" ? sorted_by_secret_key(max_level_per_principal(secret_owner(with_bundle(legacy_owner(l, t), t, bundle), u)))`,
 		fixed: `t == "secret_scopes" ? with_bundle(legacy_owner(l, t), t, bundle)`,
 		why: "Go SecretScopeFixups (the MANAGE entry of the deployer, one entry per principal, the sort) runs in the plan phase " +

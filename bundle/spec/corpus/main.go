@@ -29,6 +29,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,15 +99,16 @@ func main() {
 	out := flag.String("out", "/tmp/spec-corpus", "the folder for report.json and report.txt")
 	jobs := flag.Int("j", runtime.NumCPU(), "pairs run in parallel")
 	filter := flag.String("filter", "", "only bundles whose path matches this regexp")
+	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
-	if err := run(*root, *stage, *out, *jobs, *filter, *side); err != nil {
+	if err := run(*root, *stage, *out, *jobs, *filter, *side, *verbose); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(root, stage, out string, jobs int, filter, side string) error {
+func run(root, stage, out string, jobs int, filter, side string, verbose bool) error {
 	st, err := parseStage(stage)
 	if err != nil {
 		return err
@@ -151,6 +153,17 @@ func run(root, stage, out string, jobs int, filter, side string) error {
 	close(ch)
 	wg.Wait()
 
+	if verbose {
+		for _, r := range results {
+			if r.Status == "clean" {
+				continue
+			}
+			fmt.Printf("== %s: %s %s\n", r.Name, r.Status, r.Skip)
+			for _, d := range r.Diffs {
+				fmt.Printf("   %s\n      old=%s\n      new=%s %s\n", d.Class, d.Old, d.New, d.Message)
+			}
+		}
+	}
 	rep := summarize(stage, pairs, results)
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
@@ -404,7 +417,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	}
 	defer func() {
 		if rec := recover(); rec != nil {
-			res.Status, res.Skip = "panic", fmt.Sprint(rec)
+			res.Status, res.Skip = "panic", fmt.Sprint(rec)+"\n"+panicSite(debug.Stack())
 		}
 	}()
 
@@ -450,9 +463,11 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Diffs = errorDiffs(oldDiags, newDiags)
 	} else {
 		diags, expected := diagDiffs(oldDiags, newDiags)
-		cfgDiffs := interpDiffs(oldCfg, newCfg)
+		var cfgDiffs []diff
 		if side == sideTyped {
 			cfgDiffs = configDiffs(oldCfg, newCfg.(*config.Root))
+		} else {
+			cfgDiffs = interpDiffs(oldCfg, newCfg)
 		}
 		if side == sideVsTyped {
 			cfgDiffs = ownedDiffs(cfgDiffs)
@@ -465,6 +480,17 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Status = "differ"
 	}
 	return res
+}
+
+// panicSite is the part of a stack that names where a panic came from: the frames after the runtime's.
+func panicSite(stack []byte) string {
+	lines := strings.Split(string(stack), "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, "panic(") {
+			return strings.Join(lines[i+2:min(len(lines), i+10)], "\n")
+		}
+	}
+	return ""
 }
 
 func hasError(ds diag.Diagnostics) bool {
@@ -776,7 +802,7 @@ func diagDiffs(old diag.Diagnostics, nw engine.Diagnostics) ([]diff, []string) {
 			expected = append(expected, e.marker)
 			continue
 		}
-		out = append(out, diff{Class: "diagnostic extra in new: " + diagLabel(n.Diagnostic), Message: n.Summary})
+		out = append(out, diff{Class: "diagnostic extra in new: " + diagLabel(n.Diagnostic), Message: fmt.Sprintf("%s (spec line %d)", n.Summary, n.Rule.Line)})
 	}
 	return out, expected
 }

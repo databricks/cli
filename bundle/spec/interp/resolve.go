@@ -70,7 +70,7 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 		out.Raw = v.Raw
 		return &out
 	}
-	text := rt.ResolveText(rt.Some(v.Raw), lookup)
+	text := rt.Some(resolveText(v.Raw, lookup))
 	if failed != nil {
 		return failed
 	}
@@ -78,4 +78,28 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 	out.Loc = v.Loc
 	out.Raw = v.Raw
 	return out
+}
+
+// resolveText replaces the references of text that lookup gives a text for, pass after pass, until
+// the text no longer changes or rt.MaxResolveRounds passes have run.
+func resolveText(text string, lookup func(string) (rt.Opt[string], bool)) string {
+	for range rt.MaxResolveRounds {
+		var sb strings.Builder
+		pos := 0
+		for _, m := range rt.RefMatches(text) {
+			val, ok := lookup(m.Path)
+			if !ok || !val.Ok {
+				continue
+			}
+			sb.WriteString(text[pos:m.Start])
+			sb.WriteString(val.V)
+			pos = m.End
+		}
+		if pos == 0 {
+			break
+		}
+		sb.WriteString(text[pos:])
+		text = sb.String()
+	}
+	return text
 }

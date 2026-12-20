@@ -42,6 +42,10 @@ type Value struct {
 	// Null marks a key written with an explicit null: its value is absent, but its location counts
 	// (LANG "Precise definitions" 11).
 	Null bool
+	// Anchor marks a value that a YAML anchor names; KeyLoc is where a file wrote each key of a map. The
+	// load reads both for its warnings (an unknown key that is an anchor is not reported).
+	Anchor bool
+	KeyLoc map[string]Loc
 	// Raw is the as-written text of a string with a ${...} reference (X1). "" when there is none.
 	Raw string
 	// Msg is the reason of a failure, and Origin the field whose rule made it (a failure read from
@@ -86,6 +90,20 @@ func (v *Value) Set(k string, x *Value) {
 		v.Keys = append(v.Keys, k)
 	}
 	v.Fields[k] = x
+}
+
+// Delete removes key k of a map.
+func (v *Value) Delete(k string) {
+	if _, ok := v.Fields[k]; !ok {
+		return
+	}
+	delete(v.Fields, k)
+	for i, x := range v.Keys {
+		if x == k {
+			v.Keys = append(v.Keys[:i:i], v.Keys[i+1:]...)
+			return
+		}
+	}
 }
 
 // Get returns the child k of a map, or Abs.

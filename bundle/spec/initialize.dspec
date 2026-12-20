@@ -265,7 +265,10 @@ let prod_root_soft  = is_sp_name(me.userName) || resources.jobs.*.all(j, is_set(
 ### input
 # Go define_default_target.go:20: a configuration with no target gets an empty default target
 targets : map
-  default   {default: {}}  when len(keys(targets)) == 0
+  default   {default: {}}  when len(keys(.)) == 0
+# Go initialize_variables.go:24-27: a variable written with no value is an empty definition
+variables.* : map
+  default   {}
 # verify_cli_version.go: no constraint skips the check; syntax is checked first, for dev builds too
 bundle.databricks_cli_version : Str
   check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint syntax
@@ -378,16 +381,18 @@ variables.*.value : any
   check     !(..type == "complex" && origin(.) in [flag, env])                          E
   check     origin(.) != overrides || (is_map(.) || is_list(.)) == (..type == "complex")   E
 variables.*.lookup : map
-  check     exactly_one(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].map(k, is_filled(.[k])))   E
-  check     values(.).all(v, refs(v).all(r, !is_set(variables[segments(r)[1]].lookup)))   E
+# Go resolve_lookup_variables.go:29: a variable without a lookup is skipped
+  check     exactly_one(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].map(k, is_filled(.[k])))   when is_set(.)   E
+  check     values(.).all(v, refs(v).all(r, !is_set(variables[segments(r)[1]].lookup)))   when is_set(.)   E
 # Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false
 variables.*.sensitive : bool
   default   false
   xform     . == true || ref_sites("variables." + key).exists(f, schema(f).sensitive == true)   (§10 E9)
   check     !(.@userconfig == false && . == true)                                                      W  set true because a sensitive field refers to it, over an explicit false (Go)   Δ49
   check     . != true || ref_sites("variables." + key).all(f, sensitive_site(f))        E  sensitive variable used in a non-sensitive field
-flag --var k=v
-  check     (flag("var") ?? []).all(kv, is_set(variables[split(kv, "=")[0]]))          E
+# --var k=v: the variable must be defined, and is given once
+variables : map
+  check     (flag("var") ?? []).all(kv, is_set(.[split(kv, "=")[0]]))          E
   check     len(unique((flag("var") ?? []).map(kv, split(kv, "=")[0]))) == len(flag("var") ?? [])   E  a variable given twice (Set fails on the second)
 
 ### presets
@@ -411,17 +416,18 @@ presets.pipelines_development : bool
 permissions[*].level
   check     . in [CAN_MANAGE, CAN_VIEW, CAN_RUN]                                        E
 permissions
-  check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R
+  check     len(.) == 0 || .exists(p, p.level == "CAN_MANAGE" && (p.user_name == me.userName || p.service_principal_name == me.userName || me.groups.exists(g, g.display == p.group_name)))   R  permissions section should explicitly include the current deployment identity '{me.userName}' or one of its groups\nIf it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.\n\nConsider using a adding a top-level permissions section such as the following:\n\n  permissions:\n    - {is_sp_name(me.userName) ? "service_principal_name" : "user_name"}: {me.userName}\n      level: CAN_MANAGE\n\nSee https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
   check     !(.exists(p, p.level == "CAN_RUN") && permission_types.exists(t, perm_levels[t]["CAN_RUN"] == "–" && len(resources[t] ?? {}) > 0))   W  CAN_RUN has no level for some resource types here; those entries are dropped (Go apply_bundle_permissions.go)   Δ51
   check     !(len(.) > 0 && len(resources.cluster_policies ?? {}) > 0)                           W  top-level permissions do not reach cluster_policies (Go: ignored)   Δ51
 run_as : map
-  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when is_set(.)   E
-  check     legacy_run_as || is_me(.) || ["model_serving_endpoints", "quality_monitors", "data_quality_monitors", "apps"].all(t, len(resources[t] ?? {}) == 0)   E
-  check     legacy_run_as || is_me(.) || !resources.dashboards.*.exists(d, d.embed_credentials == true)   E
-  check     legacy_run_as || !is_set(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    E
-  check     legacy_run_as || is_me(.) || workspace.sync_mode != "in-place"                      W  source-linked; first applicable warning only
-  check     legacy_run_as || is_me(.) || workspace.sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   W  first applicable only
-  check     legacy_run_as || is_me(.) || workspace.sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   W  first applicable only
+# Go run_as.go:222-224 (SetRunAs returns when no run_as section is written): every check is of a written section
+  check     exactly_one([is_filled(.user_name), is_filled(.service_principal_name), is_filled(.group_name)])   when is_set(.)   E  run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
+  check     legacy_run_as || is_me(.) || ["model_serving_endpoints", "quality_monitors", "data_quality_monitors", "apps"].all(t, len(resources[t] ?? {}) == 0)   when is_set(.)   E
+  check     legacy_run_as || is_me(.) || !resources.dashboards.*.exists(d, d.embed_credentials == true)   when is_set(.)   E
+  check     legacy_run_as || !is_set(.group_name) || resources.alerts.*.all(a, is_set(a.run_as@userconfig))    when is_set(.)   E  alerts do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each alert
+  check     legacy_run_as || is_me(.) || workspace.sync_mode != "in-place"                      when is_set(.)   W  source-linked; first applicable warning only
+  check     legacy_run_as || is_me(.) || workspace.sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/")   when is_set(.)   W  first applicable only
+  check     legacy_run_as || is_me(.) || workspace.sync_mode == "in-place" || !starts_with(workspace.file_path, "/Workspace/Shared/") || permissions.exists(p, same_principal(p, .))   when is_set(.)   W  first applicable only
 scripts.*.content : Raw
   check     is_set(.) && !has_ref(.)                                                    E
 scripts.*.env.* : Raw
@@ -488,6 +494,9 @@ resources.{models,experiments}.*.tags : list
 # cloud: keys and values through tag_key, tag_value (per cloud charset and length); a map (clusters, instance pools) or a list (sql warehouses)
 resources.{clusters,instance_pools}.*.custom_tags : map
   fill      cloud_tags(presets.tags)
+# Go apply_presets.go:322-325: the tags block is created when there is a preset tag to add
+resources.sql_warehouses.*.tags : map
+  default   {}                                 when len(keys(presets.tags)) > 0
 resources.sql_warehouses.*.tags.custom_tags : list
   fill      tag_list(cloud_tags(presets.tags))
 
@@ -517,18 +526,25 @@ quality_monitors.*.output_schema_name : Tmpl
   check     uc_pair_ok(.@resolved)                                        E two K match    Δ15
 
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
-.node_type_id, .driver_node_type_id            drop     when is_set(..instance_pool_id)
-.node_type_id, .driver_node_type_id            check    !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  node type ignored: instance_pool_id is set (Go cluster_fixups.go)   Δ50
-.driver_instance_pool_id                       drop     when !is_set(..instance_pool_id)
-.enable_elastic_disk                           xform    false when is_set(..instance_pool_id)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}
+  drop      when is_set(..instance_pool_id)
+  check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  node type ignored: instance_pool_id is set (Go cluster_fixups.go)   Δ50
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id
+  drop      when !is_set(..instance_pool_id)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk
+  xform     false                                                      when is_set(..instance_pool_id)
 # pool: keep only the instance profile (aws), nothing (azure), the service account (gcp)
-.aws_attributes                                xform    {instance_profile_arn: .instance_profile_arn}              when is_set(..instance_pool_id) && is_set(.)
-.azure_attributes                              xform    {}                                                         when is_set(..instance_pool_id) && is_set(.)
-.gcp_attributes                                xform    {google_service_account: .google_service_account}          when is_set(..instance_pool_id) && is_set(.)
-.aws_attributes, .azure_attributes, .gcp_attributes  check  !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes
+  xform     {instance_profile_arn: .instance_profile_arn}              when is_set(..instance_pool_id) && is_set(.)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes
+  xform     {}                                                         when is_set(..instance_pool_id) && is_set(.)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes
+  xform     {google_service_account: .google_service_account}          when is_set(..instance_pool_id) && is_set(.)
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}
+  check     !is_set(..instance_pool_id) || !is_set(.@userconfig)                                W  cloud attributes pruned: instance_pool_id is set (Go cluster_fixups.go)   Δ50
 clusters.*.workload_type.clients.{notebooks,jobs}                 default  true
 jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   default  true
-.num_workers : int?
+{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.num_workers : int?
   check   . != 0 || is_set(..autoscale) || ..is_single_node == true || is_set(..policy_id) || single_node(..spark_conf, ..custom_tags)      W      deferred: skip
 
 # class local_path(kind): fields in path_fields (§11) and the file fields the Go path visitors translate too.
@@ -573,13 +589,15 @@ jobs.*.max_concurrent_runs : int?
   xform     presets.jobs_max_concurrent_runs    when . == 0 && is_set(presets.jobs_max_concurrent_runs)
 jobs.*.queue : map
   default   {enabled: true}
-# pause_status defaults only where the parent exists: fill of the parent map adds it
-jobs.*.{schedule, continuous, trigger, triggers[*]}.pause_status : enum?
+# pause_status is defaulted only where its block is written: a rule never creates its parent (LANG Existence).
+# Go resource_mutator.go:67-69 defaults schedule, trigger and continuous to UNPAUSED; apply_presets.go:83-95 sets
+# the preset on an empty value of those and of each triggers element, which has no UNPAUSED default.
+jobs.*.{schedule, continuous, trigger}.pause_status : enum?
+  default   presets.trigger_pause_status ?? "UNPAUSED"
   xform     (is_filled(.) || !is_filled(presets.trigger_pause_status)) ? . : presets.trigger_pause_status
-jobs.*.{schedule, continuous, trigger} : map
-  fill      {pause_status: presets.trigger_pause_status ?? "UNPAUSED"}
-jobs.*.triggers[*] : map
-  fill      {pause_status: presets.trigger_pause_status ?? "UNPAUSED"}
+jobs.*.triggers[*].pause_status : enum?
+  default   presets.trigger_pause_status
+  xform     (is_filled(.) || !is_filled(presets.trigger_pause_status)) ? . : presets.trigger_pause_status
 jobs.*.run_as : map
   default   run_as
 jobs.*.tasks[*]†.existing_cluster_id : Tmpl
@@ -721,8 +739,15 @@ let path_fields = {
 ### resources: other types
 alerts.*.run_as : map                 default run_as        when !is_set(run_as.group_name) && !legacy_run_as
 alerts.*.schedule.pause_status        default presets.trigger_pause_status    when is_set(..quartz_cron_schedule)
-alerts.* with file_path : body        default read(..file_path)
-  check     !is_set(..file_path) || keys(res@userconfig).all(k, k in ["warehouse_id", "display_name", "file_path", "permissions", "lifecycle"])    E
+# load_dbalert_files.go: an alert with file_path takes its definition from the file, read under the bundle root
+# (:86-90; file_path is the path the path rule wrote). Beside file_path only the keys of allowedInYAML may be
+# written (:52, :64-82); a file that holds a ${...} reference is refused (:128-143).
+alerts.* : map
+  fill      alert_from_file(from_json(read(bundle_root + "/" + res.file_path)))    when is_filled(.file_path)
+alerts.*.* : any
+  check     key in ["warehouse_id", "display_name", "file_path", "permissions", "lifecycle"] || !is_set(.@userconfig)    when is_filled(res.file_path@userconfig)   E  field {key} is not allowed in the bundle configuration.
+alerts.*.file_path : Tmpl
+  check     !has_ref(read(bundle_root + "/" + .))                   when is_filled(.)   E  .alert file {.@userconfig} must not contain variable interpolations.
 # The file is read under the sync root: file_path is the translated, sync-root-relative path when the
 # serialized value is set (configure_dashboards_serialized_dashboard.go ReadFile on SyncRoot, after
 # process_static_resources.go:57 translates the path).
@@ -762,7 +787,7 @@ apps.*.thumbnail : Str
   check     !is_set(.) || starts_with(., "iVBORw0KGgo") || starts_with(., "/9j/")       E thumbnail is not PNG or JPEG
   check     !is_set(.) || len(read(..thumbnail_path)) <= 250000                          E thumbnail over 250000 bytes
 model_serving_endpoints.*.config.served_entities
-  alias     ..served_models                  W deprecated
+  alias     ..served_models                  W Using served_models is deprecated
   check     !(is_set(.@userconfig) && is_set(..served_models@userconfig))                             E  served_models and served_entities both set
 quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule
   drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"
@@ -832,7 +857,7 @@ let legacy_run_as     = experimental.use_legacy_run_as == true
 bundle.environment : Str
   check     !is_filled(legacy_target_env)                                               W  DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET   Δ43
 bundle.cluster_id : Str
-  alias     bundle.compute_id                                                           W  deprecated
+  alias     bundle.compute_id                                                           W  compute_id is deprecated, please use cluster_id instead
   check     !(is_set(.@userconfig) && is_set(bundle.compute_id@userconfig))                         W  both set; compute_id is used (Go compute_id_compat.go)   Δ5
 targets : map
   alias     environments
@@ -908,14 +933,15 @@ short_name(u)              = snake(split(is_sp_name(u.user_name) && is_filled(u.
 # the deploying user is matched by entry_user (user name, else service principal, as Go readUser); the added entry names
 # the principal kind of the deployer (Go createPermission)
 owner_fix(l, t, u)         = !is_set(l) ? absent
-                           : l.exists(e, entry_user(e) == u.user_name && e.level == "IS_OWNER") ? l
+                           : l.exists(e, entry_user(e) == u.userName && e.level == "IS_OWNER") ? l
                            : (t in ["jobs", "pipelines", "sql_warehouses"] && !l.exists(e, e.level == "IS_OWNER"))
-                           ? (l.exists(e, entry_user(e) == u.user_name && e.level == "CAN_MANAGE")
-                              ? l.map(e, entry_user(e) == u.user_name && e.level == "CAN_MANAGE" ? merge(e, {level: "IS_OWNER"}) : e)
-                              : flatten([l, [merge({level: "IS_OWNER"}, principal_of(u.user_name))]]))
-                           : (l.exists(e, entry_user(e) == u.user_name && e.level == "CAN_MANAGE") ? l : flatten([l, [merge({level: "CAN_MANAGE"}, principal_of(u.user_name))]]))
-#   owner_fix([{user_name: "a", level: "CAN_MANAGE"}], "jobs", {user_name: "a"})     [{user_name: "a", level: "IS_OWNER"}]
-#   owner_fix([{user_name: "a", level: "CAN_VIEW"}], "experiments", {user_name: "a"})  [{user_name: "a", level: "CAN_VIEW"}, {user_name: "a", level: "CAN_MANAGE"}]
+                           ? (l.exists(e, entry_user(e) == u.userName && e.level == "CAN_MANAGE")
+                              ? l.map(e, entry_user(e) == u.userName && e.level == "CAN_MANAGE" ? merge(e, {level: "IS_OWNER"}) : e)
+                              : flatten([l, [merge({level: "IS_OWNER"}, principal_of(u.userName))]]))
+                           : (l.exists(e, entry_user(e) == u.userName && e.level == "CAN_MANAGE") ? l : flatten([l, [merge({level: "CAN_MANAGE"}, principal_of(u.userName))]]))
+#   owner_fix([{user_name: "a", level: "CAN_MANAGE"}], "jobs", {userName: "a"})     [{user_name: "a", level: "IS_OWNER"}]
+#   owner_fix([{user_name: "a", level: "CAN_VIEW"}], "experiments", {userName: "a"})  [{user_name: "a", level: "CAN_VIEW"}, {user_name: "a", level: "CAN_MANAGE"}]
+#   u is the current user as the tree holds it (workspace.current_user, the SDK user: its name is userName, config/workspace.go:115-125)
 # libs/tags aws.go, gcp.go, azure.go (NormalizeKey, NormalizeValue). Length is checked, not cut. AWS key and value
 # share one chain, GCP key and value share one chain; Azure does not strip marks. An unknown cloud fails (cloud.go panics).
 tag_aws(s)                 = replace(replace(strip_marks(s), "[^\x{00}-\x{FF}]", "_"), "[^0-9\p{L}\t\n\x0b\f\r \x{85}\x{a0}+\-=.:/@]", "_")
@@ -1030,7 +1056,7 @@ principal_of(u)     = is_sp_name(u) ? {service_principal_name: u} : {user_name: 
 bundle_added(l, t, bundle) = mapped(bundle ?? [], t).filter(m, !(is_set(l) && l.exists(e, (is_filled(m.user_name) && e.user_name == m.user_name) || (is_filled(m.service_principal_name) && e.service_principal_name == m.service_principal_name) || (is_filled(m.group_name) && e.group_name == m.group_name))))
 with_bundle(l, t, bundle)  = (!is_set(l) && len(bundle_added(l, t, bundle)) == 0) ? absent : flatten([is_set(l) ? l : [], bundle_added(l, t, bundle)])
 # secret scopes always carry a MANAGE entry for the deployer (Go addManageForCurrentUser)
-secret_owner(l, u)  = flatten([is_set(l) ? l : [], (is_set(l) && l.exists(e, e.level == "MANAGE" && entry_user(e) == u.user_name)) ? [] : [merge({level: "MANAGE"}, principal_of(u.user_name))]])
+secret_owner(l, u)  = flatten([is_set(l) ? l : [], (is_set(l) && l.exists(e, e.level == "MANAGE" && entry_user(e) == u.userName)) ? [] : [merge({level: "MANAGE"}, principal_of(u.userName))]])
 # legacy run_as (experimental.use_legacy_run_as): the run_as identity owns each pipeline, unless it is the deployer
 # (Go setPipelineOwnersToRunAsIdentity)
 legacy_owner(l, t)  = (t == "pipelines" && legacy_run_as && is_set(run_as) && !((is_filled(run_as.user_name) && run_as.user_name == me.userName) || (is_filled(run_as.service_principal_name) && run_as.service_principal_name == me.userName))) ? flatten([(is_set(l) ? l : []).filter(e, !((is_filled(run_as.service_principal_name) && e.service_principal_name == run_as.service_principal_name) || (is_filled(run_as.user_name) && e.user_name == run_as.user_name))), [merge({level: "IS_OWNER"}, {user_name: run_as.user_name, service_principal_name: run_as.service_principal_name})]]) : l
@@ -1043,7 +1069,7 @@ permission_result(l, t, bundle, u) = t == "cluster_policies" ? l
 # secret scopes are written in the order of their principal's key string (SecretScopeFixups sorts by it)
 secret_sort_key(e) = is_filled(e.user_name) ? "user:" + e.user_name : is_filled(e.service_principal_name) ? "sp:" + e.service_principal_name : "group:" + (e.group_name ?? "")
 sorted_by_secret_key(l) = is_set(l) ? flatten(sort(unique(l.map(e, secret_sort_key(e)))).map(k, l.filter(e, secret_sort_key(e) == k))) : absent
-#   permission_result([{level: "CAN_VIEW", group_name: "g"}], "jobs", [{level: "CAN_MANAGE", group_name: "g"}], {user_name: "me"})
+#   permission_result([{level: "CAN_VIEW", group_name: "g"}], "jobs", [{level: "CAN_MANAGE", group_name: "g"}], {userName: "me"})
 #                     [{level: "CAN_VIEW", group_name: "g"}, {level: "IS_OWNER", user_name: "me"}]
 
 # jobs.tasks in Go's output order (merge_job_tasks.go ElementsBySortedKey); "" is the key of an element without one
@@ -1260,6 +1286,12 @@ pipe_depends(p)    = pipe_waits(p).map(t, {resource: replace(t, "^resources[.]",
 #   (grant_types has schemas); pipe_waits excludes it (direct_deps(p) has it); the xform returns the user list unchanged.
 # Not modeled: the order of the waits follows Go's walk order of fields and of the candidates; refs_in is not ordered in LANG
 #   (report, Unsure 5 and 6). Set-equal results are the claim; the order of depends_on entries is not.
+
+# the definition an alert file gives (load_dbalert_files.go:157-183): the fields the file and the API share, and the
+# query and the description, which the file may write as lines (each line is followed by a newline)
+alert_from_file(f) = merge(to_map(["custom_summary", "schedule", "evaluation", "effective_run_as", "run_as", "run_as_user_name", "parent_path", "parameters", "custom_template_format", "create_time", "owner_user_name", "update_time", "lifecycle_state", "id"].filter(k, is_set(f[k])).map(k, [k, f[k]])), {query_text: joined_lines(f.query_text, f.query_lines), custom_description: joined_lines(f.custom_description, f.custom_description_lines)})
+joined_lines(text, lines) = len(lines ?? []) == 0 ? text : join(lines.map(l, l + "\n"), "")
+#   joined_lines("select 2", absent) = "select 2"    joined_lines(absent, ["select 2"]) = "select 2" followed by a newline
 
 # managed triggers_state key/value pairs: the resource's value triggers
 value_triggers(r)  = (r.lifecycle.triggers ?? []).filter(t, is_set(t.on_value_change))

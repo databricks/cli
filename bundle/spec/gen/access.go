@@ -109,6 +109,9 @@ func (c *compiler) genListGet(p *ppath) (string, string) {
 
 func (c *compiler) getterCall(p *ppath) string {
 	c.noteRead(p)
+	if c.strReads != nil && p.leaf != nil && p.leaf.Kind == KString && !p.pre && !p.user {
+		c.strReads[p.shape()] = p
+	}
 	return fmt.Sprintf("s.%s(%s)", c.genGet(p), strings.Join(p.keyArgs(), ", "))
 }
 
@@ -518,36 +521,35 @@ func (c *compiler) setObjFunc(p *ppath) string {
 	return "s." + name
 }
 
-// resolveFunc resolves the references of a string leaf, in place. The value is read, its references
-// are looked up by the engine's ref lookup, and the result is written back.
+// resolveFunc resolves the references of a string leaf, in place. The value is written without
+// touching its meta: a resolved value keeps the location of the reference, as in Go, so it is still
+// a value a file wrote (@userconfig).
 func (c *compiler) resolveFunc(p *ppath) string {
 	name := c.methodName("resolve", p)
 	if c.emitted[name] {
 		return "s." + name
 	}
 	c.emitted[name] = true
-	get := c.getterCall(p)
-	set := c.setFunc(p)
-	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n\tv := %s\n\tif !v.Ok {\n\t\treturn\n\t}\n\tr := rt.ResolveText(v, s.refLookup)\n\tif r.V != v.V {\n\t\t%s(%s)\n\t}\n}\n\n",
-		name, keyParams(p), get, set, argList(append(p.keyArgs(), "r")...)))
+	c.noteRead(p)
+	ir := c.lower(p, false)
+	w := &walker{c: c, fail: "return"}
+	leaf := w.walkTo(ir)
+	var lv string
+	switch {
+	case w.elem != nil:
+		w.line("_ = %s", w.mi)
+		lv = w.elem.val()
+	case leaf == nil:
+		panic("resolve of an object path " + p.shape())
+	default:
+		lv = w.ci + "." + leaf.Access
+		if leaf.Ptr {
+			w.line("if %s == nil {\n\t\treturn\n\t}", lv)
+			lv = "*" + lv
+		}
+		w.line("if %s.F[%s].Pres != Set {\n\t\treturn\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
+	}
+	w.line("if r := s.resolveText(rt.Some(string(%s))); r.V != string(%s) {\n\t\t%s = %s(r.V)\n\t}", lv, lv, lv, valType(leaf))
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n%s}\n\n", name, keyParams(p), w.sb.String()))
 	return "s." + name
-}
-
-// refLookupFunc is the engine's lookup of a reference path, as text. A variable is var.X or
-// variables.X.value; its value is read through the variables accessor with the key.
-func (c *compiler) refLookupFunc() string {
-	variable := &ppath{segs: []pseg{}}
-	root := c.schema.Units["config.Root"]
-	vars := fieldByJSON(root, "variables")
-	valueField := fieldByJSON(vars.Elem.Unit, "value")
-	variable.segs = []pseg{{field: vars, owner: root}, {isKey: true, key: "rt.Some(key)"}, {field: valueField, owner: vars.Elem.Unit}}
-	variable.leaf = valueField
-	get := c.getterCall(variable)
-	return "func (s *state) refLookup(path string) (rt.Opt[string], bool) {\n" +
-		"\tif key, ok := strings.CutPrefix(path, \"var.\"); ok {\n\t\treturn s.refVariable(key)\n\t}\n" +
-		"\tif key, ok := strings.CutSuffix(strings.TrimPrefix(path, \"variables.\"), \".value\"); ok && strings.HasPrefix(path, \"variables.\") {\n\t\treturn s.refVariable(key)\n\t}\n" +
-		"\tswitch path {\n" + c.refLookupCases() + "\t}\n\treturn rt.Opt[string]{}, false\n}\n\n" +
-		"// refVariable is the text of variable key's value, for a reference to it.\n" +
-		"func (s *state) refVariable(key string) (rt.Opt[string], bool) {\n" +
-		"\treturn rt.Text(" + strings.Replace(get, "(rt.Some(key))", "(rt.Some(key))", 1) + "), true\n}\n\n"
 }

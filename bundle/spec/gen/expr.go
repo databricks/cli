@@ -415,6 +415,12 @@ func lastIsMap(p *ppath) bool {
 	return !last.isKey && last.field != nil && last.field.Kind == KMap
 }
 
+// isMapPath reports whether p is the path of a map: a path by name, or "." of a node whose field is
+// a map (the node's own path carries its field as the leaf).
+func isMapPath(p *ppath) bool {
+	return p != nil && lastIsMap(p) && (p.leaf == nil || p.leaf.Kind == KMap)
+}
+
 // keysOf is the wildcard of a map path: its keys.
 func (c *compiler) keysOf(p *ppath) (val, error) {
 	last := p.segs[len(p.segs)-1]
@@ -716,7 +722,7 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		if err := need(1); err != nil {
 			return val{}, err
 		}
-		if args[0].path == nil || args[0].path.leaf != nil || !lastIsMap(args[0].path) {
+		if !isMapPath(args[0].path) {
 			return val{}, errors.New("keys of a non-map")
 		}
 		return c.keysList(args[0].path)
@@ -724,7 +730,7 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		if err := need(1); err != nil {
 			return val{}, err
 		}
-		if args[0].path != nil && args[0].path.leaf == nil && lastIsMap(args[0].path) {
+		if isMapPath(args[0].path) {
 			k, err := c.keysList(args[0].path)
 			if err != nil {
 				return val{}, err
