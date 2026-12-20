@@ -30,10 +30,16 @@ func resolvePlain(s []byte) Tag {
 		case ".nan", ".NaN", ".NAN", ".inf", ".Inf", ".INF":
 			return TagFloat
 		}
-		if isYAMLFloat(string(s)) {
-			if _, err := strconv.ParseFloat(string(s), 64); err == nil {
-				return TagFloat
+		// The library reads what starts with a dot with strconv.ParseFloat, as it is written. Only
+		// digits, signs, an exponent and underscores can make a number of it; the test saves the
+		// failed conversion (and its allocation) for a path such as .github.
+		for _, c := range s[1:] {
+			if (c < '0' || c > '9') && c != 'e' && c != 'E' && c != '+' && c != '-' && c != '_' && c != '.' {
+				return TagStr
 			}
+		}
+		if _, err := strconv.ParseFloat(string(s), 64); err == nil {
+			return TagFloat
 		}
 		return TagStr
 	case '+', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':

@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
 )
 
 // differ compares what the lexer made of an input with what go-yaml makes of it. It returns "" when
@@ -85,7 +84,7 @@ var edgeCases = []struct {
 	{"hex octal", "a: 0x1f\nb: 0X1F\nc: 0o17\nd: 017\ne: 0b101\nf: 0x\ng: 0o8\nh: 08\ni: 09.5\n", true},
 	{"exponent", "a: 1e3\nb: 1E3\nc: 1.5e-3\nd: 1e\ne: e3\nf: 1.e3\ng: .5e3\nh: 1e+3\n", true},
 	{"infinity nan", "a: .inf\nb: -.inf\nc: +.Inf\nd: .NaN\ne: .nan\nf: .INF\ng: .iNf\nh: inf\ni: nan\n", true},
-	{"underscores", "a: 1_000\nb: 1_000.5\nc: _1\nd: 1_\ne: 0x_ff\nf: 1__0\n", true},
+	{"underscores", "a: 1_000\nb: 1_000.5\nc: _1\nd: 1_\ne: 0x_ff\nf: 1__0\ng: .0_0\nh: ._5\ni: 1_.5e1_0\nj: +_1\nk: -._5\n", true},
 	{"signs", "a: +1\nb: -1\nc: +1.5\nd: -0\ne: -0.0\nf: +\nh: --1\ni: +-1\nj: -x\n", true},
 	{"dash as a value", "a: -\n", false},
 	{"leading zeros", "a: 007\nb: 0012345678901234\nc: 00\nd: 0\ne: 0.0\nf: 00.5\ng: 0123456789\n", true},
