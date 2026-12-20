@@ -114,8 +114,9 @@ linters:
         # libs/dyn is deprecated (.agents/rules/libs-dyn.md). Only the packages
         # that imported it when the rule was added may import it, so this list
         # only shrinks: remove an entry with the package's last import, and
-        # never add one. "/*_test.go" entries are packages whose tests alone
-        # import it. `./task check-dyn-allowlist` fails when the list and the
+        # never add one, except to follow a listed package that moves or is
+        # renamed. "/*_test.go" entries are packages whose tests alone import
+        # it. `./task check-dyn-allowlist` fails when the list and the
         # importers differ.
         no-libs-dyn:
           files:
