@@ -124,26 +124,11 @@ func TestRemoteValueRecreates(t *testing.T) {
 	}, keys)
 }
 
+// TestFitsTemplate covers what fitsTemplate adds to structvar.FitsTemplate (tested in structvar): an empty
+// template, a deployed value that is not a string and an omitted empty one.
 func TestFitsTemplate(t *testing.T) {
-	for _, tc := range []struct {
-		deployed any
-		template string
-		fits     bool
-	}{
-		{"anything", "", true},
-		{123, "model-${a.b}", true},
-		{"model-x", "model-${a.b}", true},
-		{"model-", "model-${a.b}", true},
-		{"other-x", "model-${a.b}", false},
-		{"job-model-x", "job-${a.b}-${c.d}", true},
-		{"x-job-y", "${a.b}-job-${c.d}", true},
-		{"x-jo", "${a.b}-job-${c.d}", false},
-		{"ab", "a${x.y}ba", false},
-		{"aba", "a${x.y}ba", true},
-		{"lit-${a.b}-x", "lit-$${a.b}-${c.d}", true},
-		{"lit-y-x", "lit-$${a.b}-${c.d}", false},
-		{"plain", "plain", true},
-	} {
-		assert.Equal(t, tc.fits, fitsTemplate(tc.deployed, tc.template), "%v %q", tc.deployed, tc.template)
-	}
+	assert.True(t, fitsTemplate("anything", ""))
+	assert.True(t, fitsTemplate(123, "model-${a.b}"))
+	assert.True(t, fitsTemplate(nil, "${a.b}"))
+	assert.False(t, fitsTemplate(nil, "model-${a.b}"))
 }
