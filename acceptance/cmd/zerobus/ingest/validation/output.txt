@@ -15,8 +15,9 @@ validates them against the table schema.
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
 so input up to 10 MB is all-or-nothing. A batch retried after a timeout or lost
-connection can be written twice. A retry prints a line like "batch 2 of 3:
-attempt 2 of 5" to stderr. If an earlier attempt may have been written, the
+connection can be written more than once. A retry prints a line like "batch 2
+of 3: attempt 2 of 5" to stderr. Five attempts is the limit, and a second auth
+rejection stops retries. If an earlier attempt may have been written, the
 command warns and reports maybe_duplicated for the retried batch. If a batch
 fails with code 15 or 17, the command tries the next batch. It stops after any
 other failure. For multi-batch input, it prints one error line per failed batch,
@@ -100,8 +101,14 @@ object. For a failed write, of one batch or many, error.batches lists each
 failed batch with its record range, exit code, outcome and message. The
 outcome is not_sent, rejected or unknown. error.records lists the 1-based
 inclusive record ranges written, failed and not_sent. Adjacent ranges merge,
-and an empty list is omitted. Unknown flags are printed as text, and warnings
-and batch error lines go to stderr.
+and an empty list is omitted. Unknown flags are printed as text, and warnings,
+retry and batch error lines go to stderr.
+maybe_duplicated lists record ranges that may have been written more than once.
+It appears in records on errors and at the top level on success, and is omitted
+when empty:
+
+  {"table": "main.default.events", "records": 2500, "bytes": 212345,
+   "batches": 3, "ingest_ms": 9120, "maybe_duplicated": [[1001, 2000]]}
 
 Examples:
 

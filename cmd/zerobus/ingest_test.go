@@ -277,7 +277,7 @@ func TestRunIngestResult(t *testing.T) {
 					assert.Contains(t, stderr.String(), "batch 1 of 2: attempt 2 of 5")
 				}
 				if len(tc.maybeDuplicated) > 0 {
-					assert.Contains(t, stderr.String(), "record 1 (batch 1) was sent more than once and may be in the table more than once. Check the table for duplicates.")
+					assert.Contains(t, stderr.String(), "record 1 (batch 1) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.")
 				} else if !tc.retryLine {
 					assert.Empty(t, stderr.String())
 				}
@@ -392,7 +392,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			exitCode:      16,
 			records:       map[string]any{"written": 1, "failed": 1, "not_sent": 0, "total": 2, "maybe_duplicated": []any{[]any{1.0, 1.0}}},
 			batches:       `[{"batch":2,"records":[2,2],"exit_code":17,"outcome":"unknown","message":"batch 2 unknown"}]`,
-			stderrWarning: "record 1 (batch 1) was sent more than once and may be in the table more than once. Check the table for duplicates.",
+			stderrWarning: "record 1 (batch 1) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.",
 		},
 		"a partial write of unknown outcome continues": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
@@ -588,7 +588,7 @@ func TestWarnMaybeDuplicatedNamesEveryBatch(t *testing.T) {
 		{First: 3, Last: 4, Batch: 2},
 	})
 
-	assert.Contains(t, stderr.String(), "records 1-2 (batch 1), records 3-4 (batch 2) were sent more than once and may be in the table more than once. Check the table for duplicates.")
+	assert.Contains(t, stderr.String(), "records 1-2 (batch 1), records 3-4 (batch 2) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.")
 }
 
 func TestResolveClientSetsConfigUsed(t *testing.T) {

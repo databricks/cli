@@ -170,21 +170,14 @@ func warnMaybeDuplicated(ctx context.Context, ranges []zb.DuplicateRange) {
 		return
 	}
 	labels := make([]string, 0, len(ranges))
-	records := 0
 	for _, r := range ranges {
 		label := fmt.Sprintf("records %d-%d (batch %d)", r.First, r.Last, r.Batch)
 		if r.First == r.Last {
 			label = fmt.Sprintf("record %d (batch %d)", r.First, r.Batch)
 		}
 		labels = append(labels, label)
-		records += r.Last - r.First + 1
 	}
-	verb := "were"
-	if records == 1 {
-		verb = "was"
-	}
-	message := fmt.Sprintf("%s %s sent more than once and may be in the table more than once. Check the table for duplicates.", strings.Join(labels, ", "), verb)
-	logdiag.LogDiag(ctx, diag.Warningf("%s", message)[0])
+	logdiag.LogDiag(ctx, diag.Warningf("%s may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.", strings.Join(labels, ", "))[0])
 }
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.
@@ -239,8 +232,9 @@ validates them against the table schema.
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
 so input up to 10 MB is all-or-nothing. A batch retried after a timeout or lost
-connection can be written twice. A retry prints a line like "batch 2 of 3:
-attempt 2 of 5" to stderr. If an earlier attempt may have been written, the
+connection can be written more than once. A retry prints a line like "batch 2
+of 3: attempt 2 of 5" to stderr. Five attempts is the limit, and a second auth
+rejection stops retries. If an earlier attempt may have been written, the
 command warns and reports maybe_duplicated for the retried batch. If a batch
 fails with code 15 or 17, the command tries the next batch. It stops after any
 other failure. For multi-batch input, it prints one error line per failed batch,
@@ -325,9 +319,13 @@ failed batch with its record range, exit code, outcome and message. The
 outcome is not_sent, rejected or unknown. error.records lists the 1-based
 inclusive record ranges written, failed and not_sent. Adjacent ranges merge,
 and an empty list is omitted. Unknown flags are printed as text, and warnings,
-retry and batch error lines go to stderr. maybe_duplicated lists record ranges
-that may have been written twice. It appears in records on errors and at the
-top level on success, and is omitted when empty.
+retry and batch error lines go to stderr.
+maybe_duplicated lists record ranges that may have been written more than once.
+It appears in records on errors and at the top level on success, and is omitted
+when empty:
+
+  {"table": "main.default.events", "records": 2500, "bytes": 212345,
+   "batches": 3, "ingest_ms": 9120, "maybe_duplicated": [[1001, 2000]]}
 
 Examples:
 

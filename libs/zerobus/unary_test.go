@@ -692,7 +692,7 @@ func TestAttemptTrackerCountsHeadersAndRejections(t *testing.T) {
 	a.Invalidate(t.Context(), "c.s.t")
 	assert.Equal(t, int32(1), a.rejected.Load())
 	assert.Empty(t, a.token)
-	a.startBatch(1, 1, unaryRecoveryRetries+1)
+	a.startBatch(1)
 	assert.Zero(t, a.sent.Load())
 	assert.Zero(t, a.rejected.Load())
 }
