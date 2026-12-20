@@ -1,0 +1,58 @@
+
+>>> [CLI] sync --dry-run . /Workspace/Users/[USERNAME]/plain-sync
+Action: PUT: .gitignore, databricks.yml, main.py
+Initial Sync Complete
+Uploaded .gitignore
+Uploaded databricks.yml
+Uploaded main.py
+Warn: Running in dry-run mode. No actual changes will be made.
+
+
+
+
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+  User: [USERNAME]
+>>> [CLI] bundle validate
+Error: cannot list include files: open pgdata: permission denied
+Error: open pgdata: permission denied
+Error: open pgdata: permission denied
+Found 2 errors
+Name: test-bundle
+Target: default
+Workspace:
+
+>>> [CLI] bundle sync --dry-run --output text
+Warn: Running in dry-run mode. No actual changes will be made.
+Error: cannot list include files: open pgdata: permission denied
+Error: open pgdata: permission denied
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot list include files: open pgdata: permission denied
+Error: Failed to update, encountered possible permission error: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files
+Error: unable to deploy to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files as [USERNAME].
+Please make sure the current user or one of their groups is listed under the permissions of this bundle.
+For assistance, contact the owners of this project.
+They may need to redeploy the bundle to apply the new permissions.
+Please refer to https://docs.databricks.com/dev-tools/bundles/permissions.html for more on managing permissions.
+
+
+
+
+
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/broad
+  User: [USERNAME]
+>>> [CLI] bundle validate -t broad
+Error: cannot list include files: open pgdata: permission denied
+Error: open pgdata: permission denied
+Error: open pgdata: permission denied
+Found 2 errors
+Name: test-bundle
+Target: broad
+Workspace:
+
+>>> [CLI] bundle sync --dry-run --output text
+Warn: Running in dry-run mode. No actual changes will be made.
+Error: cannot list files: open pgdata: permission denied
+Error: open pgdata: permission denied
