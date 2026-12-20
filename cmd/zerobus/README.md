@@ -131,7 +131,19 @@ completely or not at all, so input up to 10 MB is all-or-nothing.
 
 The SDK retries retryable failures, such as a timeout. A batch that is
 retried after a timeout or a lost connection can be written twice, so delivery
-is at-least-once.
+is at-least-once. Each attempt can take up to 60 seconds, so the command prints
+a line on stderr for each retry:
+
+```
+batch 2 of 3: attempt 2 of 5
+```
+
+If a batch succeeds after a retry, and an earlier attempt of it was sent, the
+batch may be written twice. The command then warns on stderr:
+
+```
+Warning: records 1001-2000 (batch 2) were sent more than once and may be in the table two times. Check the table for duplicates.
+```
 
 If a batch fails, the command stops. It reports which records were written,
 which batch failed, and which records were not sent. Records are numbered from
@@ -175,7 +187,9 @@ On success, the command prints one line:
 Ingested 500 records (42310 bytes) into main.default.events in 1 batch in 120 ms.
 ```
 
-With `--output json`, it prints the same result as JSON:
+With `--output json`, it prints the same result as JSON. If a batch may be
+written twice, the result also has `maybe_duplicated`, a list of `[first, last]`
+record ranges; it is left out when it is empty:
 
 ```json
 {
@@ -192,7 +206,7 @@ With `--output json`, it prints the same result as JSON:
 With `--output json`, errors that the command reports, including argument
 errors such as a missing table name or both `--records` and `--path`, are
 printed to stdout as a JSON object with the exit code. Unknown flags are
-printed as text, and warnings go to stderr.
+printed as text. Retry lines and warnings go to stderr.
 
 `message` is for people and can change. Scripts use `exit_code` and `records`.
 
@@ -207,6 +221,9 @@ failed batch:
 - `unknown`: the service did not confirm the batch (for example no answer
   after retries, throttling, an internal or unexpected error, or a canceled
   call), so it may have been written.
+
+`records.maybe_duplicated` lists the batches written before the failure that
+may be written twice, as for a success.
 
 Example for exit 16, a batch with an unknown outcome after an earlier batch was
 written (the message is the first one in the Delivery section):
