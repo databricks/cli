@@ -386,6 +386,10 @@ func evKeysAmong(n evNode, shapes [][]string) bool {
 	return false
 }
 
+// generatedDecode selects the generated decoder (gen_sdecode.go) over the reflection decoder: the
+// test that compares the two sets it.
+var generatedDecode bool
+
 // readStream reads a file as an event stream. A file the lexer of yamlevent does not read is read by
 // the YAML library there, so the error of a file that is not YAML is the library's.
 func readStream(path string) (*yamlevent.Stream, error) {
@@ -406,6 +410,10 @@ func decodeStream(meta *Meta, path string, s *yamlevent.Stream) (*config.Root, *
 	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {
 		return cfg, m, &d.decoder
 	}
-	d.sdecodeRoot(0, cfg, m)
+	if generatedDecode {
+		d.sdecodeRoot(0, cfg, m)
+	} else {
+		d.sreflRoot(0, cfg, m)
+	}
 	return cfg, m, &d.decoder
 }

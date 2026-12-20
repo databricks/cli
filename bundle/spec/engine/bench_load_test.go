@@ -36,6 +36,8 @@ var loadShapes = []struct {
 	{"Deep", func(b *testing.B) string { return shapeBundle(b, 20, 10, 2, 30) }},
 	// 2,000 jobs of 2 tasks in 1,000 included files
 	{"Includes", func(b *testing.B) string { return shapeBundle(b, 1000, 2, 2, 0) }},
+	// 200 jobs of 10 tasks with about 25 written keys per task, in one file
+	{"Dense", denseBundle},
 }
 
 // benchStage runs every shape to a stage.
@@ -172,10 +174,41 @@ func BenchmarkPassDecodeStream(b *testing.B) {
 	for b.Loop() {
 		for i, f := range read {
 			d := &sdec{meta: meta, file: int32(i + 2), ev: f.Events, buf: f.Buf}
-			d.sdecodeRoot(0, &config.Root{}, &RootMeta{})
+			if generatedDecode {
+				d.sdecodeRoot(0, &config.Root{}, &RootMeta{})
+			} else {
+				d.sreflRoot(0, &config.Root{}, &RootMeta{})
+			}
 			if len(d.diags) > 0 {
 				b.Fatal(d.diags)
 			}
 		}
 	}
+}
+
+// denseBundle is 200 jobs of 10 tasks with about 25 written keys per task: a file with many keys per
+// object, where the work per key shows more than the allocation of the structs.
+func denseBundle(b *testing.B) string {
+	dir := b.TempDir()
+	root := fmt.Sprintf("bundle:\n  name: dense\nworkspace:\n  host: %s\ninclude:\n  - jobs_*.yml\ntargets:\n  dev:\n    mode: development\n", benchHost(b))
+	require.NoError(b, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(root), 0o644))
+	var sb strings.Builder
+	sb.WriteString("resources:\n  jobs:\n")
+	for j := range 200 {
+		fmt.Fprintf(&sb, "    job_%03d:\n      name: job %d\n      description: a job\n      max_concurrent_runs: 2\n      timeout_seconds: 3600\n", j, j)
+		sb.WriteString("      tags:\n        team: data\n        env: dev\n      email_notifications:\n        on_failure:\n          - a@example.com\n      tasks:\n")
+		for t := range 10 {
+			fmt.Fprintf(&sb, "        - task_key: t%d\n          description: a task\n          max_retries: 2\n          min_retry_interval_millis: 1000\n", t)
+			sb.WriteString("          retry_on_timeout: true\n          timeout_seconds: 600\n          run_if: ALL_SUCCESS\n")
+			sb.WriteString("          notebook_task:\n            notebook_path: /a/b\n            source: WORKSPACE\n            base_parameters:\n              a: b\n              c: d\n")
+			sb.WriteString("          new_cluster:\n            spark_version: 15.4.x-scala2.12\n            node_type_id: i3.xlarge\n            num_workers: 2\n")
+			sb.WriteString("            data_security_mode: SINGLE_USER\n            spark_conf:\n              a.b: c\n              d.e: f\n            custom_tags:\n              k: v\n")
+			sb.WriteString("          libraries:\n            - pypi:\n                package: x\n            - whl: a.whl\n")
+			if t > 0 {
+				sb.WriteString("          depends_on:\n            - task_key: t0\n")
+			}
+		}
+	}
+	require.NoError(b, os.WriteFile(filepath.Join(dir, "jobs_dense.yml"), []byte(sb.String()), 0o644))
+	return dir
 }

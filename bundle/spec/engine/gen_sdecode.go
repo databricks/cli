@@ -34159,9 +34159,3 @@ func sdecodeValueSliceservingTelemetryFeature(d *sdec, n int32, m *FieldMeta) ([
 	}
 	return out, true
 }
-
-func shorthandTargetVariable(n evNode) evNode {
-	return evIf(evIsSet(n), evIf((evIsScalar(n) || evIsList(n)), evMapOf("default", n), evIf((evIsMap(n) && evKeysAmong(n, varDefShapes)), n, evMapOf("default", n))), n)
-}
-
-var varDefShapes = [][]string{{"default"}, {"lookup"}, {"default", "description"}, {"default", "type"}, {"default", "description", "type"}, {"description", "lookup"}}

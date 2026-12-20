@@ -3472,7 +3472,7 @@ func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAppDeployment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -3604,7 +3604,7 @@ func (s *state) refsOfAppHealthCheck(o *apps.AppHealthCheck, m *AppHealthCheckMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAppHealthCheck(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -3649,7 +3649,7 @@ func (s *state) refsOfAppResource(o *apps.AppResource, m *AppResourceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAppResource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -3877,7 +3877,7 @@ func (s *state) refsOfApplicationStatus(o *apps.ApplicationStatus, m *Applicatio
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeApplicationStatus(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -3907,7 +3907,7 @@ func (s *state) refsOfComputeStatus(o *apps.ComputeStatus, m *ComputeStatusMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeComputeStatus(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -3950,7 +3950,7 @@ func (s *state) refsOfGitRepository(o *apps.GitRepository, m *GitRepositoryMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGitRepository(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -3980,7 +3980,7 @@ func (s *state) refsOfGitSource(o *apps.GitSource, m *GitSourceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGitSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4028,7 +4028,7 @@ func (s *state) refsOfTelemetryExportDestination(o *apps.TelemetryExportDestinat
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTelemetryExportDestination(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4109,7 +4109,7 @@ func (s *state) refsOfEncryptionDetails(o *catalog.EncryptionDetails, m *Encrypt
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEncryptionDetails(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4142,7 +4142,7 @@ func (s *state) refsOfEncryptionSettings(o *catalog.EncryptionSettings, m *Encry
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEncryptionSettings(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4186,7 +4186,7 @@ func (s *state) refsOfFileEventQueue(o *catalog.FileEventQueue, m *FileEventQueu
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFileEventQueue(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4274,7 +4274,7 @@ func (s *state) refsOfInferenceTableConfig(o *catalog.InferenceTableConfig, m *I
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeInferenceTableConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4309,7 +4309,7 @@ func (s *state) refsOfMcpServiceConfig(o *catalog.McpServiceConfig, m *McpServic
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMcpServiceConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4379,7 +4379,7 @@ func (s *state) refsOfMcpServiceConfigSourceConnection(o *catalog.McpServiceConf
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMcpServiceConfigSourceConnection(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4447,7 +4447,7 @@ func (s *state) refsOfModelProviderServiceConfig(o *catalog.ModelProviderService
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4598,7 +4598,7 @@ func (s *state) refsOfModelProviderServiceConfigAmazonBedrockProviderConfig(o *c
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigAmazonBedrockProviderConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4632,7 +4632,7 @@ func (s *state) refsOfModelProviderServiceConfigAmazonBedrockProviderDirectConfi
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigAmazonBedrockProviderDirectConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4678,7 +4678,7 @@ func (s *state) refsOfModelProviderServiceConfigAnthropicProviderConfig(o *catal
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigAnthropicProviderConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4720,7 +4720,7 @@ func (s *state) refsOfModelProviderServiceConfigAnthropicProviderDirectConfig(o 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigAnthropicProviderDirectConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4756,7 +4756,7 @@ func (s *state) refsOfModelProviderServiceConfigAwsAccessKey(o *catalog.ModelPro
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigAwsAccessKey(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4792,7 +4792,7 @@ func (s *state) refsOfModelProviderServiceConfigAzureOpenAiProviderConfig(o *cat
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigAzureOpenAiProviderConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4827,7 +4827,7 @@ func (s *state) refsOfModelProviderServiceConfigAzureOpenAiProviderDirectConfig(
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigAzureOpenAiProviderDirectConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4881,7 +4881,7 @@ func (s *state) refsOfModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(o
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4917,7 +4917,7 @@ func (s *state) refsOfModelProviderServiceConfigCustomProviderConfig(o *catalog.
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigCustomProviderConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4951,7 +4951,7 @@ func (s *state) refsOfModelProviderServiceConfigCustomProviderDirectConfig(o *ca
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigCustomProviderDirectConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -4996,7 +4996,7 @@ func (s *state) refsOfModelProviderServiceConfigEntraServicePrincipal(o *catalog
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigEntraServicePrincipal(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5035,7 +5035,7 @@ func (s *state) refsOfModelProviderServiceConfigGeminiEnterpriseProviderConfig(o
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigGeminiEnterpriseProviderConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5069,7 +5069,7 @@ func (s *state) refsOfModelProviderServiceConfigGeminiEnterpriseProviderDirectCo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5117,7 +5117,7 @@ func (s *state) refsOfModelProviderServiceConfigMicrosoftFoundryProviderConfig(o
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigMicrosoftFoundryProviderConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5152,7 +5152,7 @@ func (s *state) refsOfModelProviderServiceConfigMicrosoftFoundryProviderDirectCo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5206,7 +5206,7 @@ func (s *state) refsOfModelProviderServiceConfigModelTargetConfig(o *catalog.Mod
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigModelTargetConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5255,7 +5255,7 @@ func (s *state) refsOfModelProviderServiceConfigOpenAiProviderConfig(o *catalog.
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigOpenAiProviderConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5288,7 +5288,7 @@ func (s *state) refsOfModelProviderServiceConfigOpenAiProviderDirectConfig(o *ca
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigOpenAiProviderDirectConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5327,7 +5327,7 @@ func (s *state) refsOfModelProviderServiceConfigProviderPricingConfig(o *catalog
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigProviderPricingConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5351,7 +5351,7 @@ func (s *state) refsOfModelProviderServiceConfigProviderSecret(o *catalog.ModelP
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderServiceConfigProviderSecret(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5401,7 +5401,7 @@ func (s *state) refsOfModelServiceConfig(o *catalog.ModelServiceConfig, m *Model
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelServiceConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5464,7 +5464,7 @@ func (s *state) refsOfModelServiceConfigDestinationConfig(o *catalog.ModelServic
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelServiceConfigDestinationConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5521,7 +5521,7 @@ func (s *state) refsOfModelServiceConfigExternalModelConfig(o *catalog.ModelServ
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelServiceConfigExternalModelConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5554,7 +5554,7 @@ func (s *state) refsOfModelServiceConfigFallbackConfig(o *catalog.ModelServiceCo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelServiceConfigFallbackConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5611,7 +5611,7 @@ func (s *state) refsOfModelServiceConfigRoutingConfig(o *catalog.ModelServiceCon
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelServiceConfigRoutingConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5673,7 +5673,7 @@ func (s *state) refsOfMonitorDataClassificationConfig(o *catalog.MonitorDataClas
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMonitorDataClassificationConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5697,7 +5697,7 @@ func (s *state) refsOfMonitorDestination(o *catalog.MonitorDestination, m *Monit
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMonitorDestination(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5740,7 +5740,7 @@ func (s *state) refsOfMonitorInferenceLog(o *catalog.MonitorInferenceLog, m *Mon
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMonitorInferenceLog(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5801,7 +5801,7 @@ func (s *state) refsOfMonitorMetric(o *catalog.MonitorMetric, m *MonitorMetricMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMonitorMetric(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5857,7 +5857,7 @@ func (s *state) refsOfMonitorNotifications(o *catalog.MonitorNotifications, m *M
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMonitorNotifications(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5902,7 +5902,7 @@ func (s *state) refsOfMonitorTimeSeries(o *catalog.MonitorTimeSeries, m *Monitor
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMonitorTimeSeries(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5948,7 +5948,7 @@ func (s *state) refsOfPrivilegeAssignment(o *catalog.PrivilegeAssignment, m *Pri
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePrivilegeAssignment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -5991,7 +5991,7 @@ func (s *state) refsOfRateLimit(o *catalog.RateLimit, m *RateLimitMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRateLimit(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6024,7 +6024,7 @@ func (s *state) refsOfRegisteredModelAlias(o *catalog.RegisteredModelAlias, m *R
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRegisteredModelAlias(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6088,7 +6088,7 @@ func (s *state) refsOfAutoScale(o *compute.AutoScale, m *AutoScaleMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAutoScale(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6117,7 +6117,7 @@ func (s *state) refsOfAwsAttributes(o *compute.AwsAttributes, m *AwsAttributesMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAwsAttributes(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6155,7 +6155,7 @@ func (s *state) refsOfAzureAttributes(o *compute.AzureAttributes, m *AzureAttrib
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAzureAttributes(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6195,7 +6195,7 @@ func (s *state) refsOfClientsTypes(o *compute.ClientsTypes, m *ClientsTypesMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeClientsTypes(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6221,7 +6221,7 @@ func (s *state) refsOfClusterLogConf(o *compute.ClusterLogConf, m *ClusterLogCon
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeClusterLogConf(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6294,7 +6294,7 @@ func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeClusterSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6559,7 +6559,7 @@ func (s *state) refsOfDiskSpec(o *compute.DiskSpec, m *DiskSpecMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDiskSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6610,7 +6610,7 @@ func (s *state) refsOfDockerImage(o *compute.DockerImage, m *DockerImageMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDockerImage(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6647,7 +6647,7 @@ func (s *state) refsOfEnvironment(o *compute.Environment, m *EnvironmentMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEnvironment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6727,7 +6727,7 @@ func (s *state) refsOfGcpAttributes(o *compute.GcpAttributes, m *GcpAttributesMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGcpAttributes(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6775,7 +6775,7 @@ func (s *state) refsOfInitScriptInfo(o *compute.InitScriptInfo, m *InitScriptInf
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeInitScriptInfo(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6862,7 +6862,7 @@ func (s *state) refsOfInstancePoolAwsAttributes(o *compute.InstancePoolAwsAttrib
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeInstancePoolAwsAttributes(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6895,7 +6895,7 @@ func (s *state) refsOfInstancePoolAzureAttributes(o *compute.InstancePoolAzureAt
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeInstancePoolAzureAttributes(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6925,7 +6925,7 @@ func (s *state) refsOfInstancePoolGcpAttributes(o *compute.InstancePoolGcpAttrib
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeInstancePoolGcpAttributes(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -6957,7 +6957,7 @@ func (s *state) refsOfLibrary(o *compute.Library, m *LibraryMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLibrary(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7035,7 +7035,7 @@ func (s *state) refsOfMavenLibrary(o *compute.MavenLibrary, m *MavenLibraryMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMavenLibrary(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7084,7 +7084,7 @@ func (s *state) refsOfNodeTypeFlexibility(o *compute.NodeTypeFlexibility, m *Nod
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeNodeTypeFlexibility(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7148,7 +7148,7 @@ func (s *state) refsOfS3StorageInfo(o *compute.S3StorageInfo, m *S3StorageInfoMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeS3StorageInfo(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7196,7 +7196,7 @@ func (s *state) refsOfWorkloadType(o *compute.WorkloadType, m *WorkloadTypeMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeWorkloadType(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7235,7 +7235,7 @@ func (s *state) refsOfArtifact(o *config.Artifact, m *ArtifactMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeArtifact(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7340,7 +7340,7 @@ func (s *state) refsOfBundle(o *config.Bundle, m *BundleMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeBundle(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7414,7 +7414,7 @@ func (s *state) refsOfDeployment(o *config.Deployment, m *DeploymentMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDeployment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7455,7 +7455,7 @@ func (s *state) refsOfExperimental(o *config.Experimental, m *ExperimentalMeta) 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeExperimental(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7536,7 +7536,7 @@ func (s *state) refsOfLock(o *config.Lock, m *LockMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLock(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7564,7 +7564,7 @@ func (s *state) refsOfPresets(o *config.Presets, m *PresetsMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePresets(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7620,7 +7620,7 @@ func (s *state) refsOfPyDABs(o *config.PyDABs, m *PyDABsMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePyDABs(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7645,7 +7645,7 @@ func (s *state) refsOfPython(o *config.Python, m *PythonMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePython(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -7754,7 +7754,7 @@ func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeResources(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -8647,7 +8647,7 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRoot(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -8857,7 +8857,7 @@ func (s *state) refsOfScript(o *config.Script, m *ScriptMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeScript(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -8912,7 +8912,7 @@ func (s *state) refsOfSync(o *config.Sync, m *SyncMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSync(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9003,7 +9003,7 @@ func (s *state) refsOfTarget(o *config.Target, m *TargetMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTarget(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9160,7 +9160,7 @@ func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeUser(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9296,7 +9296,7 @@ func (s *state) refsOfWorkspace(o *config.Workspace, m *WorkspaceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeWorkspace(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9413,7 +9413,7 @@ func (s *state) refsOfDeltaTableSyncInfo(o *database.DeltaTableSyncInfo, m *Delt
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDeltaTableSyncInfo(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9453,7 +9453,7 @@ func (s *state) refsOfSyncedTableContinuousUpdateStatus(o *database.SyncedTableC
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTableContinuousUpdateStatus(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9489,7 +9489,7 @@ func (s *state) refsOfSyncedTableFailedStatus(o *database.SyncedTableFailedStatu
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTableFailedStatus(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9520,7 +9520,7 @@ func (s *state) refsOfSyncedTablePipelineProgress(o *database.SyncedTablePipelin
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTablePipelineProgress(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9547,7 +9547,7 @@ func (s *state) refsOfSyncedTablePosition(o *database.SyncedTablePosition, m *Sy
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTablePosition(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9586,7 +9586,7 @@ func (s *state) refsOfSyncedTableProvisioningStatus(o *database.SyncedTableProvi
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTableProvisioningStatus(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9623,7 +9623,7 @@ func (s *state) refsOfSyncedTableSpec(o *database.SyncedTableSpec, m *SyncedTabl
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTableSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9704,7 +9704,7 @@ func (s *state) refsOfSyncedTableSpecTypeOverride(o *database.SyncedTableSpecTyp
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTableSpecTypeOverride(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9738,7 +9738,7 @@ func (s *state) refsOfSyncedTableStatus(o *database.SyncedTableStatus, m *Synced
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTableStatus(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9817,7 +9817,7 @@ func (s *state) refsOfSyncedTableTriggeredUpdateStatus(o *database.SyncedTableTr
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTableTriggeredUpdateStatus(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9854,7 +9854,7 @@ func (s *state) refsOfAnomalyDetectionConfig(o *dataquality.AnomalyDetectionConf
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAnomalyDetectionConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -9926,7 +9926,7 @@ func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDataProfilingConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10064,7 +10064,7 @@ func (s *state) refsOfDataProfilingCustomMetric(o *dataquality.DataProfilingCust
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDataProfilingCustomMetric(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10119,7 +10119,7 @@ func (s *state) refsOfInferenceLogConfig(o *dataquality.InferenceLogConfig, m *I
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeInferenceLogConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10175,7 +10175,7 @@ func (s *state) refsOfNotificationDestination(o *dataquality.NotificationDestina
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeNotificationDestination(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10238,7 +10238,7 @@ func (s *state) refsOfNotificationSettings(o *dataquality.NotificationSettings, 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeNotificationSettings(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10283,7 +10283,7 @@ func (s *state) refsOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig, m *TimeS
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTimeSeriesConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10337,7 +10337,7 @@ func (s *state) refsOfGenieAgentBenchmarkQuestion(o *genieagents.GenieAgentBench
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentBenchmarkQuestion(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10387,7 +10387,7 @@ func (s *state) refsOfGenieAgentBenchmarks(o *genieagents.GenieAgentBenchmarks, 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentBenchmarks(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10431,7 +10431,7 @@ func (s *state) refsOfGenieAgentColumnConfig(o *genieagents.GenieAgentColumnConf
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentColumnConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10483,7 +10483,7 @@ func (s *state) refsOfGenieAgentConfig(o *genieagents.GenieAgentConfig, m *Genie
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10527,7 +10527,7 @@ func (s *state) refsOfGenieAgentDefinition(o *genieagents.GenieAgentDefinition, 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentDefinition(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10587,7 +10587,7 @@ func (s *state) refsOfGenieAgentExampleQuestionSql(o *genieagents.GenieAgentExam
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentExampleQuestionSql(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10643,7 +10643,7 @@ func (s *state) refsOfGenieAgentInstructions(o *genieagents.GenieAgentInstructio
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentInstructions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10729,7 +10729,7 @@ func (s *state) refsOfGenieAgentJoinSpec(o *genieagents.GenieAgentJoinSpec, m *G
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentJoinSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10789,7 +10789,7 @@ func (s *state) refsOfGenieAgentResources(o *genieagents.GenieAgentResources, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentResources(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10890,7 +10890,7 @@ func (s *state) refsOfGenieAgentSqlExpression(o *genieagents.GenieAgentSqlExpres
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentSqlExpression(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -10948,7 +10948,7 @@ func (s *state) refsOfGenieAgentSqlFilter(o *genieagents.GenieAgentSqlFilter, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentSqlFilter(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11012,7 +11012,7 @@ func (s *state) refsOfGenieAgentSqlMeasure(o *genieagents.GenieAgentSqlMeasure, 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentSqlMeasure(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11070,7 +11070,7 @@ func (s *state) refsOfGenieAgentSqlParameter(o *genieagents.GenieAgentSqlParamet
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentSqlParameter(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11122,7 +11122,7 @@ func (s *state) refsOfGenieAgentSqlParameterDefaultValue(o *genieagents.GenieAge
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentSqlParameterDefaultValue(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11176,7 +11176,7 @@ func (s *state) refsOfGenieAgentSqlSnippets(o *genieagents.GenieAgentSqlSnippets
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentSqlSnippets(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11251,7 +11251,7 @@ func (s *state) refsOfGenieAgentTable(o *genieagents.GenieAgentTable, m *GenieAg
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgentTable(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11316,7 +11316,7 @@ func (s *state) refsOfComplexValue(o *iam.ComplexValue, m *ComplexValueMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeComplexValue(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11364,7 +11364,7 @@ func (s *state) refsOfAiClassifyFunction(o *jobs.AiClassifyFunction, m *AiClassi
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiClassifyFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11403,7 +11403,7 @@ func (s *state) refsOfAiClassifyFunctionInlineLabels(o *jobs.AiClassifyFunctionI
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiClassifyFunctionInlineLabels(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11454,7 +11454,7 @@ func (s *state) refsOfAiExtractFunction(o *jobs.AiExtractFunction, m *AiExtractF
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiExtractFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11495,7 +11495,7 @@ func (s *state) refsOfAiFunctionTask(o *jobs.AiFunctionTask, m *AiFunctionTaskMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiFunctionTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11570,7 +11570,7 @@ func (s *state) refsOfAiParseDocumentFunction(o *jobs.AiParseDocumentFunction, m
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiParseDocumentFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11618,7 +11618,7 @@ func (s *state) refsOfAiRuntimeTask(o *jobs.AiRuntimeTask, m *AiRuntimeTaskMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiRuntimeTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11684,7 +11684,7 @@ func (s *state) refsOfAlertTask(o *jobs.AlertTask, m *AlertTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAlertTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11769,7 +11769,7 @@ func (s *state) refsOfCleanRoomsNotebookTask(o *jobs.CleanRoomsNotebookTask, m *
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeCleanRoomsNotebookTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11834,7 +11834,7 @@ func (s *state) refsOfComputeConfig(o *jobs.ComputeConfig, m *ComputeConfigMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeComputeConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11864,7 +11864,7 @@ func (s *state) refsOfComputeSpec(o *jobs.ComputeSpec, m *ComputeSpecMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeComputeSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11909,7 +11909,7 @@ func (s *state) refsOfContinuous(o *jobs.Continuous, m *ContinuousMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeContinuous(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11948,7 +11948,7 @@ func (s *state) refsOfContinuousTriggerConfiguration(o *jobs.ContinuousTriggerCo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeContinuousTriggerConfiguration(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -11984,7 +11984,7 @@ func (s *state) refsOfjobs_CronSchedule(o *jobs.CronSchedule, m *jobs_CronSchedu
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodejobs_CronSchedule(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12036,7 +12036,7 @@ func (s *state) refsOfDashboardTask(o *jobs.DashboardTask, m *DashboardTaskMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDashboardTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12101,7 +12101,7 @@ func (s *state) refsOfDbtCloudTask(o *jobs.DbtCloudTask, m *DbtCloudTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDbtCloudTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12137,7 +12137,7 @@ func (s *state) refsOfDbtTask(o *jobs.DbtTask, m *DbtTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDbtTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12198,7 +12198,7 @@ func (s *state) refsOfDeltaTableSource(o *jobs.DeltaTableSource, m *DeltaTableSo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDeltaTableSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12247,7 +12247,7 @@ func (s *state) refsOfDeploymentSpec(o *jobs.DeploymentSpec, m *DeploymentSpecMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDeploymentSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12284,7 +12284,7 @@ func (s *state) refsOfFileArrivalTriggerConfiguration(o *jobs.FileArrivalTrigger
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFileArrivalTriggerConfiguration(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12312,7 +12312,7 @@ func (s *state) refsOfForEachTask(o *jobs.ForEachTask, m *ForEachTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeForEachTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12345,7 +12345,7 @@ func (s *state) refsOfGenAiComputeTask(o *jobs.GenAiComputeTask, m *GenAiCompute
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenAiComputeTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12407,7 +12407,7 @@ func (s *state) refsOfjobs_GitSource(o *jobs.GitSource, m *jobs_GitSourceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodejobs_GitSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12474,7 +12474,7 @@ func (s *state) refsOfJobCluster(o *jobs.JobCluster, m *JobClusterMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobCluster(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12528,7 +12528,7 @@ func (s *state) refsOfJobCompletionTriggerConfiguration(o *jobs.JobCompletionTri
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobCompletionTriggerConfiguration(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12603,7 +12603,7 @@ func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *Jo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobEmailNotifications(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12760,7 +12760,7 @@ func (s *state) refsOfJobEnvironment(o *jobs.JobEnvironment, m *JobEnvironmentMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobEnvironment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12796,7 +12796,7 @@ func (s *state) refsOfJobEnvironmentVariables(o *jobs.JobEnvironmentVariables, m
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobEnvironmentVariables(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12833,7 +12833,7 @@ func (s *state) refsOfJobEnvironmentVariablesSpec(o *jobs.JobEnvironmentVariable
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobEnvironmentVariablesSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12903,7 +12903,7 @@ func (s *state) refsOfJobNotificationSettings(o *jobs.JobNotificationSettings, m
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobNotificationSettings(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12960,7 +12960,7 @@ func (s *state) refsOfJobsHealthRule(o *jobs.JobsHealthRule, m *JobsHealthRuleMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobsHealthRule(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -12990,7 +12990,7 @@ func (s *state) refsOfJobsHealthRules(o *jobs.JobsHealthRules, m *JobsHealthRule
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobsHealthRules(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13031,7 +13031,7 @@ func (s *state) refsOfMaintenanceWindow(o *jobs.MaintenanceWindow, m *Maintenanc
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMaintenanceWindow(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13063,7 +13063,7 @@ func (s *state) refsOfModelTriggerConfiguration(o *jobs.ModelTriggerConfiguratio
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelTriggerConfiguration(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13112,7 +13112,7 @@ func (s *state) refsOfNotebookTask(o *jobs.NotebookTask, m *NotebookTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeNotebookTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13171,7 +13171,7 @@ func (s *state) refsOfPeriodicTriggerConfiguration(o *jobs.PeriodicTriggerConfig
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePeriodicTriggerConfiguration(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13202,7 +13202,7 @@ func (s *state) refsOfPipelineParams(o *jobs.PipelineParams, m *PipelineParamsMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineParams(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13307,7 +13307,7 @@ func (s *state) refsOfPipelineTask(o *jobs.PipelineTask, m *PipelineTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13436,7 +13436,7 @@ func (s *state) refsOfPowerBiModel(o *jobs.PowerBiModel, m *PowerBiModelMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePowerBiModel(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13489,7 +13489,7 @@ func (s *state) refsOfPowerBiTask(o *jobs.PowerBiTask, m *PowerBiTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePowerBiTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13545,7 +13545,7 @@ func (s *state) refsOfPythonOperatorTask(o *jobs.PythonOperatorTask, m *PythonOp
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePythonOperatorTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13599,7 +13599,7 @@ func (s *state) refsOfPythonWheelTask(o *jobs.PythonWheelTask, m *PythonWheelTas
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePythonWheelTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13686,7 +13686,7 @@ func (s *state) refsOfQueueSettings(o *jobs.QueueSettings, m *QueueSettingsMeta)
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeQueueSettings(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13719,7 +13719,7 @@ func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRunJobTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13933,7 +13933,7 @@ func (s *state) refsOfSparkJarTask(o *jobs.SparkJarTask, m *SparkJarTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSparkJarTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -13982,7 +13982,7 @@ func (s *state) refsOfSparkPythonTask(o *jobs.SparkPythonTask, m *SparkPythonTas
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSparkPythonTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14031,7 +14031,7 @@ func (s *state) refsOfSparkSubmitTask(o *jobs.SparkSubmitTask, m *SparkSubmitTas
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSparkSubmitTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14074,7 +14074,7 @@ func (s *state) refsOfSparseCheckout(o *jobs.SparseCheckout, m *SparseCheckoutMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSparseCheckout(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14117,7 +14117,7 @@ func (s *state) refsOfSqlConditionConfiguration(o *jobs.SqlConditionConfiguratio
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSqlConditionConfiguration(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14172,7 +14172,7 @@ func (s *state) refsOfSqlTask(o *jobs.SqlTask, m *SqlTaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSqlTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14262,7 +14262,7 @@ func (s *state) refsOfSqlTaskAlert(o *jobs.SqlTaskAlert, m *SqlTaskAlertMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSqlTaskAlert(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14307,7 +14307,7 @@ func (s *state) refsOfSqlTaskDashboard(o *jobs.SqlTaskDashboard, m *SqlTaskDashb
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSqlTaskDashboard(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14380,7 +14380,7 @@ func (s *state) refsOfSubscription(o *jobs.Subscription, m *SubscriptionMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSubscription(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14434,7 +14434,7 @@ func (s *state) refsOfSubscriptionAttachment(o *jobs.SubscriptionAttachment, m *
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSubscriptionAttachment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14477,7 +14477,7 @@ func (s *state) refsOfSubscriptionAttachmentDataAttachment(o *jobs.SubscriptionA
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSubscriptionAttachmentDataAttachment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14530,7 +14530,7 @@ func (s *state) refsOfSubscriptionAttachmentPageAttachment(o *jobs.SubscriptionA
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSubscriptionAttachmentPageAttachment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14587,7 +14587,7 @@ func (s *state) refsOfTableUpdateTriggerConfiguration(o *jobs.TableUpdateTrigger
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTableUpdateTriggerConfiguration(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -14667,7 +14667,7 @@ func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTask(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15005,7 +15005,7 @@ func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTaskEmailNotifications(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15164,7 +15164,7 @@ func (s *state) refsOfTaskNotificationSettings(o *jobs.TaskNotificationSettings,
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTaskNotificationSettings(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15196,7 +15196,7 @@ func (s *state) refsOfTriggerConfiguration(o *jobs.TriggerConfiguration, m *Trig
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTriggerConfiguration(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15304,7 +15304,7 @@ func (s *state) refsOfTriggerConfigurationOverrides(o *jobs.TriggerConfiguration
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTriggerConfigurationOverrides(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15359,7 +15359,7 @@ func (s *state) refsOfTriggerSettings(o *jobs.TriggerSettings, m *TriggerSetting
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTriggerSettings(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15458,7 +15458,7 @@ func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *Webh
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeWebhookNotifications(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15618,7 +15618,7 @@ func (s *state) refsOfAggregationFunction(o *ml.AggregationFunction, m *Aggregat
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAggregationFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15805,7 +15805,7 @@ func (s *state) refsOfApproxCountDistinctFunction(o *ml.ApproxCountDistinctFunct
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeApproxCountDistinctFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15834,7 +15834,7 @@ func (s *state) refsOfApproxPercentileFunction(o *ml.ApproxPercentileFunction, m
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeApproxPercentileFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15894,7 +15894,7 @@ func (s *state) refsOfml_CronSchedule(o *ml.CronSchedule, m *ml_CronScheduleMeta
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeml_CronSchedule(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15927,7 +15927,7 @@ func (s *state) refsOfCustomUdf(o *ml.CustomUdf, m *CustomUdfMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeCustomUdf(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -15978,7 +15978,7 @@ func (s *state) refsOfDataSource(o *ml.DataSource, m *DataSourceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDataSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16099,7 +16099,7 @@ func (s *state) refsOfml_DeltaTableSource(o *ml.DeltaTableSource, m *ml_DeltaTab
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeml_DeltaTableSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16166,7 +16166,7 @@ func (s *state) refsOfEntityBinding(o *ml.EntityBinding, m *EntityBindingMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEntityBinding(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16214,7 +16214,7 @@ func (s *state) refsOfExperimentTraceLocation(o *ml.ExperimentTraceLocation, m *
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeExperimentTraceLocation(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16250,7 +16250,7 @@ func (s *state) refsOfFeatureFunction(o *ml.FeatureFunction, m *FeatureFunctionM
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFeatureFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16311,7 +16311,7 @@ func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFeatureLookup(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16444,7 +16444,7 @@ func (s *state) refsOfFeatureViewSource(o *ml.FeatureViewSource, m *FeatureViewS
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFeatureViewSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16487,7 +16487,7 @@ func (s *state) refsOfFeatures(o *ml.Features, m *FeaturesMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFeatures(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16548,7 +16548,7 @@ func (s *state) refsOfFirstDistinctFunction(o *ml.FirstDistinctFunction, m *Firs
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFirstDistinctFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16575,7 +16575,7 @@ func (s *state) refsOfFirstFunction(o *ml.FirstFunction, m *FirstFunctionMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFirstFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16603,7 +16603,7 @@ func (s *state) refsOfFirstNFunction(o *ml.FirstNFunction, m *FirstNFunctionMeta
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFirstNFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16630,7 +16630,7 @@ func (s *state) refsOfFlatSchema(o *ml.FlatSchema, m *FlatSchemaMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFlatSchema(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16676,7 +16676,7 @@ func (s *state) refsOfFunction(o *ml.Function, m *FunctionMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16774,7 +16774,7 @@ func (s *state) refsOfIcebergTableSource(o *ml.IcebergTableSource, m *IcebergTab
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeIcebergTableSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16828,7 +16828,7 @@ func (s *state) refsOfInputReference(o *ml.InputReference, m *InputReferenceMeta
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeInputReference(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16862,7 +16862,7 @@ func (s *state) refsOfJobContext(o *ml.JobContext, m *JobContextMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobContext(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16887,7 +16887,7 @@ func (s *state) refsOfKafkaSource(o *ml.KafkaSource, m *KafkaSourceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeKafkaSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16944,7 +16944,7 @@ func (s *state) refsOfLastDistinctFunction(o *ml.LastDistinctFunction, m *LastDi
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLastDistinctFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16971,7 +16971,7 @@ func (s *state) refsOfLastFunction(o *ml.LastFunction, m *LastFunctionMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLastFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -16999,7 +16999,7 @@ func (s *state) refsOfLastNFunction(o *ml.LastNFunction, m *LastNFunctionMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLastNFunction(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17027,7 +17027,7 @@ func (s *state) refsOfLineageContext(o *ml.LineageContext, m *LineageContextMeta
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLineageContext(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17061,7 +17061,7 @@ func (s *state) refsOfLookup(o *ml.Lookup, m *LookupMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLookup(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17110,7 +17110,7 @@ func (s *state) refsOfMaterializationDurationWarningNotification(o *ml.Materiali
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMaterializationDurationWarningNotification(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17179,7 +17179,7 @@ func (s *state) refsOfMaterializationFailureNotification(o *ml.MaterializationFa
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMaterializationFailureNotification(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17243,7 +17243,7 @@ func (s *state) refsOfMaterializationNotifications(o *ml.MaterializationNotifica
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMaterializationNotifications(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17295,7 +17295,7 @@ func (s *state) refsOfMaterializationSuccessNotification(o *ml.MaterializationSu
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMaterializationSuccessNotification(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17367,7 +17367,7 @@ func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *Material
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMaterializedFeature(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17558,7 +17558,7 @@ func (s *state) refsOfOnlineStoreConfig(o *ml.OnlineStoreConfig, m *OnlineStoreC
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeOnlineStoreConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17603,7 +17603,7 @@ func (s *state) refsOfOnlineStoreConfigServingOptimizations(o *ml.OnlineStoreCon
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeOnlineStoreConfigServingOptimizations(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17627,7 +17627,7 @@ func (s *state) refsOfPipRequirements(o *ml.PipRequirements, m *PipRequirementsM
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipRequirements(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17679,7 +17679,7 @@ func (s *state) refsOfRequestSource(o *ml.RequestSource, m *RequestSourceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRequestSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17716,7 +17716,7 @@ func (s *state) refsOfRollingWindow(o *ml.RollingWindow, m *RollingWindowMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRollingWindow(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17762,7 +17762,7 @@ func (s *state) refsOfSawtoothWindow(o *ml.SawtoothWindow, m *SawtoothWindowMeta
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSawtoothWindow(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17835,7 +17835,7 @@ func (s *state) refsOfSdpSource(o *ml.SdpSource, m *SdpSourceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSdpSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17906,7 +17906,7 @@ func (s *state) refsOfSecondaryKeys(o *ml.SecondaryKeys, m *SecondaryKeysMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSecondaryKeys(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17940,7 +17940,7 @@ func (s *state) refsOfSlidingWindow(o *ml.SlidingWindow, m *SlidingWindowMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSlidingWindow(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -17988,7 +17988,7 @@ func (s *state) refsOfSourceLateness(o *ml.SourceLateness, m *SourceLatenessMeta
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSourceLateness(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18033,7 +18033,7 @@ func (s *state) refsOfStreamSource(o *ml.StreamSource, m *StreamSourceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeStreamSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18079,7 +18079,7 @@ func (s *state) refsOfStreamingMode(o *ml.StreamingMode, m *StreamingModeMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeStreamingMode(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18117,7 +18117,7 @@ func (s *state) refsOfTableTrigger(o *ml.TableTrigger, m *TableTriggerMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTableTrigger(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18167,7 +18167,7 @@ func (s *state) refsOfTimeWindow(o *ml.TimeWindow, m *TimeWindowMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTimeWindow(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18252,7 +18252,7 @@ func (s *state) refsOfTumblingWindow(o *ml.TumblingWindow, m *TumblingWindowMeta
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTumblingWindow(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18324,7 +18324,7 @@ func (s *state) refsOfAdobeAnalyticsOptions(o *pipelines.AdobeAnalyticsOptions, 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAdobeAnalyticsOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18367,7 +18367,7 @@ func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18486,7 +18486,7 @@ func (s *state) refsOfApiSourceConnectorConfig(o *pipelines.ApiSourceConnectorCo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeApiSourceConnectorConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18536,7 +18536,7 @@ func (s *state) refsOfApiSourceConnectorOptions(o *pipelines.ApiSourceConnectorO
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeApiSourceConnectorOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18587,7 +18587,7 @@ func (s *state) refsOfAutoFullRefreshPolicy(o *pipelines.AutoFullRefreshPolicy, 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAutoFullRefreshPolicy(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18611,7 +18611,7 @@ func (s *state) refsOfAvroTransformerOptions(o *pipelines.AvroTransformerOptions
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAvroTransformerOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18653,7 +18653,7 @@ func (s *state) refsOfConfluenceConnectorOptions(o *pipelines.ConfluenceConnecto
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeConfluenceConnectorOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18725,7 +18725,7 @@ func (s *state) refsOfConnectorOptions(o *pipelines.ConnectorOptions, m *Connect
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeConnectorOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -18960,7 +18960,7 @@ func (s *state) refsOfFileIngestionOptions(o *pipelines.FileIngestionOptions, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFileIngestionOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19052,7 +19052,7 @@ func (s *state) refsOfFilters(o *pipelines.Filters, m *FiltersMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFilters(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19122,7 +19122,7 @@ func (s *state) refsOfGoogleAdsCustomReportOptions(o *pipelines.GoogleAdsCustomR
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGoogleAdsCustomReportOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19207,7 +19207,7 @@ func (s *state) refsOfGoogleAdsOptions(o *pipelines.GoogleAdsOptions, m *GoogleA
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGoogleAdsOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19246,7 +19246,7 @@ func (s *state) refsOfGoogleDriveOptions(o *pipelines.GoogleDriveOptions, m *Goo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGoogleDriveOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19287,7 +19287,7 @@ func (s *state) refsOfIngestionConfig(o *pipelines.IngestionConfig, m *Ingestion
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeIngestionConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19338,7 +19338,7 @@ func (s *state) refsOfIngestionGatewayPipelineDefinition(o *pipelines.IngestionG
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeIngestionGatewayPipelineDefinition(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19391,7 +19391,7 @@ func (s *state) refsOfIngestionPipelineDefinition(o *pipelines.IngestionPipeline
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeIngestionPipelineDefinition(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19491,7 +19491,7 @@ func (s *state) refsOfIngestionPipelineDefinitionFanoutOptions(o *pipelines.Inge
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeIngestionPipelineDefinitionFanoutOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19536,7 +19536,7 @@ func (s *state) refsOfIngestionPipelineDefinitionTableSpecificConfigQueryBasedCo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19584,7 +19584,7 @@ func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParameters(o *pipe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeIngestionPipelineDefinitionWorkdayReportParameters(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19660,7 +19660,7 @@ func (s *state) refsOfJiraConnectorOptions(o *pipelines.JiraConnectorOptions, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJiraConnectorOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19703,7 +19703,7 @@ func (s *state) refsOfJsonTransformerOptions(o *pipelines.JsonTransformerOptions
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJsonTransformerOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19743,7 +19743,7 @@ func (s *state) refsOfKafkaOptions(o *pipelines.KafkaOptions, m *KafkaOptionsMet
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeKafkaOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19837,7 +19837,7 @@ func (s *state) refsOfLinkedInAdsOptions(o *pipelines.LinkedInAdsOptions, m *Lin
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLinkedInAdsOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19874,7 +19874,7 @@ func (s *state) refsOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(o *pipeli
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLinkedInAdsOptionsLinkedInAdsCustomReportOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -19957,7 +19957,7 @@ func (s *state) refsOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMetaMarketingOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20061,7 +20061,7 @@ func (s *state) refsOfMetaMarketingOptionsMetaMarketingCustomReportOptions(o *pi
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMetaMarketingOptionsMetaMarketingCustomReportOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20158,7 +20158,7 @@ func (s *state) refsOfNotifications(o *pipelines.Notifications, m *Notifications
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeNotifications(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20220,7 +20220,7 @@ func (s *state) refsOfOneDriveOptions(o *pipelines.OneDriveOptions, m *OneDriveO
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeOneDriveOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20260,7 +20260,7 @@ func (s *state) refsOfOperationTimeWindow(o *pipelines.OperationTimeWindow, m *O
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeOperationTimeWindow(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20308,7 +20308,7 @@ func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOpti
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeOutlookOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20492,7 +20492,7 @@ func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineC
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineCluster(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20694,7 +20694,7 @@ func (s *state) refsOfPipelineClusterAutoscale(o *pipelines.PipelineClusterAutos
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineClusterAutoscale(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20739,7 +20739,7 @@ func (s *state) refsOfPipelineLibrary(o *pipelines.PipelineLibrary, m *PipelineL
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineLibrary(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20805,7 +20805,7 @@ func (s *state) refsOfPipelineTestEnvironment(o *pipelines.PipelineTestEnvironme
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineTestEnvironment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20848,7 +20848,7 @@ func (s *state) refsOfPipelineTestSource(o *pipelines.PipelineTestSource, m *Pip
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineTestSource(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20882,7 +20882,7 @@ func (s *state) refsOfPipelineTesting(o *pipelines.PipelineTesting, m *PipelineT
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineTesting(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20933,7 +20933,7 @@ func (s *state) refsOfPipelineTrigger(o *pipelines.PipelineTrigger, m *PipelineT
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelineTrigger(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -20975,7 +20975,7 @@ func (s *state) refsOfPipelinesEnvironment(o *pipelines.PipelinesEnvironment, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipelinesEnvironment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21021,7 +21021,7 @@ func (s *state) refsOfPostgresCatalogConfig(o *pipelines.PostgresCatalogConfig, 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresCatalogConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21064,7 +21064,7 @@ func (s *state) refsOfProtobufTransformerOptions(o *pipelines.ProtobufTransforme
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeProtobufTransformerOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21113,7 +21113,7 @@ func (s *state) refsOfRedditAdsOptions(o *pipelines.RedditAdsOptions, m *RedditA
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRedditAdsOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21150,7 +21150,7 @@ func (s *state) refsOfRedditAdsOptionsRedditAdsCustomReportOptions(o *pipelines.
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRedditAdsOptionsRedditAdsCustomReportOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21212,7 +21212,7 @@ func (s *state) refsOfReportSpec(o *pipelines.ReportSpec, m *ReportSpecMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeReportSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21258,7 +21258,7 @@ func (s *state) refsOfRestartWindow(o *pipelines.RestartWindow, m *RestartWindow
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRestartWindow(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21312,7 +21312,7 @@ func (s *state) refsOfSchemaRegistryConfig(o *pipelines.SchemaRegistryConfig, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSchemaRegistryConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21353,7 +21353,7 @@ func (s *state) refsOfSchemaSpec(o *pipelines.SchemaSpec, m *SchemaSpecMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSchemaSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21416,7 +21416,7 @@ func (s *state) refsOfSharepointOptions(o *pipelines.SharepointOptions, m *Share
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSharepointOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21455,7 +21455,7 @@ func (s *state) refsOfSmartsheetOptions(o *pipelines.SmartsheetOptions, m *Smart
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSmartsheetOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21479,7 +21479,7 @@ func (s *state) refsOfSourceCatalogConfig(o *pipelines.SourceCatalogConfig, m *S
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSourceCatalogConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21517,7 +21517,7 @@ func (s *state) refsOfSourceConfig(o *pipelines.SourceConfig, m *SourceConfigMet
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSourceConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21569,7 +21569,7 @@ func (s *state) refsOfTableSpec(o *pipelines.TableSpec, m *TableSpecMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTableSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21639,7 +21639,7 @@ func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *T
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTableSpecificConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21824,7 +21824,7 @@ func (s *state) refsOfTikTokAdsOptions(o *pipelines.TikTokAdsOptions, m *TikTokA
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTikTokAdsOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21906,7 +21906,7 @@ func (s *state) refsOfTikTokAdsOptionsTikTokAdsCustomReportOptions(o *pipelines.
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTikTokAdsOptionsTikTokAdsCustomReportOptions(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -21976,7 +21976,7 @@ func (s *state) refsOfTransformer(o *pipelines.Transformer, m *TransformerMeta) 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTransformer(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22042,7 +22042,7 @@ func (s *state) refsOfDailySchedule(o *postgres.DailySchedule, m *DailyScheduleM
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDailySchedule(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22068,7 +22068,7 @@ func (s *state) refsOfEndpointGroupSpec(o *postgres.EndpointGroupSpec, m *Endpoi
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEndpointGroupSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22092,7 +22092,7 @@ func (s *state) refsOfEndpointSettings(o *postgres.EndpointSettings, m *Endpoint
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEndpointSettings(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22143,7 +22143,7 @@ func (s *state) refsOfMonthlySchedule(o *postgres.MonthlySchedule, m *MonthlySch
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMonthlySchedule(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22195,7 +22195,7 @@ func (s *state) refsOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultE
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeProjectDefaultEndpointSettings(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22256,7 +22256,7 @@ func (s *state) refsOfRoleAttributes(o *postgres.RoleAttributes, m *RoleAttribut
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRoleAttributes(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22283,7 +22283,7 @@ func (s *state) refsOfScheduleCadence(o *postgres.ScheduleCadence, m *ScheduleCa
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeScheduleCadence(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22355,7 +22355,7 @@ func (s *state) refsOfSyncedTableSyncedTableSpecTypeOverride(o *postgres.SyncedT
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedTableSyncedTableSpecTypeOverride(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22385,7 +22385,7 @@ func (s *state) refsOfWeeklySchedule(o *postgres.WeeklySchedule, m *WeeklySchedu
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeWeeklySchedule(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22418,7 +22418,7 @@ func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAlert(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22578,7 +22578,7 @@ func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeApp(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22865,7 +22865,7 @@ func (s *state) refsOfAppConfig(o *resources.AppConfig, m *AppConfigMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAppConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -22957,7 +22957,7 @@ func (s *state) refsOfCatalog(o *resources.Catalog, m *CatalogMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeCatalog(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -23120,7 +23120,7 @@ func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeCluster(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -23445,7 +23445,7 @@ func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy, m *ClusterPolicy
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeClusterPolicy(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -23550,7 +23550,7 @@ func (s *state) refsOfDashboard(o *resources.Dashboard, m *DashboardMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDashboard(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -23647,7 +23647,7 @@ func (s *state) refsOfDataQualityMonitor(o *resources.DataQualityMonitor, m *Dat
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDataQualityMonitor(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -23711,7 +23711,7 @@ func (s *state) refsOfDatabaseCatalog(o *resources.DatabaseCatalog, m *DatabaseC
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDatabaseCatalog(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -23777,7 +23777,7 @@ func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *Databas
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDatabaseInstance(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -23944,7 +23944,7 @@ func (s *state) refsOfExternalLocation(o *resources.ExternalLocation, m *Externa
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeExternalLocation(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -24044,7 +24044,7 @@ func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFeature(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -24195,7 +24195,7 @@ func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec, m *FeatureSpecMeta) 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFeatureSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -24303,7 +24303,7 @@ func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieAgent(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -24408,7 +24408,7 @@ func (s *state) refsOfGenieSpace(o *resources.GenieSpace, m *GenieSpaceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeGenieSpace(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -24500,7 +24500,7 @@ func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMet
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeInstancePool(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -24707,7 +24707,7 @@ func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJob(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25045,7 +25045,7 @@ func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobRun(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25316,7 +25316,7 @@ func (s *state) refsOfJobRunLifecycle(o *resources.JobRunLifecycle, m *JobRunLif
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobRunLifecycle(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25383,7 +25383,7 @@ func (s *state) refsOfJobRunTrigger(o *resources.JobRunTrigger, m *JobRunTrigger
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobRunTrigger(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25416,7 +25416,7 @@ func (s *state) refsOfJobRunTriggersState(o *resources.JobRunTriggersState, m *J
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeJobRunTriggersState(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25496,7 +25496,7 @@ func (s *state) refsOfLifecycle(o *resources.Lifecycle, m *LifecycleMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLifecycle(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25539,7 +25539,7 @@ func (s *state) refsOfLifecycleWithStarted(o *resources.LifecycleWithStarted, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeLifecycleWithStarted(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25581,7 +25581,7 @@ func (s *state) refsOfMaterializationSet(o *resources.MaterializationSet, m *Mat
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMaterializationSet(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25642,7 +25642,7 @@ func (s *state) refsOfMcpService(o *resources.McpService, m *McpServiceMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMcpService(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25719,7 +25719,7 @@ func (s *state) refsOfMlflowExperiment(o *resources.MlflowExperiment, m *MlflowE
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMlflowExperiment(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25824,7 +25824,7 @@ func (s *state) refsOfMlflowModel(o *resources.MlflowModel, m *MlflowModelMeta) 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeMlflowModel(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25920,7 +25920,7 @@ func (s *state) refsOfModelProviderService(o *resources.ModelProviderService, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelProviderService(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -25996,7 +25996,7 @@ func (s *state) refsOfModelService(o *resources.ModelService, m *ModelServiceMet
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelService(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -26078,7 +26078,7 @@ func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeModelServingEndpoint(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -26267,7 +26267,7 @@ func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePipeline(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -26600,7 +26600,7 @@ func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBra
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresBranch(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -26682,7 +26682,7 @@ func (s *state) refsOfPostgresCatalog(o *resources.PostgresCatalog, m *PostgresC
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresCatalog(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -26737,7 +26737,7 @@ func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresD
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresDataApi(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -26858,7 +26858,7 @@ func (s *state) refsOfPostgresDatabase(o *resources.PostgresDatabase, m *Postgre
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresDatabase(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -26917,7 +26917,7 @@ func (s *state) refsOfPostgresEndpoint(o *resources.PostgresEndpoint, m *Postgre
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresEndpoint(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -26999,7 +26999,7 @@ func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresP
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresProject(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27108,7 +27108,7 @@ func (s *state) refsOfPostgresRole(o *resources.PostgresRole, m *PostgresRoleMet
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresRole(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27189,7 +27189,7 @@ func (s *state) refsOfPostgresSnapshotSchedule(o *resources.PostgresSnapshotSche
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresSnapshotSchedule(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27254,7 +27254,7 @@ func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *P
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodePostgresSyncedTable(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27389,7 +27389,7 @@ func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMoni
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeQualityMonitor(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27541,7 +27541,7 @@ func (s *state) refsOfRegisteredModel(o *resources.RegisteredModel, m *Registere
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRegisteredModel(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27648,7 +27648,7 @@ func (s *state) refsOfSchema(o *resources.Schema, m *SchemaMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSchema(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27755,7 +27755,7 @@ func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSecret(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27876,7 +27876,7 @@ func (s *state) refsOfSecretScope(o *resources.SecretScope, m *SecretScopeMeta) 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSecretScope(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -27963,7 +27963,7 @@ func (s *state) refsOfSnapshot(o *resources.Snapshot, m *SnapshotMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSnapshot(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28041,7 +28041,7 @@ func (s *state) refsOfSqlWarehouse(o *resources.SqlWarehouse, m *SqlWarehouseMet
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSqlWarehouse(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28156,7 +28156,7 @@ func (s *state) refsOfSyncedDatabaseTable(o *resources.SyncedDatabaseTable, m *S
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeSyncedDatabaseTable(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28235,7 +28235,7 @@ func (s *state) refsOfVectorSearchEndpoint(o *resources.VectorSearchEndpoint, m 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeVectorSearchEndpoint(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28321,7 +28321,7 @@ func (s *state) refsOfVectorSearchIndex(o *resources.VectorSearchIndex, m *Vecto
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeVectorSearchIndex(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28411,7 +28411,7 @@ func (s *state) refsOfVolume(o *resources.Volume, m *VolumeMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeVolume(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28501,7 +28501,7 @@ func (s *state) refsOfAiGatewayConfig(o *serving.AiGatewayConfig, m *AiGatewayCo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiGatewayConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28581,7 +28581,7 @@ func (s *state) refsOfAiGatewayGuardrailParameters(o *serving.AiGatewayGuardrail
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiGatewayGuardrailParameters(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28659,7 +28659,7 @@ func (s *state) refsOfAiGatewayGuardrails(o *serving.AiGatewayGuardrails, m *AiG
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiGatewayGuardrails(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28701,7 +28701,7 @@ func (s *state) refsOfAiGatewayInferenceTableConfig(o *serving.AiGatewayInferenc
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiGatewayInferenceTableConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28735,7 +28735,7 @@ func (s *state) refsOfAiGatewayRateLimit(o *serving.AiGatewayRateLimit, m *AiGat
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiGatewayRateLimit(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28768,7 +28768,7 @@ func (s *state) refsOfAiGatewayUsageTrackingConfig(o *serving.AiGatewayUsageTrac
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAiGatewayUsageTrackingConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28840,7 +28840,7 @@ func (s *state) refsOfAutoCaptureConfigInput(o *serving.AutoCaptureConfigInput, 
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAutoCaptureConfigInput(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28895,7 +28895,7 @@ func (s *state) refsOfCustomProviderConfig(o *serving.CustomProviderConfig, m *C
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeCustomProviderConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -28953,7 +28953,7 @@ func (s *state) refsOfEmailNotifications(o *serving.EmailNotifications, m *Email
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEmailNotifications(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29018,7 +29018,7 @@ func (s *state) refsOfEndpointCoreConfigInput(o *serving.EndpointCoreConfigInput
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEndpointCoreConfigInput(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29111,7 +29111,7 @@ func (s *state) refsOfExternalModel(o *serving.ExternalModel, m *ExternalModelMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeExternalModel(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29225,7 +29225,7 @@ func (s *state) refsOfFallbackConfig(o *serving.FallbackConfig, m *FallbackConfi
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeFallbackConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29309,7 +29309,7 @@ func (s *state) refsOfserving_RateLimit(o *serving.RateLimit, m *serving_RateLim
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeserving_RateLimit(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29339,7 +29339,7 @@ func (s *state) refsOfRoute(o *serving.Route, m *RouteMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeRoute(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29379,7 +29379,7 @@ func (s *state) refsOfServedEntityInput(o *serving.ServedEntityInput, m *ServedE
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeServedEntityInput(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29463,7 +29463,7 @@ func (s *state) refsOfServedModelInput(o *serving.ServedModelInput, m *ServedMod
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeServedModelInput(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29533,7 +29533,7 @@ func (s *state) refsOfTelemetryConfig(o *serving.TelemetryConfig, m *TelemetryCo
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTelemetryConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29593,7 +29593,7 @@ func (s *state) refsOfTelemetryInferenceTableConfig(o *serving.TelemetryInferenc
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTelemetryInferenceTableConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29620,7 +29620,7 @@ func (s *state) refsOfTrafficConfig(o *serving.TrafficConfig, m *TrafficConfigMe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTrafficConfig(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29717,7 +29717,7 @@ func (s *state) refsOfAlertV2Evaluation(o *sql.AlertV2Evaluation, m *AlertV2Eval
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAlertV2Evaluation(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29779,7 +29779,7 @@ func (s *state) refsOfAlertV2Notification(o *sql.AlertV2Notification, m *AlertV2
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAlertV2Notification(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29821,7 +29821,7 @@ func (s *state) refsOfAlertV2Operand(o *sql.AlertV2Operand, m *AlertV2OperandMet
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAlertV2Operand(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29876,7 +29876,7 @@ func (s *state) refsOfAlertV2OperandValue(o *sql.AlertV2OperandValue, m *AlertV2
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeAlertV2OperandValue(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -29951,7 +29951,7 @@ func (s *state) refsOfEndpointTags(o *sql.EndpointTags, m *EndpointTagsMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEndpointTags(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -30038,7 +30038,7 @@ func (s *state) refsOfTargetVariable(o *variable.TargetVariable, m *TargetVariab
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeTargetVariable(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -30084,7 +30084,7 @@ func (s *state) refsOfVariable(o *variable.Variable, m *VariableMeta) {
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeVariable(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -30132,7 +30132,7 @@ func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncV
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDeltaSyncVectorIndexSpecRequest(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -30238,7 +30238,7 @@ func (s *state) refsOfDirectAccessVectorIndexSpec(o *vectorsearch.DirectAccessVe
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeDirectAccessVectorIndexSpec(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})
@@ -30311,7 +30311,7 @@ func (s *state) refsOfEmbeddingVectorColumn(o *vectorsearch.EmbeddingVectorColum
 				s.refUpd = append(s.refUpd, func() {
 					self := m.Self
 					m.F[i] = FieldMeta{}
-					d.sdecodeEmbeddingVectorColumn(0, o, m)
+					d.sreflInto(0, o, m)
 					m.Self = self
 					s.refDecoded(d)
 				})

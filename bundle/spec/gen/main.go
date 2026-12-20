@@ -76,7 +76,9 @@ func run(specPath, outDir string, shrink bool) error {
 	if err != nil {
 		return err
 	}
-	e.splain.WriteString(shorthand)
+	// what the decoder applies while it reads a file: the shorthand of a target variable, and
+	// whether a variable written with no value is an empty definition
+	input := fmt.Sprintf("%s// emptyVariable is whether the spec has the rule variables.* default {}.\nconst emptyVariable = %v\n", shorthand, emptyVariable)
 	if stepDecls, err = loadSteps(outDir); err != nil {
 		return err
 	}
@@ -102,6 +104,7 @@ func run(specPath, outDir string, shrink bool) error {
 		{"gen_rules.go", rules},
 		{"gen_schema.go", flat},
 		{"gen_sdecode.go", e.sdecode.String() + e.splain.String()},
+		{"gen_input.go", input},
 	}
 	for _, f := range files {
 		if err := writeGo(filepath.Join(outDir, f.name), f.body, schema); err != nil {
