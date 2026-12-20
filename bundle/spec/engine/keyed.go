@@ -23,15 +23,15 @@ func (s *state) mergeResolvedKeys() {
 			continue
 		}
 		if len(j.JobClusters) == len(m.JobClustersMeta) && refKeyed(m.JobClustersMeta, jobClusterKeyMeta) {
-			j.JobClusters, m.JobClustersMeta = mergeByKey(j.JobClusters, m.JobClustersMeta, jobClusterKey, mergeJobCluster)
+			j.JobClusters, m.JobClustersMeta = mergeByKey(s.meta, j.JobClusters, m.JobClustersMeta, jobClusterKey, mergeJobCluster)
 			changed = true
 		}
 		if len(j.Tasks) == len(m.TasksMeta) && refKeyed(m.TasksMeta, taskKeyMeta) {
-			j.Tasks, m.TasksMeta = mergeByKey(j.Tasks, m.TasksMeta, taskKey, mergeTask)
+			j.Tasks, m.TasksMeta = mergeByKey(s.meta, j.Tasks, m.TasksMeta, taskKey, mergeTask)
 			changed = true
 		}
 		if len(j.Parameters) == len(m.ParametersMeta) && refKeyed(m.ParametersMeta, parameterKeyMeta) {
-			j.Parameters, m.ParametersMeta = mergeByKey(j.Parameters, m.ParametersMeta, parameterKey, mergeJobParameterDefinition)
+			j.Parameters, m.ParametersMeta = mergeByKey(s.meta, j.Parameters, m.ParametersMeta, parameterKey, mergeJobParameterDefinition)
 			changed = true
 		}
 	}
@@ -62,7 +62,7 @@ func refKeyed[M any](metas []M, key func(*M) *FieldMeta) bool {
 
 // mergeByKey merges every element into the first element with its key, the later values last, and
 // removes it, in the list and in the metas. The first elements keep their order.
-func mergeByKey[E, M any](list []E, metas []M, key func(*E) string, merge func(dst *E, dm *M, src *E, sm *M)) ([]E, []M) {
+func mergeByKey[E, M any](mm *Meta, list []E, metas []M, key func(*E) string, merge func(mm *Meta, dst *E, dm *M, src *E, sm *M)) ([]E, []M) {
 	n := 0
 	for i := range list {
 		first := -1
@@ -73,7 +73,7 @@ func mergeByKey[E, M any](list []E, metas []M, key func(*E) string, merge func(d
 			}
 		}
 		if first >= 0 {
-			merge(&list[first], &metas[first], &list[i], &metas[i])
+			merge(mm, &list[first], &metas[first], &list[i], &metas[i])
 			continue
 		}
 		list[n], metas[n] = list[i], metas[i]

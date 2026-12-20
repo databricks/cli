@@ -92,6 +92,23 @@ type Meta struct {
 	// RefSeen is set when a file wrote a string that may hold a reference. A load without one skips
 	// reference resolution.
 	RefSeen bool
+	// more are the other places of a value that was written more than once, by the place it is
+	// reported at (FieldMeta.Pos): a merge of two files, or of a target, saw a second definition.
+	// It is nil for a bundle whose values are each written once, which is the common case, so one
+	// position per field is all the merge maintains.
+	more map[Pos][]Pos
+}
+
+// also records that the value reported at primary was written at other too, with the places other
+// had of its own after it. A value without a place (a default, a value a rule set) has none to add.
+func (m *Meta) also(primary, other Pos) {
+	if primary.Line == 0 || other.Line == 0 || primary == other {
+		return
+	}
+	if m.more == nil {
+		m.more = map[Pos][]Pos{}
+	}
+	m.more[primary] = append(append(m.more[primary], other), m.more[other]...)
 }
 
 // Loc returns the file, line and column of p.
@@ -147,4 +164,34 @@ func (m *Meta) inputAny(fm *FieldMeta) any {
 		return m.Refs[fm.Ref]
 	}
 	return m.Kept[fm.Ref]
+}
+
+// replaced gives a scalar field the meta of the later file that wrote it: the later value wins and
+// is where the field is reported, the earlier places come after it.
+func (m *Meta) replaced(dm *FieldMeta, sm FieldMeta) {
+	if dm.Pres != Absent {
+		m.also(sm.Pos, dm.Pos)
+	}
+	*dm = sm
+}
+
+// kept gives an object, a list or a map its meta when a later file wrote it too: it stays where it
+// was first written with a value, and the later place is added. A null before it is a place of it.
+func (m *Meta) kept(dm *FieldMeta, sm FieldMeta) {
+	if dm.Pres == Set {
+		m.also(dm.Pos, sm.Pos)
+		return
+	}
+	m.also(sm.Pos, dm.Pos)
+	*dm = sm
+}
+
+// null is kept for a field a later file wrote with a null: the value stays, and the null is one
+// more place of it, or its only one when nothing was written before.
+func (m *Meta) null(dm *FieldMeta, sm FieldMeta) {
+	if dm.Pres == Absent {
+		*dm = sm
+		return
+	}
+	m.also(dm.Pos, sm.Pos)
 }
