@@ -8,6 +8,7 @@ Usage: check.py FILE...        prints one line per rule: X|E  line  kind  text
        check.py -s FILE...     summary only
 """
 
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -95,7 +96,7 @@ class Parser:
             self.eat(":")
             self.ternary()
 
-    LEVELS = [["??"], ["||"], ["&&"], ["==", "!=", "<", "<=", ">", ">=", "in"], ["+", "-"], ["*", "/"]]
+    LEVELS = (("??",), ("||",), ("&&",), ("==", "!=", "<", "<=", ">", ">=", "in"), ("+", "-"), ("*", "/"))
 
     def binary(self, lvl):
         if lvl == len(self.LEVELS):
@@ -216,7 +217,7 @@ def parses(expr, funcs):
         if not toks:
             return False, "empty"
         # two identifiers separated only by whitespace = prose
-        for (k1, t1, _g1), (k2, t2, _g2) in zip(toks, toks[1:]):
+        for (k1, t1, _g1), (k2, t2, _g2) in itertools.pairwise(toks):
             if k1 in ("id", "str", "num") and k2 in ("id", "str", "num") and t2 != "in" and t1 != "in":
                 return False, "bare words"
         Parser(toks, funcs).parse()
@@ -238,8 +239,8 @@ def split_tail(text):
 def is_executable(kind, text, funcs):
     """text is the rule body after the kind keyword, continuation lines joined by newline."""
     body = split_tail(text.split("\n")[0])
-    rest = [split_tail(l) for l in text.split("\n")[1:]]
-    body = " ".join([body] + rest).strip()
+    rest = [split_tail(ln) for ln in text.split("\n")[1:]]
+    body = " ".join([body, *rest]).strip()
     if kind == "expand":
         return False, "expand is always a named step"
     guard = None
@@ -292,7 +293,7 @@ def rules(src):
                 yield cur
                 cur = None
             if s.startswith("let "):
-                name, _, expr = s[4:].partition("=")
+                _, _, expr = s[4:].partition("=")
                 cur = [n, "let", expr.strip()]
                 in_field = False
                 continue
@@ -382,7 +383,7 @@ def rule_status(kind, text, ok, known):
     good, why = is_executable(kind, text, known)
     if not good:
         return "E", why
-    body = " ".join(split_tail(l) for l in text.split("\n"))
+    body = " ".join(split_tail(ln) for ln in text.split("\n"))
     weak = sorted(d for d in ok if not ok[d] and uses(body, d))
     if weak:
         return "R", "rests on " + ", ".join(weak)

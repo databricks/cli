@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"sync"
 
 	"github.com/databricks/cli/bundle/config"
@@ -88,11 +88,9 @@ func loadFiles(bundleRoot string) (*config.Root, *Meta, diag.Diagnostics, error)
 	errs := make([]error, len(files))
 	var wg sync.WaitGroup
 	for i, f := range files {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			docs[i], errs[i] = parseFile(f)
-		}()
+		})
 	}
 	wg.Wait()
 	for i, f := range files {
@@ -210,7 +208,7 @@ func includeFiles(bundleRoot string, patterns []string) []string {
 			matches = []string{full}
 		} else {
 			matches, _ = filepath.Glob(full)
-			sort.Strings(matches)
+			slices.Sort(matches)
 		}
 		for _, m := range matches {
 			if !seen[m] {

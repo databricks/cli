@@ -203,6 +203,8 @@ func leafOf(f *Field) *Field {
 	switch f.Kind {
 	case KString, KBool, KInt, KFloat, KAny:
 		return f
+	default:
+		// other kinds need no action here
 	}
 	return nil
 }

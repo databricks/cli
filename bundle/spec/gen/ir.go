@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -114,34 +115,34 @@ func (ir *irPath) keyArgs() []string {
 // validate checks the invariants the walker relies on. It returns the first violation.
 func (ir *irPath) validate() error {
 	if len(ir.steps) == 0 {
-		return fmt.Errorf("empty path")
+		return errors.New("empty path")
 	}
 	first := ir.steps[0]
 	if first.kind != stepField || first.owner != ir.root {
-		return fmt.Errorf("a path starts with a field of the root unit")
+		return errors.New("a path starts with a field of the root unit")
 	}
 	for i, st := range ir.steps {
 		last := i == len(ir.steps)-1
 		switch st.kind {
 		case stepListIndex:
-			return fmt.Errorf("list index steps are not lowered yet")
+			return errors.New("list index steps are not lowered yet")
 		case stepWildcard:
 			if !last {
-				return fmt.Errorf("a wildcard must be the last step")
+				return errors.New("a wildcard must be the last step")
 			}
 			if i == 0 || ir.steps[i-1].kind != stepField || ir.steps[i-1].field.Kind != KMap {
-				return fmt.Errorf("a wildcard must follow a map field")
+				return errors.New("a wildcard must follow a map field")
 			}
 		case stepMapKey:
 			if i == 0 || ir.steps[i-1].kind != stepField || ir.steps[i-1].field.Kind != KMap {
-				return fmt.Errorf("a key step must follow a map field")
+				return errors.New("a key step must follow a map field")
 			}
 			if ir.steps[i-1].field.Elem.Kind != KObj {
-				return fmt.Errorf("a key step on a map of scalars is not lowered")
+				return errors.New("a key step on a map of scalars is not lowered")
 			}
 		case stepField:
 			if st.owner == nil || st.field == nil {
-				return fmt.Errorf("a field step has no field")
+				return errors.New("a field step has no field")
 			}
 			if i > 0 && ir.steps[i-1].kind == stepField && ir.steps[i-1].field.Kind == KObj {
 				if st.owner != ir.steps[i-1].field.Unit {
@@ -152,7 +153,7 @@ func (ir *irPath) validate() error {
 				return fmt.Errorf("field %s is not in the map's element", st.field.JSON)
 			}
 			if i > 0 && ir.steps[i-1].kind == stepField && ir.steps[i-1].field.Kind == KMap {
-				return fmt.Errorf("a map field must be followed by a key or a wildcard")
+				return errors.New("a map field must be followed by a key or a wildcard")
 			}
 			if isScalar(st.field) && !last {
 				return fmt.Errorf("scalar field %s is not the last step", st.field.JSON)
@@ -161,7 +162,7 @@ func (ir *irPath) validate() error {
 	}
 	// A map is read through a key or a wildcard, so a path never ends at a map field.
 	if last := ir.steps[len(ir.steps)-1]; last.kind == stepField && last.field.Kind == KMap {
-		return fmt.Errorf("a map must end at a key or a wildcard")
+		return errors.New("a map must end at a key or a wildcard")
 	}
 	return nil
 }
@@ -171,6 +172,8 @@ func isScalar(f *Field) bool {
 	switch f.Kind {
 	case KString, KBool, KInt, KFloat, KAny:
 		return true
+	default:
+		// other kinds need no action here
 	}
 	return false
 }
@@ -201,7 +204,11 @@ func (st irStep) obligations(create bool) []obligation {
 				return nil
 			}
 			return []obligation{obNilMeta}
+		default:
+			// other kinds need no action here
 		}
+	default:
+		// other kinds need no action here
 	}
 	return nil
 }

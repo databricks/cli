@@ -7,7 +7,7 @@ package dspec
 
 import (
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -391,7 +391,7 @@ func classifyRule(r Rule, ok, known map[string]bool) Result {
 		}
 	}
 	if len(weak) > 0 {
-		sort.Strings(weak)
+		slices.Sort(weak)
 		return Result{Rule: r, Status: R, Reason: "rests on " + strings.Join(weak, ", ")}
 	}
 	return Result{Rule: r, Status: X}

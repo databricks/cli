@@ -78,6 +78,8 @@ func kindName(n *yaml.Node) string {
 		return "map"
 	case yaml.SequenceNode:
 		return "sequence"
+	default:
+		// other kinds need no action here
 	}
 	switch n.ShortTag() {
 	case "!!null":
@@ -363,6 +365,8 @@ func (d *decoder) anyValue(n *yaml.Node) any {
 			out[i] = d.anyValue(c)
 		}
 		return out
+	default:
+		// other kinds need no action here
 	}
 	switch n.ShortTag() {
 	case "!!null":

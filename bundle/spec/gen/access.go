@@ -141,6 +141,8 @@ func (w *walker) walkTo(ir *irPath) *Field {
 			default:
 				leaf = f
 			}
+		default:
+			panic("a list index step is not lowered (validate rejects it)")
 		}
 	}
 	return leaf
@@ -291,6 +293,8 @@ func zeroOf(f *Field) string {
 		return "false"
 	case KInt, KFloat:
 		return "0"
+	default:
+		// other kinds need no action here
 	}
 	return "nil"
 }

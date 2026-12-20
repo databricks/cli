@@ -3,8 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
-	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -70,6 +68,8 @@ func fieldTy(f *Field) string {
 		return "float64"
 	case KAny:
 		return "any"
+	default:
+		// other kinds need no action here
 	}
 	return ""
 }
@@ -154,9 +154,6 @@ func (c *compiler) pathVal(p *ppath) val {
 func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error) {
 	defer func() {
 		if rec := recover(); rec != nil {
-			if os.Getenv("SPECGEN_DEBUG") != "" {
-				fmt.Fprintln(os.Stderr, string(debug.Stack()))
-			}
 			err = fmt.Errorf("%q: %v", strings.TrimSpace(r.Rule.Text), rec)
 		}
 	}()

@@ -1,14 +1,13 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -99,7 +98,7 @@ func diagLines(ds diag.Diagnostics) []string {
 		}
 		out = append(out, diagLine(d.Severity, paths))
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -138,7 +137,7 @@ func summaryLines(ds diag.Diagnostics) []string {
 	for _, d := range ds {
 		out = append(out, d.Summary)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -219,7 +218,7 @@ func TestDifferential(t *testing.T) {
 			phases.Initialize(ctx, b)
 			oldDiags := logdiag.FlushCollected(ctx)
 
-			newCfg, _, newDiags := Load(context.Background(), dir, c.target, nil, c.env, testUser)
+			newCfg, _, newDiags := Load(t.Context(), dir, c.target, nil, c.env, testUser)
 
 			oldProj, newProj := projectOld(&b.Config), projectNew(newCfg)
 			oj, _ := json.MarshalIndent(oldProj, "", " ")
@@ -235,7 +234,7 @@ func TestDifferential(t *testing.T) {
 			}
 			assert.Equal(t, string(oj), string(nj), "slice projection")
 			assert.Equal(t, sevCounts(oldDiags), sevCounts(newDiags), "diagnostics by severity")
-			assert.Equal(t, "", pathsWithOld(oldDiags, newDiags), "diagnostic paths the old pipeline reports and the new does not")
+			assert.Empty(t, pathsWithOld(oldDiags, newDiags), "diagnostic paths the old pipeline reports and the new does not")
 			if os, ns := summaryLines(oldDiags), summaryLines(newDiags); strings.Join(os, "|") != strings.Join(ns, "|") {
 				t.Logf("summary wording differs (the spec's message is not the Go text): old=%q new=%q", os, ns)
 			}

@@ -241,8 +241,8 @@ def render(sections, ok, known):
                     parts.append(f'<span class="cnt {cls}">{n}</span>')
             return "".join(parts)
 
-        def close_group():
-            nonlocal group_start, group_title
+        def close_group(group_title):
+            nonlocal group_start
             if group_start is None:
                 return
             chunk = body[group_start:]
@@ -258,7 +258,7 @@ def render(sections, ok, known):
         for it in sec["items"]:
             t = it["t"]
             if t == "sub":
-                close_group()
+                close_group(group_title)
                 split_by_type = "other types" in it["text"]
                 if not split_by_type:
                     group_start = len(body)
@@ -268,7 +268,7 @@ def render(sections, ok, known):
                 # One fold per resource type instead of one long "other types" fold.
                 rtype = "resources." + re.split(r"[.\s]", it["head"], maxsplit=1)[0]
                 if rtype != group_title:
-                    close_group()
+                    close_group(group_title)
                     group_start = len(body)
                     group_title = rtype
             if False:
@@ -278,7 +278,7 @@ def render(sections, ok, known):
                 body.append(f'<div class="scroll"><pre class="note">{esc(text)}</pre></div>')
             elif t == "clause":
                 counts["c"] += 1
-                _, meta = split_tail(it["text"].split("\n")[0])
+                _, _ = split_tail(it["text"].split("\n")[0])
                 text = DELTA_RE.sub("", it["text"])
                 body.append(
                     f'<div class="rule c"><span class="kind">{it["id"]}</span>'
@@ -324,7 +324,7 @@ def render(sections, ok, known):
                     else:
                         body.append(rule_html(r["kind"], r["text"], r["sub"]))
                 body.append("</div>")
-        close_group()
+        close_group(group_title)
         chunk = body[sec_start:]
         del body[sec_start:]
         body.append(

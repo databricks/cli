@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/databricks/cli/bundle/spec/dspec"
@@ -364,7 +363,7 @@ func orderNodes(nodes []*nodeRules) ([]*nodeRules, error) {
 		for d := range set {
 			ds = append(ds, d)
 		}
-		sort.Strings(ds)
+		slices.Sort(ds)
 		deps[n.pattern] = ds
 	}
 	// A merge copies a target's object into the root's, so it runs before the nodes under that object.

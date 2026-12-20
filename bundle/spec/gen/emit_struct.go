@@ -103,6 +103,8 @@ func (e *emitter) childMetaType(f *Field) string {
 		if isScalar(f.Elem) {
 			return "map[" + f.KeyType + "]FieldMeta"
 		}
+	default:
+		// other kinds need no action here
 	}
 	return ""
 }
@@ -333,6 +335,8 @@ func (e *emitter) plainHelper(f *Field) string {
 		fmt.Fprintf(&e.plain, "\t\td.pushKey(kk.Value)\n\t\tvar em FieldMeta\n")
 		fmt.Fprintf(&e.plain, "\t\tif x, ok := %s; ok {\n\t\t\tout[%s] = %s\n\t\t}\n\t\td.pop()\n\t}\n", fmt.Sprintf(elem, "vv"), keyExpr(f, "kk.Value"), conv)
 		fmt.Fprintf(&e.plain, "\treturn out, true\n}\n\n")
+	default:
+		// other kinds need no action here
 	}
 	return name
 }

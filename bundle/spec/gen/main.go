@@ -10,12 +10,11 @@ import (
 	"flag"
 	"fmt"
 	"go/format"
-	"log"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
@@ -29,7 +28,8 @@ func main() {
 	outDir := flag.String("out", "bundle/spec/engine", "the package directory to write")
 	flag.Parse()
 	if err := run(*specPath, *outDir); err != nil {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
@@ -119,7 +119,7 @@ func writeGo(path, body string, s *Schema) error {
 			pkgs = append(pkgs, fmt.Sprintf("\t%s %q", alias, p))
 		}
 	}
-	sort.Strings(pkgs)
+	slices.Sort(pkgs)
 	var sb strings.Builder
 	sb.WriteString(header + "package engine\n\n")
 	if len(imports)+len(pkgs) > 0 {

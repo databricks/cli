@@ -18,9 +18,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,7 +28,8 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -90,7 +91,8 @@ func main() {
 	filter := flag.String("filter", "", "only bundles whose path matches this regexp")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter); err != nil {
-		log.Fatal(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
@@ -116,13 +118,11 @@ func run(root, stage, out string, jobs int, filter string) error {
 	ch := make(chan int)
 	var wg sync.WaitGroup
 	for range jobs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range ch {
 				results[i] = comparePair(pairs[i], st, host)
 			}
-		}()
+		})
 	}
 	for i := range pairs {
 		ch <- i
@@ -178,10 +178,8 @@ func discover(dir, filter string) ([]pair, error) {
 		if !re.MatchString(rel) {
 			return nil
 		}
-		targets, err := targetNames(p)
-		if err != nil {
-			return err
-		}
+		// A root file the loader rejects has no targets here: the comparison reports the error.
+		targets, _ := targetNames(p)
 		if len(targets) == 0 {
 			targets = []string{""}
 		}
@@ -190,11 +188,11 @@ func discover(dir, filter string) ([]pair, error) {
 		}
 		return nil
 	})
-	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i].rel != pairs[j].rel {
-			return pairs[i].rel < pairs[j].rel
+	slices.SortFunc(pairs, func(a, b pair) int {
+		if c := strings.Compare(a.rel, b.rel); c != 0 {
+			return c
 		}
-		return pairs[i].target < pairs[j].target
+		return strings.Compare(a.target, b.target)
 	})
 	return pairs, err
 }
@@ -209,14 +207,13 @@ func targetNames(path string) ([]string, error) {
 		Targets map[string]yaml.Node `yaml:"targets"`
 	}
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		// a file the loader rejects is one pair without a target, and the comparison reports it
-		return nil, nil
+		return nil, err
 	}
 	var names []string
 	for k := range doc.Targets {
 		names = append(names, k)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names, nil
 }
 
@@ -349,7 +346,7 @@ func runOld(dir, target string, st engine.Stage) (any, diag.Diagnostics, error) 
 	}
 	diags := logdiag.FlushCollected(ctx)
 	if logdiag.HasError(ctx) && len(diags) == 0 {
-		return nil, diags, fmt.Errorf("pipeline stopped")
+		return nil, diags, errors.New("pipeline stopped")
 	}
 	return &b.Config, diags, nil
 }
@@ -431,7 +428,7 @@ func walkJSON(root, t reflect.Type, path string, a, b any, out *[]diff) {
 			return
 		}
 		if len(av) != len(bv) {
-			*out = append(*out, diff{Class: "length of list at " + pat, Old: fmt.Sprint(len(av)), New: fmt.Sprint(len(bv))})
+			*out = append(*out, diff{Class: "length of list at " + pat, Old: strconv.Itoa(len(av)), New: strconv.Itoa(len(bv))})
 		}
 		for i := range min(len(av), len(bv)) {
 			walkJSON(root, elemType(t), fmt.Sprintf("%s[%d]", path, i), av[i], bv[i], out)
@@ -476,7 +473,7 @@ type pathSeg struct {
 // splitPath splits a path made by join: keys are dot-separated, indices are [n].
 func splitPath(path string) []pathSeg {
 	var out []pathSeg
-	for _, dotted := range strings.Split(path, ".") {
+	for dotted := range strings.SplitSeq(path, ".") {
 		key, idx, _ := strings.Cut(dotted, "[")
 		if key != "" {
 			out = append(out, pathSeg{key: key})
@@ -503,6 +500,8 @@ func childType(t reflect.Type, k string) reflect.Type {
 		if f, ok := jsonField(t, k); ok {
 			return f.Type
 		}
+	default:
+		// other kinds need no action here
 	}
 	return nil
 }
@@ -521,8 +520,7 @@ func elemType(t reflect.Type) reflect.Type {
 
 // jsonField finds the field of struct t with JSON name k, promoted from embedded structs.
 func jsonField(t reflect.Type, k string) (reflect.StructField, bool) {
-	for i := range t.NumField() {
-		f := t.Field(i)
+	for f := range t.Fields() {
 		if f.Anonymous && deref(f.Type).Kind() == reflect.Struct {
 			if g, ok := jsonField(deref(f.Type), k); ok {
 				return g, true
@@ -587,7 +585,7 @@ func sortedKeys(m map[string]bool) []string {
 	for k := range m {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -659,7 +657,7 @@ func sortedMapKeys(m map[string]int) []string {
 	for k := range m {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -711,11 +709,11 @@ func summarize(stage string, pairs []pair, results []result) report {
 	for _, c := range byKey {
 		rep.Classes = append(rep.Classes, *c)
 	}
-	sort.Slice(rep.Classes, func(i, j int) bool {
-		if rep.Classes[i].Pairs != rep.Classes[j].Pairs {
-			return rep.Classes[i].Pairs > rep.Classes[j].Pairs
+	slices.SortFunc(rep.Classes, func(a, b class) int {
+		if a.Pairs != b.Pairs {
+			return b.Pairs - a.Pairs
 		}
-		return rep.Classes[i].Key < rep.Classes[j].Key
+		return strings.Compare(a.Key, b.Key)
 	})
 	return rep
 }
@@ -735,7 +733,7 @@ func renderText(rep report) string {
 	for r, n := range rep.Skipped {
 		reasons = append(reasons, fmt.Sprintf("%d %s", n, r))
 	}
-	sort.Strings(reasons)
+	slices.Sort(reasons)
 	fmt.Fprintf(&b, "skipped %d: %s\n\n", rep.Pairs-rep.Clean-rep.Differ-rep.Panics, strings.Join(reasons, "; "))
 	fmt.Fprintf(&b, "classes (pairs, count, key):\n")
 	for i, c := range rep.Classes {

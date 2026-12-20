@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,7 +55,7 @@ func benchHost(b *testing.B) string {
 // oldLoad is the old pipeline up to the target merge: the load of the files, the target selected
 // and merged.
 func oldLoad(b *testing.B, dir, target string) *bundle.Bundle {
-	ctx := dbr.DetectRuntime(logdiag.InitContext(context.Background()))
+	ctx := dbr.DetectRuntime(logdiag.InitContext(b.Context()))
 	logdiag.SetCollect(ctx, true)
 	bd, err := bundle.Load(ctx, dir)
 	require.NoError(b, err)
@@ -67,7 +66,7 @@ func oldLoad(b *testing.B, dir, target string) *bundle.Bundle {
 
 // oldFull is the old pipeline to the end of the initialize phase.
 func oldFull(b *testing.B, dir, target string) *bundle.Bundle {
-	ctx := dbr.DetectRuntime(logdiag.InitContext(context.Background()))
+	ctx := dbr.DetectRuntime(logdiag.InitContext(b.Context()))
 	logdiag.SetCollect(ctx, true)
 	bd, err := bundle.Load(ctx, dir)
 	require.NoError(b, err)
@@ -95,7 +94,7 @@ func benchNew(b *testing.B, dir string, full bool) {
 	b.ReportAllocs()
 	for b.Loop() {
 		if full {
-			Load(context.Background(), dir, "dev", nil, nil, testUser)
+			Load(b.Context(), dir, "dev", nil, nil, testUser)
 		} else {
 			_, _, _, err := loadFiles(dir)
 			require.NoError(b, err)

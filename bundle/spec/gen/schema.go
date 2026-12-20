@@ -48,6 +48,8 @@ func (f *Field) plain() bool {
 		return true
 	case KList, KMap:
 		return f.Elem.plain()
+	default:
+		// other kinds need no action here
 	}
 	return false
 }
@@ -123,6 +125,8 @@ func (s *Schema) goType(t reflect.Type) (string, error) {
 		return "map[" + k + "]" + e, err
 	case reflect.Interface:
 		return "any", nil
+	default:
+		// other kinds need no action here
 	}
 	if t.PkgPath() == "" {
 		return t.Name(), nil
@@ -159,7 +163,6 @@ func (s *Schema) unit(t reflect.Type, from string) (*Unit, error) {
 // flatten adds the JSON keys of t to u, promoting the keys of embedded structs as encoding/json does.
 func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, depth int, depths map[string]int, from string) error {
 	for sf := range t.Fields() {
-		sf := sf
 		if sf.Anonymous && sf.Type.Kind() == reflect.Struct {
 			if err := s.flatten(u, sf.Type, prefix+sf.Name+".", depth+1, depths, from); err != nil {
 				return err
