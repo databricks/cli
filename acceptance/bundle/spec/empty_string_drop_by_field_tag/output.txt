@@ -18,5 +18,8 @@
   },
   "app": {
     "description": ""
+  },
+  "app_without_description": {
+    "description": ""
   }
 }

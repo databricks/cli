@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> withdir bundle [CLI] bundle validate
 Warning: Pattern ../outside/skip.txt does not match any files
   at sync.exclude[0]
   in databricks.yml:8:7
@@ -16,7 +16,7 @@ Workspace:
 
 Found 2 warnings
 
->>> [CLI] bundle validate -o json
+>>> withdir bundle [CLI] bundle validate -o json
 Warning: Pattern ../outside/skip.txt does not match any files
   at sync.exclude[0]
   in databricks.yml:8:7

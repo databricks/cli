@@ -26,3 +26,6 @@ resources:
       name: my-app
       description: ""
       source_code_path: /Workspace/app
+    app_without_description:
+      name: my-other-app
+      source_code_path: /Workspace/other-app
