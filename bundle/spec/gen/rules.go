@@ -169,6 +169,10 @@ type compiler struct {
 	refReads map[string]bool
 	// preReads are the shapes read before their field's xform (@resolved), see noteRead.
 	preReads map[string]bool
+	// strReads are the string leaves the node reads through a getter, by shape (see strata.go).
+	strReads map[string]*ppath
+	// once numbers the nodes that run once, by pattern (see strata.go).
+	once map[string]int
 	// defaultSet is set while a default's value is written: Go writes a default through the typed
 	// struct access, which lists an omitempty field with an empty value in ForceSendFields. Other
 	// rules assign the field directly, so their sets do not list it.
@@ -259,6 +263,8 @@ type nodeRules struct {
 	refReads map[string]bool
 	// preReads are the shapes read before their field's xform (@resolved), see noteRead.
 	preReads map[string]bool
+	// strReads are the string leaves the node reads (see compiler.strReads)
+	strReads map[string]*ppath
 }
 
 // expandHeader turns a header of the spec into the node patterns it names. Relative headers of the
@@ -529,6 +535,7 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		c.reads = map[string]bool{}
 		c.refReads = map[string]bool{}
 		c.preReads = map[string]bool{}
+		c.strReads = map[string]*ppath{}
 		body, err := c.compileNode(n)
 		if err != nil {
 			return "", fmt.Errorf("node %s: %w", n.pattern, err)
@@ -536,6 +543,7 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		n.reads = c.reads
 		n.refReads = c.refReads
 		n.preReads = c.preReads
+		n.strReads = c.strReads
 		bodies = append(bodies, body)
 	}
 	aliases, err := aliasStep(spec, s)
@@ -543,6 +551,7 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		return "", err
 	}
 	ordered := map[string][]*nodeRules{}
+	var postDeps map[string][]string
 	for _, phase := range []string{phaseLoad, phaseSelect, phasePost} {
 		var set []*nodeRules
 		for _, n := range nodes {
@@ -550,11 +559,17 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 				set = append(set, n)
 			}
 		}
-		o, err := orderNodes(set, nodes)
+		o, deps, err := orderNodes(set, nodes)
 		if err != nil {
 			return "", err
 		}
 		ordered[phase] = o
+		postDeps = deps
+	}
+	// The post nodes run in two strata around the rounds of reference resolution (strata.go).
+	early, late := c.strata(ordered[phasePost], postDeps)
+	for i, n := range nodes {
+		bodies[i] = c.withPrelude(n, bodies[i], early, postDeps)
 	}
 	fmt.Printf("rules: %d nodes compiled (load %d, select %d, post %d); %d rules compiled (distinct spec lines); %d results skipped (outside the slice, English, alias, expand, fill or lets)\n",
 		len(nodes), len(ordered[phaseLoad]), len(ordered[phaseSelect]), len(ordered[phasePost]), len(compiledLines), skipped)
@@ -570,9 +585,14 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 	writeRuleCalls(&sb, c, ordered[phaseSelect], true)
 	sb.WriteString("}\n\n")
 	sb.WriteString("// runRules runs the rest of the nodes, after target selection (stage init). A node over a map runs once per key.\n")
+	sb.WriteString("// The nodes that make the values a reference can name run first, then the rounds of reference\n")
+	sb.WriteString("// resolution, then the nodes that read the resolved config.\n")
 	sb.WriteString("func (s *state) runRules() {\n")
-	writeRuleCalls(&sb, c, ordered[phasePost], false)
+	writeRuleCalls(&sb, c, early, false)
+	sb.WriteString("\ts.resolveRefs()\n")
+	writeRuleCalls(&sb, c, late, false)
 	sb.WriteString("}\n\n")
+	sb.WriteString(c.ensureFunc(early))
 	sb.WriteString(aliases)
 	for _, b := range bodies {
 		sb.WriteString(b)
@@ -665,7 +685,7 @@ func ident(p string) string {
 //
 // ordering is over the nodes of one phase (set): all holds every node, so a pre-target read of a
 // value that only a later phase writes is an error, not a silent gap.
-func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, error) {
+func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, map[string][]string, error) {
 	byPattern := map[string]*nodeRules{}
 	for _, n := range nodes {
 		byPattern[n.pattern] = n
@@ -683,7 +703,7 @@ func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, error) {
 					}
 				}
 				if earliest > rank {
-					return nil, fmt.Errorf("%s rule %s reads %s, which is set in a later phase", nodes[0].phase, n.pattern, shape)
+					return nil, nil, fmt.Errorf("%s rule %s reads %s, which is set in a later phase", nodes[0].phase, n.pattern, shape)
 				}
 			}
 		}
@@ -788,10 +808,10 @@ func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, error) {
 	}
 	for _, n := range nodes {
 		if err := visit(n.pattern); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return out, nil
+	return out, deps, nil
 }
 
 // phaseRank orders the phases: a node reads the values of its own phase and of the earlier ones.
