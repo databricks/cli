@@ -62,15 +62,11 @@ func camel(s string) string {
 	return sb.String()
 }
 
-// emitter writes the generated files of the meta types and the merge functions.
+// emitter writes the generated files of the meta types.
 type emitter struct {
 	s     *Schema
 	ident map[string]string
 	types strings.Builder
-	merge strings.Builder
-	equal strings.Builder
-	// eqDone tracks units whose equality is generated (for the set class).
-	eqDone map[string]bool
 }
 
 func (e *emitter) id(u *Unit) string { return e.ident[u.Name] }
@@ -139,13 +135,6 @@ func (e *emitter) emitTypes(units []*Unit) error {
 		}
 	}
 	return nil
-}
-
-// sendsWrittenZero is whether a written zero of a field is listed in ForceSendFields: an optional
-// bool, number or string of a struct that has the list. The empty strings of the resources are
-// taken out again by the rule that drops them (drop_empty.go).
-func sendsWrittenZero(f *Field) bool {
-	return forceSendable(f)
 }
 
 // keyExpr is the Go expression of a map key of f from a key text s: a named key type converts it.

@@ -66,9 +66,9 @@ func (st *reflStruct) merge(mm *Meta, dst, dm, src, sm reflect.Value) {
 		case rList:
 			dv, sv := reflAt(dst, f.index), reflAt(src, f.index)
 			if t.elem.kind == rObj {
-				f.mergeObjectList(mm, dv, dm.Field(f.meta), sv, sm.Field(f.meta))
+				f.mergeObjectList(dv, dm.Field(f.meta), sv, sm.Field(f.meta))
 			} else {
-				f.mergePlainList(mm, dv, dm, sv, sm)
+				f.mergePlainList(dv, dm, sv, sm)
 			}
 			if dv.IsNil() {
 				// a list that was written empty stays a list
@@ -111,7 +111,7 @@ func (st *reflStruct) merge(mm *Meta, dst, dm, src, sm reflect.Value) {
 
 // mergePlainList appends the elements of a list of scalars, or for a set the ones that are not there.
 // A list of strings has the metas of its elements next to it.
-func (f *reflField) mergePlainList(mm *Meta, dv, dm, sv, sm reflect.Value) {
+func (f *reflField) mergePlainList(dv, dm, sv, sm reflect.Value) {
 	var dmeta, smeta reflect.Value
 	if f.meta >= 0 {
 		dmeta, smeta = dm.Field(f.meta), sm.Field(f.meta)
@@ -142,44 +142,42 @@ func (f *reflField) mergePlainList(mm *Meta, dv, dm, sv, sm reflect.Value) {
 	}
 }
 
-// mergeObjectList merges a list of structs by its class: appended, the elements that are not there
-// yet for a set, or merged into the element with the same key for a keyed list.
-func (f *reflField) mergeObjectList(mm *Meta, dv, dmeta, sv, smeta reflect.Value) {
-	if f.class == scAppend {
+// mergeObjectList merges a list of structs by its class: for a set the elements that are not there
+// yet are appended, for any other list all of them. The elements of a keyed list that have the same
+// key are merged later, once the references in the keys are resolved (keyed.go), as the old pipeline
+// does: a merge of the target that merged them here would put the target's element before the
+// elements of the files that it has not met yet.
+func (f *reflField) mergeObjectList(dv, dmeta, sv, smeta reflect.Value) {
+	if f.class != scSet {
 		dv.Set(reflect.AppendSlice(dv, sv))
 		dmeta.Set(reflect.AppendSlice(dmeta, smeta))
 		return
 	}
 	el := f.t.elem
 	st := el.info()
-	elem := func(v reflect.Value) reflect.Value {
-		if el.ptr {
-			return v.Elem()
-		}
-		return v
-	}
 	for j := range sv.Len() {
-		sx := elem(sv.Index(j))
-		at := -1
-		for q := range dv.Len() {
-			dx := elem(dv.Index(q))
-			if f.class == scKeyed && reflAt(dx, st.fields[f.key].index).Equal(reflAt(sx, st.fields[f.key].index)) || f.class == scSet && st.equal(dx, sx) {
-				at = q
-				break
-			}
-		}
-		switch {
-		case at < 0:
+		if !st.has(el, dv, sv.Index(j)) {
 			dv.Set(reflect.Append(dv, sv.Index(j)))
 			dmeta.Set(reflect.Append(dmeta, smeta.Index(j)))
-		case f.class == scKeyed:
-			dem, sem := dmeta.Index(at), smeta.Index(j)
-			st.merge(mm, elem(dv.Index(at)), dem, sx, sem)
-			mm.also(reflMeta(dem.Field(0)).Pos(mm), reflMeta(sem.Field(0)).Pos(mm))
-		default:
-			// an element of a set that is there already
 		}
 	}
+}
+
+// has reports whether the list holds an element equal to x.
+func (st *reflStruct) has(el *reflType, list, x reflect.Value) bool {
+	if el.ptr {
+		x = x.Elem()
+	}
+	for q := range list.Len() {
+		y := list.Index(q)
+		if el.ptr {
+			y = y.Elem()
+		}
+		if st.equal(y, x) {
+			return true
+		}
+	}
+	return false
 }
 
 // equal reports whether two elements of a set list are the same: their decoded fields are equal.
@@ -259,5 +257,53 @@ func (f *reflField) mergeObjectMap(mm *Meta, dv, dmeta, sv, smeta reflect.Value)
 			dv.SetMapIndex(k, d)
 		}
 		mm.also(reflMeta(dem.Elem().Field(0)).Pos(mm), reflMeta(sem.Elem().Field(0)).Pos(mm))
+	}
+}
+
+// dedupe removes from a set list the elements that are equal to an earlier one, and their metas.
+func (f *reflField) dedupe(list, metas reflect.Value) {
+	if list.Len() < 2 {
+		return
+	}
+	el := f.t.elem
+	var st *reflStruct
+	if el.kind == rObj {
+		st = el.info()
+	}
+	n := 0
+	for i := range list.Len() {
+		x := list.Index(i)
+		dup := false
+		for q := 0; q < n && !dup; q++ {
+			y := list.Index(q)
+			switch {
+			case st == nil:
+				dup = y.Equal(x)
+			case el.ptr:
+				dup = st.equal(y.Elem(), x.Elem())
+			default:
+				dup = st.equal(y, x)
+			}
+		}
+		if dup {
+			continue
+		}
+		if n != i {
+			list.Index(n).Set(x)
+			if metas.IsValid() {
+				metas.Index(n).Set(metas.Index(i))
+			}
+		}
+		n++
+	}
+	if n == list.Len() {
+		return
+	}
+	for i := n; i < list.Len(); i++ {
+		list.Index(i).SetZero()
+	}
+	list.SetLen(n)
+	if metas.IsValid() {
+		metas.SetLen(n)
 	}
 }

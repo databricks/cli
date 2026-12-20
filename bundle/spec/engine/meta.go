@@ -1,5 +1,6 @@
-// Package engine loads a bundle with the typed pipeline of bundle/spec: decode the YAML files into
-// the config structs, merge them, select the target and run the generated rules.
+// Package engine loads a bundle with the typed pipeline of bundle/spec: check the YAML files, merge
+// them as events, decode the merged events into the config structs, select the target and run the
+// generated rules.
 //
 // Meta representation. Every struct type that the generator decodes gets a companion XxxMeta
 // struct. Its F array holds one FieldMeta per field, indexed by the field's number (a constant

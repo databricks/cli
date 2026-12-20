@@ -19,17 +19,23 @@ type decoder struct {
 	file  int32
 	path  []pathPart
 	diags diag.Diagnostics
+	// quiet is set where the warnings were reported before: the decode of the merged files, whose
+	// warnings the check of each file reported (stream_check.go).
+	quiet bool
 }
 
-// pathPart is one step of the path of a value: a key, or a list index when isIndex is set.
+// pathPart is one step of the path of a value: a key, or a list index when isIndex is set. A key
+// that is only needed when a warning is reported is kept as the bytes of its file (raw).
 type pathPart struct {
 	key     string
+	raw     []byte
 	index   int
 	isIndex bool
 }
 
 // pushKey and pushIndex extend the path of the value being decoded, for diagnostics.
 func (d *decoder) pushKey(k string) { d.path = append(d.path, pathPart{key: k}) }
+func (d *decoder) pushRaw(k []byte) { d.path = append(d.path, pathPart{raw: k}) }
 func (d *decoder) pushIndex(i int)  { d.path = append(d.path, pathPart{index: i, isIndex: true}) }
 func (d *decoder) pop()             { d.path = d.path[:len(d.path)-1] }
 
@@ -42,9 +48,12 @@ func (d *decoder) structPaths() []*structpath.PathNode {
 func structPaths(parts []pathPart) []*structpath.PathNode {
 	var node *structpath.PathNode
 	for _, p := range parts {
-		if p.isIndex {
+		switch {
+		case p.isIndex:
 			node = structpath.NewIndex(node, p.index)
-		} else {
+		case p.raw != nil:
+			node = structpath.NewStringKey(node, string(p.raw))
+		default:
 			// a key that is not a plain name is written in brackets, as Go's dyn.ToStructPath does
 			node = structpath.NewStringKey(node, p.key)
 		}
@@ -57,6 +66,9 @@ func (d *decoder) location(n *yaml.Node) diag.Location {
 }
 
 func (d *decoder) warn(n *yaml.Node, summary string) {
+	if d.quiet {
+		return
+	}
 	d.diags = append(d.diags, diag.Diagnostic{
 		Severity:  diag.Warning,
 		Summary:   summary,

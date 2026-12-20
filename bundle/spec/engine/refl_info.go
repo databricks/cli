@@ -69,10 +69,8 @@ type reflField struct {
 	strMetas bool
 	// forceSend is the path of the ForceSendFields list that takes a written zero, or nil.
 	forceSend []int
-	// class is the merge class of a list (scAppend, scSet, scKeyed), and key the number of the key
-	// field in the element's struct for scKeyed.
+	// class is the merge class of a list (scAppend, scSet, scKeyed).
 	class uint8
-	key   int32
 }
 
 type reflStruct struct {
@@ -212,15 +210,11 @@ func buildReflStruct(t, meta reflect.Type, sch int32) *reflStruct {
 			continue
 		}
 		ft := &types[len(st.fields)]
-		f := reflField{name: c.key, goName: c.sf.Name, index: c.index, t: ft, meta: -1, key: -1}
+		f := reflField{name: c.key, goName: c.sf.Name, index: c.index, t: ft, meta: -1}
 		fsch := int32(-1)
-		var keyName string
 		if sch >= 0 {
 			if sf := schemaTypes[sch].field(c.key); sf != nil {
 				fsch, f.class = int32(sf.typ), sf.class
-				if sf.class == scKeyed {
-					keyName = schemaName(sf.key)
-				}
 			}
 		}
 		initReflType(ft, c.sf.Type, fsch)
@@ -238,9 +232,6 @@ func buildReflStruct(t, meta reflect.Type, sch int32) *reflStruct {
 		}
 		if c.omit && !ft.ptr && ft.kind < rAny {
 			f.forceSend = c.forceSend
-		}
-		if keyName != "" {
-			f.key = ft.elem.info().byName[keyName]
 		}
 		st.byName[c.key] = int32(len(st.fields))
 		st.fields = append(st.fields, f)

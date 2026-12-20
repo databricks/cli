@@ -75,6 +75,15 @@ func (d *sdec) sreflField(v int32, f *reflField, dst, m reflect.Value, fm *Field
 		default:
 			d.sreflPlain(v, t, reflAt(dst, f.index), fm)
 		}
+		if f.class == scSet && d.src != nil {
+			// The merge of the files left every element of the lists it joined: a set keeps the
+			// first of the elements that are equal (spec §4).
+			var metas reflect.Value
+			if f.meta >= 0 {
+				metas = m.Field(f.meta)
+			}
+			f.dedupe(reflAt(dst, f.index), metas)
+		}
 	case rMap:
 		switch {
 		case t.elem.kind == rObj:
@@ -356,6 +365,11 @@ func (d *sdec) sreflObjectMap(v int32, f *reflField, dst, dstMeta reflect.Value,
 		}
 		if el.ptr && d.sisNull(vv) {
 			out.SetMapIndex(key, el.zero)
+			if el.typ == targetType {
+				// A target written with no value is a target that can be selected and changes
+				// nothing: it gets an empty meta, so the rules list its key.
+				outm.SetMapIndex(key, reflect.New(el.metaTyp))
+			}
 			continue
 		}
 		d.pushKey(name)

@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"reflect"
+
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -42,6 +44,40 @@ func (s *state) mergeResolvedKeys() {
 		if len(j.Parameters) == len(m.ParametersMeta) && refKeyed(m.ParametersMeta, parameterKeyMeta) {
 			j.Parameters, m.ParametersMeta = mergeByKey(s.meta, j.Parameters, m.ParametersMeta, parameterKey)
 			changed = true
+		}
+	}
+	if changed {
+		s.ver[fRoot_Resources]++
+		s.keys = [keyCaches]keyCache{}
+	}
+}
+
+// foldKeyedLists merges the elements of the keyed lists of the jobs that have the same key as
+// written. The merge of the files and of the target leaves every element (stream_merge.go,
+// refl_merge.go), as the old pipeline does until its initialize phase; the rules of that phase read
+// one element per key.
+func (s *state) foldKeyedLists() {
+	rm := s.root.ResourcesMeta
+	if rm == nil {
+		return
+	}
+	changed := false
+	for k, j := range s.cfg.Resources.Jobs {
+		m := rm.JobsMeta[k]
+		if j == nil || m == nil {
+			continue
+		}
+		if n := len(j.JobClusters); n > 1 && n == len(m.JobClustersMeta) {
+			j.JobClusters, m.JobClustersMeta = mergeByKey(s.meta, j.JobClusters, m.JobClustersMeta, jobClusterKey)
+			changed = changed || len(j.JobClusters) != n
+		}
+		if n := len(j.Tasks); n > 1 && n == len(m.TasksMeta) {
+			j.Tasks, m.TasksMeta = mergeByKey(s.meta, j.Tasks, m.TasksMeta, taskKey)
+			changed = changed || len(j.Tasks) != n
+		}
+		if n := len(j.Parameters); n > 1 && n == len(m.ParametersMeta) {
+			j.Parameters, m.ParametersMeta = mergeByKey(s.meta, j.Parameters, m.ParametersMeta, parameterKey)
+			changed = changed || len(j.Parameters) != n
 		}
 	}
 	if changed {
@@ -92,6 +128,7 @@ func mergeByKey[E, M any](mm *Meta, list []E, metas []M, key func(*E) string) ([
 		}
 		if first >= 0 {
 			mergeTyped(mm, &list[first], &metas[first], &list[i], &metas[i])
+			mm.also(metaSelf(&metas[first]).Pos(mm), metaSelf(&metas[i]).Pos(mm))
 			continue
 		}
 		list[n], metas[n] = list[i], metas[i]
@@ -100,4 +137,9 @@ func mergeByKey[E, M any](mm *Meta, list []E, metas []M, key func(*E) string) ([
 	clear(list[n:])
 	clear(metas[n:])
 	return list[:n], metas[:n]
+}
+
+// metaSelf is the meta of the struct itself in the meta struct m points to.
+func metaSelf(m any) FieldMeta {
+	return *reflMeta(reflect.ValueOf(m).Elem().Field(0))
 }

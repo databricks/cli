@@ -117,16 +117,25 @@ variables:
 	_, meta, diags := LoadAt(t.Context(), dir, StageLoad, Inputs{})
 	require.NotNil(t, meta, "%v", diags)
 	for path, want := range map[string][]string{
-		"resources":                                 {"a.yml:2:3", "b.yml:2:3"},
-		"resources.jobs.j":                          {"a.yml:4:7", "b.yml:4:7"},
-		"resources.jobs.j.name":                     {"b.yml:4:13", "a.yml:4:13"},
-		"resources.jobs.j.tasks":                    {"a.yml:6:9", "b.yml:6:9"},
-		"resources.jobs.j.tasks[0]":                 {"a.yml:6:11", "b.yml:6:11"},
-		"resources.jobs.j.tasks[0].timeout_seconds": {"b.yml:7:28", "a.yml:7:28"},
+		"resources":              {"a.yml:2:3", "b.yml:2:3"},
+		"resources.jobs.j":       {"a.yml:4:7", "b.yml:4:7"},
+		"resources.jobs.j.name":  {"b.yml:4:13", "a.yml:4:13"},
+		"resources.jobs.j.tasks": {"a.yml:6:9", "b.yml:6:9"},
+		// the elements of a keyed list are merged by the initialize phase
+		"resources.jobs.j.tasks[0]":                 {"a.yml:6:11"},
+		"resources.jobs.j.tasks[1].timeout_seconds": {"b.yml:7:28"},
 		"resources.jobs.only_b":                     {"b.yml:9:7"},
 		// a later null keeps the value and is one more place of it
 		"variables.v.default": {"a.yml:10:14", "databricks.yml:8:14", "b.yml:12:13"},
 		"bundle.name":         {"databricks.yml:2:9"},
+	} {
+		assert.Equal(t, want, places(t, meta, dir, path), path)
+	}
+	_, meta, diags = LoadAt(t.Context(), dir, StageInit, Inputs{})
+	require.NotNil(t, meta, "%v", diags)
+	for path, want := range map[string][]string{
+		"resources.jobs.j.tasks[0]":                 {"a.yml:6:11", "b.yml:6:11"},
+		"resources.jobs.j.tasks[0].timeout_seconds": {"b.yml:7:28", "a.yml:7:28"},
 	} {
 		assert.Equal(t, want, places(t, meta, dir, path), path)
 	}

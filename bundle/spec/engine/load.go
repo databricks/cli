@@ -29,8 +29,8 @@ const (
 	StageInit
 )
 
-// Load loads the bundle at bundleRoot with the inputs in: it finds the root file, decodes it and its
-// includes, merges them in order, selects the target, and runs the rules of the slice. The returned
+// Load loads the bundle at bundleRoot with the inputs in: it finds the root file, merges it and its
+// includes in order, decodes the result, selects the target, and runs the rules of the slice. The returned
 // tree has its targets removed, as the loader leaves it. ctx carries the logger: the engine does no
 // I/O that a context would cancel.
 func Load(ctx context.Context, bundleRoot string, in Inputs) (*config.Root, *Meta, Diagnostics) {
@@ -73,7 +73,8 @@ func (l includeList) expanded(merged []string) []string {
 }
 
 // loaded is what the files give before any rule runs: the merged tree with the targets still in it
-// and the include list as written, its meta, the warnings of the decoders and the include list.
+// and the include list as written, its meta, the warnings of the checks of the files and the include
+// list.
 type loaded struct {
 	cfg   *config.Root
 	meta  *Meta
@@ -83,68 +84,104 @@ type loaded struct {
 	patterns []string
 }
 
-// loadFiles reads the root file and its includes, and merges them in order into one tree. It is the
-// load of the spec's L1 to L5; the rules do the rest. On an error the tree holds the files merged
-// before it.
+// loadFiles reads the root file and its includes, checks each of them, merges them in order as
+// events and decodes the merged events into one tree. It is the load of the spec's L1 to L5; the
+// rules do the rest. On an error the tree holds the files merged before it.
 func loadFiles(bundleRoot string) (*loaded, error) {
 	l := &loaded{cfg: &config.Root{}, meta: &Meta{Files: []string{""}, Refs: []string{""}, Root: &RootMeta{}}}
-	if err := l.loadRoot(bundleRoot); err != nil {
-		return l, err
-	}
-	return l, l.loadIncludes(bundleRoot)
-}
-
-// loadRoot reads the root file into the tree. The includes are a step of their own: what runs
-// between the two (the preinit script of the old loader) may write the files they name.
-func (l *loaded) loadRoot(bundleRoot string) error {
 	rootPath, err := findRoot(bundleRoot)
 	if err != nil {
-		return err
+		return l, err
 	}
-	f, err := readStream(rootPath)
+	root, err := readStream(rootPath)
 	if err != nil {
-		return err
+		return l, err
 	}
-	rootCfg, rootMeta, d := decodeStream(l.meta, rootPath, f)
-	l.diags = append(l.diags, d.diags...)
-	l.patterns = rootCfg.Include
-	l.inc.root = len(rootCfg.Include)
-	mergeRoot(l.meta, l.cfg, l.meta.Root, rootCfg, rootMeta)
-	return nil
-}
+	l.patterns = includePatterns(root)
+	l.inc.root = len(l.patterns)
+	paths := includeFiles(bundleRoot, l.patterns)
+	files := append([]string{"", rootPath}, paths...)
 
-// loadIncludes reads the files the root's include list names and merges them in order.
-func (l *loaded) loadIncludes(bundleRoot string) error {
-	// The included files are read concurrently, since they are independent until the merge. The merge
-	// and the file indices follow the include order, so the result does not depend on scheduling.
-	files := includeFiles(bundleRoot, l.patterns)
-	read := make([]*yamlevent.Stream, len(files))
-	errs := make([]error, len(files))
+	// The included files are read and checked concurrently, since they are independent until the
+	// merge. The merge and the file indices follow the include order, so the result does not depend
+	// on scheduling.
+	checked := make([]*sdec, len(files)-1)
+	errs := make([]error, len(files)-1)
 	var wg sync.WaitGroup
-	for i, f := range files {
+	for i, f := range paths {
 		wg.Go(func() {
-			read[i], errs[i] = readStream(f)
+			s, err := readStream(f)
+			if err != nil {
+				errs[i+1] = err
+				return
+			}
+			checked[i+1] = newCheck(files, int32(i+2), s)
+			checked[i+1].check()
 		})
 	}
+	checked[0] = newCheck(files, 1, root)
+	checked[0].check()
 	wg.Wait()
-	for i, f := range files {
-		if errs[i] != nil {
-			return errs[i]
+	var readErr error
+	for i, err := range errs {
+		if err != nil {
+			readErr = err
+			checked, files = checked[:i], files[:i+1]
+			break
 		}
-		cfg, m, d := decodeStream(l.meta, f, read[i])
-		l.diags = append(l.diags, d.diags...)
-		mergeRoot(l.meta, l.cfg, l.meta.Root, cfg, m)
+	}
+	l.meta.Files = files
+	for _, c := range checked {
+		l.diags = append(l.diags, c.diags...)
+		// the merge asks the check what the decoder keeps, without the warnings
+		c.quiet = true
+	}
+	ev, src, err := mergeStreams(l.meta, checked)
+	if err != nil {
+		return l, err
+	}
+	d := &sdec{ev: ev, src: src, bufs: make([][]byte, len(files))}
+	d.meta, d.quiet = l.meta, true
+	for _, c := range checked {
+		d.bufs[c.file] = c.buf
+	}
+	if len(ev) > 0 {
+		d.sreflRoot(0, l.cfg, l.meta.Root)
+	}
+	if readErr != nil {
+		return l, readErr
 	}
 	// The files become the include list, relative to the root (as the loader does, see
 	// process_root_includes.go).
-	for _, f := range files {
+	for _, f := range paths {
 		rel, err := filepath.Rel(bundleRoot, f)
 		if err != nil {
-			return err
+			return l, err
 		}
 		l.inc.files = append(l.inc.files, rel)
 	}
-	return nil
+	return l, nil
+}
+
+// includePatterns is the include list of the root file as the decoder reads it: the entries that
+// are strings, of the last include key that is a list.
+func includePatterns(s *yamlevent.Stream) []string {
+	d := &sdec{ev: s.Events, buf: s.Buf}
+	d.meta, d.file, d.quiet = &Meta{Files: []string{"", s.File}, Refs: []string{""}}, 1, true
+	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {
+		return nil
+	}
+	var out []string
+	for k, end := int32(1), d.ev[0].End; k < end; k = d.after(k + 1) {
+		if string(d.raw(k)) != "include" {
+			continue
+		}
+		var fm FieldMeta
+		if x, _, ok := d.sreflElems(k+1, &fm); ok {
+			out = x
+		}
+	}
+	return out
 }
 
 // findRoot is the one bundle root file in bundleRoot. None or several is an error (spec L1).
