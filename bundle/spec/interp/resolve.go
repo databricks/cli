@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/databricks/cli/bundle/spec/rt"
@@ -48,12 +49,41 @@ const (
 	refMissing
 	// refKept is a reference through a null or past the end of a list: Go keeps it as written.
 	refKept
+	// refBadStep is a reference that steps into a value of the wrong kind: an error of the lookup.
+	refBadStep
+	// refCyclic is a reference to a field on a cycle of references: the string is resolved in rounds (X4).
+	refCyclic
 )
+
+// badStep reports a reference that steps into a value of the wrong kind (X7), with the text of Go's
+// lookup (libs/dyn/visit.go): at is the path up to the step, found the kind of the value before it.
+func (in *Interp) badStep(at path, found string) (*Value, refKind) {
+	want := "map"
+	if at[len(at)-1].IsIdx {
+		want = "sequence"
+	}
+	in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: fmt.Sprintf("expected a %s to index %q, found %s", want, at.String(), found), ofRefs: true})
+	return Abs, refBadStep
+}
 
 // refTarget is the value a resolved reference takes, and what the reference is when there is none.
 func (in *Interp) refTarget(name string) (*Value, refKind) {
 	p := refPath(name)
+	// A value written as one whole reference is that text for a reference that steps into it: Go looks
+	// a reference up in the tree as the round found it (X7).
+	for n := 1; n < len(p); n++ {
+		if l := in.layerOf(p[:n]); isPureRef(l.v) && in.refMode(rt.Refs(l.v.Raw)[0]) == "resolve" {
+			return in.badStep(p[:n+1], "string")
+		}
+	}
+	if in.busy[p.String()] || in.cyclic[p.String()] {
+		in.noteCycle(p)
+		return Abs, refCyclic
+	}
 	v := in.final(p)
+	if in.cyclic[p.String()] {
+		return Abs, refCyclic
+	}
 	if v.IsFail() || v.IsSet() {
 		return v, refValue
 	}
@@ -78,9 +108,9 @@ func (in *Interp) refTarget(name string) (*Value, refKind) {
 		next := p[n]
 		_, isField := typeAt(p[:n+1])
 		switch {
-		case next.IsIdx || have.K == scalar || in.final(p[:n+1]).Null:
-			return Abs, refKept
-		case have.K == list:
+		case have.K == scalar, have.K == list && !next.IsIdx, have.K == mapv && next.IsIdx:
+			return in.badStep(p[:n+1], kindName(have))
+		case next.IsIdx || in.final(p[:n+1]).Null:
 			return Abs, refKept
 		case !isField && in.typed:
 			return Abs, refMissing
@@ -113,17 +143,25 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 		v = &c
 	}
 	var failed *Value
+	cyclic := false
 	lookup := func(name string) (rt.Opt[string], bool) {
 		if in.refMode(name) != "resolve" {
 			return rt.Opt[string]{}, false
 		}
 		target, kind := in.refTarget(name)
+		if kind == refCyclic {
+			cyclic = true
+			return rt.Opt[string]{}, false
+		}
 		if target.IsFail() {
 			failed = target
 			return rt.Opt[string]{}, false
 		}
 		if kind == refMissing {
 			in.missingRef(p, v, name)
+			return rt.Opt[string]{}, false
+		}
+		if kind == refBadStep {
 			return rt.Opt[string]{}, false
 		}
 		s, ok := target.Text()
@@ -144,6 +182,10 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 		case kind == refKept:
 			in.Marks["Δ52"]++
 			return v
+		case kind == refBadStep:
+			return v
+		case kind == refCyclic:
+			return in.cycleResult(v)
 		}
 		out := *target
 		out.Loc = v.Loc
@@ -154,10 +196,24 @@ func (in *Interp) resolveRefs(p path, v *Value) *Value {
 	if failed != nil {
 		return failed
 	}
+	if cyclic {
+		return in.cycleResult(v)
+	}
 	out := Str(text.V)
 	out.Loc = v.Loc
 	out.Raw = v.Raw
 	return out
+}
+
+// cycleResult is the value of a string that refers to a field on a cycle of references: as written
+// when the cycle is an error, else what the rounds leave (X4).
+func (in *Interp) cycleResult(v *Value) *Value {
+	if in.stringCycle {
+		return v
+	}
+	out := *in.rounds(v, rt.MaxResolveRounds)
+	out.Raw = v.Raw
+	return &out
 }
 
 // missingRef reports a reference to a path that does not exist, with Go's text (dynvar.ReferenceError).

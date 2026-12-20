@@ -1,0 +1,57 @@
+{
+  "config": {
+    "bundle": {
+      "environment": "deprecated_preset",
+      "name": "source-linked",
+      "target": "deprecated_preset"
+    },
+    "experimental": {
+      "python_wheel_wrapper": true
+    },
+    "presets": {
+      "source_linked_deployment": true
+    },
+    "resources": {
+      "jobs": {
+        "j": {
+          "deployment": {
+            "kind": "BUNDLE",
+            "metadata_file_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/deprecated_preset/state/metadata.json"
+          },
+          "edit_mode": "UI_LOCKED",
+          "format": "MULTI_TASK",
+          "max_concurrent_runs": 1,
+          "name": "j",
+          "queue": {
+            "enabled": true
+          }
+        }
+      }
+    },
+    "sync": {
+      "paths": [
+        "."
+      ]
+    },
+    "workspace": {
+      "artifact_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/deprecated_preset/artifacts",
+      "current_user": {
+        "displayName": "Steve",
+        "domain_friendly_name": "steve",
+        "id": "1",
+        "short_name": "steve",
+        "userName": "steve@example.com"
+      },
+      "file_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/deprecated_preset/files",
+      "host": "$HOST",
+      "resource_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/deprecated_preset/resources",
+      "root_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/deprecated_preset",
+      "state_path": "/Workspace/Users/steve@example.com/.bundle/source-linked/deprecated_preset/state"
+    }
+  },
+  "diagnostics": [
+    "warning experimental.python_wheel_wrapper: Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'",
+    "warning presets.source_linked_deployment: presets.source_linked_deployment is deprecated, please set workspace.sync_mode to \"in-place\" instead",
+    "warning presets.source_linked_deployment: source-linked deployment in non-development mode is deprecated and will not be supported in a future release"
+  ]
+}

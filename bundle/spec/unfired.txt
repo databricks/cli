@@ -1,0 +1,7 @@
+# Rules of initialize.dspec that no test bundle fires (bundle/spec/firing.py, ./task spec-firing): the
+# acceptance bundles and bundle/spec/testdata, run by the reference interpreter. One rule id per line
+# (header#kind#n: the n-th rule of that kind under the header), two spaces, the reason.
+bundle.git.branch#xform#1  a "" in this field is absent once the files are loaded (N7), so the default is the rule; kept until the typed engine erases such a zero
+bundle.git.commit#xform#1  as bundle.git.branch
+bundle.git.origin_url#xform#1  as bundle.git.branch
+artifacts.*.build#xform#1  as bundle.git.branch

@@ -47,6 +47,7 @@ import (
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
+	"github.com/databricks/cli/bundle/spec/interp"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
@@ -86,6 +87,9 @@ type result struct {
 	Expected []string `json:"expected,omitempty"`
 	// Unsupported counts the fields the interpreter left out, by reason (side interp only).
 	Unsupported map[string]int `json:"unsupported,omitempty"`
+	// InterpOnly marks a pair the old pipeline cannot be driven for (inputs.json lets): the
+	// interpreter's output is compared with the expected file of the bundle.
+	InterpOnly bool `json:"interpOnly,omitempty"`
 }
 
 // diff is one difference of the configs (JSON) or of the diagnostics.
@@ -115,6 +119,7 @@ func main() {
 	flag.BoolVar(&strictProjection, "strict", false, "side interp: report a scalar the config types convert, or a value they drop, as a difference")
 	bundles := flag.String("bundles", filepath.Join("acceptance", "bundle"), "the folder of the bundles (relative to the root, or absolute): the acceptance corpus, or bundle/spec/testdata")
 	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
+	flag.BoolVar(&updateExpected, "update", false, "write the expected file of every interpreter-only pair (inputs.json lets) from the interpreter's output")
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
 	flag.BoolVar(&encoderMode, "encoder", false, "compare the JSON \"bundle validate -o json\" prints, not json.Marshal of the typed trees (old: the typed tree converted through its dynamic value; side typed: the generated encoder; side interp: the interpreter's tree converted the way the old side's is)")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
@@ -153,8 +158,10 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	}
 	host, closeSrv := fakeWorkspace(testUser)
 	defer closeSrv()
-	// The old pipeline reads the workspace and the environment from these.
-	for k, v := range map[string]string{"DATABRICKS_HOST": host, "DATABRICKS_TOKEN": "dapi-offline-test", "DATABRICKS_CONFIG_FILE": filepath.Join(out, "no-such-cfg")} {
+	// The old pipeline reads the workspace and the environment from these. Its file cache of the current
+	// user is off: it is keyed by the host and outlives the run, and the port of a fake workspace of an
+	// earlier run (with another user, inputs.json user_name) may be this run's.
+	for k, v := range map[string]string{"DATABRICKS_HOST": host, "DATABRICKS_TOKEN": "dapi-offline-test", "DATABRICKS_CONFIG_FILE": filepath.Join(out, "no-such-cfg"), "DATABRICKS_CACHE_ENABLED": "false"} {
 		if err := os.Setenv(k, v); err != nil {
 			return err
 		}
@@ -207,6 +214,14 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 		// the rules of the spec that no pair of this run exercised
 		un := firings.unfired()
 		text += fmt.Sprintf("\nrules that never fired (%d of %d):\n  %s\n", len(un), len(firings.rules), strings.Join(un, "\n  "))
+		// fired.json: the rules of the stage and how often each fired, for bundle/spec/firing.py
+		fired, err := json.MarshalIndent(map[string]any{"rules": firings.rules, "fired": firings.fired}, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(out, "fired.json"), fired, 0o644); err != nil {
+			return err
+		}
 	}
 	if err := os.WriteFile(filepath.Join(out, "report.txt"), []byte(text), 0o644); err != nil {
 		return err
@@ -447,7 +462,9 @@ func usesScripts(dir string) bool {
 
 // usesPython reports whether a YAML file of the bundle has a top-level python section, which the
 // PyDABs phases load: those phases are out of scope, so the corpus skips the bundle and counts it.
-func usesPython(dir string) bool {
+// The section under its old place, experimental.python, is skipped at the init stage only, where the
+// old pipeline would run the phases: before that the bundle is loaded like any other.
+func usesPython(dir string, st engine.Stage) bool {
 	found := false
 	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -456,7 +473,7 @@ func usesPython(dir string) bool {
 		if ext := filepath.Ext(p); ext != ".yml" && ext != ".yaml" {
 			return nil
 		}
-		if data, err := os.ReadFile(p); err == nil && pythonRe.Match(data) {
+		if data, err := os.ReadFile(p); err == nil && (pythonRe.Match(data) || st == engine.StageInit && experimentalRe.Match(data) && legacyPythonRe.Match(data)) {
 			found = true
 		}
 		return nil
@@ -465,6 +482,12 @@ func usesPython(dir string) bool {
 }
 
 var pythonRe = regexp.MustCompile(`(?m)^python:`)
+
+// The python section under its old place, experimental.python (and experimental.pydabs before it).
+var (
+	experimentalRe = regexp.MustCompile(`(?m)^experimental:`)
+	legacyPythonRe = regexp.MustCompile(`(?m)^\s+(python|pydabs):\s*$`)
+)
 
 // scriptsRe finds a scripts section, whose commands the old pipeline would run: the corpus skips
 // those bundles (an effect the comparison does not model).
@@ -479,7 +502,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Status, res.Skip = "skipped", "scripts section runs commands"
 		return res
 	}
-	if usesPython(p.dir) {
+	if usesPython(p.dir, st) {
 		res.Status, res.Skip = "skipped", "python section: PyDABs phases are out of scope"
 		return res
 	}
@@ -536,6 +559,14 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 			res.Status, res.Skip = "panic", fmt.Sprint(rec)+"\n"+panicSite(debug.Stack())
 		}
 	}()
+	if p.in != nil && len(p.in.Lets) > 0 {
+		if side != sideInterp || st != engine.StageInit {
+			res.Status, res.Skip = "skipped", "interpreter only: the old pipeline cannot be driven (run with -side interp -stage init)"
+			return res
+		}
+		inputs.Git = gitInfo
+		return interpOnly(p, res, specSrc, dir, top, inputs)
+	}
 
 	// The old side runs the phases as "bundle validate" does, so that is the command of both sides
 	// unless the bundle names another.
@@ -637,6 +668,76 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		res.Status = "differ"
 	}
 	return res
+}
+
+// updateExpected makes every interpreter-only pair write its expected file (-update).
+var updateExpected bool
+
+// interpOnly is the comparison of a pair the old pipeline cannot be driven for: the interpreter runs
+// with the lets the bundle gives, and its diagnostics and config are compared with the expected file
+// checked in with the bundle (expected.<target>.json; "default" for a bundle without targets). The
+// folder of the run is written as $DIR and its workspace host as $HOST, and bundle.git is left out: it
+// is the repository of the run.
+func interpOnly(p pair, res result, specSrc, dir, top string, in engine.Inputs) result {
+	res.InterpOnly = true
+	it, err := interp.NewWithLets(specSrc, dir, engine.StageInit, in, p.in.Lets)
+	if err != nil {
+		res.Status, res.Skip = "skipped", "interp: "+err.Error()
+		return res
+	}
+	tree, ds := it.Output()
+	firings.add(it.RuleLines(), it.Fired)
+	res.Unsupported = it.Unsupported
+	if m, ok := tree.(map[string]any); ok {
+		if b, ok := m["bundle"].(map[string]any); ok {
+			delete(b, "git")
+		}
+	}
+	var labels []string
+	for _, d := range fromInterp(ds) {
+		labels = append(labels, diagLabel(d.Diagnostic))
+	}
+	slices.Sort(labels)
+	got, err := json.MarshalIndent(map[string]any{"diagnostics": labels, "config": tree}, "", "  ")
+	if err != nil {
+		res.Status, res.Skip = "skipped", "interp: "+err.Error()
+		return res
+	}
+	// the folder and the fake workspace of the run are named, not written
+	got = append([]byte(strings.NewReplacer(filepath.ToSlash(top), "$DIR", in.Host, "$HOST").Replace(string(got))), '\n')
+	target := p.target
+	if target == "" {
+		target = "default"
+	}
+	file := filepath.Join(p.dir, "expected."+target+".json")
+	if updateExpected {
+		if err := os.WriteFile(file, got, 0o644); err != nil {
+			res.Status, res.Skip = "skipped", "update: "+err.Error()
+			return res
+		}
+	}
+	want, err := os.ReadFile(file)
+	res.Status = "clean"
+	switch {
+	case err != nil:
+		res.Status = "differ"
+		res.Diffs = []diff{{Class: "interpreter only: no expected file (run with -update)", Message: file}}
+	case string(want) != string(got):
+		res.Status = "differ"
+		res.Diffs = []diff{{Class: "interpreter only: the output is not the expected file", Message: firstDifference(string(want), string(got))}}
+	}
+	return res
+}
+
+// firstDifference is the first line at which two texts differ, as "line N: want | got".
+func firstDifference(want, got string) string {
+	w, g := strings.Split(want, "\n"), strings.Split(got, "\n")
+	for i := range min(len(w), len(g)) {
+		if w[i] != g[i] {
+			return fmt.Sprintf("line %d: %s | %s", i+1, strings.TrimSpace(w[i]), strings.TrimSpace(g[i]))
+		}
+	}
+	return fmt.Sprintf("%d lines | %d lines", len(w), len(g))
 }
 
 // dumpSides makes every pair write both sides to dumpDir (-dump): the evidence for a spec change is
@@ -1199,6 +1300,8 @@ type report struct {
 	ErrDiffer int            `json:"errDiffer"`
 	Panics    int            `json:"panics"`
 	Skipped   map[string]int `json:"skipped"`
+	// InterpOnly counts the pairs the old pipeline cannot be driven for (they are in Clean or Differ).
+	InterpOnly int `json:"interpOnly,omitempty"`
 	// Expected counts the pairs with each expected difference (expected.go), by marker.
 	Expected map[string]int `json:"expected"`
 	Classes  []class        `json:"classes"`
@@ -1213,6 +1316,9 @@ func summarize(stage string, pairs []pair, results []result) report {
 	byKey := map[string]*class{}
 	for i, r := range results {
 		rep.Results = append(rep.Results, r)
+		if r.InterpOnly {
+			rep.InterpOnly++
+		}
 		for reason, n := range r.Unsupported {
 			rep.Unsupported[reason] += n
 		}
@@ -1279,7 +1385,11 @@ func renderText(rep report) string {
 		reasons = append(reasons, fmt.Sprintf("%d %s", n, r))
 	}
 	slices.Sort(reasons)
-	fmt.Fprintf(&b, "skipped %d: %s\n\n", rep.Pairs-rep.Clean-rep.Differ-rep.ErrClean-rep.ErrDiffer-rep.Panics, strings.Join(reasons, "; "))
+	fmt.Fprintf(&b, "skipped %d: %s\n", rep.Pairs-rep.Clean-rep.Differ-rep.ErrClean-rep.ErrDiffer-rep.Panics, strings.Join(reasons, "; "))
+	if rep.InterpOnly > 0 {
+		fmt.Fprintf(&b, "interpreter only (the old pipeline cannot be driven; compared with the expected file of the bundle): %d of the pairs\n", rep.InterpOnly)
+	}
+	b.WriteString("\n")
 	if len(rep.Unsupported) > 0 {
 		var fields []string
 		for r, n := range rep.Unsupported {

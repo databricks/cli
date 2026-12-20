@@ -24,6 +24,7 @@ var (
 	deltaRE    = regexp.MustCompile(`\s*Δ\d+[a-z]?`)
 	deferRE    = regexp.MustCompile(`\s*deferred:\s*(skip|keep|error)`)
 	phaseRE    = regexp.MustCompile(`\s*phase:\s*(plan|validate|deploy)\b`)
+	bothRE     = regexp.MustCompile(`\s*both:\s*old\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)
 	whenRE     = regexp.MustCompile(`\bwhen\b`)
@@ -82,6 +83,7 @@ func splitTail(text string) string {
 	text = deltaRE.ReplaceAllString(text, "")
 	text = deferRE.ReplaceAllString(text, "")
 	text = phaseRE.ReplaceAllString(text, "")
+	text = bothRE.ReplaceAllString(text, "")
 	text = excRE.ReplaceAllString(text, "")
 	if m := sevRE.FindStringIndex(text); m != nil {
 		text = text[:m[0]]
@@ -95,6 +97,7 @@ func Severity(line string) (sev byte, msg string) {
 	line = deltaRE.ReplaceAllString(line, "")
 	line = deferRE.ReplaceAllString(line, "")
 	line = phaseRE.ReplaceAllString(line, "")
+	line = bothRE.ReplaceAllString(line, "")
 	line = excRE.ReplaceAllString(line, "")
 	m := sevRE.FindStringSubmatchIndex(line)
 	if m == nil {
@@ -155,6 +158,12 @@ func Phase(text string) string {
 		return m[1]
 	}
 	return ""
+}
+
+// BothOld reports whether an alias rule has the annotation `both: old`: the value written under the old
+// name is the value of the field also when the field itself is written.
+func BothOld(text string) bool {
+	return bothRE.MatchString(text)
 }
 
 // Deferred returns the deferred mode ("skip", "keep" or "error") of one rule line, or "".
