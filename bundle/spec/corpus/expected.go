@@ -47,6 +47,7 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ48", reason: "a pipeline flag that the presets override is reported"},
 	{marker: "Δ49", reason: "a variable made sensitive over an explicit false is reported"},
 	{marker: "Δ50", reason: "a cluster field or a schedule that the rules drop is reported"},
+	{marker: "Δ52", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
 	{marker: "Δ51", reason: "top-level permissions that do not reach a resource type are reported"},
 }
 

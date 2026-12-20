@@ -99,6 +99,7 @@ func main() {
 	out := flag.String("out", "/tmp/spec-corpus", "the folder for report.json and report.txt")
 	jobs := flag.Int("j", runtime.NumCPU(), "pairs run in parallel")
 	filter := flag.String("filter", "", "only bundles whose path matches this regexp")
+	flag.BoolVar(&strictProjection, "strict", false, "side interp: report a scalar the config types convert, or a value they drop, as a difference")
 	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
@@ -176,6 +177,11 @@ func run(root, stage, out string, jobs int, filter, side string, verbose bool) e
 		return err
 	}
 	text := renderText(rep)
+	if side == sideInterp {
+		// the rules of the spec that no pair of this run exercised
+		un := firings.unfired()
+		text += fmt.Sprintf("\nrules that never fired (%d of %d):\n  %s\n", len(un), len(firings.rules), strings.Join(un, "\n  "))
+	}
 	if err := os.WriteFile(filepath.Join(out, "report.txt"), []byte(text), 0o644); err != nil {
 		return err
 	}
@@ -421,7 +427,8 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		}
 	}()
 
-	inputs := engine.Inputs{Target: p.target, Host: host, User: testUser, Git: gitInfo}
+	// The old side runs the phases as "bundle validate" does, so that is the command of both sides.
+	inputs := engine.Inputs{Command: "validate", Target: p.target, Host: host, User: testUser, Git: gitInfo}
 	var oldCfg any
 	var oldDiags diag.Diagnostics
 	var oldErr error

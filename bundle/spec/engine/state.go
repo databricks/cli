@@ -14,6 +14,9 @@ import (
 type Inputs struct {
 	// Target is --target, or "" when not given.
 	Target string
+	// Command is the CLI command being run (validate, deploy, destroy, summary, unbind, ...): the spec's
+	// command(). "" when the caller runs the phases outside a command.
+	Command string
 	// Vars are the --var k=v flags.
 	Vars []string
 	// Env is the process environment the engine reads (DATABRICKS_*, BUNDLE_VAR_*).

@@ -17,17 +17,32 @@ type aliasRule struct {
 	sev   byte
 	msg   string
 	phase phase
+	// guard is the when clause: the old name is reported only where it holds. selectGuard is set when
+	// it reads the selected target, so the report waits for the selection.
+	guard       dspec.Expr
+	selectGuard bool
 }
 
 // compileAlias reads an alias rule. An alias whose field is not a field of the config (var.*, the short
 // form of a reference) is handled by the reference resolver and is not a rule here.
 func (in *Interp) compileAlias(r dspec.Rule) {
-	words := strings.Fields(dspec.SplitTail(r.Text))
+	body, guard, _ := strings.Cut(dspec.SplitTail(r.Text), " when ")
+	words := strings.Fields(body)
 	if len(words) != 1 || strings.HasPrefix(r.Field, "var.") {
 		in.skipped["alias of a reference root: the resolver reads it"]++
 		return
 	}
 	a := &aliasRule{Line: r.Line, Marker: dspec.Marker(r.Text), old: words[0], phase: phaseLoad}
+	if guard = strings.TrimSpace(guard); guard != "" {
+		// The when clause is of the report: the old name is folded in any case.
+		g, err := in.parse(guard)
+		if err != nil {
+			in.skipped["does not parse: "+err.Error()]++
+			return
+		}
+		a.guard = g
+		a.selectGuard = textHasAny(guard, "bundle.target", "tgt", "target_name")
+	}
 	// An old name of a resource field is folded in Initialize, where Go rewrites it (for example
 	// model_serving_endpoint_fixups.go); an old name of a root field at load (DefaultMutators).
 	for _, h := range expandHeader(r.Field, in.resourceTypes) {
@@ -58,12 +73,18 @@ func (in *Interp) foldAliases() {
 				if !v.IsSet() {
 					continue
 				}
+				in.Fired[a.Line]++
 				if a.sev != 0 {
 					sev := diag.Warning
 					if a.sev == 'E' {
 						sev = diag.Error
 					}
-					in.Diags = append(in.Diags, Diag{Severity: sev, Summary: a.msg, Path: old, Loc: v.Loc, Rule: a.Rule})
+					d := Diag{Severity: sev, Summary: a.msg, Path: old, Loc: v.Loc, Rule: a.Rule}
+					if a.guard == nil {
+						in.Diags = append(in.Diags, d)
+					} else {
+						in.aliasReports = append(in.aliasReports, aliasReport{rule: a, field: f, diag: d})
+					}
 				}
 				if in.written(f).IsSet() {
 					continue
@@ -103,4 +124,27 @@ func (in *Interp) setWritten(p path, v *Value) {
 		return
 	}
 	cur.Delete(k)
+}
+
+// aliasReport is the report of an old name whose rule has a when clause: it is given when the clause
+// holds, which is known once the rules can run.
+type aliasReport struct {
+	rule  *aliasRule
+	field path
+	diag  Diag
+}
+
+// reportAliases gives the guarded reports of old names. A clause that reads the selected target is of
+// the target selection: it is not evaluated at the load stage.
+func (in *Interp) reportAliases() {
+	for _, r := range in.aliasReports {
+		if r.rule.selectGuard && in.stage == engine.StageLoad {
+			continue
+		}
+		ru := &rule{Rule: r.rule.Rule, kind: "alias", pats: r.rule.pats, guard: r.rule.guard}
+		if in.guardOK(ru, r.field, in.written(r.field)) {
+			in.Diags = append(in.Diags, r.diag)
+		}
+	}
+	in.aliasReports = nil
 }

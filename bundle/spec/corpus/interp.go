@@ -1,8 +1,12 @@
 package main
 
 import (
+	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/engine"
@@ -40,7 +44,43 @@ func runInterp(specSrc, dir string, st engine.Stage, in engine.Inputs) (any, map
 		return nil, nil, nil, err
 	}
 	tree, ds := it.Output()
+	firings.add(it.RuleLines(), it.Fired)
 	return tree, it.Unsupported, fromInterp(ds), nil
+}
+
+// firings sums, over the pairs of a run, how often each rule of the spec fired in the interpreter. A
+// rule that never fires is not exercised by the corpus: the report lists those.
+var firings = &firingCount{rules: map[int]string{}, fired: map[int]int{}}
+
+type firingCount struct {
+	mu    sync.Mutex
+	rules map[int]string
+	fired map[int]int
+}
+
+func (f *firingCount) add(rules map[int]string, fired map[int]int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	maps.Copy(f.rules, rules)
+	for line, n := range fired {
+		f.fired[line] += n
+	}
+}
+
+// unfired are the rules that never fired, as "line kind header", in spec order.
+func (f *firingCount) unfired() []string {
+	var lines []int
+	for line := range f.rules {
+		if f.fired[line] == 0 {
+			lines = append(lines, line)
+		}
+	}
+	slices.Sort(lines)
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = fmt.Sprintf("%d %s", line, f.rules[line])
+	}
+	return out
 }
 
 // fromInterp converts the interpreter's diagnostics to the engine's: the path of each one, its
@@ -81,11 +121,60 @@ func interpDiffs(old, tree any) []diff {
 	var root config.Root
 	// A value a rule wrote is read against the type of its field first, as the old pipeline reads the
 	// tree after each mutator (an int in a float field, a number in a string field).
-	v, _ := convert.Normalize(&root, toDyn(tree))
+	d := toDyn(tree)
+	v, _ := convert.Normalize(&root, d)
 	if err := convert.ToTyped(&root, v); err != nil {
 		return []diff{{Class: "config: interp tree does not fit the config types", Message: err.Error()}}
 	}
-	return configDiffs(old, &root)
+	out := configDiffs(old, &root)
+	if strictProjection {
+		strictDiffs("", d, v, &out)
+	}
+	return out
+}
+
+// strictProjection makes the reading of the interpreter's tree into the config types strict (-strict):
+// a scalar that the reading converts to another kind, and a value that it drops, are differences of
+// their own class. Without it they are silent.
+var strictProjection bool
+
+// strictDiffs compares the tree as the interpreter gave it (a) with the tree as the config types read
+// it (b).
+func strictDiffs(path string, a, b dyn.Value, out *[]diff) {
+	root := reflect.TypeFor[config.Root]()
+	switch a.Kind() {
+	case dyn.KindMap:
+		if b.Kind() != dyn.KindMap {
+			break
+		}
+		for _, p := range a.MustMap().Pairs() {
+			k := p.Key.MustString()
+			bm := b.MustMap()
+			bv, ok := bm.GetByString(k)
+			if !ok {
+				if p.Value.Kind() != dyn.KindNil {
+					*out = append(*out, diff{Class: "strict: dropped by the config types at " + pattern(root, join(path, k)), New: p.Value.Kind().String()})
+				}
+				continue
+			}
+			strictDiffs(join(path, k), p.Value, bv, out)
+		}
+		return
+	case dyn.KindSequence:
+		if b.Kind() != dyn.KindSequence {
+			break
+		}
+		for i, e := range a.MustSequence() {
+			if i < len(b.MustSequence()) {
+				strictDiffs(fmt.Sprintf("%s[%d]", path, i), e, b.MustSequence()[i], out)
+			}
+		}
+		return
+	default:
+	}
+	if a.Kind() != b.Kind() && a.Kind() != dyn.KindNil {
+		*out = append(*out, diff{Class: fmt.Sprintf("strict: %s read as %s at %s", a.Kind(), b.Kind(), pattern(root, path)), Old: fmt.Sprint(a.AsAny())})
+	}
 }
 
 // toDyn is plain data (maps, lists, scalars, nil) as a dyn value, for convert.ToTyped.

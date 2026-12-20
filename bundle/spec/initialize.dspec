@@ -51,6 +51,8 @@
 #   Fields under resources.** are Tmpl / T?.  All others are Str / T.
 #   deferred: skip on a check = not evaluated now, queued for plan time when the value is known.
 #   deferred: keep on an xform = value passes through unchanged.
+#   phase: plan | validate | deploy on a rule = the rule is of that later phase of the CLI. It is written here because
+#   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
 ## 2  LAWS   (property-tested on generated bundles; deviations listed in §10)
 K1 deterministic   K2 null = absent   K3 explicit wins (xform on a user-set value only if listed)
@@ -170,7 +172,7 @@ X7  a reference to a key that no map has, or to a field the schema does not have
       An index past the end of a list, or a step through a null or a scalar → the reference stays as written, with no
       diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
       called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the
-      other references of the config still resolve (not yet a Δ: an owner decision).
+      other references of the config still resolve.   Δ52
 X8  the substituted value is normalized against the field type (L2)
 
 ## 6  EFFECTS   an effect runs only when a demanded value needs it and its inputs are clean
@@ -500,7 +502,7 @@ resources.*.*.permissions : list                (type in perm_levels §11)
   xform     permission_result(., type, permissions, me)                                       (§10 E14)
   check     (.@userconfig ?? []).all(p, is_filled(p.level) && is_set(principal_key(p)))            when !(type in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
   check     (.@userconfig ?? []).all(p, len([p.user_name, p.service_principal_name, p.group_name].filter(x, is_filled(x))) <= 1)   when !(type in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
-  check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       when type == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go, plan phase)   deferred: skip
+  check     (.).all(p, is_filled(p.level) && is_set(principal_key(p)))                       when type == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go)   phase: plan
 resources.*.*.grants[*]
   check     is_filled(.principal)                                                       E  grant principal is required (Go required.go errorForInvalidGrants)
   check     len(.privileges ?? []) > 0                                                  E  grant privileges is required (Go required.go errorForInvalidGrants)
@@ -588,7 +590,8 @@ jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   defa
 jobs.*.job_clusters[*].new_cluster.num_workers : int?
   default   0                when !is_set(..autoscale)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.num_workers : int?
-  check   . != 0 || is_set(..autoscale) || ..is_single_node == true || is_set(..policy_id) || single_node(..spark_conf, ..custom_tags)      W      deferred: skip
+# Go validate/single_node_cluster.go, a mutator of the validate phase (validate/validate.go), not of initialize
+  check   . != 0 || is_set(..autoscale) || ..is_single_node == true || is_set(..policy_id) || single_node(..spark_conf, ..custom_tags)      W  phase: validate
 
 # class local_path(kind): fields in path_fields (§11) and the file fields the Go path visitors translate too.
 # Every rule: not local (POSIX-absolute, URL scheme) → unchanged; jobs with git_source: unchanged (LP below).
@@ -853,7 +856,7 @@ secrets.*.value : Raw
 # Go validate/required.go:213-231 errorForInvalidSecretScopePermissions; the level is checked in the plan phase
 secret_scopes.*.permissions[*]
   check     is_filled(.user_name) || is_filled(.group_name) || is_filled(.service_principal_name)    E  secret scope permission principal is required
-  check     ["READ", "WRITE", "MANAGE"].exists(l, l == .level)                          E  unknown secret scope permission level (Go secret_scope_fixups.go, plan phase)   deferred: skip
+  check     ["READ", "WRITE", "MANAGE"].exists(l, l == .level)                          E  unknown secret scope permission level (Go secret_scope_fixups.go)   phase: plan
 postgres_data_apis.*                         check keys(.@userconfig).all(k, k in ["parent", "lifecycle"])    E
 # set at run (§14: not part of config processing), same reading as the dashboards etag
 job_runs.*.idempotency_token, .resolved_job_id     managed absent
@@ -873,8 +876,10 @@ job_runs.*.lifecycle.triggers[*]
   check     !is_kind(.on_value_change@userconfig, "string") || refs(.on_value_change@userconfig).filter(r, starts_with(r, "resources.") && len(split(r, ".")) >= 3).all(r, !(schema(r).type in ["map", "list", "object"]))    E  on_value_change watches a map, list or object
 
 ### schema-wide
-# Go validate/required.go:74-80 and validate/enum.go:75. Go reports a missing required field at its parent.
-** : required field (schema)                 check !schema(.).required || is_set(.) || is_pure_ref(.@userconfig)     W  required field "{key}" is not set
+# Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
+# that is missing or null is reported at the map, by name (a check that yields a list reports once per element).
+** : any                                     check is_map(.) ? (schema(.).required_fields ?? []).filter(f, !is_set(.[f])) : []     W  required field "{each}" is not set
+# Go validate/enum.go:75
 ** : enum field (schema)                     check !is_filled(.) || !is_kind(., "string") || has_ref(.) || !is_set(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
 
 ### artifacts
@@ -912,6 +917,10 @@ let legacy_run_as     = experimental.use_legacy_run_as == true
 # __TEST_DATABRICKS_IMMUTABLE_FOLDER (Go override_immutable_folder.go) is the first branch of workspace.sync_mode
 bundle.environment : Str
   check     !is_filled(legacy_target_env)                                               W  DATABRICKS_BUNDLE_ENV is deprecated; use DATABRICKS_BUNDLE_TARGET   Δ43
+# Go compute_id_compat.go:38-58: compute_id of a target is its cluster_id too; the warning is given when the target
+# is selected (select_target.go:45), for that target only
+targets.*.cluster_id : Str
+  alias     ..compute_id   when key == bundle.target                                    W  compute_id is deprecated, please use cluster_id instead
 bundle.cluster_id : Str
   alias     bundle.compute_id                                                           W  compute_id is deprecated, please use cluster_id instead
   check     !(is_set(.@userconfig) && is_set(bundle.compute_id@userconfig))                         W  both set; compute_id is used (Go compute_id_compat.go)   Δ5

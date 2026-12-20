@@ -21,13 +21,23 @@ let <name> = <expr>
 
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
-  `deferred: skip|keep|error`; `Δn`; `(§10 En)`. They are not part of the expression.
+  `deferred: skip|keep|error`; `phase: plan|validate|deploy`; `Δn`; `(§10 En)`. They are not part of
+  the expression.
+- `phase: plan`, `phase: validate` or `phase: deploy` marks a rule of a later phase of the CLI. The rule
+  is stated with its field, and no engine of this spec runs it: the generator does not compile it, no
+  step claims it, it is not in `uncovered.txt`, and the generator counts it apart. `deferred: skip` is
+  about a value (one that holds a reference to a resource is not known yet), not about a phase.
 - A message may hold `{expr}` holes. Each hole is an expression in the rule's own context (the field,
   `.`, the key and the sibling paths of the rule), and its value is written as text, as a reference
   writes a scalar: a string as it is, a bool or a number as its literal. The hole is evaluated only
   when the rule fires. A hole that does not parse makes the rule English. Example:
   `E no such target. Available targets: {keys(targets)}` (a list is not a scalar: write the
   text with `join`).
+- A `check` whose expression is a list reports once per element, at the field of the rule; `each` is
+  the element in the message. An empty list holds. The required fields of a map are reported this way,
+  at the map, as Go does: `check ...filter(f, ...)   W  required field "{each}" is not set`.
+- `alias <old> [when <expr>]  [W message]`: the when clause is of the report, the old name is folded in
+  any case.
 - In a message `\n` is a newline: a Go message of several lines is written on the one line of its rule.
 - Several `default` rules on one field need disjoint `when` guards. To express priority, write one
   default with `??` or a nested ternary.
@@ -152,7 +162,8 @@ Added after round 1 (general operations the first conversion round kept asking f
   element-wise with `<`, `>=` and so on.
 - `strip_ext(p)` path without its last extension.
 - `command()` the CLI command being run: `validate deploy destroy summary unbind ...`.
-- `schema(path)` schema facts for a field path as a map: `{type, enum, required, sensitive, zero, tf_only}`.
+- `schema(path)` schema facts for a field path as a map: `{type, enum, required, required_fields, sensitive, zero, tf_only}`.
+  `required_fields` are the names of the required fields of a map (the generated table of the schema).
   `path` may be `.` for the current field.
 - `merge(a, b)` the kernel merge of §4.
 

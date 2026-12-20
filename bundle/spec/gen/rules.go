@@ -462,6 +462,11 @@ func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeR
 			skipped++
 			continue
 		}
+		if dspec.Phase(r.Rule.Text) != "" {
+			// a rule of a later phase (plan, validate, deploy) is outside this engine
+			skipped++
+			continue
+		}
 		if skipReason(r.Rule.Text) != "" {
 			skipped++
 			continue

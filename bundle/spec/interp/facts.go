@@ -84,6 +84,11 @@ func (in *Interp) schemaFacts(c *ctx, arg dspec.Expr) *Value {
 	if z := schemaZero(p); z != nil {
 		m.Set("zero", z)
 	}
+	if pat, ok := schemaPattern(p); ok {
+		if fields := generated.RequiredFields[pat]; len(fields) > 0 {
+			m.Set("required_fields", StrList(fields))
+		}
+	}
 	if len(p) > 0 && !p[len(p)-1].IsIdx {
 		if parent, ok := schemaPattern(p[:len(p)-1]); ok {
 			for _, f := range generated.RequiredFields[parent] {
@@ -270,8 +275,7 @@ func (in *Interp) moreBuiltins(name string, arg func(int) *Value) (*Value, bool)
 		pre, _, _ = strings.Cut(pre, "+")
 		return Bool(pre == "dev"), true
 	case "command":
-		// The harness runs Initialize as validate does; no command is an input of the engine yet.
-		return Str("validate"), true
+		return nonEmptyStr(in.inputs.Command), true
 	case "defs":
 		return Int(int64(in.defs[refPath(strOf(arg(0))).String()])), true
 	case "file_resources":
