@@ -265,9 +265,11 @@ type nodeRules struct {
 	preReads map[string]bool
 	// strReads are the string leaves the node reads (see compiler.strReads)
 	strReads map[string]*ppath
-	// step is set for a hand-written step (steps.go); writes are the patterns it writes.
-	step   *stepDecl
-	writes []string
+	// step is set for a hand-written step (steps.go); stepReads and writes are the patterns it
+	// declares to read and to write.
+	step      *stepDecl
+	stepReads []string
+	writes    []string
 }
 
 // expandHeader turns a header of the spec into the node patterns it names. Relative headers of the

@@ -25,6 +25,7 @@ var OwnedFields = []string{
 	"resources.alerts.*.file_path",
 	"resources.alerts.*.permissions",
 	"resources.alerts.*.run_as",
+	"resources.alerts.*.schedule.pause_status",
 	"resources.apps.*.description",
 	"resources.apps.*.name",
 	"resources.apps.*.permissions",
@@ -34,9 +35,18 @@ var OwnedFields = []string{
 	"resources.cluster_policies.*.name",
 	"resources.cluster_policies.*.permissions",
 	"resources.clusters.*.autotermination_minutes",
+	"resources.clusters.*.aws_attributes",
+	"resources.clusters.*.azure_attributes",
 	"resources.clusters.*.cluster_name",
 	"resources.clusters.*.custom_tags",
+	"resources.clusters.*.driver_instance_pool_id",
+	"resources.clusters.*.driver_node_type_id",
+	"resources.clusters.*.enable_elastic_disk",
+	"resources.clusters.*.gcp_attributes",
+	"resources.clusters.*.node_type_id",
 	"resources.clusters.*.permissions",
+	"resources.clusters.*.workload_type.clients.jobs",
+	"resources.clusters.*.workload_type.clients.notebooks",
 	"resources.dashboards.*.display_name",
 	"resources.dashboards.*.embed_credentials",
 	"resources.dashboards.*.file_path",
@@ -69,6 +79,16 @@ var OwnedFields = []string{
 	"resources.jobs.*.environments[*].spec.dependencies[*]",
 	"resources.jobs.*.environments[*].spec.project_environment",
 	"resources.jobs.*.format",
+	"resources.jobs.*.job_clusters[*].new_cluster.aws_attributes",
+	"resources.jobs.*.job_clusters[*].new_cluster.azure_attributes",
+	"resources.jobs.*.job_clusters[*].new_cluster.driver_instance_pool_id",
+	"resources.jobs.*.job_clusters[*].new_cluster.driver_node_type_id",
+	"resources.jobs.*.job_clusters[*].new_cluster.enable_elastic_disk",
+	"resources.jobs.*.job_clusters[*].new_cluster.gcp_attributes",
+	"resources.jobs.*.job_clusters[*].new_cluster.node_type_id",
+	"resources.jobs.*.job_clusters[*].new_cluster.num_workers",
+	"resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients.jobs",
+	"resources.jobs.*.job_clusters[*].new_cluster.workload_type.clients.notebooks",
 	"resources.jobs.*.max_concurrent_runs",
 	"resources.jobs.*.name",
 	"resources.jobs.*.permissions",
@@ -76,6 +96,7 @@ var OwnedFields = []string{
 	"resources.jobs.*.run_as",
 	"resources.jobs.*.schedule.pause_status",
 	"resources.jobs.*.tags",
+	"resources.jobs.*.tasks",
 	"resources.jobs.*.tasks[*].alert_task.workspace_path",
 	"resources.jobs.*.tasks[*].dbt_task.project_directory",
 	"resources.jobs.*.tasks[*].for_each_task.task.alert_task.workspace_path",
@@ -89,10 +110,18 @@ var OwnedFields = []string{
 	"resources.jobs.*.tasks[*].libraries[*].jar",
 	"resources.jobs.*.tasks[*].libraries[*].requirements",
 	"resources.jobs.*.tasks[*].libraries[*].whl",
+	"resources.jobs.*.tasks[*].new_cluster.aws_attributes",
+	"resources.jobs.*.tasks[*].new_cluster.azure_attributes",
+	"resources.jobs.*.tasks[*].new_cluster.driver_instance_pool_id",
+	"resources.jobs.*.tasks[*].new_cluster.driver_node_type_id",
+	"resources.jobs.*.tasks[*].new_cluster.enable_elastic_disk",
+	"resources.jobs.*.tasks[*].new_cluster.gcp_attributes",
+	"resources.jobs.*.tasks[*].new_cluster.node_type_id",
 	"resources.jobs.*.tasks[*].notebook_task.notebook_path",
 	"resources.jobs.*.tasks[*].spark_python_task.python_file",
 	"resources.jobs.*.tasks[*].sql_task.file.path",
 	"resources.jobs.*.trigger.pause_status",
+	"resources.jobs.*.triggers[*].pause_status",
 	"resources.model_serving_endpoints.*.name",
 	"resources.model_serving_endpoints.*.permissions",
 	"resources.models.*.name",
@@ -161,6 +190,7 @@ var OwnedRules = map[int]bool{
 	122: true, // bundle.mode#input#1
 	124: true, // bundle.cluster_id#input#1
 	126: true, // run_as#input#1
+	147: true, // jobs.*.tasks#xform#1
 	268: true, // targets#default#1
 	288: true, // bundle.target#managed#1
 	289: true, // bundle.target#check#1
@@ -247,6 +277,16 @@ var OwnedRules = map[int]bool{
 	496: true, // resources.{clusters,instance_pools}.*.custom_tags#fill#1
 	505: true, // {dashboards,genie_spaces,genie_agents}.*.parent_path#default#1
 	506: true, // {dashboards,genie_spaces,genie_agents}.*.parent_path#xform#1
+	530: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
+	531: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1
+	533: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
+	535: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#xform#1
+	538: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1
+	540: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
+	542: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
+	544: true, // {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1
+	545: true, // clusters.*.workload_type.clients.{notebooks,jobs}#default#1
+	546: true, // jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#default#1
 	556: true, // {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#xform#1
 	560: true, // {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#xform#1
 	564: true, // {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path}#xform#1
@@ -262,6 +302,8 @@ var OwnedRules = map[int]bool{
 	591: true, // jobs.*.queue#default#1
 	596: true, // jobs.*.{schedule, continuous, trigger}.pause_status#default#1
 	597: true, // jobs.*.{schedule, continuous, trigger}.pause_status#xform#1
+	599: true, // jobs.*.triggers[*].pause_status#default#1
+	600: true, // jobs.*.triggers[*].pause_status#xform#1
 	602: true, // jobs.*.run_as#default#1
 	619: true, // jobs.*.deployment#managed#1
 	621: true, // jobs.*.format#managed#1
@@ -276,6 +318,7 @@ var OwnedRules = map[int]bool{
 	643: true, // pipelines.*.development#check#2
 	663: true, // pipelines.*.deployment#managed#1
 	740: true, // alerts.*.run_as#default#1
+	741: true, // alerts.*.schedule.pause_status#default#1
 	755: true, // dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space#default#1
 	756: true, // dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space#xform#1
 	757: true, // dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space#check#1
@@ -302,6 +345,7 @@ var OwnedRules = map[int]bool{
 var stepRules = map[string]Rule{
 	"bundle, workspace, artifacts, resources, sync, permissions, presets#input#1": {Line: 117, Marker: ""},
 	"run_as#input#1":                    {Line: 126, Marker: ""},
+	"jobs.*.tasks#xform#1":              {Line: 147, Marker: ""},
 	"workspace.root_path#check#7":       {Line: 351, Marker: ""},
 	"permissions[*].level#check#1":      {Line: 417, Marker: ""},
 	"permissions#check#1":               {Line: 419, Marker: ""},
@@ -317,9 +361,22 @@ var stepRules = map[string]Rule{
 	"resources.*.*.permissions#xform#1": {Line: 462, Marker: ""},
 	"resources.*.*.permissions#check#1": {Line: 463, Marker: "Δ20"},
 	"resources.*.*.permissions#check#2": {Line: 464, Marker: "Δ23"},
-	"jobs.*.run_as#default#1":           {Line: 602, Marker: ""},
-	"pipelines.*.run_as#default#1":      {Line: 636, Marker: ""},
-	"alerts.*.run_as#default#1":         {Line: 740, Marker: ""},
-	"run_as#check#8":                    {Line: 870, Marker: ""},
-	"run_as#check#9":                    {Line: 871, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1":                 {Line: 530, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1":                {Line: 531, Marker: "Δ50"},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1":                             {Line: 533, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#xform#1":                                {Line: 535, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1":                                     {Line: 538, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1":                                   {Line: 540, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1":                                     {Line: 542, Marker: ""},
+	"{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1": {Line: 544, Marker: "Δ50"},
+	"clusters.*.workload_type.clients.{notebooks,jobs}#default#1":                                                                              {Line: 545, Marker: ""},
+	"jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#default#1":                                                      {Line: 546, Marker: ""},
+	"jobs.*.triggers[*].pause_status#default#1":                                                                                                {Line: 599, Marker: ""},
+	"jobs.*.triggers[*].pause_status#xform#1":                                                                                                  {Line: 600, Marker: ""},
+	"jobs.*.run_as#default#1":                  {Line: 602, Marker: ""},
+	"pipelines.*.run_as#default#1":             {Line: 636, Marker: ""},
+	"alerts.*.run_as#default#1":                {Line: 740, Marker: ""},
+	"alerts.*.schedule.pause_status#default#1": {Line: 741, Marker: ""},
+	"run_as#check#8":                           {Line: 870, Marker: ""},
+	"run_as#check#9":                           {Line: 871, Marker: ""},
 }

@@ -45,6 +45,10 @@ var expectedDiffs = []expectedDiff{
 		reason: "a permission entry with several principals keeps the first and the user is told; Go keeps the first silently",
 	},
 	{
+		marker: "Δ50",
+		reason: "a node type or cloud attributes that an instance pool replaces are dropped and the user is told; Go drops them silently",
+	},
+	{
 		marker: "Δ51",
 		path:   "permissions",
 		reason: "top-level permissions that reach no level of a resource type are skipped and the user is told; Go skips them silently",

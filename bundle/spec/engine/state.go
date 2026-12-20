@@ -53,6 +53,8 @@ type state struct {
 	ran [onceNodes]bool
 	// perm is the state of the permission steps (step_permissions.go).
 	perm permChain
+	// order is the list of positions a step sorts (step_jobs.go), reused from one list to the next.
+	order []int
 }
 
 // env reads an environment variable: absent when it is not set.

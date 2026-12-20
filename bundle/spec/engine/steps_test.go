@@ -32,22 +32,60 @@ import (
 
 type stepCase struct {
 	dir, target string
+	// fields are the paths the steps under test write: "*" is every key of a map or element of a list.
+	fields []string
 }
 
-var permissionCases = []stepCase{
-	{"16_permissions", "dev"},
-	{"16_permissions", "prod"},
-	{"16_permissions", "shared"},
-	{"17_run_as", "me"},
-	{"17_run_as", "other"},
-	{"17_run_as", "group"},
-	{"17_run_as", "two"},
-	{"18_legacy_run_as", "other"},
-	{"18_legacy_run_as", "me"},
+var permissionFields = []string{"permissions", "run_as", "resources.*.*.permissions", "resources.*.*.run_as"}
+
+// jobListFields are the fields of the job and cluster steps.
+var jobListFields = slices.Concat(
+	[]string{"resources.jobs.*.tasks.*.task_key", "resources.jobs.*.job_clusters.*.job_cluster_key", "resources.jobs.*.triggers.*.pause_status"},
+	clusterFields("resources.clusters.*"),
+	clusterFields("resources.jobs.*.job_clusters.*.new_cluster"),
+	clusterFields("resources.jobs.*.tasks.*.new_cluster"),
+)
+
+// clusterFields are the fields of the cluster spec at path that the cluster step writes.
+func clusterFields(path string) []string {
+	var out []string
+	for _, f := range []string{
+		"instance_pool_id", "node_type_id", "driver_node_type_id", "driver_instance_pool_id", "enable_elastic_disk",
+		"aws_attributes", "azure_attributes", "gcp_attributes", "workload_type", "num_workers",
+	} {
+		out = append(out, path+"."+f)
+	}
+	return out
+}
+
+var stepCases = []stepCase{
+	{"16_permissions", "dev", permissionFields},
+	{"16_permissions", "prod", permissionFields},
+	{"16_permissions", "shared", permissionFields},
+	{"17_run_as", "me", permissionFields},
+	{"17_run_as", "other", permissionFields},
+	{"17_run_as", "group", permissionFields},
+	{"17_run_as", "two", permissionFields},
+	{"18_legacy_run_as", "other", permissionFields},
+	{"18_legacy_run_as", "me", permissionFields},
+	{"19_job_lists", "dev", jobListFields},
+	{"19_job_lists", "prod", jobListFields},
 }
 
 // specFixes are the places where the spec differs from Go and the steps follow Go.
 var specFixes = []struct{ old, fixed, why string }{
+	{
+		old:   "  xform     false                                                      when is_set(..instance_pool_id)",
+		fixed: "  drop      when is_set(..instance_pool_id) && . == true",
+		why: "Go ModifyRequestOnInstancePool sets EnableElasticDisk to false without listing it in ForceSendFields, so a true is " +
+			"left out of the result and only a false that the user wrote is kept; the spec writes false.",
+	},
+	{
+		old: "jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   default  true",
+		fixed: "jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}   default  true\n" +
+			"jobs.*.job_clusters[*].new_cluster.num_workers : int?\n  default   0                when !is_set(..autoscale)",
+		why: "Go initializeNumWorkers (cluster_fixups.go) sends num_workers 0 for a job cluster without autoscale; the spec has no rule for it.",
+	},
 	{
 		old:   `t == "secret_scopes" ? sorted_by_secret_key(max_level_per_principal(secret_owner(with_bundle(legacy_owner(l, t), t, bundle), u)))`,
 		fixed: `t == "secret_scopes" ? with_bundle(legacy_owner(l, t), t, bundle)`,
@@ -97,36 +135,43 @@ func stepBundle(t *testing.T, name, host string) string {
 	return dst
 }
 
-// permissionFields are the fields the permission steps write, of a config as JSON: the top-level
-// permissions and run_as, and those of every resource.
-func permissionFields(t *testing.T, cfg any) map[string]any {
+// project reads the fields of a config, as JSON, by their paths.
+func project(t *testing.T, cfg any, fields []string) map[string]any {
 	buf, err := json.Marshal(cfg)
 	require.NoError(t, err)
-	var root map[string]any
+	var root any
 	require.NoError(t, json.Unmarshal(buf, &root))
 	out := map[string]any{}
-	for _, f := range []string{"permissions", "run_as"} {
-		if v, ok := root[f]; ok {
-			out[f] = v
-		}
-	}
-	groups, _ := root["resources"].(map[string]any)
-	for typ, g := range groups {
-		all, _ := g.(map[string]any)
-		for key, r := range all {
-			fields, _ := r.(map[string]any)
-			for _, f := range []string{"permissions", "run_as"} {
-				if v, ok := fields[f]; ok {
-					out["resources."+typ+"."+key+"."+f] = v
-				}
-			}
-		}
+	for _, f := range fields {
+		collect(out, "", root, strings.Split(f, "."))
 	}
 	return out
 }
 
-// permissionDiags are the diagnostics of the permission steps, as "severity: summary" lines.
-func permissionDiags(ds diag.Diagnostics) []string {
+// collect adds the values at the path segs below v to out, by their path.
+func collect(out map[string]any, at string, v any, segs []string) {
+	if len(segs) == 0 {
+		out[at] = v
+		return
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		for k, e := range x {
+			if segs[0] == "*" || segs[0] == k {
+				collect(out, at+"."+k, e, segs[1:])
+			}
+		}
+	case []any:
+		for i, e := range x {
+			if segs[0] == "*" {
+				collect(out, fmt.Sprintf("%s[%d]", at, i), e, segs[1:])
+			}
+		}
+	}
+}
+
+// stepDiags are the diagnostics of the steps, as "severity: summary" lines.
+func stepDiags(ds diag.Diagnostics) []string {
 	var out []string
 	for _, d := range ds {
 		if strings.Contains(d.Summary, "run_as") || strings.Contains(d.Summary, "permission") || strings.Contains(d.Summary, "writable by all workspace users") {
@@ -158,11 +203,11 @@ func fieldDiffs(want, got map[string]any) []string {
 	return out
 }
 
-func TestPermissionStepsThreeWay(t *testing.T) {
+func TestStepsThreeWay(t *testing.T) {
 	t.Setenv("DATABRICKS_TOKEN", "dapi-offline-test")
 	host := stepWorkspace(t)
 	spec := fixedSpec(t)
-	for _, c := range permissionCases {
+	for _, c := range stepCases {
 		name := c.dir + "/" + c.target
 		t.Run(name, func(t *testing.T) {
 			dir := stepBundle(t, c.dir, host)
@@ -184,9 +229,9 @@ func TestPermissionStepsThreeWay(t *testing.T) {
 					newDiags = append(newDiags, d.Diagnostic)
 				}
 			}
-			assert.Equal(t, permissionDiags(oldDiags), permissionDiags(newDiags), "diagnostics: old pipeline and engine")
+			assert.Equal(t, stepDiags(oldDiags), stepDiags(newDiags), "diagnostics: old pipeline and engine")
 			if !oldDiags.HasError() {
-				assert.Empty(t, fieldDiffs(permissionFields(t, &b.Config), permissionFields(t, cfg)), "old pipeline (want) and engine (got)")
+				assert.Empty(t, fieldDiffs(project(t, &b.Config, c.fields), project(t, cfg, c.fields)), "old pipeline (want) and engine (got)")
 			}
 
 			it, err := interp.New(spec, dir, engine.StageInit, in)
@@ -195,7 +240,7 @@ func TestPermissionStepsThreeWay(t *testing.T) {
 			if oldDiags.HasError() {
 				return
 			}
-			assert.Empty(t, fieldDiffs(permissionFields(t, tree), permissionFields(t, cfg)), "interpreter (want) and engine (got)")
+			assert.Empty(t, fieldDiffs(project(t, tree, c.fields), project(t, cfg, c.fields)), "interpreter (want) and engine (got)")
 		})
 	}
 }

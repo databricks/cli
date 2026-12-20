@@ -136,10 +136,11 @@ func stepNodes() []*nodeRules {
 		for _, h := range st.writes {
 			n.writes = append(n.writes, expandHeader(h)...)
 		}
-		for _, h := range slices.Concat(st.reads, st.writes) {
-			for _, shape := range expandHeader(h) {
-				n.reads[shape] = true
-			}
+		for _, h := range st.reads {
+			n.stepReads = append(n.stepReads, expandHeader(h)...)
+		}
+		for _, shape := range slices.Concat(n.stepReads, n.writes) {
+			n.reads[shape] = true
 		}
 		out = append(out, n)
 	}
@@ -188,10 +189,17 @@ func stepDeps(nodes []*nodeRules, deps map[string][]string) error {
 			if other == st {
 				continue
 			}
+			// A field the step reads is final when the nodes of the field, of its parts and of the
+			// objects that hold it have run. A field the step writes it reads as the generated rules
+			// of that field and of its parts left it; a node that writes a list as a whole (a sort)
+			// does not come before a step that writes a field of its elements.
 			writesRead := false
 			for _, w := range other.owned() {
-				for r := range st.reads {
+				for _, r := range st.stepReads {
 					writesRead = writesRead || under(w, r) || under(r, w)
+				}
+				for _, r := range st.writes {
+					writesRead = writesRead || under(w, r)
 				}
 			}
 			readsWrite := false

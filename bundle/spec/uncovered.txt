@@ -21,7 +21,6 @@ jobs.*.tasks[*]#check#1
 jobs.*.job_clusters[*]#check#1
 jobs.*.parameters[*]#check#1
 apps.*.resources[*]#check#1
-jobs.*.tasks#xform#1
 var.*#alias#1
 **#check#1
 **#check#2
@@ -67,8 +66,6 @@ pipelines.*.{schema,target}#xform#1
 pipelines.*.{schema,target}#check#1
 quality_monitors.*.output_schema_name#xform#1
 quality_monitors.*.output_schema_name#check#1
-clusters.*.workload_type.clients.{notebooks,jobs}#default#1
-jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#default#1
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#1
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path}#check#2
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path}#check#1
@@ -90,7 +87,6 @@ pipelines.*.development#check#3
 pipelines.*.libraries[*].notebook.path#check#1
 pipelines.*.libraries[*].file.path#check#1
 pipelines.*.lifecycle.depends_on#xform#1
-alerts.*.schedule.pause_status#default#1
 genie_spaces.*.etag#managed#1
 cluster_policies.*.definition#xform#1
 apps.*#check#1
@@ -142,17 +138,7 @@ workspace.{host, profile, auth_type, metadata_service_url, client_id, google_ser
 variables#check#4
 variables#check#5
 resources.sql_warehouses.*.tags#default#1
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#check#1
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#xform#1
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
-{clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{aws_attributes, azure_attributes, gcp_attributes}#check#1
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.num_workers#check#1
-jobs.*.triggers[*].pause_status#default#1
-jobs.*.triggers[*].pause_status#xform#1
 alerts.*#fill#1
 alerts.*.*#check#1
 alerts.*.file_path#check#1
