@@ -518,7 +518,7 @@ func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestin
 		case !ok:
 		case block.override:
 			overrides = append(overrides, block)
-		case value.Kind() != dyn.KindNil:
+		case value.Kind() != structvar.KindNil:
 			// A top-level null sets nothing that would apply once the override is gone.
 			topLevel = true
 		}
@@ -545,7 +545,7 @@ func (r *blockResolver) defines(block sourceBlock, path *structpath.PatternNode)
 }
 
 // valueAt returns the value block's file defines at path.
-func (r *blockResolver) valueAt(block sourceBlock, path *structpath.PatternNode) (dyn.Value, bool) {
+func (r *blockResolver) valueAt(block sourceBlock, path *structpath.PatternNode) (structvar.View, bool) {
 	return preResolvedValueAt(r.blocks[block], r.candidatePath(block, path))
 }
 
