@@ -1,0 +1,23 @@
+# validate/required.go:186, 194: a grant needs a principal and privileges.
+bundle:
+  name: grants
+workspace:
+  host: https://acme.test
+resources:
+  schemas:
+    s:
+      name: s
+      catalog_name: main
+targets:
+  no_privileges:
+    resources:
+      schemas:
+        s:
+          grants:
+            - principal: users
+  no_principal:
+    resources:
+      schemas:
+        s:
+          grants:
+            - privileges: [USE_SCHEMA]

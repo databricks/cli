@@ -250,13 +250,12 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		s, _ := strArg(arg(0))
 		return Bool(pathpkg.IsAbs(s))
 	case "abs":
-		// A relative path is relative to the working directory of the run. The result is a slash path,
-		// as every path of an expression is (rt.SlashPath).
-		p := strOf(arg(0))
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(in.cwd, p)
-		}
-		return Str(rt.SlashPath(filepath.Clean(p)))
+		// A relative path is relative to the bundle folder (to the working directory while the bundle
+		// folder is being found, L1). The result is a slash path, as every path of an expression is.
+		return Str(absPath(in.dir, strOf(arg(0)), in.windows))
+	case "is_os_abs":
+		s, _ := strArg(arg(0))
+		return Bool(osAbs(s, in.windows))
 	case "exists":
 		_, err := os.Stat(strOf(arg(0)))
 		return Bool(err == nil)
@@ -265,7 +264,7 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	case "base":
 		return Str(pathpkg.Base(strOf(arg(0))))
 	case "slash":
-		return Str(filepath.ToSlash(strOf(arg(0))))
+		return Str(osSlash(strOf(arg(0)), in.windows))
 	case "rel":
 		r, err := filepath.Rel(strOf(arg(0)), strOf(arg(1)))
 		if err != nil {
@@ -773,6 +772,28 @@ func (in *Interp) foldKeyed(p path, l *Value) *Value {
 			out.Elems = append(out.Elems, x)
 			keys = append(keys, k)
 		}
+	}
+	// The key of each element is written: an element without one gets "" (the default label for a
+	// cluster), as Go's fold sets the key field of every element (libs/dyn/merge/elements_by_key.go).
+	for i, x := range out.Elems {
+		if x.K != mapv {
+			continue
+		}
+		if s, ok := x.Get(key).Text(); ok && s == keys[i] {
+			continue
+		}
+		if kv := x.Get(key); kv.K == scalar && kv.Raw != "" && key != "label" {
+			// a key written as a reference keeps its text: it resolves with the element
+			continue
+		}
+		c := &Value{K: mapv, Fields: map[string]*Value{}, Loc: x.Loc, KeyLoc: x.KeyLoc, Anchor: x.Anchor}
+		for _, f := range x.Keys {
+			c.Set(f, x.Fields[f])
+		}
+		kv := Str(keys[i])
+		kv.Loc = x.Get(key).Loc
+		c.Set(key, kv)
+		out.Elems[i] = c
 	}
 	return out
 }

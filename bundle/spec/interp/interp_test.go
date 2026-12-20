@@ -488,3 +488,46 @@ func TestUnresolvableReferenceStaysAsWritten(t *testing.T) {
 		}
 	}
 }
+
+// The path helpers follow the OS of the run, which a test sets: on Windows a drive path is absolute
+// with either separator, and it is never joined to a folder. The artifact source rule of the spec
+// (source_abs) is fed the paths the builtins return on Windows: C:/... slash paths.
+func TestWindowsPathsAreAbsolute(t *testing.T) {
+	for _, p := range []string{`C:/x/y`, `C:\x\y`, `c:\x`, `//host/share/x`, `\\host\share\x`} {
+		assert.True(t, osAbs(p, true), p)
+	}
+	for _, p := range []string{`x/y`, `/x/y`, `C:x`, `.\x`, `dist\*.whl`} {
+		assert.False(t, osAbs(p, true), p)
+	}
+	assert.True(t, osAbs("/x/y", false))
+	assert.False(t, osAbs(`C:/x/y`, false))
+
+	assert.Equal(t, "C:/x/y", absPath("C:/root", `C:/x/./y`, true))
+	assert.Equal(t, "C:/x/y", absPath("C:/root", `C:\x\y`, true))
+	assert.Equal(t, "C:/root/x/y", absPath("C:/root", `x\y`, true))
+	assert.Equal(t, "C:/root/x/y", absPath("C:/root", `/x/y`, true))
+	assert.Equal(t, "//host/share/x", absPath("C:/root", `\\host\share\x`, true))
+	assert.Equal(t, "/x/y", absPath("/root", "/x/./y", false))
+	assert.Equal(t, "/root/x/y", absPath("/root", "x/y", false))
+	assert.Equal(t, `C:/x`, osSlash(`C:\x`, true))
+	assert.Equal(t, `C:\x`, osSlash(`C:\x`, false))
+
+	buf, err := os.ReadFile(filepath.Join("..", "initialize.dspec"))
+	require.NoError(t, err)
+	it := emptyInterp(t, string(buf))
+	it.windows, it.dir = true, "C:/Users/me/bundle"
+	for src, want := range map[string]string{
+		`source_abs("C:/Users/me/bundle/dist/*.whl")`: "C:/Users/me/bundle/dist/*.whl",
+		// a string literal of the language is raw: one backslash is one backslash
+		`source_abs("C:\Users\me\out\a.whl")`: `C:\Users\me\out\a.whl`,
+		`is_os_abs("C:/Users/me")`:            "true",
+		`is_os_abs("dist/a.whl")`:             "false",
+		`abs("C:/Users/me/./x")`:              "C:/Users/me/x",
+		`abs("C:\Users\me\x")`:                "C:/Users/me/x",
+		`abs("dist")`:                         "C:/Users/me/bundle/dist",
+		`slash("dist\a.whl")`:                 "dist/a.whl",
+	} {
+		got, _ := eval(t, it, src).Text()
+		assert.Equal(t, want, got, src)
+	}
+}

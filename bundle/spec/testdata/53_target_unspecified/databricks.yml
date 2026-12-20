@@ -1,0 +1,12 @@
+# select_default_target.go:50-53: several targets, none marked as default, and no target given.
+bundle:
+  name: target-unspecified
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    workspace:
+      root_path: /Workspace/dev
+  prod:
+    workspace:
+      root_path: /Workspace/prod

@@ -467,6 +467,10 @@ func (in *Interp) evalDef(c *ctx, d dspec.Def) *Value {
 	if c.depth >= maxDepth {
 		return Fail("recursion too deep in " + d.Name)
 	}
+	if d.Name == "bundle_root" && in.rootKnown {
+		// the bundle folder is found once (L1), from the working directory
+		return Str(in.dir)
+	}
 	ex, err := in.parse(d.Expr)
 	if err != nil {
 		return Fail("unsupported: " + d.Name + " does not parse: " + err.Error())
