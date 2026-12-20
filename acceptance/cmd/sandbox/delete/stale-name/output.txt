@@ -1,0 +1,18 @@
+
+  ID                  NAME          STATUS      AUTOSTOP    DEFAULT
+  ─────────────────────────────────────────────────────────────────
+  happy-panda-1234    my-project    creating…   never       
+  sad-otter-5678      scratch       creating…   never       
+
+
+=== Delete by the name the server now gives sad-otter-5678
+  ✓ Removed happy-panda-1234
+
+=== Which sandboxes are left
+sandboxes/sad-otter-5678 my-project
+
+=== Delete by the same name again
+Error: no sandbox named "my-project" — `databricks sandbox list` shows available IDs
+
+=== After a refresh the name resolves to sad-otter-5678
+  ✓ Removed sad-otter-5678
