@@ -613,56 +613,23 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		return err
 	}
 
-	// Eagerly parse plan entries loaded from JSON:
-	// - NewState.Value contains raw JSON bytes; parse into typed structs and cache.
-	// - RemoteState is decoded as map[string]interface{}; round-trip through the
-	//   adapter's StateType to recover the correct typed struct so that type
-	//   assertions in resource adapters (e.g. entry.RemoteState.(*GrantsState))
-	//   work identically whether the plan came from a file or from memory.
-	// - Change values are decoded JSON too (json.Number, maps); convert each to its field's
-	//   type, so apply compares them with resolved values as it does for a plan in memory.
+	// Change values in a plan loaded from a file are decoded JSON (json.Number, maps); convert
+	// each to its field's type, so apply compares them with resolved values as it does for a plan
+	// in memory. The new_state and remote_state of each entry are parsed by restoreSavedPlanStates
+	// and planRemoteStates below, which report a value they cannot load once per resource.
 	for resourceKey, entry := range plan.Plan {
-		hasNewState := entry.NewState != nil && len(entry.NewState.Value) > 0
-		hasRemoteState := entry.RemoteState != nil
-		if !hasNewState && !hasRemoteState && len(entry.Changes) == 0 {
+		if len(entry.Changes) == 0 {
 			continue
 		}
-
 		adapter, err := b.getAdapterForKey(resourceKey)
 		if err != nil {
 			return fmt.Errorf("converting plan entry %s: %w", resourceKey, err)
 		}
-
-		if hasNewState {
-			sv, err := entry.NewState.ToStructVar(adapter.StateType())
-			if err != nil {
-				return fmt.Errorf("loading plan entry %s: %w", resourceKey, err)
-			}
-			b.StateCache.Store(resourceKey, sv)
-		}
-
-		if hasRemoteState {
-			data, err := json.Marshal(entry.RemoteState)
-			if err != nil {
-				return fmt.Errorf("re-serializing remote state for %s: %w", resourceKey, err)
-			}
-			// RemoteType() returns a pointer type (e.g. *AppRemote); Elem() gives
-			// the struct type so reflect.New produces a single pointer, not double.
-			typed := reflect.New(adapter.RemoteType().Elem()).Interface()
-			if err := json.Unmarshal(data, typed); err != nil {
-				return fmt.Errorf("loading remote state for %s: %w", resourceKey, err)
-			}
-			entry.RemoteState = typed
-		}
-
 		for pathString, ch := range entry.Changes {
 			retypeChange(adapter.StateType(), pathString, ch)
 		}
 	}
 
-	// The states this stores are the plan's own, with the sensitive values still redacted;
-	// restoreSavedPlanStates below replaces them with the states restored from the config, and
-	// a state whose restore fails is reported and stops the deploy before anything is applied.
 	b.Plan = plan
 
 	states, resolve, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)

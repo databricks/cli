@@ -808,6 +808,38 @@ func TestCheckSensitivePlanValuesStillDelaysCreatedID(t *testing.T) {
 	assert.Contains(t, errs[0].Error(), "resource resources.secrets.s: field value references resources.apps.app.config.env[0].value, which the API does not return")
 }
 
+// TestRestoreReportsBadPlanValuesPerResource checks that a new_state or remote_state a helper cannot
+// load is reported once per resource, so one bad value does not hide another.
+func TestRestoreReportsBadPlanValuesPerResource(t *testing.T) {
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Jobs: map[string]*resources.Job{
+			"j":  {Name: "j"},
+			"j2": {Name: "j2"},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	// timeout_seconds is an int field: a string cannot load, and the remote state of j2 fails the same way.
+	plan.Plan["resources.jobs.j"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"j","timeout_seconds":"abc"}`)},
+	}
+	plan.Plan["resources.jobs.j2"] = &deployplan.PlanEntry{
+		// A field of JobRemote itself: a bad value inside the embedded settings is
+		// tolerated by the SDK's unmarshaler.
+		RemoteState: map[string]any{"name": "j2", "created_time": "abc"},
+	}
+
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	b := &DeploymentBundle{Adapters: adapters, Plan: plan}
+
+	_, _, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
+	_, remoteErrs := b.planRemoteStates(plan)
+	errs = append(errs, remoteErrs...)
+	require.Len(t, errs, 2)
+	assert.Contains(t, errs[0].Error(), "loading plan entry resources.jobs.j")
+	assert.Contains(t, errs[1].Error(), "loading remote state for resources.jobs.j2")
+}
+
 // TestRestoredTarget checks what a reference can reach once the state is restored: a build output is left for
 // apply, and a resource the restore has no state for is reported as not in the config.
 func TestRestoredTarget(t *testing.T) {
