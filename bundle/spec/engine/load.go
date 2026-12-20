@@ -17,18 +17,41 @@ import (
 // rootFileNames are the bundle root file names, in the order the root is looked for (spec L1).
 var rootFileNames = []string{"databricks.yml", "databricks.yaml", "bundle.yml", "bundle.yaml"}
 
+// Stage is a cut point of the load. The corpus differential compares the new engine with the old
+// pipeline at each cut: after the files are merged (StageLoad), after the selected target is merged
+// (StageTarget), and after the whole slice has run (StageInit).
+type Stage int
+
+const (
+	StageLoad Stage = iota
+	StageTarget
+	StageInit
+)
+
 // Load loads the bundle at bundleRoot for target: it finds the root file, decodes it and its
 // includes, merges them in order, selects the target, and runs the rules of the slice. The returned
 // tree has its targets removed, as the loader leaves it. ctx is not used: the engine does no I/O
 // that a context would cancel.
 func Load(_ context.Context, bundleRoot, target string, vars []string, env map[string]string, currentUser *config.User) (*config.Root, *Meta, diag.Diagnostics) {
+	return LoadAt(bundleRoot, target, StageInit, vars, env, currentUser)
+}
+
+// LoadAt is Load stopped at stage. At StageLoad the targets are still in the tree.
+func LoadAt(bundleRoot, target string, stage Stage, vars []string, env map[string]string, currentUser *config.User) (*config.Root, *Meta, diag.Diagnostics) {
 	acc, meta, diags, err := loadFiles(bundleRoot)
 	if err != nil {
 		return nil, nil, diags.Extend(diag.Errorf("%s", err))
 	}
+	if stage == StageLoad {
+		return acc, meta, diags
+	}
 	s := &state{cfg: acc, meta: meta, root: meta.Root, in: Inputs{Target: target, Vars: vars, Env: env, User: currentUser, BundleRoot: bundleRoot}}
 	s.setCurrentUser()
-	s.runRules()
+	if stage == StageTarget {
+		s.runTargetRules()
+	} else {
+		s.runRules()
+	}
 	diags = append(diags, s.diags...)
 	acc.Targets = nil
 	acc.Environments = nil

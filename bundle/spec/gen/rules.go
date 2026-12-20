@@ -73,6 +73,8 @@ type compiler struct {
 	// the values a reference in the node may name: a soft edge, dropped when it would close a cycle.
 	reads    map[string]bool
 	refReads map[string]bool
+	// sawMerge is set by a compiled target merge, so its node is a stage-target node.
+	sawMerge bool
 }
 
 // val is a compiled expression: a Go expression of type rt.Opt[ty] (scalar), or a path into the
@@ -128,7 +130,9 @@ func (p *ppath) keyArgs() []string {
 type nodeRules struct {
 	pattern string
 	rules   []dspec.Result
-	reads   map[string]bool
+	// merge is true for a node that merges the selected target into the tree (stage target).
+	merge bool
+	reads map[string]bool
 	// refReads are the soft reads of references (see compiler.refReads)
 	refReads map[string]bool
 }
@@ -247,10 +251,12 @@ func emitRules(spec *dspec.File, s *Schema, e *emitter) (string, error) {
 	for _, n := range nodes {
 		c.reads = map[string]bool{}
 		c.refReads = map[string]bool{}
+		c.sawMerge = false
 		body, err := c.compileNode(n)
 		if err != nil {
 			return "", fmt.Errorf("node %s: %w", n.pattern, err)
 		}
+		n.merge = c.sawMerge
 		n.reads = c.reads
 		n.refReads = c.refReads
 		bodies = append(bodies, body)
@@ -260,24 +266,22 @@ func emitRules(spec *dspec.File, s *Schema, e *emitter) (string, error) {
 		return "", err
 	}
 	fmt.Printf("rules: %d nodes compiled, %d rules skipped (outside the slice, English, alias, expand or fill)\n", len(nodes), skipped)
-	var sb strings.Builder
-	sb.WriteString("// runRules runs the nodes of the slice in dependency order. A node over a map runs once per key.\n")
-	sb.WriteString("func (s *state) runRules() {\n")
-	for _, n := range ordered {
-		call := "s.rule_" + ident(n.pattern)
-		keys := strings.Count(n.pattern, "*")
-		if keys == 0 {
-			fmt.Fprintf(&sb, "\t%s()\n", call)
-			continue
+	// The target stage is the prefix of the order that ends at the last target merge: the state
+	// after target selection. The init stage runs the rest.
+	cut := -1
+	for i, n := range ordered {
+		if n.merge {
+			cut = i
 		}
-		// one loop per key slot, outermost first
-		args := make([]string, 0, keys)
-		for i := range keys {
-			args = append(args, fmt.Sprintf("k%d", i))
-		}
-		fmt.Fprintf(&sb, "\tfor _, k0 := range %s.V {\n", keysCallFor(n, c))
-		fmt.Fprintf(&sb, "\t\t%s(rt.Some(k0))\n\t}\n", call)
 	}
+	var sb strings.Builder
+	sb.WriteString("// runTargetRules runs the nodes up to the target merge, in dependency order (stage target).\n")
+	sb.WriteString("func (s *state) runTargetRules() {\n")
+	writeRuleCalls(&sb, c, ordered[:cut+1])
+	sb.WriteString("}\n\n")
+	sb.WriteString("// runRules runs the rest of the nodes, after the target stage (stage init). A node over a map runs once per key.\n")
+	sb.WriteString("func (s *state) runRules() {\n\ts.runTargetRules()\n")
+	writeRuleCalls(&sb, c, ordered[cut+1:])
 	sb.WriteString("}\n\n")
 	for _, b := range bodies {
 		sb.WriteString(b)
@@ -290,6 +294,20 @@ func emitRules(spec *dspec.File, s *Schema, e *emitter) (string, error) {
 		fmt.Fprintf(&sb, "var %s = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(%s) })\n\n", name, c.regexps[name])
 	}
 	return sb.String(), nil
+}
+
+// writeRuleCalls writes one call per node, looping over the keys of a node over a map.
+func writeRuleCalls(sb *strings.Builder, c *compiler, nodes []*nodeRules) {
+	for _, n := range nodes {
+		call := "s.rule_" + ident(n.pattern)
+		keys := strings.Count(n.pattern, "*")
+		if keys == 0 {
+			fmt.Fprintf(sb, "\t%s()\n", call)
+			continue
+		}
+		fmt.Fprintf(sb, "\tfor _, k0 := range %s.V {\n", keysCallFor(n, c))
+		fmt.Fprintf(sb, "\t\t%s(rt.Some(k0))\n\t}\n", call)
+	}
 }
 
 // keysCallFor is the call that lists the keys a wildcard node loops over: the keys of its map.

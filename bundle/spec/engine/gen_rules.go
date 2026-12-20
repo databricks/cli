@@ -14,7 +14,7 @@ import (
 	jobs "github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
-func (s *state) runRules() {
+func (s *state) runTargetRules() {
 	for _, k0 := range s.keysVariables().V {
 		s.rule_variables_x_value(rt.Some(k0))
 	}
@@ -24,6 +24,10 @@ func (s *state) runRules() {
 	s.rule_resources()
 	s.rule_sync()
 	s.rule_presets()
+}
+
+func (s *state) runRules() {
+	s.runTargetRules()
 	s.rule_bundle_mode()
 	s.rule_bundle_cluster_id()
 	s.rule_bundle_environment()

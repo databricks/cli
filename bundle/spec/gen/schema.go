@@ -33,11 +33,11 @@ type Field struct {
 	Elem   *Field // for KList and KMap: the element
 	// KeyType is the Go type of a map's keys: "string", or a named string type of the package.
 	KeyType string
-	Unit   *Unit  // for KObj, and for an element of KList or KMap that is an object
-	Class  string // merge class of a KList: "", "set" or "keyed(k)" (k is a Go field name in Key)
-	Key    string // for keyed(k): the Go field name of the key
-	Num    int    // index in the unit's F array
-	Base   string // Go type of the scalar before any named type, e.g. "string" for Mode
+	Unit    *Unit  // for KObj, and for an element of KList or KMap that is an object
+	Class   string // merge class of a KList: "", "set" or "keyed(k)" (k is a Go field name in Key)
+	Key     string // for keyed(k): the Go field name of the key
+	Num     int    // index in the unit's F array
+	Base    string // Go type of the scalar before any named type, e.g. "string" for Mode
 }
 
 // plain reports whether a value holds no object: a scalar, or a list or map of plain values. Plain
@@ -54,13 +54,13 @@ func (f *Field) plain() bool {
 
 // Unit is a struct type the generator emits a decoder, merge and meta for.
 type Unit struct {
-	Name    string // qualified, e.g. "resources.Job"
-	Ident   string // identifier base, e.g. "Job"
-	GoType  string // the type expression, e.g. "resources.Job"
-	Fields  []*Field
-	Known   map[string]bool // every JSON key of the struct, flattened, decoded or not
-	typ     reflect.Type
-	path    string
+	Name   string // qualified, e.g. "resources.Job"
+	Ident  string // identifier base, e.g. "Job"
+	GoType string // the type expression, e.g. "resources.Job"
+	Fields []*Field
+	Known  map[string]bool // every JSON key of the struct, flattened, decoded or not
+	typ    reflect.Type
+	path   string
 }
 
 // Schema is the typed model of the config types, built at generate time from reflection.

@@ -354,6 +354,7 @@ func (c *compiler) clearStmt(sc *scope) string {
 // the root's, with the root's values as the earlier ones (spec §4). The target is found by the
 // selected name, bundle.target, which the rule reads, so the merge runs after that node.
 func (c *compiler) mergeRule(sc *scope, r dspec.Result) (string, error) {
+	c.sawMerge = true
 	dst := sc.this.path
 	if dst.leaf != nil || dst.unit == nil || len(dst.segs) != 1 {
 		return "", errors.New("merge is only compiled for a top-level object")
