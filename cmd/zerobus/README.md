@@ -266,10 +266,10 @@ The command help is the source; this table copies it.
 | 130 | stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier batches stay written, the batch in flight was not written or may or may not have been written (the message says which), and the rest were not sent. After the report, the command ends by the signal, so a shell shows 128 plus the signal number (130 for Ctrl-C; always 130 on Windows) |
 
 Codes 12, 13, 14, 15 and 17 come only before any batch is confirmed written; a
-failure after one or more written batches is 16 (an interrupt stays 130). Each
-write error message says which records were written, which failed, and what to
-do before you send them again. Run the command with --debug to see the
-underlying error.
+failure after one or more written batches is 16 (a stop signal stays 130 in
+the error's exit code). Each write error message says which records were
+written, which failed, and what to do before you send them again. Run the
+command with --debug to see the underlying error.
 
 ## Other formats
 
