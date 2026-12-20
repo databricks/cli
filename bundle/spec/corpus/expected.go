@@ -71,6 +71,8 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ49", reason: "a variable made sensitive over an explicit false is reported"},
 	{marker: "Δ50", reason: "a cluster field or a schedule that the rules drop is reported"},
 	{marker: "Δ52", config: keptReference, reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
+	{marker: "Δ54", old: timeConversion, reason: "a timestamp in a complex variable is a value; Go fails to convert it back from its typed config"},
+	{marker: "Δ55", old: indexIntoReference, reason: "a block written as one whole reference to a resource stays a reference; Go fails when it looks for a path below it"},
 	{marker: "Δ53", reason: "the default targets are named in sorted order"},
 	{marker: "Δ53", old: twoDefaults, reported: true, reason: "Go names the default targets in map order, which changes from run to run"},
 	{marker: "Δ51", reason: "top-level permissions that do not reach a resource type are reported"},
@@ -136,6 +138,17 @@ func shorterList(d diff) bool {
 // extraInNew is the config difference of Δ41: a value only the new side has.
 func extraInNew(d diff) bool {
 	return strings.HasPrefix(d.Class, "extra in new at ")
+}
+
+// timeConversion is the old diagnostic of Δ54: Go's internal error for a time value.
+func timeConversion(o diag.Diagnostic, _ any) bool {
+	return strings.Contains(o.Summary, `cannot convert struct field to dynamic type "time"`)
+}
+
+// indexIntoReference is the old diagnostic of Δ55: Go's path step looks for a field below a value that
+// is the text of a reference.
+func indexIntoReference(o diag.Diagnostic, _ any) bool {
+	return strings.HasPrefix(o.Summary, "failed to normalize paths: expected a map to index ") && strings.HasSuffix(o.Summary, ", found string")
 }
 
 // twoDefaults is the old diagnostic of Δ53.

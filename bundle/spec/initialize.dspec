@@ -93,6 +93,10 @@ L2  parse YAML (kernel, per file). A file the loader cannot read into a tree is 
       the files are merged: a value the normalization drops does not take part in the merge (config/root.go:152-154,
       then Merge), so it does not replace an earlier file's value:
       wrong kind → W + dropped;  unknown key → W + dropped;  a ref string fits any type
+      A YAML timestamp (2020-01-02 written without quotes) is a value like any other scalar: it fits a string
+      field and a field of any type as its text.  Δ54 (Go holds it as a time, and its typed config cannot write a
+      time back into a field of any type: a bundle with one in a complex variable fails with the internal error
+      "cannot convert struct field to dynamic type "time"", libs/dyn/convert/from_typed.go fromTypedValue)
       (not yet formal: needs a stated schema(p) contract for unknown paths, and a W for dropped values)
 # L2 normalization against the schema, scalars only (formal part; wrong-kind and unknown-key drops stay in L2)
 ** : any
@@ -117,13 +121,16 @@ include[*]
   check     file_of(.) == root_file                                                              W  Include section is defined outside root file
 # L4 R (Go validateSingleResourceDefined, process_include.go): a file named *.<type>.yml|yaml holds only
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
+# It is reported at every resource of the file, in the order of their paths (:111-123).
 include : list
-  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.
+  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   at sort(file_resources(each).map(r, r.path))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.
 L5  tree = merge(root, f1, f2, ...)                                                     (§4)
 L7  ! a key under resources.* ∪ scripts is defined once across types and files  E  (formal below)
 # L7 (Go counts definitions by location before target merge): resources and scripts keys are defined once
+# One diagnostic names every place of the key (unique_resource_keys.go:36-80): the resources in the order of the
+# tree, then the script. A script whose key a resource has too is reported by the rule of the resource (§8).
 scripts.* : map
-  check     defs(field) <= 1                                                                     E  multiple resources or scripts have been defined with the same key: {key}
+  check     defs(field) <= 1 || key_defs(key) > defs(field)                     at key_paths(key)       E  multiple resources or scripts have been defined with the same key: {key}
 # L8: shorthand rewrite of each target variable; null is absent (K2), passes through unchanged (Go)
 # The check reads the value after the rewrite, where a shorthand map and a map written under `default` are the same
 # value, so it reports both. Go root.go:689-691 takes either as the default silently.
@@ -159,7 +166,10 @@ L11 literal text ending "/Workspace" or "/Workspace/" directly before ${workspac
 
 ## 4  MERGE   merge(a, b), b later   (the builtin; N1-N6 are its definition, kernel)
 N1  absent ⊕ x = x.   map ⊕ map per key, a's order then b's new keys.   scalar ⊕ scalar = b
-N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.   Kind mismatch → E
+N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.   Kind mismatch (a map, a list or a
+    scalar of one kind with a value of another; a null is no kind, N7) → E "cannot merge <kind> with <kind>", the
+    kinds as Go names them (map, sequence, string, bool, int, float). In the merge of the files (L5) the error ends
+    the load: no later file is read (Go libs/dyn/merge/merge.go:52-70, config/root.go:323-328)
 N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
     in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
     set:      elements not deep-equal to an existing one are appended                             Δ3
@@ -245,6 +255,11 @@ X7  a reference to a key that no map has, or to a field the schema does not have
       diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
       called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the
       other references of the config still resolve.   Δ52
+X9  a block of a resource written as one whole reference to another resource (notebook_task:
+      ${resources.jobs.a.tasks[0].notebook_task}) stays that reference: it is resolved at deploy, and no rule of a
+      field below it runs here.  Δ55 (Go fails in its path step, which looks for the path field below the text:
+      "failed to normalize paths: expected a map to index ..., found string", acceptance
+      validate/references/whole_block_in_translated_field)
 X8  a value substituted for a whole reference is read against the type of the field at the reference site, as the
       value of a file is at load (L2): a value of the wrong kind → W "expected <kind>, found <kind>" + dropped; a key
       the type does not have → W "unknown field: <key>" + dropped; a scalar is converted to the type of its field.
@@ -376,9 +391,17 @@ bundle.databricks_cli_version : Str
   check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint {to_json(.)} specified. Please specify the version constraint in the format (>=) 0.0.0(, <= 1.0.0)
   check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || cli_is_dev()     E  Databricks CLI version constraint not satisfied. Required: {.}, current: {cli_version()}
   check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || !cli_is_dev()    W  Ignoring Databricks CLI version constraint for development build. Required: {.}, current: {cli_version()}
+# The walk of that check over resources.*.* stops at a resources section written as null (libs/dyn/pattern.go:108).
+# A null group (resources.jobs) and a null section of a target are passed over (old pipeline, acceptance
+# validate/nulls/resources_container).
+res_user : map
+  check     !(defs("resources") > 0 && !is_set(.))                                      E  expected a map at "resources", found nil
 # validate/no_variable_reference_in_resource_key.go:42 (mutator.DefaultMutators: the keys of the root and of every target)
 resources.*.* : map
   check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
+# L7, validate/unique_resource_keys.go (a step of the load, before any target is merged): one key across all types
+# and the scripts
+  check     key_defs(key) <= 1                                          at key_paths(key)       E  multiple resources or scripts have been defined with the same key: {key}
 targets.*.resources.*.* : map
   check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
 
@@ -613,7 +636,6 @@ let named_kind = {jobs: "raw", pipelines: "raw", models: "raw", clusters: "raw",
 # Kept: "." and "[" are the path syntax of the engine identity and of references (ref_seg); "*" is --select syntax.
 resources.*.* : map
   check     is_set(.)                                                                   E  {type_singular(type)} {key} is not defined
-  check     key_defs(key) <= 1                                                          E  multiple resources or scripts have been defined with the same key: {key}
   check     !contains(key, "*")                                when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" contains "*", which is not allowed
   check     !(contains(key, ".") || contains(key, "["))        when !(command() in ["destroy", "summary", "unbind"])   E  resource key "{key}" must not contain "." or "["
   check     !contains(key, "*")                                when command() in ["destroy", "summary", "unbind"]      W  resource key "{key}" contains "*", which is not allowed
@@ -1150,7 +1172,7 @@ bundle.compute_id : Str
   drop      when is_set(.)
 targets : map
   alias     environments
-  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used
+  check     !(is_set(.@userconfig) && is_set(environments@userconfig))                              E  both 'environments' and 'targets' are specified; only 'targets' should be used: {loc(environments@userconfig)}
 # Go apply_sync_mode.go:111-150 warnDeprecatedSyncMode: a deprecated setting names the mode to set, or the setting that
 # overrides it (workspace.sync_mode, then experimental.immutable_folder)
 experimental.immutable_folder
@@ -1512,6 +1534,7 @@ uc_volume_path(p)  = (!starts_with(p, "/Volumes/") || contains(p, "${") || len(s
 #   uc_pair_ok("main.sch") with one catalog and one schema of that pair: true    uc_pair_ok("a.b.c") = true
 # L7 (unique_resource_keys.go): how many places define key k, under any resource type, plus scripts, before target merge
 key_defs(k)        = sum(resource_types.map(t, defs("resources." + t + "." + k))) + defs("scripts." + k)
+key_paths(k)       = keys(resources).filter(t, is_set(resources[t][k])).map(t, "resources." + t + "." + k) + (is_set(scripts[k]) ? ["scripts." + k] : [])
 #   a key defined once in jobs and once in pipelines: key_defs = 2
 
 # a map as a list of {key, value} entries, in key order (models, experiments, sql_warehouses tags); absent gives []

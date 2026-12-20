@@ -36,8 +36,12 @@ type Diag struct {
 	Severity diag.Severity
 	Summary  string
 	Path     path
-	Loc      Loc
-	Rule     Rule
+	// More are the further paths of a diagnostic that is reported at several (a check with an at clause).
+	More []path
+	// AtRoot says that an empty Path is the root of the config; without it an empty Path is no path.
+	AtRoot bool
+	Loc    Loc
+	Rule   Rule
 }
 
 // phase is the stage at which a rule runs (see the package comment).
@@ -56,6 +60,7 @@ type rule struct {
 	header string
 	pats   []pattern
 	guard  dspec.Expr // nil when the rule has no when clause
+	at     dspec.Expr // the at clause of a check: the paths it reports at; nil when it has none
 	body   dspec.Expr // nil for a drop with no body (it is true)
 	sev    byte       // E, W or R of a check or a managed rule; E when there is none
 	// msgParts and msgExprs are the message: its literal parts and the holes between them.
@@ -313,6 +318,15 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 			ru.msgExprs = append(ru.msgExprs, ex)
 		}
 		ru.msgParts = parts
+	}
+	// The at clause of a check: the paths it reports at.
+	text, at := dspec.SplitAt(r.Kind, text)
+	if at != "" {
+		e, err := in.parseIn(at, known)
+		if err != nil {
+			return nil, err
+		}
+		ru.at = e
 	}
 	// A guard is the when clause. A drop may have no body, so its text is the clause alone.
 	if rest, ok := strings.CutPrefix(text, "when "); ok {
@@ -890,6 +904,13 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 		return lr.v, lr.v
 	}
 	res := in.resolveLayer(p, lr.v)
+	if in.typed && isPureRef(lr.v) && (res.K == mapv || res.K == list) && p[0].Key == "resources" {
+		// A map or a list substituted for a whole reference in a resource is the input of the fields
+		// below it: Go resolves the references of the resources before the steps that give them their
+		// defaults (process_static_resources.go:44), so the rules of those fields run on it.
+		in.giveChildren(p, res)
+		res = in.resolveLayer(p, res)
+	}
 	if res.IsFail() {
 		return res, in.origin(res, key)
 	}
@@ -1185,7 +1206,9 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 			if sub, ok := pathOf(dot, e, p); ok {
 				at, loc = sub, e.Loc
 			}
-			in.Diags = append(in.Diags, Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule})
+			d := Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule}
+			in.reportAt(ec, r, &d)
+			in.Diags = append(in.Diags, d)
 		}
 		return
 	}
@@ -1194,7 +1217,34 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 		return
 	}
 	in.Fired[r.Line]++
-	in.Diags = append(in.Diags, Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule})
+	d := Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule}
+	in.reportAt(c, r, &d)
+	in.Diags = append(in.Diags, d)
+}
+
+// reportAt gives a diagnostic the paths of the rule's at clause: a path as text, or a list of them.
+// The location is that of the value at the first path.
+func (in *Interp) reportAt(c *ctx, r *rule, d *Diag) {
+	if r.at == nil {
+		return
+	}
+	v := c.eval(r.at)
+	var paths []path
+	if s, ok := v.Text(); ok && v.K == scalar {
+		paths = append(paths, parsePath(s))
+	}
+	for _, e := range v.Elems {
+		if s, ok := e.Text(); ok {
+			paths = append(paths, parsePath(s))
+		}
+	}
+	if len(paths) == 0 {
+		return
+	}
+	d.Path, d.More = paths[0], paths[1:]
+	if w := in.written(paths[0]); w.Loc.File != "" {
+		d.Loc = w.Loc
+	}
 }
 
 // pathOf is the path of the value e inside the value v at p, when e is one of the values below v
@@ -1427,7 +1477,7 @@ func dedupe(ds []Diag) []Diag {
 	seen := map[string]bool{}
 	out := ds[:0]
 	for _, d := range ds {
-		k := fmt.Sprint(d.Rule.Line, "|", d.Path.String(), "|", d.Summary, "|", d.Loc)
+		k := fmt.Sprint(d.Rule.Line, "|", d.Path.String(), "|", d.More, "|", d.Summary, "|", d.Loc)
 		if seen[k] {
 			continue
 		}
@@ -1440,8 +1490,21 @@ func dedupe(ds []Diag) []Diag {
 // Parts is the path of a diagnostic as the diagnostics of the engine name it: a string for a map key,
 // an int for a list element.
 func (d Diag) Parts() []any {
-	out := make([]any, 0, len(d.Path))
-	for _, s := range d.Path {
+	return pathParts(d.Path)
+}
+
+// MoreParts are the further paths of the diagnostic, each as Parts gives the first.
+func (d Diag) MoreParts() [][]any {
+	out := make([][]any, 0, len(d.More))
+	for _, p := range d.More {
+		out = append(out, pathParts(p))
+	}
+	return out
+}
+
+func pathParts(p path) []any {
+	out := make([]any, 0, len(p))
+	for _, s := range p {
 		if s.IsIdx {
 			out = append(out, s.Idx)
 		} else {

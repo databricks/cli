@@ -89,21 +89,16 @@ func (f *firingCount) unfired() []string {
 func fromInterp(ds []interp.Diag) engine.Diagnostics {
 	out := make(engine.Diagnostics, 0, len(ds))
 	for _, d := range ds {
-		var node *structpath.PathNode
-		for _, part := range d.Parts() {
-			switch p := part.(type) {
-			case string:
-				node = structpath.NewStringKey(node, p)
-			case int:
-				node = structpath.NewIndex(node, p)
-			}
-		}
+		node := pathNode(d.Parts())
 		nd := engine.Diagnostic{
 			Severity: d.Severity, Summary: d.Summary,
 			Rule: engine.Rule{Line: d.Rule.Line, Marker: d.Rule.Marker},
 		}
-		if node != nil {
+		if node != nil || d.AtRoot {
 			nd.Paths = []*structpath.PathNode{node}
+		}
+		for _, parts := range d.MoreParts() {
+			nd.Paths = append(nd.Paths, pathNode(parts))
 		}
 		if d.Loc.File != "" {
 			nd.Locations = []diag.Location{{File: d.Loc.File, Line: d.Loc.Line, Column: d.Loc.Col}}
@@ -111,6 +106,20 @@ func fromInterp(ds []interp.Diag) engine.Diagnostics {
 		out = append(out, nd)
 	}
 	return out
+}
+
+// pathNode is a path of a diagnostic of the interpreter as the diagnostics of the engine hold one.
+func pathNode(parts []any) *structpath.PathNode {
+	var node *structpath.PathNode
+	for _, part := range parts {
+		switch p := part.(type) {
+		case string:
+			node = structpath.NewStringKey(node, p)
+		case int:
+			node = structpath.NewIndex(node, p)
+		}
+	}
+	return node
 }
 
 // interpDiffs compares the old config with the interpreter's tree. The interpreter's tree is generic

@@ -3,6 +3,7 @@ package interp
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	pathpkg "path"
@@ -286,6 +287,12 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 			}
 		}
 		return out
+	case "loc":
+		// the place a value is written, as Go prints a location (libs/dyn/location.go String)
+		if v := arg(0); v.Loc.File != "" {
+			return Str(fmt.Sprintf("%s:%d:%d", v.Loc.File, v.Loc.Line, v.Loc.Col))
+		}
+		return Abs
 	case "file_of":
 		if v := arg(0); v.Loc.File != "" && !v.Null {
 			return Str(rt.SlashPath(v.Loc.File))
@@ -709,7 +716,11 @@ func (in *Interp) merge(p path, a, b *Value) *Value {
 		}
 		for _, k := range b.Keys {
 			if x, ok := out.Fields[k]; ok {
-				out.Set(k, in.merge(p.with(seg{Key: k}), x, b.Fields[k]))
+				m := in.merge(p.with(seg{Key: k}), x, b.Fields[k])
+				if m.IsFail() {
+					return m
+				}
+				out.Set(k, m)
 			} else {
 				out.Set(k, b.Fields[k])
 			}
@@ -719,7 +730,7 @@ func (in *Interp) merge(p path, a, b *Value) *Value {
 	if a.K == list && b.K == list {
 		return in.mergeLists(p, a, b)
 	}
-	if a.K == scalar && b.K == scalar {
+	if a.K == scalar && b.K == scalar && mergeKind(a) == mergeKind(b) {
 		// N6: a scalar keeps b's location; a value of b that no file wrote keeps the location of a
 		if b.Loc.File == "" && a.Loc.File != "" {
 			c := *b
@@ -728,7 +739,30 @@ func (in *Interp) merge(p path, a, b *Value) *Value {
 		}
 		return b
 	}
-	return Fail("merge of " + typeOf(a) + " and " + typeOf(b))
+	return Fail("cannot merge " + mergeKind(a) + " with " + mergeKind(b))
+}
+
+// mergeKind is the kind of a value as Go's merge names it in its error (libs/dyn/kind.go).
+func mergeKind(v *Value) string {
+	switch v.K {
+	case mapv:
+		return "map"
+	case list:
+		return "sequence"
+	case scalar:
+		switch v.V.(type) {
+		case string:
+			return "string"
+		case bool:
+			return "bool"
+		case int64:
+			return "int"
+		case float64:
+			return "float"
+		}
+	case absent, failure:
+	}
+	return "nil"
 }
 
 // mergeLists is N2: lists merge by the class of their path (merge_class, a let of the spec). set
@@ -775,7 +809,14 @@ func (in *Interp) foldKeyed(p path, l *Value) *Value {
 		for i := range out.Elems {
 			if keys[i] == k {
 				// the lists of the element merge by their own class (the privileges of a grant are a set)
-				out.Elems[i] = in.merge(p.with(seg{IsIdx: true, Idx: i}), out.Elems[i], x)
+				at := p.with(seg{IsIdx: true, Idx: i})
+				m := in.merge(at, out.Elems[i], x)
+				if m.IsFail() {
+					// Go folds after it resolved the references of the resources (N3), so a block
+					// written as one whole reference is merged as the value it names
+					m = in.merge(at, in.resolveDeep(at, out.Elems[i]), in.resolveDeep(at, x))
+				}
+				out.Elems[i] = m
 				merged = true
 				break
 			}

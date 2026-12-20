@@ -280,7 +280,8 @@ func kindName(v *Value) string {
 
 // warnAt reports a warning of the load at a path, where a file wrote the value.
 func (in *Interp) warnAt(p path, loc Loc, summary string) {
-	in.Diags = append(in.Diags, Diag{Severity: diag.Warning, Summary: summary, Path: p, Loc: loc})
+	// a warning of the normalization about the root itself has the root as its path, not no path
+	in.Diags = append(in.Diags, Diag{Severity: diag.Warning, Summary: summary, Path: p, Loc: loc, AtRoot: len(p) == 0})
 }
 
 // loadInput is the input rule of the load phase for the field p, other than the `**` normalization.

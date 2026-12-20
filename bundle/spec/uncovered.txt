@@ -134,3 +134,4 @@ genie_agents.*.definition.resources.volumes[*].path#xform#1
 {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1
 {model_services,mcp_services,model_provider_services}.*.parent#xform#1
 {model_services,mcp_services,model_provider_services}.*.parent#check#1
+res_user#check#1
