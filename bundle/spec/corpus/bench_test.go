@@ -10,10 +10,10 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/libs/dbr"
-	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/require"
@@ -103,9 +103,9 @@ func BenchmarkValidateJSON(b *testing.B) {
 		b.Run(name+"/Old", func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				converted, err := convert.FromTyped(&old.Config, old.Config.Value())
+				tree, err := bundletest.ValidateOutput(old, &old.Config)
 				require.NoError(b, err)
-				buf, err := json.MarshalIndent(converted.AsAny(), "", "  ")
+				buf, err := json.MarshalIndent(tree, "", "  ")
 				require.NoError(b, err)
 				oldLen = len(buf)
 			}

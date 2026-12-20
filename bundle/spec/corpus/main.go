@@ -43,12 +43,12 @@ import (
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	bundleenv "github.com/databricks/cli/bundle/env"
+	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/logdiag"
@@ -743,11 +743,11 @@ func oldJSONTree(b *bundle.Bundle) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	converted, err := convert.FromTyped(redacted, b.Config.Value())
+	tree, err := bundletest.ValidateOutput(b, redacted)
 	if err != nil {
 		return nil, err
 	}
-	return toAny(converted.AsAny())
+	return toAny(tree)
 }
 
 // newJSONTree is the JSON the generated encoder writes for the engine's tree, redacted the same way.

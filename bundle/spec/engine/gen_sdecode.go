@@ -9,8 +9,6 @@ import (
 	engine "github.com/databricks/cli/bundle/config/engine"
 	resources "github.com/databricks/cli/bundle/config/resources"
 	variable "github.com/databricks/cli/bundle/config/variable"
-	dynloc "github.com/databricks/cli/libs/dyn/dynloc"
-	dynref "github.com/databricks/cli/libs/dyn/dynref"
 	exec "github.com/databricks/cli/libs/exec"
 	snapshot "github.com/databricks/cli/libs/snapshot"
 	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
@@ -7019,28 +7017,6 @@ func (d *sdec) sdecodeRoot(n int32, dst *config.Root, m *RootMeta) {
 				m.PermissionsMeta = outm
 			}
 			d.pop()
-		case "__locations":
-			d.pushKey("__locations")
-			d.sduplicate(k, &m.F[fRoot_Locations])
-			if mv, ok := d.sobject(v, &m.F[fRoot_Locations]); ok {
-				c := new(dynloc.Locations)
-				cm := &LocationsMeta{}
-				d.sdecodeLocations(mv, c, cm)
-				dst.Locations = c
-				m.LocationsMeta = cm
-			}
-			d.pop()
-		case "__references":
-			d.pushKey("__references")
-			d.sduplicate(k, &m.F[fRoot_References])
-			if mv, ok := d.sobject(v, &m.F[fRoot_References]); ok {
-				c := new(dynref.References)
-				cm := &ReferencesMeta{}
-				d.sdecodeReferences(mv, c, cm)
-				dst.References = c
-				m.ReferencesMeta = cm
-			}
-			d.pop()
 		case "scripts":
 			d.pushKey("scripts")
 			d.sduplicate(k, &m.F[fRoot_Scripts])
@@ -8889,103 +8865,6 @@ func (d *sdec) sdecodeDuration(n int32, dst *duration.Duration, m *DurationMeta)
 		v := k + 1
 		_ = v
 		d.sunknown(k)
-	}
-}
-
-func (d *sdec) sdecodeLocations(n int32, dst *dynloc.Locations, m *LocationsMeta) {
-	m.Self = FieldMeta{Pos: d.spos(n), Pres: Set}
-	for k, end := n+1, d.ev[n].End; k < end; k = d.after(k + 1) {
-		v := k + 1
-		switch string(d.raw(k)) {
-		case "version":
-			d.pushKey("version")
-			d.sduplicate(k, &m.F[fLocations_Version])
-			if x, ok := d.sinteger(v, &m.F[fLocations_Version]); ok {
-				dst.Version = int(x)
-			}
-			d.pop()
-		case "files":
-			d.pushKey("files")
-			d.sduplicate(k, &m.F[fLocations_Files])
-			if x, em, ok := sdecodeElemsSlicestring(d, v, &m.F[fLocations_Files]); ok {
-				dst.Files = x
-				m.FilesMeta = em
-			}
-			d.pop()
-		case "locations":
-			d.pushKey("locations")
-			d.sduplicate(k, &m.F[fLocations_Locations])
-			if x, ok := sdecodeValueMapSliceSliceint(d, v, &m.F[fLocations_Locations]); ok {
-				dst.Locations = x
-			}
-			d.pop()
-		default:
-			d.sunknown(k)
-		}
-	}
-}
-
-func (d *sdec) sdecodeReferences(n int32, dst *dynref.References, m *ReferencesMeta) {
-	m.Self = FieldMeta{Pos: d.spos(n), Pres: Set}
-	for k, end := n+1, d.ev[n].End; k < end; k = d.after(k + 1) {
-		v := k + 1
-		switch string(d.raw(k)) {
-		case "version":
-			d.pushKey("version")
-			d.sduplicate(k, &m.F[fReferences_Version])
-			if x, ok := d.sinteger(v, &m.F[fReferences_Version]); ok {
-				dst.Version = int(x)
-			}
-			d.pop()
-		case "expressions":
-			d.pushKey("expressions")
-			d.sduplicate(k, &m.F[fReferences_Expressions])
-			if mv, ok := d.sobject(v, &m.F[fReferences_Expressions]); ok {
-				size := d.entries(mv)
-				out := make(map[string]string, size)
-				outm := make(map[string]FieldMeta, size)
-				for kk, end := mv+1, d.ev[mv].End; kk < end; kk = d.after(kk + 1) {
-					vv := kk + 1
-					key := string(d.raw(kk))
-					if prev, dup := outm[key]; dup {
-						d.sduplicate(kk, &prev)
-					}
-					d.pushKey(key)
-					var em FieldMeta
-					if x, ok := d.sstr(vv, &em); ok {
-						out[key] = string(x)
-					}
-					d.pop()
-					outm[key] = em
-				}
-				dst.Expressions = out
-				m.ExpressionsMeta = outm
-			}
-			d.pop()
-		case "variables":
-			d.pushKey("variables")
-			d.sduplicate(k, &m.F[fReferences_Variables])
-			if x, ok := sdecodeValueMapSlicestring(d, v, &m.F[fReferences_Variables]); ok {
-				dst.Variables = x
-			}
-			d.pop()
-		case "resources":
-			d.pushKey("resources")
-			d.sduplicate(k, &m.F[fReferences_Resources])
-			if x, ok := sdecodeValueMapSlicestring(d, v, &m.F[fReferences_Resources]); ok {
-				dst.Resources = x
-			}
-			d.pop()
-		case "other":
-			d.pushKey("other")
-			d.sduplicate(k, &m.F[fReferences_Other])
-			if x, ok := sdecodeValueMapSlicestring(d, v, &m.F[fReferences_Other]); ok {
-				dst.Other = x
-			}
-			d.pop()
-		default:
-			d.sunknown(k)
-		}
 	}
 }
 
@@ -34189,105 +34068,6 @@ func sdecodeValueSliceint64(d *sdec, n int32, m *FieldMeta) ([]int64, bool) {
 		var em FieldMeta
 		if x, ok := d.sinteger(it, &em); ok {
 			out = append(out, int64(x))
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func sdecodeValueSliceint(d *sdec, n int32, m *FieldMeta) ([]int, bool) {
-	sv, ok := d.ssequence(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make([]int, 0, d.count(sv))
-	for it, end := sv+1, d.ev[sv].End; it < end; it = d.after(it) {
-		d.pushIndex(len(out))
-		var em FieldMeta
-		if x, ok := d.sinteger(it, &em); ok {
-			out = append(out, int(x))
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func sdecodeValueSliceSliceint(d *sdec, n int32, m *FieldMeta) ([][]int, bool) {
-	sv, ok := d.ssequence(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make([][]int, 0, d.count(sv))
-	for it, end := sv+1, d.ev[sv].End; it < end; it = d.after(it) {
-		d.pushIndex(len(out))
-		var em FieldMeta
-		if x, ok := sdecodeValueSliceint(d, it, &em); ok {
-			out = append(out, x)
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func sdecodeValueMapSliceSliceint(d *sdec, n int32, m *FieldMeta) (map[string][][]int, bool) {
-	mv, ok := d.sobject(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make(map[string][][]int, d.entries(mv))
-	seen := map[string]FieldMeta{}
-	for kk, end := mv+1, d.ev[mv].End; kk < end; kk = d.after(kk + 1) {
-		vv := kk + 1
-		key := string(d.raw(kk))
-		if prev, dup := seen[key]; dup {
-			d.sduplicate(kk, &prev)
-		}
-		seen[key] = FieldMeta{Pos: d.spos(kk), Pres: Set}
-		d.pushKey(key)
-		var em FieldMeta
-		if x, ok := sdecodeValueSliceSliceint(d, vv, &em); ok {
-			out[key] = x
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func sdecodeValueSlicestring(d *sdec, n int32, m *FieldMeta) ([]string, bool) {
-	sv, ok := d.ssequence(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make([]string, 0, d.count(sv))
-	for it, end := sv+1, d.ev[sv].End; it < end; it = d.after(it) {
-		d.pushIndex(len(out))
-		var em FieldMeta
-		if x, ok := d.sstr(it, &em); ok {
-			out = append(out, string(x))
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func sdecodeValueMapSlicestring(d *sdec, n int32, m *FieldMeta) (map[string][]string, bool) {
-	mv, ok := d.sobject(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make(map[string][]string, d.entries(mv))
-	seen := map[string]FieldMeta{}
-	for kk, end := mv+1, d.ev[mv].End; kk < end; kk = d.after(kk + 1) {
-		vv := kk + 1
-		key := string(d.raw(kk))
-		if prev, dup := seen[key]; dup {
-			d.sduplicate(kk, &prev)
-		}
-		seen[key] = FieldMeta{Pos: d.spos(kk), Pres: Set}
-		d.pushKey(key)
-		var em FieldMeta
-		if x, ok := sdecodeValueSlicestring(d, vv, &em); ok {
-			out[key] = x
 		}
 		d.pop()
 	}

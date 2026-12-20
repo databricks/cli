@@ -3062,16 +3062,6 @@ func (m *RootMeta) locate(p []pathPart) (FieldMeta, bool) {
 		return m.ExperimentalMeta.locate(p[1:])
 	case "permissions":
 		return locateElem(m.F[fRoot_Permissions], m.PermissionsMeta, p)
-	case "__locations":
-		if len(p) == 1 {
-			return m.F[fRoot_Locations], true
-		}
-		return m.LocationsMeta.locate(p[1:])
-	case "__references":
-		if len(p) == 1 {
-			return m.F[fRoot_References], true
-		}
-		return m.ReferencesMeta.locate(p[1:])
 	case "scripts":
 		return locateEntry(m.F[fRoot_Scripts], m.ScriptsMeta, p)
 	case "python":
@@ -3883,52 +3873,6 @@ func (m *DurationMeta) locate(p []pathPart) (FieldMeta, bool) {
 	}
 	if len(p) == 0 {
 		return m.Self, true
-	}
-	return FieldMeta{}, false
-}
-
-func (m *LocationsMeta) locate(p []pathPart) (FieldMeta, bool) {
-	if m == nil {
-		return FieldMeta{}, false
-	}
-	if len(p) == 0 {
-		return m.Self, true
-	}
-	if p[0].isIndex {
-		return FieldMeta{}, false
-	}
-	switch p[0].key {
-	case "version":
-		return m.F[fLocations_Version], true
-	case "files":
-		return locateScalarElem(m.F[fLocations_Files], m.FilesMeta, p)
-	case "locations":
-		return m.F[fLocations_Locations], true
-	}
-	return FieldMeta{}, false
-}
-
-func (m *ReferencesMeta) locate(p []pathPart) (FieldMeta, bool) {
-	if m == nil {
-		return FieldMeta{}, false
-	}
-	if len(p) == 0 {
-		return m.Self, true
-	}
-	if p[0].isIndex {
-		return FieldMeta{}, false
-	}
-	switch p[0].key {
-	case "version":
-		return m.F[fReferences_Version], true
-	case "expressions":
-		return locateScalarEntry(m.F[fReferences_Expressions], m.ExpressionsMeta, p)
-	case "variables":
-		return m.F[fReferences_Variables], true
-	case "resources":
-		return m.F[fReferences_Resources], true
-	case "other":
-		return m.F[fReferences_Other], true
 	}
 	return FieldMeta{}, false
 }

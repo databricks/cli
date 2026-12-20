@@ -13,8 +13,6 @@ import (
 	engine "github.com/databricks/cli/bundle/config/engine"
 	resources "github.com/databricks/cli/bundle/config/resources"
 	variable "github.com/databricks/cli/bundle/config/variable"
-	dynloc "github.com/databricks/cli/libs/dyn/dynloc"
-	dynref "github.com/databricks/cli/libs/dyn/dynref"
 	exec "github.com/databricks/cli/libs/exec"
 	snapshot "github.com/databricks/cli/libs/snapshot"
 	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
@@ -8087,11 +8085,9 @@ var refPendingRoot = [...]string{
 	fRoot_Presets:      "presets",
 	fRoot_Experimental: "experimental",
 	fRoot_Permissions:  "permissions",
-	fRoot_Locations:    "__locations",
-	fRoot_References:   "__references",
 	fRoot_Scripts:      "scripts",
 	fRoot_Python:       "python",
-	18:                 "",
+	16:                 "",
 }
 
 func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
@@ -8269,24 +8265,6 @@ func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 			s.refsOfPermission(&o.Permissions[i], em)
 			s.refPop()
 		}
-		s.refPop()
-	}
-	if o.Locations != nil {
-		var cm *LocationsMeta
-		if m != nil {
-			cm = m.LocationsMeta
-		}
-		s.refPush("__locations")
-		s.refsOfLocations(o.Locations, cm)
-		s.refPop()
-	}
-	if o.References != nil {
-		var cm *ReferencesMeta
-		if m != nil {
-			cm = m.ReferencesMeta
-		}
-		s.refPush("__references")
-		s.refsOfReferences(o.References, cm)
 		s.refPop()
 	}
 	if len(o.Scripts) > 0 {
@@ -9786,105 +9764,6 @@ func (s *state) refsOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig, m *TimeS
 }
 
 func (s *state) refsOfDuration(o *duration.Duration, m *DurationMeta) {
-}
-
-var refPendingLocations = [...]string{
-	fLocations_Version:   "version",
-	fLocations_Files:     "files",
-	fLocations_Locations: "locations",
-	3:                    "",
-}
-
-func (s *state) refsOfLocations(o *dynloc.Locations, m *LocationsMeta) {
-	if m != nil {
-		for i := range m.F {
-			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLocations[i] == "" {
-				continue
-			}
-			if d, n := s.refPending(&m.F[i], refPendingLocations[i]); n != nil {
-				s.refUpd = append(s.refUpd, func() {
-					self := m.Self
-					m.F[i] = FieldMeta{}
-					d.decodeLocations(n, o, m)
-					m.Self = self
-					s.refDecoded(d)
-				})
-			}
-		}
-	}
-	if len(o.Files) > 0 {
-		var lm *[]FieldMeta
-		if m != nil {
-			lm = &m.FilesMeta
-		}
-		n := len(s.refUpd)
-		s.refPush("files")
-		for i := range o.Files {
-			s.refIndex(i)
-			if nv := s.refText(o.Files[i], ""); nv != o.Files[i] {
-				s.refUpd = append(s.refUpd, func() { o.Files[i] = nv })
-			}
-			s.refPop()
-		}
-		s.refPop()
-		if len(s.refUpd) > n {
-			s.refUpd = append(s.refUpd, func() { o.Files = refCompact(o.Files, lm) })
-		}
-	}
-}
-
-var refPendingReferences = [...]string{
-	fReferences_Version:     "version",
-	fReferences_Expressions: "expressions",
-	fReferences_Variables:   "variables",
-	fReferences_Resources:   "resources",
-	fReferences_Other:       "other",
-	5:                       "",
-}
-
-func (s *state) refsOfReferences(o *dynref.References, m *ReferencesMeta) {
-	if m != nil {
-		for i := range m.F {
-			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingReferences[i] == "" {
-				continue
-			}
-			if d, n := s.refPending(&m.F[i], refPendingReferences[i]); n != nil {
-				s.refUpd = append(s.refUpd, func() {
-					self := m.Self
-					m.F[i] = FieldMeta{}
-					d.decodeReferences(n, o, m)
-					m.Self = self
-					s.refDecoded(d)
-				})
-			}
-		}
-	}
-	if len(o.Expressions) > 0 {
-		var mm map[string]FieldMeta
-		if m != nil {
-			mm = m.ExpressionsMeta
-		}
-		s.refPush("expressions")
-		for k, e := range o.Expressions {
-			n := len(s.refUpd)
-			s.refPush(string(k))
-			if nv := s.refText(e, ""); nv != e {
-				s.refUpd = append(s.refUpd, func() { e = nv })
-			}
-			s.refPop()
-			if len(s.refUpd) > n {
-				s.refUpd = append(s.refUpd, func() {
-					if string(e) == refDropped {
-						delete(o.Expressions, k)
-						delete(mm, k)
-					} else {
-						o.Expressions[k] = e
-					}
-				})
-			}
-		}
-		s.refPop()
-	}
 }
 
 func (s *state) refsOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer, m *GenieAgentBenchmarkAnswerMeta) {
@@ -31230,12 +31109,6 @@ func dropEmptyOfRoot(o *config.Root) {
 	for i0 := range o.Permissions {
 		dropEmptyOfPermission(&o.Permissions[i0])
 	}
-	if o.Locations != nil {
-		dropEmptyOfLocations(&(*o.Locations))
-	}
-	if o.References != nil {
-		dropEmptyOfReferences(&(*o.References))
-	}
 	for k0, e0 := range o.Scripts {
 		dropEmptyOfScript(&e0)
 		o.Scripts[k0] = e0
@@ -31553,12 +31426,6 @@ func dropEmptyOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig) {
 }
 
 func dropEmptyOfDuration(o *duration.Duration) {
-}
-
-func dropEmptyOfLocations(o *dynloc.Locations) {
-}
-
-func dropEmptyOfReferences(o *dynref.References) {
 }
 
 func dropEmptyOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer) {

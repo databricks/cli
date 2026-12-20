@@ -10,8 +10,6 @@ import (
 	engine "github.com/databricks/cli/bundle/config/engine"
 	resources "github.com/databricks/cli/bundle/config/resources"
 	variable "github.com/databricks/cli/bundle/config/variable"
-	dynloc "github.com/databricks/cli/libs/dyn/dynloc"
-	dynref "github.com/databricks/cli/libs/dyn/dynref"
 	exec "github.com/databricks/cli/libs/exec"
 	snapshot "github.com/databricks/cli/libs/snapshot"
 	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
@@ -6896,28 +6894,6 @@ func (d *decoder) decodeRoot(n *yaml.Node, dst *config.Root, m *RootMeta) {
 				m.PermissionsMeta = outm
 			}
 			d.pop()
-		case "__locations":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fRoot_Locations])
-			if mv, ok := d.object(v, &m.F[fRoot_Locations]); ok {
-				c := new(dynloc.Locations)
-				cm := &LocationsMeta{}
-				d.decodeLocations(mv, c, cm)
-				dst.Locations = c
-				m.LocationsMeta = cm
-			}
-			d.pop()
-		case "__references":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fRoot_References])
-			if mv, ok := d.object(v, &m.F[fRoot_References]); ok {
-				c := new(dynref.References)
-				cm := &ReferencesMeta{}
-				d.decodeReferences(mv, c, cm)
-				dst.References = c
-				m.ReferencesMeta = cm
-			}
-			d.pop()
 		case "scripts":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fRoot_Scripts])
@@ -8747,101 +8723,6 @@ func (d *decoder) decodeDuration(n *yaml.Node, dst *duration.Duration, m *Durati
 	m.Self = FieldMeta{Pos: d.pos(n), Pres: Set}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		d.unknown(n.Content[i])
-	}
-}
-
-func (d *decoder) decodeLocations(n *yaml.Node, dst *dynloc.Locations, m *LocationsMeta) {
-	m.Self = FieldMeta{Pos: d.pos(n), Pres: Set}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		k, v := n.Content[i], n.Content[i+1]
-		switch k.Value {
-		case "version":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fLocations_Version])
-			if x, ok := d.integer(v, &m.F[fLocations_Version]); ok {
-				dst.Version = int(x)
-			}
-			d.pop()
-		case "files":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fLocations_Files])
-			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fLocations_Files]); ok {
-				dst.Files = x
-				m.FilesMeta = em
-			}
-			d.pop()
-		case "locations":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fLocations_Locations])
-			if x, ok := decodeValueMapSliceSliceint(d, v, &m.F[fLocations_Locations]); ok {
-				dst.Locations = x
-			}
-			d.pop()
-		default:
-			d.unknown(k)
-		}
-	}
-}
-
-func (d *decoder) decodeReferences(n *yaml.Node, dst *dynref.References, m *ReferencesMeta) {
-	m.Self = FieldMeta{Pos: d.pos(n), Pres: Set}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		k, v := n.Content[i], n.Content[i+1]
-		switch k.Value {
-		case "version":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fReferences_Version])
-			if x, ok := d.integer(v, &m.F[fReferences_Version]); ok {
-				dst.Version = int(x)
-			}
-			d.pop()
-		case "expressions":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fReferences_Expressions])
-			if mv, ok := d.object(v, &m.F[fReferences_Expressions]); ok {
-				out := make(map[string]string, len(mv.Content)/2)
-				outm := make(map[string]FieldMeta, len(mv.Content)/2)
-				for j := 0; j+1 < len(mv.Content); j += 2 {
-					kk, vv := mv.Content[j], mv.Content[j+1]
-					if prev, dup := outm[kk.Value]; dup {
-						d.duplicate(kk, &prev)
-					}
-					d.pushKey(kk.Value)
-					var em FieldMeta
-					if x, ok := d.str(vv, &em); ok {
-						out[kk.Value] = string(x)
-					}
-					d.pop()
-					outm[kk.Value] = em
-				}
-				dst.Expressions = out
-				m.ExpressionsMeta = outm
-			}
-			d.pop()
-		case "variables":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fReferences_Variables])
-			if x, ok := decodeValueMapSlicestring(d, v, &m.F[fReferences_Variables]); ok {
-				dst.Variables = x
-			}
-			d.pop()
-		case "resources":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fReferences_Resources])
-			if x, ok := decodeValueMapSlicestring(d, v, &m.F[fReferences_Resources]); ok {
-				dst.Resources = x
-			}
-			d.pop()
-		case "other":
-			d.pushKey(k.Value)
-			d.duplicate(k, &m.F[fReferences_Other])
-			if x, ok := decodeValueMapSlicestring(d, v, &m.F[fReferences_Other]); ok {
-				dst.Other = x
-			}
-			d.pop()
-		default:
-			d.unknown(k)
-		}
 	}
 }
 
@@ -33821,103 +33702,6 @@ func decodeValueSliceint64(d *decoder, n *yaml.Node, m *FieldMeta) ([]int64, boo
 		var em FieldMeta
 		if x, ok := d.integer(it, &em); ok {
 			out = append(out, int64(x))
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func decodeValueSliceint(d *decoder, n *yaml.Node, m *FieldMeta) ([]int, bool) {
-	items, ok := d.sequence(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make([]int, 0, len(items))
-	for _, it := range items {
-		d.pushIndex(len(out))
-		var em FieldMeta
-		if x, ok := d.integer(it, &em); ok {
-			out = append(out, int(x))
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func decodeValueSliceSliceint(d *decoder, n *yaml.Node, m *FieldMeta) ([][]int, bool) {
-	items, ok := d.sequence(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make([][]int, 0, len(items))
-	for _, it := range items {
-		d.pushIndex(len(out))
-		var em FieldMeta
-		if x, ok := decodeValueSliceint(d, it, &em); ok {
-			out = append(out, x)
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func decodeValueMapSliceSliceint(d *decoder, n *yaml.Node, m *FieldMeta) (map[string][][]int, bool) {
-	mv, ok := d.object(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make(map[string][][]int, len(mv.Content)/2)
-	seen := map[string]FieldMeta{}
-	for j := 0; j+1 < len(mv.Content); j += 2 {
-		kk, vv := mv.Content[j], mv.Content[j+1]
-		if prev, dup := seen[kk.Value]; dup {
-			d.duplicate(kk, &prev)
-		}
-		seen[kk.Value] = FieldMeta{Pos: d.pos(kk), Pres: Set}
-		d.pushKey(kk.Value)
-		var em FieldMeta
-		if x, ok := decodeValueSliceSliceint(d, vv, &em); ok {
-			out[kk.Value] = x
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func decodeValueSlicestring(d *decoder, n *yaml.Node, m *FieldMeta) ([]string, bool) {
-	items, ok := d.sequence(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make([]string, 0, len(items))
-	for _, it := range items {
-		d.pushIndex(len(out))
-		var em FieldMeta
-		if x, ok := d.str(it, &em); ok {
-			out = append(out, string(x))
-		}
-		d.pop()
-	}
-	return out, true
-}
-
-func decodeValueMapSlicestring(d *decoder, n *yaml.Node, m *FieldMeta) (map[string][]string, bool) {
-	mv, ok := d.object(n, m)
-	if !ok {
-		return nil, false
-	}
-	out := make(map[string][]string, len(mv.Content)/2)
-	seen := map[string]FieldMeta{}
-	for j := 0; j+1 < len(mv.Content); j += 2 {
-		kk, vv := mv.Content[j], mv.Content[j+1]
-		if prev, dup := seen[kk.Value]; dup {
-			d.duplicate(kk, &prev)
-		}
-		seen[kk.Value] = FieldMeta{Pos: d.pos(kk), Pres: Set}
-		d.pushKey(kk.Value)
-		var em FieldMeta
-		if x, ok := decodeValueSlicestring(d, vv, &em); ok {
-			out[kk.Value] = x
 		}
 		d.pop()
 	}

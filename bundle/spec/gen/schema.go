@@ -199,6 +199,9 @@ func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, depth int, dept
 		if depths[key] != depth {
 			continue
 		}
+		if outputOnly(sf.Type) {
+			continue
+		}
 		if u.Known[key] {
 			continue
 		}
@@ -217,6 +220,16 @@ func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, depth int, dept
 		u.Fields = append(u.Fields, f)
 	}
 	return nil
+}
+
+// outputOnly is whether a field holds a section the CLI adds to its output (config.Root's
+// __locations and __references), not configuration: its type is of the deprecated libs/dyn, which
+// the engine does not import. No file writes such a section, so the engine has no code for it.
+func outputOnly(t reflect.Type) bool {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return strings.HasPrefix(t.PkgPath(), "github.com/databricks/cli/libs/dyn")
 }
 
 // hasOmitEmpty is whether a field's JSON tag has omitempty (or omitzero, which drops the same zero values).
