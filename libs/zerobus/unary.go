@@ -297,7 +297,8 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 		f = batchFailure{code: ExitInvalidInput, outcome: BatchNotSent, cause: cause, fix: fix}
 	case isTokenErr:
 		// A token error means no request of this attempt reached the endpoint.
-		f = batchFailure{code: tokenErr.exitCode(), outcome: BatchNotSent, cause: tokenErr.summary(), fix: tokenErr.fix(), note: tokenErr.note()}
+		t := tokenErr.classify()
+		f = batchFailure{code: t.code, outcome: BatchNotSent, cause: t.summary, fix: t.fix, note: t.note}
 	case !attempts.connected.Load():
 		f = batchFailure{
 			code:    ExitUnavailable,

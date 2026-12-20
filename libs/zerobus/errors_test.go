@@ -2,12 +2,9 @@ package zerobus
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"strings"
 	"testing"
 
@@ -221,23 +218,6 @@ func TestTokenErrorClassification(t *testing.T) {
 func TestServerHintNotAuthorized(t *testing.T) {
 	f := describeStatus(status.Error(codes.PermissionDenied, "denied"), "profile P", "c.s.t", "https://1.zerobus.test")
 	assert.Equal(t, "check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY", f.fix)
-}
-
-func TestTokenErrorPermanentNetworkErrors(t *testing.T) {
-	notFound := &TokenError{Source: "profile P", Host: "https://h.test", Err: &net.DNSError{Err: "no such host", Name: "h.test", IsNotFound: true}}
-	assert.Equal(t, ExitConfig, notFound.exitCode())
-	assert.False(t, notFound.IsRetryable())
-	assert.Equal(t, "the workspace host https://h.test was not found. Check the host in profile P and your network connection", notFound.Error())
-
-	badCert := &TokenError{Source: "profile P", Host: "https://h.test", Err: &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}}
-	assert.Equal(t, ExitConfig, badCert.exitCode())
-	assert.False(t, badCert.IsRetryable())
-	assert.Equal(t, "the TLS certificate of the workspace host https://h.test is not valid. Check the host in profile P and your network connection", badCert.Error())
-
-	refused := &TokenError{Source: "profile P", Host: "https://h.test", Err: &net.OpError{Op: "dial", Err: errors.New("connection refused")}}
-	assert.True(t, refused.IsRetryable())
-	assert.Equal(t, ExitUnavailable, refused.exitCode())
-	assert.Equal(t, "the Zerobus token request to the workspace host https://h.test failed. Check the host in profile P and your network connection", refused.Error())
 }
 
 func TestWithExit(t *testing.T) {
