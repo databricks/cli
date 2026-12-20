@@ -8,7 +8,6 @@ package rt
 
 import (
 	"cmp"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -50,17 +49,8 @@ func Eq[T comparable](x, y Opt[T]) Opt[bool] { return Bool(x.Ok && y.Ok && x.V =
 // Ne is x != y.
 func Ne[T comparable](x, y Opt[T]) Opt[bool] { return Bool(!x.Ok || !y.Ok || x.V != y.V) }
 
-// Lt, Le, Gt and Ge compare two set values; an absent side makes the comparison false.
-func Lt[T cmp.Ordered](a, b Opt[T]) Opt[bool] { return Bool(a.Ok && b.Ok && a.V < b.V) }
-
 // Le is a <= b.
 func Le[T cmp.Ordered](a, b Opt[T]) Opt[bool] { return Bool(a.Ok && b.Ok && a.V <= b.V) }
-
-// Gt is a > b.
-func Gt[T cmp.Ordered](a, b Opt[T]) Opt[bool] { return Bool(a.Ok && b.Ok && a.V > b.V) }
-
-// Ge is a >= b.
-func Ge[T cmp.Ordered](a, b Opt[T]) Opt[bool] { return Bool(a.Ok && b.Ok && a.V >= b.V) }
 
 // Not is !x.
 func Not(x Opt[bool]) Opt[bool] { return Bool(!Truthy(x)) }
@@ -124,18 +114,6 @@ func At(xs Opt[[]string], i int) Opt[string] {
 		return Opt[string]{}
 	}
 	return Some(xs.V[i])
-}
-
-// Abs is abs(p): a path made absolute, with slashes.
-func Abs(p Opt[string]) Opt[string] {
-	if !p.Ok {
-		return p
-	}
-	abs, err := filepath.Abs(p.V)
-	if err != nil {
-		return Opt[string]{}
-	}
-	return Some(filepath.ToSlash(abs))
 }
 
 // IsAbs is is_abs(p) for a slash path.
@@ -237,33 +215,6 @@ func Lit(raw Opt[string]) Opt[string] {
 		return Opt[string]{}
 	}
 	return raw
-}
-
-// Stat is stat(p): "absent", "dir" or "file".
-func Stat(p Opt[string]) Opt[string] {
-	if !p.Ok {
-		return Opt[string]{}
-	}
-	fi, err := os.Stat(p.V)
-	switch {
-	case err != nil:
-		return Some("absent")
-	case fi.IsDir():
-		return Some("dir")
-	}
-	return Some("file")
-}
-
-// ReadFile is read(p): the file content, absent when it cannot be read.
-func ReadFile(p Opt[string]) Opt[string] {
-	if !p.Ok {
-		return Opt[string]{}
-	}
-	b, err := os.ReadFile(p.V)
-	if err != nil {
-		return Opt[string]{}
-	}
-	return Some(string(b))
 }
 
 // IndexAny is x[k] for a value of type any that holds a JSON object: absent when x is not an

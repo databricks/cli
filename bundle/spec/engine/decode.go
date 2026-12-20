@@ -334,9 +334,6 @@ func (d *decoder) sequence(n *yaml.Node, fm *FieldMeta) ([]*yaml.Node, bool) {
 	return nil, false
 }
 
-// entries returns the key and value nodes of a mapping, in file order. Keys are scalars.
-func entries(n *yaml.Node) []*yaml.Node { return n.Content }
-
 // unknown warns about a key that is not a field of the struct, with the normalizer's wording.
 func (d *decoder) unknown(k *yaml.Node) {
 	d.warn(k, "unknown field: "+k.Value)

@@ -53,11 +53,3 @@ func (m *Meta) Loc(p Pos) (file string, line, col int) {
 	}
 	return m.Files[p.File], int(p.Line), int(p.Col)
 }
-
-// Ref returns the pending reference text of f, or "".
-func (m *Meta) Ref(f FieldMeta) string {
-	if f.Ref == 0 {
-		return ""
-	}
-	return m.Refs[f.Ref]
-}

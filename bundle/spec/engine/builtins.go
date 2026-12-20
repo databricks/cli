@@ -47,11 +47,6 @@ func (s *state) overridesFile() rt.Opt[any] {
 	return rt.Some(v)
 }
 
-// bundleRoot is the folder that holds the root bundle file, as the caller gave it.
-func (s *state) bundleRoot() rt.Opt[string] {
-	return rt.Some(s.in.BundleRoot)
-}
-
 // inWorkspace is in_ws. It is false here: the sync root it also needs is not modeled, and the
 // engine does not run on a Databricks runtime.
 func (s *state) inWorkspace() rt.Opt[bool] {

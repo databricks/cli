@@ -46,14 +46,6 @@ func (s *state) flag(name string) rt.Opt[string] {
 	return rt.Opt[string]{}
 }
 
-// flagVars is the repeated --var flag. It is absent when no --var was given.
-func (s *state) flagVars() rt.Opt[[]string] {
-	if len(s.in.Vars) == 0 {
-		return rt.Opt[[]string]{}
-	}
-	return rt.Some(s.in.Vars)
-}
-
 // report adds a diagnostic for a rule. The location is the value's, when it was written.
 func (s *state) report(sev diag.Severity, summary string, pos Pos, parts ...string) {
 	var node *structpath.PathNode

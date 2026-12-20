@@ -105,14 +105,6 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 
 func boolVal(e string) val { return val{opt: e, ty: "bool"} }
 
-// leafType is the rule type of a path value: a scalar field's base type, or the keys of a map.
-func leafType(p *ppath) string {
-	if p.leaf != nil {
-		return fieldTy(p.leaf)
-	}
-	return ""
-}
-
 // opt is the Go expression of v as an rt.Opt value. A path is read through its getter.
 func (c *compiler) opt(v val) string {
 	if v.null {
