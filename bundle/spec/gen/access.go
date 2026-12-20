@@ -580,6 +580,12 @@ func (c *compiler) genHas(p *ppath) string {
 		} else {
 			w.line("_ = %s\n\treturn true", w.ci)
 		}
+	} else if last := ir.steps[len(ir.steps)-1]; last.kind == stepField && last.field.Kind == KObj && last.field.Ptr && !p.pre {
+		// An object a file wrote as one reference is there before the reference is resolved: its
+		// pointer is nil until then, and its meta holds the reference.
+		w.walkTo(c.lower(&ppath{segs: p.segs[:len(p.segs)-1]}, false))
+		cn := c.emitterConst(last.owner, last.field)
+		w.line("return %s.%s != nil || %s.F[%s].Pres == Set && %s.F[%s].Ref != 0", w.ci, last.field.Access, w.mi, cn, w.mi, cn)
 	} else {
 		w.walkTo(ir)
 		// A list of objects or a map is there when its field is set: the walk ends at the struct that

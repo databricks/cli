@@ -1155,7 +1155,7 @@ func (s *state) rule_bundle_name() {
 	s.ran[0] = true
 	s.resolveBundleName()
 	if !!rt.HasRefText(s.getUserBundleName().V) {
-		s.report(Rule{Line: 335, Marker: ""}, diag.Warning, "Please do not use variable interpolation in the name of your bundle. The name of your bundle\\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\\nruntime can have unexpected consequences like duplicate deployments or resources not being\\ncleaned up during bundle destroy.", Pos{}, "bundle", "name")
+		s.report(Rule{Line: 335, Marker: ""}, diag.Warning, "Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.", Pos{}, "bundle", "name")
 	}
 }
 
@@ -36518,16 +36518,7 @@ func (s *state) hasTargetsVariablesLookup(k0 rt.Opt[string], k1 rt.Opt[string]) 
 	if c7 == nil || m8 == nil {
 		return false
 	}
-	if c7.Lookup == nil {
-		return false
-	}
-	c9 := c7.Lookup
-	m10 := m8.LookupMeta
-	if m10 == nil {
-		return false
-	}
-	_ = c9
-	return true
+	return c7.Lookup != nil || m8.F[fTargetVariable_Lookup].Pres == Set && m8.F[fTargetVariable_Lookup].Ref != 0
 }
 
 func (s *state) getTargetsVariablesDefault(k0 rt.Opt[string], k1 rt.Opt[string]) rt.Opt[any] {
@@ -37315,16 +37306,7 @@ func (s *state) hasBundleTerraform() bool {
 	if m2 == nil {
 		return false
 	}
-	if c1.Terraform == nil {
-		return false
-	}
-	c3 := c1.Terraform
-	m4 := m2.TerraformMeta
-	if m4 == nil {
-		return false
-	}
-	_ = c3
-	return true
+	return c1.Terraform != nil || m2.F[fBundle_Terraform].Pres == Set && m2.F[fBundle_Terraform].Ref != 0
 }
 
 func (s *state) setBundleDeploymentLockEnabled(v rt.Opt[bool]) {
@@ -38986,16 +38968,7 @@ func (s *state) hasResourcesJobsRunAs(k0 rt.Opt[string]) bool {
 	if c5 == nil || m6 == nil {
 		return false
 	}
-	if c5.JobSettings.RunAs == nil {
-		return false
-	}
-	c7 := c5.JobSettings.RunAs
-	m8 := m6.RunAsMeta
-	if m8 == nil {
-		return false
-	}
-	_ = c7
-	return true
+	return c5.JobSettings.RunAs != nil || m6.F[fJob_RunAs].Pres == Set && m6.F[fJob_RunAs].Ref != 0
 }
 
 func (s *state) macroAll15(xs rt.Opt[[]string]) rt.Opt[bool] {
@@ -39665,16 +39638,7 @@ func (s *state) hasVariablesLookupIn2(ac *variable.Variable, am *VariableMeta) b
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.Lookup == nil {
-		return false
-	}
-	c1 := c0.Lookup
-	m2 := m0.LookupMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.Lookup != nil || m0.F[fVariable_Lookup].Pres == Set && m0.F[fVariable_Lookup].Ref != 0
 }
 
 func (s *state) setDPresetsNamePrefix(v rt.Opt[string]) {
@@ -43176,16 +43140,7 @@ func (s *state) hasResourcesJobsGitSourceIn3(ac *resources.Job, am *JobMeta) boo
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.JobSettings.GitSource == nil {
-		return false
-	}
-	c1 := c0.JobSettings.GitSource
-	m2 := m0.GitSourceMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.JobSettings.GitSource != nil || m0.F[fJob_GitSource].Pres == Set && m0.F[fJob_GitSource].Ref != 0
 }
 
 func (s *state) metaResourcesJobsTasksEachNotebookTaskNotebookPathIn5(ac *jobs.Task, am *TaskMeta) FieldMeta {
@@ -46597,16 +46552,7 @@ func (s *state) hasResourcesJobsQueueIn3(ac *resources.Job, am *JobMeta) bool {
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.JobSettings.Queue == nil {
-		return false
-	}
-	c1 := c0.JobSettings.Queue
-	m2 := m0.QueueMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.JobSettings.Queue != nil || m0.F[fJob_Queue].Pres == Set && m0.F[fJob_Queue].Ref != 0
 }
 
 func (s *state) setResourcesJobsSchedulePauseStatusIn3(ac *resources.Job, am *JobMeta, v rt.Opt[string]) {
@@ -46964,16 +46910,7 @@ func (s *state) hasResourcesJobsTasksEachNewClusterIn5(ac *jobs.Task, am *TaskMe
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.NewCluster == nil {
-		return false
-	}
-	c1 := c0.NewCluster
-	m2 := m0.NewClusterMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.NewCluster != nil || m0.F[fTask_NewCluster].Pres == Set && m0.F[fTask_NewCluster].Ref != 0
 }
 
 func (s *state) hasUserResourcesJobsTasksEachExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta) bool {
@@ -47017,16 +46954,7 @@ func (s *state) hasResourcesJobsTasksEachForEachTaskIn5(ac *jobs.Task, am *TaskM
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.ForEachTask == nil {
-		return false
-	}
-	c1 := c0.ForEachTask
-	m2 := m0.ForEachTaskMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.ForEachTask != nil || m0.F[fTask_ForEachTask].Pres == Set && m0.F[fTask_ForEachTask].Ref != 0
 }
 
 func (s *state) setResourcesJobsTasksEachExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -47080,16 +47008,7 @@ func (s *state) hasResourcesJobsTasksEachForEachTaskTaskNewClusterIn5(ac *jobs.T
 	if m4 == nil {
 		return false
 	}
-	if c3.NewCluster == nil {
-		return false
-	}
-	c5 := c3.NewCluster
-	m6 := m4.NewClusterMeta
-	if m6 == nil {
-		return false
-	}
-	_ = c5
-	return true
+	return c3.NewCluster != nil || m4.F[fTask_NewCluster].Pres == Set && m4.F[fTask_NewCluster].Ref != 0
 }
 
 func (s *state) hasUserResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta) bool {
@@ -47185,16 +47104,7 @@ func (s *state) hasResourcesJobsTasksEachForEachTaskTaskForEachTaskIn5(ac *jobs.
 	if m4 == nil {
 		return false
 	}
-	if c3.ForEachTask == nil {
-		return false
-	}
-	c5 := c3.ForEachTask
-	m6 := m4.ForEachTaskMeta
-	if m6 == nil {
-		return false
-	}
-	_ = c5
-	return true
+	return c3.ForEachTask != nil || m4.F[fTask_ForEachTask].Pres == Set && m4.F[fTask_ForEachTask].Ref != 0
 }
 
 func (s *state) setResourcesJobsTasksEachForEachTaskTaskExistingClusterIdIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -47719,16 +47629,7 @@ func (s *state) hasResourcesJobsTasksEachDbtTaskIn5(ac *jobs.Task, am *TaskMeta)
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.DbtTask == nil {
-		return false
-	}
-	c1 := c0.DbtTask
-	m2 := m0.DbtTaskMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.DbtTask != nil || m0.F[fTask_DbtTask].Pres == Set && m0.F[fTask_DbtTask].Ref != 0
 }
 
 func (s *state) setDResourcesJobsTasksEachGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -47880,16 +47781,7 @@ func (s *state) hasResourcesJobsTasksEachForEachTaskTaskDbtTaskIn5(ac *jobs.Task
 	if m4 == nil {
 		return false
 	}
-	if c3.DbtTask == nil {
-		return false
-	}
-	c5 := c3.DbtTask
-	m6 := m4.DbtTaskMeta
-	if m6 == nil {
-		return false
-	}
-	_ = c5
-	return true
+	return c3.DbtTask != nil || m4.F[fTask_DbtTask].Pres == Set && m4.F[fTask_DbtTask].Ref != 0
 }
 
 func (s *state) setDResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -48067,16 +47959,7 @@ func (s *state) hasResourcesJobsTasksEachGenAiComputeTaskIn5(ac *jobs.Task, am *
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.GenAiComputeTask == nil {
-		return false
-	}
-	c1 := c0.GenAiComputeTask
-	m2 := m0.GenAiComputeTaskMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.GenAiComputeTask != nil || m0.F[fTask_GenAiComputeTask].Pres == Set && m0.F[fTask_GenAiComputeTask].Ref != 0
 }
 
 func (s *state) setDResourcesJobsTasksEachNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -48228,16 +48111,7 @@ func (s *state) hasResourcesJobsTasksEachForEachTaskTaskGenAiComputeTaskIn5(ac *
 	if m4 == nil {
 		return false
 	}
-	if c3.GenAiComputeTask == nil {
-		return false
-	}
-	c5 := c3.GenAiComputeTask
-	m6 := m4.GenAiComputeTaskMeta
-	if m6 == nil {
-		return false
-	}
-	_ = c5
-	return true
+	return c3.GenAiComputeTask != nil || m4.F[fTask_GenAiComputeTask].Pres == Set && m4.F[fTask_GenAiComputeTask].Ref != 0
 }
 
 func (s *state) setDResourcesJobsTasksEachForEachTaskTaskNotebookTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -48415,16 +48289,7 @@ func (s *state) hasResourcesJobsTasksEachNotebookTaskIn5(ac *jobs.Task, am *Task
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.NotebookTask == nil {
-		return false
-	}
-	c1 := c0.NotebookTask
-	m2 := m0.NotebookTaskMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.NotebookTask != nil || m0.F[fTask_NotebookTask].Pres == Set && m0.F[fTask_NotebookTask].Ref != 0
 }
 
 func (s *state) setResourcesJobsTasksEachSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -48571,16 +48436,7 @@ func (s *state) hasResourcesJobsTasksEachForEachTaskTaskNotebookTaskIn5(ac *jobs
 	if m4 == nil {
 		return false
 	}
-	if c3.NotebookTask == nil {
-		return false
-	}
-	c5 := c3.NotebookTask
-	m6 := m4.NotebookTaskMeta
-	if m6 == nil {
-		return false
-	}
-	_ = c5
-	return true
+	return c3.NotebookTask != nil || m4.F[fTask_NotebookTask].Pres == Set && m4.F[fTask_NotebookTask].Ref != 0
 }
 
 func (s *state) setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -48761,16 +48617,7 @@ func (s *state) hasResourcesJobsTasksEachSparkPythonTaskIn5(ac *jobs.Task, am *T
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.SparkPythonTask == nil {
-		return false
-	}
-	c1 := c0.SparkPythonTask
-	m2 := m0.SparkPythonTaskMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.SparkPythonTask != nil || m0.F[fTask_SparkPythonTask].Pres == Set && m0.F[fTask_SparkPythonTask].Ref != 0
 }
 
 func (s *state) setResourcesJobsTasksEachSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -48957,16 +48804,7 @@ func (s *state) hasResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskIn5(ac *j
 	if m4 == nil {
 		return false
 	}
-	if c3.SparkPythonTask == nil {
-		return false
-	}
-	c5 := c3.SparkPythonTask
-	m6 := m4.SparkPythonTaskMeta
-	if m6 == nil {
-		return false
-	}
-	_ = c5
-	return true
+	return c3.SparkPythonTask != nil || m4.F[fTask_SparkPythonTask].Pres == Set && m4.F[fTask_SparkPythonTask].Ref != 0
 }
 
 func (s *state) setResourcesJobsTasksEachForEachTaskTaskSqlTaskFileSourceIn5(ac *jobs.Task, am *TaskMeta, v rt.Opt[string]) {
@@ -49242,16 +49080,7 @@ func (s *state) hasResourcesJobsDeploymentIn3(ac *resources.Job, am *JobMeta) bo
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.JobSettings.Deployment == nil {
-		return false
-	}
-	c1 := c0.JobSettings.Deployment
-	m2 := m0.DeploymentMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.JobSettings.Deployment != nil || m0.F[fJob_Deployment].Pres == Set && m0.F[fJob_Deployment].Ref != 0
 }
 
 func (s *state) setResourcesJobsDeploymentKindIn3(ac *resources.Job, am *JobMeta, v rt.Opt[string]) {
@@ -49721,16 +49550,7 @@ func (s *state) hasResourcesPipelinesDeploymentIn3(ac *resources.Pipeline, am *P
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.CreatePipeline.Deployment == nil {
-		return false
-	}
-	c1 := c0.CreatePipeline.Deployment
-	m2 := m0.DeploymentMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.CreatePipeline.Deployment != nil || m0.F[fPipeline_Deployment].Pres == Set && m0.F[fPipeline_Deployment].Ref != 0
 }
 
 func (s *state) setResourcesPipelinesDeploymentKindIn3(ac *resources.Pipeline, am *PipelineMeta, v rt.Opt[string]) {
@@ -50579,16 +50399,7 @@ func (s *state) hasResourcesQualityMonitorsScheduleIn3(ac *resources.QualityMoni
 	if c0 == nil || m0 == nil {
 		return false
 	}
-	if c0.CreateMonitor.Schedule == nil {
-		return false
-	}
-	c1 := c0.CreateMonitor.Schedule
-	m2 := m0.ScheduleMeta
-	if m2 == nil {
-		return false
-	}
-	_ = c1
-	return true
+	return c0.CreateMonitor.Schedule != nil || m0.F[fQualityMonitor_Schedule].Pres == Set && m0.F[fQualityMonitor_Schedule].Ref != 0
 }
 
 func (s *state) getResourcesDataQualityMonitorsDataProfilingConfigSchedulePauseStatusIn3(ac *resources.DataQualityMonitor, am *DataQualityMonitorMeta) rt.Opt[string] {
@@ -50650,16 +50461,7 @@ func (s *state) hasResourcesDataQualityMonitorsDataProfilingConfigScheduleIn3(ac
 	if m2 == nil {
 		return false
 	}
-	if c1.Schedule == nil {
-		return false
-	}
-	c3 := c1.Schedule
-	m4 := m2.ScheduleMeta
-	if m4 == nil {
-		return false
-	}
-	_ = c3
-	return true
+	return c1.Schedule != nil || m2.F[fDataProfilingConfig_Schedule].Pres == Set && m2.F[fDataProfilingConfig_Schedule].Ref != 0
 }
 
 func (s *state) hasResourcesSecretScopesPermissionsEachUserNameIn5(ac *resources.SecretScopePermission, am *SecretScopePermissionMeta) bool {

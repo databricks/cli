@@ -425,12 +425,12 @@ func (c *compiler) msgExpr(msg string, sc *scope) (string, error) {
 		return "", err
 	}
 	if len(exprs) == 0 {
-		return fmt.Sprintf("%q", msg), nil
+		return msgText(msg), nil
 	}
 	var pieces []string
 	for i, part := range parts {
 		if part != "" {
-			pieces = append(pieces, fmt.Sprintf("%q", part))
+			pieces = append(pieces, msgText(part))
 		}
 		if i == len(exprs) {
 			break
@@ -445,6 +445,12 @@ func (c *compiler) msgExpr(msg string, sc *scope) (string, error) {
 		pieces = append(pieces, fmt.Sprintf("rt.Text(%s).V", c.opt(v)))
 	}
 	return strings.Join(pieces, " + "), nil
+}
+
+// msgText is the Go string of the literal text of a message: `\n` in the spec is a newline (LANG.md),
+// since a rule is written on one line.
+func msgText(text string) string {
+	return fmt.Sprintf("%q", strings.ReplaceAll(text, `\n`, "\n"))
 }
 
 // ruleLit is the engine.Rule of a spec rule: its line and its Δ marker, the id of its diagnostics.

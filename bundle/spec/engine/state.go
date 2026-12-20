@@ -139,7 +139,8 @@ func (s *state) report(rule Rule, sev diag.Severity, summary string, pos Pos, pa
 	for _, p := range parts {
 		switch p := p.(type) {
 		case string:
-			node = structpath.NewDotString(node, p)
+			// a key that is not a field name is written in brackets, as Go writes the path
+			node = structpath.NewStringKey(node, p)
 		case int:
 			node = structpath.NewIndex(node, p)
 		default:

@@ -11,15 +11,24 @@ import (
 // (resource_mutator.go: MergeJobClusters, MergeJobParameters and MergeJobTasks run after
 // ResolveVariableReferencesOnlyResources), so there they are one. A list without a key that was
 // written as a reference is already merged, and is not looked at.
+//
+// Go's merge by key writes the key into every element, an empty one too
+// (libs/dyn/merge/elements_by_key.go), so the key of every element is a written field afterwards.
 func (s *state) mergeResolvedKeys() {
 	rm := s.root.ResourcesMeta
-	if rm == nil || !s.meta.RefSeen {
+	if rm == nil {
 		return
 	}
 	changed := false
 	for k, j := range s.cfg.Resources.Jobs {
 		m := rm.JobsMeta[k]
 		if j == nil || m == nil {
+			continue
+		}
+		writtenKeys(m.JobClustersMeta, jobClusterKeyMeta)
+		writtenKeys(m.TasksMeta, taskKeyMeta)
+		writtenKeys(m.ParametersMeta, parameterKeyMeta)
+		if !s.meta.RefSeen {
 			continue
 		}
 		if len(j.JobClusters) == len(m.JobClustersMeta) && refKeyed(m.JobClustersMeta, jobClusterKeyMeta) {
@@ -48,6 +57,15 @@ func taskKeyMeta(m *TaskMeta) *FieldMeta                 { return &m.F[fTask_Tas
 func parameterKey(p *jobs.JobParameterDefinition) string { return p.Name }
 func parameterKeyMeta(m *JobParameterDefinitionMeta) *FieldMeta {
 	return &m.F[fJobParameterDefinition_Name]
+}
+
+// writtenKeys marks the key of every element of a keyed list as written.
+func writtenKeys[M any](metas []M, key func(*M) *FieldMeta) {
+	for i := range metas {
+		if fm := key(&metas[i]); fm.Pres != Set {
+			fm.Pres = Set
+		}
+	}
 }
 
 // refKeyed reports whether the key of an element of a list was written as a reference.
