@@ -58,7 +58,7 @@ const (
 // past 8,388,607), are rare: such a field holds an index into Meta.side instead of the place. An
 // entry of that table is never changed, a write adds a new one, so a copy of a FieldMeta stays
 // independent of the field it was copied from.
-type FieldMeta struct {
+type FieldMeta struct { //nolint:recvcheck // value receivers for the readers (a meta in a map is not addressable), pointer for the setters
 	bits uint64
 }
 
