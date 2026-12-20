@@ -683,6 +683,10 @@ func (in *Interp) layerOf(p path) layerRes {
 		}
 		in.pre[key] = inp
 		res = layerRes{v: inp}
+		// A default or a fill of this field may read one of its children (the alert file is named by
+		// file_path): the child then has the input this field has now, a target's value included, and
+		// not the value of the first file.
+		in.giveChildren(p, inp)
 		if !inp.IsFail() && parentExists && !underTargets(p) {
 			res.v = in.defaultAndFill(p, raw, inp)
 		}
@@ -1313,6 +1317,9 @@ func (in *Interp) Output() (any, []Diag) {
 		in.checkPass(out, phasePost)
 	}
 	in.Diags = dedupe(in.Diags)
+	if in.stage == engine.StageInit {
+		in.nativePaths(out)
+	}
 	return toPlain(out), in.Diags
 }
 

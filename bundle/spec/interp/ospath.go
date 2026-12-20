@@ -48,3 +48,51 @@ func absPath(dir, p string, windows bool) string {
 	}
 	return pathpkg.Clean(p)
 }
+
+// osNative is a slash path with the separators of the OS (Go filepath.FromSlash).
+func osNative(p string, windows bool) string {
+	if windows {
+		return strings.ReplaceAll(p, "/", `\`)
+	}
+	return p
+}
+
+// nativePaths writes the fields of the output that hold a path of the machine with the separators of
+// the OS, as the old pipeline gives them (artifacts/prepare.go joins them with filepath.Join): the
+// path of an artifact and the sources of its files. The rules compute them as slash paths; this is
+// the last step of Initialize (LANG "Paths").
+func (in *Interp) nativePaths(out *Value) {
+	arts := out.Get("artifacts")
+	if arts.K != mapv {
+		return
+	}
+	for _, k := range arts.Keys {
+		a := arts.Fields[k]
+		if a.K != mapv {
+			continue
+		}
+		if p := a.Get("path"); p.K == scalar {
+			a.Set("path", in.nativeValue(p))
+		}
+		files := a.Get("files")
+		if files.K != list {
+			continue
+		}
+		for _, f := range files.Elems {
+			if src := f.Get("source"); f.K == mapv && src.K == scalar {
+				f.Set("source", in.nativeValue(src))
+			}
+		}
+	}
+}
+
+// nativeValue is a string value with its path in the form of the OS.
+func (in *Interp) nativeValue(v *Value) *Value {
+	s, ok := v.V.(string)
+	if !ok {
+		return v
+	}
+	c := *v
+	c.V = osNative(s, in.windows)
+	return &c
+}

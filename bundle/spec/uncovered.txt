@@ -91,7 +91,6 @@ variables#check#8
 resources.sql_warehouses.*.tags#default#1
 alerts.*#fill#1
 alerts.*.*#check#1
-alerts.*.file_path#check#1
 experimental.immutable_folder#check#2
 presets.source_linked_deployment#check#2
 presets.source_linked_deployment#check#3
@@ -121,3 +120,5 @@ resources.*.*#check#7
 experimental.python_wheel_wrapper#check#1
 secrets.*.value#check#5
 job_runs.*.lifecycle.triggers[*]#check#9
+variables.*.lookup#check#3
+pipelines.*.libraries#check#1

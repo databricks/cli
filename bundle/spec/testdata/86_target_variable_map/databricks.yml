@@ -1,0 +1,14 @@
+# Δ4: a map given to a variable that is not complex in a target is its default (Go root.go rewrites
+# the shorthand); the spec warns.
+bundle:
+  name: target-variable-map
+workspace:
+  host: https://acme.test
+variables:
+  plain:
+    default: a
+targets:
+  dev:
+    variables:
+      plain:
+        some: map

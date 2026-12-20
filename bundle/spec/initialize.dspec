@@ -113,7 +113,7 @@ include[*]
 # L4 R (Go validateSingleResourceDefined, process_include.go): a file named *.<type>.yml|yaml holds only
 # resources of that type, with one key in all (targets included). A file with no resource is fine.
 include : list
-  check     include_files.all(f, len(file_kind(f)) == 0 ? true : (file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   R  define a single <type> in a file with the <type> extension
+  check     include_files.filter(f, len(file_kind(f)) > 0 && !(file_resources(f).all(r, r.type == file_kind(f)[0]) && len(unique(file_resources(f).map(r, r.key))) <= 1))   R  define a single {type_singular(file_kind(each)[0])} in a file with the .{type_singular(file_kind(each)[0])}.yml extension.
 L5  tree = merge(root, f1, f2, ...)                                                     (§4)
 L7  ! a key under resources.* ∪ scripts is defined once across types and files  E  (formal below)
 # L7 (Go counts definitions by location before target merge): resources and scripts keys are defined once
@@ -322,15 +322,17 @@ bundle.databricks_cli_version : Str
   check     !is_filled(.) || matches(., cli_constraint_re)                                      E  invalid version constraint {to_json(.)} specified. Please specify the version constraint in the format (>=) 0.0.0(, <= 1.0.0)
   check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || cli_is_dev()     E  Databricks CLI version constraint not satisfied. Required: {.}, current: {cli_version()}
   check     !is_filled(.) || !matches(., cli_constraint_re) || satisfies(cli_version(), .) || !cli_is_dev()    W  Ignoring Databricks CLI version constraint for development build. Required: {.}, current: {cli_version()}
+# validate/no_variable_reference_in_resource_key.go:42 (mutator.DefaultMutators: the keys of the root and of every target)
 resources.*.* : map
-  check     !has_ref(key)                                                               E
+  check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
 targets.*.resources.*.* : map
-  check     !has_ref(key)                                                               E
+  check     !has_ref(key)                                                               E  resource key "{key}" must not contain variable references
 
 ### bundle
 # a bundle without a name gets the warning of the required fields (schema-wide, below), as Go: validate/required.go:74-80
+# validate/no_interpolation_in_bundle_name.go:24-31
 bundle.name : Str
-  check     !has_ref(.@userconfig)                                                            W
+  check     !has_ref(.@userconfig)                                                            W  Please do not use variable interpolation in the name of your bundle. The name of your bundle\nis a part of the path at which your bundle state is stored at by default. Parameterizing it at\nruntime can have unexpected consequences like duplicate deployments or resources not being\ncleaned up during bundle destroy.
 # Go select_target.go:25-37: the name is set only when the target exists; a failed selection leaves it unset
 bundle.target : Str
   managed   target_name   when target_name in keys(targets)
@@ -386,7 +388,7 @@ sync.{include, exclude} : list(Str)
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account,
            azure_workspace_resource_id, azure_use_msi, azure_client_id, azure_tenant_id, azure_environment,
            azure_login_app_id, account_id, workspace_id}
-  check     !has_ref(.@userconfig)                                                            W
+  check     !has_ref(.@userconfig)                                                            W  Variable interpolation is not supported for fields that configure authentication
 # Go populate_current_user.go:40-43: the user itself is the effect value (copied at init); its short names are derived from it
 workspace.current_user.short_name : Str
   managed   short_name(user)
@@ -462,7 +464,8 @@ variables.*.value : any
   check     !(..type != "complex" && (is_kind(overrides_file[key], "map") || is_kind(overrides_file[key], "list")))    when overrides_used(key)   E  variable {key} is not of type complex, but the value in the variable file is a complex type
 variables.*.lookup : map
 # Go resolve_lookup_variables.go:29: a variable without a lookup is skipped
-  check     exactly_one(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].map(k, is_filled(.[k])))   when is_set(.)   E
+  check     ["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].exists(k, is_filled(.[k]))   when is_set(.)   E  failed to resolve , err: no valid lookup fields provided
+  check     len(["alert", "cluster", "cluster_policy", "dashboard", "instance_pool", "job", "metastore", "notification_destination", "pipeline", "query", "service_principal", "warehouse", "usage_policy"].filter(k, is_filled(.[k]))) < 2   when is_set(.)   E  failed to resolve , err: exactly one lookup field must be provided
   check     values(.).all(v, refs(v).all(r, !is_set(variables[segments(r)[1]].lookup)))   when is_set(.)   E
 # Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false; it writes
 # nothing for a variable no sensitive field refers to
@@ -578,17 +581,18 @@ resources.** : Raw
   check     refs(.).filter(r, schema(r).tf_only == true)                                         E  "{each}": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine
 # schema(r).tf_only: field exists only in the Terraform provider (generated table terraform_dabs_map.TerraformOnlyFields)
 
-# class named: name field and prefix kind per type from the lets above
+# class named: name field and prefix kind per type from the lets above. Go apply_presets.go writes prefix + name for
+# every resource of the class, so with a prefix a resource without a name gets the prefix alone (:61, 303)
 resources.*.*.name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.display_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "display_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "display_name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.title : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "title" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "title" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.cluster_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "cluster_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "cluster_name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 resources.*.*.instance_pool_name : Tmpl
-  xform     prefix(named_kind[type], presets.name_prefix ?? "", .)     when named_field[type] == "instance_pool_name" && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
+  xform     prefix(named_kind[type], presets.name_prefix ?? "", . ?? "")     when named_field[type] == "instance_pool_name" && (is_set(.) || is_filled(presets.name_prefix)) && !(type == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
 # jobs and pipelines replace an empty value with the preset (Go); the others add absent keys only
@@ -789,10 +793,9 @@ pipelines.*.development : bool?
 # then get the rules of an element (path translation, checks).
 pipelines.*.libraries : list
   expand    .flat_map(l, lib_expand(l))
-pipelines.*.libraries[*].notebook.path : Tmpl
-  check     !contains(., "**") || !is_local(.)                                                  W  ** matches one directory level only (Go filepath.Glob)   deferred: skip   Δ44
-pipelines.*.libraries[*].file.path : Tmpl
-  check     !contains(., "**") || !is_local(.)                                                  W  ** matches one directory level only (Go filepath.Glob)   deferred: skip   Δ44
+# Δ44 is about the path as written: after the expansion no element holds the pattern
+pipelines.*.libraries : list
+  check     !(.@userconfig ?? []).exists(l, is_set(lib_field(l)) && contains(l[lib_field(l)].path, "**") && lib_is_local(l[lib_field(l)].path))   W  ** matches one directory level only (Go filepath.Glob)   Δ44
 # capture_pipeline_dependencies.go (ProcessStaticResources, after CaptureUCDependencies). depends_on is an append-class
 # list (no merge class), so fill does not apply; the user entries are kept and the waits are appended (§10 E10).
 # Reads: references and depends_on entries as written (res_user, §7), except the UC name fields and the grants or
@@ -810,8 +813,8 @@ let bundle_names = ["databricks.yml", "databricks.yaml", "bundle.yml", "bundle.y
 # bundle/env/root.go: the first of the two variables that is set, to any value (an empty one too)
 let root_env     = first_set(env("DATABRICKS_BUNDLE_ROOT"), legacy_root_env)
 let bundle_root  = is_set(root_env) ? abs(root_env) : nearest_root(".")
-# libs/python GetExecutable: "python" on Windows (OS=Windows_NT), else "python3"
-let python_exe = env("OS") == "Windows_NT" ? "python" : "python3"
+# libs/python/detect.go:15-25 GetExecutable: "python" on Windows (runtime.GOOS), else "python3"
+let python_exe = os() == "windows" ? "python" : "python3"
 # libs/notebook/ext.go Extensions
 let nb_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
 # bundle/libraries/local_path.go pep440Regex and packageRegex
@@ -885,11 +888,11 @@ alerts.*.schedule.pause_status        default presets.trigger_pause_status    wh
 # (:86-90; file_path is the path the path rule wrote). Beside file_path only the keys of allowedInYAML may be
 # written (:52, :64-82); a file that holds a ${...} reference is refused (:128-143).
 alerts.* : map
-  fill      alert_from_file(from_json(read(bundle_root + "/" + res.file_path)))    when is_filled(.file_path)
+  fill      alert_from_file(from_json(read(bundle_root + "/" + res.file_path)))    when is_filled(.file_path) && !matches(read(bundle_root + "/" + res.file_path), ref_re)
 alerts.*.* : any
   check     key in ["warehouse_id", "display_name", "file_path", "permissions", "lifecycle"] || !is_set(.@userconfig)    when is_filled(res.file_path@userconfig)   E  field {key} is not allowed in the bundle configuration.
 alerts.*.file_path : Tmpl
-  check     !has_ref(read(bundle_root + "/" + .))                   when is_filled(.)   E  .alert file {.@userconfig} must not contain variable interpolations.
+  check     !matches(read(bundle_root + "/" + .), ref_re)           when is_filled(.) && stat(bundle_root + "/" + .) == "file"   E  .alert file {.} must not contain variable interpolations.
 # The file is read under the sync root: file_path is the translated, sync-root-relative path when the
 # serialized value is set (configure_dashboards_serialized_dashboard.go ReadFile on SyncRoot, after
 # process_static_resources.go:57 translates the path).
