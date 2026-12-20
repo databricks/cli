@@ -1,8 +1,9 @@
-package streammerge
+package yamlevent
 
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 )
@@ -35,8 +36,8 @@ func lexYAML(src []byte, s *Stream) error {
 	if bytes.IndexByte(src, '\t') >= 0 || bytes.IndexByte(src, '\r') >= 0 || bytes.HasPrefix(src, []byte("\xef\xbb\xbf")) {
 		return errFallback
 	}
-	// Close to one event per 12 bytes of bundle YAML; a good guess saves the regrowth copies.
-	l := &lexer{src: src, buf: src, line: 1, ev: make([]Event, 0, len(src)/12+4)}
+	// Bundle YAML has two to three events per line; a good guess saves the regrowth copies.
+	l := &lexer{src: src, buf: src, line: 1, ev: make([]Event, 0, 3*bytes.Count(src, []byte{'\n'})+16)}
 	if err := l.document(); err != nil {
 		return err
 	}
@@ -169,7 +170,7 @@ func (l *lexer) scalar(k Kind, at, from, to int, tag Tag) int32 {
 // goes after the source in buf. The first append copies the source, so the input is never written.
 func (l *lexer) decoded(k Kind, at int, text []byte) int32 {
 	if len(l.buf) == len(l.src) {
-		l.buf = append(l.src[:len(l.src):len(l.src)], text...)
+		l.buf = append(slices.Clip(l.src), text...)
 	} else {
 		l.buf = append(l.buf, text...)
 	}

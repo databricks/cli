@@ -1,15 +1,15 @@
-// Package streammerge merges the files of a bundle (the root file, its includes, and the selected
-// target) on event streams instead of trees. It is a prototype: it stops at one merged event stream,
-// with a source position on every event, that a decoder would consume once. It does no decoding into
-// structs, runs no rules and resolves no variables.
+// Package yamlevent tokenizes a YAML or JSON file into a flat array of fixed-size event records: a
+// positioned event stream, the YAML events of the file without a tree. A container event holds the
+// index of its closing event, so the span of a value is two indices and skipping it is O(1); an alias
+// holds the index of the value its anchor names (the anchor's id is that index), so expanding it is a
+// jump back to a span. A scalar's text is a span of the stream's buffer: the source bytes, or text
+// decoded after them.
 //
-// Each file is tokenized into a flat array of fixed-size event records (Stream). A container event
-// holds the index of its closing event, so the value of a map key is a span of indices and moving
-// past it is O(1). The merge keeps one cursor per input; at a map it builds, per input, a small index
-// of key to value span (the only buffering: spans, not copied subtrees), emits the keys in the order
-// the tree merge would produce, and recurses with the cursors at the spans. A subtree that only one
-// input writes is copied as it is.
-package streammerge
+// The lexer reads the YAML subset bundles use; any input outside it is read with go-yaml
+// (go.yaml.in/yaml/v4, which exports no event or token API) and its node tree converted to the same
+// events, so a stream is the same whichever path read it. TestLexerMatchesLibrary checks that on every
+// YAML and JSON file of the acceptance tests.
+package yamlevent
 
 import (
 	"strconv"
@@ -31,6 +31,10 @@ const (
 	// KindAlias is a reference to the anchored value at index End of the same stream.
 	KindAlias
 )
+
+func (t Tag) String() string {
+	return [...]string{"str", "null", "bool", "int", "float", "timestamp", "merge"}[t]
+}
 
 func (k Kind) String() string {
 	return [...]string{"invalid", "scalar", "key", "map", "endmap", "seq", "endseq", "alias"}[k]
@@ -91,7 +95,8 @@ func (s *Stream) Text(i int32) string {
 	return string(s.Buf[e.Off : e.Off+e.Len])
 }
 
-func (s *Stream) bytes(i int32) []byte {
+// Bytes is the text of a scalar or key event, without a copy.
+func (s *Stream) Bytes(i int32) []byte {
 	e := &s.Events[i]
 	return s.Buf[e.Off : e.Off+e.Len]
 }
@@ -106,9 +111,19 @@ func (l Loc) String() string {
 	return l.File + ":" + strconv.Itoa(l.Line) + ":" + strconv.Itoa(l.Col)
 }
 
+// Next is the index after the value at index i: past the closing event of a container; an alias is
+// one event.
+func (s *Stream) Next(i int32) int32 {
+	e := &s.Events[i]
+	if e.Kind == KindAlias {
+		return i + 1
+	}
+	return e.End + 1
+}
+
 // Value converts a scalar to its Go value as the reference interpreter does (interp/load.go): string,
 // bool, int64, float64, or nil for a null.
-func scalarValue(tag Tag, text string) any {
+func Value(tag Tag, text string) any {
 	switch tag {
 	case TagNull:
 		return nil

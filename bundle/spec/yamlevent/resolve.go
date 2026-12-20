@@ -1,4 +1,4 @@
-package streammerge
+package yamlevent
 
 import (
 	"math"
@@ -30,14 +30,51 @@ func resolvePlain(s []byte) Tag {
 		case ".nan", ".NaN", ".NAN", ".inf", ".Inf", ".INF":
 			return TagFloat
 		}
-		if _, err := strconv.ParseFloat(string(s), 64); err == nil {
-			return TagFloat
+		if isYAMLFloat(string(s)) {
+			if _, err := strconv.ParseFloat(string(s), 64); err == nil {
+				return TagFloat
+			}
 		}
 		return TagStr
 	case '+', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		if allDigits(s) {
+			// the common case, without the conversions (and their allocations) below
+			return TagInt
+		}
+		if !numberChars(s) {
+			return TagStr
+		}
 		return resolveNumber(string(s))
 	}
 	return TagStr
+}
+
+// allDigits reports a decimal that fits an int64 for sure. A leading zero makes go-yaml read the
+// digits as octal (and 08 a float), so it takes the long path.
+func allDigits(s []byte) bool {
+	if len(s) > 18 || len(s) > 1 && s[0] == '0' {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// numberChars reports whether s has only the characters of a YAML int, float or timestamp, so that a
+// scalar such as "-x" or "1 job" is a string without trying the parsers.
+func numberChars(s []byte) bool {
+	for _, c := range s {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f', c >= 'A' && c <= 'F':
+		case strings.IndexByte("xXoO_+-.:tTzZ ", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func resolveNumber(s string) Tag {
