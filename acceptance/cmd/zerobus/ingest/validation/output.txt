@@ -87,8 +87,8 @@ Exit codes:
       ends by the signal, so a shell shows 128 plus the signal number
       (130 for Ctrl-C; always 130 on Windows)
 
-Exit code 12 means no batch was confirmed written. An interrupt stays 130 even
-after a written batch. Run the command with --debug to see the underlying error.
+Exit code 12 means no batch was confirmed written. A stop signal stays 130 in the error's exit
+code, even after a written batch. Run the command with --debug to see the underlying error.
 
 With --output json, errors that the command reports go to stdout as a JSON
 object. For a failed write, of one batch or many, error.batches lists each
