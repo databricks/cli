@@ -30,6 +30,12 @@ func (s *state) runSelectRules() {
 	if s.failed() {
 		return
 	}
+	for _, k0 := range s.keysVariables().V {
+		s.rule_select_variables_x_default(rt.Some(k0))
+		if s.failed() {
+			return
+		}
+	}
 	s.rule_select_bundle()
 	if s.failed() {
 		return
@@ -98,6 +104,10 @@ func (s *state) runRules() {
 }
 
 func (s *state) runAliases() {
+}
+
+func (s *state) rule_select_variables_x_default(k0 rt.Opt[string]) {
+	s.setVariablesDefault(k0, rt.Cond(rt.Truthy(rt.Bool(rt.Truthy(rt.Bool(s.hasBundleTarget())) && s.hasTargetsVariablesLookup(s.getBundleTarget(), k0))), rt.Opt[any]{}, rt.Or(rt.If(rt.Truthy(rt.Bool(s.hasBundleTarget())), s.getTargetsVariablesDefault(s.getBundleTarget(), k0)), s.getVariablesDefault(k0))))
 }
 
 func (s *state) rule_select_bundle() {
@@ -479,6 +489,20 @@ func (s *state) refVariable(key string) (rt.Opt[string], bool) {
 	return rt.Text(s.getVariablesValue(rt.Some(key))), true
 }
 
+func (s *state) hasBundleTarget() bool {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return false
+	}
+	if m2.F[fBundle_Target].Pres != Set {
+		return false
+	}
+	_ = c1
+	return true
+}
+
 func (s *state) getBundleTarget() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -490,6 +514,110 @@ func (s *state) getBundleTarget() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Target))
+}
+
+func (s *state) hasTargetsVariablesLookup(k0 rt.Opt[string], k1 rt.Opt[string]) bool {
+	c0, m0 := s.cfg, s.root
+	mc1, mm2 := c0.Targets, m0.TargetsMeta
+	if mc1 == nil || mm2 == nil {
+		return false
+	}
+	if !k0.Ok {
+		return false
+	}
+	c3, m4 := mc1[k0.V], mm2[k0.V]
+	if c3 == nil || m4 == nil {
+		return false
+	}
+	mc5, mm6 := c3.Variables, m4.VariablesMeta
+	if mc5 == nil || mm6 == nil {
+		return false
+	}
+	if !k1.Ok {
+		return false
+	}
+	c7, m8 := mc5[k1.V], mm6[k1.V]
+	if c7 == nil || m8 == nil {
+		return false
+	}
+	if c7.Lookup == nil {
+		return false
+	}
+	c9 := c7.Lookup
+	m10 := m8.LookupMeta
+	if m10 == nil {
+		return false
+	}
+	_ = c9
+	return true
+}
+
+func (s *state) getTargetsVariablesDefault(k0 rt.Opt[string], k1 rt.Opt[string]) rt.Opt[any] {
+	c0, m0 := s.cfg, s.root
+	mc1, mm2 := c0.Targets, m0.TargetsMeta
+	if mc1 == nil || mm2 == nil {
+		return rt.Opt[any]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[any]{}
+	}
+	c3, m4 := mc1[k0.V], mm2[k0.V]
+	if c3 == nil || m4 == nil {
+		return rt.Opt[any]{}
+	}
+	mc5, mm6 := c3.Variables, m4.VariablesMeta
+	if mc5 == nil || mm6 == nil {
+		return rt.Opt[any]{}
+	}
+	if !k1.Ok {
+		return rt.Opt[any]{}
+	}
+	c7, m8 := mc5[k1.V], mm6[k1.V]
+	if c7 == nil || m8 == nil {
+		return rt.Opt[any]{}
+	}
+	if m8.F[fTargetVariable_Default].Pres != Set {
+		return rt.Opt[any]{}
+	}
+	return rt.Some(c7.Default)
+}
+
+func (s *state) getVariablesDefault(k0 rt.Opt[string]) rt.Opt[any] {
+	c0, m0 := s.cfg, s.root
+	mc1, mm2 := c0.Variables, m0.VariablesMeta
+	if mc1 == nil || mm2 == nil {
+		return rt.Opt[any]{}
+	}
+	if !k0.Ok {
+		return rt.Opt[any]{}
+	}
+	c3, m4 := mc1[k0.V], mm2[k0.V]
+	if c3 == nil || m4 == nil {
+		return rt.Opt[any]{}
+	}
+	if m4.F[fVariable_Default].Pres != Set {
+		return rt.Opt[any]{}
+	}
+	return rt.Some(c3.Default)
+}
+
+func (s *state) setVariablesDefault(k0 rt.Opt[string], v rt.Opt[any]) {
+	c0, m0 := s.cfg, s.root
+	mc1, mm2 := c0.Variables, m0.VariablesMeta
+	if !k0.Ok {
+		return
+	}
+	c3, m4 := mc1[k0.V], mm2[k0.V]
+	if c3 == nil || m4 == nil {
+		return
+	}
+	if v.Ok {
+		c3.Default = v.V
+		m4.F[fVariable_Default] = FieldMeta{Pos: m4.F[fVariable_Default].Pos, Pres: Set}
+	} else {
+		c3.Default = nil
+		m4.F[fVariable_Default].Pres = Absent
+	}
 }
 
 func (s *state) refTargetsBundle(k0 rt.Opt[string]) (*config.Bundle, *BundleMeta) {
@@ -642,20 +770,6 @@ func (s *state) refPresets() (*config.Presets, *PresetsMeta) {
 	}
 	m2 := m0.PresetsMeta
 	return c1, m2
-}
-
-func (s *state) hasBundleTarget() bool {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Bundle
-	m2 := m0.BundleMeta
-	if m2 == nil {
-		return false
-	}
-	if m2.F[fBundle_Target].Pres != Set {
-		return false
-	}
-	_ = c1
-	return true
 }
 
 func (s *state) getTargetsMode(k0 rt.Opt[string]) rt.Opt[string] {
@@ -1494,25 +1608,6 @@ func (s *state) resolveWorkspaceStatePath() {
 	if r.V != v.V {
 		s.setWorkspaceStatePath(r)
 	}
-}
-
-func (s *state) getVariablesDefault(k0 rt.Opt[string]) rt.Opt[any] {
-	c0, m0 := s.cfg, s.root
-	mc1, mm2 := c0.Variables, m0.VariablesMeta
-	if mc1 == nil || mm2 == nil {
-		return rt.Opt[any]{}
-	}
-	if !k0.Ok {
-		return rt.Opt[any]{}
-	}
-	c3, m4 := mc1[k0.V], mm2[k0.V]
-	if c3 == nil || m4 == nil {
-		return rt.Opt[any]{}
-	}
-	if m4.F[fVariable_Default].Pres != Set {
-		return rt.Opt[any]{}
-	}
-	return rt.Some(c3.Default)
 }
 
 func (s *state) setVariablesValue(k0 rt.Opt[string], v rt.Opt[any]) {

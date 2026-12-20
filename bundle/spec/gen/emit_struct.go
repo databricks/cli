@@ -282,6 +282,10 @@ func (e *emitter) emitObjectMap(w *strings.Builder, f *Field, acc, mf string) {
 	fmt.Fprintf(w, "\t\t\toutm := make(map[%s]*%sMeta, len(mv.Content)/2)\n", f.KeyType, el)
 	w.WriteString("\t\t\tvar scratch FieldMeta\n")
 	w.WriteString("\t\t\tfor j := 0; j+1 < len(mv.Content); j += 2 {\n\t\t\t\tkk, vv := mv.Content[j], mv.Content[j+1]\n")
+	if f.Elem.GoType == shorthandTypeName {
+		// the input rule of this map's elements runs on the node before it is decoded
+		w.WriteString("\t\t\t\tvv = shorthandTargetVariable(vv)\n")
+	}
 	// a null entry is kept as a nil object, as the loader keeps it
 	if f.Elem.Ptr {
 		fmt.Fprintf(w, "\t\t\t\tif isNull(vv) {\n\t\t\t\t\tout[%s] = nil\n\t\t\t\t\tcontinue\n\t\t\t\t}\n", keyExpr(f, "kk.Value"))

@@ -66,6 +66,11 @@ func run(specPath, outDir string) error {
 			return err
 		}
 	}
+	shorthand, err := shorthandFunc(spec)
+	if err != nil {
+		return err
+	}
+	e.plain.WriteString(shorthand)
 	rules, err := emitRules(spec, string(src), schema, e)
 	if err != nil {
 		return err

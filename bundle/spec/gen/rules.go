@@ -33,6 +33,8 @@ var sliceNodes = []string{
 	"presets.jobs_max_concurrent_runs",
 	"presets.trigger_pause_status",
 	"variables.*.value",
+	"variables.*.default",
+
 	"resources.jobs.*.name",
 	"resources.jobs.*.max_concurrent_runs",
 	"resources.jobs.*.queue",
@@ -249,6 +251,9 @@ func inputSection(src string) func(line int) bool {
 	}
 }
 
+// compiledLines are the spec lines of the rules selectRules puts in a node.
+var compiledLines = map[int]bool{}
+
 // selectRules groups the executable rules by slice node. Rules outside the slice and rules of kinds
 // this skeleton does not compile (alias, expand, fill) are counted, not compiled.
 func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeRules, skipped int) {
@@ -288,6 +293,8 @@ func selectRules(results []dspec.Result, inInput func(int) bool) (nodes []*nodeR
 		}
 		if !matched {
 			skipped++
+		} else {
+			compiledLines[r.Rule.Line] = true
 		}
 	}
 	return nodes, skipped
@@ -357,8 +364,8 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		}
 		ordered[phase] = o
 	}
-	fmt.Printf("rules: %d nodes compiled (load %d, select %d, post %d), %d rules skipped (outside the slice, English, alias, expand or fill)\n",
-		len(nodes), len(ordered[phaseLoad]), len(ordered[phaseSelect]), len(ordered[phasePost]), skipped)
+	fmt.Printf("rules: %d nodes compiled (load %d, select %d, post %d); %d rules compiled (distinct spec lines); %d results skipped (outside the slice, English, alias, expand, fill or lets)\n",
+		len(nodes), len(ordered[phaseLoad]), len(ordered[phaseSelect]), len(ordered[phasePost]), len(compiledLines), skipped)
 	var sb strings.Builder
 	sb.WriteString("// runLoadRules runs the load-phase nodes (stage load), after the step that folds the old names. Like\n")
 	sb.WriteString("// the old pipeline it stops at the first error.\n")

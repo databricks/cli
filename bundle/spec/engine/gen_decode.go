@@ -6585,6 +6585,7 @@ func (d *decoder) decodeTarget(n *yaml.Node, dst *config.Target, m *TargetMeta) 
 				var scratch FieldMeta
 				for j := 0; j+1 < len(mv.Content); j += 2 {
 					kk, vv := mv.Content[j], mv.Content[j+1]
+					vv = shorthandTargetVariable(vv)
 					if isNull(vv) {
 						out[kk.Value] = nil
 						continue
@@ -30931,3 +30932,9 @@ func decodeValueSliceservingTelemetryFeature(d *decoder, n *yaml.Node, m *FieldM
 	}
 	return out, true
 }
+
+func shorthandTargetVariable(n *yaml.Node) *yaml.Node {
+	return yIf(yIsSet(n), yIf((yIsScalar(n) || yIsList(n)), yMapOf("default", n), yIf((yIsMap(n) && yKeysAmong(n, yVarDefShapes)), n, yMapOf("default", n))), n)
+}
+
+var yVarDefShapes = [][]string{{"default"}, {"lookup"}, {"default", "description"}, {"default", "type"}, {"default", "description", "type"}, {"description", "lookup"}}
