@@ -95,32 +95,19 @@ func (m *nodeMerger) object(maps []*yaml.Node, st *schemaType) *yaml.Node {
 	return out
 }
 
-// zeroIsAbsent is whether the target's value of a field does not count: a zero of an omitempty
-// field of a struct without ForceSendFields. Go converts the target to its struct and back before it
-// merges it, which loses such a zero, so a target's "" keeps the value of the root while an included
-// file's "" replaces it.
+// zeroIsAbsent is whether the target's value of a field does not count: an empty string in an
+// omitempty field of a struct without ForceSendFields. Go converts the target to its struct and back
+// before it merges it, which loses such a string, so a target's "" keeps the value of the root while
+// an included file's "" replaces it. A false written by a target does replace a true
+// (acceptance/bundle/validate/explicit_false).
 func (m *nodeMerger) zeroIsAbsent(v *yaml.Node, f *schemaField) bool {
-	if f.flags&sfOmitEmpty == 0 || f.flags&sfForceSend != 0 || v.Kind != yaml.ScalarNode {
+	if f.flags&sfOmitEmpty == 0 || f.flags&sfForceSend != 0 || schemaTypes[f.typ].kind != skString || v.Kind != yaml.ScalarNode {
 		return false
 	}
 	m.d.check = true
 	var fm FieldMeta
-	switch schemaTypes[f.typ].kind {
-	case skString:
-		x, ok := m.d.str(v, &fm)
-		return ok && x == ""
-	case skBool:
-		x, ok := m.d.boolean(v, &fm)
-		return ok && !x
-	case skInt:
-		x, ok := m.d.integer(v, &fm)
-		return ok && x == 0
-	case skFloat:
-		x, ok := m.d.float(v, &fm)
-		return ok && x == 0
-	default:
-		return false
-	}
+	x, ok := m.d.str(v, &fm)
+	return ok && x == ""
 }
 
 // entries merges maps key by key: the keys in the order they are first written. A key one file
