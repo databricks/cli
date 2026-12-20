@@ -1,6 +1,7 @@
 package root
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -10,10 +11,13 @@ import (
 
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -131,16 +135,27 @@ func TestRejectedByCobra(t *testing.T) {
 }
 
 func TestExitStatusUsageAfterHintChangedText(t *testing.T) {
-	root := &cobra.Command{Use: "databricks"}
-	sub := &cobra.Command{Use: "run", RunE: func(*cobra.Command, []string) error { return nil }}
+	// The hook leaves a client for an account console host on the context, so execute appends the account-console
+	// note to the text of the required-flag error that cobra returns after it.
+	root := &cobra.Command{Use: "databricks", SilenceUsage: true, SilenceErrors: true}
+	sub := &cobra.Command{
+		Use: "run",
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			w := &databricks.WorkspaceClient{Config: &config.Config{Host: "https://accounts.cloud.databricks.com"}}
+			cmd.SetContext(cmdctx.SetWorkspaceClient(cmd.Context(), w))
+			return nil
+		},
+		RunE: func(*cobra.Command, []string) error { return nil },
+	}
 	sub.Flags().String("name", "", "")
 	require.NoError(t, sub.MarkFlagRequired("name"))
 	root.AddCommand(sub)
+	var stderr bytes.Buffer
+	root.SetOut(io.Discard)
+	root.SetErr(&stderr)
 
-	// execute appends hints, such as the account-console note, to the text of the error cobra returned.
-	returned := sub.ValidateRequiredFlags()
-	enriched := fmt.Errorf("%w\n\nNote: this is an account console host", returned)
-	assert.Equal(t, exitcode.Usage, ExitStatus(withExitStatus(t.Context(), sub, []string{"run"}, enriched, returned)))
+	assert.Equal(t, exitcode.Usage, ExitStatus(execute(t.Context(), root, []string{"run"})))
+	assert.Contains(t, stderr.String(), "account console host", "the hint changed the printed text")
 }
 
 func TestAlreadyPrintedOfNilFails(t *testing.T) {
