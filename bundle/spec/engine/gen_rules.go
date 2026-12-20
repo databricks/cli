@@ -11,11 +11,31 @@ import (
 	"sync"
 
 	config "github.com/databricks/cli/bundle/config"
+	engine "github.com/databricks/cli/bundle/config/engine"
+	resources "github.com/databricks/cli/bundle/config/resources"
+	variable "github.com/databricks/cli/bundle/config/variable"
+	dynloc "github.com/databricks/cli/libs/dyn/dynloc"
+	dynref "github.com/databricks/cli/libs/dyn/dynref"
+	exec "github.com/databricks/cli/libs/exec"
+	snapshot "github.com/databricks/cli/libs/snapshot"
+	duration "github.com/databricks/databricks-sdk-go/common/types/duration"
+	time "github.com/databricks/databricks-sdk-go/common/types/time"
+	apps "github.com/databricks/databricks-sdk-go/service/apps"
 	catalog "github.com/databricks/databricks-sdk-go/service/catalog"
+	compute "github.com/databricks/databricks-sdk-go/service/compute"
+	dashboards "github.com/databricks/databricks-sdk-go/service/dashboards"
+	database "github.com/databricks/databricks-sdk-go/service/database"
+	dataquality "github.com/databricks/databricks-sdk-go/service/dataquality"
+	genieagents "github.com/databricks/databricks-sdk-go/service/genieagents"
+	iam "github.com/databricks/databricks-sdk-go/service/iam"
 	jobs "github.com/databricks/databricks-sdk-go/service/jobs"
 	ml "github.com/databricks/databricks-sdk-go/service/ml"
 	pipelines "github.com/databricks/databricks-sdk-go/service/pipelines"
+	postgres "github.com/databricks/databricks-sdk-go/service/postgres"
+	serving "github.com/databricks/databricks-sdk-go/service/serving"
 	sql "github.com/databricks/databricks-sdk-go/service/sql"
+	vectorsearch "github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	workspace "github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
 func (s *state) runLoadRules() {
@@ -1680,8 +1700,20 @@ func (s *state) refLookup(path string) (rt.Opt[string], bool) {
 		return rt.Text(s.getBundleTarget()), true
 	case "bundle.environment":
 		return rt.Text(s.getBundleEnvironment()), true
+	case "bundle.terraform.exec_path":
+		return rt.Text(s.getBundleTerraformExecPath()), true
 	case "bundle.force":
 		return rt.Text(s.getBundleForce()), true
+	case "bundle.git.branch":
+		return rt.Text(s.getBundleGitBranch()), true
+	case "bundle.git.origin_url":
+		return rt.Text(s.getBundleGitOriginUrl()), true
+	case "bundle.git.commit":
+		return rt.Text(s.getBundleGitCommit()), true
+	case "bundle.git.bundle_root_path":
+		return rt.Text(s.getBundleGitBundleRootPath()), true
+	case "bundle.git.actual_branch":
+		return rt.Text(s.getBundleGitActualBranch()), true
 	case "bundle.mode":
 		return rt.Text(s.getBundleMode()), true
 	case "bundle.compute_id":
@@ -1690,6 +1722,16 @@ func (s *state) refLookup(path string) (rt.Opt[string], bool) {
 		return rt.Text(s.getBundleClusterId()), true
 	case "bundle.engine":
 		return rt.Text(s.getBundleEngine()), true
+	case "bundle.deployment.fail_on_active_runs":
+		return rt.Text(s.getBundleDeploymentFailOnActiveRuns()), true
+	case "bundle.deployment.lock.enabled":
+		return rt.Text(s.getBundleDeploymentLockEnabled()), true
+	case "bundle.deployment.lock.force":
+		return rt.Text(s.getBundleDeploymentLockForce()), true
+	case "bundle.deployment.deployment_id":
+		return rt.Text(s.getBundleDeploymentDeploymentId()), true
+	case "bundle.deployment.latest_version_id":
+		return rt.Text(s.getBundleDeploymentLatestVersionId()), true
 	case "bundle.databricks_cli_version":
 		return rt.Text(s.getBundleDatabricksCliVersion()), true
 	case "bundle.uuid":
@@ -1724,6 +1766,24 @@ func (s *state) refLookup(path string) (rt.Opt[string], bool) {
 		return rt.Text(s.getWorkspaceAccountId()), true
 	case "workspace.workspace_id":
 		return rt.Text(s.getWorkspaceWorkspaceId()), true
+	case "workspace.current_user.short_name":
+		return rt.Text(s.getWorkspaceCurrentUserShortName()), true
+	case "workspace.current_user.domain_friendly_name":
+		return rt.Text(s.getWorkspaceCurrentUserDomainFriendlyName()), true
+	case "workspace.current_user.active":
+		return rt.Text(s.getWorkspaceCurrentUserActive()), true
+	case "workspace.current_user.displayName":
+		return rt.Text(s.getWorkspaceCurrentUserDisplayName()), true
+	case "workspace.current_user.externalId":
+		return rt.Text(s.getWorkspaceCurrentUserExternalId()), true
+	case "workspace.current_user.id":
+		return rt.Text(s.getWorkspaceCurrentUserId()), true
+	case "workspace.current_user.name.familyName":
+		return rt.Text(s.getWorkspaceCurrentUserNameFamilyName()), true
+	case "workspace.current_user.name.givenName":
+		return rt.Text(s.getWorkspaceCurrentUserNameGivenName()), true
+	case "workspace.current_user.userName":
+		return rt.Text(s.getWorkspaceCurrentUserUserName()), true
 	case "workspace.root_path":
 		return rt.Text(s.getWorkspaceRootPath()), true
 	case "workspace.file_path":
@@ -1754,6 +1814,9462 @@ func (s *state) refLookup(path string) (rt.Opt[string], bool) {
 
 func (s *state) refVariable(key string) (rt.Opt[string], bool) {
 	return rt.Text(s.getVariablesValue(rt.Some(key))), true
+}
+
+func (s *state) refsOfAppDeployment(o *apps.AppDeployment) {
+	for i0 := range o.Command {
+		if nv := s.refText(o.Command[i0]); nv != o.Command[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Command[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.CreateTime); nv != o.CreateTime {
+		s.refUpd = append(s.refUpd, func() { o.CreateTime = nv })
+	}
+	if nv := s.refText(o.Creator); nv != o.Creator {
+		s.refUpd = append(s.refUpd, func() { o.Creator = nv })
+	}
+	if o.DeploymentArtifacts != nil {
+		s.refsOfAppDeploymentArtifacts(&(*o.DeploymentArtifacts))
+	}
+	if nv := s.refText(o.DeploymentId); nv != o.DeploymentId {
+		s.refUpd = append(s.refUpd, func() { o.DeploymentId = nv })
+	}
+	for i0 := range o.EnvVars {
+		s.refsOfEnvVar(&o.EnvVars[i0])
+	}
+	if o.GitSource != nil {
+		s.refsOfGitSource(&(*o.GitSource))
+	}
+	if o.HealthCheck != nil {
+		s.refsOfAppHealthCheck(&(*o.HealthCheck))
+	}
+	if nv := s.refText(string(o.Mode)); nv != string(o.Mode) {
+		s.refUpd = append(s.refUpd, func() { o.Mode = apps.AppDeploymentMode(nv) })
+	}
+	if nv := s.refText(string(o.ScanStatus)); nv != string(o.ScanStatus) {
+		s.refUpd = append(s.refUpd, func() { o.ScanStatus = apps.AppDeploymentScanStatus(nv) })
+	}
+	if nv := s.refText(o.SourceCodePath); nv != o.SourceCodePath {
+		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = nv })
+	}
+	if o.Status != nil {
+		s.refsOfAppDeploymentStatus(&(*o.Status))
+	}
+	if nv := s.refText(o.UpdateTime); nv != o.UpdateTime {
+		s.refUpd = append(s.refUpd, func() { o.UpdateTime = nv })
+	}
+}
+
+func (s *state) refsOfAppDeploymentArtifacts(o *apps.AppDeploymentArtifacts) {
+	if nv := s.refText(o.SourceCodePath); nv != o.SourceCodePath {
+		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = nv })
+	}
+}
+
+func (s *state) refsOfAppDeploymentStatus(o *apps.AppDeploymentStatus) {
+	if nv := s.refText(o.Message); nv != o.Message {
+		s.refUpd = append(s.refUpd, func() { o.Message = nv })
+	}
+	if nv := s.refText(string(o.State)); nv != string(o.State) {
+		s.refUpd = append(s.refUpd, func() { o.State = apps.AppDeploymentState(nv) })
+	}
+}
+
+func (s *state) refsOfAppHealthCheck(o *apps.AppHealthCheck) {
+	if nv := s.refText(o.Path); nv != o.Path {
+		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+	}
+	if o.Timeout != nil {
+		s.refsOfDuration(&(*o.Timeout))
+	}
+}
+
+func (s *state) refsOfAppResource(o *apps.AppResource) {
+	if o.App != nil {
+		s.refsOfAppResourceApp(&(*o.App))
+	}
+	if o.Database != nil {
+		s.refsOfAppResourceDatabase(&(*o.Database))
+	}
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if o.Experiment != nil {
+		s.refsOfAppResourceExperiment(&(*o.Experiment))
+	}
+	if o.GenieSpace != nil {
+		s.refsOfAppResourceGenieSpace(&(*o.GenieSpace))
+	}
+	if o.Job != nil {
+		s.refsOfAppResourceJob(&(*o.Job))
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if o.Postgres != nil {
+		s.refsOfAppResourcePostgres(&(*o.Postgres))
+	}
+	if o.Secret != nil {
+		s.refsOfAppResourceSecret(&(*o.Secret))
+	}
+	if o.ServingEndpoint != nil {
+		s.refsOfAppResourceServingEndpoint(&(*o.ServingEndpoint))
+	}
+	if o.SqlWarehouse != nil {
+		s.refsOfAppResourceSqlWarehouse(&(*o.SqlWarehouse))
+	}
+	if o.UcSecurable != nil {
+		s.refsOfAppResourceUcSecurable(&(*o.UcSecurable))
+	}
+}
+
+func (s *state) refsOfAppResourceApp(o *apps.AppResourceApp) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceAppAppPermission(nv) })
+	}
+}
+
+func (s *state) refsOfAppResourceDatabase(o *apps.AppResourceDatabase) {
+	if nv := s.refText(o.DatabaseName); nv != o.DatabaseName {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseName = nv })
+	}
+	if nv := s.refText(o.InstanceName); nv != o.InstanceName {
+		s.refUpd = append(s.refUpd, func() { o.InstanceName = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceDatabaseDatabasePermission(nv) })
+	}
+}
+
+func (s *state) refsOfAppResourceExperiment(o *apps.AppResourceExperiment) {
+	if nv := s.refText(o.ExperimentId); nv != o.ExperimentId {
+		s.refUpd = append(s.refUpd, func() { o.ExperimentId = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceExperimentExperimentPermission(nv) })
+	}
+}
+
+func (s *state) refsOfAppResourceGenieSpace(o *apps.AppResourceGenieSpace) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceGenieSpaceGenieSpacePermission(nv) })
+	}
+	if nv := s.refText(o.SpaceId); nv != o.SpaceId {
+		s.refUpd = append(s.refUpd, func() { o.SpaceId = nv })
+	}
+}
+
+func (s *state) refsOfAppResourceJob(o *apps.AppResourceJob) {
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceJobJobPermission(nv) })
+	}
+}
+
+func (s *state) refsOfAppResourcePostgres(o *apps.AppResourcePostgres) {
+	if nv := s.refText(o.Branch); nv != o.Branch {
+		s.refUpd = append(s.refUpd, func() { o.Branch = nv })
+	}
+	if nv := s.refText(o.Database); nv != o.Database {
+		s.refUpd = append(s.refUpd, func() { o.Database = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourcePostgresPostgresPermission(nv) })
+	}
+}
+
+func (s *state) refsOfAppResourceSecret(o *apps.AppResourceSecret) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceSecretSecretPermission(nv) })
+	}
+	if nv := s.refText(o.Scope); nv != o.Scope {
+		s.refUpd = append(s.refUpd, func() { o.Scope = nv })
+	}
+}
+
+func (s *state) refsOfAppResourceServingEndpoint(o *apps.AppResourceServingEndpoint) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceServingEndpointServingEndpointPermission(nv) })
+	}
+}
+
+func (s *state) refsOfAppResourceSqlWarehouse(o *apps.AppResourceSqlWarehouse) {
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceSqlWarehouseSqlWarehousePermission(nv) })
+	}
+}
+
+func (s *state) refsOfAppResourceUcSecurable(o *apps.AppResourceUcSecurable) {
+	if nv := s.refText(string(o.Permission)); nv != string(o.Permission) {
+		s.refUpd = append(s.refUpd, func() { o.Permission = apps.AppResourceUcSecurableUcSecurablePermission(nv) })
+	}
+	if nv := s.refText(o.SecurableFullName); nv != o.SecurableFullName {
+		s.refUpd = append(s.refUpd, func() { o.SecurableFullName = nv })
+	}
+	if nv := s.refText(o.SecurableKind); nv != o.SecurableKind {
+		s.refUpd = append(s.refUpd, func() { o.SecurableKind = nv })
+	}
+	if nv := s.refText(string(o.SecurableType)); nv != string(o.SecurableType) {
+		s.refUpd = append(s.refUpd, func() { o.SecurableType = apps.AppResourceUcSecurableUcSecurableType(nv) })
+	}
+}
+
+func (s *state) refsOfApplicationStatus(o *apps.ApplicationStatus) {
+	if nv := s.refText(o.Message); nv != o.Message {
+		s.refUpd = append(s.refUpd, func() { o.Message = nv })
+	}
+	if nv := s.refText(string(o.State)); nv != string(o.State) {
+		s.refUpd = append(s.refUpd, func() { o.State = apps.ApplicationState(nv) })
+	}
+}
+
+func (s *state) refsOfComputeStatus(o *apps.ComputeStatus) {
+	if nv := s.refText(o.Message); nv != o.Message {
+		s.refUpd = append(s.refUpd, func() { o.Message = nv })
+	}
+	if nv := s.refText(string(o.State)); nv != string(o.State) {
+		s.refUpd = append(s.refUpd, func() { o.State = apps.ComputeState(nv) })
+	}
+}
+
+func (s *state) refsOfEnvVar(o *apps.EnvVar) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+	if nv := s.refText(o.ValueFrom); nv != o.ValueFrom {
+		s.refUpd = append(s.refUpd, func() { o.ValueFrom = nv })
+	}
+}
+
+func (s *state) refsOfGitRepository(o *apps.GitRepository) {
+	if nv := s.refText(o.Provider); nv != o.Provider {
+		s.refUpd = append(s.refUpd, func() { o.Provider = nv })
+	}
+	if nv := s.refText(o.Url); nv != o.Url {
+		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+	}
+}
+
+func (s *state) refsOfGitSource(o *apps.GitSource) {
+	if nv := s.refText(o.Branch); nv != o.Branch {
+		s.refUpd = append(s.refUpd, func() { o.Branch = nv })
+	}
+	if nv := s.refText(o.Commit); nv != o.Commit {
+		s.refUpd = append(s.refUpd, func() { o.Commit = nv })
+	}
+	if o.GitRepository != nil {
+		s.refsOfGitRepository(&(*o.GitRepository))
+	}
+	if nv := s.refText(o.ResolvedCommit); nv != o.ResolvedCommit {
+		s.refUpd = append(s.refUpd, func() { o.ResolvedCommit = nv })
+	}
+	if nv := s.refText(o.SourceCodePath); nv != o.SourceCodePath {
+		s.refUpd = append(s.refUpd, func() { o.SourceCodePath = nv })
+	}
+	if nv := s.refText(o.Tag); nv != o.Tag {
+		s.refUpd = append(s.refUpd, func() { o.Tag = nv })
+	}
+}
+
+func (s *state) refsOfTelemetryExportDestination(o *apps.TelemetryExportDestination) {
+	if o.UnityCatalog != nil {
+		s.refsOfUnityCatalog(&(*o.UnityCatalog))
+	}
+}
+
+func (s *state) refsOfUnityCatalog(o *apps.UnityCatalog) {
+	if nv := s.refText(o.LogsTable); nv != o.LogsTable {
+		s.refUpd = append(s.refUpd, func() { o.LogsTable = nv })
+	}
+	if nv := s.refText(o.MetricsTable); nv != o.MetricsTable {
+		s.refUpd = append(s.refUpd, func() { o.MetricsTable = nv })
+	}
+	if nv := s.refText(o.TracesTable); nv != o.TracesTable {
+		s.refUpd = append(s.refUpd, func() { o.TracesTable = nv })
+	}
+}
+
+func (s *state) refsOfAwsSqsQueue(o *catalog.AwsSqsQueue) {
+	if nv := s.refText(o.ManagedResourceId); nv != o.ManagedResourceId {
+		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = nv })
+	}
+	if nv := s.refText(o.QueueUrl); nv != o.QueueUrl {
+		s.refUpd = append(s.refUpd, func() { o.QueueUrl = nv })
+	}
+}
+
+func (s *state) refsOfAzureEncryptionSettings(o *catalog.AzureEncryptionSettings) {
+	if nv := s.refText(o.AzureCmkAccessConnectorId); nv != o.AzureCmkAccessConnectorId {
+		s.refUpd = append(s.refUpd, func() { o.AzureCmkAccessConnectorId = nv })
+	}
+	if nv := s.refText(o.AzureCmkManagedIdentityId); nv != o.AzureCmkManagedIdentityId {
+		s.refUpd = append(s.refUpd, func() { o.AzureCmkManagedIdentityId = nv })
+	}
+	if nv := s.refText(o.AzureTenantId); nv != o.AzureTenantId {
+		s.refUpd = append(s.refUpd, func() { o.AzureTenantId = nv })
+	}
+}
+
+func (s *state) refsOfAzureQueueStorage(o *catalog.AzureQueueStorage) {
+	if nv := s.refText(o.ManagedResourceId); nv != o.ManagedResourceId {
+		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = nv })
+	}
+	if nv := s.refText(o.QueueUrl); nv != o.QueueUrl {
+		s.refUpd = append(s.refUpd, func() { o.QueueUrl = nv })
+	}
+	if nv := s.refText(o.ResourceGroup); nv != o.ResourceGroup {
+		s.refUpd = append(s.refUpd, func() { o.ResourceGroup = nv })
+	}
+	if nv := s.refText(o.SubscriptionId); nv != o.SubscriptionId {
+		s.refUpd = append(s.refUpd, func() { o.SubscriptionId = nv })
+	}
+}
+
+func (s *state) refsOfEncryptionDetails(o *catalog.EncryptionDetails) {
+	if o.SseEncryptionDetails != nil {
+		s.refsOfSseEncryptionDetails(&(*o.SseEncryptionDetails))
+	}
+}
+
+func (s *state) refsOfEncryptionSettings(o *catalog.EncryptionSettings) {
+	if o.AzureEncryptionSettings != nil {
+		s.refsOfAzureEncryptionSettings(&(*o.AzureEncryptionSettings))
+	}
+	if nv := s.refText(o.AzureKeyVaultKeyId); nv != o.AzureKeyVaultKeyId {
+		s.refUpd = append(s.refUpd, func() { o.AzureKeyVaultKeyId = nv })
+	}
+	if nv := s.refText(o.CustomerManagedKeyId); nv != o.CustomerManagedKeyId {
+		s.refUpd = append(s.refUpd, func() { o.CustomerManagedKeyId = nv })
+	}
+}
+
+func (s *state) refsOfFileEventQueue(o *catalog.FileEventQueue) {
+	if o.ManagedAqs != nil {
+		s.refsOfAzureQueueStorage(&(*o.ManagedAqs))
+	}
+	if o.ManagedPubsub != nil {
+		s.refsOfGcpPubsub(&(*o.ManagedPubsub))
+	}
+	if o.ManagedSqs != nil {
+		s.refsOfAwsSqsQueue(&(*o.ManagedSqs))
+	}
+	if o.ProvidedAqs != nil {
+		s.refsOfAzureQueueStorage(&(*o.ProvidedAqs))
+	}
+	if o.ProvidedPubsub != nil {
+		s.refsOfGcpPubsub(&(*o.ProvidedPubsub))
+	}
+	if o.ProvidedSqs != nil {
+		s.refsOfAwsSqsQueue(&(*o.ProvidedSqs))
+	}
+}
+
+func (s *state) refsOfGcpPubsub(o *catalog.GcpPubsub) {
+	if nv := s.refText(o.ManagedResourceId); nv != o.ManagedResourceId {
+		s.refUpd = append(s.refUpd, func() { o.ManagedResourceId = nv })
+	}
+	if nv := s.refText(o.SubscriptionName); nv != o.SubscriptionName {
+		s.refUpd = append(s.refUpd, func() { o.SubscriptionName = nv })
+	}
+}
+
+func (s *state) refsOfInferenceTableConfig(o *catalog.InferenceTableConfig) {
+	if nv := s.refText(o.Parent); nv != o.Parent {
+		s.refUpd = append(s.refUpd, func() { o.Parent = nv })
+	}
+	if nv := s.refText(o.Table); nv != o.Table {
+		s.refUpd = append(s.refUpd, func() { o.Table = nv })
+	}
+	if nv := s.refText(o.TableNamePrefix); nv != o.TableNamePrefix {
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+	}
+}
+
+func (s *state) refsOfMcpServiceConfig(o *catalog.McpServiceConfig) {
+	for i0 := range o.IncludeToolSelectors {
+		if nv := s.refText(o.IncludeToolSelectors[i0]); nv != o.IncludeToolSelectors[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeToolSelectors[i0] = nv })
+		}
+	}
+	for i0 := range o.RateLimits {
+		s.refsOfRateLimit(&o.RateLimits[i0])
+	}
+	if o.SourceConnection != nil {
+		s.refsOfMcpServiceConfigSourceConnection(&(*o.SourceConnection))
+	}
+}
+
+func (s *state) refsOfMcpServiceConfigSourceConnection(o *catalog.McpServiceConfigSourceConnection) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	for k0, e0 := range o.Options {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Options[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfig(o *catalog.ModelProviderServiceConfig) {
+	if o.AmazonBedrock != nil {
+		s.refsOfModelProviderServiceConfigAmazonBedrockProviderConfig(&(*o.AmazonBedrock))
+	}
+	if o.Anthropic != nil {
+		s.refsOfModelProviderServiceConfigAnthropicProviderConfig(&(*o.Anthropic))
+	}
+	if o.AzureOpenai != nil {
+		s.refsOfModelProviderServiceConfigAzureOpenAiProviderConfig(&(*o.AzureOpenai))
+	}
+	if o.BedrockMantle != nil {
+		s.refsOfModelProviderServiceConfigAmazonBedrockProviderConfig(&(*o.BedrockMantle))
+	}
+	if o.Custom != nil {
+		s.refsOfModelProviderServiceConfigCustomProviderConfig(&(*o.Custom))
+	}
+	if o.GeminiEnterprise != nil {
+		s.refsOfModelProviderServiceConfigGeminiEnterpriseProviderConfig(&(*o.GeminiEnterprise))
+	}
+	if o.InferenceTable != nil {
+		s.refsOfInferenceTableConfig(&(*o.InferenceTable))
+	}
+	if o.MicrosoftFoundry != nil {
+		s.refsOfModelProviderServiceConfigMicrosoftFoundryProviderConfig(&(*o.MicrosoftFoundry))
+	}
+	if o.Openai != nil {
+		s.refsOfModelProviderServiceConfigOpenAiProviderConfig(&(*o.Openai))
+	}
+	if o.Pricing != nil {
+		s.refsOfModelProviderServiceConfigProviderPricingConfig(&(*o.Pricing))
+	}
+	if nv := s.refText(string(o.ProviderType)); nv != string(o.ProviderType) {
+		s.refUpd = append(s.refUpd, func() { o.ProviderType = catalog.ModelProviderServiceConfigExternalModelProviderType(nv) })
+	}
+	for i0 := range o.RateLimits {
+		s.refsOfRateLimit(&o.RateLimits[i0])
+	}
+	for i0 := range o.Targets {
+		s.refsOfModelProviderServiceConfigModelTargetConfig(&o.Targets[i0])
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigAmazonBedrockProviderConfig(o *catalog.ModelProviderServiceConfigAmazonBedrockProviderConfig) {
+	if o.Direct != nil {
+		s.refsOfModelProviderServiceConfigAmazonBedrockProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigAmazonBedrockProviderDirectConfig(o *catalog.ModelProviderServiceConfigAmazonBedrockProviderDirectConfig) {
+	if o.AwsAccessKey != nil {
+		s.refsOfModelProviderServiceConfigAwsAccessKey(&(*o.AwsAccessKey))
+	}
+	if nv := s.refText(o.Region); nv != o.Region {
+		s.refUpd = append(s.refUpd, func() { o.Region = nv })
+	}
+	if o.ServiceCredential != nil {
+		s.refsOfModelProviderServiceConfigServiceCredential(&(*o.ServiceCredential))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigAnthropicProviderConfig(o *catalog.ModelProviderServiceConfigAnthropicProviderConfig) {
+	if o.Direct != nil {
+		s.refsOfModelProviderServiceConfigAnthropicProviderDirectConfig(&(*o.Direct))
+	}
+	if o.Relayed != nil {
+		s.refsOfModelProviderServiceConfigAnthropicProviderRelayedConfig(&(*o.Relayed))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigAnthropicProviderDirectConfig(o *catalog.ModelProviderServiceConfigAnthropicProviderDirectConfig) {
+	if o.ApiKey != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigAnthropicProviderRelayedConfig(o *catalog.ModelProviderServiceConfigAnthropicProviderRelayedConfig) {
+}
+
+func (s *state) refsOfModelProviderServiceConfigAwsAccessKey(o *catalog.ModelProviderServiceConfigAwsAccessKey) {
+	if nv := s.refText(o.AccessKeyId); nv != o.AccessKeyId {
+		s.refUpd = append(s.refUpd, func() { o.AccessKeyId = nv })
+	}
+	if o.SecretAccessKey != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.SecretAccessKey))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigAzureOpenAiProviderConfig(o *catalog.ModelProviderServiceConfigAzureOpenAiProviderConfig) {
+	if o.Direct != nil {
+		s.refsOfModelProviderServiceConfigAzureOpenAiProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigAzureOpenAiProviderDirectConfig(o *catalog.ModelProviderServiceConfigAzureOpenAiProviderDirectConfig) {
+	if o.ApiKey != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if nv := s.refText(o.BaseUrl); nv != o.BaseUrl {
+		s.refUpd = append(s.refUpd, func() { o.BaseUrl = nv })
+	}
+	if o.EntraServicePrincipal != nil {
+		s.refsOfModelProviderServiceConfigEntraServicePrincipal(&(*o.EntraServicePrincipal))
+	}
+	if o.ServiceCredential != nil {
+		s.refsOfModelProviderServiceConfigServiceCredential(&(*o.ServiceCredential))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(o *catalog.ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth) {
+	if nv := s.refText(o.ApiKeyName); nv != o.ApiKeyName {
+		s.refUpd = append(s.refUpd, func() { o.ApiKeyName = nv })
+	}
+	if o.ApiKeyValue != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.ApiKeyValue))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigCustomProviderConfig(o *catalog.ModelProviderServiceConfigCustomProviderConfig) {
+	if o.Direct != nil {
+		s.refsOfModelProviderServiceConfigCustomProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigCustomProviderDirectConfig(o *catalog.ModelProviderServiceConfigCustomProviderDirectConfig) {
+	if o.ApiKey != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if nv := s.refText(o.BaseUrl); nv != o.BaseUrl {
+		s.refUpd = append(s.refUpd, func() { o.BaseUrl = nv })
+	}
+	if o.HeaderAuth != nil {
+		s.refsOfModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(&(*o.HeaderAuth))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigEntraServicePrincipal(o *catalog.ModelProviderServiceConfigEntraServicePrincipal) {
+	if nv := s.refText(o.ClientId); nv != o.ClientId {
+		s.refUpd = append(s.refUpd, func() { o.ClientId = nv })
+	}
+	if o.ClientSecret != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.ClientSecret))
+	}
+	if nv := s.refText(o.TenantId); nv != o.TenantId {
+		s.refUpd = append(s.refUpd, func() { o.TenantId = nv })
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigGeminiEnterpriseProviderConfig(o *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderConfig) {
+	if o.Direct != nil {
+		s.refsOfModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig(o *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig) {
+	if o.ApiKey != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if nv := s.refText(o.ProjectId); nv != o.ProjectId {
+		s.refUpd = append(s.refUpd, func() { o.ProjectId = nv })
+	}
+	if nv := s.refText(o.Region); nv != o.Region {
+		s.refUpd = append(s.refUpd, func() { o.Region = nv })
+	}
+	if o.ServiceCredential != nil {
+		s.refsOfModelProviderServiceConfigServiceCredential(&(*o.ServiceCredential))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigMicrosoftFoundryProviderConfig(o *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderConfig) {
+	if o.Direct != nil {
+		s.refsOfModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig(o *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig) {
+	if o.ApiKey != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if nv := s.refText(o.BaseUrl); nv != o.BaseUrl {
+		s.refUpd = append(s.refUpd, func() { o.BaseUrl = nv })
+	}
+	if o.EntraServicePrincipal != nil {
+		s.refsOfModelProviderServiceConfigEntraServicePrincipal(&(*o.EntraServicePrincipal))
+	}
+	if o.ServiceCredential != nil {
+		s.refsOfModelProviderServiceConfigServiceCredential(&(*o.ServiceCredential))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigModelTargetConfig(o *catalog.ModelProviderServiceConfigModelTargetConfig) {
+	if nv := s.refText(o.EndpointRoute); nv != o.EndpointRoute {
+		s.refUpd = append(s.refUpd, func() { o.EndpointRoute = nv })
+	}
+	if nv := s.refText(o.Model); nv != o.Model {
+		s.refUpd = append(s.refUpd, func() { o.Model = nv })
+	}
+	for i0 := range o.NativeApiTypes {
+		if nv := s.refText(o.NativeApiTypes[i0]); nv != o.NativeApiTypes[i0] {
+			s.refUpd = append(s.refUpd, func() { o.NativeApiTypes[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigOpenAiProviderConfig(o *catalog.ModelProviderServiceConfigOpenAiProviderConfig) {
+	if o.Direct != nil {
+		s.refsOfModelProviderServiceConfigOpenAiProviderDirectConfig(&(*o.Direct))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigOpenAiProviderDirectConfig(o *catalog.ModelProviderServiceConfigOpenAiProviderDirectConfig) {
+	if o.ApiKey != nil {
+		s.refsOfModelProviderServiceConfigProviderSecret(&(*o.ApiKey))
+	}
+	if nv := s.refText(o.BaseUrl); nv != o.BaseUrl {
+		s.refUpd = append(s.refUpd, func() { o.BaseUrl = nv })
+	}
+	if nv := s.refText(o.Organization); nv != o.Organization {
+		s.refUpd = append(s.refUpd, func() { o.Organization = nv })
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigProviderPricingConfig(o *catalog.ModelProviderServiceConfigProviderPricingConfig) {
+}
+
+func (s *state) refsOfModelProviderServiceConfigProviderSecret(o *catalog.ModelProviderServiceConfigProviderSecret) {
+	if nv := s.refText(o.Plaintext); nv != o.Plaintext {
+		s.refUpd = append(s.refUpd, func() { o.Plaintext = nv })
+	}
+	if o.SecretReference != nil {
+		s.refsOfModelProviderServiceConfigSecretReference(&(*o.SecretReference))
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigSecretReference(o *catalog.ModelProviderServiceConfigSecretReference) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfModelProviderServiceConfigServiceCredential(o *catalog.ModelProviderServiceConfigServiceCredential) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfModelServiceConfig(o *catalog.ModelServiceConfig) {
+	if o.InferenceTable != nil {
+		s.refsOfInferenceTableConfig(&(*o.InferenceTable))
+	}
+	for i0 := range o.RateLimits {
+		s.refsOfRateLimit(&o.RateLimits[i0])
+	}
+	if o.Routing != nil {
+		s.refsOfModelServiceConfigRoutingConfig(&(*o.Routing))
+	}
+}
+
+func (s *state) refsOfModelServiceConfigDestinationConfig(o *catalog.ModelServiceConfigDestinationConfig) {
+	if nv := s.refText(string(o.DestinationType)); nv != string(o.DestinationType) {
+		s.refUpd = append(s.refUpd, func() { o.DestinationType = catalog.ModelServiceConfigDestinationConfigDestinationType(nv) })
+	}
+	if o.ExternalModelConfig != nil {
+		s.refsOfModelServiceConfigExternalModelConfig(&(*o.ExternalModelConfig))
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if o.PayPerTokenConfig != nil {
+		s.refsOfModelServiceConfigPayPerTokenConfig(&(*o.PayPerTokenConfig))
+	}
+	if o.ProvisionedThroughputConfig != nil {
+		s.refsOfModelServiceConfigProvisionedThroughputConfig(&(*o.ProvisionedThroughputConfig))
+	}
+}
+
+func (s *state) refsOfModelServiceConfigExternalModelConfig(o *catalog.ModelServiceConfigExternalModelConfig) {
+	if nv := s.refText(o.ModelProviderService); nv != o.ModelProviderService {
+		s.refUpd = append(s.refUpd, func() { o.ModelProviderService = nv })
+	}
+	s.refsOfModelProviderServiceConfigModelTargetConfig(&o.Target)
+}
+
+func (s *state) refsOfModelServiceConfigFallbackConfig(o *catalog.ModelServiceConfigFallbackConfig) {
+	for i0 := range o.Destinations {
+		s.refsOfModelServiceConfigDestinationConfig(&o.Destinations[i0])
+	}
+}
+
+func (s *state) refsOfModelServiceConfigPayPerTokenConfig(o *catalog.ModelServiceConfigPayPerTokenConfig) {
+	if nv := s.refText(o.Model); nv != o.Model {
+		s.refUpd = append(s.refUpd, func() { o.Model = nv })
+	}
+}
+
+func (s *state) refsOfModelServiceConfigProvisionedThroughputConfig(o *catalog.ModelServiceConfigProvisionedThroughputConfig) {
+	if nv := s.refText(o.Model); nv != o.Model {
+		s.refUpd = append(s.refUpd, func() { o.Model = nv })
+	}
+	if nv := s.refText(o.ModelServingEndpoint); nv != o.ModelServingEndpoint {
+		s.refUpd = append(s.refUpd, func() { o.ModelServingEndpoint = nv })
+	}
+}
+
+func (s *state) refsOfModelServiceConfigRoutingConfig(o *catalog.ModelServiceConfigRoutingConfig) {
+	for i0 := range o.Destinations {
+		s.refsOfModelServiceConfigDestinationConfig(&o.Destinations[i0])
+	}
+	if o.Fallback != nil {
+		s.refsOfModelServiceConfigFallbackConfig(&(*o.Fallback))
+	}
+}
+
+func (s *state) refsOfMonitorCronSchedule(o *catalog.MonitorCronSchedule) {
+	if nv := s.refText(string(o.PauseStatus)); nv != string(o.PauseStatus) {
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = catalog.MonitorCronSchedulePauseStatus(nv) })
+	}
+	if nv := s.refText(o.QuartzCronExpression); nv != o.QuartzCronExpression {
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = nv })
+	}
+	if nv := s.refText(o.TimezoneId); nv != o.TimezoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+	}
+}
+
+func (s *state) refsOfMonitorDataClassificationConfig(o *catalog.MonitorDataClassificationConfig) {
+}
+
+func (s *state) refsOfMonitorDestination(o *catalog.MonitorDestination) {
+	for i0 := range o.EmailAddresses {
+		if nv := s.refText(o.EmailAddresses[i0]); nv != o.EmailAddresses[i0] {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfMonitorInferenceLog(o *catalog.MonitorInferenceLog) {
+	for i0 := range o.Granularities {
+		if nv := s.refText(o.Granularities[i0]); nv != o.Granularities[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Granularities[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.LabelCol); nv != o.LabelCol {
+		s.refUpd = append(s.refUpd, func() { o.LabelCol = nv })
+	}
+	if nv := s.refText(o.ModelIdCol); nv != o.ModelIdCol {
+		s.refUpd = append(s.refUpd, func() { o.ModelIdCol = nv })
+	}
+	if nv := s.refText(o.PredictionCol); nv != o.PredictionCol {
+		s.refUpd = append(s.refUpd, func() { o.PredictionCol = nv })
+	}
+	if nv := s.refText(o.PredictionProbaCol); nv != o.PredictionProbaCol {
+		s.refUpd = append(s.refUpd, func() { o.PredictionProbaCol = nv })
+	}
+	if nv := s.refText(string(o.ProblemType)); nv != string(o.ProblemType) {
+		s.refUpd = append(s.refUpd, func() { o.ProblemType = catalog.MonitorInferenceLogProblemType(nv) })
+	}
+	if nv := s.refText(o.TimestampCol); nv != o.TimestampCol {
+		s.refUpd = append(s.refUpd, func() { o.TimestampCol = nv })
+	}
+}
+
+func (s *state) refsOfMonitorMetric(o *catalog.MonitorMetric) {
+	if nv := s.refText(o.Definition); nv != o.Definition {
+		s.refUpd = append(s.refUpd, func() { o.Definition = nv })
+	}
+	for i0 := range o.InputColumns {
+		if nv := s.refText(o.InputColumns[i0]); nv != o.InputColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.InputColumns[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.OutputDataType); nv != o.OutputDataType {
+		s.refUpd = append(s.refUpd, func() { o.OutputDataType = nv })
+	}
+	if nv := s.refText(string(o.Type)); nv != string(o.Type) {
+		s.refUpd = append(s.refUpd, func() { o.Type = catalog.MonitorMetricType(nv) })
+	}
+}
+
+func (s *state) refsOfMonitorNotifications(o *catalog.MonitorNotifications) {
+	if o.OnFailure != nil {
+		s.refsOfMonitorDestination(&(*o.OnFailure))
+	}
+	if o.OnNewClassificationTagDetected != nil {
+		s.refsOfMonitorDestination(&(*o.OnNewClassificationTagDetected))
+	}
+}
+
+func (s *state) refsOfMonitorSnapshot(o *catalog.MonitorSnapshot) {
+}
+
+func (s *state) refsOfMonitorTimeSeries(o *catalog.MonitorTimeSeries) {
+	for i0 := range o.Granularities {
+		if nv := s.refText(o.Granularities[i0]); nv != o.Granularities[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Granularities[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.TimestampCol); nv != o.TimestampCol {
+		s.refUpd = append(s.refUpd, func() { o.TimestampCol = nv })
+	}
+}
+
+func (s *state) refsOfPrivilegeAssignment(o *catalog.PrivilegeAssignment) {
+	if nv := s.refText(o.Principal); nv != o.Principal {
+		s.refUpd = append(s.refUpd, func() { o.Principal = nv })
+	}
+	for i0 := range o.Privileges {
+		if nv := s.refText(string(o.Privileges[i0])); nv != string(o.Privileges[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.Privileges[i0] = catalog.Privilege(nv) })
+		}
+	}
+}
+
+func (s *state) refsOfRateLimit(o *catalog.RateLimit) {
+	if nv := s.refText(string(o.Key)); nv != string(o.Key) {
+		s.refUpd = append(s.refUpd, func() { o.Key = catalog.RateLimitRateLimitKey(nv) })
+	}
+	if nv := s.refText(o.Principal); nv != o.Principal {
+		s.refUpd = append(s.refUpd, func() { o.Principal = nv })
+	}
+	if nv := s.refText(string(o.RenewalPeriod)); nv != string(o.RenewalPeriod) {
+		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = catalog.RateLimitRateLimitRenewalPeriod(nv) })
+	}
+}
+
+func (s *state) refsOfRegisteredModelAlias(o *catalog.RegisteredModelAlias) {
+	if nv := s.refText(o.AliasName); nv != o.AliasName {
+		s.refUpd = append(s.refUpd, func() { o.AliasName = nv })
+	}
+	if nv := s.refText(o.CatalogName); nv != o.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+	}
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(o.ModelName); nv != o.ModelName {
+		s.refUpd = append(s.refUpd, func() { o.ModelName = nv })
+	}
+	if nv := s.refText(o.SchemaName); nv != o.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+	}
+}
+
+func (s *state) refsOfSchemaInfoSchemaSecretStorage(o *catalog.SchemaInfoSchemaSecretStorage) {
+	if nv := s.refText(o.ConnectionName); nv != o.ConnectionName {
+		s.refUpd = append(s.refUpd, func() { o.ConnectionName = nv })
+	}
+	if nv := s.refText(string(o.StorageType)); nv != string(o.StorageType) {
+		s.refUpd = append(s.refUpd, func() { o.StorageType = catalog.SchemaInfoSchemaSecretStorageStorageType(nv) })
+	}
+}
+
+func (s *state) refsOfSseEncryptionDetails(o *catalog.SseEncryptionDetails) {
+	if nv := s.refText(string(o.Algorithm)); nv != string(o.Algorithm) {
+		s.refUpd = append(s.refUpd, func() { o.Algorithm = catalog.SseEncryptionDetailsAlgorithm(nv) })
+	}
+	if nv := s.refText(o.AwsKmsKeyArn); nv != o.AwsKmsKeyArn {
+		s.refUpd = append(s.refUpd, func() { o.AwsKmsKeyArn = nv })
+	}
+}
+
+func (s *state) refsOfAdlsgen2Info(o *compute.Adlsgen2Info) {
+	if nv := s.refText(o.Destination); nv != o.Destination {
+		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+	}
+}
+
+func (s *state) refsOfAutoScale(o *compute.AutoScale) {
+}
+
+func (s *state) refsOfAwsAttributes(o *compute.AwsAttributes) {
+	if nv := s.refText(string(o.Availability)); nv != string(o.Availability) {
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.AwsAvailability(nv) })
+	}
+	if nv := s.refText(string(o.EbsVolumeType)); nv != string(o.EbsVolumeType) {
+		s.refUpd = append(s.refUpd, func() { o.EbsVolumeType = compute.EbsVolumeType(nv) })
+	}
+	if nv := s.refText(o.InstanceProfileArn); nv != o.InstanceProfileArn {
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+	}
+	if nv := s.refText(o.ZoneId); nv != o.ZoneId {
+		s.refUpd = append(s.refUpd, func() { o.ZoneId = nv })
+	}
+}
+
+func (s *state) refsOfAzureAttributes(o *compute.AzureAttributes) {
+	if nv := s.refText(string(o.Availability)); nv != string(o.Availability) {
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.AzureAvailability(nv) })
+	}
+	if nv := s.refText(o.CapacityReservationGroup); nv != o.CapacityReservationGroup {
+		s.refUpd = append(s.refUpd, func() { o.CapacityReservationGroup = nv })
+	}
+	if o.LogAnalyticsInfo != nil {
+		s.refsOfLogAnalyticsInfo(&(*o.LogAnalyticsInfo))
+	}
+}
+
+func (s *state) refsOfClientsTypes(o *compute.ClientsTypes) {
+}
+
+func (s *state) refsOfClusterLogConf(o *compute.ClusterLogConf) {
+	if o.Dbfs != nil {
+		s.refsOfDbfsStorageInfo(&(*o.Dbfs))
+	}
+	if o.S3 != nil {
+		s.refsOfS3StorageInfo(&(*o.S3))
+	}
+	if o.Volumes != nil {
+		s.refsOfVolumesStorageInfo(&(*o.Volumes))
+	}
+}
+
+func (s *state) refsOfClusterSpec(o *compute.ClusterSpec) {
+	if o.Autoscale != nil {
+		s.refsOfAutoScale(&(*o.Autoscale))
+	}
+	if o.AwsAttributes != nil {
+		s.refsOfAwsAttributes(&(*o.AwsAttributes))
+	}
+	if o.AzureAttributes != nil {
+		s.refsOfAzureAttributes(&(*o.AzureAttributes))
+	}
+	if o.ClusterLogConf != nil {
+		s.refsOfClusterLogConf(&(*o.ClusterLogConf))
+	}
+	if nv := s.refText(o.ClusterName); nv != o.ClusterName {
+		s.refUpd = append(s.refUpd, func() { o.ClusterName = nv })
+	}
+	for k0, e0 := range o.CustomTags {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CustomTags[k0] = e0 })
+		}
+	}
+	if nv := s.refText(string(o.DataSecurityMode)); nv != string(o.DataSecurityMode) {
+		s.refUpd = append(s.refUpd, func() { o.DataSecurityMode = compute.DataSecurityMode(nv) })
+	}
+	if nv := s.refText(string(o.DependencyMode)); nv != string(o.DependencyMode) {
+		s.refUpd = append(s.refUpd, func() { o.DependencyMode = compute.DependencyMode(nv) })
+	}
+	if o.DockerImage != nil {
+		s.refsOfDockerImage(&(*o.DockerImage))
+	}
+	if nv := s.refText(o.DriverInstancePoolId); nv != o.DriverInstancePoolId {
+		s.refUpd = append(s.refUpd, func() { o.DriverInstancePoolId = nv })
+	}
+	if o.DriverNodeTypeFlexibility != nil {
+		s.refsOfNodeTypeFlexibility(&(*o.DriverNodeTypeFlexibility))
+	}
+	if nv := s.refText(o.DriverNodeTypeId); nv != o.DriverNodeTypeId {
+		s.refUpd = append(s.refUpd, func() { o.DriverNodeTypeId = nv })
+	}
+	if o.GcpAttributes != nil {
+		s.refsOfGcpAttributes(&(*o.GcpAttributes))
+	}
+	for i0 := range o.InitScripts {
+		s.refsOfInitScriptInfo(&o.InitScripts[i0])
+	}
+	if nv := s.refText(o.InstancePoolId); nv != o.InstancePoolId {
+		s.refUpd = append(s.refUpd, func() { o.InstancePoolId = nv })
+	}
+	if nv := s.refText(string(o.Kind)); nv != string(o.Kind) {
+		s.refUpd = append(s.refUpd, func() { o.Kind = compute.Kind(nv) })
+	}
+	if nv := s.refText(o.NodeTypeId); nv != o.NodeTypeId {
+		s.refUpd = append(s.refUpd, func() { o.NodeTypeId = nv })
+	}
+	if nv := s.refText(o.PolicyId); nv != o.PolicyId {
+		s.refUpd = append(s.refUpd, func() { o.PolicyId = nv })
+	}
+	if nv := s.refText(string(o.RuntimeEngine)); nv != string(o.RuntimeEngine) {
+		s.refUpd = append(s.refUpd, func() { o.RuntimeEngine = compute.RuntimeEngine(nv) })
+	}
+	if nv := s.refText(o.SingleUserName); nv != o.SingleUserName {
+		s.refUpd = append(s.refUpd, func() { o.SingleUserName = nv })
+	}
+	for k0, e0 := range o.SparkConf {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SparkConf[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.SparkEnvVars {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SparkEnvVars[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.SparkVersion); nv != o.SparkVersion {
+		s.refUpd = append(s.refUpd, func() { o.SparkVersion = nv })
+	}
+	for i0 := range o.SshPublicKeys {
+		if nv := s.refText(o.SshPublicKeys[i0]); nv != o.SshPublicKeys[i0] {
+			s.refUpd = append(s.refUpd, func() { o.SshPublicKeys[i0] = nv })
+		}
+	}
+	if o.WorkerNodeTypeFlexibility != nil {
+		s.refsOfNodeTypeFlexibility(&(*o.WorkerNodeTypeFlexibility))
+	}
+	if o.WorkloadType != nil {
+		s.refsOfWorkloadType(&(*o.WorkloadType))
+	}
+}
+
+func (s *state) refsOfDbfsStorageInfo(o *compute.DbfsStorageInfo) {
+	if nv := s.refText(o.Destination); nv != o.Destination {
+		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+	}
+}
+
+func (s *state) refsOfDiskSpec(o *compute.DiskSpec) {
+	if o.DiskType != nil {
+		s.refsOfDiskType(&(*o.DiskType))
+	}
+}
+
+func (s *state) refsOfDiskType(o *compute.DiskType) {
+	if nv := s.refText(string(o.AzureDiskVolumeType)); nv != string(o.AzureDiskVolumeType) {
+		s.refUpd = append(s.refUpd, func() { o.AzureDiskVolumeType = compute.DiskTypeAzureDiskVolumeType(nv) })
+	}
+	if nv := s.refText(string(o.EbsVolumeType)); nv != string(o.EbsVolumeType) {
+		s.refUpd = append(s.refUpd, func() { o.EbsVolumeType = compute.DiskTypeEbsVolumeType(nv) })
+	}
+}
+
+func (s *state) refsOfDockerBasicAuth(o *compute.DockerBasicAuth) {
+	if nv := s.refText(o.Password); nv != o.Password {
+		s.refUpd = append(s.refUpd, func() { o.Password = nv })
+	}
+	if nv := s.refText(o.Username); nv != o.Username {
+		s.refUpd = append(s.refUpd, func() { o.Username = nv })
+	}
+}
+
+func (s *state) refsOfDockerImage(o *compute.DockerImage) {
+	if o.BasicAuth != nil {
+		s.refsOfDockerBasicAuth(&(*o.BasicAuth))
+	}
+	if nv := s.refText(o.Url); nv != o.Url {
+		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+	}
+}
+
+func (s *state) refsOfEnvironment(o *compute.Environment) {
+	if nv := s.refText(o.BaseEnvironment); nv != o.BaseEnvironment {
+		s.refUpd = append(s.refUpd, func() { o.BaseEnvironment = nv })
+	}
+	if nv := s.refText(o.Client); nv != o.Client {
+		s.refUpd = append(s.refUpd, func() { o.Client = nv })
+	}
+	for i0 := range o.Dependencies {
+		if nv := s.refText(o.Dependencies[i0]); nv != o.Dependencies[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Dependencies[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.EnvironmentVersion); nv != o.EnvironmentVersion {
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentVersion = nv })
+	}
+	if nv := s.refText(o.ImageUri); nv != o.ImageUri {
+		s.refUpd = append(s.refUpd, func() { o.ImageUri = nv })
+	}
+	for i0 := range o.JavaDependencies {
+		if nv := s.refText(o.JavaDependencies[i0]); nv != o.JavaDependencies[i0] {
+			s.refUpd = append(s.refUpd, func() { o.JavaDependencies[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.ProjectEnvironment); nv != o.ProjectEnvironment {
+		s.refUpd = append(s.refUpd, func() { o.ProjectEnvironment = nv })
+	}
+}
+
+func (s *state) refsOfGcpAttributes(o *compute.GcpAttributes) {
+	if nv := s.refText(string(o.Availability)); nv != string(o.Availability) {
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.GcpAvailability(nv) })
+	}
+	if nv := s.refText(string(o.ConfidentialComputeType)); nv != string(o.ConfidentialComputeType) {
+		s.refUpd = append(s.refUpd, func() { o.ConfidentialComputeType = compute.ConfidentialComputeType(nv) })
+	}
+	if nv := s.refText(o.GoogleServiceAccount); nv != o.GoogleServiceAccount {
+		s.refUpd = append(s.refUpd, func() { o.GoogleServiceAccount = nv })
+	}
+	if nv := s.refText(o.ZoneId); nv != o.ZoneId {
+		s.refUpd = append(s.refUpd, func() { o.ZoneId = nv })
+	}
+}
+
+func (s *state) refsOfGcsStorageInfo(o *compute.GcsStorageInfo) {
+	if nv := s.refText(o.Destination); nv != o.Destination {
+		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+	}
+}
+
+func (s *state) refsOfInitScriptInfo(o *compute.InitScriptInfo) {
+	if o.Abfss != nil {
+		s.refsOfAdlsgen2Info(&(*o.Abfss))
+	}
+	if o.Dbfs != nil {
+		s.refsOfDbfsStorageInfo(&(*o.Dbfs))
+	}
+	if o.File != nil {
+		s.refsOfLocalFileInfo(&(*o.File))
+	}
+	if o.Gcs != nil {
+		s.refsOfGcsStorageInfo(&(*o.Gcs))
+	}
+	if o.S3 != nil {
+		s.refsOfS3StorageInfo(&(*o.S3))
+	}
+	if o.Volumes != nil {
+		s.refsOfVolumesStorageInfo(&(*o.Volumes))
+	}
+	if o.Workspace != nil {
+		s.refsOfWorkspaceStorageInfo(&(*o.Workspace))
+	}
+}
+
+func (s *state) refsOfInstancePoolAwsAttributes(o *compute.InstancePoolAwsAttributes) {
+	if nv := s.refText(string(o.Availability)); nv != string(o.Availability) {
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.InstancePoolAwsAttributesAvailability(nv) })
+	}
+	if nv := s.refText(o.InstanceProfileArn); nv != o.InstanceProfileArn {
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+	}
+	if nv := s.refText(o.ZoneId); nv != o.ZoneId {
+		s.refUpd = append(s.refUpd, func() { o.ZoneId = nv })
+	}
+}
+
+func (s *state) refsOfInstancePoolAzureAttributes(o *compute.InstancePoolAzureAttributes) {
+	if nv := s.refText(string(o.Availability)); nv != string(o.Availability) {
+		s.refUpd = append(s.refUpd, func() { o.Availability = compute.InstancePoolAzureAttributesAvailability(nv) })
+	}
+	if nv := s.refText(o.CapacityReservationGroup); nv != o.CapacityReservationGroup {
+		s.refUpd = append(s.refUpd, func() { o.CapacityReservationGroup = nv })
+	}
+}
+
+func (s *state) refsOfInstancePoolGcpAttributes(o *compute.InstancePoolGcpAttributes) {
+	if nv := s.refText(string(o.GcpAvailability)); nv != string(o.GcpAvailability) {
+		s.refUpd = append(s.refUpd, func() { o.GcpAvailability = compute.GcpAvailability(nv) })
+	}
+	if nv := s.refText(o.ZoneId); nv != o.ZoneId {
+		s.refUpd = append(s.refUpd, func() { o.ZoneId = nv })
+	}
+}
+
+func (s *state) refsOfLibrary(o *compute.Library) {
+	if o.Cran != nil {
+		s.refsOfRCranLibrary(&(*o.Cran))
+	}
+	if nv := s.refText(o.Egg); nv != o.Egg {
+		s.refUpd = append(s.refUpd, func() { o.Egg = nv })
+	}
+	if nv := s.refText(o.Jar); nv != o.Jar {
+		s.refUpd = append(s.refUpd, func() { o.Jar = nv })
+	}
+	if o.Maven != nil {
+		s.refsOfMavenLibrary(&(*o.Maven))
+	}
+	if o.Pypi != nil {
+		s.refsOfPythonPyPiLibrary(&(*o.Pypi))
+	}
+	if nv := s.refText(o.Requirements); nv != o.Requirements {
+		s.refUpd = append(s.refUpd, func() { o.Requirements = nv })
+	}
+	if nv := s.refText(o.Whl); nv != o.Whl {
+		s.refUpd = append(s.refUpd, func() { o.Whl = nv })
+	}
+}
+
+func (s *state) refsOfLocalFileInfo(o *compute.LocalFileInfo) {
+	if nv := s.refText(o.Destination); nv != o.Destination {
+		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+	}
+}
+
+func (s *state) refsOfLogAnalyticsInfo(o *compute.LogAnalyticsInfo) {
+	if nv := s.refText(o.LogAnalyticsPrimaryKey); nv != o.LogAnalyticsPrimaryKey {
+		s.refUpd = append(s.refUpd, func() { o.LogAnalyticsPrimaryKey = nv })
+	}
+	if nv := s.refText(o.LogAnalyticsWorkspaceId); nv != o.LogAnalyticsWorkspaceId {
+		s.refUpd = append(s.refUpd, func() { o.LogAnalyticsWorkspaceId = nv })
+	}
+}
+
+func (s *state) refsOfMavenLibrary(o *compute.MavenLibrary) {
+	if nv := s.refText(o.Coordinates); nv != o.Coordinates {
+		s.refUpd = append(s.refUpd, func() { o.Coordinates = nv })
+	}
+	for i0 := range o.Exclusions {
+		if nv := s.refText(o.Exclusions[i0]); nv != o.Exclusions[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Exclusions[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.Repo); nv != o.Repo {
+		s.refUpd = append(s.refUpd, func() { o.Repo = nv })
+	}
+}
+
+func (s *state) refsOfNodeTypeFlexibility(o *compute.NodeTypeFlexibility) {
+	for i0 := range o.AlternateNodeTypeIds {
+		if nv := s.refText(o.AlternateNodeTypeIds[i0]); nv != o.AlternateNodeTypeIds[i0] {
+			s.refUpd = append(s.refUpd, func() { o.AlternateNodeTypeIds[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.AwsContextId); nv != o.AwsContextId {
+		s.refUpd = append(s.refUpd, func() { o.AwsContextId = nv })
+	}
+}
+
+func (s *state) refsOfPythonPyPiLibrary(o *compute.PythonPyPiLibrary) {
+	if nv := s.refText(o.Package); nv != o.Package {
+		s.refUpd = append(s.refUpd, func() { o.Package = nv })
+	}
+	if nv := s.refText(o.Repo); nv != o.Repo {
+		s.refUpd = append(s.refUpd, func() { o.Repo = nv })
+	}
+}
+
+func (s *state) refsOfRCranLibrary(o *compute.RCranLibrary) {
+	if nv := s.refText(o.Package); nv != o.Package {
+		s.refUpd = append(s.refUpd, func() { o.Package = nv })
+	}
+	if nv := s.refText(o.Repo); nv != o.Repo {
+		s.refUpd = append(s.refUpd, func() { o.Repo = nv })
+	}
+}
+
+func (s *state) refsOfS3StorageInfo(o *compute.S3StorageInfo) {
+	if nv := s.refText(o.CannedAcl); nv != o.CannedAcl {
+		s.refUpd = append(s.refUpd, func() { o.CannedAcl = nv })
+	}
+	if nv := s.refText(o.Destination); nv != o.Destination {
+		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+	}
+	if nv := s.refText(o.EncryptionType); nv != o.EncryptionType {
+		s.refUpd = append(s.refUpd, func() { o.EncryptionType = nv })
+	}
+	if nv := s.refText(o.Endpoint); nv != o.Endpoint {
+		s.refUpd = append(s.refUpd, func() { o.Endpoint = nv })
+	}
+	if nv := s.refText(o.KmsKey); nv != o.KmsKey {
+		s.refUpd = append(s.refUpd, func() { o.KmsKey = nv })
+	}
+	if nv := s.refText(o.Region); nv != o.Region {
+		s.refUpd = append(s.refUpd, func() { o.Region = nv })
+	}
+}
+
+func (s *state) refsOfVolumesStorageInfo(o *compute.VolumesStorageInfo) {
+	if nv := s.refText(o.Destination); nv != o.Destination {
+		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+	}
+}
+
+func (s *state) refsOfWorkloadType(o *compute.WorkloadType) {
+	s.refsOfClientsTypes(&o.Clients)
+}
+
+func (s *state) refsOfWorkspaceStorageInfo(o *compute.WorkspaceStorageInfo) {
+	if nv := s.refText(o.Destination); nv != o.Destination {
+		s.refUpd = append(s.refUpd, func() { o.Destination = nv })
+	}
+}
+
+func (s *state) refsOfArtifact(o *config.Artifact) {
+	if nv := s.refText(string(o.Type)); nv != string(o.Type) {
+		s.refUpd = append(s.refUpd, func() { o.Type = config.ArtifactType(nv) })
+	}
+	if nv := s.refText(o.Path); nv != o.Path {
+		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+	}
+	for i0 := range o.Files {
+		s.refsOfArtifactFile(&o.Files[i0])
+	}
+	if nv := s.refText(o.BuildCommand); nv != o.BuildCommand {
+		s.refUpd = append(s.refUpd, func() { o.BuildCommand = nv })
+	}
+	if nv := s.refText(string(o.Executable)); nv != string(o.Executable) {
+		s.refUpd = append(s.refUpd, func() { o.Executable = exec.ExecutableType(nv) })
+	}
+	if o.DynamicVersion != nil {
+	}
+	for i0 := range o.Include {
+		if nv := s.refText(o.Include[i0]); nv != o.Include[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Include[i0] = nv })
+		}
+	}
+	if o.Git != nil {
+		s.refsOfArtifactGit(&(*o.Git))
+	}
+}
+
+func (s *state) refsOfArtifactFile(o *config.ArtifactFile) {
+	if nv := s.refText(o.Source); nv != o.Source {
+		s.refUpd = append(s.refUpd, func() { o.Source = nv })
+	}
+	if nv := s.refText(o.Patched); nv != o.Patched {
+		s.refUpd = append(s.refUpd, func() { o.Patched = nv })
+	}
+	if nv := s.refText(o.RemotePath); nv != o.RemotePath {
+		s.refUpd = append(s.refUpd, func() { o.RemotePath = nv })
+	}
+}
+
+func (s *state) refsOfArtifactGit(o *config.ArtifactGit) {
+	if nv := s.refText(o.Branch); nv != o.Branch {
+		s.refUpd = append(s.refUpd, func() { o.Branch = nv })
+	}
+	if nv := s.refText(o.Commit); nv != o.Commit {
+		s.refUpd = append(s.refUpd, func() { o.Commit = nv })
+	}
+}
+
+func (s *state) refsOfBundle(o *config.Bundle) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.Target); nv != o.Target {
+		s.refUpd = append(s.refUpd, func() { o.Target = nv })
+	}
+	if nv := s.refText(o.Environment); nv != o.Environment {
+		s.refUpd = append(s.refUpd, func() { o.Environment = nv })
+	}
+	if o.Terraform != nil {
+		s.refsOfTerraform(&(*o.Terraform))
+	}
+	s.refsOfGit(&o.Git)
+	if nv := s.refText(string(o.Mode)); nv != string(o.Mode) {
+		s.refUpd = append(s.refUpd, func() { o.Mode = config.Mode(nv) })
+	}
+	if nv := s.refText(o.ComputeId); nv != o.ComputeId {
+		s.refUpd = append(s.refUpd, func() { o.ComputeId = nv })
+	}
+	if nv := s.refText(o.ClusterId); nv != o.ClusterId {
+		s.refUpd = append(s.refUpd, func() { o.ClusterId = nv })
+	}
+	if nv := s.refText(string(o.Engine)); nv != string(o.Engine) {
+		s.refUpd = append(s.refUpd, func() { o.Engine = engine.EngineType(nv) })
+	}
+	s.refsOfDeployment(&o.Deployment)
+	if nv := s.refText(o.DatabricksCliVersion); nv != o.DatabricksCliVersion {
+		s.refUpd = append(s.refUpd, func() { o.DatabricksCliVersion = nv })
+	}
+	if nv := s.refText(o.Uuid); nv != o.Uuid {
+		s.refUpd = append(s.refUpd, func() { o.Uuid = nv })
+	}
+}
+
+func (s *state) refsOfDeployment(o *config.Deployment) {
+	if o.FailOnActiveRuns != nil {
+	}
+	s.refsOfLock(&o.Lock)
+	if nv := s.refText(o.DeploymentID); nv != o.DeploymentID {
+		s.refUpd = append(s.refUpd, func() { o.DeploymentID = nv })
+	}
+}
+
+func (s *state) refsOfExperimental(o *config.Experimental) {
+	for k0, e0 := range o.Scripts {
+		n := len(s.refUpd)
+		if nv := s.refText(string(e0)); nv != string(e0) {
+			s.refUpd = append(s.refUpd, func() { e0 = config.Command(nv) })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Scripts[k0] = e0 })
+		}
+	}
+	if o.ImmutableFolder != nil {
+	}
+	if o.PythonWheelWrapper != nil {
+	}
+	if o.UseLegacyRunAs != nil {
+	}
+	s.refsOfPyDABs(&o.PyDABs)
+	s.refsOfPython(&o.Python)
+	if o.SkipArtifactCleanup != nil {
+	}
+	if o.SkipNamePrefixForSchema != nil {
+	}
+	if o.DeploymentHistory != nil {
+	}
+}
+
+func (s *state) refsOfGit(o *config.Git) {
+	if nv := s.refText(o.Branch); nv != o.Branch {
+		s.refUpd = append(s.refUpd, func() { o.Branch = nv })
+	}
+	if nv := s.refText(o.OriginURL); nv != o.OriginURL {
+		s.refUpd = append(s.refUpd, func() { o.OriginURL = nv })
+	}
+	if nv := s.refText(o.Commit); nv != o.Commit {
+		s.refUpd = append(s.refUpd, func() { o.Commit = nv })
+	}
+	if nv := s.refText(o.BundleRootPath); nv != o.BundleRootPath {
+		s.refUpd = append(s.refUpd, func() { o.BundleRootPath = nv })
+	}
+	if nv := s.refText(o.ActualBranch); nv != o.ActualBranch {
+		s.refUpd = append(s.refUpd, func() { o.ActualBranch = nv })
+	}
+}
+
+func (s *state) refsOfLock(o *config.Lock) {
+	if o.Enabled != nil {
+	}
+	if o.Force != nil {
+	}
+}
+
+func (s *state) refsOfPresets(o *config.Presets) {
+	if nv := s.refText(o.NamePrefix); nv != o.NamePrefix {
+		s.refUpd = append(s.refUpd, func() { o.NamePrefix = nv })
+	}
+	if o.PipelinesDevelopment != nil {
+	}
+	if nv := s.refText(o.TriggerPauseStatus); nv != o.TriggerPauseStatus {
+		s.refUpd = append(s.refUpd, func() { o.TriggerPauseStatus = nv })
+	}
+	if o.SourceLinkedDeployment != nil {
+	}
+	for k0, e0 := range o.Tags {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Tags[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfPyDABs(o *config.PyDABs) {
+	if o.Enabled != nil {
+	}
+}
+
+func (s *state) refsOfPython(o *config.Python) {
+	for i0 := range o.Resources {
+		if nv := s.refText(o.Resources[i0]); nv != o.Resources[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Resources[i0] = nv })
+		}
+	}
+	for i0 := range o.Mutators {
+		if nv := s.refText(o.Mutators[i0]); nv != o.Mutators[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Mutators[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.VEnvPath); nv != o.VEnvPath {
+		s.refUpd = append(s.refUpd, func() { o.VEnvPath = nv })
+	}
+}
+
+func (s *state) refsOfResources(o *config.Resources) {
+	for k0, e0 := range o.Jobs {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfJob(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Jobs[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.JobRuns {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfJobRun(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.JobRuns[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Pipelines {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPipeline(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Pipelines[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Features {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfFeature(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Features[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.MaterializationSets {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfMaterializationSet(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.MaterializationSets[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.FeatureSpecs {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfFeatureSpec(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.FeatureSpecs[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Models {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfMlflowModel(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Models[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Experiments {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfMlflowExperiment(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Experiments[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.ModelServingEndpoints {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfModelServingEndpoint(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ModelServingEndpoints[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.ModelServices {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfModelService(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ModelServices[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.McpServices {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfMcpService(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.McpServices[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.ModelProviderServices {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfModelProviderService(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ModelProviderServices[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.RegisteredModels {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfRegisteredModel(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RegisteredModels[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.QualityMonitors {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfQualityMonitor(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.QualityMonitors[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.DataQualityMonitors {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfDataQualityMonitor(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DataQualityMonitors[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Catalogs {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfCatalog(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Catalogs[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Schemas {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfSchema(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Schemas[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Volumes {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfVolume(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Volumes[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.ExternalLocations {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfExternalLocation(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ExternalLocations[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Clusters {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfCluster(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Clusters[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Dashboards {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfDashboard(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Dashboards[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.GenieSpaces {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfGenieSpace(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.GenieSpaces[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.GenieAgents {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfGenieAgent(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.GenieAgents[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Apps {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfApp(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Apps[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.SecretScopes {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfSecretScope(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SecretScopes[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Alerts {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfAlert(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Alerts[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.SqlWarehouses {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfSqlWarehouse(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SqlWarehouses[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.DatabaseInstances {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfDatabaseInstance(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DatabaseInstances[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.DatabaseCatalogs {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfDatabaseCatalog(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.DatabaseCatalogs[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.SyncedDatabaseTables {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfSyncedDatabaseTable(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTables[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresProjects {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresProject(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresProjects[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresBranches {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresBranch(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresBranches[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresEndpoints {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresEndpoint(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresEndpoints[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresCatalogs {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresCatalog(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresCatalogs[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresDatabases {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresDatabase(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresDatabases[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresRoles {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresRole(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresRoles[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresSyncedTables {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresSyncedTable(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTables[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresSnapshotSchedules {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresSnapshotSchedule(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresSnapshotSchedules[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.PostgresDataApis {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfPostgresDataApi(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PostgresDataApis[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.VectorSearchEndpoints {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfVectorSearchEndpoint(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.VectorSearchEndpoints[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.VectorSearchIndexes {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfVectorSearchIndex(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.VectorSearchIndexes[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.InstancePools {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfInstancePool(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.InstancePools[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Secrets {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfSecret(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Secrets[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.ClusterPolicies {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfClusterPolicy(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ClusterPolicies[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Snapshots {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfSnapshot(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Snapshots[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfRoot(o *config.Root) {
+	for k0, e0 := range o.Variables {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfVariable(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Variables[k0] = e0 })
+		}
+	}
+	s.refsOfBundle(&o.Bundle)
+	for i0 := range o.Include {
+		if nv := s.refText(o.Include[i0]); nv != o.Include[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Include[i0] = nv })
+		}
+	}
+	s.refsOfWorkspace(&o.Workspace)
+	for k0, e0 := range o.Artifacts {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfArtifact(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Artifacts[k0] = e0 })
+		}
+	}
+	s.refsOfResources(&o.Resources)
+	for k0, e0 := range o.Targets {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfTarget(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Targets[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Environments {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfTarget(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Environments[k0] = e0 })
+		}
+	}
+	s.refsOfSync(&o.Sync)
+	if o.RunAs != nil {
+		s.refsOfJobRunAs(&(*o.RunAs))
+	}
+	s.refsOfPresets(&o.Presets)
+	if o.Experimental != nil {
+		s.refsOfExperimental(&(*o.Experimental))
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPermission(&o.Permissions[i0])
+	}
+	if o.Locations != nil {
+		s.refsOfLocations(&(*o.Locations))
+	}
+	if o.References != nil {
+		s.refsOfReferences(&(*o.References))
+	}
+	for k0, e0 := range o.Scripts {
+		n := len(s.refUpd)
+		s.refsOfScript(&e0)
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Scripts[k0] = e0 })
+		}
+	}
+	s.refsOfPython(&o.Python)
+	if nv, ok := s.refAny(o.Definitions); ok {
+		s.refUpd = append(s.refUpd, func() { o.Definitions = nv })
+	}
+}
+
+func (s *state) refsOfScript(o *config.Script) {
+	if nv := s.refText(o.Content); nv != o.Content {
+		s.refUpd = append(s.refUpd, func() { o.Content = nv })
+	}
+	for k0, e0 := range o.Env {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Env[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfSync(o *config.Sync) {
+	for i0 := range o.Paths {
+		if nv := s.refText(o.Paths[i0]); nv != o.Paths[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Paths[i0] = nv })
+		}
+	}
+	for i0 := range o.Include {
+		if nv := s.refText(o.Include[i0]); nv != o.Include[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Include[i0] = nv })
+		}
+	}
+	for i0 := range o.Exclude {
+		if nv := s.refText(o.Exclude[i0]); nv != o.Exclude[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Exclude[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfTarget(o *config.Target) {
+	if o.Default != nil {
+	}
+	if nv := s.refText(string(o.Mode)); nv != string(o.Mode) {
+		s.refUpd = append(s.refUpd, func() { o.Mode = config.Mode(nv) })
+	}
+	s.refsOfPresets(&o.Presets)
+	if nv := s.refText(o.ComputeId); nv != o.ComputeId {
+		s.refUpd = append(s.refUpd, func() { o.ComputeId = nv })
+	}
+	if nv := s.refText(o.ClusterId); nv != o.ClusterId {
+		s.refUpd = append(s.refUpd, func() { o.ClusterId = nv })
+	}
+	if o.Bundle != nil {
+		s.refsOfBundle(&(*o.Bundle))
+	}
+	if o.Workspace != nil {
+		s.refsOfWorkspace(&(*o.Workspace))
+	}
+	for k0, e0 := range o.Artifacts {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfArtifact(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Artifacts[k0] = e0 })
+		}
+	}
+	if o.Resources != nil {
+		s.refsOfResources(&(*o.Resources))
+	}
+	for k0, e0 := range o.Variables {
+		n := len(s.refUpd)
+		if e0 != nil {
+			s.refsOfTargetVariable(&(*e0))
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Variables[k0] = e0 })
+		}
+	}
+	s.refsOfGit(&o.Git)
+	if o.RunAs != nil {
+		s.refsOfJobRunAs(&(*o.RunAs))
+	}
+	if o.Sync != nil {
+		s.refsOfSync(&(*o.Sync))
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfTerraform(o *config.Terraform) {
+	if nv := s.refText(o.ExecPath); nv != o.ExecPath {
+		s.refUpd = append(s.refUpd, func() { o.ExecPath = nv })
+	}
+}
+
+func (s *state) refsOfUser(o *config.User) {
+	if nv := s.refText(o.ShortName); nv != o.ShortName {
+		s.refUpd = append(s.refUpd, func() { o.ShortName = nv })
+	}
+	if nv := s.refText(o.DomainFriendlyName); nv != o.DomainFriendlyName {
+		s.refUpd = append(s.refUpd, func() { o.DomainFriendlyName = nv })
+	}
+	if nv := s.refText(o.User.DisplayName); nv != o.User.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.User.DisplayName = nv })
+	}
+	for i0 := range o.User.Emails {
+		s.refsOfComplexValue(&o.User.Emails[i0])
+	}
+	for i0 := range o.User.Entitlements {
+		s.refsOfComplexValue(&o.User.Entitlements[i0])
+	}
+	if nv := s.refText(o.User.ExternalId); nv != o.User.ExternalId {
+		s.refUpd = append(s.refUpd, func() { o.User.ExternalId = nv })
+	}
+	for i0 := range o.User.Groups {
+		s.refsOfComplexValue(&o.User.Groups[i0])
+	}
+	if nv := s.refText(o.User.Id); nv != o.User.Id {
+		s.refUpd = append(s.refUpd, func() { o.User.Id = nv })
+	}
+	if o.User.Name != nil {
+		s.refsOfName(&(*o.User.Name))
+	}
+	for i0 := range o.User.Roles {
+		s.refsOfComplexValue(&o.User.Roles[i0])
+	}
+	for i0 := range o.User.Schemas {
+		if nv := s.refText(string(o.User.Schemas[i0])); nv != string(o.User.Schemas[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.User.Schemas[i0] = iam.UserSchema(nv) })
+		}
+	}
+	if nv := s.refText(o.User.UserName); nv != o.User.UserName {
+		s.refUpd = append(s.refUpd, func() { o.User.UserName = nv })
+	}
+}
+
+func (s *state) refsOfWorkspace(o *config.Workspace) {
+	if nv := s.refText(o.Host); nv != o.Host {
+		s.refUpd = append(s.refUpd, func() { o.Host = nv })
+	}
+	if nv := s.refText(o.Profile); nv != o.Profile {
+		s.refUpd = append(s.refUpd, func() { o.Profile = nv })
+	}
+	if nv := s.refText(o.AuthType); nv != o.AuthType {
+		s.refUpd = append(s.refUpd, func() { o.AuthType = nv })
+	}
+	if nv := s.refText(o.MetadataServiceURL); nv != o.MetadataServiceURL {
+		s.refUpd = append(s.refUpd, func() { o.MetadataServiceURL = nv })
+	}
+	if nv := s.refText(o.ClientID); nv != o.ClientID {
+		s.refUpd = append(s.refUpd, func() { o.ClientID = nv })
+	}
+	if nv := s.refText(o.GoogleServiceAccount); nv != o.GoogleServiceAccount {
+		s.refUpd = append(s.refUpd, func() { o.GoogleServiceAccount = nv })
+	}
+	if nv := s.refText(o.AzureResourceID); nv != o.AzureResourceID {
+		s.refUpd = append(s.refUpd, func() { o.AzureResourceID = nv })
+	}
+	if o.AzureUseMSI != nil {
+	}
+	if nv := s.refText(o.AzureClientID); nv != o.AzureClientID {
+		s.refUpd = append(s.refUpd, func() { o.AzureClientID = nv })
+	}
+	if nv := s.refText(o.AzureTenantID); nv != o.AzureTenantID {
+		s.refUpd = append(s.refUpd, func() { o.AzureTenantID = nv })
+	}
+	if nv := s.refText(o.AzureEnvironment); nv != o.AzureEnvironment {
+		s.refUpd = append(s.refUpd, func() { o.AzureEnvironment = nv })
+	}
+	if nv := s.refText(o.AzureLoginAppID); nv != o.AzureLoginAppID {
+		s.refUpd = append(s.refUpd, func() { o.AzureLoginAppID = nv })
+	}
+	if o.ExperimentalIsUnifiedHost != nil {
+	}
+	if nv := s.refText(o.AccountID); nv != o.AccountID {
+		s.refUpd = append(s.refUpd, func() { o.AccountID = nv })
+	}
+	if nv := s.refText(o.WorkspaceID); nv != o.WorkspaceID {
+		s.refUpd = append(s.refUpd, func() { o.WorkspaceID = nv })
+	}
+	if o.CurrentUser != nil {
+		s.refsOfUser(&(*o.CurrentUser))
+	}
+	if nv := s.refText(o.RootPath); nv != o.RootPath {
+		s.refUpd = append(s.refUpd, func() { o.RootPath = nv })
+	}
+	if nv := s.refText(o.FilePath); nv != o.FilePath {
+		s.refUpd = append(s.refUpd, func() { o.FilePath = nv })
+	}
+	if nv := s.refText(o.ResourcePath); nv != o.ResourcePath {
+		s.refUpd = append(s.refUpd, func() { o.ResourcePath = nv })
+	}
+	if nv := s.refText(o.ArtifactPath); nv != o.ArtifactPath {
+		s.refUpd = append(s.refUpd, func() { o.ArtifactPath = nv })
+	}
+	if nv := s.refText(o.StatePath); nv != o.StatePath {
+		s.refUpd = append(s.refUpd, func() { o.StatePath = nv })
+	}
+	if nv := s.refText(string(o.SyncMode)); nv != string(o.SyncMode) {
+		s.refUpd = append(s.refUpd, func() { o.SyncMode = config.SyncMode(nv) })
+	}
+}
+
+func (s *state) refsOfCustomTag(o *database.CustomTag) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfDatabaseInstanceRef(o *database.DatabaseInstanceRef) {
+	if nv := s.refText(o.BranchTime); nv != o.BranchTime {
+		s.refUpd = append(s.refUpd, func() { o.BranchTime = nv })
+	}
+	if nv := s.refText(o.EffectiveLsn); nv != o.EffectiveLsn {
+		s.refUpd = append(s.refUpd, func() { o.EffectiveLsn = nv })
+	}
+	if nv := s.refText(o.Lsn); nv != o.Lsn {
+		s.refUpd = append(s.refUpd, func() { o.Lsn = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.Uid); nv != o.Uid {
+		s.refUpd = append(s.refUpd, func() { o.Uid = nv })
+	}
+}
+
+func (s *state) refsOfDeltaTableSyncInfo(o *database.DeltaTableSyncInfo) {
+	if nv := s.refText(o.DeltaCommitTimestamp); nv != o.DeltaCommitTimestamp {
+		s.refUpd = append(s.refUpd, func() { o.DeltaCommitTimestamp = nv })
+	}
+}
+
+func (s *state) refsOfNewPipelineSpec(o *database.NewPipelineSpec) {
+	if nv := s.refText(o.BudgetPolicyId); nv != o.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = nv })
+	}
+	if nv := s.refText(o.StorageCatalog); nv != o.StorageCatalog {
+		s.refUpd = append(s.refUpd, func() { o.StorageCatalog = nv })
+	}
+	if nv := s.refText(o.StorageSchema); nv != o.StorageSchema {
+		s.refUpd = append(s.refUpd, func() { o.StorageSchema = nv })
+	}
+}
+
+func (s *state) refsOfSyncedTableContinuousUpdateStatus(o *database.SyncedTableContinuousUpdateStatus) {
+	if o.InitialPipelineSyncProgress != nil {
+		s.refsOfSyncedTablePipelineProgress(&(*o.InitialPipelineSyncProgress))
+	}
+	if nv := s.refText(o.Timestamp); nv != o.Timestamp {
+		s.refUpd = append(s.refUpd, func() { o.Timestamp = nv })
+	}
+}
+
+func (s *state) refsOfSyncedTableFailedStatus(o *database.SyncedTableFailedStatus) {
+	if nv := s.refText(o.Timestamp); nv != o.Timestamp {
+		s.refUpd = append(s.refUpd, func() { o.Timestamp = nv })
+	}
+}
+
+func (s *state) refsOfSyncedTablePipelineProgress(o *database.SyncedTablePipelineProgress) {
+	if nv := s.refText(string(o.ProvisioningPhase)); nv != string(o.ProvisioningPhase) {
+		s.refUpd = append(s.refUpd, func() { o.ProvisioningPhase = database.ProvisioningPhase(nv) })
+	}
+}
+
+func (s *state) refsOfSyncedTablePosition(o *database.SyncedTablePosition) {
+	if o.DeltaTableSyncInfo != nil {
+		s.refsOfDeltaTableSyncInfo(&(*o.DeltaTableSyncInfo))
+	}
+	if nv := s.refText(o.SyncEndTimestamp); nv != o.SyncEndTimestamp {
+		s.refUpd = append(s.refUpd, func() { o.SyncEndTimestamp = nv })
+	}
+	if nv := s.refText(o.SyncStartTimestamp); nv != o.SyncStartTimestamp {
+		s.refUpd = append(s.refUpd, func() { o.SyncStartTimestamp = nv })
+	}
+}
+
+func (s *state) refsOfSyncedTableProvisioningStatus(o *database.SyncedTableProvisioningStatus) {
+	if o.InitialPipelineSyncProgress != nil {
+		s.refsOfSyncedTablePipelineProgress(&(*o.InitialPipelineSyncProgress))
+	}
+}
+
+func (s *state) refsOfSyncedTableSpec(o *database.SyncedTableSpec) {
+	if nv := s.refText(o.ExistingPipelineId); nv != o.ExistingPipelineId {
+		s.refUpd = append(s.refUpd, func() { o.ExistingPipelineId = nv })
+	}
+	if o.NewPipelineSpec != nil {
+		s.refsOfNewPipelineSpec(&(*o.NewPipelineSpec))
+	}
+	for i0 := range o.PrimaryKeyColumns {
+		if nv := s.refText(o.PrimaryKeyColumns[i0]); nv != o.PrimaryKeyColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.PrimaryKeyColumns[i0] = nv })
+		}
+	}
+	if nv := s.refText(string(o.SchedulingPolicy)); nv != string(o.SchedulingPolicy) {
+		s.refUpd = append(s.refUpd, func() { o.SchedulingPolicy = database.SyncedTableSchedulingPolicy(nv) })
+	}
+	if nv := s.refText(o.SourceTableFullName); nv != o.SourceTableFullName {
+		s.refUpd = append(s.refUpd, func() { o.SourceTableFullName = nv })
+	}
+	if nv := s.refText(o.TimeseriesKey); nv != o.TimeseriesKey {
+		s.refUpd = append(s.refUpd, func() { o.TimeseriesKey = nv })
+	}
+	for i0 := range o.TypeOverrides {
+		s.refsOfSyncedTableSpecTypeOverride(&o.TypeOverrides[i0])
+	}
+}
+
+func (s *state) refsOfSyncedTableSpecTypeOverride(o *database.SyncedTableSpecTypeOverride) {
+	if nv := s.refText(o.ColumnName); nv != o.ColumnName {
+		s.refUpd = append(s.refUpd, func() { o.ColumnName = nv })
+	}
+	if nv := s.refText(string(o.PgType)); nv != string(o.PgType) {
+		s.refUpd = append(s.refUpd, func() { o.PgType = database.SyncedTableSpecPgSpecificType(nv) })
+	}
+}
+
+func (s *state) refsOfSyncedTableStatus(o *database.SyncedTableStatus) {
+	if o.ContinuousUpdateStatus != nil {
+		s.refsOfSyncedTableContinuousUpdateStatus(&(*o.ContinuousUpdateStatus))
+	}
+	if nv := s.refText(string(o.DetailedState)); nv != string(o.DetailedState) {
+		s.refUpd = append(s.refUpd, func() { o.DetailedState = database.SyncedTableState(nv) })
+	}
+	if o.FailedStatus != nil {
+		s.refsOfSyncedTableFailedStatus(&(*o.FailedStatus))
+	}
+	if o.LastSync != nil {
+		s.refsOfSyncedTablePosition(&(*o.LastSync))
+	}
+	if nv := s.refText(o.Message); nv != o.Message {
+		s.refUpd = append(s.refUpd, func() { o.Message = nv })
+	}
+	if nv := s.refText(o.PipelineId); nv != o.PipelineId {
+		s.refUpd = append(s.refUpd, func() { o.PipelineId = nv })
+	}
+	if o.ProvisioningStatus != nil {
+		s.refsOfSyncedTableProvisioningStatus(&(*o.ProvisioningStatus))
+	}
+	if o.TriggeredUpdateStatus != nil {
+		s.refsOfSyncedTableTriggeredUpdateStatus(&(*o.TriggeredUpdateStatus))
+	}
+}
+
+func (s *state) refsOfSyncedTableTriggeredUpdateStatus(o *database.SyncedTableTriggeredUpdateStatus) {
+	if nv := s.refText(o.Timestamp); nv != o.Timestamp {
+		s.refUpd = append(s.refUpd, func() { o.Timestamp = nv })
+	}
+	if o.TriggeredUpdateProgress != nil {
+		s.refsOfSyncedTablePipelineProgress(&(*o.TriggeredUpdateProgress))
+	}
+}
+
+func (s *state) refsOfAnomalyDetectionConfig(o *dataquality.AnomalyDetectionConfig) {
+	for i0 := range o.ExcludedTableFullNames {
+		if nv := s.refText(o.ExcludedTableFullNames[i0]); nv != o.ExcludedTableFullNames[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ExcludedTableFullNames[i0] = nv })
+		}
+	}
+	if o.NotificationSettings != nil {
+		s.refsOfNotificationSettings(&(*o.NotificationSettings))
+	}
+}
+
+func (s *state) refsOfCronSchedule(o *dataquality.CronSchedule) {
+	if nv := s.refText(string(o.PauseStatus)); nv != string(o.PauseStatus) {
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = dataquality.CronSchedulePauseStatus(nv) })
+	}
+	if nv := s.refText(o.QuartzCronExpression); nv != o.QuartzCronExpression {
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = nv })
+	}
+	if nv := s.refText(o.TimezoneId); nv != o.TimezoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+	}
+}
+
+func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig) {
+	if nv := s.refText(o.AssetsDir); nv != o.AssetsDir {
+		s.refUpd = append(s.refUpd, func() { o.AssetsDir = nv })
+	}
+	if nv := s.refText(o.BaselineTableName); nv != o.BaselineTableName {
+		s.refUpd = append(s.refUpd, func() { o.BaselineTableName = nv })
+	}
+	for i0 := range o.CustomMetrics {
+		s.refsOfDataProfilingCustomMetric(&o.CustomMetrics[i0])
+	}
+	if nv := s.refText(o.DashboardId); nv != o.DashboardId {
+		s.refUpd = append(s.refUpd, func() { o.DashboardId = nv })
+	}
+	if nv := s.refText(o.DriftMetricsTableName); nv != o.DriftMetricsTableName {
+		s.refUpd = append(s.refUpd, func() { o.DriftMetricsTableName = nv })
+	}
+	if nv := s.refText(o.EffectiveWarehouseId); nv != o.EffectiveWarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.EffectiveWarehouseId = nv })
+	}
+	if o.InferenceLog != nil {
+		s.refsOfInferenceLogConfig(&(*o.InferenceLog))
+	}
+	if nv := s.refText(o.LatestMonitorFailureMessage); nv != o.LatestMonitorFailureMessage {
+		s.refUpd = append(s.refUpd, func() { o.LatestMonitorFailureMessage = nv })
+	}
+	if nv := s.refText(o.MonitoredTableName); nv != o.MonitoredTableName {
+		s.refUpd = append(s.refUpd, func() { o.MonitoredTableName = nv })
+	}
+	if o.NotificationSettings != nil {
+		s.refsOfNotificationSettings(&(*o.NotificationSettings))
+	}
+	if nv := s.refText(o.OutputSchemaId); nv != o.OutputSchemaId {
+		s.refUpd = append(s.refUpd, func() { o.OutputSchemaId = nv })
+	}
+	if nv := s.refText(o.ProfileMetricsTableName); nv != o.ProfileMetricsTableName {
+		s.refUpd = append(s.refUpd, func() { o.ProfileMetricsTableName = nv })
+	}
+	if o.Schedule != nil {
+		s.refsOfCronSchedule(&(*o.Schedule))
+	}
+	for i0 := range o.SlicingExprs {
+		if nv := s.refText(o.SlicingExprs[i0]); nv != o.SlicingExprs[i0] {
+			s.refUpd = append(s.refUpd, func() { o.SlicingExprs[i0] = nv })
+		}
+	}
+	if o.Snapshot != nil {
+		s.refsOfSnapshotConfig(&(*o.Snapshot))
+	}
+	if nv := s.refText(string(o.Status)); nv != string(o.Status) {
+		s.refUpd = append(s.refUpd, func() { o.Status = dataquality.DataProfilingStatus(nv) })
+	}
+	if o.TimeSeries != nil {
+		s.refsOfTimeSeriesConfig(&(*o.TimeSeries))
+	}
+	if nv := s.refText(o.WarehouseId); nv != o.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+	}
+}
+
+func (s *state) refsOfDataProfilingCustomMetric(o *dataquality.DataProfilingCustomMetric) {
+	if nv := s.refText(o.Definition); nv != o.Definition {
+		s.refUpd = append(s.refUpd, func() { o.Definition = nv })
+	}
+	for i0 := range o.InputColumns {
+		if nv := s.refText(o.InputColumns[i0]); nv != o.InputColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.InputColumns[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.OutputDataType); nv != o.OutputDataType {
+		s.refUpd = append(s.refUpd, func() { o.OutputDataType = nv })
+	}
+	if nv := s.refText(string(o.Type)); nv != string(o.Type) {
+		s.refUpd = append(s.refUpd, func() { o.Type = dataquality.DataProfilingCustomMetricType(nv) })
+	}
+}
+
+func (s *state) refsOfInferenceLogConfig(o *dataquality.InferenceLogConfig) {
+	for i0 := range o.Granularities {
+		if nv := s.refText(string(o.Granularities[i0])); nv != string(o.Granularities[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.Granularities[i0] = dataquality.AggregationGranularity(nv) })
+		}
+	}
+	if nv := s.refText(o.LabelColumn); nv != o.LabelColumn {
+		s.refUpd = append(s.refUpd, func() { o.LabelColumn = nv })
+	}
+	if nv := s.refText(o.ModelIdColumn); nv != o.ModelIdColumn {
+		s.refUpd = append(s.refUpd, func() { o.ModelIdColumn = nv })
+	}
+	if nv := s.refText(o.PredictionColumn); nv != o.PredictionColumn {
+		s.refUpd = append(s.refUpd, func() { o.PredictionColumn = nv })
+	}
+	if nv := s.refText(string(o.ProblemType)); nv != string(o.ProblemType) {
+		s.refUpd = append(s.refUpd, func() { o.ProblemType = dataquality.InferenceProblemType(nv) })
+	}
+	if nv := s.refText(o.TimestampColumn); nv != o.TimestampColumn {
+		s.refUpd = append(s.refUpd, func() { o.TimestampColumn = nv })
+	}
+}
+
+func (s *state) refsOfNotificationDestination(o *dataquality.NotificationDestination) {
+	for i0 := range o.DestinationIds {
+		if nv := s.refText(o.DestinationIds[i0]); nv != o.DestinationIds[i0] {
+			s.refUpd = append(s.refUpd, func() { o.DestinationIds[i0] = nv })
+		}
+	}
+	for i0 := range o.EmailAddresses {
+		if nv := s.refText(o.EmailAddresses[i0]); nv != o.EmailAddresses[i0] {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfNotificationSettings(o *dataquality.NotificationSettings) {
+	if o.OnFailure != nil {
+		s.refsOfNotificationDestination(&(*o.OnFailure))
+	}
+	if o.OnUnhealthyTable != nil {
+		s.refsOfNotificationDestination(&(*o.OnUnhealthyTable))
+	}
+}
+
+func (s *state) refsOfSnapshotConfig(o *dataquality.SnapshotConfig) {
+}
+
+func (s *state) refsOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig) {
+	for i0 := range o.Granularities {
+		if nv := s.refText(string(o.Granularities[i0])); nv != string(o.Granularities[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.Granularities[i0] = dataquality.AggregationGranularity(nv) })
+		}
+	}
+	if nv := s.refText(o.TimestampColumn); nv != o.TimestampColumn {
+		s.refUpd = append(s.refUpd, func() { o.TimestampColumn = nv })
+	}
+}
+
+func (s *state) refsOfDuration(o *duration.Duration) {
+}
+
+func (s *state) refsOfLocations(o *dynloc.Locations) {
+	for i0 := range o.Files {
+		if nv := s.refText(o.Files[i0]); nv != o.Files[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Files[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfReferences(o *dynref.References) {
+	for k0, e0 := range o.Expressions {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Expressions[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Variables {
+		n := len(s.refUpd)
+		for i1 := range e0 {
+			if nv := s.refText(e0[i1]); nv != e0[i1] {
+				s.refUpd = append(s.refUpd, func() { e0[i1] = nv })
+			}
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Variables[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Resources {
+		n := len(s.refUpd)
+		for i1 := range e0 {
+			if nv := s.refText(e0[i1]); nv != e0[i1] {
+				s.refUpd = append(s.refUpd, func() { e0[i1] = nv })
+			}
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Resources[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.Other {
+		n := len(s.refUpd)
+		for i1 := range e0 {
+			if nv := s.refText(e0[i1]); nv != e0[i1] {
+				s.refUpd = append(s.refUpd, func() { e0[i1] = nv })
+			}
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Other[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfGenieAgentBenchmarkAnswer(o *genieagents.GenieAgentBenchmarkAnswer) {
+	if nv := s.refText(o.Content); nv != o.Content {
+		s.refUpd = append(s.refUpd, func() { o.Content = nv })
+	}
+	if nv := s.refText(string(o.Format)); nv != string(o.Format) {
+		s.refUpd = append(s.refUpd, func() { o.Format = genieagents.GenieAgentBenchmarkAnswerFormat(nv) })
+	}
+}
+
+func (s *state) refsOfGenieAgentBenchmarkQuestion(o *genieagents.GenieAgentBenchmarkQuestion) {
+	for i0 := range o.Answer {
+		s.refsOfGenieAgentBenchmarkAnswer(&o.Answer[i0])
+	}
+	if nv := s.refText(o.EvaluationNote); nv != o.EvaluationNote {
+		s.refUpd = append(s.refUpd, func() { o.EvaluationNote = nv })
+	}
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(o.Question); nv != o.Question {
+		s.refUpd = append(s.refUpd, func() { o.Question = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentBenchmarks(o *genieagents.GenieAgentBenchmarks) {
+	for i0 := range o.Questions {
+		s.refsOfGenieAgentBenchmarkQuestion(&o.Questions[i0])
+	}
+}
+
+func (s *state) refsOfGenieAgentColumnConfig(o *genieagents.GenieAgentColumnConfig) {
+	if nv := s.refText(o.Column); nv != o.Column {
+		s.refUpd = append(s.refUpd, func() { o.Column = nv })
+	}
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if nv := s.refText(o.DisplayName); nv != o.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.DisplayName = nv })
+	}
+	for i0 := range o.Synonyms {
+		if nv := s.refText(o.Synonyms[i0]); nv != o.Synonyms[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Synonyms[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfGenieAgentConfig(o *genieagents.GenieAgentConfig) {
+	for i0 := range o.SampleQuestions {
+		s.refsOfGenieAgentSampleQuestion(&o.SampleQuestions[i0])
+	}
+}
+
+func (s *state) refsOfGenieAgentDefinition(o *genieagents.GenieAgentDefinition) {
+	if o.Benchmarks != nil {
+		s.refsOfGenieAgentBenchmarks(&(*o.Benchmarks))
+	}
+	if o.Config != nil {
+		s.refsOfGenieAgentConfig(&(*o.Config))
+	}
+	if o.Instructions != nil {
+		s.refsOfGenieAgentInstructions(&(*o.Instructions))
+	}
+	if o.Resources != nil {
+		s.refsOfGenieAgentResources(&(*o.Resources))
+	}
+}
+
+func (s *state) refsOfGenieAgentExampleQuestionSql(o *genieagents.GenieAgentExampleQuestionSql) {
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	for i0 := range o.Parameters {
+		s.refsOfGenieAgentSqlParameter(&o.Parameters[i0])
+	}
+	if nv := s.refText(o.Question); nv != o.Question {
+		s.refUpd = append(s.refUpd, func() { o.Question = nv })
+	}
+	if nv := s.refText(o.Sql); nv != o.Sql {
+		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+	}
+	if nv := s.refText(o.UsageGuidance); nv != o.UsageGuidance {
+		s.refUpd = append(s.refUpd, func() { o.UsageGuidance = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentInstructions(o *genieagents.GenieAgentInstructions) {
+	for i0 := range o.ExampleQuestionSqls {
+		s.refsOfGenieAgentExampleQuestionSql(&o.ExampleQuestionSqls[i0])
+	}
+	for i0 := range o.JoinSpecs {
+		s.refsOfGenieAgentJoinSpec(&o.JoinSpecs[i0])
+	}
+	if o.SqlSnippets != nil {
+		s.refsOfGenieAgentSqlSnippets(&(*o.SqlSnippets))
+	}
+	if o.TextInstruction != nil {
+		s.refsOfGenieAgentTextInstruction(&(*o.TextInstruction))
+	}
+}
+
+func (s *state) refsOfGenieAgentJoinSource(o *genieagents.GenieAgentJoinSource) {
+	if nv := s.refText(o.Alias); nv != o.Alias {
+		s.refUpd = append(s.refUpd, func() { o.Alias = nv })
+	}
+	if nv := s.refText(o.Identifier); nv != o.Identifier {
+		s.refUpd = append(s.refUpd, func() { o.Identifier = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentJoinSpec(o *genieagents.GenieAgentJoinSpec) {
+	if nv := s.refText(o.Comment); nv != o.Comment {
+		s.refUpd = append(s.refUpd, func() { o.Comment = nv })
+	}
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(o.Instruction); nv != o.Instruction {
+		s.refUpd = append(s.refUpd, func() { o.Instruction = nv })
+	}
+	s.refsOfGenieAgentJoinSource(&o.Left)
+	if nv := s.refText(string(o.RelationshipType)); nv != string(o.RelationshipType) {
+		s.refUpd = append(s.refUpd, func() { o.RelationshipType = genieagents.GenieAgentJoinRelationshipType(nv) })
+	}
+	s.refsOfGenieAgentJoinSource(&o.Right)
+	if nv := s.refText(o.Sql); nv != o.Sql {
+		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentMcpConnection(o *genieagents.GenieAgentMcpConnection) {
+	if nv := s.refText(o.McpConnection); nv != o.McpConnection {
+		s.refUpd = append(s.refUpd, func() { o.McpConnection = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentResources(o *genieagents.GenieAgentResources) {
+	for i0 := range o.McpConnections {
+		s.refsOfGenieAgentMcpConnection(&o.McpConnections[i0])
+	}
+	for i0 := range o.SqlFunctions {
+		s.refsOfGenieAgentSqlFunction(&o.SqlFunctions[i0])
+	}
+	for i0 := range o.Tables {
+		s.refsOfGenieAgentTable(&o.Tables[i0])
+	}
+	for i0 := range o.Volumes {
+		s.refsOfGenieAgentVolume(&o.Volumes[i0])
+	}
+}
+
+func (s *state) refsOfGenieAgentSampleQuestion(o *genieagents.GenieAgentSampleQuestion) {
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(o.Question); nv != o.Question {
+		s.refUpd = append(s.refUpd, func() { o.Question = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentSqlExpression(o *genieagents.GenieAgentSqlExpression) {
+	if nv := s.refText(o.Alias); nv != o.Alias {
+		s.refUpd = append(s.refUpd, func() { o.Alias = nv })
+	}
+	if nv := s.refText(o.DisplayName); nv != o.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.DisplayName = nv })
+	}
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(o.Instruction); nv != o.Instruction {
+		s.refUpd = append(s.refUpd, func() { o.Instruction = nv })
+	}
+	if nv := s.refText(o.Sql); nv != o.Sql {
+		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+	}
+	for i0 := range o.Synonyms {
+		if nv := s.refText(o.Synonyms[i0]); nv != o.Synonyms[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Synonyms[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfGenieAgentSqlFilter(o *genieagents.GenieAgentSqlFilter) {
+	if nv := s.refText(o.DisplayName); nv != o.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.DisplayName = nv })
+	}
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(o.Instruction); nv != o.Instruction {
+		s.refUpd = append(s.refUpd, func() { o.Instruction = nv })
+	}
+	if nv := s.refText(o.Sql); nv != o.Sql {
+		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+	}
+	for i0 := range o.Synonyms {
+		if nv := s.refText(o.Synonyms[i0]); nv != o.Synonyms[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Synonyms[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfGenieAgentSqlFunction(o *genieagents.GenieAgentSqlFunction) {
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(o.Identifier); nv != o.Identifier {
+		s.refUpd = append(s.refUpd, func() { o.Identifier = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentSqlMeasure(o *genieagents.GenieAgentSqlMeasure) {
+	if nv := s.refText(o.Alias); nv != o.Alias {
+		s.refUpd = append(s.refUpd, func() { o.Alias = nv })
+	}
+	if nv := s.refText(o.DisplayName); nv != o.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.DisplayName = nv })
+	}
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+	if nv := s.refText(o.Instruction); nv != o.Instruction {
+		s.refUpd = append(s.refUpd, func() { o.Instruction = nv })
+	}
+	if nv := s.refText(o.Sql); nv != o.Sql {
+		s.refUpd = append(s.refUpd, func() { o.Sql = nv })
+	}
+	for i0 := range o.Synonyms {
+		if nv := s.refText(o.Synonyms[i0]); nv != o.Synonyms[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Synonyms[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfGenieAgentSqlParameter(o *genieagents.GenieAgentSqlParameter) {
+	if o.DefaultValue != nil {
+		s.refsOfGenieAgentSqlParameterDefaultValue(&(*o.DefaultValue))
+	}
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.TypeHint); nv != o.TypeHint {
+		s.refUpd = append(s.refUpd, func() { o.TypeHint = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentSqlParameterDefaultRange(o *genieagents.GenieAgentSqlParameterDefaultRange) {
+	if nv := s.refText(o.Max); nv != o.Max {
+		s.refUpd = append(s.refUpd, func() { o.Max = nv })
+	}
+	if nv := s.refText(o.Min); nv != o.Min {
+		s.refUpd = append(s.refUpd, func() { o.Min = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentSqlParameterDefaultValue(o *genieagents.GenieAgentSqlParameterDefaultValue) {
+	if o.ValueRange != nil {
+		s.refsOfGenieAgentSqlParameterDefaultRange(&(*o.ValueRange))
+	}
+	for i0 := range o.Values {
+		if nv := s.refText(o.Values[i0]); nv != o.Values[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Values[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfGenieAgentSqlSnippets(o *genieagents.GenieAgentSqlSnippets) {
+	for i0 := range o.Expressions {
+		s.refsOfGenieAgentSqlExpression(&o.Expressions[i0])
+	}
+	for i0 := range o.Filters {
+		s.refsOfGenieAgentSqlFilter(&o.Filters[i0])
+	}
+	for i0 := range o.Measures {
+		s.refsOfGenieAgentSqlMeasure(&o.Measures[i0])
+	}
+}
+
+func (s *state) refsOfGenieAgentTable(o *genieagents.GenieAgentTable) {
+	for i0 := range o.ColumnConfigs {
+		s.refsOfGenieAgentColumnConfig(&o.ColumnConfigs[i0])
+	}
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if nv := s.refText(o.Identifier); nv != o.Identifier {
+		s.refUpd = append(s.refUpd, func() { o.Identifier = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentTextInstruction(o *genieagents.GenieAgentTextInstruction) {
+	if nv := s.refText(o.Content); nv != o.Content {
+		s.refUpd = append(s.refUpd, func() { o.Content = nv })
+	}
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+}
+
+func (s *state) refsOfGenieAgentVolume(o *genieagents.GenieAgentVolume) {
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if nv := s.refText(o.Path); nv != o.Path {
+		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+	}
+}
+
+func (s *state) refsOfComplexValue(o *iam.ComplexValue) {
+	if nv := s.refText(o.Display); nv != o.Display {
+		s.refUpd = append(s.refUpd, func() { o.Display = nv })
+	}
+	if nv := s.refText(o.Ref); nv != o.Ref {
+		s.refUpd = append(s.refUpd, func() { o.Ref = nv })
+	}
+	if nv := s.refText(o.Type); nv != o.Type {
+		s.refUpd = append(s.refUpd, func() { o.Type = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfName(o *iam.Name) {
+	if nv := s.refText(o.FamilyName); nv != o.FamilyName {
+		s.refUpd = append(s.refUpd, func() { o.FamilyName = nv })
+	}
+	if nv := s.refText(o.GivenName); nv != o.GivenName {
+		s.refUpd = append(s.refUpd, func() { o.GivenName = nv })
+	}
+}
+
+func (s *state) refsOfAiClassifyFunction(o *jobs.AiClassifyFunction) {
+	if o.InlineLabels != nil {
+		s.refsOfAiClassifyFunctionInlineLabels(&(*o.InlineLabels))
+	}
+	if nv := s.refText(o.Instructions); nv != o.Instructions {
+		s.refUpd = append(s.refUpd, func() { o.Instructions = nv })
+	}
+	if nv := s.refText(o.Version); nv != o.Version {
+		s.refUpd = append(s.refUpd, func() { o.Version = nv })
+	}
+}
+
+func (s *state) refsOfAiClassifyFunctionInlineLabels(o *jobs.AiClassifyFunctionInlineLabels) {
+	for i0 := range o.Labels {
+		s.refsOfAiClassifyFunctionLabel(&o.Labels[i0])
+	}
+}
+
+func (s *state) refsOfAiClassifyFunctionLabel(o *jobs.AiClassifyFunctionLabel) {
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfAiExtractFunction(o *jobs.AiExtractFunction) {
+	if nv := s.refText(o.Instructions); nv != o.Instructions {
+		s.refUpd = append(s.refUpd, func() { o.Instructions = nv })
+	}
+	if nv := s.refText(string(o.Mode)); nv != string(o.Mode) {
+		s.refUpd = append(s.refUpd, func() { o.Mode = jobs.AiExtractFunctionMode(nv) })
+	}
+	if nv := s.refText(o.Schema); nv != o.Schema {
+		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+	}
+	if nv := s.refText(o.Version); nv != o.Version {
+		s.refUpd = append(s.refUpd, func() { o.Version = nv })
+	}
+}
+
+func (s *state) refsOfAiFunctionTask(o *jobs.AiFunctionTask) {
+	if o.AiClassify != nil {
+		s.refsOfAiClassifyFunction(&(*o.AiClassify))
+	}
+	if o.AiExtract != nil {
+		s.refsOfAiExtractFunction(&(*o.AiExtract))
+	}
+	if o.AiParseDocument != nil {
+		s.refsOfAiParseDocumentFunction(&(*o.AiParseDocument))
+	}
+	if o.DeltaTable != nil {
+		s.refsOfDeltaTableSource(&(*o.DeltaTable))
+	}
+	s.refsOfQualifiedName(&o.Output)
+	if o.Volume != nil {
+		s.refsOfVolumeSource(&(*o.Volume))
+	}
+}
+
+func (s *state) refsOfAiParseDocumentFunction(o *jobs.AiParseDocumentFunction) {
+	for i0 := range o.DescriptionElementTypes {
+		if nv := s.refText(string(o.DescriptionElementTypes[i0])); nv != string(o.DescriptionElementTypes[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.DescriptionElementTypes[i0] = jobs.AiParseDocumentFunctionDescriptionElementType(nv) })
+		}
+	}
+	if nv := s.refText(o.ImageOutputPath); nv != o.ImageOutputPath {
+		s.refUpd = append(s.refUpd, func() { o.ImageOutputPath = nv })
+	}
+	if nv := s.refText(o.PageRange); nv != o.PageRange {
+		s.refUpd = append(s.refUpd, func() { o.PageRange = nv })
+	}
+	if nv := s.refText(o.Version); nv != o.Version {
+		s.refUpd = append(s.refUpd, func() { o.Version = nv })
+	}
+}
+
+func (s *state) refsOfAiRuntimeTask(o *jobs.AiRuntimeTask) {
+	if nv := s.refText(o.CodeSourcePath); nv != o.CodeSourcePath {
+		s.refUpd = append(s.refUpd, func() { o.CodeSourcePath = nv })
+	}
+	for i0 := range o.Deployments {
+		s.refsOfDeploymentSpec(&o.Deployments[i0])
+	}
+	if nv := s.refText(o.DockerImageUrl); nv != o.DockerImageUrl {
+		s.refUpd = append(s.refUpd, func() { o.DockerImageUrl = nv })
+	}
+	if nv := s.refText(o.Experiment); nv != o.Experiment {
+		s.refUpd = append(s.refUpd, func() { o.Experiment = nv })
+	}
+	if nv := s.refText(o.MlflowArtifactLocation); nv != o.MlflowArtifactLocation {
+		s.refUpd = append(s.refUpd, func() { o.MlflowArtifactLocation = nv })
+	}
+	if nv := s.refText(o.MlflowExperimentDirectory); nv != o.MlflowExperimentDirectory {
+		s.refUpd = append(s.refUpd, func() { o.MlflowExperimentDirectory = nv })
+	}
+	if nv := s.refText(o.MlflowRun); nv != o.MlflowRun {
+		s.refUpd = append(s.refUpd, func() { o.MlflowRun = nv })
+	}
+	if nv := s.refText(string(o.PriorityClass)); nv != string(o.PriorityClass) {
+		s.refUpd = append(s.refUpd, func() { o.PriorityClass = jobs.AiRuntimeTaskPriorityClass(nv) })
+	}
+	if nv := s.refText(o.UnityCatalogImagePath); nv != o.UnityCatalogImagePath {
+		s.refUpd = append(s.refUpd, func() { o.UnityCatalogImagePath = nv })
+	}
+}
+
+func (s *state) refsOfAlertTask(o *jobs.AlertTask) {
+	if nv := s.refText(o.AlertId); nv != o.AlertId {
+		s.refUpd = append(s.refUpd, func() { o.AlertId = nv })
+	}
+	for k0, e0 := range o.Parameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Parameters[k0] = e0 })
+		}
+	}
+	for i0 := range o.Subscribers {
+		s.refsOfAlertTaskSubscriber(&o.Subscribers[i0])
+	}
+	if nv := s.refText(o.WarehouseId); nv != o.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+	}
+	if nv := s.refText(o.WorkspacePath); nv != o.WorkspacePath {
+		s.refUpd = append(s.refUpd, func() { o.WorkspacePath = nv })
+	}
+}
+
+func (s *state) refsOfAlertTaskSubscriber(o *jobs.AlertTaskSubscriber) {
+	if nv := s.refText(o.DestinationId); nv != o.DestinationId {
+		s.refUpd = append(s.refUpd, func() { o.DestinationId = nv })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+}
+
+func (s *state) refsOfCleanRoomsNotebookTask(o *jobs.CleanRoomsNotebookTask) {
+	if nv := s.refText(o.CleanRoomName); nv != o.CleanRoomName {
+		s.refUpd = append(s.refUpd, func() { o.CleanRoomName = nv })
+	}
+	if nv := s.refText(o.Etag); nv != o.Etag {
+		s.refUpd = append(s.refUpd, func() { o.Etag = nv })
+	}
+	for k0, e0 := range o.NotebookBaseParameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.NotebookBaseParameters[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.NotebookName); nv != o.NotebookName {
+		s.refUpd = append(s.refUpd, func() { o.NotebookName = nv })
+	}
+}
+
+func (s *state) refsOfCompute(o *jobs.Compute) {
+	if nv := s.refText(string(o.HardwareAccelerator)); nv != string(o.HardwareAccelerator) {
+		s.refUpd = append(s.refUpd, func() { o.HardwareAccelerator = compute.HardwareAcceleratorType(nv) })
+	}
+}
+
+func (s *state) refsOfComputeConfig(o *jobs.ComputeConfig) {
+	if nv := s.refText(o.GpuNodePoolId); nv != o.GpuNodePoolId {
+		s.refUpd = append(s.refUpd, func() { o.GpuNodePoolId = nv })
+	}
+	if nv := s.refText(o.GpuType); nv != o.GpuType {
+		s.refUpd = append(s.refUpd, func() { o.GpuType = nv })
+	}
+}
+
+func (s *state) refsOfComputeSpec(o *jobs.ComputeSpec) {
+	if nv := s.refText(o.AcceleratorPoolId); nv != o.AcceleratorPoolId {
+		s.refUpd = append(s.refUpd, func() { o.AcceleratorPoolId = nv })
+	}
+	if nv := s.refText(string(o.AcceleratorType)); nv != string(o.AcceleratorType) {
+		s.refUpd = append(s.refUpd, func() { o.AcceleratorType = jobs.ComputeSpecAcceleratorType(nv) })
+	}
+	if nv := s.refText(o.ProvisionedCapacityId); nv != o.ProvisionedCapacityId {
+		s.refUpd = append(s.refUpd, func() { o.ProvisionedCapacityId = nv })
+	}
+}
+
+func (s *state) refsOfConditionTask(o *jobs.ConditionTask) {
+	if nv := s.refText(o.Left); nv != o.Left {
+		s.refUpd = append(s.refUpd, func() { o.Left = nv })
+	}
+	if nv := s.refText(string(o.Op)); nv != string(o.Op) {
+		s.refUpd = append(s.refUpd, func() { o.Op = jobs.ConditionTaskOp(nv) })
+	}
+	if nv := s.refText(o.Right); nv != o.Right {
+		s.refUpd = append(s.refUpd, func() { o.Right = nv })
+	}
+}
+
+func (s *state) refsOfContinuous(o *jobs.Continuous) {
+	if o.MaintenanceWindow != nil {
+		s.refsOfMaintenanceWindow(&(*o.MaintenanceWindow))
+	}
+	if nv := s.refText(string(o.PauseStatus)); nv != string(o.PauseStatus) {
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(nv) })
+	}
+	if nv := s.refText(string(o.TaskRetryMode)); nv != string(o.TaskRetryMode) {
+		s.refUpd = append(s.refUpd, func() { o.TaskRetryMode = jobs.TaskRetryMode(nv) })
+	}
+}
+
+func (s *state) refsOfContinuousTriggerConfiguration(o *jobs.ContinuousTriggerConfiguration) {
+	if o.MaintenanceWindow != nil {
+		s.refsOfMaintenanceWindow(&(*o.MaintenanceWindow))
+	}
+	if nv := s.refText(string(o.TaskRetryMode)); nv != string(o.TaskRetryMode) {
+		s.refUpd = append(s.refUpd, func() { o.TaskRetryMode = jobs.TaskRetryMode(nv) })
+	}
+}
+
+func (s *state) refsOfjobs_CronSchedule(o *jobs.CronSchedule) {
+	if nv := s.refText(string(o.PauseStatus)); nv != string(o.PauseStatus) {
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(nv) })
+	}
+	if nv := s.refText(o.QuartzCronExpression); nv != o.QuartzCronExpression {
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = nv })
+	}
+	if o.SqlCondition != nil {
+		s.refsOfSqlConditionConfiguration(&(*o.SqlCondition))
+	}
+	if nv := s.refText(o.TimezoneId); nv != o.TimezoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+	}
+}
+
+func (s *state) refsOfCronTriggerConfiguration(o *jobs.CronTriggerConfiguration) {
+	if nv := s.refText(o.QuartzCronExpression); nv != o.QuartzCronExpression {
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronExpression = nv })
+	}
+	if nv := s.refText(o.TimezoneId); nv != o.TimezoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+	}
+}
+
+func (s *state) refsOfDashboardTask(o *jobs.DashboardTask) {
+	if nv := s.refText(o.DashboardId); nv != o.DashboardId {
+		s.refUpd = append(s.refUpd, func() { o.DashboardId = nv })
+	}
+	for k0, e0 := range o.Filters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Filters[k0] = e0 })
+		}
+	}
+	if o.Subscription != nil {
+		s.refsOfSubscription(&(*o.Subscription))
+	}
+	if nv := s.refText(o.WarehouseId); nv != o.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+	}
+}
+
+func (s *state) refsOfDbtCloudTask(o *jobs.DbtCloudTask) {
+	if nv := s.refText(o.ConnectionResourceName); nv != o.ConnectionResourceName {
+		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = nv })
+	}
+}
+
+func (s *state) refsOfDbtPlatformTask(o *jobs.DbtPlatformTask) {
+	if nv := s.refText(o.ConnectionResourceName); nv != o.ConnectionResourceName {
+		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = nv })
+	}
+	if nv := s.refText(o.DbtPlatformJobId); nv != o.DbtPlatformJobId {
+		s.refUpd = append(s.refUpd, func() { o.DbtPlatformJobId = nv })
+	}
+}
+
+func (s *state) refsOfDbtTask(o *jobs.DbtTask) {
+	if nv := s.refText(o.Catalog); nv != o.Catalog {
+		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+	}
+	for i0 := range o.Commands {
+		if nv := s.refText(o.Commands[i0]); nv != o.Commands[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Commands[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.ProfilesDirectory); nv != o.ProfilesDirectory {
+		s.refUpd = append(s.refUpd, func() { o.ProfilesDirectory = nv })
+	}
+	if nv := s.refText(o.ProjectDirectory); nv != o.ProjectDirectory {
+		s.refUpd = append(s.refUpd, func() { o.ProjectDirectory = nv })
+	}
+	if nv := s.refText(o.Schema); nv != o.Schema {
+		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+	}
+	if nv := s.refText(string(o.Source)); nv != string(o.Source) {
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+	}
+	if nv := s.refText(o.WarehouseId); nv != o.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+	}
+}
+
+func (s *state) refsOfDeltaTableSource(o *jobs.DeltaTableSource) {
+	if nv := s.refText(o.InputColumn); nv != o.InputColumn {
+		s.refUpd = append(s.refUpd, func() { o.InputColumn = nv })
+	}
+	for i0 := range o.MergeKeyColumns {
+		if nv := s.refText(o.MergeKeyColumns[i0]); nv != o.MergeKeyColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.MergeKeyColumns[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.TableName); nv != o.TableName {
+		s.refUpd = append(s.refUpd, func() { o.TableName = nv })
+	}
+}
+
+func (s *state) refsOfDeploymentSpec(o *jobs.DeploymentSpec) {
+	if nv := s.refText(o.CommandPath); nv != o.CommandPath {
+		s.refUpd = append(s.refUpd, func() { o.CommandPath = nv })
+	}
+	s.refsOfComputeSpec(&o.Compute)
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfFileArrivalTriggerConfiguration(o *jobs.FileArrivalTriggerConfiguration) {
+	if nv := s.refText(o.Url); nv != o.Url {
+		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+	}
+}
+
+func (s *state) refsOfForEachTask(o *jobs.ForEachTask) {
+	if nv := s.refText(o.Inputs); nv != o.Inputs {
+		s.refUpd = append(s.refUpd, func() { o.Inputs = nv })
+	}
+	s.refsOfTask(&o.Task)
+}
+
+func (s *state) refsOfGenAiComputeTask(o *jobs.GenAiComputeTask) {
+	if nv := s.refText(o.Command); nv != o.Command {
+		s.refUpd = append(s.refUpd, func() { o.Command = nv })
+	}
+	if o.Compute != nil {
+		s.refsOfComputeConfig(&(*o.Compute))
+	}
+	if nv := s.refText(o.DlRuntimeImage); nv != o.DlRuntimeImage {
+		s.refUpd = append(s.refUpd, func() { o.DlRuntimeImage = nv })
+	}
+	if nv := s.refText(o.MlflowExperimentName); nv != o.MlflowExperimentName {
+		s.refUpd = append(s.refUpd, func() { o.MlflowExperimentName = nv })
+	}
+	if nv := s.refText(string(o.Source)); nv != string(o.Source) {
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+	}
+	if nv := s.refText(o.TrainingScriptPath); nv != o.TrainingScriptPath {
+		s.refUpd = append(s.refUpd, func() { o.TrainingScriptPath = nv })
+	}
+	if nv := s.refText(o.YamlParameters); nv != o.YamlParameters {
+		s.refUpd = append(s.refUpd, func() { o.YamlParameters = nv })
+	}
+	if nv := s.refText(o.YamlParametersFilePath); nv != o.YamlParametersFilePath {
+		s.refUpd = append(s.refUpd, func() { o.YamlParametersFilePath = nv })
+	}
+}
+
+func (s *state) refsOfGitSnapshot(o *jobs.GitSnapshot) {
+	if nv := s.refText(o.UsedCommit); nv != o.UsedCommit {
+		s.refUpd = append(s.refUpd, func() { o.UsedCommit = nv })
+	}
+}
+
+func (s *state) refsOfjobs_GitSource(o *jobs.GitSource) {
+	if nv := s.refText(o.GitBranch); nv != o.GitBranch {
+		s.refUpd = append(s.refUpd, func() { o.GitBranch = nv })
+	}
+	if nv := s.refText(o.GitCommit); nv != o.GitCommit {
+		s.refUpd = append(s.refUpd, func() { o.GitCommit = nv })
+	}
+	if nv := s.refText(string(o.GitProvider)); nv != string(o.GitProvider) {
+		s.refUpd = append(s.refUpd, func() { o.GitProvider = jobs.GitProvider(nv) })
+	}
+	if o.GitSnapshot != nil {
+		s.refsOfGitSnapshot(&(*o.GitSnapshot))
+	}
+	if nv := s.refText(o.GitTag); nv != o.GitTag {
+		s.refUpd = append(s.refUpd, func() { o.GitTag = nv })
+	}
+	if nv := s.refText(o.GitUrl); nv != o.GitUrl {
+		s.refUpd = append(s.refUpd, func() { o.GitUrl = nv })
+	}
+	if o.JobSource != nil {
+		s.refsOfJobSource(&(*o.JobSource))
+	}
+	if o.SparseCheckout != nil {
+		s.refsOfSparseCheckout(&(*o.SparseCheckout))
+	}
+}
+
+func (s *state) refsOfJobCluster(o *jobs.JobCluster) {
+	if nv := s.refText(o.JobClusterKey); nv != o.JobClusterKey {
+		s.refUpd = append(s.refUpd, func() { o.JobClusterKey = nv })
+	}
+	if o.NewCluster != nil {
+		s.refsOfClusterSpec(&(*o.NewCluster))
+	}
+	if o.ServerlessCompute != nil {
+		s.refsOfJobClusterServerlessCompute(&(*o.ServerlessCompute))
+	}
+	if nv := s.refText(o.ServerlessComputeId); nv != o.ServerlessComputeId {
+		s.refUpd = append(s.refUpd, func() { o.ServerlessComputeId = nv })
+	}
+}
+
+func (s *state) refsOfJobClusterServerlessCompute(o *jobs.JobClusterServerlessCompute) {
+	if nv := s.refText(o.PolicyId); nv != o.PolicyId {
+		s.refUpd = append(s.refUpd, func() { o.PolicyId = nv })
+	}
+}
+
+func (s *state) refsOfJobCompletionTriggerConfiguration(o *jobs.JobCompletionTriggerConfiguration) {
+	if nv := s.refText(string(o.IfStatus)); nv != string(o.IfStatus) {
+		s.refUpd = append(s.refUpd, func() { o.IfStatus = jobs.JobCompletionTriggerConfigurationIfStatus(nv) })
+	}
+	for i0 := range o.Jobs {
+		s.refsOfJobCompletionTriggerConfigurationMonitoredJob(&o.Jobs[i0])
+	}
+}
+
+func (s *state) refsOfJobCompletionTriggerConfigurationMonitoredJob(o *jobs.JobCompletionTriggerConfigurationMonitoredJob) {
+	if nv := s.refText(o.JobId); nv != o.JobId {
+		s.refUpd = append(s.refUpd, func() { o.JobId = nv })
+	}
+	if nv := s.refText(o.WorkspaceId); nv != o.WorkspaceId {
+		s.refUpd = append(s.refUpd, func() { o.WorkspaceId = nv })
+	}
+}
+
+func (s *state) refsOfJobDeployment(o *jobs.JobDeployment) {
+	if nv := s.refText(o.DeploymentId); nv != o.DeploymentId {
+		s.refUpd = append(s.refUpd, func() { o.DeploymentId = nv })
+	}
+	if nv := s.refText(string(o.Kind)); nv != string(o.Kind) {
+		s.refUpd = append(s.refUpd, func() { o.Kind = jobs.JobDeploymentKind(nv) })
+	}
+	if nv := s.refText(o.MetadataFilePath); nv != o.MetadataFilePath {
+		s.refUpd = append(s.refUpd, func() { o.MetadataFilePath = nv })
+	}
+	if nv := s.refText(o.VersionId); nv != o.VersionId {
+		s.refUpd = append(s.refUpd, func() { o.VersionId = nv })
+	}
+}
+
+func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications) {
+	for i0 := range o.OnDurationWarningThresholdExceeded {
+		if nv := s.refText(o.OnDurationWarningThresholdExceeded[i0]); nv != o.OnDurationWarningThresholdExceeded[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnDurationWarningThresholdExceeded[i0] = nv })
+		}
+	}
+	for i0 := range o.OnFailure {
+		if nv := s.refText(o.OnFailure[i0]); nv != o.OnFailure[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnFailure[i0] = nv })
+		}
+	}
+	for i0 := range o.OnMaintenanceComplete {
+		if nv := s.refText(o.OnMaintenanceComplete[i0]); nv != o.OnMaintenanceComplete[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnMaintenanceComplete[i0] = nv })
+		}
+	}
+	for i0 := range o.OnMaintenanceStart {
+		if nv := s.refText(o.OnMaintenanceStart[i0]); nv != o.OnMaintenanceStart[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnMaintenanceStart[i0] = nv })
+		}
+	}
+	for i0 := range o.OnStart {
+		if nv := s.refText(o.OnStart[i0]); nv != o.OnStart[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnStart[i0] = nv })
+		}
+	}
+	for i0 := range o.OnStreamingBacklogExceeded {
+		if nv := s.refText(o.OnStreamingBacklogExceeded[i0]); nv != o.OnStreamingBacklogExceeded[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnStreamingBacklogExceeded[i0] = nv })
+		}
+	}
+	for i0 := range o.OnSuccess {
+		if nv := s.refText(o.OnSuccess[i0]); nv != o.OnSuccess[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnSuccess[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfJobEnvironment(o *jobs.JobEnvironment) {
+	if nv := s.refText(o.EnvironmentKey); nv != o.EnvironmentKey {
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentKey = nv })
+	}
+	if o.Spec != nil {
+		s.refsOfEnvironment(&(*o.Spec))
+	}
+}
+
+func (s *state) refsOfJobEnvironmentVariables(o *jobs.JobEnvironmentVariables) {
+	if nv := s.refText(o.EnvironmentVariablesKey); nv != o.EnvironmentVariablesKey {
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentVariablesKey = nv })
+	}
+	if o.Spec != nil {
+		s.refsOfJobEnvironmentVariablesSpec(&(*o.Spec))
+	}
+}
+
+func (s *state) refsOfJobEnvironmentVariablesSpec(o *jobs.JobEnvironmentVariablesSpec) {
+	for i0 := range o.Files {
+		if nv := s.refText(o.Files[i0]); nv != o.Files[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Files[i0] = nv })
+		}
+	}
+	for k0, e0 := range o.Variables {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Variables[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfJobNotificationSettings(o *jobs.JobNotificationSettings) {
+}
+
+func (s *state) refsOfJobParameterDefinition(o *jobs.JobParameterDefinition) {
+	if nv := s.refText(o.Default); nv != o.Default {
+		s.refUpd = append(s.refUpd, func() { o.Default = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfJobRunAs(o *jobs.JobRunAs) {
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+}
+
+func (s *state) refsOfJobSource(o *jobs.JobSource) {
+	if nv := s.refText(string(o.DirtyState)); nv != string(o.DirtyState) {
+		s.refUpd = append(s.refUpd, func() { o.DirtyState = jobs.JobSourceDirtyState(nv) })
+	}
+	if nv := s.refText(o.ImportFromGitBranch); nv != o.ImportFromGitBranch {
+		s.refUpd = append(s.refUpd, func() { o.ImportFromGitBranch = nv })
+	}
+	if nv := s.refText(o.JobConfigPath); nv != o.JobConfigPath {
+		s.refUpd = append(s.refUpd, func() { o.JobConfigPath = nv })
+	}
+}
+
+func (s *state) refsOfJobsHealthRule(o *jobs.JobsHealthRule) {
+	if nv := s.refText(string(o.Metric)); nv != string(o.Metric) {
+		s.refUpd = append(s.refUpd, func() { o.Metric = jobs.JobsHealthMetric(nv) })
+	}
+	if nv := s.refText(string(o.Op)); nv != string(o.Op) {
+		s.refUpd = append(s.refUpd, func() { o.Op = jobs.JobsHealthOperator(nv) })
+	}
+}
+
+func (s *state) refsOfJobsHealthRules(o *jobs.JobsHealthRules) {
+	for i0 := range o.Rules {
+		s.refsOfJobsHealthRule(&o.Rules[i0])
+	}
+}
+
+func (s *state) refsOfMaintenanceWindow(o *jobs.MaintenanceWindow) {
+	if nv := s.refText(string(o.DayOfWeek)); nv != string(o.DayOfWeek) {
+		s.refUpd = append(s.refUpd, func() { o.DayOfWeek = jobs.DayOfWeek(nv) })
+	}
+	if nv := s.refText(o.TimezoneId); nv != o.TimezoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+	}
+}
+
+func (s *state) refsOfModelTriggerConfiguration(o *jobs.ModelTriggerConfiguration) {
+	for i0 := range o.Aliases {
+		if nv := s.refText(o.Aliases[i0]); nv != o.Aliases[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Aliases[i0] = nv })
+		}
+	}
+	if nv := s.refText(string(o.Condition)); nv != string(o.Condition) {
+		s.refUpd = append(s.refUpd, func() { o.Condition = jobs.ModelTriggerConfigurationCondition(nv) })
+	}
+	if nv := s.refText(o.SecurableName); nv != o.SecurableName {
+		s.refUpd = append(s.refUpd, func() { o.SecurableName = nv })
+	}
+}
+
+func (s *state) refsOfNotebookTask(o *jobs.NotebookTask) {
+	for k0, e0 := range o.BaseParameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.BaseParameters[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.NotebookPath); nv != o.NotebookPath {
+		s.refUpd = append(s.refUpd, func() { o.NotebookPath = nv })
+	}
+	if nv := s.refText(string(o.Source)); nv != string(o.Source) {
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+	}
+	if nv := s.refText(o.WarehouseId); nv != o.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+	}
+}
+
+func (s *state) refsOfPeriodicTriggerConfiguration(o *jobs.PeriodicTriggerConfiguration) {
+	if nv := s.refText(string(o.Unit)); nv != string(o.Unit) {
+		s.refUpd = append(s.refUpd, func() { o.Unit = jobs.PeriodicTriggerConfigurationTimeUnit(nv) })
+	}
+}
+
+func (s *state) refsOfPipelineParams(o *jobs.PipelineParams) {
+	for i0 := range o.FullRefreshSelection {
+		if nv := s.refText(o.FullRefreshSelection[i0]); nv != o.FullRefreshSelection[i0] {
+			s.refUpd = append(s.refUpd, func() { o.FullRefreshSelection[i0] = nv })
+		}
+	}
+	for i0 := range o.RefreshFlowSelection {
+		if nv := s.refText(o.RefreshFlowSelection[i0]); nv != o.RefreshFlowSelection[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RefreshFlowSelection[i0] = nv })
+		}
+	}
+	for i0 := range o.RefreshSelection {
+		if nv := s.refText(o.RefreshSelection[i0]); nv != o.RefreshSelection[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RefreshSelection[i0] = nv })
+		}
+	}
+	for i0 := range o.ResetCheckpointSelection {
+		if nv := s.refText(o.ResetCheckpointSelection[i0]); nv != o.ResetCheckpointSelection[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ResetCheckpointSelection[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfPipelineTask(o *jobs.PipelineTask) {
+	for i0 := range o.FullRefreshSelection {
+		if nv := s.refText(o.FullRefreshSelection[i0]); nv != o.FullRefreshSelection[i0] {
+			s.refUpd = append(s.refUpd, func() { o.FullRefreshSelection[i0] = nv })
+		}
+	}
+	for k0, e0 := range o.Parameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Parameters[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.PipelineId); nv != o.PipelineId {
+		s.refUpd = append(s.refUpd, func() { o.PipelineId = nv })
+	}
+	for i0 := range o.RefreshFlowSelection {
+		if nv := s.refText(o.RefreshFlowSelection[i0]); nv != o.RefreshFlowSelection[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RefreshFlowSelection[i0] = nv })
+		}
+	}
+	for i0 := range o.RefreshSelection {
+		if nv := s.refText(o.RefreshSelection[i0]); nv != o.RefreshSelection[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RefreshSelection[i0] = nv })
+		}
+	}
+	for i0 := range o.ResetCheckpointSelection {
+		if nv := s.refText(o.ResetCheckpointSelection[i0]); nv != o.ResetCheckpointSelection[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ResetCheckpointSelection[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfPowerBiModel(o *jobs.PowerBiModel) {
+	if nv := s.refText(string(o.AuthenticationMethod)); nv != string(o.AuthenticationMethod) {
+		s.refUpd = append(s.refUpd, func() { o.AuthenticationMethod = jobs.AuthenticationMethod(nv) })
+	}
+	if nv := s.refText(o.ModelName); nv != o.ModelName {
+		s.refUpd = append(s.refUpd, func() { o.ModelName = nv })
+	}
+	if nv := s.refText(string(o.StorageMode)); nv != string(o.StorageMode) {
+		s.refUpd = append(s.refUpd, func() { o.StorageMode = jobs.StorageMode(nv) })
+	}
+	if nv := s.refText(o.WorkspaceName); nv != o.WorkspaceName {
+		s.refUpd = append(s.refUpd, func() { o.WorkspaceName = nv })
+	}
+}
+
+func (s *state) refsOfPowerBiTable(o *jobs.PowerBiTable) {
+	if nv := s.refText(o.Catalog); nv != o.Catalog {
+		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.Schema); nv != o.Schema {
+		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+	}
+	if nv := s.refText(string(o.StorageMode)); nv != string(o.StorageMode) {
+		s.refUpd = append(s.refUpd, func() { o.StorageMode = jobs.StorageMode(nv) })
+	}
+}
+
+func (s *state) refsOfPowerBiTask(o *jobs.PowerBiTask) {
+	if nv := s.refText(o.ConnectionResourceName); nv != o.ConnectionResourceName {
+		s.refUpd = append(s.refUpd, func() { o.ConnectionResourceName = nv })
+	}
+	if o.PowerBiModel != nil {
+		s.refsOfPowerBiModel(&(*o.PowerBiModel))
+	}
+	for i0 := range o.Tables {
+		s.refsOfPowerBiTable(&o.Tables[i0])
+	}
+	if nv := s.refText(o.WarehouseId); nv != o.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+	}
+}
+
+func (s *state) refsOfPythonOperatorTask(o *jobs.PythonOperatorTask) {
+	if nv := s.refText(o.Main); nv != o.Main {
+		s.refUpd = append(s.refUpd, func() { o.Main = nv })
+	}
+	for i0 := range o.Parameters {
+		s.refsOfPythonOperatorTaskParameter(&o.Parameters[i0])
+	}
+}
+
+func (s *state) refsOfPythonOperatorTaskParameter(o *jobs.PythonOperatorTaskParameter) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfPythonWheelTask(o *jobs.PythonWheelTask) {
+	if nv := s.refText(o.EntryPoint); nv != o.EntryPoint {
+		s.refUpd = append(s.refUpd, func() { o.EntryPoint = nv })
+	}
+	for k0, e0 := range o.NamedParameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.NamedParameters[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.PackageName); nv != o.PackageName {
+		s.refUpd = append(s.refUpd, func() { o.PackageName = nv })
+	}
+	for i0 := range o.Parameters {
+		if nv := s.refText(o.Parameters[i0]); nv != o.Parameters[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Parameters[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfQualifiedName(o *jobs.QualifiedName) {
+	if nv := s.refText(o.Catalog); nv != o.Catalog {
+		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+	}
+	if nv := s.refText(o.Schema); nv != o.Schema {
+		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+	}
+	if nv := s.refText(o.Table); nv != o.Table {
+		s.refUpd = append(s.refUpd, func() { o.Table = nv })
+	}
+}
+
+func (s *state) refsOfQueueSettings(o *jobs.QueueSettings) {
+}
+
+func (s *state) refsOfRunJobTask(o *jobs.RunJobTask) {
+	for i0 := range o.DbtCommands {
+		if nv := s.refText(o.DbtCommands[i0]); nv != o.DbtCommands[i0] {
+			s.refUpd = append(s.refUpd, func() { o.DbtCommands[i0] = nv })
+		}
+	}
+	for i0 := range o.JarParams {
+		if nv := s.refText(o.JarParams[i0]); nv != o.JarParams[i0] {
+			s.refUpd = append(s.refUpd, func() { o.JarParams[i0] = nv })
+		}
+	}
+	for k0, e0 := range o.JobParameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.JobParameters[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.NotebookParams {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.NotebookParams[k0] = e0 })
+		}
+	}
+	if o.PipelineParams != nil {
+		s.refsOfPipelineParams(&(*o.PipelineParams))
+	}
+	for k0, e0 := range o.PythonNamedParams {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PythonNamedParams[k0] = e0 })
+		}
+	}
+	for i0 := range o.PythonParams {
+		if nv := s.refText(o.PythonParams[i0]); nv != o.PythonParams[i0] {
+			s.refUpd = append(s.refUpd, func() { o.PythonParams[i0] = nv })
+		}
+	}
+	for i0 := range o.SparkSubmitParams {
+		if nv := s.refText(o.SparkSubmitParams[i0]); nv != o.SparkSubmitParams[i0] {
+			s.refUpd = append(s.refUpd, func() { o.SparkSubmitParams[i0] = nv })
+		}
+	}
+	for k0, e0 := range o.SqlParams {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SqlParams[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfSparkJarTask(o *jobs.SparkJarTask) {
+	if nv := s.refText(o.JarUri); nv != o.JarUri {
+		s.refUpd = append(s.refUpd, func() { o.JarUri = nv })
+	}
+	if nv := s.refText(o.MainClassName); nv != o.MainClassName {
+		s.refUpd = append(s.refUpd, func() { o.MainClassName = nv })
+	}
+	for i0 := range o.Parameters {
+		if nv := s.refText(o.Parameters[i0]); nv != o.Parameters[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Parameters[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfSparkPythonTask(o *jobs.SparkPythonTask) {
+	for i0 := range o.Parameters {
+		if nv := s.refText(o.Parameters[i0]); nv != o.Parameters[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Parameters[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.PythonFile); nv != o.PythonFile {
+		s.refUpd = append(s.refUpd, func() { o.PythonFile = nv })
+	}
+	if nv := s.refText(string(o.Source)); nv != string(o.Source) {
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+	}
+}
+
+func (s *state) refsOfSparkSubmitTask(o *jobs.SparkSubmitTask) {
+	for i0 := range o.Parameters {
+		if nv := s.refText(o.Parameters[i0]); nv != o.Parameters[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Parameters[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfSparseCheckout(o *jobs.SparseCheckout) {
+	for i0 := range o.Patterns {
+		if nv := s.refText(o.Patterns[i0]); nv != o.Patterns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Patterns[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfSqlConditionConfiguration(o *jobs.SqlConditionConfiguration) {
+	if o.File != nil {
+		s.refsOfSqlConditionFile(&(*o.File))
+	}
+	if nv := s.refText(o.SqlQueryId); nv != o.SqlQueryId {
+		s.refUpd = append(s.refUpd, func() { o.SqlQueryId = nv })
+	}
+	if nv := s.refText(string(o.TriggerMode)); nv != string(o.TriggerMode) {
+		s.refUpd = append(s.refUpd, func() { o.TriggerMode = jobs.SqlConditionTriggerMode(nv) })
+	}
+	if nv := s.refText(o.WarehouseId); nv != o.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+	}
+}
+
+func (s *state) refsOfSqlConditionFile(o *jobs.SqlConditionFile) {
+	if nv := s.refText(o.Path); nv != o.Path {
+		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+	}
+	if nv := s.refText(string(o.Source)); nv != string(o.Source) {
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+	}
+}
+
+func (s *state) refsOfSqlTask(o *jobs.SqlTask) {
+	if o.Alert != nil {
+		s.refsOfSqlTaskAlert(&(*o.Alert))
+	}
+	if o.Dashboard != nil {
+		s.refsOfSqlTaskDashboard(&(*o.Dashboard))
+	}
+	if o.File != nil {
+		s.refsOfSqlTaskFile(&(*o.File))
+	}
+	for k0, e0 := range o.Parameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Parameters[k0] = e0 })
+		}
+	}
+	if o.Query != nil {
+		s.refsOfSqlTaskQuery(&(*o.Query))
+	}
+	if nv := s.refText(o.WarehouseId); nv != o.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.WarehouseId = nv })
+	}
+}
+
+func (s *state) refsOfSqlTaskAlert(o *jobs.SqlTaskAlert) {
+	if nv := s.refText(o.AlertId); nv != o.AlertId {
+		s.refUpd = append(s.refUpd, func() { o.AlertId = nv })
+	}
+	for i0 := range o.Subscriptions {
+		s.refsOfSqlTaskSubscription(&o.Subscriptions[i0])
+	}
+}
+
+func (s *state) refsOfSqlTaskDashboard(o *jobs.SqlTaskDashboard) {
+	if nv := s.refText(o.CustomSubject); nv != o.CustomSubject {
+		s.refUpd = append(s.refUpd, func() { o.CustomSubject = nv })
+	}
+	if nv := s.refText(o.DashboardId); nv != o.DashboardId {
+		s.refUpd = append(s.refUpd, func() { o.DashboardId = nv })
+	}
+	for i0 := range o.Subscriptions {
+		s.refsOfSqlTaskSubscription(&o.Subscriptions[i0])
+	}
+}
+
+func (s *state) refsOfSqlTaskFile(o *jobs.SqlTaskFile) {
+	if nv := s.refText(o.Path); nv != o.Path {
+		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+	}
+	if nv := s.refText(string(o.Source)); nv != string(o.Source) {
+		s.refUpd = append(s.refUpd, func() { o.Source = jobs.Source(nv) })
+	}
+}
+
+func (s *state) refsOfSqlTaskQuery(o *jobs.SqlTaskQuery) {
+	if nv := s.refText(o.QueryId); nv != o.QueryId {
+		s.refUpd = append(s.refUpd, func() { o.QueryId = nv })
+	}
+}
+
+func (s *state) refsOfSqlTaskSubscription(o *jobs.SqlTaskSubscription) {
+	if nv := s.refText(o.DestinationId); nv != o.DestinationId {
+		s.refUpd = append(s.refUpd, func() { o.DestinationId = nv })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+}
+
+func (s *state) refsOfSubscription(o *jobs.Subscription) {
+	if o.Attachment != nil {
+		s.refsOfSubscriptionAttachment(&(*o.Attachment))
+	}
+	if nv := s.refText(o.CustomSubject); nv != o.CustomSubject {
+		s.refUpd = append(s.refUpd, func() { o.CustomSubject = nv })
+	}
+	for i0 := range o.Subscribers {
+		s.refsOfSubscriptionSubscriber(&o.Subscribers[i0])
+	}
+}
+
+func (s *state) refsOfSubscriptionAttachment(o *jobs.SubscriptionAttachment) {
+	if o.DataAttachment != nil {
+		s.refsOfSubscriptionAttachmentDataAttachment(&(*o.DataAttachment))
+	}
+	if o.PageAttachment != nil {
+		s.refsOfSubscriptionAttachmentPageAttachment(&(*o.PageAttachment))
+	}
+}
+
+func (s *state) refsOfSubscriptionAttachmentDataAttachment(o *jobs.SubscriptionAttachmentDataAttachment) {
+	if nv := s.refText(string(o.FileFormat)); nv != string(o.FileFormat) {
+		s.refUpd = append(s.refUpd, func() { o.FileFormat = jobs.SubscriptionAttachmentDataAttachmentFileFormat(nv) })
+	}
+	for i0 := range o.Widgets {
+		s.refsOfSubscriptionAttachmentDataAttachmentWidget(&o.Widgets[i0])
+	}
+}
+
+func (s *state) refsOfSubscriptionAttachmentDataAttachmentWidget(o *jobs.SubscriptionAttachmentDataAttachmentWidget) {
+	if nv := s.refText(o.PageId); nv != o.PageId {
+		s.refUpd = append(s.refUpd, func() { o.PageId = nv })
+	}
+	if nv := s.refText(o.WidgetId); nv != o.WidgetId {
+		s.refUpd = append(s.refUpd, func() { o.WidgetId = nv })
+	}
+}
+
+func (s *state) refsOfSubscriptionAttachmentPageAttachment(o *jobs.SubscriptionAttachmentPageAttachment) {
+	for i0 := range o.PageIds {
+		if nv := s.refText(o.PageIds[i0]); nv != o.PageIds[i0] {
+			s.refUpd = append(s.refUpd, func() { o.PageIds[i0] = nv })
+		}
+	}
+	if nv := s.refText(string(o.PageSelection)); nv != string(o.PageSelection) {
+		s.refUpd = append(s.refUpd, func() { o.PageSelection = jobs.SubscriptionAttachmentPageAttachmentPageSelection(nv) })
+	}
+}
+
+func (s *state) refsOfSubscriptionSubscriber(o *jobs.SubscriptionSubscriber) {
+	if nv := s.refText(o.DestinationId); nv != o.DestinationId {
+		s.refUpd = append(s.refUpd, func() { o.DestinationId = nv })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+}
+
+func (s *state) refsOfTableUpdateTriggerConfiguration(o *jobs.TableUpdateTriggerConfiguration) {
+	if nv := s.refText(string(o.Condition)); nv != string(o.Condition) {
+		s.refUpd = append(s.refUpd, func() { o.Condition = jobs.Condition(nv) })
+	}
+	for i0 := range o.TableNames {
+		if nv := s.refText(o.TableNames[i0]); nv != o.TableNames[i0] {
+			s.refUpd = append(s.refUpd, func() { o.TableNames[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfTask(o *jobs.Task) {
+	if o.AiFunctionTask != nil {
+		s.refsOfAiFunctionTask(&(*o.AiFunctionTask))
+	}
+	if o.AiRuntimeTask != nil {
+		s.refsOfAiRuntimeTask(&(*o.AiRuntimeTask))
+	}
+	if o.AlertTask != nil {
+		s.refsOfAlertTask(&(*o.AlertTask))
+	}
+	if o.CleanRoomsNotebookTask != nil {
+		s.refsOfCleanRoomsNotebookTask(&(*o.CleanRoomsNotebookTask))
+	}
+	if o.Compute != nil {
+		s.refsOfCompute(&(*o.Compute))
+	}
+	if o.ConditionTask != nil {
+		s.refsOfConditionTask(&(*o.ConditionTask))
+	}
+	if o.DashboardTask != nil {
+		s.refsOfDashboardTask(&(*o.DashboardTask))
+	}
+	if o.DbtCloudTask != nil {
+		s.refsOfDbtCloudTask(&(*o.DbtCloudTask))
+	}
+	if o.DbtPlatformTask != nil {
+		s.refsOfDbtPlatformTask(&(*o.DbtPlatformTask))
+	}
+	if o.DbtTask != nil {
+		s.refsOfDbtTask(&(*o.DbtTask))
+	}
+	for i0 := range o.DependsOn {
+		s.refsOfTaskDependency(&o.DependsOn[i0])
+	}
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if o.EmailNotifications != nil {
+		s.refsOfTaskEmailNotifications(&(*o.EmailNotifications))
+	}
+	if nv := s.refText(o.EnvironmentKey); nv != o.EnvironmentKey {
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentKey = nv })
+	}
+	if nv := s.refText(o.EnvironmentVariablesKey); nv != o.EnvironmentVariablesKey {
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentVariablesKey = nv })
+	}
+	if nv := s.refText(o.ExistingClusterId); nv != o.ExistingClusterId {
+		s.refUpd = append(s.refUpd, func() { o.ExistingClusterId = nv })
+	}
+	if o.ForEachTask != nil {
+		s.refsOfForEachTask(&(*o.ForEachTask))
+	}
+	if o.GenAiComputeTask != nil {
+		s.refsOfGenAiComputeTask(&(*o.GenAiComputeTask))
+	}
+	if o.Health != nil {
+		s.refsOfJobsHealthRules(&(*o.Health))
+	}
+	if nv := s.refText(o.JobClusterKey); nv != o.JobClusterKey {
+		s.refUpd = append(s.refUpd, func() { o.JobClusterKey = nv })
+	}
+	for i0 := range o.Libraries {
+		s.refsOfLibrary(&o.Libraries[i0])
+	}
+	if o.NewCluster != nil {
+		s.refsOfClusterSpec(&(*o.NewCluster))
+	}
+	if o.NotebookTask != nil {
+		s.refsOfNotebookTask(&(*o.NotebookTask))
+	}
+	if o.NotificationSettings != nil {
+		s.refsOfTaskNotificationSettings(&(*o.NotificationSettings))
+	}
+	if o.PipelineTask != nil {
+		s.refsOfPipelineTask(&(*o.PipelineTask))
+	}
+	if o.PowerBiTask != nil {
+		s.refsOfPowerBiTask(&(*o.PowerBiTask))
+	}
+	if o.PythonOperatorTask != nil {
+		s.refsOfPythonOperatorTask(&(*o.PythonOperatorTask))
+	}
+	if o.PythonWheelTask != nil {
+		s.refsOfPythonWheelTask(&(*o.PythonWheelTask))
+	}
+	if nv := s.refText(string(o.RunIf)); nv != string(o.RunIf) {
+		s.refUpd = append(s.refUpd, func() { o.RunIf = jobs.RunIf(nv) })
+	}
+	if o.RunJobTask != nil {
+		s.refsOfRunJobTask(&(*o.RunJobTask))
+	}
+	if o.SparkJarTask != nil {
+		s.refsOfSparkJarTask(&(*o.SparkJarTask))
+	}
+	if o.SparkPythonTask != nil {
+		s.refsOfSparkPythonTask(&(*o.SparkPythonTask))
+	}
+	if o.SparkSubmitTask != nil {
+		s.refsOfSparkSubmitTask(&(*o.SparkSubmitTask))
+	}
+	if o.SqlTask != nil {
+		s.refsOfSqlTask(&(*o.SqlTask))
+	}
+	if nv := s.refText(o.TaskKey); nv != o.TaskKey {
+		s.refUpd = append(s.refUpd, func() { o.TaskKey = nv })
+	}
+	if o.WebhookNotifications != nil {
+		s.refsOfWebhookNotifications(&(*o.WebhookNotifications))
+	}
+}
+
+func (s *state) refsOfTaskDependency(o *jobs.TaskDependency) {
+	if nv := s.refText(o.Outcome); nv != o.Outcome {
+		s.refUpd = append(s.refUpd, func() { o.Outcome = nv })
+	}
+	if nv := s.refText(o.TaskKey); nv != o.TaskKey {
+		s.refUpd = append(s.refUpd, func() { o.TaskKey = nv })
+	}
+}
+
+func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications) {
+	for i0 := range o.OnDurationWarningThresholdExceeded {
+		if nv := s.refText(o.OnDurationWarningThresholdExceeded[i0]); nv != o.OnDurationWarningThresholdExceeded[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnDurationWarningThresholdExceeded[i0] = nv })
+		}
+	}
+	for i0 := range o.OnFailure {
+		if nv := s.refText(o.OnFailure[i0]); nv != o.OnFailure[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnFailure[i0] = nv })
+		}
+	}
+	for i0 := range o.OnMaintenanceComplete {
+		if nv := s.refText(o.OnMaintenanceComplete[i0]); nv != o.OnMaintenanceComplete[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnMaintenanceComplete[i0] = nv })
+		}
+	}
+	for i0 := range o.OnMaintenanceStart {
+		if nv := s.refText(o.OnMaintenanceStart[i0]); nv != o.OnMaintenanceStart[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnMaintenanceStart[i0] = nv })
+		}
+	}
+	for i0 := range o.OnStart {
+		if nv := s.refText(o.OnStart[i0]); nv != o.OnStart[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnStart[i0] = nv })
+		}
+	}
+	for i0 := range o.OnStreamingBacklogExceeded {
+		if nv := s.refText(o.OnStreamingBacklogExceeded[i0]); nv != o.OnStreamingBacklogExceeded[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnStreamingBacklogExceeded[i0] = nv })
+		}
+	}
+	for i0 := range o.OnSuccess {
+		if nv := s.refText(o.OnSuccess[i0]); nv != o.OnSuccess[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnSuccess[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfTaskNotificationSettings(o *jobs.TaskNotificationSettings) {
+}
+
+func (s *state) refsOfTriggerConfiguration(o *jobs.TriggerConfiguration) {
+	if o.Continuous != nil {
+		s.refsOfContinuousTriggerConfiguration(&(*o.Continuous))
+	}
+	if o.FileArrival != nil {
+		s.refsOfFileArrivalTriggerConfiguration(&(*o.FileArrival))
+	}
+	if o.JobCompletion != nil {
+		s.refsOfJobCompletionTriggerConfiguration(&(*o.JobCompletion))
+	}
+	if o.Model != nil {
+		s.refsOfModelTriggerConfiguration(&(*o.Model))
+	}
+	if o.Overrides != nil {
+		s.refsOfTriggerConfigurationOverrides(&(*o.Overrides))
+	}
+	if nv := s.refText(string(o.PauseStatus)); nv != string(o.PauseStatus) {
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(nv) })
+	}
+	if o.Periodic != nil {
+		s.refsOfPeriodicTriggerConfiguration(&(*o.Periodic))
+	}
+	if o.Schedule != nil {
+		s.refsOfCronTriggerConfiguration(&(*o.Schedule))
+	}
+	if o.SqlCondition != nil {
+		s.refsOfSqlConditionConfiguration(&(*o.SqlCondition))
+	}
+	if o.TableUpdate != nil {
+		s.refsOfTableUpdateTriggerConfiguration(&(*o.TableUpdate))
+	}
+}
+
+func (s *state) refsOfTriggerConfigurationOverrides(o *jobs.TriggerConfigurationOverrides) {
+	for k0, e0 := range o.JobParameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.JobParameters[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfTriggerSettings(o *jobs.TriggerSettings) {
+	if o.FileArrival != nil {
+		s.refsOfFileArrivalTriggerConfiguration(&(*o.FileArrival))
+	}
+	if o.JobCompletion != nil {
+		s.refsOfJobCompletionTriggerConfiguration(&(*o.JobCompletion))
+	}
+	if o.Model != nil {
+		s.refsOfModelTriggerConfiguration(&(*o.Model))
+	}
+	if nv := s.refText(string(o.PauseStatus)); nv != string(o.PauseStatus) {
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = jobs.PauseStatus(nv) })
+	}
+	if o.Periodic != nil {
+		s.refsOfPeriodicTriggerConfiguration(&(*o.Periodic))
+	}
+	if o.SqlCondition != nil {
+		s.refsOfSqlConditionConfiguration(&(*o.SqlCondition))
+	}
+	if o.TableUpdate != nil {
+		s.refsOfTableUpdateTriggerConfiguration(&(*o.TableUpdate))
+	}
+}
+
+func (s *state) refsOfVolumeSource(o *jobs.VolumeSource) {
+	if nv := s.refText(o.VolumePath); nv != o.VolumePath {
+		s.refUpd = append(s.refUpd, func() { o.VolumePath = nv })
+	}
+}
+
+func (s *state) refsOfWebhook(o *jobs.Webhook) {
+	if nv := s.refText(o.Id); nv != o.Id {
+		s.refUpd = append(s.refUpd, func() { o.Id = nv })
+	}
+}
+
+func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications) {
+	for i0 := range o.OnDurationWarningThresholdExceeded {
+		s.refsOfWebhook(&o.OnDurationWarningThresholdExceeded[i0])
+	}
+	for i0 := range o.OnFailure {
+		s.refsOfWebhook(&o.OnFailure[i0])
+	}
+	for i0 := range o.OnMaintenanceComplete {
+		s.refsOfWebhook(&o.OnMaintenanceComplete[i0])
+	}
+	for i0 := range o.OnMaintenanceStart {
+		s.refsOfWebhook(&o.OnMaintenanceStart[i0])
+	}
+	for i0 := range o.OnStart {
+		s.refsOfWebhook(&o.OnStart[i0])
+	}
+	for i0 := range o.OnStreamingBacklogExceeded {
+		s.refsOfWebhook(&o.OnStreamingBacklogExceeded[i0])
+	}
+	for i0 := range o.OnSuccess {
+		s.refsOfWebhook(&o.OnSuccess[i0])
+	}
+}
+
+func (s *state) refsOfAggregationFunction(o *ml.AggregationFunction) {
+	if o.ApproxCountDistinct != nil {
+		s.refsOfApproxCountDistinctFunction(&(*o.ApproxCountDistinct))
+	}
+	if o.ApproxPercentile != nil {
+		s.refsOfApproxPercentileFunction(&(*o.ApproxPercentile))
+	}
+	if o.Avg != nil {
+		s.refsOfAvgFunction(&(*o.Avg))
+	}
+	if o.CountFunction != nil {
+		s.refsOfCountFunction(&(*o.CountFunction))
+	}
+	if o.First != nil {
+		s.refsOfFirstFunction(&(*o.First))
+	}
+	if o.FirstDistinct != nil {
+		s.refsOfFirstDistinctFunction(&(*o.FirstDistinct))
+	}
+	if o.FirstN != nil {
+		s.refsOfFirstNFunction(&(*o.FirstN))
+	}
+	if o.Last != nil {
+		s.refsOfLastFunction(&(*o.Last))
+	}
+	if o.LastDistinct != nil {
+		s.refsOfLastDistinctFunction(&(*o.LastDistinct))
+	}
+	if o.LastN != nil {
+		s.refsOfLastNFunction(&(*o.LastN))
+	}
+	if o.Max != nil {
+		s.refsOfMaxFunction(&(*o.Max))
+	}
+	if o.Min != nil {
+		s.refsOfMinFunction(&(*o.Min))
+	}
+	if o.StddevPop != nil {
+		s.refsOfStddevPopFunction(&(*o.StddevPop))
+	}
+	if o.StddevSamp != nil {
+		s.refsOfStddevSampFunction(&(*o.StddevSamp))
+	}
+	if o.Sum != nil {
+		s.refsOfSumFunction(&(*o.Sum))
+	}
+	if o.TimeWindow != nil {
+		s.refsOfTimeWindow(&(*o.TimeWindow))
+	}
+	if o.VarPop != nil {
+		s.refsOfVarPopFunction(&(*o.VarPop))
+	}
+	if o.VarSamp != nil {
+		s.refsOfVarSampFunction(&(*o.VarSamp))
+	}
+}
+
+func (s *state) refsOfApproxCountDistinctFunction(o *ml.ApproxCountDistinctFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfApproxPercentileFunction(o *ml.ApproxPercentileFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfAvgFunction(o *ml.AvgFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfColumnIdentifier(o *ml.ColumnIdentifier) {
+	if nv := s.refText(o.VariantExprPath); nv != o.VariantExprPath {
+		s.refUpd = append(s.refUpd, func() { o.VariantExprPath = nv })
+	}
+}
+
+func (s *state) refsOfColumnSelection(o *ml.ColumnSelection) {
+	if nv := s.refText(o.Column); nv != o.Column {
+		s.refUpd = append(s.refUpd, func() { o.Column = nv })
+	}
+}
+
+func (s *state) refsOfContinuousWindow(o *ml.ContinuousWindow) {
+	if nv := s.refText(o.Offset); nv != o.Offset {
+		s.refUpd = append(s.refUpd, func() { o.Offset = nv })
+	}
+	if nv := s.refText(o.WindowDuration); nv != o.WindowDuration {
+		s.refUpd = append(s.refUpd, func() { o.WindowDuration = nv })
+	}
+}
+
+func (s *state) refsOfCountFunction(o *ml.CountFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfml_CronSchedule(o *ml.CronSchedule) {
+	if nv := s.refText(o.CronExpression); nv != o.CronExpression {
+		s.refUpd = append(s.refUpd, func() { o.CronExpression = nv })
+	}
+	if nv := s.refText(string(o.Mode)); nv != string(o.Mode) {
+		s.refUpd = append(s.refUpd, func() { o.Mode = ml.CronScheduleMode(nv) })
+	}
+	if nv := s.refText(o.TimezoneId); nv != o.TimezoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+	}
+}
+
+func (s *state) refsOfCustomUdf(o *ml.CustomUdf) {
+	if nv := s.refText(o.FunctionPath); nv != o.FunctionPath {
+		s.refUpd = append(s.refUpd, func() { o.FunctionPath = nv })
+	}
+	for i0 := range o.InputBindings {
+		s.refsOfInputBinding(&o.InputBindings[i0])
+	}
+}
+
+func (s *state) refsOfDataSource(o *ml.DataSource) {
+	if o.DeltaTableSource != nil {
+		s.refsOfml_DeltaTableSource(&(*o.DeltaTableSource))
+	}
+	if o.FeatureViewSource != nil {
+		s.refsOfFeatureViewSource(&(*o.FeatureViewSource))
+	}
+	if o.IcebergTableSource != nil {
+		s.refsOfIcebergTableSource(&(*o.IcebergTableSource))
+	}
+	if o.KafkaSource != nil {
+		s.refsOfKafkaSource(&(*o.KafkaSource))
+	}
+	if o.Lateness != nil {
+		s.refsOfSourceLateness(&(*o.Lateness))
+	}
+	if o.RequestSource != nil {
+		s.refsOfRequestSource(&(*o.RequestSource))
+	}
+	if o.SdpSource != nil {
+		s.refsOfSdpSource(&(*o.SdpSource))
+	}
+	if o.StreamSource != nil {
+		s.refsOfStreamSource(&(*o.StreamSource))
+	}
+}
+
+func (s *state) refsOfDatePartition(o *ml.DatePartition) {
+	if nv := s.refText(o.Column); nv != o.Column {
+		s.refUpd = append(s.refUpd, func() { o.Column = nv })
+	}
+	if nv := s.refText(o.SparkDatetimeFormat); nv != o.SparkDatetimeFormat {
+		s.refUpd = append(s.refUpd, func() { o.SparkDatetimeFormat = nv })
+	}
+}
+
+func (s *state) refsOfDeclarativeFeature(o *ml.DeclarativeFeature) {
+	if nv := s.refText(o.Feature); nv != o.Feature {
+		s.refUpd = append(s.refUpd, func() { o.Feature = nv })
+	}
+}
+
+func (s *state) refsOfDefaultValue(o *ml.DefaultValue) {
+	if nv := s.refText(o.DefaultValue); nv != o.DefaultValue {
+		s.refUpd = append(s.refUpd, func() { o.DefaultValue = nv })
+	}
+	if nv := s.refText(o.Feature); nv != o.Feature {
+		s.refUpd = append(s.refUpd, func() { o.Feature = nv })
+	}
+}
+
+func (s *state) refsOfml_DeltaTableSource(o *ml.DeltaTableSource) {
+	if nv := s.refText(o.DataframeSchema); nv != o.DataframeSchema {
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+	}
+	if o.DatePartition != nil {
+		s.refsOfDatePartition(&(*o.DatePartition))
+	}
+	for i0 := range o.EntityColumns {
+		if nv := s.refText(o.EntityColumns[i0]); nv != o.EntityColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.EntityColumns[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.FilterCondition); nv != o.FilterCondition {
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+	}
+	if nv := s.refText(o.FullName); nv != o.FullName {
+		s.refUpd = append(s.refUpd, func() { o.FullName = nv })
+	}
+	if nv := s.refText(o.TimeseriesColumn); nv != o.TimeseriesColumn {
+		s.refUpd = append(s.refUpd, func() { o.TimeseriesColumn = nv })
+	}
+	if nv := s.refText(o.TransformationSql); nv != o.TransformationSql {
+		s.refUpd = append(s.refUpd, func() { o.TransformationSql = nv })
+	}
+}
+
+func (s *state) refsOfEntityBinding(o *ml.EntityBinding) {
+	if nv := s.refText(o.Entity); nv != o.Entity {
+		s.refUpd = append(s.refUpd, func() { o.Entity = nv })
+	}
+	s.refsOfInputReference(&o.Input)
+}
+
+func (s *state) refsOfEntityColumn(o *ml.EntityColumn) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfExperimentTag(o *ml.ExperimentTag) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfExperimentTraceLocation(o *ml.ExperimentTraceLocation) {
+	if o.UcTraceLocation != nil {
+		s.refsOfUcTraceLocation(&(*o.UcTraceLocation))
+	}
+}
+
+func (s *state) refsOfExternalTrigger(o *ml.ExternalTrigger) {
+}
+
+func (s *state) refsOfFeatureFunction(o *ml.FeatureFunction) {
+	for i0 := range o.InputBindings {
+		s.refsOfFeatureFunctionInputBinding(&o.InputBindings[i0])
+	}
+	if nv := s.refText(o.Output); nv != o.Output {
+		s.refUpd = append(s.refUpd, func() { o.Output = nv })
+	}
+	if nv := s.refText(o.Udf); nv != o.Udf {
+		s.refUpd = append(s.refUpd, func() { o.Udf = nv })
+	}
+}
+
+func (s *state) refsOfFeatureFunctionInputBinding(o *ml.FeatureFunctionInputBinding) {
+	if nv := s.refText(o.BoundFeature); nv != o.BoundFeature {
+		s.refUpd = append(s.refUpd, func() { o.BoundFeature = nv })
+	}
+	if nv := s.refText(o.Parameter); nv != o.Parameter {
+		s.refUpd = append(s.refUpd, func() { o.Parameter = nv })
+	}
+}
+
+func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup) {
+	for i0 := range o.DefaultValues {
+		s.refsOfDefaultValue(&o.DefaultValues[i0])
+	}
+	for i0 := range o.FeatureNames {
+		if nv := s.refText(o.FeatureNames[i0]); nv != o.FeatureNames[i0] {
+			s.refUpd = append(s.refUpd, func() { o.FeatureNames[i0] = nv })
+		}
+	}
+	if o.LookbackWindow != nil {
+		s.refsOfDuration(&(*o.LookbackWindow))
+	}
+	for i0 := range o.LookupKeys {
+		if nv := s.refText(o.LookupKeys[i0]); nv != o.LookupKeys[i0] {
+			s.refUpd = append(s.refUpd, func() { o.LookupKeys[i0] = nv })
+		}
+	}
+	for i0 := range o.RenameOutputs {
+		s.refsOfRenameOutput(&o.RenameOutputs[i0])
+	}
+	if nv := s.refText(o.Table); nv != o.Table {
+		s.refUpd = append(s.refUpd, func() { o.Table = nv })
+	}
+	for i0 := range o.TimestampLookupKeys {
+		if nv := s.refText(o.TimestampLookupKeys[i0]); nv != o.TimestampLookupKeys[i0] {
+			s.refUpd = append(s.refUpd, func() { o.TimestampLookupKeys[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfFeatureReference(o *ml.FeatureReference) {
+	if nv := s.refText(o.Feature); nv != o.Feature {
+		s.refUpd = append(s.refUpd, func() { o.Feature = nv })
+	}
+}
+
+func (s *state) refsOfFeatureViewSource(o *ml.FeatureViewSource) {
+	for i0 := range o.FeatureReferences {
+		s.refsOfFeatureReference(&o.FeatureReferences[i0])
+	}
+}
+
+func (s *state) refsOfFeatures(o *ml.Features) {
+	if o.DeclarativeFeature != nil {
+		s.refsOfDeclarativeFeature(&(*o.DeclarativeFeature))
+	}
+	if o.FeatureFunction != nil {
+		s.refsOfFeatureFunction(&(*o.FeatureFunction))
+	}
+	if o.FeatureLookup != nil {
+		s.refsOfFeatureLookup(&(*o.FeatureLookup))
+	}
+}
+
+func (s *state) refsOfFieldDefinition(o *ml.FieldDefinition) {
+	if nv := s.refText(string(o.DataType)); nv != string(o.DataType) {
+		s.refUpd = append(s.refUpd, func() { o.DataType = ml.ScalarDataType(nv) })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfFirstDistinctFunction(o *ml.FirstDistinctFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfFirstFunction(o *ml.FirstFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfFirstNFunction(o *ml.FirstNFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfFlatSchema(o *ml.FlatSchema) {
+	for i0 := range o.Fields {
+		s.refsOfFieldDefinition(&o.Fields[i0])
+	}
+}
+
+func (s *state) refsOfFunction(o *ml.Function) {
+	if o.AggregationFunction != nil {
+		s.refsOfAggregationFunction(&(*o.AggregationFunction))
+	}
+	if o.ColumnSelection != nil {
+		s.refsOfColumnSelection(&(*o.ColumnSelection))
+	}
+	if o.CustomUdf != nil {
+		s.refsOfCustomUdf(&(*o.CustomUdf))
+	}
+	for i0 := range o.ExtraParameters {
+		s.refsOfFunctionExtraParameter(&o.ExtraParameters[i0])
+	}
+	if nv := s.refText(string(o.FunctionType)); nv != string(o.FunctionType) {
+		s.refUpd = append(s.refUpd, func() { o.FunctionType = ml.FunctionFunctionType(nv) })
+	}
+	if o.Lookup != nil {
+		s.refsOfLookup(&(*o.Lookup))
+	}
+	if o.SecondaryKeys != nil {
+		s.refsOfSecondaryKeys(&(*o.SecondaryKeys))
+	}
+}
+
+func (s *state) refsOfFunctionExtraParameter(o *ml.FunctionExtraParameter) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfIcebergTableSource(o *ml.IcebergTableSource) {
+	if nv := s.refText(o.DataframeSchema); nv != o.DataframeSchema {
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+	}
+	if o.DatePartition != nil {
+		s.refsOfDatePartition(&(*o.DatePartition))
+	}
+	if nv := s.refText(o.FilterCondition); nv != o.FilterCondition {
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+	}
+	if nv := s.refText(o.FullName); nv != o.FullName {
+		s.refUpd = append(s.refUpd, func() { o.FullName = nv })
+	}
+	if nv := s.refText(o.TransformationSql); nv != o.TransformationSql {
+		s.refUpd = append(s.refUpd, func() { o.TransformationSql = nv })
+	}
+}
+
+func (s *state) refsOfInputBinding(o *ml.InputBinding) {
+	if nv := s.refText(o.Column); nv != o.Column {
+		s.refUpd = append(s.refUpd, func() { o.Column = nv })
+	}
+	if nv := s.refText(o.Parameter); nv != o.Parameter {
+		s.refUpd = append(s.refUpd, func() { o.Parameter = nv })
+	}
+}
+
+func (s *state) refsOfInputReference(o *ml.InputReference) {
+	if o.Feature != nil {
+		s.refsOfFeatureReference(&(*o.Feature))
+	}
+}
+
+func (s *state) refsOfJobContext(o *ml.JobContext) {
+}
+
+func (s *state) refsOfKafkaSource(o *ml.KafkaSource) {
+	for i0 := range o.EntityColumnIdentifiers {
+		s.refsOfColumnIdentifier(&o.EntityColumnIdentifiers[i0])
+	}
+	if nv := s.refText(o.FilterCondition); nv != o.FilterCondition {
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if o.TimeseriesColumnIdentifier != nil {
+		s.refsOfColumnIdentifier(&(*o.TimeseriesColumnIdentifier))
+	}
+}
+
+func (s *state) refsOfLastDistinctFunction(o *ml.LastDistinctFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfLastFunction(o *ml.LastFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfLastNFunction(o *ml.LastNFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfLineageContext(o *ml.LineageContext) {
+	if o.JobContext != nil {
+		s.refsOfJobContext(&(*o.JobContext))
+	}
+}
+
+func (s *state) refsOfLookup(o *ml.Lookup) {
+	for i0 := range o.Entities {
+		s.refsOfEntityBinding(&o.Entities[i0])
+	}
+	s.refsOfFeatureReference(&o.Feature)
+}
+
+func (s *state) refsOfMaterializationDurationWarningNotification(o *ml.MaterializationDurationWarningNotification) {
+	for i0 := range o.DestinationIds {
+		if nv := s.refText(o.DestinationIds[i0]); nv != o.DestinationIds[i0] {
+			s.refUpd = append(s.refUpd, func() { o.DestinationIds[i0] = nv })
+		}
+	}
+	for i0 := range o.EmailAddresses {
+		if nv := s.refText(o.EmailAddresses[i0]); nv != o.EmailAddresses[i0] {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses[i0] = nv })
+		}
+	}
+	s.refsOfDuration(&o.Threshold)
+}
+
+func (s *state) refsOfMaterializationFailureNotification(o *ml.MaterializationFailureNotification) {
+	for i0 := range o.DestinationIds {
+		if nv := s.refText(o.DestinationIds[i0]); nv != o.DestinationIds[i0] {
+			s.refUpd = append(s.refUpd, func() { o.DestinationIds[i0] = nv })
+		}
+	}
+	for i0 := range o.EmailAddresses {
+		if nv := s.refText(o.EmailAddresses[i0]); nv != o.EmailAddresses[i0] {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfMaterializationNotifications(o *ml.MaterializationNotifications) {
+	if o.OnDurationWarning != nil {
+		s.refsOfMaterializationDurationWarningNotification(&(*o.OnDurationWarning))
+	}
+	if o.OnFailure != nil {
+		s.refsOfMaterializationFailureNotification(&(*o.OnFailure))
+	}
+	if o.OnSuccess != nil {
+		s.refsOfMaterializationSuccessNotification(&(*o.OnSuccess))
+	}
+}
+
+func (s *state) refsOfMaterializationSuccessNotification(o *ml.MaterializationSuccessNotification) {
+	for i0 := range o.DestinationIds {
+		if nv := s.refText(o.DestinationIds[i0]); nv != o.DestinationIds[i0] {
+			s.refUpd = append(s.refUpd, func() { o.DestinationIds[i0] = nv })
+		}
+	}
+	for i0 := range o.EmailAddresses {
+		if nv := s.refText(o.EmailAddresses[i0]); nv != o.EmailAddresses[i0] {
+			s.refUpd = append(s.refUpd, func() { o.EmailAddresses[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature) {
+	if nv := s.refText(o.BudgetPolicyId); nv != o.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = nv })
+	}
+	if nv := s.refText(o.CronSchedule); nv != o.CronSchedule {
+		s.refUpd = append(s.refUpd, func() { o.CronSchedule = nv })
+	}
+	if o.CronScheduleTrigger != nil {
+		s.refsOfml_CronSchedule(&(*o.CronScheduleTrigger))
+	}
+	if o.ExternalTrigger != nil {
+		s.refsOfExternalTrigger(&(*o.ExternalTrigger))
+	}
+	if nv := s.refText(o.FeatureName); nv != o.FeatureName {
+		s.refUpd = append(s.refUpd, func() { o.FeatureName = nv })
+	}
+	if nv := s.refText(o.LastMaterializationTime); nv != o.LastMaterializationTime {
+		s.refUpd = append(s.refUpd, func() { o.LastMaterializationTime = nv })
+	}
+	if nv := s.refText(o.LatestBackfillOperation); nv != o.LatestBackfillOperation {
+		s.refUpd = append(s.refUpd, func() { o.LatestBackfillOperation = nv })
+	}
+	if nv := s.refText(o.MaterializationSetId); nv != o.MaterializationSetId {
+		s.refUpd = append(s.refUpd, func() { o.MaterializationSetId = nv })
+	}
+	if nv := s.refText(o.MaterializedFeatureId); nv != o.MaterializedFeatureId {
+		s.refUpd = append(s.refUpd, func() { o.MaterializedFeatureId = nv })
+	}
+	if o.Notifications != nil {
+		s.refsOfMaterializationNotifications(&(*o.Notifications))
+	}
+	if o.OfflineStoreConfig != nil {
+		s.refsOfOfflineStoreConfig(&(*o.OfflineStoreConfig))
+	}
+	if o.OnlineStoreConfig != nil {
+		s.refsOfOnlineStoreConfig(&(*o.OnlineStoreConfig))
+	}
+	if o.Operations != nil {
+		s.refsOfMaterializedFeatureOperations(&(*o.Operations))
+	}
+	if nv := s.refText(o.PipelineId); nv != o.PipelineId {
+		s.refUpd = append(s.refUpd, func() { o.PipelineId = nv })
+	}
+	if nv := s.refText(string(o.PipelineScheduleState)); nv != string(o.PipelineScheduleState) {
+		s.refUpd = append(s.refUpd, func() { o.PipelineScheduleState = ml.MaterializedFeaturePipelineScheduleState(nv) })
+	}
+	if o.StreamingMode != nil {
+		s.refsOfStreamingMode(&(*o.StreamingMode))
+	}
+	if nv := s.refText(o.TableName); nv != o.TableName {
+		s.refUpd = append(s.refUpd, func() { o.TableName = nv })
+	}
+	if o.TableTrigger != nil {
+		s.refsOfTableTrigger(&(*o.TableTrigger))
+	}
+	for k0, e0 := range o.Tags {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Tags[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfMaterializedFeatureOperations(o *ml.MaterializedFeatureOperations) {
+	if nv := s.refText(o.LatestEntityPurgeOperation); nv != o.LatestEntityPurgeOperation {
+		s.refUpd = append(s.refUpd, func() { o.LatestEntityPurgeOperation = nv })
+	}
+}
+
+func (s *state) refsOfMaxFunction(o *ml.MaxFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfMinFunction(o *ml.MinFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfModelTag(o *ml.ModelTag) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfOfflineStoreConfig(o *ml.OfflineStoreConfig) {
+	if nv := s.refText(o.CatalogName); nv != o.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+	}
+	if nv := s.refText(o.SchemaName); nv != o.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+	}
+	if nv := s.refText(o.TableNamePrefix); nv != o.TableNamePrefix {
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+	}
+}
+
+func (s *state) refsOfOnlineStoreConfig(o *ml.OnlineStoreConfig) {
+	if nv := s.refText(o.CatalogName); nv != o.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+	}
+	if nv := s.refText(o.OnlineStoreName); nv != o.OnlineStoreName {
+		s.refUpd = append(s.refUpd, func() { o.OnlineStoreName = nv })
+	}
+	if nv := s.refText(o.SchemaName); nv != o.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+	}
+	if o.ServingOptimizations != nil {
+		s.refsOfOnlineStoreConfigServingOptimizations(&(*o.ServingOptimizations))
+	}
+	if nv := s.refText(o.TableNamePrefix); nv != o.TableNamePrefix {
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+	}
+}
+
+func (s *state) refsOfOnlineStoreConfigServingOptimizations(o *ml.OnlineStoreConfigServingOptimizations) {
+}
+
+func (s *state) refsOfPipRequirements(o *ml.PipRequirements) {
+	for i0 := range o.Requirements {
+		if nv := s.refText(o.Requirements[i0]); nv != o.Requirements[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Requirements[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfRenameOutput(o *ml.RenameOutput) {
+	if nv := s.refText(o.Feature); nv != o.Feature {
+		s.refUpd = append(s.refUpd, func() { o.Feature = nv })
+	}
+	if nv := s.refText(o.Output); nv != o.Output {
+		s.refUpd = append(s.refUpd, func() { o.Output = nv })
+	}
+}
+
+func (s *state) refsOfRequestSource(o *ml.RequestSource) {
+	if nv := s.refText(o.DataframeSchema); nv != o.DataframeSchema {
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+	}
+	if o.FlatSchema != nil {
+		s.refsOfFlatSchema(&(*o.FlatSchema))
+	}
+}
+
+func (s *state) refsOfRollingWindow(o *ml.RollingWindow) {
+	if o.Delay != nil {
+		s.refsOfDuration(&(*o.Delay))
+	}
+	if o.WindowDuration != nil {
+		s.refsOfDuration(&(*o.WindowDuration))
+	}
+}
+
+func (s *state) refsOfSawtoothWindow(o *ml.SawtoothWindow) {
+	if o.Delay != nil {
+		s.refsOfDuration(&(*o.Delay))
+	}
+	if o.EffectiveStepDuration != nil {
+		s.refsOfDuration(&(*o.EffectiveStepDuration))
+	}
+	if o.RefreshCutoffOffset != nil {
+		s.refsOfDuration(&(*o.RefreshCutoffOffset))
+	}
+	if o.StepDuration != nil {
+		s.refsOfDuration(&(*o.StepDuration))
+	}
+	if nv := s.refText(string(o.StepPolicy)); nv != string(o.StepPolicy) {
+		s.refUpd = append(s.refUpd, func() { o.StepPolicy = ml.SawtoothWindowStepPolicy(nv) })
+	}
+	if o.WindowDuration != nil {
+		s.refsOfDuration(&(*o.WindowDuration))
+	}
+}
+
+func (s *state) refsOfSdpSource(o *ml.SdpSource) {
+	if nv := s.refText(o.DataframeSchema); nv != o.DataframeSchema {
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+	}
+	if o.DatePartition != nil {
+		s.refsOfDatePartition(&(*o.DatePartition))
+	}
+	if nv := s.refText(o.FilterCondition); nv != o.FilterCondition {
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+	}
+	for i0 := range o.InputTables {
+		if nv := s.refText(o.InputTables[i0]); nv != o.InputTables[i0] {
+			s.refUpd = append(s.refUpd, func() { o.InputTables[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.OutputTable); nv != o.OutputTable {
+		s.refUpd = append(s.refUpd, func() { o.OutputTable = nv })
+	}
+	if nv := s.refText(o.PipelineId); nv != o.PipelineId {
+		s.refUpd = append(s.refUpd, func() { o.PipelineId = nv })
+	}
+	if nv := s.refText(string(o.PipelineState)); nv != string(o.PipelineState) {
+		s.refUpd = append(s.refUpd, func() { o.PipelineState = ml.SdpSourceState(nv) })
+	}
+	if nv := s.refText(o.TransformationSql); nv != o.TransformationSql {
+		s.refUpd = append(s.refUpd, func() { o.TransformationSql = nv })
+	}
+}
+
+func (s *state) refsOfSecondaryKeys(o *ml.SecondaryKeys) {
+	s.refsOfFeatureReference(&o.Feature)
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+}
+
+func (s *state) refsOfSlidingWindow(o *ml.SlidingWindow) {
+	if o.Delay != nil {
+		s.refsOfDuration(&(*o.Delay))
+	}
+	if o.Offset != nil {
+		s.refsOfDuration(&(*o.Offset))
+	}
+	if nv := s.refText(o.SlideDuration); nv != o.SlideDuration {
+		s.refUpd = append(s.refUpd, func() { o.SlideDuration = nv })
+	}
+	if nv := s.refText(o.WindowDuration); nv != o.WindowDuration {
+		s.refUpd = append(s.refUpd, func() { o.WindowDuration = nv })
+	}
+}
+
+func (s *state) refsOfSourceLateness(o *ml.SourceLateness) {
+	if o.SettlingDelay != nil {
+		s.refsOfDuration(&(*o.SettlingDelay))
+	}
+}
+
+func (s *state) refsOfStddevPopFunction(o *ml.StddevPopFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfStddevSampFunction(o *ml.StddevSampFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfStreamSource(o *ml.StreamSource) {
+	if nv := s.refText(o.DataframeSchema); nv != o.DataframeSchema {
+		s.refUpd = append(s.refUpd, func() { o.DataframeSchema = nv })
+	}
+	if o.DatePartition != nil {
+		s.refsOfDatePartition(&(*o.DatePartition))
+	}
+	if nv := s.refText(o.FilterCondition); nv != o.FilterCondition {
+		s.refUpd = append(s.refUpd, func() { o.FilterCondition = nv })
+	}
+	if nv := s.refText(o.FullName); nv != o.FullName {
+		s.refUpd = append(s.refUpd, func() { o.FullName = nv })
+	}
+	if nv := s.refText(o.TransformationSql); nv != o.TransformationSql {
+		s.refUpd = append(s.refUpd, func() { o.TransformationSql = nv })
+	}
+}
+
+func (s *state) refsOfStreamingMode(o *ml.StreamingMode) {
+	if nv := s.refText(o.FreshnessTarget); nv != o.FreshnessTarget {
+		s.refUpd = append(s.refUpd, func() { o.FreshnessTarget = nv })
+	}
+	if nv := s.refText(string(o.Mode)); nv != string(o.Mode) {
+		s.refUpd = append(s.refUpd, func() { o.Mode = ml.StreamingModeStreamingModeType(nv) })
+	}
+}
+
+func (s *state) refsOfSumFunction(o *ml.SumFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfTableTrigger(o *ml.TableTrigger) {
+	if nv := s.refText(string(o.Condition)); nv != string(o.Condition) {
+		s.refUpd = append(s.refUpd, func() { o.Condition = ml.TableTriggerTableTriggerCondition(nv) })
+	}
+	if o.MinTimeBetweenTriggers != nil {
+		s.refsOfDuration(&(*o.MinTimeBetweenTriggers))
+	}
+	if o.WaitAfterLastChange != nil {
+		s.refsOfDuration(&(*o.WaitAfterLastChange))
+	}
+}
+
+func (s *state) refsOfTimeWindow(o *ml.TimeWindow) {
+	if o.Continuous != nil {
+		s.refsOfContinuousWindow(&(*o.Continuous))
+	}
+	if o.Rolling != nil {
+		s.refsOfRollingWindow(&(*o.Rolling))
+	}
+	if o.Sawtooth != nil {
+		s.refsOfSawtoothWindow(&(*o.Sawtooth))
+	}
+	if o.Sliding != nil {
+		s.refsOfSlidingWindow(&(*o.Sliding))
+	}
+	if o.StartTime != nil {
+		s.refsOfTime(&(*o.StartTime))
+	}
+	if o.Tumbling != nil {
+		s.refsOfTumblingWindow(&(*o.Tumbling))
+	}
+}
+
+func (s *state) refsOfTimeseriesColumn(o *ml.TimeseriesColumn) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfTumblingWindow(o *ml.TumblingWindow) {
+	if o.Delay != nil {
+		s.refsOfDuration(&(*o.Delay))
+	}
+	if o.Offset != nil {
+		s.refsOfDuration(&(*o.Offset))
+	}
+	if nv := s.refText(o.WindowDuration); nv != o.WindowDuration {
+		s.refUpd = append(s.refUpd, func() { o.WindowDuration = nv })
+	}
+}
+
+func (s *state) refsOfUcTraceLocation(o *ml.UcTraceLocation) {
+	if nv := s.refText(o.Catalog); nv != o.Catalog {
+		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+	}
+	if nv := s.refText(o.EffectiveTablePrefix); nv != o.EffectiveTablePrefix {
+		s.refUpd = append(s.refUpd, func() { o.EffectiveTablePrefix = nv })
+	}
+	if nv := s.refText(o.Schema); nv != o.Schema {
+		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+	}
+	if nv := s.refText(o.TablePrefix); nv != o.TablePrefix {
+		s.refUpd = append(s.refUpd, func() { o.TablePrefix = nv })
+	}
+}
+
+func (s *state) refsOfVarPopFunction(o *ml.VarPopFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfVarSampFunction(o *ml.VarSampFunction) {
+	if nv := s.refText(o.Input); nv != o.Input {
+		s.refUpd = append(s.refUpd, func() { o.Input = nv })
+	}
+}
+
+func (s *state) refsOfAdobeAnalyticsOptions(o *pipelines.AdobeAnalyticsOptions) {
+	if nv := s.refText(string(o.AggregationWindow)); nv != string(o.AggregationWindow) {
+		s.refUpd = append(s.refUpd, func() { o.AggregationWindow = pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow(nv) })
+	}
+	s.refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(&o.CustomReportOptions)
+	if nv := s.refText(o.SyncStartDate); nv != o.SyncStartDate {
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+	}
+}
+
+func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions) {
+	for i0 := range o.CalculatedMetrics {
+		if nv := s.refText(o.CalculatedMetrics[i0]); nv != o.CalculatedMetrics[i0] {
+			s.refUpd = append(s.refUpd, func() { o.CalculatedMetrics[i0] = nv })
+		}
+	}
+	for i0 := range o.Dimensions {
+		if nv := s.refText(o.Dimensions[i0]); nv != o.Dimensions[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Dimensions[i0] = nv })
+		}
+	}
+	for i0 := range o.IncludeSpecificReportSuites {
+		if nv := s.refText(o.IncludeSpecificReportSuites[i0]); nv != o.IncludeSpecificReportSuites[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeSpecificReportSuites[i0] = nv })
+		}
+	}
+	for i0 := range o.Metrics {
+		if nv := s.refText(o.Metrics[i0]); nv != o.Metrics[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Metrics[i0] = nv })
+		}
+	}
+	for i0 := range o.Segments {
+		if nv := s.refText(o.Segments[i0]); nv != o.Segments[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Segments[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfApiSourceConnectorConfig(o *pipelines.ApiSourceConnectorConfig) {
+	for k0, e0 := range o.Configs {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Configs[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfApiSourceConnectorOptions(o *pipelines.ApiSourceConnectorOptions) {
+	for k0, e0 := range o.Options {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Options[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfAutoFullRefreshPolicy(o *pipelines.AutoFullRefreshPolicy) {
+}
+
+func (s *state) refsOfAvroTransformerOptions(o *pipelines.AvroTransformerOptions) {
+	if nv := s.refText(string(o.ParseMode)); nv != string(o.ParseMode) {
+		s.refUpd = append(s.refUpd, func() { o.ParseMode = pipelines.ParseMode(nv) })
+	}
+	if nv := s.refText(o.Schema); nv != o.Schema {
+		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+	}
+	if nv := s.refText(o.SchemaFilePath); nv != o.SchemaFilePath {
+		s.refUpd = append(s.refUpd, func() { o.SchemaFilePath = nv })
+	}
+	if o.SchemaRegistry != nil {
+		s.refsOfSchemaRegistryConfig(&(*o.SchemaRegistry))
+	}
+}
+
+func (s *state) refsOfConfluenceConnectorOptions(o *pipelines.ConfluenceConnectorOptions) {
+	for i0 := range o.IncludeConfluenceSpaces {
+		if nv := s.refText(o.IncludeConfluenceSpaces[i0]); nv != o.IncludeConfluenceSpaces[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeConfluenceSpaces[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfConfluentSchemaRegistryOptions(o *pipelines.ConfluentSchemaRegistryOptions) {
+	if nv := s.refText(o.Subject); nv != o.Subject {
+		s.refUpd = append(s.refUpd, func() { o.Subject = nv })
+	}
+}
+
+func (s *state) refsOfConnectionParameters(o *pipelines.ConnectionParameters) {
+	if nv := s.refText(o.SourceCatalog); nv != o.SourceCatalog {
+		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = nv })
+	}
+}
+
+func (s *state) refsOfConnectorOptions(o *pipelines.ConnectorOptions) {
+	if o.AdobeAnalyticsOptions != nil {
+		s.refsOfAdobeAnalyticsOptions(&(*o.AdobeAnalyticsOptions))
+	}
+	if o.ApiSourceConnectorOptions != nil {
+		s.refsOfApiSourceConnectorOptions(&(*o.ApiSourceConnectorOptions))
+	}
+	if o.ConfluenceOptions != nil {
+		s.refsOfConfluenceConnectorOptions(&(*o.ConfluenceOptions))
+	}
+	if o.GdriveOptions != nil {
+		s.refsOfGoogleDriveOptions(&(*o.GdriveOptions))
+	}
+	if o.GoogleAdsOptions != nil {
+		s.refsOfGoogleAdsOptions(&(*o.GoogleAdsOptions))
+	}
+	if o.JiraOptions != nil {
+		s.refsOfJiraConnectorOptions(&(*o.JiraOptions))
+	}
+	if o.KafkaOptions != nil {
+		s.refsOfKafkaOptions(&(*o.KafkaOptions))
+	}
+	if o.LinkedinAdsOptions != nil {
+		s.refsOfLinkedInAdsOptions(&(*o.LinkedinAdsOptions))
+	}
+	if o.MarketoOptions != nil {
+		s.refsOfMarketoOptions(&(*o.MarketoOptions))
+	}
+	if o.MetaAdsOptions != nil {
+		s.refsOfMetaMarketingOptions(&(*o.MetaAdsOptions))
+	}
+	if o.OnedriveOptions != nil {
+		s.refsOfOneDriveOptions(&(*o.OnedriveOptions))
+	}
+	if o.OutlookOptions != nil {
+		s.refsOfOutlookOptions(&(*o.OutlookOptions))
+	}
+	if o.RabbitmqOptions != nil {
+		s.refsOfRabbitmqOptions(&(*o.RabbitmqOptions))
+	}
+	if o.RedditAdsOptions != nil {
+		s.refsOfRedditAdsOptions(&(*o.RedditAdsOptions))
+	}
+	if o.SharepointOptions != nil {
+		s.refsOfSharepointOptions(&(*o.SharepointOptions))
+	}
+	if o.SmartsheetOptions != nil {
+		s.refsOfSmartsheetOptions(&(*o.SmartsheetOptions))
+	}
+	if o.TiktokAdsOptions != nil {
+		s.refsOfTikTokAdsOptions(&(*o.TiktokAdsOptions))
+	}
+	if o.ZendeskSupportOptions != nil {
+		s.refsOfZendeskSupportOptions(&(*o.ZendeskSupportOptions))
+	}
+}
+
+func (s *state) refsOfCronTrigger(o *pipelines.CronTrigger) {
+	if nv := s.refText(o.QuartzCronSchedule); nv != o.QuartzCronSchedule {
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronSchedule = nv })
+	}
+	if nv := s.refText(o.TimezoneId); nv != o.TimezoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+	}
+}
+
+func (s *state) refsOfDataStagingOptions(o *pipelines.DataStagingOptions) {
+	if nv := s.refText(o.CatalogName); nv != o.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+	}
+	if nv := s.refText(o.SchemaName); nv != o.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+	}
+	if nv := s.refText(o.VolumeName); nv != o.VolumeName {
+		s.refUpd = append(s.refUpd, func() { o.VolumeName = nv })
+	}
+}
+
+func (s *state) refsOfEventLogSpec(o *pipelines.EventLogSpec) {
+	if nv := s.refText(o.Catalog); nv != o.Catalog {
+		s.refUpd = append(s.refUpd, func() { o.Catalog = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.Schema); nv != o.Schema {
+		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+	}
+}
+
+func (s *state) refsOfFileFilter(o *pipelines.FileFilter) {
+	if nv := s.refText(o.ModifiedAfter); nv != o.ModifiedAfter {
+		s.refUpd = append(s.refUpd, func() { o.ModifiedAfter = nv })
+	}
+	if nv := s.refText(o.ModifiedBefore); nv != o.ModifiedBefore {
+		s.refUpd = append(s.refUpd, func() { o.ModifiedBefore = nv })
+	}
+	if nv := s.refText(o.PathFilter); nv != o.PathFilter {
+		s.refUpd = append(s.refUpd, func() { o.PathFilter = nv })
+	}
+}
+
+func (s *state) refsOfFileIngestionOptions(o *pipelines.FileIngestionOptions) {
+	if nv := s.refText(o.CorruptRecordColumn); nv != o.CorruptRecordColumn {
+		s.refUpd = append(s.refUpd, func() { o.CorruptRecordColumn = nv })
+	}
+	for i0 := range o.FileFilters {
+		s.refsOfFileFilter(&o.FileFilters[i0])
+	}
+	if nv := s.refText(string(o.Format)); nv != string(o.Format) {
+		s.refUpd = append(s.refUpd, func() { o.Format = pipelines.FileIngestionOptionsFileFormat(nv) })
+	}
+	for k0, e0 := range o.FormatOptions {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.FormatOptions[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.RescuedDataColumn); nv != o.RescuedDataColumn {
+		s.refUpd = append(s.refUpd, func() { o.RescuedDataColumn = nv })
+	}
+	if nv := s.refText(string(o.SchemaEvolutionMode)); nv != string(o.SchemaEvolutionMode) {
+		s.refUpd = append(s.refUpd, func() { o.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(nv) })
+	}
+	if nv := s.refText(o.SchemaHints); nv != o.SchemaHints {
+		s.refUpd = append(s.refUpd, func() { o.SchemaHints = nv })
+	}
+	if nv := s.refText(o.SingleVariantColumn); nv != o.SingleVariantColumn {
+		s.refUpd = append(s.refUpd, func() { o.SingleVariantColumn = nv })
+	}
+}
+
+func (s *state) refsOfFileLibrary(o *pipelines.FileLibrary) {
+	if nv := s.refText(o.Path); nv != o.Path {
+		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+	}
+}
+
+func (s *state) refsOfFilters(o *pipelines.Filters) {
+	for i0 := range o.Exclude {
+		if nv := s.refText(o.Exclude[i0]); nv != o.Exclude[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Exclude[i0] = nv })
+		}
+	}
+	for i0 := range o.Include {
+		if nv := s.refText(o.Include[i0]); nv != o.Include[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Include[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfGoogleAdsConfig(o *pipelines.GoogleAdsConfig) {
+	if nv := s.refText(o.ManagerAccountId); nv != o.ManagerAccountId {
+		s.refUpd = append(s.refUpd, func() { o.ManagerAccountId = nv })
+	}
+}
+
+func (s *state) refsOfGoogleAdsCustomReportOptions(o *pipelines.GoogleAdsCustomReportOptions) {
+	for i0 := range o.Metrics {
+		if nv := s.refText(o.Metrics[i0]); nv != o.Metrics[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Metrics[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.Resource); nv != o.Resource {
+		s.refUpd = append(s.refUpd, func() { o.Resource = nv })
+	}
+	for i0 := range o.ResourceFields {
+		if nv := s.refText(o.ResourceFields[i0]); nv != o.ResourceFields[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ResourceFields[i0] = nv })
+		}
+	}
+	for i0 := range o.Segments {
+		if nv := s.refText(o.Segments[i0]); nv != o.Segments[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Segments[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfGoogleAdsOptions(o *pipelines.GoogleAdsOptions) {
+	if o.CustomReportOptions != nil {
+		s.refsOfGoogleAdsCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if nv := s.refText(o.ManagerAccountId); nv != o.ManagerAccountId {
+		s.refUpd = append(s.refUpd, func() { o.ManagerAccountId = nv })
+	}
+	if nv := s.refText(o.SyncStartDate); nv != o.SyncStartDate {
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+	}
+}
+
+func (s *state) refsOfGoogleDriveOptions(o *pipelines.GoogleDriveOptions) {
+	if nv := s.refText(string(o.EntityType)); nv != string(o.EntityType) {
+		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.GoogleDriveOptionsGoogleDriveEntityType(nv) })
+	}
+	if o.FileIngestionOptions != nil {
+		s.refsOfFileIngestionOptions(&(*o.FileIngestionOptions))
+	}
+	if nv := s.refText(o.Url); nv != o.Url {
+		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+	}
+}
+
+func (s *state) refsOfIngestionConfig(o *pipelines.IngestionConfig) {
+	if o.Report != nil {
+		s.refsOfReportSpec(&(*o.Report))
+	}
+	if o.Schema != nil {
+		s.refsOfSchemaSpec(&(*o.Schema))
+	}
+	if o.Table != nil {
+		s.refsOfTableSpec(&(*o.Table))
+	}
+}
+
+func (s *state) refsOfIngestionGatewayPipelineDefinition(o *pipelines.IngestionGatewayPipelineDefinition) {
+	if nv := s.refText(o.ConnectionId); nv != o.ConnectionId {
+		s.refUpd = append(s.refUpd, func() { o.ConnectionId = nv })
+	}
+	if nv := s.refText(o.ConnectionName); nv != o.ConnectionName {
+		s.refUpd = append(s.refUpd, func() { o.ConnectionName = nv })
+	}
+	if o.ConnectionParameters != nil {
+		s.refsOfConnectionParameters(&(*o.ConnectionParameters))
+	}
+	if nv := s.refText(o.GatewayStorageCatalog); nv != o.GatewayStorageCatalog {
+		s.refUpd = append(s.refUpd, func() { o.GatewayStorageCatalog = nv })
+	}
+	if nv := s.refText(o.GatewayStorageName); nv != o.GatewayStorageName {
+		s.refUpd = append(s.refUpd, func() { o.GatewayStorageName = nv })
+	}
+	if nv := s.refText(o.GatewayStorageSchema); nv != o.GatewayStorageSchema {
+		s.refUpd = append(s.refUpd, func() { o.GatewayStorageSchema = nv })
+	}
+}
+
+func (s *state) refsOfIngestionPipelineDefinition(o *pipelines.IngestionPipelineDefinition) {
+	if nv := s.refText(o.ConnectionName); nv != o.ConnectionName {
+		s.refUpd = append(s.refUpd, func() { o.ConnectionName = nv })
+	}
+	if nv := s.refText(string(o.ConnectorType)); nv != string(o.ConnectorType) {
+		s.refUpd = append(s.refUpd, func() { o.ConnectorType = pipelines.ConnectorType(nv) })
+	}
+	if o.DataStagingOptions != nil {
+		s.refsOfDataStagingOptions(&(*o.DataStagingOptions))
+	}
+	if o.FullRefreshWindow != nil {
+		s.refsOfOperationTimeWindow(&(*o.FullRefreshWindow))
+	}
+	if nv := s.refText(o.IngestionGatewayId); nv != o.IngestionGatewayId {
+		s.refUpd = append(s.refUpd, func() { o.IngestionGatewayId = nv })
+	}
+	if nv := s.refText(o.NetsuiteJarPath); nv != o.NetsuiteJarPath {
+		s.refUpd = append(s.refUpd, func() { o.NetsuiteJarPath = nv })
+	}
+	for i0 := range o.Objects {
+		s.refsOfIngestionConfig(&o.Objects[i0])
+	}
+	for i0 := range o.SourceConfigurations {
+		s.refsOfSourceConfig(&o.SourceConfigurations[i0])
+	}
+	if nv := s.refText(string(o.SourceType)); nv != string(o.SourceType) {
+		s.refUpd = append(s.refUpd, func() { o.SourceType = pipelines.IngestionSourceType(nv) })
+	}
+	if o.TableConfiguration != nil {
+		s.refsOfTableSpecificConfig(&(*o.TableConfiguration))
+	}
+}
+
+func (s *state) refsOfIngestionPipelineDefinitionFanoutOptions(o *pipelines.IngestionPipelineDefinitionFanoutOptions) {
+	if nv := s.refText(o.FanoutBy); nv != o.FanoutBy {
+		s.refUpd = append(s.refUpd, func() { o.FanoutBy = nv })
+	}
+	for i0 := range o.Transforms {
+		s.refsOfTransformer(&o.Transforms[i0])
+	}
+}
+
+func (s *state) refsOfIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(o *pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig) {
+	for i0 := range o.CursorColumns {
+		if nv := s.refText(o.CursorColumns[i0]); nv != o.CursorColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.CursorColumns[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.DeletionCondition); nv != o.DeletionCondition {
+		s.refUpd = append(s.refUpd, func() { o.DeletionCondition = nv })
+	}
+}
+
+func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParameters(o *pipelines.IngestionPipelineDefinitionWorkdayReportParameters) {
+	for k0, e0 := range o.Parameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.Parameters[k0] = e0 })
+		}
+	}
+	for i0 := range o.ReportParameters {
+		s.refsOfIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(&o.ReportParameters[i0])
+	}
+}
+
+func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(o *pipelines.IngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfJiraConnectorOptions(o *pipelines.JiraConnectorOptions) {
+	for i0 := range o.IncludeJiraSpaces {
+		if nv := s.refText(o.IncludeJiraSpaces[i0]); nv != o.IncludeJiraSpaces[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeJiraSpaces[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfJsonTransformerOptions(o *pipelines.JsonTransformerOptions) {
+	if nv := s.refText(o.Schema); nv != o.Schema {
+		s.refUpd = append(s.refUpd, func() { o.Schema = nv })
+	}
+	if nv := s.refText(string(o.SchemaEvolutionMode)); nv != string(o.SchemaEvolutionMode) {
+		s.refUpd = append(s.refUpd, func() { o.SchemaEvolutionMode = pipelines.FileIngestionOptionsSchemaEvolutionMode(nv) })
+	}
+	if nv := s.refText(o.SchemaFilePath); nv != o.SchemaFilePath {
+		s.refUpd = append(s.refUpd, func() { o.SchemaFilePath = nv })
+	}
+	if nv := s.refText(o.SchemaHints); nv != o.SchemaHints {
+		s.refUpd = append(s.refUpd, func() { o.SchemaHints = nv })
+	}
+}
+
+func (s *state) refsOfKafkaOptions(o *pipelines.KafkaOptions) {
+	for k0, e0 := range o.ClientConfig {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ClientConfig[k0] = e0 })
+		}
+	}
+	if o.KeyTransformer != nil {
+		s.refsOfTransformer(&(*o.KeyTransformer))
+	}
+	if nv := s.refText(o.StartingOffset); nv != o.StartingOffset {
+		s.refUpd = append(s.refUpd, func() { o.StartingOffset = nv })
+	}
+	if nv := s.refText(o.TopicPattern); nv != o.TopicPattern {
+		s.refUpd = append(s.refUpd, func() { o.TopicPattern = nv })
+	}
+	for i0 := range o.Topics {
+		if nv := s.refText(o.Topics[i0]); nv != o.Topics[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Topics[i0] = nv })
+		}
+	}
+	if o.ValueTransformer != nil {
+		s.refsOfTransformer(&(*o.ValueTransformer))
+	}
+}
+
+func (s *state) refsOfLinkedInAdsOptions(o *pipelines.LinkedInAdsOptions) {
+	if o.CustomReportOptions != nil {
+		s.refsOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if nv := s.refText(o.SyncStartDate); nv != o.SyncStartDate {
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+	}
+}
+
+func (s *state) refsOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(o *pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptions) {
+	for i0 := range o.EntityGranularity {
+		if nv := s.refText(string(o.EntityGranularity[i0])); nv != string(o.EntityGranularity[i0]) {
+			s.refUpd = append(s.refUpd, func() {
+				o.EntityGranularity[i0] = pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsEntityGranularity(nv)
+			})
+		}
+	}
+	if nv := s.refText(string(o.Finder)); nv != string(o.Finder) {
+		s.refUpd = append(s.refUpd, func() { o.Finder = pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsFinder(nv) })
+	}
+	for i0 := range o.Metrics {
+		if nv := s.refText(o.Metrics[i0]); nv != o.Metrics[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Metrics[i0] = nv })
+		}
+	}
+	if nv := s.refText(string(o.TimeGranularity)); nv != string(o.TimeGranularity) {
+		s.refUpd = append(s.refUpd, func() {
+			o.TimeGranularity = pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptionsLinkedInAdsTimeGranularity(nv)
+		})
+	}
+}
+
+func (s *state) refsOfManualTrigger(o *pipelines.ManualTrigger) {
+}
+
+func (s *state) refsOfMarketoOptions(o *pipelines.MarketoOptions) {
+	if nv := s.refText(o.SyncStartDate); nv != o.SyncStartDate {
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+	}
+}
+
+func (s *state) refsOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions) {
+	for i0 := range o.ActionAttributionWindows {
+		if nv := s.refText(o.ActionAttributionWindows[i0]); nv != o.ActionAttributionWindows[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ActionAttributionWindows[i0] = nv })
+		}
+	}
+	for i0 := range o.ActionBreakdowns {
+		if nv := s.refText(o.ActionBreakdowns[i0]); nv != o.ActionBreakdowns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ActionBreakdowns[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.ActionReportTime); nv != o.ActionReportTime {
+		s.refUpd = append(s.refUpd, func() { o.ActionReportTime = nv })
+	}
+	for i0 := range o.Breakdowns {
+		if nv := s.refText(o.Breakdowns[i0]); nv != o.Breakdowns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Breakdowns[i0] = nv })
+		}
+	}
+	if o.CustomReportOptions != nil {
+		s.refsOfMetaMarketingOptionsMetaMarketingCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if nv := s.refText(o.Level); nv != o.Level {
+		s.refUpd = append(s.refUpd, func() { o.Level = nv })
+	}
+	if nv := s.refText(o.StartDate); nv != o.StartDate {
+		s.refUpd = append(s.refUpd, func() { o.StartDate = nv })
+	}
+	if nv := s.refText(o.TimeIncrement); nv != o.TimeIncrement {
+		s.refUpd = append(s.refUpd, func() { o.TimeIncrement = nv })
+	}
+}
+
+func (s *state) refsOfMetaMarketingOptionsMetaMarketingCustomReportOptions(o *pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions) {
+	for i0 := range o.ActionAttributionWindows {
+		if nv := s.refText(o.ActionAttributionWindows[i0]); nv != o.ActionAttributionWindows[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ActionAttributionWindows[i0] = nv })
+		}
+	}
+	for i0 := range o.ActionBreakdowns {
+		if nv := s.refText(o.ActionBreakdowns[i0]); nv != o.ActionBreakdowns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ActionBreakdowns[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.ActionReportTime); nv != o.ActionReportTime {
+		s.refUpd = append(s.refUpd, func() { o.ActionReportTime = nv })
+	}
+	for i0 := range o.Breakdowns {
+		if nv := s.refText(o.Breakdowns[i0]); nv != o.Breakdowns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Breakdowns[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.Level); nv != o.Level {
+		s.refUpd = append(s.refUpd, func() { o.Level = nv })
+	}
+	if nv := s.refText(o.TimeIncrement); nv != o.TimeIncrement {
+		s.refUpd = append(s.refUpd, func() { o.TimeIncrement = nv })
+	}
+}
+
+func (s *state) refsOfNotebookLibrary(o *pipelines.NotebookLibrary) {
+	if nv := s.refText(o.Path); nv != o.Path {
+		s.refUpd = append(s.refUpd, func() { o.Path = nv })
+	}
+}
+
+func (s *state) refsOfNotifications(o *pipelines.Notifications) {
+	for i0 := range o.Alerts {
+		if nv := s.refText(o.Alerts[i0]); nv != o.Alerts[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Alerts[i0] = nv })
+		}
+	}
+	for i0 := range o.EmailRecipients {
+		if nv := s.refText(o.EmailRecipients[i0]); nv != o.EmailRecipients[i0] {
+			s.refUpd = append(s.refUpd, func() { o.EmailRecipients[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfOneDriveOptions(o *pipelines.OneDriveOptions) {
+	if nv := s.refText(string(o.EntityType)); nv != string(o.EntityType) {
+		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.OneDriveOptionsOneDriveEntityType(nv) })
+	}
+	if o.FileIngestionOptions != nil {
+		s.refsOfFileIngestionOptions(&(*o.FileIngestionOptions))
+	}
+	if nv := s.refText(o.Url); nv != o.Url {
+		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+	}
+}
+
+func (s *state) refsOfOperationTimeWindow(o *pipelines.OperationTimeWindow) {
+	for i0 := range o.DaysOfWeek {
+		if nv := s.refText(string(o.DaysOfWeek[i0])); nv != string(o.DaysOfWeek[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.DaysOfWeek[i0] = pipelines.DayOfWeek(nv) })
+		}
+	}
+	if nv := s.refText(o.TimeZoneId); nv != o.TimeZoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimeZoneId = nv })
+	}
+}
+
+func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions) {
+	if nv := s.refText(string(o.AttachmentMode)); nv != string(o.AttachmentMode) {
+		s.refUpd = append(s.refUpd, func() { o.AttachmentMode = pipelines.OutlookAttachmentMode(nv) })
+	}
+	if nv := s.refText(string(o.BodyFormat)); nv != string(o.BodyFormat) {
+		s.refUpd = append(s.refUpd, func() { o.BodyFormat = pipelines.OutlookBodyFormat(nv) })
+	}
+	for i0 := range o.FolderFilter {
+		if nv := s.refText(o.FolderFilter[i0]); nv != o.FolderFilter[i0] {
+			s.refUpd = append(s.refUpd, func() { o.FolderFilter[i0] = nv })
+		}
+	}
+	for i0 := range o.IncludeFolders {
+		if nv := s.refText(o.IncludeFolders[i0]); nv != o.IncludeFolders[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeFolders[i0] = nv })
+		}
+	}
+	for i0 := range o.IncludeMailboxes {
+		if nv := s.refText(o.IncludeMailboxes[i0]); nv != o.IncludeMailboxes[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeMailboxes[i0] = nv })
+		}
+	}
+	for i0 := range o.IncludeSenders {
+		if nv := s.refText(o.IncludeSenders[i0]); nv != o.IncludeSenders[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeSenders[i0] = nv })
+		}
+	}
+	for i0 := range o.IncludeSubjects {
+		if nv := s.refText(o.IncludeSubjects[i0]); nv != o.IncludeSubjects[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeSubjects[i0] = nv })
+		}
+	}
+	for i0 := range o.SenderFilter {
+		if nv := s.refText(o.SenderFilter[i0]); nv != o.SenderFilter[i0] {
+			s.refUpd = append(s.refUpd, func() { o.SenderFilter[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.StartDate); nv != o.StartDate {
+		s.refUpd = append(s.refUpd, func() { o.StartDate = nv })
+	}
+	for i0 := range o.SubjectFilter {
+		if nv := s.refText(o.SubjectFilter[i0]); nv != o.SubjectFilter[i0] {
+			s.refUpd = append(s.refUpd, func() { o.SubjectFilter[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfPathPattern(o *pipelines.PathPattern) {
+	if nv := s.refText(o.Include); nv != o.Include {
+		s.refUpd = append(s.refUpd, func() { o.Include = nv })
+	}
+}
+
+func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster) {
+	if o.Autoscale != nil {
+		s.refsOfPipelineClusterAutoscale(&(*o.Autoscale))
+	}
+	if o.AwsAttributes != nil {
+		s.refsOfAwsAttributes(&(*o.AwsAttributes))
+	}
+	if o.AzureAttributes != nil {
+		s.refsOfAzureAttributes(&(*o.AzureAttributes))
+	}
+	if o.ClusterLogConf != nil {
+		s.refsOfClusterLogConf(&(*o.ClusterLogConf))
+	}
+	for k0, e0 := range o.CustomTags {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CustomTags[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.DriverInstancePoolId); nv != o.DriverInstancePoolId {
+		s.refUpd = append(s.refUpd, func() { o.DriverInstancePoolId = nv })
+	}
+	if nv := s.refText(o.DriverNodeTypeId); nv != o.DriverNodeTypeId {
+		s.refUpd = append(s.refUpd, func() { o.DriverNodeTypeId = nv })
+	}
+	if o.GcpAttributes != nil {
+		s.refsOfGcpAttributes(&(*o.GcpAttributes))
+	}
+	for i0 := range o.InitScripts {
+		s.refsOfInitScriptInfo(&o.InitScripts[i0])
+	}
+	if nv := s.refText(o.InstancePoolId); nv != o.InstancePoolId {
+		s.refUpd = append(s.refUpd, func() { o.InstancePoolId = nv })
+	}
+	if nv := s.refText(o.Label); nv != o.Label {
+		s.refUpd = append(s.refUpd, func() { o.Label = nv })
+	}
+	if nv := s.refText(o.NodeTypeId); nv != o.NodeTypeId {
+		s.refUpd = append(s.refUpd, func() { o.NodeTypeId = nv })
+	}
+	if nv := s.refText(o.PolicyId); nv != o.PolicyId {
+		s.refUpd = append(s.refUpd, func() { o.PolicyId = nv })
+	}
+	for k0, e0 := range o.SparkConf {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SparkConf[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.SparkEnvVars {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.SparkEnvVars[k0] = e0 })
+		}
+	}
+	for i0 := range o.SshPublicKeys {
+		if nv := s.refText(o.SshPublicKeys[i0]); nv != o.SshPublicKeys[i0] {
+			s.refUpd = append(s.refUpd, func() { o.SshPublicKeys[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfPipelineClusterAutoscale(o *pipelines.PipelineClusterAutoscale) {
+	if nv := s.refText(string(o.Mode)); nv != string(o.Mode) {
+		s.refUpd = append(s.refUpd, func() { o.Mode = pipelines.PipelineClusterAutoscaleMode(nv) })
+	}
+}
+
+func (s *state) refsOfPipelineDeployment(o *pipelines.PipelineDeployment) {
+	if nv := s.refText(o.DeploymentId); nv != o.DeploymentId {
+		s.refUpd = append(s.refUpd, func() { o.DeploymentId = nv })
+	}
+	if nv := s.refText(string(o.Kind)); nv != string(o.Kind) {
+		s.refUpd = append(s.refUpd, func() { o.Kind = pipelines.DeploymentKind(nv) })
+	}
+	if nv := s.refText(o.MetadataFilePath); nv != o.MetadataFilePath {
+		s.refUpd = append(s.refUpd, func() { o.MetadataFilePath = nv })
+	}
+	if nv := s.refText(o.VersionId); nv != o.VersionId {
+		s.refUpd = append(s.refUpd, func() { o.VersionId = nv })
+	}
+}
+
+func (s *state) refsOfPipelineLibrary(o *pipelines.PipelineLibrary) {
+	if o.File != nil {
+		s.refsOfFileLibrary(&(*o.File))
+	}
+	if o.Glob != nil {
+		s.refsOfPathPattern(&(*o.Glob))
+	}
+	if nv := s.refText(o.Jar); nv != o.Jar {
+		s.refUpd = append(s.refUpd, func() { o.Jar = nv })
+	}
+	if o.Maven != nil {
+		s.refsOfMavenLibrary(&(*o.Maven))
+	}
+	if o.Notebook != nil {
+		s.refsOfNotebookLibrary(&(*o.Notebook))
+	}
+	if nv := s.refText(o.Whl); nv != o.Whl {
+		s.refUpd = append(s.refUpd, func() { o.Whl = nv })
+	}
+}
+
+func (s *state) refsOfPipelineTestEnvironment(o *pipelines.PipelineTestEnvironment) {
+	for i0 := range o.Dependencies {
+		if nv := s.refText(o.Dependencies[i0]); nv != o.Dependencies[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Dependencies[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfPipelineTestSource(o *pipelines.PipelineTestSource) {
+	if o.Glob != nil {
+		s.refsOfPathPattern(&(*o.Glob))
+	}
+}
+
+func (s *state) refsOfPipelineTesting(o *pipelines.PipelineTesting) {
+	if o.Environment != nil {
+		s.refsOfPipelineTestEnvironment(&(*o.Environment))
+	}
+	for i0 := range o.Sources {
+		s.refsOfPipelineTestSource(&o.Sources[i0])
+	}
+}
+
+func (s *state) refsOfPipelineTrigger(o *pipelines.PipelineTrigger) {
+	if o.Cron != nil {
+		s.refsOfCronTrigger(&(*o.Cron))
+	}
+	if o.Manual != nil {
+		s.refsOfManualTrigger(&(*o.Manual))
+	}
+}
+
+func (s *state) refsOfPipelinesEnvironment(o *pipelines.PipelinesEnvironment) {
+	for i0 := range o.Dependencies {
+		if nv := s.refText(o.Dependencies[i0]); nv != o.Dependencies[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Dependencies[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.EnvironmentVersion); nv != o.EnvironmentVersion {
+		s.refUpd = append(s.refUpd, func() { o.EnvironmentVersion = nv })
+	}
+}
+
+func (s *state) refsOfPostgresCatalogConfig(o *pipelines.PostgresCatalogConfig) {
+	if o.SlotConfig != nil {
+		s.refsOfPostgresSlotConfig(&(*o.SlotConfig))
+	}
+}
+
+func (s *state) refsOfPostgresSlotConfig(o *pipelines.PostgresSlotConfig) {
+	if nv := s.refText(o.PublicationName); nv != o.PublicationName {
+		s.refUpd = append(s.refUpd, func() { o.PublicationName = nv })
+	}
+	if nv := s.refText(o.SlotName); nv != o.SlotName {
+		s.refUpd = append(s.refUpd, func() { o.SlotName = nv })
+	}
+}
+
+func (s *state) refsOfProtobufTransformerOptions(o *pipelines.ProtobufTransformerOptions) {
+	if nv := s.refText(o.DescFilePath); nv != o.DescFilePath {
+		s.refUpd = append(s.refUpd, func() { o.DescFilePath = nv })
+	}
+	if nv := s.refText(o.MessageName); nv != o.MessageName {
+		s.refUpd = append(s.refUpd, func() { o.MessageName = nv })
+	}
+	if nv := s.refText(string(o.ParseMode)); nv != string(o.ParseMode) {
+		s.refUpd = append(s.refUpd, func() { o.ParseMode = pipelines.ParseMode(nv) })
+	}
+	if o.SchemaRegistry != nil {
+		s.refsOfSchemaRegistryConfig(&(*o.SchemaRegistry))
+	}
+}
+
+func (s *state) refsOfRabbitmqOptions(o *pipelines.RabbitmqOptions) {
+	if nv := s.refText(o.Queue); nv != o.Queue {
+		s.refUpd = append(s.refUpd, func() { o.Queue = nv })
+	}
+}
+
+func (s *state) refsOfRedditAdsOptions(o *pipelines.RedditAdsOptions) {
+	if o.CustomReportOptions != nil {
+		s.refsOfRedditAdsOptionsRedditAdsCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if nv := s.refText(o.SyncStartDate); nv != o.SyncStartDate {
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+	}
+}
+
+func (s *state) refsOfRedditAdsOptionsRedditAdsCustomReportOptions(o *pipelines.RedditAdsOptionsRedditAdsCustomReportOptions) {
+	for i0 := range o.Breakdowns {
+		if nv := s.refText(o.Breakdowns[i0]); nv != o.Breakdowns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Breakdowns[i0] = nv })
+		}
+	}
+	for i0 := range o.Fields {
+		if nv := s.refText(o.Fields[i0]); nv != o.Fields[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Fields[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfReportSpec(o *pipelines.ReportSpec) {
+	if nv := s.refText(o.DestinationCatalog); nv != o.DestinationCatalog {
+		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = nv })
+	}
+	if nv := s.refText(o.DestinationSchema); nv != o.DestinationSchema {
+		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = nv })
+	}
+	if nv := s.refText(o.DestinationTable); nv != o.DestinationTable {
+		s.refUpd = append(s.refUpd, func() { o.DestinationTable = nv })
+	}
+	if nv := s.refText(o.SourceUrl); nv != o.SourceUrl {
+		s.refUpd = append(s.refUpd, func() { o.SourceUrl = nv })
+	}
+	if o.TableConfiguration != nil {
+		s.refsOfTableSpecificConfig(&(*o.TableConfiguration))
+	}
+}
+
+func (s *state) refsOfRestartWindow(o *pipelines.RestartWindow) {
+	for i0 := range o.DaysOfWeek {
+		if nv := s.refText(string(o.DaysOfWeek[i0])); nv != string(o.DaysOfWeek[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.DaysOfWeek[i0] = pipelines.DayOfWeek(nv) })
+		}
+	}
+	if nv := s.refText(o.TimeZoneId); nv != o.TimeZoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimeZoneId = nv })
+	}
+}
+
+func (s *state) refsOfRunAs(o *pipelines.RunAs) {
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+}
+
+func (s *state) refsOfSchemaRegistryConfig(o *pipelines.SchemaRegistryConfig) {
+	if o.ConfluentOptions != nil {
+		s.refsOfConfluentSchemaRegistryOptions(&(*o.ConfluentOptions))
+	}
+	if nv := s.refText(o.ConnectionName); nv != o.ConnectionName {
+		s.refUpd = append(s.refUpd, func() { o.ConnectionName = nv })
+	}
+	if nv := s.refText(o.ProtobufMessageName); nv != o.ProtobufMessageName {
+		s.refUpd = append(s.refUpd, func() { o.ProtobufMessageName = nv })
+	}
+}
+
+func (s *state) refsOfSchemaSpec(o *pipelines.SchemaSpec) {
+	if o.ConnectorOptions != nil {
+		s.refsOfConnectorOptions(&(*o.ConnectorOptions))
+	}
+	if nv := s.refText(o.DestinationCatalog); nv != o.DestinationCatalog {
+		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = nv })
+	}
+	if nv := s.refText(o.DestinationSchema); nv != o.DestinationSchema {
+		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = nv })
+	}
+	if o.FanoutOptions != nil {
+		s.refsOfIngestionPipelineDefinitionFanoutOptions(&(*o.FanoutOptions))
+	}
+	if nv := s.refText(o.SourceCatalog); nv != o.SourceCatalog {
+		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = nv })
+	}
+	if nv := s.refText(o.SourceSchema); nv != o.SourceSchema {
+		s.refUpd = append(s.refUpd, func() { o.SourceSchema = nv })
+	}
+	if o.TableConfiguration != nil {
+		s.refsOfTableSpecificConfig(&(*o.TableConfiguration))
+	}
+}
+
+func (s *state) refsOfSharepointOptions(o *pipelines.SharepointOptions) {
+	if nv := s.refText(string(o.EntityType)); nv != string(o.EntityType) {
+		s.refUpd = append(s.refUpd, func() { o.EntityType = pipelines.SharepointOptionsSharepointEntityType(nv) })
+	}
+	if o.FileIngestionOptions != nil {
+		s.refsOfFileIngestionOptions(&(*o.FileIngestionOptions))
+	}
+	if nv := s.refText(o.Url); nv != o.Url {
+		s.refUpd = append(s.refUpd, func() { o.Url = nv })
+	}
+}
+
+func (s *state) refsOfSmartsheetOptions(o *pipelines.SmartsheetOptions) {
+}
+
+func (s *state) refsOfSourceCatalogConfig(o *pipelines.SourceCatalogConfig) {
+	if o.Postgres != nil {
+		s.refsOfPostgresCatalogConfig(&(*o.Postgres))
+	}
+	if nv := s.refText(o.SourceCatalog); nv != o.SourceCatalog {
+		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = nv })
+	}
+}
+
+func (s *state) refsOfSourceConfig(o *pipelines.SourceConfig) {
+	if o.ApiSourceConnectorConfig != nil {
+		s.refsOfApiSourceConnectorConfig(&(*o.ApiSourceConnectorConfig))
+	}
+	if o.Catalog != nil {
+		s.refsOfSourceCatalogConfig(&(*o.Catalog))
+	}
+	if o.GoogleAdsConfig != nil {
+		s.refsOfGoogleAdsConfig(&(*o.GoogleAdsConfig))
+	}
+}
+
+func (s *state) refsOfTableSpec(o *pipelines.TableSpec) {
+	if o.ConnectorOptions != nil {
+		s.refsOfConnectorOptions(&(*o.ConnectorOptions))
+	}
+	if nv := s.refText(o.DestinationCatalog); nv != o.DestinationCatalog {
+		s.refUpd = append(s.refUpd, func() { o.DestinationCatalog = nv })
+	}
+	if nv := s.refText(o.DestinationSchema); nv != o.DestinationSchema {
+		s.refUpd = append(s.refUpd, func() { o.DestinationSchema = nv })
+	}
+	if nv := s.refText(o.DestinationTable); nv != o.DestinationTable {
+		s.refUpd = append(s.refUpd, func() { o.DestinationTable = nv })
+	}
+	if nv := s.refText(o.SourceCatalog); nv != o.SourceCatalog {
+		s.refUpd = append(s.refUpd, func() { o.SourceCatalog = nv })
+	}
+	if nv := s.refText(o.SourceSchema); nv != o.SourceSchema {
+		s.refUpd = append(s.refUpd, func() { o.SourceSchema = nv })
+	}
+	if nv := s.refText(o.SourceTable); nv != o.SourceTable {
+		s.refUpd = append(s.refUpd, func() { o.SourceTable = nv })
+	}
+	if o.TableConfiguration != nil {
+		s.refsOfTableSpecificConfig(&(*o.TableConfiguration))
+	}
+}
+
+func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig) {
+	if o.AutoFullRefreshPolicy != nil {
+		s.refsOfAutoFullRefreshPolicy(&(*o.AutoFullRefreshPolicy))
+	}
+	for i0 := range o.ClusteringColumns {
+		if nv := s.refText(o.ClusteringColumns[i0]); nv != o.ClusteringColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ClusteringColumns[i0] = nv })
+		}
+	}
+	for i0 := range o.ExcludeColumns {
+		if nv := s.refText(o.ExcludeColumns[i0]); nv != o.ExcludeColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ExcludeColumns[i0] = nv })
+		}
+	}
+	for i0 := range o.IncludeColumns {
+		if nv := s.refText(o.IncludeColumns[i0]); nv != o.IncludeColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.IncludeColumns[i0] = nv })
+		}
+	}
+	for i0 := range o.PrimaryKeys {
+		if nv := s.refText(o.PrimaryKeys[i0]); nv != o.PrimaryKeys[i0] {
+			s.refUpd = append(s.refUpd, func() { o.PrimaryKeys[i0] = nv })
+		}
+	}
+	if o.QueryBasedConnectorConfig != nil {
+		s.refsOfIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(&(*o.QueryBasedConnectorConfig))
+	}
+	if nv := s.refText(o.RowFilter); nv != o.RowFilter {
+		s.refUpd = append(s.refUpd, func() { o.RowFilter = nv })
+	}
+	if nv := s.refText(string(o.ScdType)); nv != string(o.ScdType) {
+		s.refUpd = append(s.refUpd, func() { o.ScdType = pipelines.TableSpecificConfigScdType(nv) })
+	}
+	for i0 := range o.SequenceBy {
+		if nv := s.refText(o.SequenceBy[i0]); nv != o.SequenceBy[i0] {
+			s.refUpd = append(s.refUpd, func() { o.SequenceBy[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.SourceMetadataColumn); nv != o.SourceMetadataColumn {
+		s.refUpd = append(s.refUpd, func() { o.SourceMetadataColumn = nv })
+	}
+	for k0, e0 := range o.TableProperties {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.TableProperties[k0] = e0 })
+		}
+	}
+	if o.WorkdayReportParameters != nil {
+		s.refsOfIngestionPipelineDefinitionWorkdayReportParameters(&(*o.WorkdayReportParameters))
+	}
+}
+
+func (s *state) refsOfTikTokAdsOptions(o *pipelines.TikTokAdsOptions) {
+	if o.CustomReportOptions != nil {
+		s.refsOfTikTokAdsOptionsTikTokAdsCustomReportOptions(&(*o.CustomReportOptions))
+	}
+	if nv := s.refText(string(o.DataLevel)); nv != string(o.DataLevel) {
+		s.refUpd = append(s.refUpd, func() { o.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(nv) })
+	}
+	for i0 := range o.Dimensions {
+		if nv := s.refText(o.Dimensions[i0]); nv != o.Dimensions[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Dimensions[i0] = nv })
+		}
+	}
+	for i0 := range o.Metrics {
+		if nv := s.refText(o.Metrics[i0]); nv != o.Metrics[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Metrics[i0] = nv })
+		}
+	}
+	if nv := s.refText(string(o.ReportType)); nv != string(o.ReportType) {
+		s.refUpd = append(s.refUpd, func() { o.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(nv) })
+	}
+	if nv := s.refText(o.SyncStartDate); nv != o.SyncStartDate {
+		s.refUpd = append(s.refUpd, func() { o.SyncStartDate = nv })
+	}
+}
+
+func (s *state) refsOfTikTokAdsOptionsTikTokAdsCustomReportOptions(o *pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions) {
+	if nv := s.refText(string(o.DataLevel)); nv != string(o.DataLevel) {
+		s.refUpd = append(s.refUpd, func() { o.DataLevel = pipelines.TikTokAdsOptionsTikTokDataLevel(nv) })
+	}
+	for i0 := range o.Dimensions {
+		if nv := s.refText(o.Dimensions[i0]); nv != o.Dimensions[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Dimensions[i0] = nv })
+		}
+	}
+	for i0 := range o.Metrics {
+		if nv := s.refText(o.Metrics[i0]); nv != o.Metrics[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Metrics[i0] = nv })
+		}
+	}
+	if nv := s.refText(string(o.ReportType)); nv != string(o.ReportType) {
+		s.refUpd = append(s.refUpd, func() { o.ReportType = pipelines.TikTokAdsOptionsTikTokReportType(nv) })
+	}
+}
+
+func (s *state) refsOfTransformer(o *pipelines.Transformer) {
+	if o.AvroOptions != nil {
+		s.refsOfAvroTransformerOptions(&(*o.AvroOptions))
+	}
+	if nv := s.refText(string(o.Format)); nv != string(o.Format) {
+		s.refUpd = append(s.refUpd, func() { o.Format = pipelines.TransformerFormat(nv) })
+	}
+	if nv := s.refText(o.InputColumn); nv != o.InputColumn {
+		s.refUpd = append(s.refUpd, func() { o.InputColumn = nv })
+	}
+	if o.JsonOptions != nil {
+		s.refsOfJsonTransformerOptions(&(*o.JsonOptions))
+	}
+	if nv := s.refText(o.OutputColumn); nv != o.OutputColumn {
+		s.refUpd = append(s.refUpd, func() { o.OutputColumn = nv })
+	}
+	if o.ProtobufOptions != nil {
+		s.refsOfProtobufTransformerOptions(&(*o.ProtobufOptions))
+	}
+}
+
+func (s *state) refsOfZendeskSupportOptions(o *pipelines.ZendeskSupportOptions) {
+	if nv := s.refText(o.StartDate); nv != o.StartDate {
+		s.refUpd = append(s.refUpd, func() { o.StartDate = nv })
+	}
+}
+
+func (s *state) refsOfDailySchedule(o *postgres.DailySchedule) {
+}
+
+func (s *state) refsOfEndpointGroupSpec(o *postgres.EndpointGroupSpec) {
+}
+
+func (s *state) refsOfEndpointSettings(o *postgres.EndpointSettings) {
+	for k0, e0 := range o.PgSettings {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PgSettings[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfMonthlySchedule(o *postgres.MonthlySchedule) {
+}
+
+func (s *state) refsOfpostgres_NewPipelineSpec(o *postgres.NewPipelineSpec) {
+	if nv := s.refText(o.BudgetPolicyId); nv != o.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.BudgetPolicyId = nv })
+	}
+	if nv := s.refText(string(o.PipelineChannel)); nv != string(o.PipelineChannel) {
+		s.refUpd = append(s.refUpd, func() { o.PipelineChannel = postgres.NewPipelineSpecPipelineChannel(nv) })
+	}
+	if nv := s.refText(o.StorageCatalog); nv != o.StorageCatalog {
+		s.refUpd = append(s.refUpd, func() { o.StorageCatalog = nv })
+	}
+	if nv := s.refText(o.StorageSchema); nv != o.StorageSchema {
+		s.refUpd = append(s.refUpd, func() { o.StorageSchema = nv })
+	}
+}
+
+func (s *state) refsOfProjectCustomTag(o *postgres.ProjectCustomTag) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultEndpointSettings) {
+	for k0, e0 := range o.PgSettings {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.PgSettings[k0] = e0 })
+		}
+	}
+	if o.SuspendTimeoutDuration != nil {
+		s.refsOfDuration(&(*o.SuspendTimeoutDuration))
+	}
+}
+
+func (s *state) refsOfRoleAttributes(o *postgres.RoleAttributes) {
+}
+
+func (s *state) refsOfScheduleCadence(o *postgres.ScheduleCadence) {
+	if o.DailySchedule != nil {
+		s.refsOfDailySchedule(&(*o.DailySchedule))
+	}
+	if o.MonthlySchedule != nil {
+		s.refsOfMonthlySchedule(&(*o.MonthlySchedule))
+	}
+	s.refsOfDuration(&o.Retention)
+	if o.WeeklySchedule != nil {
+		s.refsOfWeeklySchedule(&(*o.WeeklySchedule))
+	}
+}
+
+func (s *state) refsOfSyncedTableSyncedTableSpecExtraColumn(o *postgres.SyncedTableSyncedTableSpecExtraColumn) {
+	if nv := s.refText(o.ColumnName); nv != o.ColumnName {
+		s.refUpd = append(s.refUpd, func() { o.ColumnName = nv })
+	}
+	if nv := s.refText(o.ColumnType); nv != o.ColumnType {
+		s.refUpd = append(s.refUpd, func() { o.ColumnType = nv })
+	}
+	if nv := s.refText(o.Compute); nv != o.Compute {
+		s.refUpd = append(s.refUpd, func() { o.Compute = nv })
+	}
+	if nv := s.refText(string(o.Maintenance)); nv != string(o.Maintenance) {
+		s.refUpd = append(s.refUpd, func() { o.Maintenance = postgres.SyncedTableSyncedTableSpecExtraColumnMaintenance(nv) })
+	}
+}
+
+func (s *state) refsOfSyncedTableSyncedTableSpecTypeOverride(o *postgres.SyncedTableSyncedTableSpecTypeOverride) {
+	if nv := s.refText(o.ColumnName); nv != o.ColumnName {
+		s.refUpd = append(s.refUpd, func() { o.ColumnName = nv })
+	}
+	if nv := s.refText(string(o.PgType)); nv != string(o.PgType) {
+		s.refUpd = append(s.refUpd, func() { o.PgType = postgres.SyncedTableSyncedTableSpecPgSpecificType(nv) })
+	}
+}
+
+func (s *state) refsOfWeeklySchedule(o *postgres.WeeklySchedule) {
+	if nv := s.refText(string(o.DayOfWeek)); nv != string(o.DayOfWeek) {
+		s.refUpd = append(s.refUpd, func() { o.DayOfWeek = postgres.DayOfWeek(nv) })
+	}
+}
+
+func (s *state) refsOfAlert(o *resources.Alert) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.AlertV2.CreateTime); nv != o.AlertV2.CreateTime {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.CreateTime = nv })
+	}
+	if nv := s.refText(o.AlertV2.CustomDescription); nv != o.AlertV2.CustomDescription {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomDescription = nv })
+	}
+	if nv := s.refText(o.AlertV2.CustomSummary); nv != o.AlertV2.CustomSummary {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomSummary = nv })
+	}
+	if nv := s.refText(string(o.AlertV2.CustomTemplateFormat)); nv != string(o.AlertV2.CustomTemplateFormat) {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.CustomTemplateFormat = sql.CustomTemplateFormat(nv) })
+	}
+	if nv := s.refText(o.AlertV2.DisplayName); nv != o.AlertV2.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.DisplayName = nv })
+	}
+	if o.AlertV2.EffectiveRunAs != nil {
+		s.refsOfAlertV2RunAs(&(*o.AlertV2.EffectiveRunAs))
+	}
+	s.refsOfAlertV2Evaluation(&o.AlertV2.Evaluation)
+	if nv := s.refText(string(o.AlertV2.LifecycleState)); nv != string(o.AlertV2.LifecycleState) {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.LifecycleState = sql.AlertLifecycleState(nv) })
+	}
+	if nv := s.refText(o.AlertV2.OwnerUserName); nv != o.AlertV2.OwnerUserName {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.OwnerUserName = nv })
+	}
+	for i0 := range o.AlertV2.Parameters {
+		s.refsOfAlertStatementParameter(&o.AlertV2.Parameters[i0])
+	}
+	if nv := s.refText(o.AlertV2.ParentPath); nv != o.AlertV2.ParentPath {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.ParentPath = nv })
+	}
+	if nv := s.refText(o.AlertV2.QueryText); nv != o.AlertV2.QueryText {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.QueryText = nv })
+	}
+	if o.AlertV2.RunAs != nil {
+		s.refsOfAlertV2RunAs(&(*o.AlertV2.RunAs))
+	}
+	if nv := s.refText(o.AlertV2.RunAsUserName); nv != o.AlertV2.RunAsUserName {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.RunAsUserName = nv })
+	}
+	s.refsOfsql_CronSchedule(&o.AlertV2.Schedule)
+	if nv := s.refText(o.AlertV2.UpdateTime); nv != o.AlertV2.UpdateTime {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.UpdateTime = nv })
+	}
+	if nv := s.refText(o.AlertV2.WarehouseId); nv != o.AlertV2.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.AlertV2.WarehouseId = nv })
+	}
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPermission(&o.Permissions[i0])
+	}
+	if nv := s.refText(o.FilePath); nv != o.FilePath {
+		s.refUpd = append(s.refUpd, func() { o.FilePath = nv })
+	}
+}
+
+func (s *state) refsOfApp(o *resources.App) {
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	if o.App.ActiveDeployment != nil {
+		s.refsOfAppDeployment(&(*o.App.ActiveDeployment))
+	}
+	if o.App.AppStatus != nil {
+		s.refsOfApplicationStatus(&(*o.App.AppStatus))
+	}
+	if nv := s.refText(o.App.BudgetPolicyId); nv != o.App.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.App.BudgetPolicyId = nv })
+	}
+	if nv := s.refText(string(o.App.ComputeSize)); nv != string(o.App.ComputeSize) {
+		s.refUpd = append(s.refUpd, func() { o.App.ComputeSize = apps.ComputeSize(nv) })
+	}
+	if o.App.ComputeStatus != nil {
+		s.refsOfComputeStatus(&(*o.App.ComputeStatus))
+	}
+	if nv := s.refText(o.App.CreateTime); nv != o.App.CreateTime {
+		s.refUpd = append(s.refUpd, func() { o.App.CreateTime = nv })
+	}
+	if nv := s.refText(o.App.Creator); nv != o.App.Creator {
+		s.refUpd = append(s.refUpd, func() { o.App.Creator = nv })
+	}
+	if o.App.DefaultGitSource != nil {
+		s.refsOfGitSource(&(*o.App.DefaultGitSource))
+	}
+	if nv := s.refText(o.App.DefaultSourceCodePath); nv != o.App.DefaultSourceCodePath {
+		s.refUpd = append(s.refUpd, func() { o.App.DefaultSourceCodePath = nv })
+	}
+	if nv := s.refText(o.App.Description); nv != o.App.Description {
+		s.refUpd = append(s.refUpd, func() { o.App.Description = nv })
+	}
+	if nv := s.refText(o.App.EffectiveBudgetPolicyId); nv != o.App.EffectiveBudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.App.EffectiveBudgetPolicyId = nv })
+	}
+	for i0 := range o.App.EffectiveResources {
+		s.refsOfAppResource(&o.App.EffectiveResources[i0])
+	}
+	if nv := s.refText(o.App.EffectiveUsagePolicyId); nv != o.App.EffectiveUsagePolicyId {
+		s.refUpd = append(s.refUpd, func() { o.App.EffectiveUsagePolicyId = nv })
+	}
+	for i0 := range o.App.EffectiveUserApiScopes {
+		if nv := s.refText(o.App.EffectiveUserApiScopes[i0]); nv != o.App.EffectiveUserApiScopes[i0] {
+			s.refUpd = append(s.refUpd, func() { o.App.EffectiveUserApiScopes[i0] = nv })
+		}
+	}
+	if o.App.GitRepository != nil {
+		s.refsOfGitRepository(&(*o.App.GitRepository))
+	}
+	if o.App.GitSource != nil {
+		s.refsOfGitSource(&(*o.App.GitSource))
+	}
+	if nv := s.refText(o.App.Name); nv != o.App.Name {
+		s.refUpd = append(s.refUpd, func() { o.App.Name = nv })
+	}
+	if nv := s.refText(o.App.Oauth2AppClientId); nv != o.App.Oauth2AppClientId {
+		s.refUpd = append(s.refUpd, func() { o.App.Oauth2AppClientId = nv })
+	}
+	if nv := s.refText(o.App.Oauth2AppIntegrationId); nv != o.App.Oauth2AppIntegrationId {
+		s.refUpd = append(s.refUpd, func() { o.App.Oauth2AppIntegrationId = nv })
+	}
+	if o.App.PendingDeployment != nil {
+		s.refsOfAppDeployment(&(*o.App.PendingDeployment))
+	}
+	for i0 := range o.App.Resources {
+		s.refsOfAppResource(&o.App.Resources[i0])
+	}
+	if nv := s.refText(o.App.ServicePrincipalClientId); nv != o.App.ServicePrincipalClientId {
+		s.refUpd = append(s.refUpd, func() { o.App.ServicePrincipalClientId = nv })
+	}
+	if nv := s.refText(o.App.ServicePrincipalName); nv != o.App.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.App.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.App.SourceCodePath); nv != o.App.SourceCodePath {
+		s.refUpd = append(s.refUpd, func() { o.App.SourceCodePath = nv })
+	}
+	if nv := s.refText(o.App.Space); nv != o.App.Space {
+		s.refUpd = append(s.refUpd, func() { o.App.Space = nv })
+	}
+	for i0 := range o.App.TelemetryExportDestinations {
+		s.refsOfTelemetryExportDestination(&o.App.TelemetryExportDestinations[i0])
+	}
+	if nv := s.refText(o.App.ThumbnailUrl); nv != o.App.ThumbnailUrl {
+		s.refUpd = append(s.refUpd, func() { o.App.ThumbnailUrl = nv })
+	}
+	if nv := s.refText(o.App.UpdateTime); nv != o.App.UpdateTime {
+		s.refUpd = append(s.refUpd, func() { o.App.UpdateTime = nv })
+	}
+	if nv := s.refText(o.App.Updater); nv != o.App.Updater {
+		s.refUpd = append(s.refUpd, func() { o.App.Updater = nv })
+	}
+	if nv := s.refText(o.App.UsagePolicyId); nv != o.App.UsagePolicyId {
+		s.refUpd = append(s.refUpd, func() { o.App.UsagePolicyId = nv })
+	}
+	for i0 := range o.App.UserApiScopes {
+		if nv := s.refText(o.App.UserApiScopes[i0]); nv != o.App.UserApiScopes[i0] {
+			s.refUpd = append(s.refUpd, func() { o.App.UserApiScopes[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.URL); nv != o.URL {
+		s.refUpd = append(s.refUpd, func() { o.URL = nv })
+	}
+	if o.Lifecycle != nil {
+		s.refsOfLifecycleWithStarted(&(*o.Lifecycle))
+	}
+	if o.Config != nil {
+		s.refsOfAppConfig(&(*o.Config))
+	}
+	if nv := s.refText(o.ThumbnailPath); nv != o.ThumbnailPath {
+		s.refUpd = append(s.refUpd, func() { o.ThumbnailPath = nv })
+	}
+	if nv := s.refText(o.Thumbnail); nv != o.Thumbnail {
+		s.refUpd = append(s.refUpd, func() { o.Thumbnail = nv })
+	}
+	if nv := s.refText(o.SourceCodeDigest); nv != o.SourceCodeDigest {
+		s.refUpd = append(s.refUpd, func() { o.SourceCodeDigest = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfAppPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfAppConfig(o *resources.AppConfig) {
+	for i0 := range o.Command {
+		if nv := s.refText(o.Command[i0]); nv != o.Command[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Command[i0] = nv })
+		}
+	}
+	for i0 := range o.Env {
+		s.refsOfAppEnvVar(&o.Env[i0])
+	}
+}
+
+func (s *state) refsOfAppEnvVar(o *resources.AppEnvVar) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+	if nv := s.refText(o.ValueFrom); nv != o.ValueFrom {
+		s.refUpd = append(s.refUpd, func() { o.ValueFrom = nv })
+	}
+}
+
+func (s *state) refsOfAppPermission(o *resources.AppPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = apps.AppPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfCatalog(o *resources.Catalog) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.CreateCatalog.Comment); nv != o.CreateCatalog.Comment {
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Comment = nv })
+	}
+	if nv := s.refText(o.CreateCatalog.ConnectionName); nv != o.CreateCatalog.ConnectionName {
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ConnectionName = nv })
+	}
+	if o.CreateCatalog.ManagedEncryptionSettings != nil {
+		s.refsOfEncryptionSettings(&(*o.CreateCatalog.ManagedEncryptionSettings))
+	}
+	if nv := s.refText(o.CreateCatalog.Name); nv != o.CreateCatalog.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Name = nv })
+	}
+	for k0, e0 := range o.CreateCatalog.Options {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Options[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.CreateCatalog.Properties {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CreateCatalog.Properties[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.CreateCatalog.ProviderName); nv != o.CreateCatalog.ProviderName {
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ProviderName = nv })
+	}
+	if nv := s.refText(o.CreateCatalog.ShareName); nv != o.CreateCatalog.ShareName {
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.ShareName = nv })
+	}
+	if nv := s.refText(o.CreateCatalog.StorageRoot); nv != o.CreateCatalog.StorageRoot {
+		s.refUpd = append(s.refUpd, func() { o.CreateCatalog.StorageRoot = nv })
+	}
+	if nv := s.refText(string(o.IsolationMode)); nv != string(o.IsolationMode) {
+		s.refUpd = append(s.refUpd, func() { o.IsolationMode = catalog.CatalogIsolationMode(nv) })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfCluster(o *resources.Cluster) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.ClusterSpec.Autoscale != nil {
+		s.refsOfAutoScale(&(*o.ClusterSpec.Autoscale))
+	}
+	if o.ClusterSpec.AwsAttributes != nil {
+		s.refsOfAwsAttributes(&(*o.ClusterSpec.AwsAttributes))
+	}
+	if o.ClusterSpec.AzureAttributes != nil {
+		s.refsOfAzureAttributes(&(*o.ClusterSpec.AzureAttributes))
+	}
+	if o.ClusterSpec.ClusterLogConf != nil {
+		s.refsOfClusterLogConf(&(*o.ClusterSpec.ClusterLogConf))
+	}
+	if nv := s.refText(o.ClusterSpec.ClusterName); nv != o.ClusterSpec.ClusterName {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.ClusterName = nv })
+	}
+	for k0, e0 := range o.ClusterSpec.CustomTags {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ClusterSpec.CustomTags[k0] = e0 })
+		}
+	}
+	if nv := s.refText(string(o.ClusterSpec.DataSecurityMode)); nv != string(o.ClusterSpec.DataSecurityMode) {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DataSecurityMode = compute.DataSecurityMode(nv) })
+	}
+	if nv := s.refText(string(o.ClusterSpec.DependencyMode)); nv != string(o.ClusterSpec.DependencyMode) {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DependencyMode = compute.DependencyMode(nv) })
+	}
+	if o.ClusterSpec.DockerImage != nil {
+		s.refsOfDockerImage(&(*o.ClusterSpec.DockerImage))
+	}
+	if nv := s.refText(o.ClusterSpec.DriverInstancePoolId); nv != o.ClusterSpec.DriverInstancePoolId {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DriverInstancePoolId = nv })
+	}
+	if o.ClusterSpec.DriverNodeTypeFlexibility != nil {
+		s.refsOfNodeTypeFlexibility(&(*o.ClusterSpec.DriverNodeTypeFlexibility))
+	}
+	if nv := s.refText(o.ClusterSpec.DriverNodeTypeId); nv != o.ClusterSpec.DriverNodeTypeId {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.DriverNodeTypeId = nv })
+	}
+	if o.ClusterSpec.GcpAttributes != nil {
+		s.refsOfGcpAttributes(&(*o.ClusterSpec.GcpAttributes))
+	}
+	for i0 := range o.ClusterSpec.InitScripts {
+		s.refsOfInitScriptInfo(&o.ClusterSpec.InitScripts[i0])
+	}
+	if nv := s.refText(o.ClusterSpec.InstancePoolId); nv != o.ClusterSpec.InstancePoolId {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.InstancePoolId = nv })
+	}
+	if nv := s.refText(string(o.ClusterSpec.Kind)); nv != string(o.ClusterSpec.Kind) {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.Kind = compute.Kind(nv) })
+	}
+	if nv := s.refText(o.ClusterSpec.NodeTypeId); nv != o.ClusterSpec.NodeTypeId {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.NodeTypeId = nv })
+	}
+	if nv := s.refText(o.ClusterSpec.PolicyId); nv != o.ClusterSpec.PolicyId {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.PolicyId = nv })
+	}
+	if nv := s.refText(string(o.ClusterSpec.RuntimeEngine)); nv != string(o.ClusterSpec.RuntimeEngine) {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.RuntimeEngine = compute.RuntimeEngine(nv) })
+	}
+	if nv := s.refText(o.ClusterSpec.SingleUserName); nv != o.ClusterSpec.SingleUserName {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SingleUserName = nv })
+	}
+	for k0, e0 := range o.ClusterSpec.SparkConf {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SparkConf[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.ClusterSpec.SparkEnvVars {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SparkEnvVars[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.ClusterSpec.SparkVersion); nv != o.ClusterSpec.SparkVersion {
+		s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SparkVersion = nv })
+	}
+	for i0 := range o.ClusterSpec.SshPublicKeys {
+		if nv := s.refText(o.ClusterSpec.SshPublicKeys[i0]); nv != o.ClusterSpec.SshPublicKeys[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ClusterSpec.SshPublicKeys[i0] = nv })
+		}
+	}
+	if o.ClusterSpec.WorkerNodeTypeFlexibility != nil {
+		s.refsOfNodeTypeFlexibility(&(*o.ClusterSpec.WorkerNodeTypeFlexibility))
+	}
+	if o.ClusterSpec.WorkloadType != nil {
+		s.refsOfWorkloadType(&(*o.ClusterSpec.WorkloadType))
+	}
+	if o.Lifecycle != nil {
+		s.refsOfLifecycleWithStarted(&(*o.Lifecycle))
+	}
+	for i0 := range o.Libraries {
+		s.refsOfLibrary(&o.Libraries[i0])
+	}
+	for i0 := range o.Permissions {
+		s.refsOfClusterPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfClusterPermission(o *resources.ClusterPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = compute.ClusterPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.CreatePolicy.Description); nv != o.CreatePolicy.Description {
+		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.Description = nv })
+	}
+	for i0 := range o.CreatePolicy.Libraries {
+		s.refsOfLibrary(&o.CreatePolicy.Libraries[i0])
+	}
+	if nv := s.refText(o.CreatePolicy.Name); nv != o.CreatePolicy.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.Name = nv })
+	}
+	if nv := s.refText(o.CreatePolicy.PolicyFamilyId); nv != o.CreatePolicy.PolicyFamilyId {
+		s.refUpd = append(s.refUpd, func() { o.CreatePolicy.PolicyFamilyId = nv })
+	}
+	if nv, ok := s.refAny(o.Definition); ok {
+		s.refUpd = append(s.refUpd, func() { o.Definition = nv })
+	}
+	if nv, ok := s.refAny(o.PolicyFamilyDefinitionOverrides); ok {
+		s.refUpd = append(s.refUpd, func() { o.PolicyFamilyDefinitionOverrides = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfClusterPolicyPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfClusterPolicyPermission(o *resources.ClusterPolicyPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = compute.ClusterPolicyPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfDashboard(o *resources.Dashboard) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.CreateTime); nv != o.DashboardConfig.CreateTime {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.CreateTime = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.DashboardId); nv != o.DashboardConfig.DashboardId {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DashboardId = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.DisplayName); nv != o.DashboardConfig.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DisplayName = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.Etag); nv != o.DashboardConfig.Etag {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.Etag = nv })
+	}
+	if nv := s.refText(string(o.DashboardConfig.LifecycleState)); nv != string(o.DashboardConfig.LifecycleState) {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.LifecycleState = dashboards.LifecycleState(nv) })
+	}
+	if nv := s.refText(o.DashboardConfig.ParentPath); nv != o.DashboardConfig.ParentPath {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.ParentPath = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.Path); nv != o.DashboardConfig.Path {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.Path = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.UpdateTime); nv != o.DashboardConfig.UpdateTime {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.UpdateTime = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.WarehouseId); nv != o.DashboardConfig.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.WarehouseId = nv })
+	}
+	if nv, ok := s.refAny(o.DashboardConfig.SerializedDashboard); ok {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.SerializedDashboard = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.DatasetCatalog); nv != o.DashboardConfig.DatasetCatalog {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DatasetCatalog = nv })
+	}
+	if nv := s.refText(o.DashboardConfig.DatasetSchema); nv != o.DashboardConfig.DatasetSchema {
+		s.refUpd = append(s.refUpd, func() { o.DashboardConfig.DatasetSchema = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPermission(&o.Permissions[i0])
+	}
+	if nv := s.refText(o.FilePath); nv != o.FilePath {
+		s.refUpd = append(s.refUpd, func() { o.FilePath = nv })
+	}
+}
+
+func (s *state) refsOfDataQualityMonitor(o *resources.DataQualityMonitor) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.Monitor.AnomalyDetectionConfig != nil {
+		s.refsOfAnomalyDetectionConfig(&(*o.Monitor.AnomalyDetectionConfig))
+	}
+	if o.Monitor.DataProfilingConfig != nil {
+		s.refsOfDataProfilingConfig(&(*o.Monitor.DataProfilingConfig))
+	}
+	if nv := s.refText(o.Monitor.ObjectId); nv != o.Monitor.ObjectId {
+		s.refUpd = append(s.refUpd, func() { o.Monitor.ObjectId = nv })
+	}
+	if nv := s.refText(o.Monitor.ObjectType); nv != o.Monitor.ObjectType {
+		s.refUpd = append(s.refUpd, func() { o.Monitor.ObjectType = nv })
+	}
+}
+
+func (s *state) refsOfDatabaseCatalog(o *resources.DatabaseCatalog) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.DatabaseCatalog.DatabaseInstanceName); nv != o.DatabaseCatalog.DatabaseInstanceName {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.DatabaseInstanceName = nv })
+	}
+	if nv := s.refText(o.DatabaseCatalog.DatabaseName); nv != o.DatabaseCatalog.DatabaseName {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.DatabaseName = nv })
+	}
+	if nv := s.refText(o.DatabaseCatalog.Name); nv != o.DatabaseCatalog.Name {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.Name = nv })
+	}
+	if nv := s.refText(o.DatabaseCatalog.Uid); nv != o.DatabaseCatalog.Uid {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseCatalog.Uid = nv })
+	}
+}
+
+func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.DatabaseInstance.Capacity); nv != o.DatabaseInstance.Capacity {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Capacity = nv })
+	}
+	for i0 := range o.DatabaseInstance.ChildInstanceRefs {
+		s.refsOfDatabaseInstanceRef(&o.DatabaseInstance.ChildInstanceRefs[i0])
+	}
+	if nv := s.refText(o.DatabaseInstance.CreationTime); nv != o.DatabaseInstance.CreationTime {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.CreationTime = nv })
+	}
+	if nv := s.refText(o.DatabaseInstance.Creator); nv != o.DatabaseInstance.Creator {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Creator = nv })
+	}
+	for i0 := range o.DatabaseInstance.CustomTags {
+		s.refsOfCustomTag(&o.DatabaseInstance.CustomTags[i0])
+	}
+	if nv := s.refText(o.DatabaseInstance.EffectiveCapacity); nv != o.DatabaseInstance.EffectiveCapacity {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.EffectiveCapacity = nv })
+	}
+	for i0 := range o.DatabaseInstance.EffectiveCustomTags {
+		s.refsOfCustomTag(&o.DatabaseInstance.EffectiveCustomTags[i0])
+	}
+	if nv := s.refText(o.DatabaseInstance.EffectiveUsagePolicyId); nv != o.DatabaseInstance.EffectiveUsagePolicyId {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.EffectiveUsagePolicyId = nv })
+	}
+	if nv := s.refText(o.DatabaseInstance.Name); nv != o.DatabaseInstance.Name {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Name = nv })
+	}
+	if o.DatabaseInstance.ParentInstanceRef != nil {
+		s.refsOfDatabaseInstanceRef(&(*o.DatabaseInstance.ParentInstanceRef))
+	}
+	if nv := s.refText(o.DatabaseInstance.PgVersion); nv != o.DatabaseInstance.PgVersion {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.PgVersion = nv })
+	}
+	if nv := s.refText(o.DatabaseInstance.ReadOnlyDns); nv != o.DatabaseInstance.ReadOnlyDns {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.ReadOnlyDns = nv })
+	}
+	if nv := s.refText(o.DatabaseInstance.ReadWriteDns); nv != o.DatabaseInstance.ReadWriteDns {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.ReadWriteDns = nv })
+	}
+	if nv := s.refText(string(o.DatabaseInstance.State)); nv != string(o.DatabaseInstance.State) {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.State = database.DatabaseInstanceState(nv) })
+	}
+	if nv := s.refText(o.DatabaseInstance.Uid); nv != o.DatabaseInstance.Uid {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.Uid = nv })
+	}
+	if nv := s.refText(o.DatabaseInstance.UsagePolicyId); nv != o.DatabaseInstance.UsagePolicyId {
+		s.refUpd = append(s.refUpd, func() { o.DatabaseInstance.UsagePolicyId = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfDependsOn(o *resources.DependsOn) {
+	if nv := s.refText(o.Resource); nv != o.Resource {
+		s.refUpd = append(s.refUpd, func() { o.Resource = nv })
+	}
+}
+
+func (s *state) refsOfExternalLocation(o *resources.ExternalLocation) {
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.ModifiedStatus); nv != o.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.Lifecycle)
+	if nv := s.refText(o.CreateExternalLocation.Comment); nv != o.CreateExternalLocation.Comment {
+		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Comment = nv })
+	}
+	if nv := s.refText(o.CreateExternalLocation.CredentialName); nv != o.CreateExternalLocation.CredentialName {
+		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.CredentialName = nv })
+	}
+	if o.CreateExternalLocation.EffectiveFileEventQueue != nil {
+		s.refsOfFileEventQueue(&(*o.CreateExternalLocation.EffectiveFileEventQueue))
+	}
+	if o.CreateExternalLocation.EncryptionDetails != nil {
+		s.refsOfEncryptionDetails(&(*o.CreateExternalLocation.EncryptionDetails))
+	}
+	if o.CreateExternalLocation.FileEventQueue != nil {
+		s.refsOfFileEventQueue(&(*o.CreateExternalLocation.FileEventQueue))
+	}
+	if nv := s.refText(o.CreateExternalLocation.Name); nv != o.CreateExternalLocation.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Name = nv })
+	}
+	if nv := s.refText(o.CreateExternalLocation.Url); nv != o.CreateExternalLocation.Url {
+		s.refUpd = append(s.refUpd, func() { o.CreateExternalLocation.Url = nv })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfFeature(o *resources.Feature) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.Feature.CatalogName); nv != o.Feature.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.Feature.CatalogName = nv })
+	}
+	if o.Feature.CreatedAt != nil {
+		s.refsOfTime(&(*o.Feature.CreatedAt))
+	}
+	if nv := s.refText(o.Feature.CreatedBy); nv != o.Feature.CreatedBy {
+		s.refUpd = append(s.refUpd, func() { o.Feature.CreatedBy = nv })
+	}
+	if nv := s.refText(o.Feature.Description); nv != o.Feature.Description {
+		s.refUpd = append(s.refUpd, func() { o.Feature.Description = nv })
+	}
+	for i0 := range o.Feature.Entities {
+		s.refsOfEntityColumn(&o.Feature.Entities[i0])
+	}
+	if nv := s.refText(o.Feature.FilterCondition); nv != o.Feature.FilterCondition {
+		s.refUpd = append(s.refUpd, func() { o.Feature.FilterCondition = nv })
+	}
+	if nv := s.refText(o.Feature.FullName); nv != o.Feature.FullName {
+		s.refUpd = append(s.refUpd, func() { o.Feature.FullName = nv })
+	}
+	s.refsOfFunction(&o.Feature.Function)
+	for i0 := range o.Feature.Inputs {
+		if nv := s.refText(o.Feature.Inputs[i0]); nv != o.Feature.Inputs[i0] {
+			s.refUpd = append(s.refUpd, func() { o.Feature.Inputs[i0] = nv })
+		}
+	}
+	if o.Feature.LineageContext != nil {
+		s.refsOfLineageContext(&(*o.Feature.LineageContext))
+	}
+	if nv := s.refText(o.Feature.Name); nv != o.Feature.Name {
+		s.refUpd = append(s.refUpd, func() { o.Feature.Name = nv })
+	}
+	if nv := s.refText(o.Feature.OutputTypeText); nv != o.Feature.OutputTypeText {
+		s.refUpd = append(s.refUpd, func() { o.Feature.OutputTypeText = nv })
+	}
+	if nv := s.refText(o.Feature.SchemaName); nv != o.Feature.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.Feature.SchemaName = nv })
+	}
+	s.refsOfDataSource(&o.Feature.Source)
+	if o.Feature.TimeWindow != nil {
+		s.refsOfTimeWindow(&(*o.Feature.TimeWindow))
+	}
+	if o.Feature.TimeseriesColumn != nil {
+		s.refsOfTimeseriesColumn(&(*o.Feature.TimeseriesColumn))
+	}
+}
+
+func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	for i0 := range o.FeatureSpec.ExcludeColumns {
+		if nv := s.refText(o.FeatureSpec.ExcludeColumns[i0]); nv != o.FeatureSpec.ExcludeColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.FeatureSpec.ExcludeColumns[i0] = nv })
+		}
+	}
+	if o.FeatureSpec.ExtraPipRequirements != nil {
+		s.refsOfPipRequirements(&(*o.FeatureSpec.ExtraPipRequirements))
+	}
+	for i0 := range o.FeatureSpec.Features {
+		s.refsOfFeatures(&o.FeatureSpec.Features[i0])
+	}
+	if nv := s.refText(o.FeatureSpec.Name); nv != o.FeatureSpec.Name {
+		s.refUpd = append(s.refUpd, func() { o.FeatureSpec.Name = nv })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfGenieAgent(o *resources.GenieAgent) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.GenieAgentConfig.GenieAgent.CreateTime != nil {
+		s.refsOfTime(&(*o.GenieAgentConfig.GenieAgent.CreateTime))
+	}
+	s.refsOfGenieAgentDefinition(&o.GenieAgentConfig.GenieAgent.Definition)
+	if nv := s.refText(o.GenieAgentConfig.GenieAgent.Description); nv != o.GenieAgentConfig.GenieAgent.Description {
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Description = nv })
+	}
+	if nv := s.refText(o.GenieAgentConfig.GenieAgent.DisplayName); nv != o.GenieAgentConfig.GenieAgent.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.DisplayName = nv })
+	}
+	if nv := s.refText(o.GenieAgentConfig.GenieAgent.EffectiveParentPath); nv != o.GenieAgentConfig.GenieAgent.EffectiveParentPath {
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.EffectiveParentPath = nv })
+	}
+	if nv := s.refText(o.GenieAgentConfig.GenieAgent.Etag); nv != o.GenieAgentConfig.GenieAgent.Etag {
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Etag = nv })
+	}
+	if nv := s.refText(o.GenieAgentConfig.GenieAgent.Name); nv != o.GenieAgentConfig.GenieAgent.Name {
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.Name = nv })
+	}
+	if nv := s.refText(o.GenieAgentConfig.GenieAgent.ParentPath); nv != o.GenieAgentConfig.GenieAgent.ParentPath {
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.ParentPath = nv })
+	}
+	if o.GenieAgentConfig.GenieAgent.UpdateTime != nil {
+		s.refsOfTime(&(*o.GenieAgentConfig.GenieAgent.UpdateTime))
+	}
+	if nv := s.refText(o.GenieAgentConfig.GenieAgent.WarehouseId); nv != o.GenieAgentConfig.GenieAgent.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgent.WarehouseId = nv })
+	}
+	if nv := s.refText(o.GenieAgentConfig.GenieAgentId); nv != o.GenieAgentConfig.GenieAgentId {
+		s.refUpd = append(s.refUpd, func() { o.GenieAgentConfig.GenieAgentId = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfGenieSpace(o *resources.GenieSpace) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.GenieSpaceConfig.Description); nv != o.GenieSpaceConfig.Description {
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Description = nv })
+	}
+	if nv := s.refText(o.GenieSpaceConfig.Etag); nv != o.GenieSpaceConfig.Etag {
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Etag = nv })
+	}
+	if nv := s.refText(o.GenieSpaceConfig.Title); nv != o.GenieSpaceConfig.Title {
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.Title = nv })
+	}
+	if nv := s.refText(o.GenieSpaceConfig.WarehouseId); nv != o.GenieSpaceConfig.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.WarehouseId = nv })
+	}
+	if nv := s.refText(o.GenieSpaceConfig.ParentPath); nv != o.GenieSpaceConfig.ParentPath {
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.ParentPath = nv })
+	}
+	if nv, ok := s.refAny(o.GenieSpaceConfig.SerializedSpace); ok {
+		s.refUpd = append(s.refUpd, func() { o.GenieSpaceConfig.SerializedSpace = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPermission(&o.Permissions[i0])
+	}
+	if nv := s.refText(o.FilePath); nv != o.FilePath {
+		s.refUpd = append(s.refUpd, func() { o.FilePath = nv })
+	}
+}
+
+func (s *state) refsOfInstancePool(o *resources.InstancePool) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.CreateInstancePool.AwsAttributes != nil {
+		s.refsOfInstancePoolAwsAttributes(&(*o.CreateInstancePool.AwsAttributes))
+	}
+	if o.CreateInstancePool.AzureAttributes != nil {
+		s.refsOfInstancePoolAzureAttributes(&(*o.CreateInstancePool.AzureAttributes))
+	}
+	for k0, e0 := range o.CreateInstancePool.CustomTags {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.CustomTags[k0] = e0 })
+		}
+	}
+	if o.CreateInstancePool.DiskSpec != nil {
+		s.refsOfDiskSpec(&(*o.CreateInstancePool.DiskSpec))
+	}
+	if o.CreateInstancePool.GcpAttributes != nil {
+		s.refsOfInstancePoolGcpAttributes(&(*o.CreateInstancePool.GcpAttributes))
+	}
+	if nv := s.refText(o.CreateInstancePool.InstancePoolName); nv != o.CreateInstancePool.InstancePoolName {
+		s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.InstancePoolName = nv })
+	}
+	if o.CreateInstancePool.NodeTypeFlexibility != nil {
+		s.refsOfNodeTypeFlexibility(&(*o.CreateInstancePool.NodeTypeFlexibility))
+	}
+	if nv := s.refText(o.CreateInstancePool.NodeTypeId); nv != o.CreateInstancePool.NodeTypeId {
+		s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.NodeTypeId = nv })
+	}
+	for i0 := range o.CreateInstancePool.PreloadedDockerImages {
+		s.refsOfDockerImage(&o.CreateInstancePool.PreloadedDockerImages[i0])
+	}
+	for i0 := range o.CreateInstancePool.PreloadedSparkVersions {
+		if nv := s.refText(o.CreateInstancePool.PreloadedSparkVersions[i0]); nv != o.CreateInstancePool.PreloadedSparkVersions[i0] {
+			s.refUpd = append(s.refUpd, func() { o.CreateInstancePool.PreloadedSparkVersions[i0] = nv })
+		}
+	}
+	for i0 := range o.Permissions {
+		s.refsOfInstancePoolPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfInstancePoolPermission(o *resources.InstancePoolPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = compute.InstancePoolPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfJob(o *resources.Job) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.JobSettings.BudgetPolicyId); nv != o.JobSettings.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.BudgetPolicyId = nv })
+	}
+	if o.JobSettings.Continuous != nil {
+		s.refsOfContinuous(&(*o.JobSettings.Continuous))
+	}
+	if o.JobSettings.Deployment != nil {
+		s.refsOfJobDeployment(&(*o.JobSettings.Deployment))
+	}
+	if nv := s.refText(o.JobSettings.Description); nv != o.JobSettings.Description {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.Description = nv })
+	}
+	if nv := s.refText(o.JobSettings.DurationTarget); nv != o.JobSettings.DurationTarget {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.DurationTarget = nv })
+	}
+	if nv := s.refText(string(o.JobSettings.EditMode)); nv != string(o.JobSettings.EditMode) {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.EditMode = jobs.JobEditMode(nv) })
+	}
+	if o.JobSettings.EmailNotifications != nil {
+		s.refsOfJobEmailNotifications(&(*o.JobSettings.EmailNotifications))
+	}
+	for i0 := range o.JobSettings.EnvironmentVariables {
+		s.refsOfJobEnvironmentVariables(&o.JobSettings.EnvironmentVariables[i0])
+	}
+	for i0 := range o.JobSettings.Environments {
+		s.refsOfJobEnvironment(&o.JobSettings.Environments[i0])
+	}
+	if nv := s.refText(string(o.JobSettings.Format)); nv != string(o.JobSettings.Format) {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.Format = jobs.Format(nv) })
+	}
+	if o.JobSettings.GitSource != nil {
+		s.refsOfjobs_GitSource(&(*o.JobSettings.GitSource))
+	}
+	if o.JobSettings.Health != nil {
+		s.refsOfJobsHealthRules(&(*o.JobSettings.Health))
+	}
+	for i0 := range o.JobSettings.JobClusters {
+		s.refsOfJobCluster(&o.JobSettings.JobClusters[i0])
+	}
+	if nv := s.refText(o.JobSettings.Name); nv != o.JobSettings.Name {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.Name = nv })
+	}
+	if o.JobSettings.NotificationSettings != nil {
+		s.refsOfJobNotificationSettings(&(*o.JobSettings.NotificationSettings))
+	}
+	for i0 := range o.JobSettings.Parameters {
+		s.refsOfJobParameterDefinition(&o.JobSettings.Parameters[i0])
+	}
+	if nv := s.refText(o.JobSettings.ParentPath); nv != o.JobSettings.ParentPath {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.ParentPath = nv })
+	}
+	if nv := s.refText(string(o.JobSettings.PerformanceTarget)); nv != string(o.JobSettings.PerformanceTarget) {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.PerformanceTarget = jobs.PerformanceTarget(nv) })
+	}
+	if o.JobSettings.Queue != nil {
+		s.refsOfQueueSettings(&(*o.JobSettings.Queue))
+	}
+	if o.JobSettings.RunAs != nil {
+		s.refsOfJobRunAs(&(*o.JobSettings.RunAs))
+	}
+	if o.JobSettings.Schedule != nil {
+		s.refsOfjobs_CronSchedule(&(*o.JobSettings.Schedule))
+	}
+	for k0, e0 := range o.JobSettings.Tags {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.JobSettings.Tags[k0] = e0 })
+		}
+	}
+	for i0 := range o.JobSettings.Tasks {
+		s.refsOfTask(&o.JobSettings.Tasks[i0])
+	}
+	if o.JobSettings.Trigger != nil {
+		s.refsOfTriggerSettings(&(*o.JobSettings.Trigger))
+	}
+	for i0 := range o.JobSettings.Triggers {
+		s.refsOfTriggerConfiguration(&o.JobSettings.Triggers[i0])
+	}
+	if nv := s.refText(o.JobSettings.UsagePolicyId); nv != o.JobSettings.UsagePolicyId {
+		s.refUpd = append(s.refUpd, func() { o.JobSettings.UsagePolicyId = nv })
+	}
+	if o.JobSettings.WebhookNotifications != nil {
+		s.refsOfWebhookNotifications(&(*o.JobSettings.WebhookNotifications))
+	}
+	for i0 := range o.Permissions {
+		s.refsOfJobPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfJobPermission(o *resources.JobPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = jobs.JobPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfJobRun(o *resources.JobRun) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	for i0 := range o.RunNow.DbtCommands {
+		if nv := s.refText(o.RunNow.DbtCommands[i0]); nv != o.RunNow.DbtCommands[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.DbtCommands[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.RunNow.DurationTarget); nv != o.RunNow.DurationTarget {
+		s.refUpd = append(s.refUpd, func() { o.RunNow.DurationTarget = nv })
+	}
+	if nv := s.refText(o.RunNow.IdempotencyToken); nv != o.RunNow.IdempotencyToken {
+		s.refUpd = append(s.refUpd, func() { o.RunNow.IdempotencyToken = nv })
+	}
+	for i0 := range o.RunNow.JarParams {
+		if nv := s.refText(o.RunNow.JarParams[i0]); nv != o.RunNow.JarParams[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.JarParams[i0] = nv })
+		}
+	}
+	for k0, e0 := range o.RunNow.JobParameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.JobParameters[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.RunNow.NotebookParams {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.NotebookParams[k0] = e0 })
+		}
+	}
+	for i0 := range o.RunNow.Only {
+		if nv := s.refText(o.RunNow.Only[i0]); nv != o.RunNow.Only[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.Only[i0] = nv })
+		}
+	}
+	if nv := s.refText(string(o.RunNow.PerformanceTarget)); nv != string(o.RunNow.PerformanceTarget) {
+		s.refUpd = append(s.refUpd, func() { o.RunNow.PerformanceTarget = jobs.PerformanceTarget(nv) })
+	}
+	if o.RunNow.PipelineParams != nil {
+		s.refsOfPipelineParams(&(*o.RunNow.PipelineParams))
+	}
+	for k0, e0 := range o.RunNow.PythonNamedParams {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.PythonNamedParams[k0] = e0 })
+		}
+	}
+	for i0 := range o.RunNow.PythonParams {
+		if nv := s.refText(o.RunNow.PythonParams[i0]); nv != o.RunNow.PythonParams[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.PythonParams[i0] = nv })
+		}
+	}
+	if o.RunNow.Queue != nil {
+		s.refsOfQueueSettings(&(*o.RunNow.Queue))
+	}
+	for i0 := range o.RunNow.SparkSubmitParams {
+		if nv := s.refText(o.RunNow.SparkSubmitParams[i0]); nv != o.RunNow.SparkSubmitParams[i0] {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.SparkSubmitParams[i0] = nv })
+		}
+	}
+	for k0, e0 := range o.RunNow.SqlParams {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.RunNow.SqlParams[k0] = e0 })
+		}
+	}
+	if o.Lifecycle != nil {
+		s.refsOfJobRunLifecycle(&(*o.Lifecycle))
+	}
+}
+
+func (s *state) refsOfJobRunLifecycle(o *resources.JobRunLifecycle) {
+	for i0 := range o.Lifecycle.DependsOn {
+		s.refsOfDependsOn(&o.Lifecycle.DependsOn[i0])
+	}
+	for i0 := range o.Triggers {
+		s.refsOfJobRunTrigger(&o.Triggers[i0])
+	}
+	if o.TriggersState != nil {
+		s.refsOfJobRunTriggersState(&(*o.TriggersState))
+	}
+}
+
+func (s *state) refsOfJobRunTrigger(o *resources.JobRunTrigger) {
+	if o.OnBundleDeploy != nil {
+	}
+	if o.OnFileChange != nil {
+		if nv := s.refText((*o.OnFileChange)); nv != (*o.OnFileChange) {
+			s.refUpd = append(s.refUpd, func() { (*o.OnFileChange) = nv })
+		}
+	}
+	if nv, ok := s.refAny(o.OnValueChange); ok {
+		s.refUpd = append(s.refUpd, func() { o.OnValueChange = nv })
+	}
+}
+
+func (s *state) refsOfJobRunTriggersState(o *resources.JobRunTriggersState) {
+	if nv := s.refText(o.OnBundleDeploy); nv != o.OnBundleDeploy {
+		s.refUpd = append(s.refUpd, func() { o.OnBundleDeploy = nv })
+	}
+	for k0, e0 := range o.OnFileChange {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnFileChange[k0] = e0 })
+		}
+	}
+	for k0, e0 := range o.OnValueChange {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.OnValueChange[k0] = e0 })
+		}
+	}
+}
+
+func (s *state) refsOfLifecycle(o *resources.Lifecycle) {
+	for i0 := range o.DependsOn {
+		s.refsOfDependsOn(&o.DependsOn[i0])
+	}
+}
+
+func (s *state) refsOfLifecycleWithStarted(o *resources.LifecycleWithStarted) {
+	for i0 := range o.Lifecycle.DependsOn {
+		s.refsOfDependsOn(&o.Lifecycle.DependsOn[i0])
+	}
+	if o.Started != nil {
+	}
+}
+
+func (s *state) refsOfMaterializationSet(o *resources.MaterializationSet) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.MaterializationSet.MaterializationSetId); nv != o.MaterializationSet.MaterializationSetId {
+		s.refUpd = append(s.refUpd, func() { o.MaterializationSet.MaterializationSetId = nv })
+	}
+	for i0 := range o.MaterializationSet.MaterializedFeatures {
+		s.refsOfMaterializedFeature(&o.MaterializationSet.MaterializedFeatures[i0])
+	}
+}
+
+func (s *state) refsOfMcpService(o *resources.McpService) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.McpServiceConfig.Parent); nv != o.McpServiceConfig.Parent {
+		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.Parent = nv })
+	}
+	if nv := s.refText(o.McpServiceConfig.McpServiceId); nv != o.McpServiceConfig.McpServiceId {
+		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.McpServiceId = nv })
+	}
+	if nv := s.refText(o.McpServiceConfig.Comment); nv != o.McpServiceConfig.Comment {
+		s.refUpd = append(s.refUpd, func() { o.McpServiceConfig.Comment = nv })
+	}
+	if o.McpServiceConfig.Config != nil {
+		s.refsOfMcpServiceConfig(&(*o.McpServiceConfig.Config))
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfMlflowExperiment(o *resources.MlflowExperiment) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.CreateExperiment.ArtifactLocation); nv != o.CreateExperiment.ArtifactLocation {
+		s.refUpd = append(s.refUpd, func() { o.CreateExperiment.ArtifactLocation = nv })
+	}
+	if nv := s.refText(o.CreateExperiment.Name); nv != o.CreateExperiment.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateExperiment.Name = nv })
+	}
+	for i0 := range o.CreateExperiment.Tags {
+		s.refsOfExperimentTag(&o.CreateExperiment.Tags[i0])
+	}
+	if o.CreateExperiment.TraceLocation != nil {
+		s.refsOfExperimentTraceLocation(&(*o.CreateExperiment.TraceLocation))
+	}
+	for i0 := range o.Permissions {
+		s.refsOfMlflowExperimentPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfMlflowExperimentPermission(o *resources.MlflowExperimentPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = ml.ExperimentPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfMlflowModel(o *resources.MlflowModel) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.CreateModelRequest.Description); nv != o.CreateModelRequest.Description {
+		s.refUpd = append(s.refUpd, func() { o.CreateModelRequest.Description = nv })
+	}
+	if nv := s.refText(o.CreateModelRequest.Name); nv != o.CreateModelRequest.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateModelRequest.Name = nv })
+	}
+	for i0 := range o.CreateModelRequest.Tags {
+		s.refsOfModelTag(&o.CreateModelRequest.Tags[i0])
+	}
+	for i0 := range o.Permissions {
+		s.refsOfMlflowModelPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfMlflowModelPermission(o *resources.MlflowModelPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = ml.RegisteredModelPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfModelProviderService(o *resources.ModelProviderService) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.ModelProviderServiceConfig.Parent); nv != o.ModelProviderServiceConfig.Parent {
+		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.Parent = nv })
+	}
+	if nv := s.refText(o.ModelProviderServiceConfig.ModelProviderServiceId); nv != o.ModelProviderServiceConfig.ModelProviderServiceId {
+		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.ModelProviderServiceId = nv })
+	}
+	if nv := s.refText(o.ModelProviderServiceConfig.Comment); nv != o.ModelProviderServiceConfig.Comment {
+		s.refUpd = append(s.refUpd, func() { o.ModelProviderServiceConfig.Comment = nv })
+	}
+	if o.ModelProviderServiceConfig.Config != nil {
+		s.refsOfModelProviderServiceConfig(&(*o.ModelProviderServiceConfig.Config))
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfModelService(o *resources.ModelService) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ModelServiceConfig.Parent); nv != o.ModelServiceConfig.Parent {
+		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.Parent = nv })
+	}
+	if nv := s.refText(o.ModelServiceConfig.ModelServiceId); nv != o.ModelServiceConfig.ModelServiceId {
+		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.ModelServiceId = nv })
+	}
+	if nv := s.refText(o.ModelServiceConfig.Comment); nv != o.ModelServiceConfig.Comment {
+		s.refUpd = append(s.refUpd, func() { o.ModelServiceConfig.Comment = nv })
+	}
+	if o.ModelServiceConfig.Config != nil {
+		s.refsOfModelServiceConfig(&(*o.ModelServiceConfig.Config))
+	}
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.CreateServingEndpoint.AiGateway != nil {
+		s.refsOfAiGatewayConfig(&(*o.CreateServingEndpoint.AiGateway))
+	}
+	if nv := s.refText(o.CreateServingEndpoint.BudgetPolicyId); nv != o.CreateServingEndpoint.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.BudgetPolicyId = nv })
+	}
+	if o.CreateServingEndpoint.Config != nil {
+		s.refsOfEndpointCoreConfigInput(&(*o.CreateServingEndpoint.Config))
+	}
+	if nv := s.refText(o.CreateServingEndpoint.Description); nv != o.CreateServingEndpoint.Description {
+		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.Description = nv })
+	}
+	if o.CreateServingEndpoint.EmailNotifications != nil {
+		s.refsOfEmailNotifications(&(*o.CreateServingEndpoint.EmailNotifications))
+	}
+	if nv := s.refText(o.CreateServingEndpoint.Name); nv != o.CreateServingEndpoint.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateServingEndpoint.Name = nv })
+	}
+	for i0 := range o.CreateServingEndpoint.RateLimits {
+		s.refsOfserving_RateLimit(&o.CreateServingEndpoint.RateLimits[i0])
+	}
+	for i0 := range o.CreateServingEndpoint.Tags {
+		s.refsOfEndpointTag(&o.CreateServingEndpoint.Tags[i0])
+	}
+	if o.CreateServingEndpoint.TelemetryConfig != nil {
+		s.refsOfTelemetryConfig(&(*o.CreateServingEndpoint.TelemetryConfig))
+	}
+	for i0 := range o.Permissions {
+		s.refsOfModelServingEndpointPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfModelServingEndpointPermission(o *resources.ModelServingEndpointPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = serving.ServingEndpointPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfPermission(o *resources.Permission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = iam.PermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfPipeline(o *resources.Pipeline) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.CreatePipeline.BudgetPolicyId); nv != o.CreatePipeline.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.BudgetPolicyId = nv })
+	}
+	if nv := s.refText(o.CreatePipeline.Catalog); nv != o.CreatePipeline.Catalog {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Catalog = nv })
+	}
+	if nv := s.refText(o.CreatePipeline.Channel); nv != o.CreatePipeline.Channel {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Channel = nv })
+	}
+	for i0 := range o.CreatePipeline.Clusters {
+		s.refsOfPipelineCluster(&o.CreatePipeline.Clusters[i0])
+	}
+	for k0, e0 := range o.CreatePipeline.Configuration {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Configuration[k0] = e0 })
+		}
+	}
+	if o.CreatePipeline.Deployment != nil {
+		s.refsOfPipelineDeployment(&(*o.CreatePipeline.Deployment))
+	}
+	if nv := s.refText(o.CreatePipeline.Edition); nv != o.CreatePipeline.Edition {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Edition = nv })
+	}
+	if o.CreatePipeline.Environment != nil {
+		s.refsOfPipelinesEnvironment(&(*o.CreatePipeline.Environment))
+	}
+	if o.CreatePipeline.EventLog != nil {
+		s.refsOfEventLogSpec(&(*o.CreatePipeline.EventLog))
+	}
+	if o.CreatePipeline.Filters != nil {
+		s.refsOfFilters(&(*o.CreatePipeline.Filters))
+	}
+	if o.CreatePipeline.GatewayDefinition != nil {
+		s.refsOfIngestionGatewayPipelineDefinition(&(*o.CreatePipeline.GatewayDefinition))
+	}
+	if o.CreatePipeline.IngestionDefinition != nil {
+		s.refsOfIngestionPipelineDefinition(&(*o.CreatePipeline.IngestionDefinition))
+	}
+	for i0 := range o.CreatePipeline.Libraries {
+		s.refsOfPipelineLibrary(&o.CreatePipeline.Libraries[i0])
+	}
+	if nv := s.refText(o.CreatePipeline.Name); nv != o.CreatePipeline.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Name = nv })
+	}
+	for i0 := range o.CreatePipeline.Notifications {
+		s.refsOfNotifications(&o.CreatePipeline.Notifications[i0])
+	}
+	for k0, e0 := range o.CreatePipeline.Parameters {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Parameters[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.CreatePipeline.ParentPath); nv != o.CreatePipeline.ParentPath {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.ParentPath = nv })
+	}
+	if o.CreatePipeline.RestartWindow != nil {
+		s.refsOfRestartWindow(&(*o.CreatePipeline.RestartWindow))
+	}
+	if nv := s.refText(o.CreatePipeline.RootPath); nv != o.CreatePipeline.RootPath {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.RootPath = nv })
+	}
+	if o.CreatePipeline.RunAs != nil {
+		s.refsOfRunAs(&(*o.CreatePipeline.RunAs))
+	}
+	if nv := s.refText(o.CreatePipeline.Schema); nv != o.CreatePipeline.Schema {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Schema = nv })
+	}
+	if nv := s.refText(o.CreatePipeline.ServerlessComputeId); nv != o.CreatePipeline.ServerlessComputeId {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.ServerlessComputeId = nv })
+	}
+	if nv := s.refText(o.CreatePipeline.Storage); nv != o.CreatePipeline.Storage {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Storage = nv })
+	}
+	for k0, e0 := range o.CreatePipeline.Tags {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Tags[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.CreatePipeline.Target); nv != o.CreatePipeline.Target {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.Target = nv })
+	}
+	if o.CreatePipeline.Testing != nil {
+		s.refsOfPipelineTesting(&(*o.CreatePipeline.Testing))
+	}
+	if o.CreatePipeline.Trigger != nil {
+		s.refsOfPipelineTrigger(&(*o.CreatePipeline.Trigger))
+	}
+	if nv := s.refText(o.CreatePipeline.UsagePolicyId); nv != o.CreatePipeline.UsagePolicyId {
+		s.refUpd = append(s.refUpd, func() { o.CreatePipeline.UsagePolicyId = nv })
+	}
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPipelinePermission(&o.Permissions[i0])
+	}
+	if o.CascadeOnDestroy != nil {
+	}
+}
+
+func (s *state) refsOfPipelinePermission(o *resources.PipelinePermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = pipelines.PipelinePermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.PostgresBranchConfig.BranchSpec.ExpireTime != nil {
+		s.refsOfTime(&(*o.PostgresBranchConfig.BranchSpec.ExpireTime))
+	}
+	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceBranch); nv != o.PostgresBranchConfig.BranchSpec.SourceBranch {
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranch = nv })
+	}
+	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceBranchLsn); nv != o.PostgresBranchConfig.BranchSpec.SourceBranchLsn {
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceBranchLsn = nv })
+	}
+	if o.PostgresBranchConfig.BranchSpec.SourceBranchTime != nil {
+		s.refsOfTime(&(*o.PostgresBranchConfig.BranchSpec.SourceBranchTime))
+	}
+	if nv := s.refText(o.PostgresBranchConfig.BranchSpec.SourceSnapshot); nv != o.PostgresBranchConfig.BranchSpec.SourceSnapshot {
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchSpec.SourceSnapshot = nv })
+	}
+	if o.PostgresBranchConfig.BranchSpec.Ttl != nil {
+		s.refsOfDuration(&(*o.PostgresBranchConfig.BranchSpec.Ttl))
+	}
+	if nv := s.refText(o.PostgresBranchConfig.BranchId); nv != o.PostgresBranchConfig.BranchId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.BranchId = nv })
+	}
+	if nv := s.refText(o.PostgresBranchConfig.Parent); nv != o.PostgresBranchConfig.Parent {
+		s.refUpd = append(s.refUpd, func() { o.PostgresBranchConfig.Parent = nv })
+	}
+	if o.PostgresBranchConfig.ReplaceExisting != nil {
+	}
+	if o.PostgresBranchConfig.PurgeOnDelete != nil {
+	}
+}
+
+func (s *state) refsOfPostgresCatalog(o *resources.PostgresCatalog) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.PostgresCatalogConfig.CatalogCatalogSpec.Branch); nv != o.PostgresCatalogConfig.CatalogCatalogSpec.Branch {
+		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogCatalogSpec.Branch = nv })
+	}
+	if nv := s.refText(o.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase); nv != o.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase {
+		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogCatalogSpec.PostgresDatabase = nv })
+	}
+	if nv := s.refText(o.PostgresCatalogConfig.CatalogId); nv != o.PostgresCatalogConfig.CatalogId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresCatalogConfig.CatalogId = nv })
+	}
+}
+
+func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	for i0 := range o.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath {
+		if nv := s.refText(o.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath[i0]); nv != o.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath[i0] {
+			s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath[i0] = nv })
+		}
+	}
+	for i0 := range o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas {
+		if nv := s.refText(o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas[i0]); nv != o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas[i0] {
+			s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas[i0] = nv })
+		}
+	}
+	if o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime != nil {
+		s.refsOfDuration(&(*o.PostgresDataApiConfig.DataApiDataApiSpec.JwtCacheMaxLifetime))
+	}
+	if nv := s.refText(o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey); nv != o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey {
+		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.JwtRoleClaimKey = nv })
+	}
+	if nv := s.refText(string(o.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode)); nv != string(o.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode) {
+		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.OpenapiMode = postgres.OpenApiMode(nv) })
+	}
+	for i0 := range o.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins {
+		if nv := s.refText(o.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins[i0]); nv != o.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins[i0] {
+			s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins[i0] = nv })
+		}
+	}
+	if nv := s.refText(o.PostgresDataApiConfig.Parent); nv != o.PostgresDataApiConfig.Parent {
+		s.refUpd = append(s.refUpd, func() { o.PostgresDataApiConfig.Parent = nv })
+	}
+}
+
+func (s *state) refsOfPostgresDatabase(o *resources.PostgresDatabase) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase); nv != o.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase {
+		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseDatabaseSpec.PostgresDatabase = nv })
+	}
+	if nv := s.refText(o.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role); nv != o.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role {
+		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseDatabaseSpec.Role = nv })
+	}
+	if nv := s.refText(o.PostgresDatabaseConfig.DatabaseId); nv != o.PostgresDatabaseConfig.DatabaseId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.DatabaseId = nv })
+	}
+	if nv := s.refText(o.PostgresDatabaseConfig.Parent); nv != o.PostgresDatabaseConfig.Parent {
+		s.refUpd = append(s.refUpd, func() { o.PostgresDatabaseConfig.Parent = nv })
+	}
+	if o.PostgresDatabaseConfig.ReplaceExisting != nil {
+	}
+}
+
+func (s *state) refsOfPostgresEndpoint(o *resources.PostgresEndpoint) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(string(o.PostgresEndpointConfig.EndpointSpec.EndpointType)); nv != string(o.PostgresEndpointConfig.EndpointSpec.EndpointType) {
+		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.EndpointSpec.EndpointType = postgres.EndpointType(nv) })
+	}
+	if o.PostgresEndpointConfig.EndpointSpec.Group != nil {
+		s.refsOfEndpointGroupSpec(&(*o.PostgresEndpointConfig.EndpointSpec.Group))
+	}
+	if o.PostgresEndpointConfig.EndpointSpec.Settings != nil {
+		s.refsOfEndpointSettings(&(*o.PostgresEndpointConfig.EndpointSpec.Settings))
+	}
+	if o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration != nil {
+		s.refsOfDuration(&(*o.PostgresEndpointConfig.EndpointSpec.SuspendTimeoutDuration))
+	}
+	if nv := s.refText(o.PostgresEndpointConfig.EndpointId); nv != o.PostgresEndpointConfig.EndpointId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.EndpointId = nv })
+	}
+	if nv := s.refText(o.PostgresEndpointConfig.Parent); nv != o.PostgresEndpointConfig.Parent {
+		s.refUpd = append(s.refUpd, func() { o.PostgresEndpointConfig.Parent = nv })
+	}
+	if o.PostgresEndpointConfig.ReplaceExisting != nil {
+	}
+}
+
+func (s *state) refsOfPostgresProject(o *resources.PostgresProject) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.PostgresProjectConfig.ProjectSpec.BudgetPolicyId); nv != o.PostgresProjectConfig.ProjectSpec.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.BudgetPolicyId = nv })
+	}
+	for i0 := range o.PostgresProjectConfig.ProjectSpec.CustomTags {
+		s.refsOfProjectCustomTag(&o.PostgresProjectConfig.ProjectSpec.CustomTags[i0])
+	}
+	if nv := s.refText(o.PostgresProjectConfig.ProjectSpec.DefaultBranch); nv != o.PostgresProjectConfig.ProjectSpec.DefaultBranch {
+		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.DefaultBranch = nv })
+	}
+	if o.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings != nil {
+		s.refsOfProjectDefaultEndpointSettings(&(*o.PostgresProjectConfig.ProjectSpec.DefaultEndpointSettings))
+	}
+	if nv := s.refText(o.PostgresProjectConfig.ProjectSpec.DisplayName); nv != o.PostgresProjectConfig.ProjectSpec.DisplayName {
+		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectSpec.DisplayName = nv })
+	}
+	if o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration != nil {
+		s.refsOfDuration(&(*o.PostgresProjectConfig.ProjectSpec.HistoryRetentionDuration))
+	}
+	if nv := s.refText(o.PostgresProjectConfig.ProjectId); nv != o.PostgresProjectConfig.ProjectId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresProjectConfig.ProjectId = nv })
+	}
+	if o.PostgresProjectConfig.PurgeOnDelete != nil {
+	}
+	for i0 := range o.Permissions {
+		s.refsOfPermission(&o.Permissions[i0])
+	}
+	if nv := s.refText(o.Uid); nv != o.Uid {
+		s.refUpd = append(s.refUpd, func() { o.Uid = nv })
+	}
+}
+
+func (s *state) refsOfPostgresRole(o *resources.PostgresRole) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.PostgresRoleConfig.RoleRoleSpec.Attributes != nil {
+		s.refsOfRoleAttributes(&(*o.PostgresRoleConfig.RoleRoleSpec.Attributes))
+	}
+	if nv := s.refText(string(o.PostgresRoleConfig.RoleRoleSpec.AuthMethod)); nv != string(o.PostgresRoleConfig.RoleRoleSpec.AuthMethod) {
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.AuthMethod = postgres.RoleAuthMethod(nv) })
+	}
+	if nv := s.refText(string(o.PostgresRoleConfig.RoleRoleSpec.IdentityType)); nv != string(o.PostgresRoleConfig.RoleRoleSpec.IdentityType) {
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.IdentityType = postgres.RoleIdentityType(nv) })
+	}
+	for i0 := range o.PostgresRoleConfig.RoleRoleSpec.MembershipRoles {
+		if nv := s.refText(string(o.PostgresRoleConfig.RoleRoleSpec.MembershipRoles[i0])); nv != string(o.PostgresRoleConfig.RoleRoleSpec.MembershipRoles[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.MembershipRoles[i0] = postgres.RoleMembershipRole(nv) })
+		}
+	}
+	if nv := s.refText(o.PostgresRoleConfig.RoleRoleSpec.PostgresRole); nv != o.PostgresRoleConfig.RoleRoleSpec.PostgresRole {
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleRoleSpec.PostgresRole = nv })
+	}
+	if nv := s.refText(o.PostgresRoleConfig.RoleId); nv != o.PostgresRoleConfig.RoleId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.RoleId = nv })
+	}
+	if nv := s.refText(o.PostgresRoleConfig.Parent); nv != o.PostgresRoleConfig.Parent {
+		s.refUpd = append(s.refUpd, func() { o.PostgresRoleConfig.Parent = nv })
+	}
+	if o.PostgresRoleConfig.ReplaceExisting != nil {
+	}
+}
+
+func (s *state) refsOfPostgresSnapshotSchedule(o *resources.PostgresSnapshotSchedule) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.PostgresSnapshotScheduleConfig.Branch); nv != o.PostgresSnapshotScheduleConfig.Branch {
+		s.refUpd = append(s.refUpd, func() { o.PostgresSnapshotScheduleConfig.Branch = nv })
+	}
+	for i0 := range o.PostgresSnapshotScheduleConfig.Schedule {
+		s.refsOfScheduleCadence(&o.PostgresSnapshotScheduleConfig.Schedule[i0])
+	}
+}
+
+func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch {
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.Branch = nv })
+	}
+	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExistingPipelineId = nv })
+	}
+	for i0 := range o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns {
+		s.refsOfSyncedTableSyncedTableSpecExtraColumn(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.ExtraColumns[i0])
+	}
+	if o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec != nil {
+		s.refsOfpostgres_NewPipelineSpec(&(*o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.NewPipelineSpec))
+	}
+	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase {
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PostgresDatabase = nv })
+	}
+	for i0 := range o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns {
+		if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns[i0]); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns[i0] {
+			s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns[i0] = nv })
+		}
+	}
+	if nv := s.refText(string(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy)); nv != string(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy) {
+		s.refUpd = append(s.refUpd, func() {
+			o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SchedulingPolicy = postgres.SyncedTableSyncedTableSpecSyncedTableSchedulingPolicy(nv)
+		})
+	}
+	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName {
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.SourceTableFullName = nv })
+	}
+	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey); nv != o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey {
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TimeseriesKey = nv })
+	}
+	for i0 := range o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides {
+		s.refsOfSyncedTableSyncedTableSpecTypeOverride(&o.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.TypeOverrides[i0])
+	}
+	if nv := s.refText(o.PostgresSyncedTableConfig.SyncedTableId); nv != o.PostgresSyncedTableConfig.SyncedTableId {
+		s.refUpd = append(s.refUpd, func() { o.PostgresSyncedTableConfig.SyncedTableId = nv })
+	}
+}
+
+func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.CreateMonitor.AssetsDir); nv != o.CreateMonitor.AssetsDir {
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.AssetsDir = nv })
+	}
+	if nv := s.refText(o.CreateMonitor.BaselineTableName); nv != o.CreateMonitor.BaselineTableName {
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.BaselineTableName = nv })
+	}
+	for i0 := range o.CreateMonitor.CustomMetrics {
+		s.refsOfMonitorMetric(&o.CreateMonitor.CustomMetrics[i0])
+	}
+	if o.CreateMonitor.DataClassificationConfig != nil {
+		s.refsOfMonitorDataClassificationConfig(&(*o.CreateMonitor.DataClassificationConfig))
+	}
+	if o.CreateMonitor.InferenceLog != nil {
+		s.refsOfMonitorInferenceLog(&(*o.CreateMonitor.InferenceLog))
+	}
+	if nv := s.refText(o.CreateMonitor.LatestMonitorFailureMsg); nv != o.CreateMonitor.LatestMonitorFailureMsg {
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.LatestMonitorFailureMsg = nv })
+	}
+	if o.CreateMonitor.Notifications != nil {
+		s.refsOfMonitorNotifications(&(*o.CreateMonitor.Notifications))
+	}
+	if nv := s.refText(o.CreateMonitor.OutputSchemaName); nv != o.CreateMonitor.OutputSchemaName {
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.OutputSchemaName = nv })
+	}
+	if o.CreateMonitor.Schedule != nil {
+		s.refsOfMonitorCronSchedule(&(*o.CreateMonitor.Schedule))
+	}
+	for i0 := range o.CreateMonitor.SlicingExprs {
+		if nv := s.refText(o.CreateMonitor.SlicingExprs[i0]); nv != o.CreateMonitor.SlicingExprs[i0] {
+			s.refUpd = append(s.refUpd, func() { o.CreateMonitor.SlicingExprs[i0] = nv })
+		}
+	}
+	if o.CreateMonitor.Snapshot != nil {
+		s.refsOfMonitorSnapshot(&(*o.CreateMonitor.Snapshot))
+	}
+	if o.CreateMonitor.TimeSeries != nil {
+		s.refsOfMonitorTimeSeries(&(*o.CreateMonitor.TimeSeries))
+	}
+	if nv := s.refText(o.CreateMonitor.WarehouseId); nv != o.CreateMonitor.WarehouseId {
+		s.refUpd = append(s.refUpd, func() { o.CreateMonitor.WarehouseId = nv })
+	}
+	if nv := s.refText(o.TableName); nv != o.TableName {
+		s.refUpd = append(s.refUpd, func() { o.TableName = nv })
+	}
+}
+
+func (s *state) refsOfRegisteredModel(o *resources.RegisteredModel) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	for i0 := range o.CreateRegisteredModelRequest.Aliases {
+		s.refsOfRegisteredModelAlias(&o.CreateRegisteredModelRequest.Aliases[i0])
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.CatalogName); nv != o.CreateRegisteredModelRequest.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.CatalogName = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.Comment); nv != o.CreateRegisteredModelRequest.Comment {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Comment = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.CreatedBy); nv != o.CreateRegisteredModelRequest.CreatedBy {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.CreatedBy = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.FullName); nv != o.CreateRegisteredModelRequest.FullName {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.FullName = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.MetastoreId); nv != o.CreateRegisteredModelRequest.MetastoreId {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.MetastoreId = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.Name); nv != o.CreateRegisteredModelRequest.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Name = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.Owner); nv != o.CreateRegisteredModelRequest.Owner {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.Owner = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.SchemaName); nv != o.CreateRegisteredModelRequest.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.SchemaName = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.StorageLocation); nv != o.CreateRegisteredModelRequest.StorageLocation {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.StorageLocation = nv })
+	}
+	if nv := s.refText(o.CreateRegisteredModelRequest.UpdatedBy); nv != o.CreateRegisteredModelRequest.UpdatedBy {
+		s.refUpd = append(s.refUpd, func() { o.CreateRegisteredModelRequest.UpdatedBy = nv })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfSchema(o *resources.Schema) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.CreateSchema.CatalogName); nv != o.CreateSchema.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CreateSchema.CatalogName = nv })
+	}
+	if nv := s.refText(o.CreateSchema.Comment); nv != o.CreateSchema.Comment {
+		s.refUpd = append(s.refUpd, func() { o.CreateSchema.Comment = nv })
+	}
+	if nv := s.refText(o.CreateSchema.Name); nv != o.CreateSchema.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateSchema.Name = nv })
+	}
+	for k0, e0 := range o.CreateSchema.Properties {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.CreateSchema.Properties[k0] = e0 })
+		}
+	}
+	if o.CreateSchema.SecretStorage != nil {
+		s.refsOfSchemaInfoSchemaSecretStorage(&(*o.CreateSchema.SecretStorage))
+	}
+	if nv := s.refText(o.CreateSchema.StorageRoot); nv != o.CreateSchema.StorageRoot {
+		s.refUpd = append(s.refUpd, func() { o.CreateSchema.StorageRoot = nv })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfSecret(o *resources.Secret) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.Secret.CatalogName); nv != o.Secret.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.Secret.CatalogName = nv })
+	}
+	if nv := s.refText(o.Secret.Comment); nv != o.Secret.Comment {
+		s.refUpd = append(s.refUpd, func() { o.Secret.Comment = nv })
+	}
+	if o.Secret.CreateTime != nil {
+		s.refsOfTime(&(*o.Secret.CreateTime))
+	}
+	if nv := s.refText(o.Secret.CreatedBy); nv != o.Secret.CreatedBy {
+		s.refUpd = append(s.refUpd, func() { o.Secret.CreatedBy = nv })
+	}
+	if nv := s.refText(o.Secret.EffectiveOwner); nv != o.Secret.EffectiveOwner {
+		s.refUpd = append(s.refUpd, func() { o.Secret.EffectiveOwner = nv })
+	}
+	if nv := s.refText(o.Secret.EffectiveValue); nv != o.Secret.EffectiveValue {
+		s.refUpd = append(s.refUpd, func() { o.Secret.EffectiveValue = nv })
+	}
+	if o.Secret.ExpireTime != nil {
+		s.refsOfTime(&(*o.Secret.ExpireTime))
+	}
+	if nv := s.refText(o.Secret.FullName); nv != o.Secret.FullName {
+		s.refUpd = append(s.refUpd, func() { o.Secret.FullName = nv })
+	}
+	if nv := s.refText(o.Secret.MetastoreId); nv != o.Secret.MetastoreId {
+		s.refUpd = append(s.refUpd, func() { o.Secret.MetastoreId = nv })
+	}
+	if nv := s.refText(o.Secret.Name); nv != o.Secret.Name {
+		s.refUpd = append(s.refUpd, func() { o.Secret.Name = nv })
+	}
+	if nv := s.refText(o.Secret.Owner); nv != o.Secret.Owner {
+		s.refUpd = append(s.refUpd, func() { o.Secret.Owner = nv })
+	}
+	if nv := s.refText(o.Secret.SchemaName); nv != o.Secret.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.Secret.SchemaName = nv })
+	}
+	if o.Secret.UpdateTime != nil {
+		s.refsOfTime(&(*o.Secret.UpdateTime))
+	}
+	if nv := s.refText(o.Secret.UpdatedBy); nv != o.Secret.UpdatedBy {
+		s.refUpd = append(s.refUpd, func() { o.Secret.UpdatedBy = nv })
+	}
+	if nv := s.refText(o.Secret.Value); nv != o.Secret.Value {
+		s.refUpd = append(s.refUpd, func() { o.Secret.Value = nv })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfSecretScope(o *resources.SecretScope) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfSecretScopePermission(&o.Permissions[i0])
+	}
+	if nv := s.refText(string(o.BackendType)); nv != string(o.BackendType) {
+		s.refUpd = append(s.refUpd, func() { o.BackendType = workspace.ScopeBackendType(nv) })
+	}
+	if o.KeyvaultMetadata != nil {
+		s.refsOfAzureKeyVaultSecretScopeMetadata(&(*o.KeyvaultMetadata))
+	}
+}
+
+func (s *state) refsOfSecretScopePermission(o *resources.SecretScopePermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = resources.SecretScopePermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfSnapshot(o *resources.Snapshot) {
+	if nv := s.refText(o.BundleID); nv != o.BundleID {
+		s.refUpd = append(s.refUpd, func() { o.BundleID = nv })
+	}
+	for i0 := range o.ACL {
+		s.refsOfACLEntry(&o.ACL[i0])
+	}
+	for i0 := range o.CanManage {
+		s.refsOfManagePrincipal(&o.CanManage[i0])
+	}
+	if nv := s.refText(o.ZipPath); nv != o.ZipPath {
+		s.refUpd = append(s.refUpd, func() { o.ZipPath = nv })
+	}
+	if nv := s.refText(o.RemoteRoot); nv != o.RemoteRoot {
+		s.refUpd = append(s.refUpd, func() { o.RemoteRoot = nv })
+	}
+}
+
+func (s *state) refsOfSqlWarehouse(o *resources.SqlWarehouse) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.CreateWarehouseRequest.Channel != nil {
+		s.refsOfChannel(&(*o.CreateWarehouseRequest.Channel))
+	}
+	if nv := s.refText(o.CreateWarehouseRequest.ClusterSize); nv != o.CreateWarehouseRequest.ClusterSize {
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.ClusterSize = nv })
+	}
+	if nv := s.refText(o.CreateWarehouseRequest.CreatorName); nv != o.CreateWarehouseRequest.CreatorName {
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.CreatorName = nv })
+	}
+	if nv := s.refText(o.CreateWarehouseRequest.CustomerVersionLabel); nv != o.CreateWarehouseRequest.CustomerVersionLabel {
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.CustomerVersionLabel = nv })
+	}
+	if nv := s.refText(o.CreateWarehouseRequest.InstanceProfileArn); nv != o.CreateWarehouseRequest.InstanceProfileArn {
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.InstanceProfileArn = nv })
+	}
+	if nv := s.refText(o.CreateWarehouseRequest.Name); nv != o.CreateWarehouseRequest.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.Name = nv })
+	}
+	if nv := s.refText(string(o.CreateWarehouseRequest.SpotInstancePolicy)); nv != string(o.CreateWarehouseRequest.SpotInstancePolicy) {
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.SpotInstancePolicy = sql.SpotInstancePolicy(nv) })
+	}
+	if o.CreateWarehouseRequest.Tags != nil {
+		s.refsOfEndpointTags(&(*o.CreateWarehouseRequest.Tags))
+	}
+	if nv := s.refText(string(o.CreateWarehouseRequest.WarehouseType)); nv != string(o.CreateWarehouseRequest.WarehouseType) {
+		s.refUpd = append(s.refUpd, func() { o.CreateWarehouseRequest.WarehouseType = sql.CreateWarehouseRequestWarehouseType(nv) })
+	}
+	if o.Lifecycle != nil {
+		s.refsOfLifecycleWithStarted(&(*o.Lifecycle))
+	}
+	for i0 := range o.Permissions {
+		s.refsOfSqlWarehousePermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfSqlWarehousePermission(o *resources.SqlWarehousePermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = sql.WarehousePermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfSyncedDatabaseTable(o *resources.SyncedDatabaseTable) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.SyncedDatabaseTable.DataSynchronizationStatus != nil {
+		s.refsOfSyncedTableStatus(&(*o.SyncedDatabaseTable.DataSynchronizationStatus))
+	}
+	if nv := s.refText(o.SyncedDatabaseTable.DatabaseInstanceName); nv != o.SyncedDatabaseTable.DatabaseInstanceName {
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.DatabaseInstanceName = nv })
+	}
+	if nv := s.refText(o.SyncedDatabaseTable.EffectiveDatabaseInstanceName); nv != o.SyncedDatabaseTable.EffectiveDatabaseInstanceName {
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.EffectiveDatabaseInstanceName = nv })
+	}
+	if nv := s.refText(o.SyncedDatabaseTable.EffectiveLogicalDatabaseName); nv != o.SyncedDatabaseTable.EffectiveLogicalDatabaseName {
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.EffectiveLogicalDatabaseName = nv })
+	}
+	if nv := s.refText(o.SyncedDatabaseTable.LogicalDatabaseName); nv != o.SyncedDatabaseTable.LogicalDatabaseName {
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.LogicalDatabaseName = nv })
+	}
+	if nv := s.refText(o.SyncedDatabaseTable.Name); nv != o.SyncedDatabaseTable.Name {
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.Name = nv })
+	}
+	if o.SyncedDatabaseTable.Spec != nil {
+		s.refsOfSyncedTableSpec(&(*o.SyncedDatabaseTable.Spec))
+	}
+	if nv := s.refText(string(o.SyncedDatabaseTable.UnityCatalogProvisioningState)); nv != string(o.SyncedDatabaseTable.UnityCatalogProvisioningState) {
+		s.refUpd = append(s.refUpd, func() { o.SyncedDatabaseTable.UnityCatalogProvisioningState = database.ProvisioningInfoState(nv) })
+	}
+}
+
+func (s *state) refsOfVectorSearchEndpoint(o *resources.VectorSearchEndpoint) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.CreateEndpoint.BudgetPolicyId); nv != o.CreateEndpoint.BudgetPolicyId {
+		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.BudgetPolicyId = nv })
+	}
+	if nv := s.refText(string(o.CreateEndpoint.EndpointType)); nv != string(o.CreateEndpoint.EndpointType) {
+		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.EndpointType = vectorsearch.EndpointType(nv) })
+	}
+	if nv := s.refText(o.CreateEndpoint.Name); nv != o.CreateEndpoint.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.Name = nv })
+	}
+	if nv := s.refText(o.CreateEndpoint.UsagePolicyId); nv != o.CreateEndpoint.UsagePolicyId {
+		s.refUpd = append(s.refUpd, func() { o.CreateEndpoint.UsagePolicyId = nv })
+	}
+	for i0 := range o.Permissions {
+		s.refsOfVectorSearchEndpointPermission(&o.Permissions[i0])
+	}
+}
+
+func (s *state) refsOfVectorSearchEndpointPermission(o *resources.VectorSearchEndpointPermission) {
+	if nv := s.refText(string(o.Level)); nv != string(o.Level) {
+		s.refUpd = append(s.refUpd, func() { o.Level = vectorsearch.VectorSearchEndpointPermissionLevel(nv) })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+}
+
+func (s *state) refsOfVectorSearchIndex(o *resources.VectorSearchIndex) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if o.CreateVectorIndexRequest.DeltaSyncIndexSpec != nil {
+		s.refsOfDeltaSyncVectorIndexSpecRequest(&(*o.CreateVectorIndexRequest.DeltaSyncIndexSpec))
+	}
+	if o.CreateVectorIndexRequest.DirectAccessIndexSpec != nil {
+		s.refsOfDirectAccessVectorIndexSpec(&(*o.CreateVectorIndexRequest.DirectAccessIndexSpec))
+	}
+	if nv := s.refText(o.CreateVectorIndexRequest.EndpointName); nv != o.CreateVectorIndexRequest.EndpointName {
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.EndpointName = nv })
+	}
+	if nv := s.refText(string(o.CreateVectorIndexRequest.IndexSubtype)); nv != string(o.CreateVectorIndexRequest.IndexSubtype) {
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.IndexSubtype = vectorsearch.IndexSubtype(nv) })
+	}
+	if nv := s.refText(string(o.CreateVectorIndexRequest.IndexType)); nv != string(o.CreateVectorIndexRequest.IndexType) {
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.IndexType = vectorsearch.VectorIndexType(nv) })
+	}
+	if nv := s.refText(o.CreateVectorIndexRequest.Name); nv != o.CreateVectorIndexRequest.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.Name = nv })
+	}
+	if nv := s.refText(o.CreateVectorIndexRequest.PrimaryKey); nv != o.CreateVectorIndexRequest.PrimaryKey {
+		s.refUpd = append(s.refUpd, func() { o.CreateVectorIndexRequest.PrimaryKey = nv })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfVolume(o *resources.Volume) {
+	if nv := s.refText(o.BaseResource.URL); nv != o.BaseResource.URL {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.URL = nv })
+	}
+	if nv := s.refText(o.BaseResource.ModifiedStatus); nv != o.BaseResource.ModifiedStatus {
+		s.refUpd = append(s.refUpd, func() { o.BaseResource.ModifiedStatus = nv })
+	}
+	s.refsOfLifecycle(&o.BaseResource.Lifecycle)
+	if nv := s.refText(o.ID); nv != o.ID {
+		s.refUpd = append(s.refUpd, func() { o.ID = nv })
+	}
+	if nv := s.refText(o.CreateVolumeRequestContent.CatalogName); nv != o.CreateVolumeRequestContent.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.CatalogName = nv })
+	}
+	if nv := s.refText(o.CreateVolumeRequestContent.Comment); nv != o.CreateVolumeRequestContent.Comment {
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.Comment = nv })
+	}
+	if nv := s.refText(o.CreateVolumeRequestContent.Name); nv != o.CreateVolumeRequestContent.Name {
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.Name = nv })
+	}
+	if nv := s.refText(o.CreateVolumeRequestContent.SchemaName); nv != o.CreateVolumeRequestContent.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.SchemaName = nv })
+	}
+	if nv := s.refText(o.CreateVolumeRequestContent.StorageLocation); nv != o.CreateVolumeRequestContent.StorageLocation {
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.StorageLocation = nv })
+	}
+	if nv := s.refText(string(o.CreateVolumeRequestContent.VolumeType)); nv != string(o.CreateVolumeRequestContent.VolumeType) {
+		s.refUpd = append(s.refUpd, func() { o.CreateVolumeRequestContent.VolumeType = catalog.VolumeType(nv) })
+	}
+	if nv := s.refText(o.VolumePath); nv != o.VolumePath {
+		s.refUpd = append(s.refUpd, func() { o.VolumePath = nv })
+	}
+	for i0 := range o.Grants {
+		s.refsOfPrivilegeAssignment(&o.Grants[i0])
+	}
+}
+
+func (s *state) refsOfAi21LabsConfig(o *serving.Ai21LabsConfig) {
+	if nv := s.refText(o.Ai21labsApiKey); nv != o.Ai21labsApiKey {
+		s.refUpd = append(s.refUpd, func() { o.Ai21labsApiKey = nv })
+	}
+	if nv := s.refText(o.Ai21labsApiKeyPlaintext); nv != o.Ai21labsApiKeyPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.Ai21labsApiKeyPlaintext = nv })
+	}
+}
+
+func (s *state) refsOfAiGatewayConfig(o *serving.AiGatewayConfig) {
+	if o.FallbackConfig != nil {
+		s.refsOfFallbackConfig(&(*o.FallbackConfig))
+	}
+	if o.Guardrails != nil {
+		s.refsOfAiGatewayGuardrails(&(*o.Guardrails))
+	}
+	if o.InferenceTableConfig != nil {
+		s.refsOfAiGatewayInferenceTableConfig(&(*o.InferenceTableConfig))
+	}
+	for i0 := range o.RateLimits {
+		s.refsOfAiGatewayRateLimit(&o.RateLimits[i0])
+	}
+	if o.UsageTrackingConfig != nil {
+		s.refsOfAiGatewayUsageTrackingConfig(&(*o.UsageTrackingConfig))
+	}
+}
+
+func (s *state) refsOfAiGatewayGuardrailParameters(o *serving.AiGatewayGuardrailParameters) {
+	for i0 := range o.InvalidKeywords {
+		if nv := s.refText(o.InvalidKeywords[i0]); nv != o.InvalidKeywords[i0] {
+			s.refUpd = append(s.refUpd, func() { o.InvalidKeywords[i0] = nv })
+		}
+	}
+	if o.Pii != nil {
+		s.refsOfAiGatewayGuardrailPiiBehavior(&(*o.Pii))
+	}
+	for i0 := range o.ValidTopics {
+		if nv := s.refText(o.ValidTopics[i0]); nv != o.ValidTopics[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ValidTopics[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfAiGatewayGuardrailPiiBehavior(o *serving.AiGatewayGuardrailPiiBehavior) {
+	if nv := s.refText(string(o.Behavior)); nv != string(o.Behavior) {
+		s.refUpd = append(s.refUpd, func() { o.Behavior = serving.AiGatewayGuardrailPiiBehaviorBehavior(nv) })
+	}
+}
+
+func (s *state) refsOfAiGatewayGuardrails(o *serving.AiGatewayGuardrails) {
+	if o.Input != nil {
+		s.refsOfAiGatewayGuardrailParameters(&(*o.Input))
+	}
+	if o.Output != nil {
+		s.refsOfAiGatewayGuardrailParameters(&(*o.Output))
+	}
+}
+
+func (s *state) refsOfAiGatewayInferenceTableConfig(o *serving.AiGatewayInferenceTableConfig) {
+	if nv := s.refText(o.CatalogName); nv != o.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+	}
+	if nv := s.refText(o.SchemaName); nv != o.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+	}
+	if nv := s.refText(o.TableNamePrefix); nv != o.TableNamePrefix {
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+	}
+}
+
+func (s *state) refsOfAiGatewayRateLimit(o *serving.AiGatewayRateLimit) {
+	if nv := s.refText(string(o.Key)); nv != string(o.Key) {
+		s.refUpd = append(s.refUpd, func() { o.Key = serving.AiGatewayRateLimitKey(nv) })
+	}
+	if nv := s.refText(o.Principal); nv != o.Principal {
+		s.refUpd = append(s.refUpd, func() { o.Principal = nv })
+	}
+	if nv := s.refText(string(o.RenewalPeriod)); nv != string(o.RenewalPeriod) {
+		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = serving.AiGatewayRateLimitRenewalPeriod(nv) })
+	}
+}
+
+func (s *state) refsOfAiGatewayUsageTrackingConfig(o *serving.AiGatewayUsageTrackingConfig) {
+}
+
+func (s *state) refsOfAmazonBedrockConfig(o *serving.AmazonBedrockConfig) {
+	if nv := s.refText(o.AwsAccessKeyId); nv != o.AwsAccessKeyId {
+		s.refUpd = append(s.refUpd, func() { o.AwsAccessKeyId = nv })
+	}
+	if nv := s.refText(o.AwsAccessKeyIdPlaintext); nv != o.AwsAccessKeyIdPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.AwsAccessKeyIdPlaintext = nv })
+	}
+	if nv := s.refText(o.AwsRegion); nv != o.AwsRegion {
+		s.refUpd = append(s.refUpd, func() { o.AwsRegion = nv })
+	}
+	if nv := s.refText(o.AwsSecretAccessKey); nv != o.AwsSecretAccessKey {
+		s.refUpd = append(s.refUpd, func() { o.AwsSecretAccessKey = nv })
+	}
+	if nv := s.refText(o.AwsSecretAccessKeyPlaintext); nv != o.AwsSecretAccessKeyPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.AwsSecretAccessKeyPlaintext = nv })
+	}
+	if nv := s.refText(string(o.BedrockProvider)); nv != string(o.BedrockProvider) {
+		s.refUpd = append(s.refUpd, func() { o.BedrockProvider = serving.AmazonBedrockConfigBedrockProvider(nv) })
+	}
+	if nv := s.refText(o.InstanceProfileArn); nv != o.InstanceProfileArn {
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+	}
+	if nv := s.refText(o.UcServiceCredentialName); nv != o.UcServiceCredentialName {
+		s.refUpd = append(s.refUpd, func() { o.UcServiceCredentialName = nv })
+	}
+}
+
+func (s *state) refsOfAnthropicConfig(o *serving.AnthropicConfig) {
+	if nv := s.refText(o.AnthropicApiKey); nv != o.AnthropicApiKey {
+		s.refUpd = append(s.refUpd, func() { o.AnthropicApiKey = nv })
+	}
+	if nv := s.refText(o.AnthropicApiKeyPlaintext); nv != o.AnthropicApiKeyPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.AnthropicApiKeyPlaintext = nv })
+	}
+}
+
+func (s *state) refsOfApiKeyAuth(o *serving.ApiKeyAuth) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+	if nv := s.refText(o.ValuePlaintext); nv != o.ValuePlaintext {
+		s.refUpd = append(s.refUpd, func() { o.ValuePlaintext = nv })
+	}
+}
+
+func (s *state) refsOfAutoCaptureConfigInput(o *serving.AutoCaptureConfigInput) {
+	if nv := s.refText(o.CatalogName); nv != o.CatalogName {
+		s.refUpd = append(s.refUpd, func() { o.CatalogName = nv })
+	}
+	if nv := s.refText(o.SchemaName); nv != o.SchemaName {
+		s.refUpd = append(s.refUpd, func() { o.SchemaName = nv })
+	}
+	if nv := s.refText(o.TableNamePrefix); nv != o.TableNamePrefix {
+		s.refUpd = append(s.refUpd, func() { o.TableNamePrefix = nv })
+	}
+}
+
+func (s *state) refsOfBearerTokenAuth(o *serving.BearerTokenAuth) {
+	if nv := s.refText(o.Token); nv != o.Token {
+		s.refUpd = append(s.refUpd, func() { o.Token = nv })
+	}
+	if nv := s.refText(o.TokenPlaintext); nv != o.TokenPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.TokenPlaintext = nv })
+	}
+}
+
+func (s *state) refsOfCohereConfig(o *serving.CohereConfig) {
+	if nv := s.refText(o.CohereApiBase); nv != o.CohereApiBase {
+		s.refUpd = append(s.refUpd, func() { o.CohereApiBase = nv })
+	}
+	if nv := s.refText(o.CohereApiKey); nv != o.CohereApiKey {
+		s.refUpd = append(s.refUpd, func() { o.CohereApiKey = nv })
+	}
+	if nv := s.refText(o.CohereApiKeyPlaintext); nv != o.CohereApiKeyPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.CohereApiKeyPlaintext = nv })
+	}
+}
+
+func (s *state) refsOfCustomProviderConfig(o *serving.CustomProviderConfig) {
+	if o.ApiKeyAuth != nil {
+		s.refsOfApiKeyAuth(&(*o.ApiKeyAuth))
+	}
+	if o.BearerTokenAuth != nil {
+		s.refsOfBearerTokenAuth(&(*o.BearerTokenAuth))
+	}
+	if nv := s.refText(o.CustomProviderUrl); nv != o.CustomProviderUrl {
+		s.refUpd = append(s.refUpd, func() { o.CustomProviderUrl = nv })
+	}
+}
+
+func (s *state) refsOfDatabricksModelServingConfig(o *serving.DatabricksModelServingConfig) {
+	if nv := s.refText(o.DatabricksApiToken); nv != o.DatabricksApiToken {
+		s.refUpd = append(s.refUpd, func() { o.DatabricksApiToken = nv })
+	}
+	if nv := s.refText(o.DatabricksApiTokenPlaintext); nv != o.DatabricksApiTokenPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.DatabricksApiTokenPlaintext = nv })
+	}
+	if nv := s.refText(o.DatabricksWorkspaceUrl); nv != o.DatabricksWorkspaceUrl {
+		s.refUpd = append(s.refUpd, func() { o.DatabricksWorkspaceUrl = nv })
+	}
+}
+
+func (s *state) refsOfEmailNotifications(o *serving.EmailNotifications) {
+	for i0 := range o.OnUpdateFailure {
+		if nv := s.refText(o.OnUpdateFailure[i0]); nv != o.OnUpdateFailure[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnUpdateFailure[i0] = nv })
+		}
+	}
+	for i0 := range o.OnUpdateSuccess {
+		if nv := s.refText(o.OnUpdateSuccess[i0]); nv != o.OnUpdateSuccess[i0] {
+			s.refUpd = append(s.refUpd, func() { o.OnUpdateSuccess[i0] = nv })
+		}
+	}
+}
+
+func (s *state) refsOfEndpointCoreConfigInput(o *serving.EndpointCoreConfigInput) {
+	if o.AutoCaptureConfig != nil {
+		s.refsOfAutoCaptureConfigInput(&(*o.AutoCaptureConfig))
+	}
+	for i0 := range o.ServedEntities {
+		s.refsOfServedEntityInput(&o.ServedEntities[i0])
+	}
+	for i0 := range o.ServedModels {
+		s.refsOfServedModelInput(&o.ServedModels[i0])
+	}
+	if o.TrafficConfig != nil {
+		s.refsOfTrafficConfig(&(*o.TrafficConfig))
+	}
+}
+
+func (s *state) refsOfEndpointTag(o *serving.EndpointTag) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfExternalModel(o *serving.ExternalModel) {
+	if o.Ai21labsConfig != nil {
+		s.refsOfAi21LabsConfig(&(*o.Ai21labsConfig))
+	}
+	if o.AmazonBedrockConfig != nil {
+		s.refsOfAmazonBedrockConfig(&(*o.AmazonBedrockConfig))
+	}
+	if o.AnthropicConfig != nil {
+		s.refsOfAnthropicConfig(&(*o.AnthropicConfig))
+	}
+	if o.CohereConfig != nil {
+		s.refsOfCohereConfig(&(*o.CohereConfig))
+	}
+	if o.CustomProviderConfig != nil {
+		s.refsOfCustomProviderConfig(&(*o.CustomProviderConfig))
+	}
+	if o.DatabricksModelServingConfig != nil {
+		s.refsOfDatabricksModelServingConfig(&(*o.DatabricksModelServingConfig))
+	}
+	if o.GoogleCloudVertexAiConfig != nil {
+		s.refsOfGoogleCloudVertexAiConfig(&(*o.GoogleCloudVertexAiConfig))
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if o.OpenaiConfig != nil {
+		s.refsOfOpenAiConfig(&(*o.OpenaiConfig))
+	}
+	if o.PalmConfig != nil {
+		s.refsOfPaLmConfig(&(*o.PalmConfig))
+	}
+	if nv := s.refText(string(o.Provider)); nv != string(o.Provider) {
+		s.refUpd = append(s.refUpd, func() { o.Provider = serving.ExternalModelProvider(nv) })
+	}
+	if nv := s.refText(o.Task); nv != o.Task {
+		s.refUpd = append(s.refUpd, func() { o.Task = nv })
+	}
+}
+
+func (s *state) refsOfFallbackConfig(o *serving.FallbackConfig) {
+}
+
+func (s *state) refsOfGoogleCloudVertexAiConfig(o *serving.GoogleCloudVertexAiConfig) {
+	if nv := s.refText(o.PrivateKey); nv != o.PrivateKey {
+		s.refUpd = append(s.refUpd, func() { o.PrivateKey = nv })
+	}
+	if nv := s.refText(o.PrivateKeyPlaintext); nv != o.PrivateKeyPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.PrivateKeyPlaintext = nv })
+	}
+	if nv := s.refText(o.ProjectId); nv != o.ProjectId {
+		s.refUpd = append(s.refUpd, func() { o.ProjectId = nv })
+	}
+	if nv := s.refText(o.Region); nv != o.Region {
+		s.refUpd = append(s.refUpd, func() { o.Region = nv })
+	}
+}
+
+func (s *state) refsOfOpenAiConfig(o *serving.OpenAiConfig) {
+	if nv := s.refText(o.MicrosoftEntraClientId); nv != o.MicrosoftEntraClientId {
+		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientId = nv })
+	}
+	if nv := s.refText(o.MicrosoftEntraClientSecret); nv != o.MicrosoftEntraClientSecret {
+		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientSecret = nv })
+	}
+	if nv := s.refText(o.MicrosoftEntraClientSecretPlaintext); nv != o.MicrosoftEntraClientSecretPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraClientSecretPlaintext = nv })
+	}
+	if nv := s.refText(o.MicrosoftEntraTenantId); nv != o.MicrosoftEntraTenantId {
+		s.refUpd = append(s.refUpd, func() { o.MicrosoftEntraTenantId = nv })
+	}
+	if nv := s.refText(o.OpenaiApiBase); nv != o.OpenaiApiBase {
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiBase = nv })
+	}
+	if nv := s.refText(o.OpenaiApiKey); nv != o.OpenaiApiKey {
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiKey = nv })
+	}
+	if nv := s.refText(o.OpenaiApiKeyPlaintext); nv != o.OpenaiApiKeyPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiKeyPlaintext = nv })
+	}
+	if nv := s.refText(o.OpenaiApiType); nv != o.OpenaiApiType {
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiType = nv })
+	}
+	if nv := s.refText(o.OpenaiApiVersion); nv != o.OpenaiApiVersion {
+		s.refUpd = append(s.refUpd, func() { o.OpenaiApiVersion = nv })
+	}
+	if nv := s.refText(o.OpenaiDeploymentName); nv != o.OpenaiDeploymentName {
+		s.refUpd = append(s.refUpd, func() { o.OpenaiDeploymentName = nv })
+	}
+	if nv := s.refText(o.OpenaiOrganization); nv != o.OpenaiOrganization {
+		s.refUpd = append(s.refUpd, func() { o.OpenaiOrganization = nv })
+	}
+}
+
+func (s *state) refsOfPaLmConfig(o *serving.PaLmConfig) {
+	if nv := s.refText(o.PalmApiKey); nv != o.PalmApiKey {
+		s.refUpd = append(s.refUpd, func() { o.PalmApiKey = nv })
+	}
+	if nv := s.refText(o.PalmApiKeyPlaintext); nv != o.PalmApiKeyPlaintext {
+		s.refUpd = append(s.refUpd, func() { o.PalmApiKeyPlaintext = nv })
+	}
+}
+
+func (s *state) refsOfserving_RateLimit(o *serving.RateLimit) {
+	if nv := s.refText(string(o.Key)); nv != string(o.Key) {
+		s.refUpd = append(s.refUpd, func() { o.Key = serving.RateLimitKey(nv) })
+	}
+	if nv := s.refText(string(o.RenewalPeriod)); nv != string(o.RenewalPeriod) {
+		s.refUpd = append(s.refUpd, func() { o.RenewalPeriod = serving.RateLimitRenewalPeriod(nv) })
+	}
+}
+
+func (s *state) refsOfRoute(o *serving.Route) {
+	if nv := s.refText(o.ServedEntityName); nv != o.ServedEntityName {
+		s.refUpd = append(s.refUpd, func() { o.ServedEntityName = nv })
+	}
+	if nv := s.refText(o.ServedModelName); nv != o.ServedModelName {
+		s.refUpd = append(s.refUpd, func() { o.ServedModelName = nv })
+	}
+}
+
+func (s *state) refsOfServedEntityInput(o *serving.ServedEntityInput) {
+	if nv := s.refText(o.EntityName); nv != o.EntityName {
+		s.refUpd = append(s.refUpd, func() { o.EntityName = nv })
+	}
+	if nv := s.refText(o.EntityVersion); nv != o.EntityVersion {
+		s.refUpd = append(s.refUpd, func() { o.EntityVersion = nv })
+	}
+	for k0, e0 := range o.EnvironmentVars {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EnvironmentVars[k0] = e0 })
+		}
+	}
+	if o.ExternalModel != nil {
+		s.refsOfExternalModel(&(*o.ExternalModel))
+	}
+	if nv := s.refText(o.InstanceProfileArn); nv != o.InstanceProfileArn {
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.WorkloadSize); nv != o.WorkloadSize {
+		s.refUpd = append(s.refUpd, func() { o.WorkloadSize = nv })
+	}
+	if nv := s.refText(string(o.WorkloadType)); nv != string(o.WorkloadType) {
+		s.refUpd = append(s.refUpd, func() { o.WorkloadType = serving.ServingModelWorkloadType(nv) })
+	}
+}
+
+func (s *state) refsOfServedModelInput(o *serving.ServedModelInput) {
+	for k0, e0 := range o.EnvironmentVars {
+		n := len(s.refUpd)
+		if nv := s.refText(e0); nv != e0 {
+			s.refUpd = append(s.refUpd, func() { e0 = nv })
+		}
+		if len(s.refUpd) > n {
+			s.refUpd = append(s.refUpd, func() { o.EnvironmentVars[k0] = e0 })
+		}
+	}
+	if nv := s.refText(o.InstanceProfileArn); nv != o.InstanceProfileArn {
+		s.refUpd = append(s.refUpd, func() { o.InstanceProfileArn = nv })
+	}
+	if nv := s.refText(o.ModelName); nv != o.ModelName {
+		s.refUpd = append(s.refUpd, func() { o.ModelName = nv })
+	}
+	if nv := s.refText(o.ModelVersion); nv != o.ModelVersion {
+		s.refUpd = append(s.refUpd, func() { o.ModelVersion = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.WorkloadSize); nv != o.WorkloadSize {
+		s.refUpd = append(s.refUpd, func() { o.WorkloadSize = nv })
+	}
+	if nv := s.refText(string(o.WorkloadType)); nv != string(o.WorkloadType) {
+		s.refUpd = append(s.refUpd, func() { o.WorkloadType = serving.ServedModelInputWorkloadType(nv) })
+	}
+}
+
+func (s *state) refsOfTelemetryConfig(o *serving.TelemetryConfig) {
+	for i0 := range o.EnabledTelemetryFeatures {
+		if nv := s.refText(string(o.EnabledTelemetryFeatures[i0])); nv != string(o.EnabledTelemetryFeatures[i0]) {
+			s.refUpd = append(s.refUpd, func() { o.EnabledTelemetryFeatures[i0] = serving.TelemetryFeature(nv) })
+		}
+	}
+	if o.InferenceTableConfig != nil {
+		s.refsOfTelemetryInferenceTableConfig(&(*o.InferenceTableConfig))
+	}
+	if o.TableNames != nil {
+		s.refsOfUnityCatalogTableNames(&(*o.TableNames))
+	}
+	if nv := s.refText(o.TelemetryProfileId); nv != o.TelemetryProfileId {
+		s.refUpd = append(s.refUpd, func() { o.TelemetryProfileId = nv })
+	}
+}
+
+func (s *state) refsOfTelemetryInferenceTableConfig(o *serving.TelemetryInferenceTableConfig) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfTrafficConfig(o *serving.TrafficConfig) {
+	for i0 := range o.Routes {
+		s.refsOfRoute(&o.Routes[i0])
+	}
+}
+
+func (s *state) refsOfUnityCatalogTableNames(o *serving.UnityCatalogTableNames) {
+	if nv := s.refText(o.AnnotationsTable); nv != o.AnnotationsTable {
+		s.refUpd = append(s.refUpd, func() { o.AnnotationsTable = nv })
+	}
+	if nv := s.refText(o.LogsTable); nv != o.LogsTable {
+		s.refUpd = append(s.refUpd, func() { o.LogsTable = nv })
+	}
+	if nv := s.refText(o.MetricsTable); nv != o.MetricsTable {
+		s.refUpd = append(s.refUpd, func() { o.MetricsTable = nv })
+	}
+	if nv := s.refText(o.TracesTable); nv != o.TracesTable {
+		s.refUpd = append(s.refUpd, func() { o.TracesTable = nv })
+	}
+}
+
+func (s *state) refsOfACLEntry(o *snapshot.ACLEntry) {
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.PermissionLevel); nv != o.PermissionLevel {
+		s.refUpd = append(s.refUpd, func() { o.PermissionLevel = nv })
+	}
+}
+
+func (s *state) refsOfManagePrincipal(o *snapshot.ManagePrincipal) {
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+	if nv := s.refText(o.GroupName); nv != o.GroupName {
+		s.refUpd = append(s.refUpd, func() { o.GroupName = nv })
+	}
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+}
+
+func (s *state) refsOfAlertStatementParameter(o *sql.AlertStatementParameter) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+	if nv := s.refText(o.Type); nv != o.Type {
+		s.refUpd = append(s.refUpd, func() { o.Type = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfAlertV2Evaluation(o *sql.AlertV2Evaluation) {
+	if nv := s.refText(string(o.ComparisonOperator)); nv != string(o.ComparisonOperator) {
+		s.refUpd = append(s.refUpd, func() { o.ComparisonOperator = sql.ComparisonOperator(nv) })
+	}
+	if nv := s.refText(string(o.EmptyResultState)); nv != string(o.EmptyResultState) {
+		s.refUpd = append(s.refUpd, func() { o.EmptyResultState = sql.AlertEvaluationState(nv) })
+	}
+	if nv := s.refText(o.LastEvaluatedAt); nv != o.LastEvaluatedAt {
+		s.refUpd = append(s.refUpd, func() { o.LastEvaluatedAt = nv })
+	}
+	if o.Notification != nil {
+		s.refsOfAlertV2Notification(&(*o.Notification))
+	}
+	s.refsOfAlertV2OperandColumn(&o.Source)
+	if nv := s.refText(string(o.State)); nv != string(o.State) {
+		s.refUpd = append(s.refUpd, func() { o.State = sql.AlertEvaluationState(nv) })
+	}
+	if o.Threshold != nil {
+		s.refsOfAlertV2Operand(&(*o.Threshold))
+	}
+}
+
+func (s *state) refsOfAlertV2Notification(o *sql.AlertV2Notification) {
+	for i0 := range o.Subscriptions {
+		s.refsOfAlertV2Subscription(&o.Subscriptions[i0])
+	}
+}
+
+func (s *state) refsOfAlertV2Operand(o *sql.AlertV2Operand) {
+	if o.Column != nil {
+		s.refsOfAlertV2OperandColumn(&(*o.Column))
+	}
+	if o.Value != nil {
+		s.refsOfAlertV2OperandValue(&(*o.Value))
+	}
+}
+
+func (s *state) refsOfAlertV2OperandColumn(o *sql.AlertV2OperandColumn) {
+	if nv := s.refText(string(o.Aggregation)); nv != string(o.Aggregation) {
+		s.refUpd = append(s.refUpd, func() { o.Aggregation = sql.Aggregation(nv) })
+	}
+	if nv := s.refText(o.Display); nv != o.Display {
+		s.refUpd = append(s.refUpd, func() { o.Display = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfAlertV2OperandValue(o *sql.AlertV2OperandValue) {
+	if nv := s.refText(o.StringValue); nv != o.StringValue {
+		s.refUpd = append(s.refUpd, func() { o.StringValue = nv })
+	}
+}
+
+func (s *state) refsOfAlertV2RunAs(o *sql.AlertV2RunAs) {
+	if nv := s.refText(o.ServicePrincipalName); nv != o.ServicePrincipalName {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipalName = nv })
+	}
+	if nv := s.refText(o.UserName); nv != o.UserName {
+		s.refUpd = append(s.refUpd, func() { o.UserName = nv })
+	}
+}
+
+func (s *state) refsOfAlertV2Subscription(o *sql.AlertV2Subscription) {
+	if nv := s.refText(o.DestinationId); nv != o.DestinationId {
+		s.refUpd = append(s.refUpd, func() { o.DestinationId = nv })
+	}
+	if nv := s.refText(o.UserEmail); nv != o.UserEmail {
+		s.refUpd = append(s.refUpd, func() { o.UserEmail = nv })
+	}
+}
+
+func (s *state) refsOfChannel(o *sql.Channel) {
+	if nv := s.refText(o.DbsqlVersion); nv != o.DbsqlVersion {
+		s.refUpd = append(s.refUpd, func() { o.DbsqlVersion = nv })
+	}
+	if nv := s.refText(string(o.Name)); nv != string(o.Name) {
+		s.refUpd = append(s.refUpd, func() { o.Name = sql.ChannelName(nv) })
+	}
+}
+
+func (s *state) refsOfsql_CronSchedule(o *sql.CronSchedule) {
+	if nv := s.refText(string(o.PauseStatus)); nv != string(o.PauseStatus) {
+		s.refUpd = append(s.refUpd, func() { o.PauseStatus = sql.SchedulePauseStatus(nv) })
+	}
+	if nv := s.refText(o.QuartzCronSchedule); nv != o.QuartzCronSchedule {
+		s.refUpd = append(s.refUpd, func() { o.QuartzCronSchedule = nv })
+	}
+	if nv := s.refText(o.TimezoneId); nv != o.TimezoneId {
+		s.refUpd = append(s.refUpd, func() { o.TimezoneId = nv })
+	}
+}
+
+func (s *state) refsOfEndpointTagPair(o *sql.EndpointTagPair) {
+	if nv := s.refText(o.Key); nv != o.Key {
+		s.refUpd = append(s.refUpd, func() { o.Key = nv })
+	}
+	if nv := s.refText(o.Value); nv != o.Value {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+}
+
+func (s *state) refsOfEndpointTags(o *sql.EndpointTags) {
+	for i0 := range o.CustomTags {
+		s.refsOfEndpointTagPair(&o.CustomTags[i0])
+	}
+}
+
+func (s *state) refsOfTime(o *time.Time) {
+}
+
+func (s *state) refsOfvariable_Lookup(o *variable.Lookup) {
+	if nv := s.refText(o.Alert); nv != o.Alert {
+		s.refUpd = append(s.refUpd, func() { o.Alert = nv })
+	}
+	if nv := s.refText(o.ClusterPolicy); nv != o.ClusterPolicy {
+		s.refUpd = append(s.refUpd, func() { o.ClusterPolicy = nv })
+	}
+	if nv := s.refText(o.Cluster); nv != o.Cluster {
+		s.refUpd = append(s.refUpd, func() { o.Cluster = nv })
+	}
+	if nv := s.refText(o.Dashboard); nv != o.Dashboard {
+		s.refUpd = append(s.refUpd, func() { o.Dashboard = nv })
+	}
+	if nv := s.refText(o.InstancePool); nv != o.InstancePool {
+		s.refUpd = append(s.refUpd, func() { o.InstancePool = nv })
+	}
+	if nv := s.refText(o.Job); nv != o.Job {
+		s.refUpd = append(s.refUpd, func() { o.Job = nv })
+	}
+	if nv := s.refText(o.Metastore); nv != o.Metastore {
+		s.refUpd = append(s.refUpd, func() { o.Metastore = nv })
+	}
+	if nv := s.refText(o.NotificationDestination); nv != o.NotificationDestination {
+		s.refUpd = append(s.refUpd, func() { o.NotificationDestination = nv })
+	}
+	if nv := s.refText(o.Pipeline); nv != o.Pipeline {
+		s.refUpd = append(s.refUpd, func() { o.Pipeline = nv })
+	}
+	if nv := s.refText(o.Query); nv != o.Query {
+		s.refUpd = append(s.refUpd, func() { o.Query = nv })
+	}
+	if nv := s.refText(o.ServicePrincipal); nv != o.ServicePrincipal {
+		s.refUpd = append(s.refUpd, func() { o.ServicePrincipal = nv })
+	}
+	if nv := s.refText(o.UsagePolicy); nv != o.UsagePolicy {
+		s.refUpd = append(s.refUpd, func() { o.UsagePolicy = nv })
+	}
+	if nv := s.refText(o.Warehouse); nv != o.Warehouse {
+		s.refUpd = append(s.refUpd, func() { o.Warehouse = nv })
+	}
+}
+
+func (s *state) refsOfTargetVariable(o *variable.TargetVariable) {
+	if nv := s.refText(string(o.Type)); nv != string(o.Type) {
+		s.refUpd = append(s.refUpd, func() { o.Type = variable.VariableType(nv) })
+	}
+	if nv, ok := s.refAny(o.Default); ok {
+		s.refUpd = append(s.refUpd, func() { o.Default = nv })
+	}
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if o.Sensitive != nil {
+	}
+	if nv, ok := s.refAny(o.Value); ok {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+	if o.Lookup != nil {
+		s.refsOfvariable_Lookup(&(*o.Lookup))
+	}
+}
+
+func (s *state) refsOfVariable(o *variable.Variable) {
+	if nv := s.refText(string(o.Type)); nv != string(o.Type) {
+		s.refUpd = append(s.refUpd, func() { o.Type = variable.VariableType(nv) })
+	}
+	if nv, ok := s.refAny(o.Default); ok {
+		s.refUpd = append(s.refUpd, func() { o.Default = nv })
+	}
+	if nv := s.refText(o.Description); nv != o.Description {
+		s.refUpd = append(s.refUpd, func() { o.Description = nv })
+	}
+	if o.Sensitive != nil {
+	}
+	if nv, ok := s.refAny(o.Value); ok {
+		s.refUpd = append(s.refUpd, func() { o.Value = nv })
+	}
+	if o.Lookup != nil {
+		s.refsOfvariable_Lookup(&(*o.Lookup))
+	}
+}
+
+func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncVectorIndexSpecRequest) {
+	for i0 := range o.ColumnsToIndex {
+		if nv := s.refText(o.ColumnsToIndex[i0]); nv != o.ColumnsToIndex[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ColumnsToIndex[i0] = nv })
+		}
+	}
+	for i0 := range o.ColumnsToSync {
+		if nv := s.refText(o.ColumnsToSync[i0]); nv != o.ColumnsToSync[i0] {
+			s.refUpd = append(s.refUpd, func() { o.ColumnsToSync[i0] = nv })
+		}
+	}
+	for i0 := range o.EmbeddingSourceColumns {
+		s.refsOfEmbeddingSourceColumn(&o.EmbeddingSourceColumns[i0])
+	}
+	for i0 := range o.EmbeddingVectorColumns {
+		s.refsOfEmbeddingVectorColumn(&o.EmbeddingVectorColumns[i0])
+	}
+	if nv := s.refText(o.EmbeddingWritebackTable); nv != o.EmbeddingWritebackTable {
+		s.refUpd = append(s.refUpd, func() { o.EmbeddingWritebackTable = nv })
+	}
+	if nv := s.refText(string(o.PipelineType)); nv != string(o.PipelineType) {
+		s.refUpd = append(s.refUpd, func() { o.PipelineType = vectorsearch.PipelineType(nv) })
+	}
+	if nv := s.refText(o.SourceTable); nv != o.SourceTable {
+		s.refUpd = append(s.refUpd, func() { o.SourceTable = nv })
+	}
+}
+
+func (s *state) refsOfDirectAccessVectorIndexSpec(o *vectorsearch.DirectAccessVectorIndexSpec) {
+	for i0 := range o.EmbeddingSourceColumns {
+		s.refsOfEmbeddingSourceColumn(&o.EmbeddingSourceColumns[i0])
+	}
+	for i0 := range o.EmbeddingVectorColumns {
+		s.refsOfEmbeddingVectorColumn(&o.EmbeddingVectorColumns[i0])
+	}
+	if nv := s.refText(o.SchemaJson); nv != o.SchemaJson {
+		s.refUpd = append(s.refUpd, func() { o.SchemaJson = nv })
+	}
+}
+
+func (s *state) refsOfEmbeddingSourceColumn(o *vectorsearch.EmbeddingSourceColumn) {
+	if nv := s.refText(o.EmbeddingModelEndpointName); nv != o.EmbeddingModelEndpointName {
+		s.refUpd = append(s.refUpd, func() { o.EmbeddingModelEndpointName = nv })
+	}
+	if nv := s.refText(o.ModelEndpointNameForQuery); nv != o.ModelEndpointNameForQuery {
+		s.refUpd = append(s.refUpd, func() { o.ModelEndpointNameForQuery = nv })
+	}
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfEmbeddingVectorColumn(o *vectorsearch.EmbeddingVectorColumn) {
+	if nv := s.refText(o.Name); nv != o.Name {
+		s.refUpd = append(s.refUpd, func() { o.Name = nv })
+	}
+}
+
+func (s *state) refsOfAzureKeyVaultSecretScopeMetadata(o *workspace.AzureKeyVaultSecretScopeMetadata) {
+	if nv := s.refText(o.DnsName); nv != o.DnsName {
+		s.refUpd = append(s.refUpd, func() { o.DnsName = nv })
+	}
+	if nv := s.refText(o.ResourceId); nv != o.ResourceId {
+		s.refUpd = append(s.refUpd, func() { o.ResourceId = nv })
+	}
+}
+
+func (s *state) collectRefUpdates() {
+	s.refsOfRoot(s.cfg)
 }
 
 func (s *state) metaIncludeEach(i0 int) FieldMeta {
@@ -23994,6 +33510,27 @@ func (s *state) getBundleName() rt.Opt[string] {
 	return rt.Some(string(c1.Name))
 }
 
+func (s *state) getBundleTerraformExecPath() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.Terraform == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.Terraform
+	m4 := m2.TerraformMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fTerraform_ExecPath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.ExecPath))
+}
+
 func (s *state) getBundleForce() rt.Opt[bool] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -24031,6 +33568,89 @@ func (s *state) getBundleEngine() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.Engine))
+}
+
+func (s *state) getBundleDeploymentFailOnActiveRuns() rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	c3 := &c1.Deployment
+	m4 := m2.DeploymentMeta
+	if m4 == nil {
+		return rt.Opt[bool]{}
+	}
+	if c3.FailOnActiveRuns == nil {
+		return rt.Opt[bool]{}
+	}
+	if m4.F[fDeployment_FailOnActiveRuns].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(*c3.FailOnActiveRuns))
+}
+
+func (s *state) getBundleDeploymentLockForce() rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	c3 := &c1.Deployment
+	m4 := m2.DeploymentMeta
+	if m4 == nil {
+		return rt.Opt[bool]{}
+	}
+	c5 := &c3.Lock
+	m6 := m4.LockMeta
+	if m6 == nil {
+		return rt.Opt[bool]{}
+	}
+	if c5.Force == nil {
+		return rt.Opt[bool]{}
+	}
+	if m6.F[fLock_Force].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(*c5.Force))
+}
+
+func (s *state) getBundleDeploymentDeploymentId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Deployment
+	m4 := m2.DeploymentMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fDeployment_DeploymentId].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.DeploymentID))
+}
+
+func (s *state) getBundleDeploymentLatestVersionId() rt.Opt[int64] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[int64]{}
+	}
+	c3 := &c1.Deployment
+	m4 := m2.DeploymentMeta
+	if m4 == nil {
+		return rt.Opt[int64]{}
+	}
+	if m4.F[fDeployment_LatestVersionId].Pres != Set {
+		return rt.Opt[int64]{}
+	}
+	return rt.Some(int64(c3.LatestVersionID))
 }
 
 func (s *state) getBundleDatabricksCliVersion() rt.Opt[string] {
@@ -24245,6 +33865,148 @@ func (s *state) getWorkspaceWorkspaceId() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.WorkspaceID))
+}
+
+func (s *state) getWorkspaceCurrentUserActive() rt.Opt[bool] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[bool]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[bool]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[bool]{}
+	}
+	if m4.F[fUser_Active].Pres != Set {
+		return rt.Opt[bool]{}
+	}
+	return rt.Some(bool(c3.User.Active))
+}
+
+func (s *state) getWorkspaceCurrentUserDisplayName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fUser_DisplayName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.User.DisplayName))
+}
+
+func (s *state) getWorkspaceCurrentUserExternalId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fUser_ExternalId].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.User.ExternalId))
+}
+
+func (s *state) getWorkspaceCurrentUserId() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fUser_Id].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.User.Id))
+}
+
+func (s *state) getWorkspaceCurrentUserNameFamilyName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.User.Name == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.User.Name
+	m6 := m4.NameMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fName_FamilyName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.FamilyName))
+}
+
+func (s *state) getWorkspaceCurrentUserNameGivenName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if c3.User.Name == nil {
+		return rt.Opt[string]{}
+	}
+	c5 := c3.User.Name
+	m6 := m4.NameMeta
+	if m6 == nil {
+		return rt.Opt[string]{}
+	}
+	if m6.F[fName_GivenName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c5.GivenName))
 }
 
 func (s *state) getPresetsArtifactsDynamicVersion() rt.Opt[bool] {

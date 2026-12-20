@@ -37,6 +37,8 @@ type state struct {
 	in    Inputs
 	dir   string // the folder of the bundle root file
 	diags Diagnostics
+	// refUpd is the queue of reference updates of one round (refs.go).
+	refUpd []func()
 }
 
 // env reads an environment variable: absent when it is not set.

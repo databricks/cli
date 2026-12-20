@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode"
 
 	"golang.org/x/text/runes"
@@ -319,34 +318,6 @@ func Text[T any](x Opt[T]) Opt[string] {
 		return Some(strconv.FormatFloat(v, 'f', -1, 64))
 	}
 	return Opt[string]{}
-}
-
-var refRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\$\{([^{}]*)\}`) })
-
-// maxResolveRounds bounds the resolution of references that name references (spec X4).
-const maxResolveRounds = 11
-
-// ResolveText replaces each ${path} of v by the text that lookup gives it. A path lookup does not
-// know stays as written. The rounds stop at a fixed point or at the limit.
-func ResolveText(v Opt[string], lookup func(path string) (Opt[string], bool)) Opt[string] {
-	if !v.Ok {
-		return v
-	}
-	text := v.V
-	for range maxResolveRounds {
-		next := refRE().ReplaceAllStringFunc(text, func(m string) string {
-			val, ok := lookup(m[2 : len(m)-1])
-			if !ok {
-				return m
-			}
-			return val.V
-		})
-		if next == text {
-			break
-		}
-		text = next
-	}
-	return Some(text)
 }
 
 // AddForceSend lists an omitempty field whose value is empty, so the JSON keeps it: the list of the

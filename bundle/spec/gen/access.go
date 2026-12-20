@@ -533,24 +533,6 @@ func (c *compiler) resolveFunc(p *ppath) string {
 	return "s." + name
 }
 
-// refLookupCases writes the references the rules can name: the scalar fields of bundle, workspace
-// and presets, by their path.
-func (c *compiler) refLookupCases() string {
-	var sb strings.Builder
-	root := c.schema.Units["config.Root"]
-	for _, name := range []string{"bundle", "workspace", "presets"} {
-		outer := fieldByJSON(root, name)
-		for _, f := range outer.Unit.Fields {
-			if fieldTy(f) == "" || f.Kind == KAny {
-				continue
-			}
-			p := &ppath{segs: []pseg{{field: outer, owner: root}, {field: f, owner: outer.Unit}}, leaf: f}
-			fmt.Fprintf(&sb, "\tcase %q:\n\t\treturn rt.Text(%s), true\n", name+"."+f.JSON, c.getterCall(p))
-		}
-	}
-	return sb.String()
-}
-
 // refLookupFunc is the engine's lookup of a reference path, as text. A variable is var.X or
 // variables.X.value; its value is read through the variables accessor with the key.
 func (c *compiler) refLookupFunc() string {

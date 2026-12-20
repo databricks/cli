@@ -578,6 +578,7 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 		sb.WriteString(b)
 	}
 	sb.WriteString(c.refLookupFunc())
+	sb.WriteString(c.refWalkers())
 	for _, m := range c.methods {
 		sb.WriteString(m)
 	}
