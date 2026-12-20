@@ -32,9 +32,10 @@ const (
 // after exit code 15 or one exit 17. It stops after two consecutive exit 17s
 // or any other failure. Each batch is all-or-nothing, and SDK retries can
 // result in duplicate writes. It returns the number of batches written and
-// ranges that may have been written twice. For multi-batch input, onBatchError reports each
-// failed batch as it fails. logRetry reports each retry attempt. insecureSkipVerify turns off TLS certificate checks
-// for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
+// ranges that may have been written more than once. For multi-batch input,
+// onBatchError reports each failed batch as it fails. logRetry reports each
+// retry attempt. insecureSkipVerify turns off TLS certificate checks for the
+// Zerobus endpoint, as the profile's skip_verify does for the workspace host.
 func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, logRetry, onBatchError func(string)) (int, []DuplicateRange, error) {
 	batches := splitBatches(rows, maxBatchBytes)
 	attempts := &attemptTracker{TokenSource: tokens, logRetry: logRetry}
@@ -80,7 +81,6 @@ type attemptTracker struct {
 	maybeDuplicated atomic.Bool
 	batch           int
 	batches         int
-	maxAttempts     int
 	logRetry        func(string)
 }
 
@@ -90,7 +90,7 @@ func (a *attemptTracker) GetHeaders(ctx context.Context, tableName string) (map[
 		if a.connected.Load() && a.earlierAttemptSent() {
 			a.maybeDuplicated.Store(true)
 		}
-		a.logRetry(fmt.Sprintf("batch %d of %d: attempt %d of %d", a.batch, a.batches, attempt, a.maxAttempts))
+		a.logRetry(fmt.Sprintf("batch %d of %d: attempt %d of %d", a.batch, a.batches, attempt, unaryRecoveryRetries+1))
 	}
 	headers, err := a.TokenSource.GetHeaders(ctx, tableName)
 	if err == nil {
@@ -119,14 +119,12 @@ func (a *attemptTracker) tlsConfig(insecureSkipVerify bool) *tls.Config {
 	}
 }
 
-func (a *attemptTracker) startBatch(batch, batches, maxAttempts int) {
+func (a *attemptTracker) startBatch(batch int) {
 	a.sent.Store(0)
 	a.rejected.Store(0)
 	a.attempt.Store(0)
 	a.maybeDuplicated.Store(false)
 	a.batch = batch
-	a.batches = batches
-	a.maxAttempts = maxAttempts
 }
 
 // earlierAttemptSent reports whether an attempt of the current batch got
@@ -168,8 +166,9 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 	writtenBatches, recordOffset, attemptedBatches, previousCode := 0, 0, 0, 0
 	interrupted := false
 	var maybeDuplicated []DuplicateRange
+	attempts.batches = len(batches)
 	for i, batch := range batches {
-		attempts.startBatch(i+1, len(batches), unaryRecoveryRetries+1)
+		attempts.startBatch(i + 1)
 		attemptedBatches = i + 1
 		firstRecord := recordOffset + 1
 		lastRecord := recordOffset + len(batch)
