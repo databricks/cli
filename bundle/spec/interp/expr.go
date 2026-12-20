@@ -464,8 +464,15 @@ func (c *ctx) macro(e *dspec.Macro) *Value {
 	if xs.IsFail() {
 		return xs
 	}
-	// A macro over an absent list is absent: a field that is not written is not an empty list.
+	// Over an absent list the tests are the ones of an empty list (all holds, exists does not), and
+	// the lists a macro makes are absent: a field that is not written is not an empty list.
 	if xs.K == absent {
+		switch e.Name {
+		case "all":
+			return Bool(true)
+		case "exists", "exists_one":
+			return Bool(false)
+		}
 		return Abs
 	}
 	if xs.K != list {

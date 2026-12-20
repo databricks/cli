@@ -134,7 +134,8 @@ L11 literal text ending "/Workspace" or "/Workspace/" directly before ${workspac
 ## 4  MERGE   merge(a, b), b later   (the builtin; N1-N6 are its definition, kernel)
 N1  absent ⊕ x = x.   map ⊕ map per key, a's order then b's new keys.   scalar ⊕ scalar = b
 N2  list ⊕ list by class merge_class_of(path) (§7):  keyed(k) | set | append.   Kind mismatch → E
-N3  keyed(k): equal k merged in place at first position; jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
+N3  keyed(k): equal k merged in place at first position, the key compared after its references are resolved (Go folds
+    in Initialize, after the references of the resources: resource_mutator.go:149, 163; the load and the target merge append); jobs.*.tasks output is sorted by task_key (Go merge_job_tasks.go:47)
     set:      elements not deep-equal to an existing one are appended                             Δ3
 # N3: an element of a keyed list needs its key. The Jobs API requires these keys to be non-empty, so a job with a keyless element never deployed
 jobs.*.tasks[*]
@@ -308,9 +309,11 @@ bundle.environment : Str
   managed   bundle.target
 bundle.mode : enum(development, production)
 bundle.engine : Str
-  check     !is_set(.) || . == "direct"                                                 E  ("terraform": removed; other: invalid)
+# Go validate/validate_engine.go:25-50
+  check     !is_set(.) || . == "direct" || . == "terraform"                             E  invalid value "{.}" for bundle.engine (expected "direct")
+  check     . != "terraform"                                                            E  the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 bundle.terraform
-  check     !is_set(.)                                                                  W  no effect
+  check     !is_set(.)                                                                  W  bundle.terraform is deprecated and has no effect: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 bundle.cluster_id : Str
   check     !(is_filled(env("DATABRICKS_CLUSTER_ID")) && !dev)                           W  DATABRICKS_CLUSTER_ID outside development: no cluster override applies (Go override_compute.go)
   check     !(bundle.mode == "production" && is_filled(cluster_flag))                  W  cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)

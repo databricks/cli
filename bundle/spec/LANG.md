@@ -104,6 +104,9 @@ macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e) 
   checks that test a user value (`pipeline_development_deprecated.go:33`) read it this way. An
   object path keeps the presence test only; its location is not modeled.
 - A path with `*` or `[*]` evaluates to the list of matched values.
+- A macro over an absent list: `all` is true, `exists` and `exists_one` are false (the tests of an
+  empty list); `filter`, `map` and `flat_map` are absent (a field that is not written is not an empty
+  list). A macro over a map is an error.
 - `a ?? b` is `a` if set, else `b`. `absent` is the missing value (null and missing are the same).
 - Two bare words in a row never parse. That is what makes prose fail.
 

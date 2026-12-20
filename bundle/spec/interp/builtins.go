@@ -14,7 +14,6 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/databricks/cli/bundle/spec/dspec"
-	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
@@ -714,51 +713,69 @@ func (in *Interp) merge(p path, a, b *Value) *Value {
 	return Fail("merge of " + typeOf(a) + " and " + typeOf(b))
 }
 
-// mergeLists is N2: lists merge by the class of their path (merge_class, a let of the spec). The
-// keyed classes merge equal keys in place; set appends the elements not already present; append
-// keeps both lists.
+// mergeLists is N2: lists merge by the class of their path (merge_class, a let of the spec). set
+// appends the elements not already present; every other class keeps both lists. The elements of one
+// key of a keyed list are folded later, when the list is read (foldKeyed): Go folds them in Initialize,
+// after it resolved the references of the resources, so a key may be written as a reference.
 func (in *Interp) mergeLists(p path, a, b *Value) *Value {
-	class := in.mergeClassOf(p)
 	out := &Value{K: list, Loc: a.Loc, Elems: append([]*Value(nil), a.Elems...)}
-	switch {
-	case strings.HasPrefix(class, "keyed(") && in.stage != engine.StageInit:
-		// Go folds the elements of one key in Initialize (MergeJobClusters and the like); the load and
-		// the target merge append.
+	if in.mergeClassOf(p) != "set" {
 		out.Elems = append(out.Elems, b.Elems...)
-	case strings.HasPrefix(class, "keyed("):
-		key := strings.TrimSuffix(strings.TrimPrefix(class, "keyed("), ")")
-		out.Elems = nil
-		for _, x := range append(append([]*Value(nil), a.Elems...), b.Elems...) {
-			k := elemKey(x, key)
-			merged := false
-			for i, y := range out.Elems {
-				if elemKey(y, key) == k {
-					out.Elems[i] = in.merge(p, y, x)
-					merged = true
-					break
-				}
-			}
-			if !merged {
-				out.Elems = append(out.Elems, x)
+		return out
+	}
+	for _, x := range b.Elems {
+		dup := false
+		for _, y := range out.Elems {
+			if Equal(x, y) {
+				dup = true
+				break
 			}
 		}
-	case class == "set":
-		for _, x := range b.Elems {
-			dup := false
-			for _, y := range out.Elems {
-				if Equal(x, y) {
-					dup = true
-					break
-				}
-			}
-			if !dup {
-				out.Elems = append(out.Elems, x)
-			}
+		if !dup {
+			out.Elems = append(out.Elems, x)
 		}
-	default:
-		out.Elems = append(out.Elems, b.Elems...)
 	}
 	return out
+}
+
+// foldKeyed folds the elements of one key of a keyed list (N3, N5): the first one stays in its place
+// and the later ones are merged into it. The key is compared after its references are resolved.
+func (in *Interp) foldKeyed(p path, l *Value) *Value {
+	class := in.mergeClassOf(p)
+	if l.K != list || !strings.HasPrefix(class, "keyed(") {
+		return l
+	}
+	key := strings.TrimSuffix(strings.TrimPrefix(class, "keyed("), ")")
+	out := &Value{K: list, Loc: l.Loc}
+	var keys []string
+	for _, x := range l.Elems {
+		k := in.elemKey(p, x, key)
+		merged := false
+		for i := range out.Elems {
+			if keys[i] == k {
+				out.Elems[i] = in.merge(p, out.Elems[i], x)
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			out.Elems = append(out.Elems, x)
+			keys = append(keys, k)
+		}
+	}
+	return out
+}
+
+// elemKey is the key of a list element for the fold, with its references resolved.
+func (in *Interp) elemKey(p path, x *Value, key string) string {
+	if k := x.Get(key); k.K == scalar && k.Raw != "" {
+		if r := in.resolveRefs(p, k); r.K == scalar {
+			c := NewMap()
+			c.Set(key, r)
+			return elemKey(c, key)
+		}
+	}
+	return elemKey(x, key)
 }
 
 // elemKey is the value of the key field of a list element, "" when it has none (N4). A cluster label
@@ -775,26 +792,6 @@ func elemKey(x *Value, key string) string {
 		return strings.ToLower(s)
 	}
 	return s
-}
-
-// foldKeyed folds the elements of one key in every keyed list of a tree (N5), as the merge of a list
-// with an empty one does.
-func (in *Interp) foldKeyed(p path, v *Value) *Value {
-	switch v.K {
-	case mapv:
-		for _, k := range v.Keys {
-			v.Fields[k] = in.foldKeyed(p.with(seg{Key: k}), v.Fields[k])
-		}
-	case list:
-		for i, e := range v.Elems {
-			v.Elems[i] = in.foldKeyed(p.with(seg{Idx: i, IsIdx: true}), e)
-		}
-		if strings.HasPrefix(in.mergeClassOf(p), "keyed(") {
-			return in.mergeLists(p, v, &Value{K: list})
-		}
-	default:
-	}
-	return v
 }
 
 // mergeClassOf is the merge class of a path from the spec's merge_class let: the class of the first

@@ -28,10 +28,13 @@ func (in *Interp) refMode(name string) string {
 
 // refPath is the path a reference names. var.X is variables.X.value (X2).
 func refPath(name string) path {
-	if rest, ok := strings.CutPrefix(name, "var."); ok {
-		name = "variables." + rest + ".value"
+	p := parsePath(name)
+	if len(p) >= 2 && p[0].Key == "var" && !p[1].IsIdx {
+		// var.X.a[0] is variables.X.value.a[0]
+		out := path{{Key: "variables"}, p[1], {Key: "value"}}
+		return append(out, p[2:]...)
 	}
-	return parsePath(name)
+	return p
 }
 
 // refKind is what a reference to an absent value is (X7), as Go's lookup in the tree with the
