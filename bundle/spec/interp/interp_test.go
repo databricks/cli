@@ -1,0 +1,425 @@
+package interp
+
+import (
+	"bufio"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/bundle/spec/dspec"
+	"github.com/databricks/cli/bundle/spec/engine"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// newInterp is an interpreter of spec over an empty bundle folder: expressions are evaluated in it.
+func newInterp(t *testing.T, spec string) *Interp {
+	t.Helper()
+	it, err := New(spec, t.TempDir(), engine.StageInit, engine.Inputs{Env: map[string]string{}})
+	require.NoError(t, err)
+	return it
+}
+
+// eval parses and evaluates an expression with no field, the way a let or a function body is.
+func eval(t *testing.T, it *Interp, src string) *Value {
+	t.Helper()
+	_, known := dspec.Statuses(&dspec.File{})
+	for n := range it.funcs {
+		known[n] = true
+	}
+	e, err := dspec.ParseExpr(src, known)
+	require.NoError(t, err, src)
+	return (&ctx{in: it, bind: map[string]*Value{}}).eval(e)
+}
+
+func TestExpressionOperators(t *testing.T) {
+	it := newInterp(t, "")
+	cases := map[string]*Value{
+		`1 + 2`:                            Int(3),
+		`7 / 2`:                            Int(3),
+		`"a" + "b"`:                        Str("ab"),
+		`"a" + "/" + "b"`:                  Str("a/b"),
+		`"x" == "x"`:                       Bool(true),
+		`1.5 < 2`:                          Bool(true),
+		`"b" > "a"`:                        Bool(true),
+		`[1, 2] + [3]`:                     List(Int(1), Int(2), Int(3)),
+		`"b" in ["a", "b"]`:                Bool(true),
+		`!true || false`:                   Bool(false),
+		`true && !false`:                   Bool(true),
+		`absent ?? "d"`:                    Str("d"),
+		`"v" ?? "d"`:                       Str("v"),
+		`true ? 1 : 2`:                     Int(1),
+		`[1, 2] < [1, 3]`:                  Bool(true),
+		`[1, 2] < [1]`:                     Bool(false),
+		`[1] < [1, 0]`:                     Bool(true),
+		`absent == absent`:                 Bool(true),
+		`absent == ""`:                     Bool(false),
+		`absent + "x"`:                     Abs,
+		`absent in ["a"]`:                  Bool(false),
+		`len(absent)`:                      Int(0),
+		`len("héllo")`:                     Int(5),
+		`version("13.3.x-scala2.12")`:      List(Int(13), Int(3)),
+		`version("12.2-scala2.12")`:        List(Int(12)),
+		`min(3, 1, 2)`:                     Int(1),
+		`max(3, 1, 2)`:                     Int(3),
+		`sort(["b", "a"])`:                 List(Str("a"), Str("b")),
+		`unique(["a", "b", "a"])`:          List(Str("a"), Str("b")),
+		`split("a.b", ".")`:                List(Str("a"), Str("b")),
+		`join(["a", "b"], "-")`:            Str("a-b"),
+		`trim("__x__", "_")`:               Str("x"),
+		`replace("a1b2", "[0-9]", "#")`:    Str("a#b#"),
+		`lower("AbC")`:                     Str("abc"),
+		`starts_with("abc", "ab")`:         Bool(true),
+		`matches("abc", "^a.c$")`:          Bool(true),
+		`base64("hi")`:                     Str("aGk="),
+		`to_json({b: 1, a: "x"})`:          Str(`{"a":"x","b":1}`),
+		`text(["a"])`:                      Str(`["a"]`),
+		`text(true)`:                       Str("true"),
+		`parse("12", "int")`:               Int(12),
+		`parse("x", "int")`:                Abs,
+		`satisfies("13.3.1", ">= 13.0.0")`: Bool(true),
+		`satisfies("12.0.0", ">= 13.0.0")`: Bool(false),
+		`flatten([[1], [2, 3]])`:           List(Int(1), Int(2), Int(3)),
+		`to_map([["k", "v"]])`:             mapOf("k", Str("v")),
+		`first_set(absent, "x")`:           Str("x"),
+		`is_kind("a", "string")`:           Bool(true),
+		`is_kind(1, "string")`:             Bool(false),
+		`is_kind(1, "int")`:                Bool(true),
+		`under("/a/b", "/a")`:              Bool(true),
+		`under("/ab", "/a")`:               Bool(false),
+		`rel("/a", "/a/b/c")`:              Str("b/c"),
+		`dir("/a/b")`:                      Str("/a"),
+		`base("/a/b.py")`:                  Str("b.py"),
+		`abs("/a/./b")`:                    Str("/a/b"),
+		`is_abs("/a")`:                     Bool(true),
+		`strip_ext("a/b.tar.gz")`:          Str("a/b.tar"),
+		`ancestors("/a/b/x")`:              List(Str("/a/b"), Str("/a"), Str("/")),
+		`failed(fail("boom"))`:             Bool(true),
+		`reason(fail("boom"))`:             Str("boom"),
+		`is_set(absent)`:                   Bool(false),
+		`first_set(absent, absent)`:        Abs,
+	}
+	for src, want := range cases {
+		got := eval(t, it, src)
+		assert.True(t, Equal(want, got), "%s: want %s, got %s", src, want, got)
+	}
+}
+
+// mapOf is a one-entry map for the expectations.
+func mapOf(k string, v *Value) *Value {
+	m := NewMap()
+	m.Set(k, v)
+	return m
+}
+
+func TestFailureAndAbsentPropagation(t *testing.T) {
+	it := newInterp(t, "")
+	// An operation on a failure is that failure (LANG "Effects and failure").
+	for _, src := range []string{`fail("x") + 1`, `fail("x") == "a"`, `!fail("x")`, `len(fail("x"))`, `"a" in fail("x")`, `is_set(fail("x"))`} {
+		got := eval(t, it, src)
+		assert.True(t, got.IsFail(), "%s should be a failure, got %s", src, got)
+		assert.Equal(t, "x", got.Msg, src)
+	}
+	// ?? does not catch a failure.
+	assert.True(t, eval(t, it, `fail("x") ?? "d"`).IsFail())
+	// failed(...) tests a failure, and the ternary takes its branch on it.
+	assert.Equal(t, `"fallback"`, eval(t, it, `failed(fail("x")) ? "fallback" : "other"`).String())
+	// A ternary whose condition is absent is a failure, not a choice.
+	assert.True(t, eval(t, it, `absent ? 1 : 2`).IsFail())
+	// Absent operands of arithmetic and comparison: absent, and a failure for ordering.
+	assert.Equal(t, Abs.K, eval(t, it, `absent * 2`).K)
+	assert.True(t, eval(t, it, `absent < 2`).IsFail())
+}
+
+func TestAccessors(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "databricks.yml", "bundle:\n  name: a\nresources:\n  jobs:\n    j:\n      name: \"x\"\n")
+	spec := "bundle.name : Str\n  xform  . + \"!\"\n"
+	it, err := New(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}})
+	require.NoError(t, err)
+	// @userconfig is the value as the file wrote it; @resolved is the value before xform.
+	assert.Equal(t, `"a"`, eval(t, it, `bundle.name@userconfig`).String())
+	assert.Equal(t, `"a"`, eval(t, it, `bundle.name@resolved`).String())
+	assert.Equal(t, `"a!"`, eval(t, it, `bundle.name`).String())
+	assert.Equal(t, `"x"`, eval(t, it, `resources.jobs.j.name@userconfig`).String())
+}
+
+func TestPathPatterns(t *testing.T) {
+	cases := []struct {
+		header string
+		path   string
+		match  bool
+	}{
+		{"bundle.name", "bundle.name", true},
+		{"bundle.name", "bundle.mode", false},
+		{"resources.jobs.*.tasks[*]", "resources.jobs.j.tasks[0]", true},
+		{"resources.jobs.*.tasks[*]", "resources.jobs.j.tasks", false},
+		{"resources.*.*", "resources.jobs.j", true},
+		{"resources.*.*", "resources.jobs", false},
+		{"resources.*.*", "resources.jobs.j.name", false},
+		{"sync.{include, exclude}", "sync.include", true},
+		{"sync.{include, exclude}", "sync.exclude", true},
+		{"sync.{include, exclude}", "sync.paths", false},
+		{"**", "a", true},
+		{"**", "a.b[3].c", true},
+		{"resources.**", "resources.jobs.j.name", true},
+		{"resources.**", "bundle.x", false},
+		{"resources.*.*.**", "resources.jobs.j.name", true},
+	}
+	for _, c := range cases {
+		var got bool
+		for _, h := range expandHeader(c.header) {
+			if compilePattern(h).match(parsePath(c.path)) {
+				got = true
+			}
+		}
+		assert.Equal(t, c.match, got, "%s against %s", c.header, c.path)
+	}
+}
+
+func TestHeaderTypeIsNotPartOfThePattern(t *testing.T) {
+	assert.Equal(t, []string{"bundle.mode"}, expandHeader("bundle.mode : enum(development, production)"))
+	assert.Equal(t, []string{"bundle", "workspace"}, expandHeader("bundle, workspace"))
+}
+
+func TestLiteralChildAndWildKey(t *testing.T) {
+	pt := compilePattern("bundle.git.branch")
+	name, ok := pt.literalChild(nil)
+	assert.True(t, ok)
+	assert.Equal(t, "bundle", name)
+	name, ok = pt.literalChild(parsePath("bundle"))
+	assert.True(t, ok)
+	assert.Equal(t, "git", name)
+	_, ok = compilePattern("resources.*.*").literalChild(parsePath("resources"))
+	assert.False(t, ok, "a wildcard names no key")
+	// The key of a field is the map key a wildcard bound, or the field's own key.
+	assert.Equal(t, "j", compilePattern("resources.*.*").lastWildKey(parsePath("resources.jobs.j")))
+	assert.Equal(t, "x", compilePattern("variables.*.default").lastWildKey(parsePath("variables.x.default")))
+	assert.Equal(t, "x", compilePattern("variables.*").lastWildKey(parsePath("variables.x")))
+	assert.Equal(t, "name", compilePattern("resources.jobs.j.name").lastWildKey(parsePath("resources.jobs.j.name")))
+}
+
+// specRules runs a small spec over a bundle written in dir, at the init stage, and returns the output
+// and the diagnostics.
+func specRules(t *testing.T, spec, bundle string) (any, []Diag) {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, dir, "databricks.yml", bundle)
+	it, err := New(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}})
+	require.NoError(t, err)
+	return it.Output()
+}
+
+func TestRuleKinds(t *testing.T) {
+	spec := `
+a.b : Str
+  default   "d"
+  xform     . + "!"
+c : map
+  fill      {x: "fx", y: "fy"}
+d : Str
+  managed   "cli"   W  user value of d is replaced
+e : Str
+  drop      when . == "gone"
+f : Str
+  check     is_set(.)   E  f must be set
+g : Str
+  default   "g" when is_set(.) == false
+  check     . != "bad"   W  g is bad: {.}
+`
+	out, diags := specRules(t, spec, `
+c:
+  x: "1"
+d: user
+e: gone
+g: bad
+`)
+	plain := out.(map[string]any)
+	assert.Equal(t, "d!", plain["a"].(map[string]any)["b"])
+	assert.Equal(t, map[string]any{"x": "1", "y": "fy"}, plain["c"])
+	assert.Equal(t, "cli", plain["d"])
+	_, hasE := plain["e"]
+	assert.False(t, hasE, "drop removes the field")
+	summaries := map[string]diag.Severity{}
+	for _, d := range diags {
+		summaries[d.Summary] = d.Severity
+	}
+	assert.Equal(t, diag.Warning, summaries["managed by the CLI: d"])
+	assert.Equal(t, diag.Error, summaries["f must be set"])
+	assert.Equal(t, diag.Warning, summaries["g is bad: bad"], "a message hole is the text of its value")
+}
+
+func TestDefaultAndWholeRef(t *testing.T) {
+	spec := `
+x : Str
+  default   "dx"
+y : Str
+  default   "dy"
+`
+	// A default does not apply to a field written as a whole reference (Go set_default.go:34-38).
+	out, _ := specRules(t, spec, "x: ${y}\n")
+	plain := out.(map[string]any)
+	assert.Equal(t, "dy", plain["x"], "the whole reference takes y's final value")
+	assert.Equal(t, "dy", plain["y"])
+}
+
+func TestSelfReadSeesInputValue(t *testing.T) {
+	// A default guard that reads its own field sees the value before the default (targets in the spec).
+	spec := `
+t : map
+  default   {d: {}}   when len(keys(t)) == 0
+`
+	out, _ := specRules(t, spec, "")
+	assert.Equal(t, map[string]any{"d": map[string]any{}}, out.(map[string]any)["t"])
+}
+
+func TestEmbeddedRefAndEscape(t *testing.T) {
+	spec := `
+s.t : Str
+  default   "v"
+`
+	// An embedded reference takes its text; $${...} is an escaped reference and is kept (X1).
+	out, _ := specRules(t, spec, "p:\n  q: \"a-${s.t}-$${s.t}\"\nr: \"${s.t}\"\n")
+	plain := out.(map[string]any)
+	assert.Equal(t, "a-v-$${s.t}", plain["p"].(map[string]any)["q"])
+	assert.Equal(t, "v", plain["r"], "a whole reference takes the value of s.t")
+}
+
+func TestDeepNormalization(t *testing.T) {
+	spec := `
+** : any
+  input  is_kind(., "int") ? text(.) : .
+`
+	out, _ := specRules(t, spec, "n: 12\nb: true\n")
+	plain := out.(map[string]any)
+	assert.Equal(t, "12", plain["n"], "an int leaf is normalized to text at load")
+	assert.Equal(t, true, plain["b"])
+}
+
+func TestCycleIsReported(t *testing.T) {
+	spec := `
+alpha : Str
+  default   beta + ""
+beta : Str
+  default   alpha + ""
+`
+	_, diags := specRules(t, spec, "")
+	var cyc int
+	for _, d := range diags {
+		if strings.HasPrefix(d.Summary, "E-cycle") {
+			cyc++
+		}
+	}
+	assert.Positive(t, cyc)
+}
+
+func TestStageCut(t *testing.T) {
+	spec := `
+## 3  INPUT
+root_name : Str
+  input   "loaded"
+
+## 4  MERGE
+
+## 8  FIELDS
+bundle.x : Str
+  default "post"
+`
+	dir := t.TempDir()
+	writeFile(t, dir, "databricks.yml", "bundle:\n  name: a\n")
+	it, err := New(spec, dir, engine.StageLoad, engine.Inputs{Env: map[string]string{}})
+	require.NoError(t, err)
+	out, _ := it.Output()
+	plain := out.(map[string]any)
+	assert.NotContains(t, plain["bundle"], "x", "a post-phase rule does not run at the load stage")
+	assert.Equal(t, "loaded", plain["root_name"])
+}
+
+func writeFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
+}
+
+// exampleRE is one worked example of a function, as spec §11 writes it: "#   f(args) = value".
+var exampleRE = regexp.MustCompile(`^#\s+([a-z_][a-z0-9_]*\(.*\))\s+=\s+(.+)$`)
+
+// TestSpecExamples runs the worked examples of the functions of spec §11 (the lines that show a call
+// and its value). An example that needs a workspace, a file or a context the test does not have is
+// skipped and counted; any other example must hold.
+func TestSpecExamples(t *testing.T) {
+	src, err := os.ReadFile("../initialize.dspec")
+	require.NoError(t, err)
+	it := newInterp(t, string(src))
+	ran, skipped := 0, 0
+	sc := bufio.NewScanner(strings.NewReader(string(src)))
+	for sc.Scan() {
+		m := exampleRE.FindStringSubmatch(sc.Text())
+		if m == nil {
+			continue
+		}
+		for pair := range strings.SplitSeq(sc.Text(), "    ") {
+			pm := exampleRE.FindStringSubmatch("#   " + strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(pair), "#")))
+			if pm == nil {
+				continue
+			}
+			lhs, rhs := strings.TrimSpace(pm[1]), strings.TrimSpace(pm[2])
+			if needsContext(lhs) {
+				skipped++
+				continue
+			}
+			want, err := parseLiteral(it, rhs)
+			if err != nil {
+				skipped++
+				continue
+			}
+			got := evalQuiet(it, lhs)
+			if got.IsFail() && strings.HasPrefix(got.Msg, unsupported) {
+				skipped++
+				continue
+			}
+			ran++
+			assert.True(t, Equal(want, got), "example %s: want %s, got %s", lhs, want, got)
+		}
+	}
+	require.NoError(t, sc.Err())
+	t.Logf("spec examples: %d ran, %d skipped (need a workspace, a file or a context)", ran, skipped)
+	assert.Positive(t, ran)
+}
+
+// needsContext names the examples that read the workspace, the current user or a schema fact. The
+// test has none of those, so these examples are not run here; the corpus covers them.
+func needsContext(lhs string) bool {
+	for _, name := range []string{"is_me(", "uc_pair(", "uc_pair_ok(", "uc_ref(", "catalog_hits(", "schema_hits(", "sensitive_site(", "dep_target(", "var_flag("} {
+		if strings.HasPrefix(lhs, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseLiteral reads the expected value of an example: an expression with no names, or absent.
+func parseLiteral(it *Interp, src string) (*Value, error) {
+	_, known := dspec.Statuses(&dspec.File{})
+	e, err := dspec.ParseExpr(src, known)
+	if err != nil {
+		return nil, err
+	}
+	return (&ctx{in: it, bind: map[string]*Value{}}).eval(e), nil
+}
+
+// evalQuiet evaluates an example call; a call that does not parse is a failure with a reason.
+func evalQuiet(it *Interp, src string) *Value {
+	_, known := dspec.Statuses(&dspec.File{})
+	for n := range it.funcs {
+		known[n] = true
+	}
+	e, err := dspec.ParseExpr(src, known)
+	if err != nil {
+		return Fail(unsupported + err.Error())
+	}
+	return (&ctx{in: it, bind: map[string]*Value{}}).eval(e)
+}

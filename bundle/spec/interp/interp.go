@@ -1,0 +1,935 @@
+// Package interp is a tree-walking reference interpreter for the behavioral spec in
+// bundle/spec/initialize.dspec. It runs the whole spec from the dspec AST, over a generic value tree,
+// and is used only by tests and tools: the shipped CLI never imports it.
+//
+// The evaluation model is spec §0: every field has one final value, final(F) = xform(resolve(
+// default(input(F)))), computed on demand and memoized. A path read in an expression is a read of
+// the final value (a graph edge); in an input rule it is the value as written. The stage cut of the
+// corpus (load, target, init) keeps the rules of the phase the generator gives them (gen/rules.go:
+// load, select, post), so the interpreter and the typed engine stop at the same points.
+package interp
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/databricks/cli/bundle/spec/dspec"
+	"github.com/databricks/cli/bundle/spec/engine"
+	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/libs/diag"
+)
+
+// Rule identifies the spec rule that emitted a diagnostic, as the typed engine does.
+type Rule struct {
+	Line   int
+	Marker string
+}
+
+// Diag is a diagnostic of the interpreter: its severity, summary, the path it is about, where a file
+// wrote the value, and the rule that emitted it.
+type Diag struct {
+	Severity diag.Severity
+	Summary  string
+	Path     path
+	Loc      Loc
+	Rule     Rule
+}
+
+// phase is the stage at which a rule runs (see the package comment).
+type phase int
+
+const (
+	phaseLoad phase = iota
+	phaseSelect
+	phasePost
+)
+
+// rule is one executable rule line of the spec.
+type rule struct {
+	Rule
+	kind     string
+	header   string
+	pats     []pattern
+	guard    dspec.Expr // nil when the rule has no when clause
+	body     dspec.Expr // nil for a drop with no body (it is true)
+	sev      byte       // E, W or R of a check or a managed rule; E when there is none
+	msgParts []string
+	msgExprs []dspec.Expr
+	phase    phase
+	// deferredSkip is set for a check with deferred: skip; it is queued for plan time, not run here.
+	deferredSkip bool
+}
+
+// Interp runs the spec on one bundle.
+type Interp struct {
+	inputs engine.Inputs
+	dir    string
+	stage  engine.Stage
+	lets   map[string]dspec.Def
+	funcs  map[string]dspec.Def
+	parsed map[string]dspec.Expr
+	rules  []*rule
+	// tree is the merged input tree as the files wrote it (after the load and the normalization).
+	tree *Value
+	// memoF and memoR hold the final value and the value before xform (@resolved) of a path.
+	memoF map[string]*Value
+	memoR map[string]*Value
+	// pre is the input value of a field whose rules are running; a rule that reads its own field
+	// (a default guard reads targets) sees this value, before the defaults.
+	pre  map[string]*Value
+	busy map[string]bool
+	// layers are the input layers of the fields (layerOf); lbusy marks one being computed; overlay holds
+	// the input that a parent layer gave a child.
+	layers  map[string]layerRes
+	lbusy   map[string]bool
+	overlay map[string]*Value
+	stack   []string
+	// Unsupported counts the rules and fields that a builtin or effect the interpreter does not model
+	// stopped, by reason. They are left out of the output, not reported as differences.
+	Unsupported map[string]int
+	Diags       []Diag
+	// skippedLines are the executable rules the stage does not run, by reason (for the report).
+	skipped map[string]int
+}
+
+// New parses the spec source, loads the bundle at dir and returns the interpreter for stage. The
+// rules that the stage runs are the ones of its phases; the others are not compiled for it.
+func New(specSrc, dir string, stage engine.Stage, in engine.Inputs) (*Interp, error) {
+	f := dspec.Parse(specSrc)
+	_, known := dspec.Statuses(f)
+	it := &Interp{
+		inputs:      in,
+		dir:         dir,
+		stage:       stage,
+		lets:        map[string]dspec.Def{},
+		funcs:       map[string]dspec.Def{},
+		parsed:      map[string]dspec.Expr{},
+		memoF:       map[string]*Value{},
+		memoR:       map[string]*Value{},
+		pre:         map[string]*Value{},
+		busy:        map[string]bool{},
+		layers:      map[string]layerRes{},
+		lbusy:       map[string]bool{},
+		overlay:     map[string]*Value{},
+		Unsupported: map[string]int{},
+		skipped:     map[string]int{},
+	}
+	for _, d := range f.Lets {
+		it.lets[d.Name] = d
+	}
+	for _, d := range f.Funcs {
+		if !d.Prose {
+			it.funcs[d.Name] = d
+		}
+	}
+	it.compileRules(f, specSrc, known)
+	if err := it.loadTree(); err != nil {
+		return nil, err
+	}
+	return it, nil
+}
+
+// parse parses an expression of the spec, memoized by its text.
+func (in *Interp) parse(src string) (dspec.Expr, error) {
+	if e, ok := in.parsed[src]; ok {
+		return e, nil
+	}
+	_, known := dspec.Statuses(&dspec.File{})
+	for n := range in.funcs {
+		known[n] = true
+	}
+	e, err := dspec.ParseExpr(src, known)
+	if err != nil {
+		return nil, err
+	}
+	in.parsed[src] = e
+	return e, nil
+}
+
+// compileRules turns the executable rules of the spec into interpreter rules. A rule the interpreter
+// does not run is counted by reason: English, an expansion (a named step), an alias (refs only), a
+// deferred skip, or a rule that does not parse.
+func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool) {
+	inInput := inputSection(src)
+	for _, res := range dspec.Classify(f) {
+		r := res.Rule
+		if r.Kind == "let" {
+			continue
+		}
+		if res.Status == dspec.E {
+			in.skipped["english: "+res.Reason]++
+			continue
+		}
+		if r.Kind == "expand" || r.Kind == "alias" {
+			in.skipped[r.Kind+" is a named step"]++
+			continue
+		}
+		ru, err := in.compileRule(r, inInput(r.Line), known)
+		if err != nil {
+			in.skipped["does not parse: "+err.Error()]++
+			continue
+		}
+		in.rules = append(in.rules, ru)
+	}
+}
+
+// compileRule parses one rule: its body, its when guard, its severity and message, and its phase.
+func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool) (*rule, error) {
+	ru := &rule{
+		Line: r.Line, Marker: dspec.Marker(r.Text),
+		kind:   r.Kind,
+		header: r.Field,
+		sev:    'E',
+	}
+	for _, h := range expandHeader(r.Field) {
+		ru.pats = append(ru.pats, compilePattern(h))
+	}
+	lines := strings.Split(r.Text, "\n")
+	var body []string
+	for _, l := range lines {
+		if s, _ := dspec.Severity(l); s != 0 {
+			ru.sev = s
+		}
+		if dspec.Deferred(l) == "skip" {
+			ru.deferredSkip = true
+		}
+		body = append(body, dspec.SplitTail(l))
+	}
+	var guard string
+	text := strings.TrimSpace(strings.Join(body, " "))
+	if msg := messageOf(lines); msg != "" {
+		parts, exprs, err := dspec.Template(msg)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range exprs {
+			ex, err := dspec.ParseExpr(e, known)
+			if err != nil {
+				return nil, fmt.Errorf("message hole %q: %w", e, err)
+			}
+			ru.msgExprs = append(ru.msgExprs, ex)
+		}
+		ru.msgParts = parts
+	}
+	// A guard is the when clause. A drop may have no body, so its text is the clause alone.
+	if rest, ok := strings.CutPrefix(text, "when "); ok {
+		guard, text = rest, ""
+	} else if i := strings.Index(text, " when "); i >= 0 {
+		guard = strings.TrimSpace(text[i+len(" when "):])
+		text = strings.TrimSpace(text[:i])
+	}
+	if guard != "" {
+		g, err := in.parseIn(guard, known)
+		if err != nil {
+			return nil, err
+		}
+		ru.guard = g
+	}
+	if text != "" {
+		b, err := in.parseIn(text, known)
+		if err != nil {
+			return nil, err
+		}
+		ru.body = b
+	} else if r.Kind != "drop" {
+		return nil, errors.New("no expression")
+	}
+	ru.phase = phaseOf(r, inInput, ru.header)
+	return ru, nil
+}
+
+// messageOf is the message of a rule: the text after its severity letter, on the line that has one.
+// A check's message follows E, W or R; a rule with no severity has none.
+func messageOf(lines []string) string {
+	for _, l := range lines {
+		if s, m := dspec.Severity(l); s != 0 {
+			return m
+		}
+	}
+	return ""
+}
+
+// parseIn parses an expression with the known names of the spec.
+func (in *Interp) parseIn(src string, known map[string]bool) (dspec.Expr, error) {
+	e, err := dspec.ParseExpr(src, known)
+	if err != nil {
+		return nil, fmt.Errorf("%q: %w", src, err)
+	}
+	return e, nil
+}
+
+// phaseOf is the stage a rule runs in, as the generator classes it (gen/rules.go selectRules).
+func phaseOf(r dspec.Rule, inInput bool, header string) phase {
+	selectFields := map[string]bool{"bundle.target": true, "bundle.environment": true, "bundle.mode": true, "bundle.cluster_id": true}
+	pre := r.Kind == "input" || inInput
+	switch {
+	case selectFields[header] || pre && textHasAny(r.Text, "merge(.", "tgt", "target_name", "bundle.target"):
+		return phaseSelect
+	case pre:
+		return phaseLoad
+	}
+	return phasePost
+}
+
+func textHasAny(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+// inputSection returns whether a line of the spec is in the INPUT section (§3) or in a "### input"
+// subsection of §8. The generator uses the same spans.
+func inputSection(src string) func(line int) bool {
+	type span struct{ from, to int }
+	var spans []span
+	open := 0
+	for i, l := range strings.Split(src, "\n") {
+		n := i + 1
+		switch {
+		case strings.HasPrefix(l, "## 3 "):
+			open = n
+		case strings.HasPrefix(l, "## 4 ") && open > 0:
+			spans = append(spans, span{open, n})
+			open = 0
+		case strings.HasPrefix(l, "### input"):
+			open = n
+		case strings.HasPrefix(l, "### ") && open > 0:
+			spans = append(spans, span{open, n})
+			open = 0
+		}
+	}
+	return func(line int) bool {
+		for _, sp := range spans {
+			if line >= sp.from && line < sp.to {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// active reports whether a rule runs at the stage: load runs the load phase, target adds the select
+// phase, init runs everything.
+func (in *Interp) active(r *rule) bool {
+	switch in.stage {
+	case engine.StageLoad:
+		return r.phase == phaseLoad
+	case engine.StageTarget:
+		return r.phase != phasePost
+	default:
+	}
+	return true
+}
+
+// matching returns the active rules of kind whose header matches p, the most literal first; ties keep
+// file order.
+func (in *Interp) matching(p path, kind string) []*rule {
+	var out []*rule
+	for _, r := range in.rules {
+		if r.kind != kind || !in.active(r) {
+			continue
+		}
+		if matchAny(r.pats, p) {
+			out = append(out, r)
+		}
+	}
+	// Stable insertion sort by literal count, descending.
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && literalsOf(out[j]) > literalsOf(out[j-1]); j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}
+
+func literalsOf(r *rule) int {
+	best := 0
+	for _, pt := range r.pats {
+		if n := pt.literals(); n > best {
+			best = n
+		}
+	}
+	return best
+}
+
+func matchAny(pats []pattern, p path) bool {
+	for _, pt := range pats {
+		if pt.match(p) {
+			return true
+		}
+	}
+	return false
+}
+
+// bindings are the context names of a field: key, res, type, task and field (LANG §0). key is the map
+// key that the rule's last wildcard bound, so for resources.*.* it is the resource key.
+func bindings(r *rule, p path) map[string]*Value {
+	b := map[string]*Value{"field": Str(p.String())}
+	for _, pt := range r.pats {
+		if pt.match(p) {
+			if k := pt.lastWildKey(p); k != "" {
+				b["key"] = Str(k)
+			}
+			break
+		}
+	}
+	if len(p) >= 3 && p[0].Key == "resources" && !p[0].IsIdx && !p[1].IsIdx && !p[2].IsIdx {
+		b["res"] = Str("resources." + p[1].Key + "." + p[2].Key)
+		b["type"] = Str(p[1].Key)
+	}
+	for i, v := range slices.Backward(p) {
+		if v.IsIdx && i > 0 && p[i-1].Key == "tasks" {
+			b["task"] = Str(p[:i+1].String())
+			break
+		}
+	}
+	return b
+}
+
+// written is the value of a path as the files wrote it (the input tree), absent when none.
+func (in *Interp) written(p path) *Value {
+	v := in.tree
+	for _, s := range p {
+		if v == nil {
+			return Abs
+		}
+		if s.IsIdx {
+			if v.K != list || s.Idx < 0 || s.Idx >= len(v.Elems) {
+				return Abs
+			}
+			v = v.Elems[s.Idx]
+			continue
+		}
+		v = v.Get(s.Key)
+	}
+	if v == nil {
+		return Abs
+	}
+	return v
+}
+
+// final is the final value of a path (spec §0). A cycle is reported and the value is a failure.
+func (in *Interp) final(p path) *Value {
+	key := p.String()
+	if v, ok := in.memoF[key]; ok {
+		return v
+	}
+	if in.busy[key] {
+		// A rule that reads its own field sees the input value (the pre-default value).
+		if len(in.stack) > 0 && in.stack[len(in.stack)-1] == key {
+			if v, ok := in.pre[key]; ok {
+				return v
+			}
+		}
+		in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "E-cycle: " + strings.Join(append(in.stack, key), " -> "), Path: p, Rule: Rule{}})
+		return Fail("cycle at " + key)
+	}
+	in.busy[key] = true
+	in.stack = append(in.stack, key)
+	resolved, final := in.compute(p)
+	in.stack = in.stack[:len(in.stack)-1]
+	delete(in.busy, key)
+	in.memoF[key] = final
+	in.memoR[key] = resolved
+	return final
+}
+
+// resolved is the value of a path after default and resolve, before xform (@resolved).
+func (in *Interp) resolved(p path) *Value {
+	in.final(p)
+	if v, ok := in.memoR[p.String()]; ok {
+		return v
+	}
+	if v, ok := in.pre[p.String()]; ok {
+		return v
+	}
+	return Abs
+}
+
+// inputOf is the input of a field: the value its parent's layer gave it (a default or a fill of the
+// parent may create it), else the value as the files wrote it.
+func (in *Interp) inputOf(p path) *Value {
+	if v, ok := in.overlay[p.String()]; ok {
+		return v
+	}
+	return in.written(p)
+}
+
+// layerOf is the input layer of a field: its input rule, or its managed value, or its default, then
+// its fill keys. The layer of the parent comes first, since it gives the field its input. A layer is
+// computed once; the children of the result are given to them as their inputs.
+func (in *Interp) layerOf(p path) layerRes {
+	key := p.String()
+	if l, ok := in.layers[key]; ok {
+		return l
+	}
+	if in.lbusy[key] {
+		// A rule of the field's layer reads the field: it sees the input value, as a self-read does.
+		if v, ok := in.pre[key]; ok {
+			return layerRes{v: v}
+		}
+		return layerRes{v: Fail("cycle at " + key)}
+	}
+	if len(p) > 0 {
+		in.layerOf(p[:len(p)-1])
+	}
+	in.lbusy[key] = true
+	raw := in.inputOf(p)
+	inp := raw
+	if r := in.pick(p, "input"); r != nil {
+		inp = in.runValue(r, p, raw, true)
+	}
+	in.pre[key] = inp
+	res := layerRes{v: inp}
+	switch {
+	case inp.IsFail():
+	default:
+		if r := in.pick(p, "managed"); r != nil {
+			// A managed value replaces the layers below: the CLI value wins, a user value is reported.
+			res = layerRes{v: in.runValue(r, p, inp, false), managed: true}
+			if raw.IsSet() && raw.Loc.File != "" {
+				in.managedDiag(r, p, raw)
+			}
+			break
+		}
+		res.v = in.defaultAndFill(p, raw, inp)
+	}
+	delete(in.lbusy, key)
+	in.layers[key] = res
+	in.giveChildren(p, res.v)
+	return res
+}
+
+// defaultAndFill applies the default of a field that is absent (not to a whole reference) and then the
+// fill keys of a map.
+func (in *Interp) defaultAndFill(p path, raw, inp *Value) *Value {
+	if !inp.IsSet() && !isPureRef(raw) {
+		for _, r := range in.matching(p, "default") {
+			if !in.guardOK(r, p, inp) {
+				continue
+			}
+			inp = in.runValue(r, p, inp, false)
+			break
+		}
+	}
+	if inp.K != mapv {
+		return inp
+	}
+	for _, r := range in.matching(p, "fill") {
+		m := in.runValue(r, p, inp, false)
+		if m.K != mapv {
+			continue
+		}
+		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: inp.Loc}
+		for _, k := range inp.Keys {
+			out.Set(k, inp.Fields[k])
+		}
+		for _, k := range m.Keys {
+			if _, ok := out.Fields[k]; !ok {
+				out.Set(k, m.Fields[k])
+			}
+		}
+		inp = out
+	}
+	return inp
+}
+
+// giveChildren records the children of a layer as the inputs of those fields.
+func (in *Interp) giveChildren(p path, v *Value) {
+	switch v.K {
+	case mapv:
+		for _, k := range v.Keys {
+			in.overlay[p.with(seg{Key: k}).String()] = v.Fields[k]
+		}
+	case list:
+		for i, e := range v.Elems {
+			in.overlay[p.with(seg{Idx: i, IsIdx: true}).String()] = e
+		}
+	default:
+	}
+}
+
+// layerRes is the input layer of a field: its value, and whether a managed rule set it.
+type layerRes struct {
+	v       *Value
+	managed bool
+}
+
+// compute runs the layers of one field: its input layer, then resolve, xform and drop. It returns the
+// value before xform and the final value.
+func (in *Interp) compute(p path) (resolved, final *Value) {
+	key := p.String()
+	lr := in.layerOf(p)
+	if lr.v.IsFail() {
+		return lr.v, in.origin(lr.v, key)
+	}
+	if lr.managed {
+		return lr.v, in.origin(lr.v, key)
+	}
+	res := in.resolveLayer(p, lr.v)
+	if res.IsFail() {
+		return res, in.origin(res, key)
+	}
+	final = res
+	if r := in.pick(p, "xform"); r != nil {
+		final = in.runValue(r, p, res, false)
+	}
+	if in.dropRule(p, final) != nil {
+		final = Abs
+	}
+	return res, in.origin(final, key)
+}
+
+// origin stamps a failure created at this field, so that E-effect is reported once, at its origin.
+func (in *Interp) origin(v *Value, key string) *Value {
+	if v.IsFail() && v.Origin == "" {
+		v.Origin = key
+	}
+	return v
+}
+
+// isPureRef is a string written as one whole ${...} reference. A default does not apply to it.
+func isPureRef(v *Value) bool {
+	return v.K == scalar && v.Raw != "" && rt.IsPure(v.Raw)
+}
+
+// pick is the most specific active rule of kind that matches p and whose guard holds, or nil.
+func (in *Interp) pick(p path, kind string) *rule {
+	for _, r := range in.matching(p, kind) {
+		if kind == "input" && onlyDeep(r.pats) {
+			continue
+		}
+		if r.guard == nil || in.guardOK(r, p, Abs) {
+			return r
+		}
+	}
+	return nil
+}
+
+// onlyDeep is a header of the form ** : the normalization that runs on every leaf at load, not an
+// input of one field.
+func onlyDeep(pats []pattern) bool {
+	for _, pt := range pats {
+		if len(pt) != 1 || pt[0].kind != tokDeep {
+			return false
+		}
+	}
+	return true
+}
+
+// dropRule is the drop rule of p whose guard holds, or nil.
+func (in *Interp) dropRule(p path, dot *Value) *rule {
+	for _, r := range in.matching(p, "drop") {
+		if in.guardOK(r, p, dot) {
+			return r
+		}
+	}
+	return nil
+}
+
+// ctxFor is the evaluation context of a rule of the field p whose dot is dot.
+func (in *Interp) ctxFor(r *rule, p path, dot *Value, input bool) *ctx {
+	return &ctx{in: in, field: p, hasField: true, dot: dot, input: input, phase: r.phase, bind: bindings(r, p)}
+}
+
+// guardOK evaluates the when clause of r: true when there is none. A guard that fails or is not a
+// bool does not hold.
+func (in *Interp) guardOK(r *rule, p path, dot *Value) bool {
+	if r.guard == nil {
+		return true
+	}
+	v := in.ctxFor(r, p, dot, r.kind == "input").eval(r.guard)
+	b, ok := boolOf(v)
+	return ok && b
+}
+
+// runValue evaluates the body of r for the field p with dot as "." (input: the as-written reads).
+func (in *Interp) runValue(r *rule, p path, dot *Value, input bool) *Value {
+	if r.body == nil {
+		return Bool(true)
+	}
+	return in.ctxFor(r, p, dot, input).eval(r.body)
+}
+
+// managedDiag reports a user value of a managed field: E, or W when the rule says so.
+func (in *Interp) managedDiag(r *rule, p path, raw *Value) {
+	sev := diag.Error
+	if r.sev == 'W' {
+		sev = diag.Warning
+	}
+	in.Diags = append(in.Diags, Diag{Severity: sev, Summary: "managed by the CLI: " + p.String(), Path: p, Loc: raw.Loc, Rule: r.Rule})
+}
+
+// resolveLayer is resolve (spec §5) for a leaf, and the children of a container: each child is its
+// final value, and an absent container keeps only the children that have a value.
+func (in *Interp) resolveLayer(p path, v *Value) *Value {
+	switch v.K {
+	case mapv:
+		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, Null: v.Null}
+		for _, k := range in.childKeys(p, v) {
+			c := in.final(p.with(seg{Key: k}))
+			if c.IsFail() || c.IsSet() {
+				out.Set(k, c)
+			}
+		}
+		return out
+	case list:
+		out := &Value{K: list, Loc: v.Loc}
+		for i := range v.Elems {
+			c := in.final(p.with(seg{Idx: i, IsIdx: true}))
+			if c.IsFail() || c.IsSet() {
+				out.Elems = append(out.Elems, c)
+			}
+		}
+		return out
+	case absent:
+		keys := in.literalChildren(p)
+		if len(keys) == 0 {
+			return v
+		}
+		out := NewMap()
+		for _, k := range keys {
+			c := in.final(p.with(seg{Key: k}))
+			if c.IsFail() || c.IsSet() {
+				out.Set(k, c)
+			}
+		}
+		if len(out.Keys) == 0 {
+			return v
+		}
+		return out
+	case scalar:
+		return in.resolveRefs(p, v)
+	default:
+	}
+	return v
+}
+
+// childKeys are the children of a map value: the keys the files wrote and the keys the rules name.
+func (in *Interp) childKeys(p path, v *Value) []string {
+	keys := append([]string(nil), v.Keys...)
+	seen := map[string]bool{}
+	for _, k := range keys {
+		seen[k] = true
+	}
+	for _, k := range in.literalChildren(p) {
+		if !seen[k] {
+			seen[k] = true
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// literalChildren are the keys that a rule names under p by a literal step, such as git under bundle
+// for bundle.git.branch. A rule with a wildcard at that step names no key.
+func (in *Interp) literalChildren(p path) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, r := range in.rules {
+		if !in.active(r) {
+			continue
+		}
+		for _, pt := range r.pats {
+			if k, ok := pt.literalChild(p); ok && !seen[k] {
+				seen[k] = true
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
+// checkPass runs the checks of one phase: every active check whose header matches a path of the output
+// is evaluated on the final value, and the ones that fail are reported (LANG check).
+func (in *Interp) checkPass(out *Value, phaseAt phase) {
+	for _, r := range in.rules {
+		if r.kind != "check" || r.phase != phaseAt || !in.active(r) || r.deferredSkip {
+			continue
+		}
+		for _, pt := range r.pats {
+			for _, p := range pt.paths(out) {
+				in.checkOne(r, p, in.checkedValue(out, p))
+			}
+		}
+	}
+}
+
+// checkedValue is the value a check reads as "." at p: the output value, or for a field that is a let
+// of the spec (root_file, sync.root) the value of the let, which is not part of the output.
+func (in *Interp) checkedValue(out *Value, p path) *Value {
+	if d, ok := in.lets[p.String()]; ok {
+		return in.evalDef(&ctx{in: in, field: p, hasField: true, bind: bindings(&rule{}, p)}, d)
+	}
+	return valueAt(out, p)
+}
+
+// valueAt is the output value at a path, absent when the output has none.
+func valueAt(out *Value, p path) *Value {
+	v := out
+	for _, s := range p {
+		if v == nil {
+			return Abs
+		}
+		if s.IsIdx {
+			if v.K != list || s.Idx >= len(v.Elems) {
+				return Abs
+			}
+			v = v.Elems[s.Idx]
+			continue
+		}
+		v = v.Get(s.Key)
+	}
+	return v
+}
+
+func (in *Interp) checkOne(r *rule, p path, dot *Value) {
+	c := in.ctxFor(r, p, dot, false)
+	if r.guard != nil {
+		g, ok := boolOf(c.eval(r.guard))
+		if !ok || !g {
+			return
+		}
+	}
+	if r.body == nil {
+		return
+	}
+	// A check that fails is reported; one that holds, or is poisoned, is not.
+	v := c.eval(r.body)
+	holds, isBool := boolOf(v)
+	if v.IsFail() || !isBool || holds {
+		return
+	}
+	sev := diag.Error
+	switch r.sev {
+	case 'W':
+		sev = diag.Warning
+	case 'R':
+		sev = diag.Recommendation
+	}
+	in.Diags = append(in.Diags, Diag{Severity: sev, Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule})
+}
+
+// message fills the holes of a message with the text of their values (LANG: a string as it is, a
+// bool or a number as its literal).
+func (in *Interp) message(c *ctx, r *rule) string {
+	var b strings.Builder
+	for i, part := range r.msgParts {
+		b.WriteString(part)
+		if i < len(r.msgExprs) {
+			v := c.eval(r.msgExprs[i])
+			if s, ok := v.Text(); ok {
+				b.WriteString(s)
+			} else {
+				b.WriteString(v.String())
+			}
+		}
+	}
+	return b.String()
+}
+
+// Output runs the rules of the stage and returns the final tree as plain data (maps, lists and
+// scalars), and the diagnostics. Fields whose value is a failure of a builtin the interpreter does
+// not model are left out and counted in Unsupported.
+func (in *Interp) Output() (any, []Diag) {
+	out := NewMap()
+	for _, k := range in.topKeys() {
+		v := in.final(path{{Key: k}})
+		if v.IsFail() {
+			in.noteFailure(v)
+			continue
+		}
+		if v.IsSet() {
+			out.Set(k, v)
+		}
+	}
+	// L10: once a target is selected, the targets and environments leave the tree.
+	if in.stage != engine.StageLoad && in.final(parsePath("bundle.target")).IsSet() {
+		delete(out.Fields, "targets")
+		delete(out.Fields, "environments")
+	}
+	// Failures at fields the output reads: E-effect, reported at the field that made them.
+	for key, v := range in.memoF {
+		if v.IsFail() && v.Origin == key && !isUnsupported(v.Msg) {
+			in.Diags = append(in.Diags, Diag{Severity: diag.Error, Summary: "E-effect: " + v.Msg, Path: parsePath(key)})
+		}
+	}
+	in.checkPass(out, phaseLoad)
+	if !hasError(in.Diags) {
+		in.checkPass(out, phaseSelect)
+	}
+	if !hasError(in.Diags) {
+		in.checkPass(out, phasePost)
+	}
+	in.Diags = dedupe(in.Diags)
+	return toPlain(out), in.Diags
+}
+
+func (in *Interp) noteFailure(v *Value) {
+	if isUnsupported(v.Msg) {
+		in.Unsupported[v.Msg]++
+	}
+}
+
+func isUnsupported(msg string) bool { return strings.HasPrefix(msg, unsupported) }
+
+func hasError(ds []Diag) bool {
+	for _, d := range ds {
+		if d.Severity == diag.Error {
+			return true
+		}
+	}
+	return false
+}
+
+// topKeys are the top-level keys of the output: the keys the files wrote and the top-level names the
+// rules name.
+func (in *Interp) topKeys() []string {
+	return in.childKeys(nil, in.tree)
+}
+
+// toPlain converts a value to plain data for JSON comparison: maps, lists, strings, bools, numbers.
+// Absent values are omitted by the caller; a failure does not reach here.
+func toPlain(v *Value) any {
+	switch v.K {
+	case scalar:
+		return v.V
+	case list:
+		out := make([]any, 0, len(v.Elems))
+		for _, e := range v.Elems {
+			out = append(out, toPlain(e))
+		}
+		return out
+	case mapv:
+		out := make(map[string]any, len(v.Keys))
+		for _, k := range v.Keys {
+			if c := v.Fields[k]; c.IsSet() {
+				out[k] = toPlain(c)
+			}
+		}
+		return out
+	default:
+	}
+	return nil
+}
+
+// dedupe keeps the first of the diagnostics that name the same rule, path and summary. Two patterns of
+// one rule can reach the same path; the diagnostic is one fact.
+func dedupe(ds []Diag) []Diag {
+	seen := map[string]bool{}
+	out := ds[:0]
+	for _, d := range ds {
+		k := fmt.Sprint(d.Rule.Line, "|", d.Path.String(), "|", d.Summary)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, d)
+	}
+	return out
+}
