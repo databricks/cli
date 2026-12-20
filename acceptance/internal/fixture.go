@@ -183,6 +183,8 @@ type Fixtures struct {
 
 	wg sync.WaitGroup
 
+	usesCache sync.Map // script -> []string, see usedBy
+
 	mu        sync.Mutex
 	instances map[string]*FixtureInstance
 	cancels   []context.CancelFunc
@@ -291,12 +293,27 @@ func (f *Fixtures) Start(ctx context.Context, name string, testEnv []string) (*F
 // does not enable.
 func (f *Fixtures) Unsubscribed(enabled map[string]bool, script string) []string {
 	var names []string
-	for _, name := range slices.Sorted(maps.Keys(f.registry)) {
-		uses := f.registry[name].Uses
-		if uses != nil && !enabled[name] && uses.MatchString(script) {
+	for _, name := range f.usedBy(script) {
+		if !enabled[name] {
 			names = append(names, name)
 		}
 	}
+	return names
+}
+
+// usedBy returns the fixtures script mentions, sorted. Cached by script: the variants of a test
+// share one, and most tests share the long script.prepare that dominates the matching.
+func (f *Fixtures) usedBy(script string) []string {
+	if names, ok := f.usesCache.Load(script); ok {
+		return names.([]string)
+	}
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(f.registry)) {
+		if uses := f.registry[name].Uses; uses != nil && uses.MatchString(script) {
+			names = append(names, name)
+		}
+	}
+	f.usesCache.Store(script, names)
 	return names
 }
 
