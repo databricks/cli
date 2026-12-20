@@ -216,7 +216,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 					warning := diag.Warningf("%s: recording failure: %s", errorPrefix, recordErr)
 					logdiag.LogDiag(ctx, warning[0])
 				}
-				logdiag.LogError(ctx, applyError(errorPrefix, resourceKey, err))
+				logdiag.LogError(ctx, applyError(errorPrefix, action, resourceKey, err))
 				return false
 			}
 			if d.createNotWaited {
@@ -451,14 +451,13 @@ func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) s
 // failed call still changed (see dresources.PartialStateError) is reported as what was done and
 // then what failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
 // since "cannot create" would say it does not exist. The summary still counts it as failed: the
-// next deploy finishes it.
-func applyError(errorPrefix, resourceKey string, err error) error {
-	partial, ok := errors.AsType[*dresources.PartialStateError](err)
-	if !ok {
+// next deploy finishes it. action is the action that ran: a recreate's partial step is its create.
+func applyError(errorPrefix string, action deployplan.ActionType, resourceKey string, err error) error {
+	if _, ok := errors.AsType[*dresources.PartialStateError](err); !ok {
 		return fmt.Errorf("%s: %w", errorPrefix, err)
 	}
 	done := "updated"
-	if partial.ID != "" {
+	if action == deployplan.Create || action == deployplan.Recreate {
 		done = "created"
 	}
 	return fmt.Errorf("%s %s, but %w", done, resourceKey, err)
