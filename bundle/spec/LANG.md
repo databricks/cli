@@ -9,7 +9,7 @@
   alias     <path>                     [severity note]
   input     <expr>                      value before defaults and resolution; `.` and all paths are as written
   default   <expr>   [when <expr>]
-  fill      <expr>   [when <expr>]      expr yields a map; missing keys are added
+  fill      <expr>   [when <expr>]      expr yields a map or a keyed list; missing entries are added
   xform     <expr>   [when <expr>]      `.` is the resolved value
   drop               when <expr>
   managed   <expr>   [when <expr>]  [W note]   a user value is E-managed, or W with the W tail (the CLI value wins)
@@ -30,7 +30,49 @@ let <name> = <expr>
   text with `join`).
 - Several `default` rules on one field need disjoint `when` guards. To express priority, write one
   default with `??` or a nested ternary.
-- A field header may use `*`, `[*]`, `{a,b}`. Expressions may not use `{a,b}`.
+- A field header may use `*`, `[*]`, `{a,b}`. Expressions may not use `{a,b}`. A header may run over
+  several lines while a `{` group is open; the continuation lines are indented.
+- A header is a path pattern, or several separated by commas, and an optional ` : type`. There is no
+  other header form: a rule about a flag or about a resource in some state is written on the field it
+  checks, with a `when` guard.
+
+## Existence
+
+A rule of field F runs when the parent of F exists, whether F itself is set or not. This holds for every
+kind, `check` included. A rule never creates its parent.
+
+- A field exists when a file wrote it, or a rule of that field gave it a value (`input`, `default`,
+  `fill`, `managed`, `xform`), or it is a struct field of the schema whose parent exists. Go has a value
+  for such a field whether or not a file wrote it: `bundle.git`, `presets`, `workspace`,
+  `bundle.deployment.lock`. A field of a pointer type (`jobs.*.schedule`, `clusters.*.workload_type`,
+  `run_as`), a map key and a list element exist only with a value.
+- So `jobs.*.schedule.pause_status  default "UNPAUSED"` applies only to a job that has a schedule, as
+  Go `bundle.SetDefault` does: it visits the parents that match the pattern and sets the key that is
+  missing (set_default.go:31-45). `bundle.deployment.lock.enabled  default false` applies to every
+  bundle.
+- `fill M` on field F adds the entries of M that F does not have. When F is absent and M has an entry,
+  F becomes M: the map or list is made for its first entry (Go: `if x == nil { x = make(...) }`,
+  apply_presets.go:64-67, 239-241). An empty or absent M adds nothing and makes nothing. For a list, an
+  entry is the element with a given key: the key of the merge class of the field, else `key` (a list of
+  `{key, value}`).
+- A `check` runs on an absent field too (`bundle.name  check is_set(.)` must). A check that is about a
+  written value says so: `check ... when is_set(.)`.
+- The fields of a target (`targets.**`) are input only: they are merged into the tree (L9) and dropped
+  (L10). They get no default, their references are not resolved there and they have no xform; the
+  fields they are merged into do. Go selects and merges the target before any reference is resolved.
+
+## Reads
+
+- A rule does not read its own field by its path; it reads `.`. In a `default` or `fill` (body and
+  guard) `.` is the input value, in `xform` and `drop` the resolved value, in `check` the final value.
+  A read of the own field by path is a cycle (spec §12).
+- In an `input` rule every path is read as written. A managed field is the exception: it has no
+  written value (a user value is rejected), so the read gives the value the CLI sets. The target merge
+  reads `bundle.target` this way.
+- A path with `*` or `[*]` in the middle is the list of the values under every match:
+  `resources.apps.*.source_code_path` is the source code path of every app that has one.
+- `res` and `task` are paths: `res.git_source` is that field of the enclosing resource, read as any
+  path is. `task` is the innermost task (the task of a `for_each_task`, when the field is in one).
 
 ## Expressions
 
@@ -120,6 +162,15 @@ Added after round 2 (accepted by the user):
 - `defs(path)` number of places (file locations) that define the value at `path` before target merge.
   `file_resources(file)` list of `{type, key}` for resources defined in that file, targets included.
 - `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).
+
+## Alias
+
+`alias <old path>` on field F: a value written under the old name is the value of F when F itself is
+not written, and the old name is then not part of the tree. With a severity and a message the old name
+is reported where it is written. Both written is left to a check of F. An old name of a root field is
+folded at load (Go DefaultMutators: EnvironmentsToTargets, ComputeIdToClusterId); an old name of a
+resource field in Initialize. `var.*` with alias `variables.*.value` is a reference root, read by the
+resolver (X2), not a field.
 
 ## Effects and failure
 

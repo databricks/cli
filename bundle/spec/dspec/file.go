@@ -157,6 +157,8 @@ func rules(src string) []Rule {
 	var cur *Rule
 	inField := false
 	field := ""
+	// headerOpen is set while a field header is not complete: a {a, b} group may run over several lines.
+	headerOpen := false
 	flush := func() {
 		if cur != nil {
 			out = append(out, *cur)
@@ -172,6 +174,12 @@ func rules(src string) []Rule {
 			continue
 		}
 		indented := line[0] == ' '
+		if indented && headerOpen {
+			field += " " + s
+			headerOpen = openBraces(field) > 0
+			continue
+		}
+		headerOpen = false
 		if !indented {
 			flush()
 			if strings.HasPrefix(s, "let ") {
@@ -190,6 +198,7 @@ func rules(src string) []Rule {
 				cur = &Rule{Line: lineNo, Kind: m[2], Field: field, Text: m[3]}
 			} else {
 				field = s
+				headerOpen = openBraces(field) > 0
 			}
 			continue
 		}
@@ -213,6 +222,11 @@ func rules(src string) []Rule {
 	}
 	flush()
 	return out
+}
+
+// openBraces is the number of { groups of a header that are not closed yet.
+func openBraces(s string) int {
+	return strings.Count(s, "{") - strings.Count(s, "}")
 }
 
 // definitions is check.py definitions(): the lets and the FUNCTIONS section entries.

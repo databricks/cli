@@ -83,128 +83,51 @@ func jsonField(t reflect.Type, k string) (reflect.StructField, bool) {
 	return reflect.StructField{}, false
 }
 
-// promoted are the fields of a struct as encoding/json sees them: the fields of an embedded struct
-// are its own, one level deeper.
+// promoted are the fields of a struct as the config decoder sees them: the fields of an embedded
+// struct are its own, and a field of the struct itself comes before (and so shadows) a field of the
+// same name in an embedded struct (job_runs.*.lifecycle shadows the lifecycle of every resource).
 func promoted(t reflect.Type) []reflect.StructField {
 	var out []reflect.StructField
-	for f := range t.Fields() {
-		if f.Anonymous && deref(f.Type).Kind() == reflect.Struct && f.Tag.Get("json") == "" {
-			out = append(out, promoted(deref(f.Type))...)
-			continue
-		}
-		out = append(out, f)
-	}
-	return out
-}
-
-// alwaysEmitted reports whether the JSON of the config has the field at p even when it is empty: a
-// struct value is encoded as {} (the old pipeline does), a pointer is not.
-func alwaysEmitted(p path) bool {
-	t := schemaRoot
-	var last reflect.StructField
-	for _, s := range p {
-		t = deref(t)
-		switch {
-		case s.IsIdx:
-			if t.Kind() != reflect.Slice {
-				return false
+	queue := []reflect.Type{t}
+	for i := 0; i < len(queue); i++ {
+		for f := range queue[i].Fields() {
+			if f.Anonymous && deref(f.Type).Kind() == reflect.Struct && f.Tag.Get("json") == "" {
+				queue = append(queue, deref(f.Type))
+				continue
 			}
-			t = t.Elem()
-		case t.Kind() == reflect.Map:
-			t = t.Elem()
-		case t.Kind() == reflect.Struct:
-			f, ok := jsonField(t, s.Key)
-			if !ok {
-				return false
-			}
-			last = f
-			t = f.Type
-		default:
-			return false
-		}
-	}
-	// encoding/json never omits a struct value, whatever its tag says; a pointer is written when set.
-	return last.Type.Kind() == reflect.Struct
-}
-
-// omittedEmpty reports whether the JSON of the config leaves out the value c at p: an empty map, list
-// or string of a field whose tag has omitempty. encoding/json never omits a struct, whatever its tag.
-func omittedEmpty(p path, c *Value) bool {
-	empty := (c.K == mapv && len(c.Keys) == 0) || (c.K == list && len(c.Elems) == 0) || (c.K == scalar && c.V == "")
-	if !empty || schemaType(p) == "object" {
-		return false
-	}
-	f, ok := schemaField(p)
-	if !ok {
-		return false
-	}
-	opts := f.Tag.Get("json")
-	return strings.Contains(opts, "omitempty") || strings.Contains(opts, "omitzero")
-}
-
-// schemaField is the struct field of the config at p, if p is one.
-func schemaField(p path) (reflect.StructField, bool) {
-	t := schemaRoot
-	var last reflect.StructField
-	for _, s := range p {
-		t = deref(t)
-		switch {
-		case s.IsIdx:
-			if t.Kind() != reflect.Slice {
-				return last, false
-			}
-			t = t.Elem()
-		case t.Kind() == reflect.Map:
-			t = t.Elem()
-		case t.Kind() == reflect.Struct:
-			f, ok := jsonField(t, s.Key)
-			if !ok {
-				return last, false
-			}
-			last = f
-			t = f.Type
-		default:
-			return last, false
-		}
-	}
-	return last, last.Name != ""
-}
-
-// alwaysFields are the JSON names of the non-pointer struct fields of the config struct at p. The
-// encoder writes each of them even when nothing sets it (as {}), so they are children of p in the
-// output whether a file or a rule names them.
-func alwaysFields(p path) []string {
-	t := schemaRoot
-	for _, s := range p {
-		t = deref(t)
-		switch {
-		case s.IsIdx:
-			if t.Kind() != reflect.Slice {
-				return nil
-			}
-			t = t.Elem()
-		case t.Kind() == reflect.Map:
-			t = t.Elem()
-		case t.Kind() == reflect.Struct:
-			f, ok := jsonField(t, s.Key)
-			if !ok {
-				return nil
-			}
-			t = f.Type
-		default:
-			return nil
-		}
-	}
-	t = deref(t)
-	if t.Kind() != reflect.Struct {
-		return nil
-	}
-	var out []string
-	for _, f := range promoted(t) {
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if name != "" && name != "-" && f.Type.Kind() == reflect.Struct {
-			out = append(out, name)
+			out = append(out, f)
 		}
 	}
 	return out
 }
+
+// typeAt is the Go type of the config at p, as declared (a pointer is not followed), and whether the
+// last step of p is a struct field (not a map key or a list element). ok is false for a path that is
+// not in the config.
+func typeAt(p path) (t reflect.Type, isField bool) {
+	t = schemaRoot
+	for _, s := range p {
+		t = deref(t)
+		switch {
+		case s.IsIdx:
+			if t.Kind() != reflect.Slice {
+				return nilType, false
+			}
+			t, isField = t.Elem(), false
+		case t.Kind() == reflect.Map:
+			t, isField = t.Elem(), false
+		case t.Kind() == reflect.Struct:
+			f, ok := jsonField(t, s.Key)
+			if !ok {
+				return nilType, false
+			}
+			t, isField = f.Type, true
+		default:
+			return nilType, false
+		}
+	}
+	return t, isField
+}
+
+// nilType is the type of a path that is not in the config: an interface, which is no struct.
+var nilType = reflect.TypeFor[any]()

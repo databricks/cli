@@ -18,7 +18,7 @@ import (
 // newInterp is an interpreter of spec over an empty bundle folder: expressions are evaluated in it.
 func newInterp(t *testing.T, spec string) *Interp {
 	t.Helper()
-	it, err := New(spec, t.TempDir(), engine.StageInit, engine.Inputs{Env: map[string]string{}})
+	it, err := build(spec, t.TempDir(), engine.StageInit, engine.Inputs{Env: map[string]string{}}, false)
 	require.NoError(t, err)
 	return it
 }
@@ -208,7 +208,7 @@ func specRules(t *testing.T, spec, bundle string) (any, []Diag) {
 	t.Helper()
 	dir := t.TempDir()
 	writeFile(t, dir, "databricks.yml", bundle)
-	it, err := New(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}})
+	it, err := build(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}}, false)
 	require.NoError(t, err)
 	return it.Output()
 }
@@ -330,7 +330,7 @@ bundle.x : Str
 `
 	dir := t.TempDir()
 	writeFile(t, dir, "databricks.yml", "bundle:\n  name: a\n")
-	it, err := New(spec, dir, engine.StageLoad, engine.Inputs{Env: map[string]string{}})
+	it, err := build(spec, dir, engine.StageLoad, engine.Inputs{Env: map[string]string{}}, false)
 	require.NoError(t, err)
 	out, _ := it.Output()
 	plain := out.(map[string]any)
