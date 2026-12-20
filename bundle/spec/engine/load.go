@@ -39,7 +39,20 @@ func Load(ctx context.Context, bundleRoot string, in Inputs) (*config.Root, *Met
 
 // LoadAt is Load stopped at stage. At StageLoad the targets are still in the tree.
 func LoadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Diagnostics) {
-	acc, meta, loadDiags, inc, err := loadFiles(bundleRoot)
+	return loadAt(ctx, bundleRoot, stage, in, NodeLoad)
+}
+
+func loadAt(ctx context.Context, bundleRoot string, stage Stage, in Inputs, nodes bool) (*config.Root, *Meta, Diagnostics) {
+	var acc *config.Root
+	var meta *Meta
+	var loadDiags diag.Diagnostics
+	var inc includeList
+	var err error
+	if nodes {
+		acc, meta, loadDiags, inc, err = loadNodes(bundleRoot, stage, in)
+	} else {
+		acc, meta, loadDiags, inc, err = loadFiles(bundleRoot)
+	}
 	var diags Diagnostics
 	for _, d := range loadDiags {
 		diags = append(diags, Diagnostic{Diagnostic: d})

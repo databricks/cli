@@ -67,6 +67,10 @@ func run(specPath, outDir string, shrink bool) error {
 			return err
 		}
 	}
+	flat, err := emitFlatSchema(e, schema.Units["config.Root"])
+	if err != nil {
+		return err
+	}
 	shorthand, err := shorthandFunc(spec)
 	if err != nil {
 		return err
@@ -94,6 +98,7 @@ func run(specPath, outDir string, shrink bool) error {
 		{"gen_decode.go", e.decode.String() + e.plain.String()},
 		{"gen_merge.go", e.merge.String() + e.equal.String()},
 		{"gen_rules.go", rules},
+		{"gen_schema.go", flat},
 	}
 	for _, f := range files {
 		if err := writeGo(filepath.Join(outDir, f.name), f.body, schema); err != nil {
