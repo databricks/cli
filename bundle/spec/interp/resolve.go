@@ -30,8 +30,15 @@ func refPath(name string) path {
 // written, and the check X3 reports it. A failure of a referenced value is the failure of the string.
 // The as-written text is kept in Raw.
 func (in *Interp) resolveRefs(p path, v *Value) *Value {
+	// A string a default or an xform wrote has no as-written text, but its references still resolve.
 	if v.Raw == "" {
-		return v
+		text, ok := v.V.(string)
+		if !ok || !strings.Contains(text, "${") {
+			return v
+		}
+		c := *v
+		c.Raw = text
+		v = &c
 	}
 	var failed *Value
 	lookup := func(name string) (rt.Opt[string], bool) {

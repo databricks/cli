@@ -3,6 +3,7 @@ package interp
 import (
 	"maps"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -135,8 +136,15 @@ func (c *ctx) name(n string) *Value {
 	if v, ok := c.in.effectValue(n); ok {
 		return v
 	}
+	// An upper-case word is an enum literal (LANG literals: ENUM_NAME), not a root of the config.
+	if enumName.MatchString(n) {
+		return Str(n)
+	}
 	return c.pathValue(path{{Key: n}})
 }
+
+// enumName is an enum literal: an upper-case word with digits and underscores.
+var enumName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
 // isPathRoot reports whether a bare name starts a path, not a binding, let or effect.
 func (c *ctx) isPathRoot(n string) bool {
@@ -329,21 +337,20 @@ func (in *Interp) evalDef(c *ctx, d dspec.Def) *Value {
 	return cc.eval(ex)
 }
 
-// macro evaluates xs.name(v, body) over a list. A map or absent value is an empty list, except that
-// a map is an error: LANG macros apply to lists.
+// macro evaluates xs.name(v, body) over a list. A map is an error: LANG macros apply to lists.
 func (c *ctx) macro(e *dspec.Macro) *Value {
 	xs := c.eval(e.X)
 	if xs.IsFail() {
 		return xs
 	}
-	var elems []*Value
-	switch xs.K {
-	case absent:
-	case list:
-		elems = xs.Elems
-	default:
+	// A macro over an absent list is absent: a field that is not written is not an empty list.
+	if xs.K == absent {
+		return Abs
+	}
+	if xs.K != list {
 		return Fail("macro " + e.Name + " needs a list, got " + xs.String())
 	}
+	elems := xs.Elems
 	body := func(x *Value) *Value { return c.with(map[string]*Value{e.Var: x}).eval(e.Body) }
 	switch e.Name {
 	case "all", "exists", "exists_one":

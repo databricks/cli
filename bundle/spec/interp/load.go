@@ -49,10 +49,7 @@ func (in *Interp) loadTree() error {
 			in.tree = in.merge(nil, in.tree, in.normalizeLeaves(v))
 		}
 	}
-	// The include list is the entries the root wrote, then the files they named (process_root_includes.go).
-	if inc := in.tree.Get("include"); inc.K == list {
-		inc.Elems = append(inc.Elems, StrList(rels).Elems...)
-	}
+	in.includeFiles = rels
 	return nil
 }
 
@@ -92,29 +89,36 @@ func parseFileValue(path string) (*Value, error) {
 	if doc.Kind == 0 || len(doc.Content) == 0 {
 		return NewMap(), nil
 	}
-	return fromYAML(doc.Content[0], path), nil
+	return fromYAML(doc.Content[0], path, map[*yaml.Node]bool{}), nil
 }
 
 // fromYAML converts a YAML node. A key with no value is an explicit null: absent, with its location.
 // A string that holds a ${...} reference keeps its text in Raw.
-func fromYAML(n *yaml.Node, file string) *Value {
+// An alias that names a node being converted (a recursive document) is absent: no config is written
+// that way.
+func fromYAML(n *yaml.Node, file string, busy map[*yaml.Node]bool) *Value {
+	if busy[n] {
+		return Abs
+	}
+	busy[n] = true
+	defer delete(busy, n)
 	loc := Loc{File: file, Line: n.Line, Col: n.Column}
 	switch n.Kind {
 	case yaml.MappingNode:
 		out := NewMap()
 		out.Loc = loc
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			out.Set(n.Content[i].Value, fromYAML(n.Content[i+1], file))
+			out.Set(n.Content[i].Value, fromYAML(n.Content[i+1], file, busy))
 		}
 		return out
 	case yaml.SequenceNode:
 		out := &Value{K: list, Loc: loc}
 		for _, c := range n.Content {
-			out.Elems = append(out.Elems, fromYAML(c, file))
+			out.Elems = append(out.Elems, fromYAML(c, file, busy))
 		}
 		return out
 	case yaml.AliasNode:
-		return fromYAML(n.Alias, file)
+		return fromYAML(n.Alias, file, busy)
 	default:
 	}
 	switch n.ShortTag() {

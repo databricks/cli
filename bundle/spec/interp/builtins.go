@@ -76,6 +76,11 @@ func strArg(v *Value) (string, bool) {
 func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	args := make([]*Value, len(argExprs))
 	// The first-set and path-of arguments are not evaluated eagerly; every other builtin is strict.
+	if name == "keys" || name == "len" {
+		if v, ok := in.keySetArg(c, argExprs[0]); ok {
+			return in.keyBuiltin(name, v)
+		}
+	}
 	if name != "first_set" && name != "is_set" && name != "failed" && name != "reason" && name != "fail" {
 		for i, a := range argExprs {
 			args[i] = c.eval(a)
@@ -795,4 +800,39 @@ func (in *Interp) mergeClassOf(p path) string {
 		}
 	}
 	return "append"
+}
+
+// keySetArg is the value a keys or len call reads when its argument is a path: the input layer of the
+// map, whose keys the files and the defaults give. The final children are not read, so a rule that
+// counts the targets does not depend on the rules of the targets. ok is false for other arguments.
+func (in *Interp) keySetArg(c *ctx, e dspec.Expr) (*Value, bool) {
+	p, isPath, _ := c.refPath(e)
+	if !isPath {
+		return nil, false
+	}
+	return in.layerOf(p).v, true
+}
+
+// keyBuiltin is keys or len of a value: a map's keys in order, or the number of a list's elements or
+// a map's keys. An absent value has no keys.
+func (in *Interp) keyBuiltin(name string, v *Value) *Value {
+	if name == "len" {
+		switch v.K {
+		case list:
+			return Int(int64(len(v.Elems)))
+		case mapv:
+			return Int(int64(len(v.Keys)))
+		case absent:
+			return Int(0)
+		case scalar, failure:
+		}
+		return Fail("len of " + v.String())
+	}
+	out := &Value{K: list}
+	if v.K == mapv {
+		for _, k := range v.Keys {
+			out.Elems = append(out.Elems, Str(k))
+		}
+	}
+	return out
 }

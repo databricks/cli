@@ -10,8 +10,10 @@
 package interp
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -90,6 +92,8 @@ type Interp struct {
 	// stopped, by reason. They are left out of the output, not reported as differences.
 	Unsupported map[string]int
 	Diags       []Diag
+	// includeFiles are the files the include entries named, relative to the bundle root.
+	includeFiles []string
 	// skippedLines are the executable rules the stage does not run, by reason (for the report).
 	skipped map[string]int
 }
@@ -128,6 +132,9 @@ func New(specSrc, dir string, stage engine.Stage, in engine.Inputs) (*Interp, er
 	if err := it.loadTree(); err != nil {
 		return nil, err
 	}
+	if stage == engine.StageInit {
+		it.setCurrentUser()
+	}
 	return it, nil
 }
 
@@ -153,10 +160,15 @@ func (in *Interp) parse(src string) (dspec.Expr, error) {
 // deferred skip, or a rule that does not parse.
 func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool) {
 	inInput := inputSection(src)
+	section := sectionOf(src)
 	for _, res := range dspec.Classify(f) {
 		r := res.Rule
 		if r.Kind == "let" {
 			continue
+		}
+		// Under "### resources.<type>" and "### resources: other types" the headers are relative to resources.
+		if sec := section(r.Line); strings.HasPrefix(sec, "### resources") && !strings.HasPrefix(r.Field, "resources") && !strings.HasPrefix(r.Field, "targets") {
+			r.Field = "resources." + r.Field
 		}
 		if res.Status == dspec.E {
 			in.skipped["english: "+res.Reason]++
@@ -171,7 +183,9 @@ func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool)
 			in.skipped["does not parse: "+err.Error()]++
 			continue
 		}
-		in.rules = append(in.rules, ru)
+		if ru != nil {
+			in.rules = append(in.rules, ru)
+		}
 	}
 }
 
@@ -184,6 +198,11 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 		sev:    'E',
 	}
 	for _, h := range expandHeader(r.Field) {
+		if strings.ContainsAny(h, " \t") {
+			// A header with a space is a form of the spec that names no path (alerts.* with file_path).
+			in.skipped["header with a space: not a path"]++
+			return nil, nil
+		}
 		ru.pats = append(ru.pats, compilePattern(h))
 	}
 	lines := strings.Split(r.Text, "\n")
@@ -236,7 +255,8 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 	} else if r.Kind != "drop" {
 		return nil, errors.New("no expression")
 	}
-	ru.phase = phaseOf(r, inInput, ru.header)
+	name, _, _ := strings.Cut(r.Field, " : ")
+	ru.phase = phaseOf(r, inInput, name)
 	return ru, nil
 }
 
@@ -475,7 +495,9 @@ func (in *Interp) layerOf(p path) layerRes {
 		}
 		return layerRes{v: Fail("cycle at " + key)}
 	}
-	if len(p) > 0 {
+	// The parent's layer gives this field its input. A parent whose own layer is in progress (its input
+	// rule reads this field) gives nothing yet, and the field reads the file's value.
+	if len(p) > 0 && !in.lbusy[p[:len(p)-1].String()] {
 		in.layerOf(p[:len(p)-1])
 	}
 	in.lbusy[key] = true
@@ -672,10 +694,7 @@ func (in *Interp) resolveLayer(p path, v *Value) *Value {
 	case mapv:
 		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, Null: v.Null}
 		for _, k := range in.childKeys(p, v) {
-			c := in.final(p.with(seg{Key: k}))
-			if c.IsFail() || c.IsSet() {
-				out.Set(k, c)
-			}
+			in.emitChild(out, p.with(seg{Key: k}))
 		}
 		return out
 	case list:
@@ -688,18 +707,11 @@ func (in *Interp) resolveLayer(p path, v *Value) *Value {
 		}
 		return out
 	case absent:
-		keys := in.literalChildren(p)
-		if len(keys) == 0 {
-			return v
-		}
 		out := NewMap()
-		for _, k := range keys {
-			c := in.final(p.with(seg{Key: k}))
-			if c.IsFail() || c.IsSet() {
-				out.Set(k, c)
-			}
+		for _, k := range in.childKeysOfAbsent(p) {
+			in.emitChild(out, p.with(seg{Key: k}))
 		}
-		if len(out.Keys) == 0 {
+		if len(out.Keys) == 0 && !alwaysEmitted(p) {
 			return v
 		}
 		return out
@@ -710,14 +722,16 @@ func (in *Interp) resolveLayer(p path, v *Value) *Value {
 	return v
 }
 
-// childKeys are the children of a map value: the keys the files wrote and the keys the rules name.
+// childKeys are the children of a map value: the keys the files wrote, the keys the rules name, and the
+// struct fields the encoder always writes.
 func (in *Interp) childKeys(p path, v *Value) []string {
 	keys := append([]string(nil), v.Keys...)
 	seen := map[string]bool{}
 	for _, k := range keys {
 		seen[k] = true
 	}
-	for _, k := range in.literalChildren(p) {
+	// The file wrote this value, so it is set: the struct fields the encoder always writes are its children.
+	for _, k := range append(in.literalChildren(p), alwaysFields(p)...) {
 		if !seen[k] {
 			seen[k] = true
 			keys = append(keys, k)
@@ -860,6 +874,11 @@ func (in *Interp) Output() (any, []Diag) {
 		}
 	}
 	in.checkPass(out, phaseLoad)
+	// The include list becomes the files it named once the load checks pass (the typed engine does the
+	// same: the checks read the entries as written).
+	if !hasError(in.Diags) && in.includeFiles != nil && out.Get("include").K == list {
+		out.Set("include", StrList(in.includeFiles))
+	}
 	if !hasError(in.Diags) {
 		in.checkPass(out, phaseSelect)
 	}
@@ -932,4 +951,93 @@ func dedupe(ds []Diag) []Diag {
 		out = append(out, d)
 	}
 	return out
+}
+
+// Parts is the path of a diagnostic as the diagnostics of the engine name it: a string for a map key,
+// an int for a list element.
+func (d Diag) Parts() []any {
+	out := make([]any, 0, len(d.Path))
+	for _, s := range d.Path {
+		if s.IsIdx {
+			out = append(out, s.Idx)
+		} else {
+			out = append(out, s.Key)
+		}
+	}
+	return out
+}
+
+// setCurrentUser writes workspace.current_user as the workspace reports the user: the SDK's JSON of
+// the user (populate_current_user.go). The old pipeline sets it just before Initialize, so it is set
+// at the init stage only.
+func (in *Interp) setCurrentUser() {
+	if in.inputs.User == nil {
+		return
+	}
+	b, err := json.Marshal(in.inputs.User)
+	if err != nil {
+		return
+	}
+	var x any
+	if err := json.Unmarshal(b, &x); err != nil {
+		return
+	}
+	ws := in.tree.Get("workspace")
+	if ws.K != mapv {
+		ws = NewMap()
+		in.tree.Set("workspace", ws)
+	}
+	ws.Set("current_user", fromGo(x))
+}
+
+// emitChild stores the final value of the child at cp in out, as the encoder writes it: a set value
+// unless it is an empty map, list or string that its tag omits, and a struct that is always written
+// even when it is empty. A failure is stored too, so that its field reports it.
+func (in *Interp) emitChild(out *Value, cp path) {
+	k := cp[len(cp)-1].Key
+	c := in.final(cp)
+	switch {
+	case c.IsFail():
+		out.Set(k, c)
+	case c.IsSet() && !omittedEmpty(cp, c):
+		out.Set(k, c)
+	case !c.IsSet() && alwaysEmitted(cp):
+		out.Set(k, NewMap())
+	}
+}
+
+// childKeysOfAbsent are the children of a field no file wrote: the keys that rules name under it, and
+// the struct fields the encoder always writes.
+func (in *Interp) childKeysOfAbsent(p path) []string {
+	keys := in.literalChildren(p)
+	seen := map[string]bool{}
+	for _, k := range keys {
+		seen[k] = true
+	}
+	// A nil pointer field has no children the encoder writes; its children come only from the rules.
+	if f, ok := schemaField(p); ok && f.Type.Kind() == reflect.Pointer {
+		return keys
+	}
+	for _, k := range alwaysFields(p) {
+		if !seen[k] {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// sectionOf returns the "###" heading that a line of the spec is under, by line number.
+func sectionOf(src string) func(line int) string {
+	lines := strings.Split(src, "\n")
+	return func(line int) string {
+		for i := min(line, len(lines)) - 1; i >= 0; i-- {
+			if strings.HasPrefix(lines[i], "### ") {
+				return lines[i]
+			}
+			if strings.HasPrefix(lines[i], "## ") {
+				return ""
+			}
+		}
+		return ""
+	}
 }
