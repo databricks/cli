@@ -94,6 +94,7 @@ func (c *compiler) refWalkField(u *Unit, f *Field) string {
 			val, open, end = "(*"+lv+")", "if "+lv+" != nil {\n", "}\n"
 		}
 		read, write := strConv(val, f)
+		write = strings.Replace(write, "nv", "refKept(nv)", 1)
 		return open + fmt.Sprintf("if nv := s.refText(%s, %s); nv != %s {\n\ts.refUpd = append(s.refUpd, func() { %s = %s })\n}\n", read, name, read, val, write) + end
 	case KAny:
 		val := lv
@@ -120,7 +121,19 @@ func (c *compiler) refWalkField(u *Unit, f *Field) string {
 		if f.Elem.Kind == KObj {
 			meta = fmt.Sprintf("var lm []%sMeta\nif m != nil {\n\tlm = m.%sMeta\n}\n", c.ident(f.Elem.Unit), f.Name)
 		}
-		return fmt.Sprintf("if len(%s) > 0 {\n%ss.refPush(%s)\nfor i := range %s {\n\ts.refIndex(i)\n%s\ts.refPop()\n}\ns.refPop()\n}\n", lv, meta, name, lv, body)
+		compact := ""
+		if f.Elem.Kind == KString && !f.Elem.Ptr {
+			// an element whose reference names a map or a list is dropped (refText): the list is
+			// compacted after the updates of its elements
+			metas := "nil"
+			if hasElemMetas(f) {
+				meta = fmt.Sprintf("var lm *[]FieldMeta\nif m != nil {\n\tlm = &m.%sMeta\n}\n", f.Name)
+				metas = "lm"
+			}
+			meta += "n := len(s.refUpd)\n"
+			compact = fmt.Sprintf("if len(s.refUpd) > n {\n\ts.refUpd = append(s.refUpd, func() { %s = refCompact(%s, %s) })\n}\n", lv, lv, metas)
+		}
+		return fmt.Sprintf("if len(%s) > 0 {\n%ss.refPush(%s)\nfor i := range %s {\n\ts.refIndex(i)\n%s\ts.refPop()\n}\ns.refPop()\n%s}\n", lv, meta, name, lv, body, compact)
 	case KMap:
 		// A map entry is not addressable: its value is walked as a copy, and the copy is written
 		// back after the updates of its own references, only when there are some.
@@ -132,9 +145,15 @@ func (c *compiler) refWalkField(u *Unit, f *Field) string {
 		if f.Elem.Kind == KObj {
 			meta = fmt.Sprintf("var mm map[%s]*%sMeta\nif m != nil {\n\tmm = m.%sMeta\n}\n", f.KeyType, c.ident(f.Elem.Unit), f.Name)
 		}
+		back := lv + "[k] = e"
+		if f.Elem.Kind == KString && !f.Elem.Ptr {
+			// an entry whose reference names a map or a list is dropped (refText), with its meta
+			meta = fmt.Sprintf("var mm map[%s]FieldMeta\nif m != nil {\n\tmm = m.%sMeta\n}\n", f.KeyType, f.Name)
+			back = fmt.Sprintf("if string(e) == refDropped {\n\tdelete(%s, k)\n\tdelete(mm, k)\n} else {\n\t%s\n}", lv, back)
+		}
 		return fmt.Sprintf("if len(%[1]s) > 0 {\n%[2]ss.refPush(%[3]s)\nfor k, e := range %[1]s {\n\tn := len(s.refUpd)\n\ts.refPush(string(k))\n%[4]s\ts.refPop()\n"+
-			"\tif len(s.refUpd) > n {\n\t\ts.refUpd = append(s.refUpd, func() { %[1]s[k] = e })\n\t}\n}\ns.refPop()\n}\n",
-			lv, meta, name, body)
+			"\tif len(s.refUpd) > n {\n\t\ts.refUpd = append(s.refUpd, func() { %[5]s })\n\t}\n}\ns.refPop()\n}\n",
+			lv, meta, name, body, back)
 	default:
 		// a bool, an int or a float holds a reference only as pending text (see refWalkers)
 		return ""

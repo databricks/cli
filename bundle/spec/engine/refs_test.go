@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
@@ -347,4 +348,46 @@ workspace:
 `)
 	assert.Equal(t, "/Users/steve@example.com/a", cfg.Workspace.RootPath)
 	assert.Equal(t, "/Workspace/Users/steve@example.com/state", cfg.Workspace.StatePath)
+}
+
+// A whole-value reference to a map in a string position: Go's normalizer warns and drops the value.
+func TestRefsContainerInStringPosition(t *testing.T) {
+	cfg, meta, ds := loadText(t, refBundleHead+`
+variables:
+  bad:
+    type: complex
+    default:
+      k: v
+resources:
+  jobs:
+    j:
+      description: ${var.bad}
+      tags:
+        keep: x
+        gone: ${var.bad}
+      email_notifications:
+        on_failure:
+          - ${var.bad}
+          - ok@example.test
+          - ${var.bad}
+`)
+	j := cfg.Resources.Jobs["j"]
+	assert.Empty(t, j.Description)
+	assert.Equal(t, map[string]string{"keep": "x"}, j.Tags)
+	assert.Equal(t, []string{"ok@example.test"}, j.EmailNotifications.OnFailure)
+	jm := meta.Root.ResourcesMeta.JobsMeta["j"]
+	assert.Len(t, jm.TagsMeta, 1)
+	var got []string
+	for _, d := range ds {
+		if d.Rule.Line == refRuleNormalize {
+			got = append(got, d.Summary+" at "+d.Paths[0].String())
+		}
+	}
+	slices.Sort(got)
+	assert.Equal(t, []string{
+		"expected string, found map at resources.jobs.j.description",
+		"expected string, found map at resources.jobs.j.email_notifications.on_failure[0]",
+		"expected string, found map at resources.jobs.j.email_notifications.on_failure[2]",
+		"expected string, found map at resources.jobs.j.tags.gone",
+	}, got)
 }

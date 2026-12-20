@@ -24,10 +24,16 @@ const (
 	benchTasksPerJob = 10
 )
 
-// benchBundle writes the large bundle into a temp folder and returns its path.
-func benchBundle(b *testing.B, host string) string {
+// benchBundle writes the large bundle into a temp folder and returns its path. With refs, every job
+// has a reference in its name and one as the whole value of an int field.
+func benchBundle(b *testing.B, host string, refs bool) string {
 	dir := b.TempDir()
 	var root strings.Builder
+	name, runs := "job", "1"
+	if refs {
+		name, runs = "${var.prefix} ${bundle.target}", "${var.runs}"
+		root.WriteString("variables:\n  prefix:\n    default: job\n  runs:\n    default: 1\n")
+	}
 	fmt.Fprintf(&root, "bundle:\n  name: big\nworkspace:\n  host: %s\ninclude:\n", host)
 	for f := range benchFiles {
 		fmt.Fprintf(&root, "  - jobs_%02d.yml\n", f)
@@ -38,7 +44,7 @@ func benchBundle(b *testing.B, host string) string {
 		var sb strings.Builder
 		sb.WriteString("resources:\n  jobs:\n")
 		for j := range benchJobsPerFile {
-			fmt.Fprintf(&sb, "    job_%02d_%03d:\n      name: job %d %d\n      max_concurrent_runs: 1\n      tasks:\n", f, j, f, j)
+			fmt.Fprintf(&sb, "    job_%02d_%03d:\n      name: %s %d %d\n      max_concurrent_runs: %s\n      tasks:\n", f, j, name, f, j, runs)
 			for t := range benchTasksPerJob {
 				fmt.Fprintf(&sb, "        - task_key: t%d\n          existing_cluster_id: c%d\n", t, t)
 			}
@@ -116,6 +122,11 @@ func BenchmarkLargeOldFull(b *testing.B) { benchOld(b, largeDir(b), true) }
 func BenchmarkLargeNewLoad(b *testing.B) { benchNew(b, largeDir(b), false) }
 func BenchmarkLargeNewFull(b *testing.B) { benchNew(b, largeDir(b), true) }
 
+// The large bundle with two references per job: the cost of the rounds over a config that has some.
+func BenchmarkLargeRefsOldFull(b *testing.B) { benchOld(b, benchBundle(b, benchHost(b), true), true) }
+
+func BenchmarkLargeRefsNewFull(b *testing.B) { benchNew(b, benchBundle(b, benchHost(b), true), true) }
+
 // materializedTiny copies the tiny bundle with the local host, so both pipelines read the same file.
 func materializedTiny(b *testing.B) string {
 	return materializeForBench(b, tinyDir)
@@ -137,5 +148,5 @@ func materializeForBench(b *testing.B, src string) string {
 
 // largeDir is the large bundle, written once per benchmark.
 func largeDir(b *testing.B) string {
-	return benchBundle(b, benchHost(b))
+	return benchBundle(b, benchHost(b), false)
 }

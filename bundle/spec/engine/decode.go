@@ -36,12 +36,18 @@ func (d *decoder) pop()             { d.path = d.path[:len(d.path)-1] }
 
 // structPaths builds the structpath node of the current path, for a diagnostic.
 func (d *decoder) structPaths() []*structpath.PathNode {
+	return structPaths(d.path)
+}
+
+// structPaths is a path of parts as the one structpath node of a diagnostic.
+func structPaths(parts []pathPart) []*structpath.PathNode {
 	var node *structpath.PathNode
-	for _, p := range d.path {
+	for _, p := range parts {
 		if p.isIndex {
 			node = structpath.NewIndex(node, p.index)
 		} else {
-			node = structpath.NewDotString(node, p.key)
+			// a key that is not a plain name is written in brackets, as Go's dyn.ToStructPath does
+			node = structpath.NewStringKey(node, p.key)
 		}
 	}
 	return []*structpath.PathNode{node}
