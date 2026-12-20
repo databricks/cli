@@ -286,6 +286,11 @@ X4  resolution per ref_mode(path) (§7): resolve | defer | keep (X5, X6 are its 
       rounds is cut the same way in Go; here it resolves (not modeled).   (kernel)
 X7  a reference to a key that no map has, or to a field the schema does not have → E "reference does not exist: ${...}"
       with nearest-name suggestions (Go dynvar.ReferenceError).  A struct field of the schema without a value → its zero value.
+      A reference to a struct of the schema takes it with every field it does not have as its zero value, in the
+      structs below it too: ${bundle.deployment} is {deployment_id: "", fail_on_active_runs: false, lock: {enabled:
+      false, force: false}, ...}. Go resolves against the tree with the missing fields of every type filled in
+      (libs/dyn/convert/normalize.go:208-250, resolve_variable_references.go:270; acceptance
+      validate/references/to_omitted_struct_defaults).
       An index past the end of a list, or a step through a null → the reference stays as written, with no
       diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
       called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the

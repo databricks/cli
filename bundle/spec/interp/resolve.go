@@ -2,6 +2,8 @@ package interp
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/spec/rt"
@@ -84,7 +86,13 @@ func (in *Interp) refTarget(name string) (*Value, refKind) {
 	if in.cyclic[p.String()] {
 		return Abs, refCyclic
 	}
-	if v.IsFail() || v.IsSet() {
+	if v.IsFail() {
+		return v, refValue
+	}
+	if v.IsSet() {
+		if t, isField := typeAt(p); isField || len(p) == 1 {
+			v = zeroFilled(t, v, nil)
+		}
 		return v, refValue
 	}
 	// The deepest step that has a value decides: below it, a struct field of the schema reads as its
@@ -96,7 +104,8 @@ func (in *Interp) refTarget(name string) (*Value, refKind) {
 	if n == 0 {
 		// no step of the path has a value: the first one is a key the root does not have
 		if z := schemaZero(p); z != nil {
-			return z, refValue
+			t, _ := typeAt(p)
+			return zeroFilled(t, z, nil), refValue
 		}
 		if !in.typed {
 			return Abs, refValue
@@ -117,12 +126,94 @@ func (in *Interp) refTarget(name string) (*Value, refKind) {
 		}
 	}
 	if z := schemaZero(p); z != nil {
-		return z, refValue
+		t, _ := typeAt(p)
+		return zeroFilled(t, z, nil), refValue
 	}
 	if !in.typed {
 		return Abs, refValue
 	}
 	return Abs, refMissing
+}
+
+// zeroFilled is the value of a struct of the schema as a reference reads it (X7): every field of the
+// struct that the value does not have is there as its zero value, in the structs below it too. Go
+// resolves against the tree normalized with convert.IncludeMissingFields (libs/dyn/convert/normalize.go:
+// 208-250). A type that is already being filled is not filled again (a recursive type).
+func zeroFilled(t reflect.Type, v *Value, seen []reflect.Type) *Value {
+	t = deref(t)
+	if t == nilType {
+		return v
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		if nativeStringTypes[t.PkgPath()+"."+t.Name()] || v.K != mapv {
+			return v
+		}
+		seen = append(seen, t)
+		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, KeyLoc: v.KeyLoc}
+		for _, k := range v.Keys {
+			c := v.Fields[k]
+			if f, ok := jsonField(t, k); ok {
+				c = zeroFilled(f.Type, c, seen)
+			}
+			out.Set(k, c)
+		}
+		for _, f := range promoted(t) {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "" || name == "-" {
+				continue
+			}
+			if _, ok := out.Fields[name]; ok {
+				continue
+			}
+			ft := deref(f.Type)
+			if slices.Contains(seen, ft) {
+				continue
+			}
+			switch ft.Kind() {
+			case reflect.Struct:
+				if nativeStringTypes[ft.PkgPath()+"."+ft.Name()] {
+					out.Set(name, Str(""))
+				} else {
+					out.Set(name, zeroFilled(ft, NewMap(), seen))
+				}
+			case reflect.Map:
+				out.Set(name, NewMap())
+			case reflect.Slice:
+				out.Set(name, &Value{K: list})
+			case reflect.String:
+				out.Set(name, Str(""))
+			case reflect.Bool:
+				out.Set(name, Bool(false))
+			case reflect.Int, reflect.Int32, reflect.Int64:
+				out.Set(name, Int(0))
+			case reflect.Float32, reflect.Float64:
+				out.Set(name, Float(0))
+			default:
+			}
+		}
+		return out
+	case reflect.Map:
+		if v.K != mapv {
+			return v
+		}
+		out := &Value{K: mapv, Fields: map[string]*Value{}, Loc: v.Loc, KeyLoc: v.KeyLoc}
+		for _, k := range v.Keys {
+			out.Set(k, zeroFilled(t.Elem(), v.Fields[k], append(seen, t)))
+		}
+		return out
+	case reflect.Slice:
+		if v.K != list {
+			return v
+		}
+		out := &Value{K: list, Loc: v.Loc}
+		for _, e := range v.Elems {
+			out.Elems = append(out.Elems, zeroFilled(t.Elem(), e, append(seen, t)))
+		}
+		return out
+	default:
+	}
+	return v
 }
 
 // resolveRefs substitutes the references of a string value (spec §5 X3, X4, X7), with the grammar and
