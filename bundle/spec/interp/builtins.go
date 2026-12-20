@@ -3,6 +3,7 @@ package interp
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -361,6 +362,10 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		return Str(base64.StdEncoding.EncodeToString([]byte(strOf(arg(0)))))
 	case "strip_marks":
 		return Str(stripMarks(strOf(arg(0))))
+	case "byte_len":
+		return Int(int64(len(strOf(arg(0)))))
+	case "content_type":
+		return Str(http.DetectContentType([]byte(strOf(arg(0)))))
 	case "satisfies":
 		v, err := semver.NewVersion(strOf(arg(0)))
 		if err != nil {

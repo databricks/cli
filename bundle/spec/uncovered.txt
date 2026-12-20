@@ -111,3 +111,6 @@ sql_warehouses.*#check#1
 job_runs.*.idempotency_token#managed#1
 job_runs.*.resolved_job_id#managed#1
 apps.*#check#3
+artifacts.*.build#xform#1
+artifacts.*#check#3
+apps.*.thumbnail#check#3

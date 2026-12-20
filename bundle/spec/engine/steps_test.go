@@ -102,21 +102,7 @@ var ucNameFields = []string{
 }
 
 // specFixes are the places where the spec differs from Go and the steps follow Go.
-var specFixes = []struct{ old, fixed, why string }{
-	{
-		`resources.schemas[k].name == v && resources.schemas[k].catalog_name@resolved == c`,
-		`resources.schemas[k].name@resolved == v && resources.schemas[k].catalog_name@resolved == c`,
-		"Go captures the Unity Catalog names before the presets prefix the name of a schema: CaptureUCDependencies is in " +
-			"applyNormalizeMutators (resourcemutator/resource_mutator.go:189), which runs before applyInitializeMutators " +
-			"with ApplyPresets (resource_mutator.go:229, 234, 42). A schema is found by its name as resolved, without the prefix",
-	},
-	{
-		`artifacts.*.dynamic_version : bool           default true   when ..type == "whl" && presets.artifacts_dynamic_version`,
-		`artifacts.*.dynamic_version : bool           xform true   when ..type == "whl" && presets.artifacts_dynamic_version && is_set(..type@userconfig)`,
-		"Go sets dynamic_version on every wheel artifact, over a written false (mutator/artifacts_dynamic_version.go:25-35), " +
-			"and before artifacts.Prepare adds the artifact of a wheel project, which so gets none (phases/initialize.go:273, 279)",
-	},
-}
+var specFixes = []struct{ old, fixed, why string }{}
 
 // fixedSpec is the spec with specFixes applied.
 func fixedSpec(t *testing.T) string {

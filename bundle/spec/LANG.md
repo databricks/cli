@@ -33,8 +33,10 @@ let <name> = <expr>
   when the rule fires. A hole that does not parse makes the rule English. Example:
   `E no such target. Available targets: {keys(targets)}` (a list is not a scalar: write the
   text with `join`).
-- A `check` whose expression is a list reports once per element, at the field of the rule; `each` is
-  the element in the message. An empty list holds. The required fields of a map are reported this way,
+- A `check` whose expression is a list reports once per element; `each` is the element in the
+  message. An empty list holds. An element that is a value of the field (one of its elements or
+  fields, at any depth: `.map(f, f.source).filter(...)`) is reported at its own path, as Go reports
+  the value it visits; any other element (a name, a computed value) at the field of the rule. The required fields of a map are reported this way,
   at the map, as Go does: `check ...filter(f, ...)   W  required field "{each}" is not set`.
 - `alias <old> [when <expr>]  [W message]`: the when clause is of the report, the old name is folded in
   any case.
@@ -190,6 +192,12 @@ Added after round 2 (accepted by the user):
 - `defs(path)` number of places (file locations) that define the value at `path` before target merge.
   `file_resources(file)` list of `{type, key}` for resources defined in that file, targets included.
 - `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).
+
+Added for the content of a file (`read`):
+
+- `byte_len(s)` the number of bytes of `s` (`len` of a string counts characters).
+- `content_type(s)` the media type of content `s` by its first bytes, as Go `http.DetectContentType`
+  (the WHATWG sniffing table): `image/png`, `image/jpeg`, `image/gif`, `text/plain; charset=utf-8`, ...
 
 ## Expand
 

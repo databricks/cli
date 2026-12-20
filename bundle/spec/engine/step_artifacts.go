@@ -149,7 +149,7 @@ func libraryPath(l *compute.Library) string {
 // The first artifact with an error is the last one prepared. An artifact written as null is skipped:
 // Go reports it ("Artifact not properly configured"), no rule of the spec does.
 //
-//spec:claims artifacts.*.dynamic_version#default#1
+//spec:claims artifacts.*.dynamic_version#xform#1
 //spec:claims artifacts.*.build#default#1
 //spec:claims artifacts.*.files#default#1
 //spec:claims artifacts.*.files#xform#1
