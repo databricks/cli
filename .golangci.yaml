@@ -157,8 +157,6 @@ linters:
             - "!${config-path}/cmd/pipelines/*.go"
             - "!${config-path}/libs/flags/*.go"
             - "!${config-path}/libs/sdkgo/*_test.go"
-            - "!${config-path}/libs/structs/structpath/*_test.go"
-            - "!${config-path}/libs/structs/structvar/*.go"
           deny:
             - pkg: "github.com/databricks/cli/libs/dyn$"
               desc: "libs/dyn is deprecated: use typed structs and libs/structs instead (.agents/rules/libs-dyn.md)"
