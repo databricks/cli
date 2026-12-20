@@ -282,6 +282,27 @@ func usesScripts(dir string) bool {
 	return found
 }
 
+// usesPython reports whether a YAML file of the bundle has a top-level python section, which the
+// PyDABs phases load: those phases are out of scope, so the corpus skips the bundle and counts it.
+func usesPython(dir string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if ext := filepath.Ext(p); ext != ".yml" && ext != ".yaml" {
+			return nil
+		}
+		if data, err := os.ReadFile(p); err == nil && pythonRe.Match(data) {
+			found = true
+		}
+		return nil
+	})
+	return found
+}
+
+var pythonRe = regexp.MustCompile(`(?m)^python:`)
+
 // scriptsRe finds a scripts section, whose commands the old pipeline would run: the corpus skips
 // those bundles (an effect the comparison does not model).
 var scriptsRe = regexp.MustCompile(`(?m)^\s*scripts:`)
@@ -293,6 +314,10 @@ func comparePair(p pair, st engine.Stage, host string) (res result) {
 	}
 	if usesScripts(p.dir) {
 		res.Status, res.Skip = "skipped", "scripts section runs commands"
+		return res
+	}
+	if usesPython(p.dir) {
+		res.Status, res.Skip = "skipped", "python section: PyDABs phases are out of scope"
 		return res
 	}
 	dir, err := materialize(p.dir, host)
