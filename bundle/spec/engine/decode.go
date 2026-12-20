@@ -112,6 +112,7 @@ func isPureRef(s string) bool {
 func (d *decoder) setRef(fm *FieldMeta, s string) {
 	fm.Ref = int32(len(d.meta.Refs))
 	d.meta.Refs = append(d.meta.Refs, s)
+	d.meta.RefSeen = true
 }
 
 // null records an explicit null. The normalizer warns for scalars; containers accept null silently.
@@ -381,6 +382,9 @@ func (d *decoder) anyValue(n *yaml.Node) any {
 	case "!!float":
 		f, _ := strconv.ParseFloat(n.Value, 64)
 		return f
+	}
+	if strings.Contains(n.Value, "${") {
+		d.meta.RefSeen = true
 	}
 	return n.Value
 }

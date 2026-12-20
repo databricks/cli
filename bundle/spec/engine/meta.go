@@ -44,6 +44,9 @@ type Meta struct {
 	Files []string
 	Refs  []string
 	Root  *RootMeta
+	// RefSeen is set when a file wrote a string that may hold a reference. A load without one skips
+	// reference resolution.
+	RefSeen bool
 }
 
 // Loc returns the file, line and column of p.
