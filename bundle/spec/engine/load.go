@@ -108,7 +108,7 @@ func (l *loaded) loadRoot(bundleRoot string) error {
 	l.diags = append(l.diags, d.diags...)
 	l.patterns = rootCfg.Include
 	l.inc.root = len(rootCfg.Include)
-	mergeRoot(l.cfg, l.meta.Root, rootCfg, rootMeta)
+	mergeRoot(l.meta, l.cfg, l.meta.Root, rootCfg, rootMeta)
 	return nil
 }
 
@@ -132,7 +132,7 @@ func (l *loaded) loadIncludes(bundleRoot string) error {
 		}
 		cfg, m, d := decodeDoc(l.meta, f, docs[i])
 		l.diags = append(l.diags, d.diags...)
-		mergeRoot(l.cfg, l.meta.Root, cfg, m)
+		mergeRoot(l.meta, l.cfg, l.meta.Root, cfg, m)
 	}
 	// The files become the include list, relative to the root (as the loader does, see
 	// process_root_includes.go).

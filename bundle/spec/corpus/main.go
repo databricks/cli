@@ -8,7 +8,9 @@
 // that serves only the current user, so nothing reaches a workspace. The old pipeline runs in
 // process up to the stage: load (files merged, DefaultMutators), target (target selected), or init
 // (Initialize, with the current user set). The new engine runs to the same cut point. The configs
-// are compared as JSON and the diagnostics by severity and path. Differences are grouped into
+// are compared as JSON and the diagnostics by severity and path. The JSON is json.Marshal of the
+// typed tree of each side, or with -encoder the text "bundle validate -o json" prints: the old
+// side's through its dynamic value, the new side's from the generated encoder. Differences are grouped into
 // classes (the path pattern and the kind of difference), so the work can be ordered.
 //
 // The tool writes report.json and report.txt to the -out folder. It is test tooling: it uses
@@ -38,11 +40,13 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/spec/engine"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/logdiag"
@@ -107,6 +111,7 @@ func main() {
 	bundles := flag.String("bundles", filepath.Join("acceptance", "bundle"), "the folder of the bundles (relative to the root, or absolute): the acceptance corpus, or bundle/spec/testdata")
 	verbose := flag.Bool("v", false, "print every difference of every pair that differs")
 	flag.BoolVar(&dumpSides, "dump", false, "write the config and the diagnostics of both sides of every pair to the -out folder (use with -filter)")
+	flag.BoolVar(&encoderMode, "encoder", false, "side typed: compare the JSON \"bundle validate -o json\" prints (old: the typed tree converted through its dynamic value; new: the generated encoder), not json.Marshal of the typed trees")
 	side := flag.String("side", sideTyped, "typed: old vs typed engine; interp: old vs interpreter; vs-typed: typed engine vs interpreter")
 	flag.Parse()
 	if err := run(*root, *stage, *out, *jobs, *filter, *side, *bundles, *verbose); err != nil {
@@ -122,6 +127,9 @@ func run(root, stage, out string, jobs int, filter, side, bundles string, verbos
 	}
 	if side != sideTyped && side != sideInterp && side != sideVsTyped {
 		return fmt.Errorf("unknown side %q: want typed, interp or vs-typed", side)
+	}
+	if encoderMode && side != sideTyped {
+		return errors.New("-encoder compares the typed engine: use it with -side typed")
 	}
 	var specSrc string
 	if side != sideTyped {
@@ -545,8 +553,16 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		}
 		res.Unsupported = unsup
 	} else {
-		cfg, _, ds := engine.LoadAt(context.Background(), dir, st, inputs)
+		cfg, meta, ds := engine.LoadAt(context.Background(), dir, st, inputs)
 		newCfg, newDiags = cfg, ds
+		if encoderMode && cfg != nil {
+			tree, err := newJSONTree(cfg, meta)
+			if err != nil {
+				res.Status, res.Skip = "skipped", "encoder: "+err.Error()
+				return res
+			}
+			newCfg = tree
+		}
 	}
 
 	if dumpSides {
@@ -560,9 +576,12 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 	} else {
 		diags, expected := diagDiffs(oldDiags, newDiags)
 		var cfgDiffs []diff
-		if side == sideTyped {
+		switch {
+		case encoderMode:
+			walkJSON(reflect.TypeFor[config.Root](), reflect.TypeFor[config.Root](), "", oldCfg, newCfg, &cfgDiffs)
+		case side == sideTyped:
 			cfgDiffs = configDiffs(oldCfg, newCfg.(*config.Root))
-		} else {
+		default:
 			cfgDiffs = interpDiffs(oldCfg, newCfg)
 		}
 		if side == sideVsTyped {
@@ -685,7 +704,49 @@ func runOld(dir, start string, st engine.Stage, in engine.Inputs) (any, diag.Dia
 	if logdiag.HasError(ctx) && len(diags) == 0 {
 		return nil, diags, errors.New("pipeline stopped")
 	}
+	if encoderMode {
+		tree, err := oldJSONTree(b)
+		return tree, diags, err
+	}
 	return &b.Config, diags, nil
+}
+
+// encoderMode compares the JSON output of the two sides, as "bundle validate -o json" builds it,
+// where the default compares json.Marshal of the typed trees. The output shows what the typed tree
+// alone does not: a zero a file wrote, the text of a reference that is pending in a field that is
+// not a string, a null.
+var encoderMode bool
+
+// oldJSONTree is the JSON the old pipeline prints for the configuration (cmd/bundle/validate.go
+// renderJsonOutput): the redacted typed tree converted to a dynamic value, with the dynamic value
+// of the configuration as the reference.
+func oldJSONTree(b *bundle.Bundle) (any, error) {
+	redacted, err := dresources.RedactSensitiveConfigValues(&b.Config)
+	if err != nil {
+		return nil, err
+	}
+	converted, err := convert.FromTyped(redacted, b.Config.Value())
+	if err != nil {
+		return nil, err
+	}
+	return toAny(converted.AsAny())
+}
+
+// newJSONTree is the JSON the generated encoder writes for the engine's tree, redacted the same way.
+func newJSONTree(cfg *config.Root, meta *engine.Meta) (any, error) {
+	redacted, err := dresources.RedactSensitiveConfigValues(cfg)
+	if err != nil {
+		return nil, err
+	}
+	buf, err := engine.AppendJSON(nil, redacted, meta, false)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	if err := json.Unmarshal(buf, &out); err != nil {
+		return nil, fmt.Errorf("the encoder wrote invalid JSON: %w", err)
+	}
+	return out, nil
 }
 
 // loadOld finds and opens the bundle as the old pipeline does: the folder dir, or for a run that
