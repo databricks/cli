@@ -163,7 +163,8 @@ Added after round 1 (general operations the first conversion round kept asking f
   element-wise with `<`, `>=` and so on.
 - `strip_ext(p)` path without its last extension.
 - `command()` the CLI command being run: `validate deploy destroy summary unbind ...`.
-- `schema(path)` schema facts for a field path as a map: `{type, enum, required, required_fields, sensitive, zero, tf_only}`.
+- `schema(path)` schema facts for a field path as a map: `{type, enum, required, required_fields, optional, sensitive, zero, tf_only}`.
+  `optional` is true for a struct field whose JSON tag has `omitempty` or `omitzero` (Go does not send it when empty).
   `required_fields` are the names of the required fields of a map (the generated table of the schema).
   `path` may be `.` for the current field.
 - `merge(a, b)` the kernel merge of §4.

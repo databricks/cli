@@ -84,6 +84,9 @@ func (in *Interp) schemaFacts(c *ctx, arg dspec.Expr) *Value {
 	if z := schemaZero(p); z != nil {
 		m.Set("zero", z)
 	}
+	if optionalField(p) {
+		m.Set("optional", Bool(true))
+	}
 	if pat, ok := schemaPattern(p); ok {
 		if fields := generated.RequiredFields[pat]; len(fields) > 0 {
 			m.Set("required_fields", StrList(fields))
@@ -298,4 +301,29 @@ func (in *Interp) moreBuiltins(name string, arg func(int) *Value) (*Value, bool)
 		return StrList(patchwheel.FilterLatestWheels(context.TODO(), paths)), true
 	}
 	return nil, false
+}
+
+// optionalField reports whether p is a struct field of the config whose JSON tag has omitempty or
+// omitzero: a field Go does not send when it is empty (libs/dyn/convert/struct_info.go ForceEmpty). A
+// map value and a list element are not struct fields.
+func optionalField(p path) bool {
+	if len(p) == 0 || p[len(p)-1].IsIdx {
+		return false
+	}
+	t, _ := typeAt(p[:len(p)-1])
+	t = deref(t)
+	if t.Kind() != reflect.Struct {
+		return false
+	}
+	f, ok := jsonField(t, p[len(p)-1].Key)
+	if !ok {
+		return false
+	}
+	_, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+	for o := range strings.SplitSeq(opts, ",") {
+		if o == "omitempty" || o == "omitzero" {
+			return true
+		}
+	}
+	return false
 }

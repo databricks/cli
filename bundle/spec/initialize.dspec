@@ -164,7 +164,9 @@ apps.*.resources[*]
   check     is_filled(.name@userconfig)                                 W  app resource has no name; all such resources are merged into one, as Go does silently   Δ2
 jobs.*.tasks : list
   xform     sorted_by_task_key(.)
-N4  classes: merge_class (§7). label of keyed(label) is lowercased; absent = "default"; other absent keys are ""
+N4  classes: merge_class (§7). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
+    The fold writes the key into each element: an element without a key has the key "" (a cluster the label "default")
+    in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
 N5  the same classes fold duplicates inside a single list
 N6  locations: result keeps a's and accumulates b's; a scalar keeps b's first
 
@@ -187,7 +189,10 @@ X7  a reference to a key that no map has, or to a field the schema does not have
       diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
       called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the
       other references of the config still resolve.   Δ52
-X8  the substituted value is normalized against the field type (L2)
+X8  a value substituted for a whole reference is read against the type of the field at the reference site, as the
+      value of a file is at load (L2): a value of the wrong kind → W "expected <kind>, found <kind>" + dropped; a key
+      the type does not have → W "unknown field: <key>" + dropped; a scalar is converted to the type of its field.
+      Go normalizes the tree again after each round (resolve_variable_references.go:318-321).   (kernel)
 
 ## 6  EFFECTS   an effect runs only when a demanded value needs it and its inputs are clean
 # Effects return values, and a failed effect is a failure value (LANG "Effects and failure"). The rules below
@@ -224,14 +229,16 @@ let ref_init        = ["^resources[.]volumes[.][^.]+[.]volume_path$"]
 let ref_root        = "_*\p{L}+([-_]*[\p{L}\p{N}]+)*"
 let ref_seg         = "_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*"
 let ref_re          = "\$\{" + ref_root + "([.]" + ref_seg + "(\[[0-9]+\])*)*(\[[0-9]+\])*\}"
+# grants are folded by principal, and their privileges deduplicated, for the seven types of Go's
+# grantResourceTypes (resourcemutator/merge_grants.go:13-21); the grants of any other type are an append list
 let merge_class     = [
   ["^jobs[.][^.]+[.]tasks$", "keyed(task_key)"],
   ["^jobs[.][^.]+[.]job_clusters$", "keyed(job_cluster_key)"],
   ["^jobs[.][^.]+[.]parameters$", "keyed(name)"],
   ["^apps[.][^.]+[.]resources$", "keyed(name)"],
   ["^pipelines[.][^.]+[.]clusters$", "keyed(label)"],
-  ["^(.*[.])?grants$", "keyed(principal)"],
-  ["^(.*[.])?privileges$", "set"],
+  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants$", "keyed(principal)"],
+  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants\[[0-9]+\][.]privileges$", "set"],
   ["^(.*[.])?permissions$", "set"],
   ["^sync[.](paths|include|exclude)$", "set"]
   ]
@@ -526,11 +533,12 @@ resources.*.* : map
 # not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
 resources : map
   check     len(.internal_immutable_snapshots@userconfig) == 0                          E  Internal resources cannot be set in bundle configuration
-# drop_empty_strings.go: omitempty string fields; lifecycle (any depth) and apps.*.description are exempt.
-# "optional" = a string struct field whose JSON tag has omitempty or omitzero (libs/dyn/convert struct_info.go
-# ForceEmpty is false); not a schema fact in LANG, and not checked field by field (report, Unsure 7). Map values are not struct fields.
-resources.*.*.** : optional Str   Δ30
-  drop      when . == "" && !matches(field, "^resources[.][^.]+[.][^.]+[.]lifecycle([.]|$)") && !matches(field, "^resources[.]apps[.][^.]+[.]description$")   (§10 E11)
+# drop_empty_strings.go:38-60: a string field that is optional and holds "" is dropped; lifecycle (any depth) and
+# apps.*.description are exempt. Optional is a schema fact: a struct field whose JSON tag has omitempty or omitzero
+# (libs/dyn/convert/struct_info.go:147-149, ForceEmpty is false). A map value and a list element are not struct
+# fields, and a required string keeps its "" (jobs.*.tasks[*].task_key, a tag value).
+resources.*.*.** : Str
+  drop      when . == "" && schema(.).optional == true && !matches(field, "^resources[.][^.]+[.][^.]+[.]lifecycle([.]|$)") && !matches(field, "^resources[.]apps[.][^.]+[.]description$")   (§10 E11)
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
 resources.*.*.permissions : list                (type in perm_levels §11)
   xform     permission_result(., type, permissions, me)                                       (§10 E14)
@@ -946,8 +954,8 @@ job_runs.*.lifecycle.triggers[*]
 # Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
 # that is missing or null is reported at the map, by name (a check that yields a list reports once per element).
 ** : any                                     check is_map(.) ? (schema(.).required_fields ?? []).filter(f, !is_set(.[f])) : []     W  required field "{each}" is not set
-# Go validate/enum.go:75
-** : enum field (schema)                     check !is_filled(.) || !is_kind(., "string") || has_ref(.) || !is_set(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
+# Go validate/enum.go:42-75: every string in an enum field that holds no reference, a "" too
+** : enum field (schema)                     check !is_kind(., "string") || has_ref(.) || !is_set(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
 
 ### artifacts
 # Go artifacts/prepare.go (artifacts.Prepare, initialize.go:279, after TranslatePaths made the path absolute).
@@ -1087,8 +1095,9 @@ ws_path(raw, v)            = needs_ws(raw) ? "/Workspace" + v : v
 #   needs_ws("${var.root}/x") = false    needs_ws("~/x") = false
 # translate_paths.go:203-288 path.Join(remoteRoot, rel): the sync root itself is the remote root
 remote_of(r)               = r == "." ? remote_root : remote_root + "/" + r
-# initialize_volume_paths.go:62-79: a part that is one whole reference to a resource field is that field's string
-res_ref(s)                 = (is_pure_ref(s) && segments(s)[0] == "resources" && is_kind(at(s), "string")) ? at(s) : s
+# initialize_volume_paths.go:62-79: a part that is one whole reference to a resource field is that field's string;
+# a part that is not written is "" (the typed field)
+res_ref(s)                 = !is_set(s) ? "" : (is_pure_ref(s) && segments(s)[0] == "resources" && is_kind(at(s), "string")) ? at(s) : s
 ensure_ws(p)               = (p == "/Workspace" || starts_with(p, "/Workspace/") || starts_with(p, "${")) ? p : path_join("/Workspace", p)
 #   ensure_ws("Users/a") = "/Workspace/Users/a"    ensure_ws("/Volumes/v") = "/Workspace/Volumes/v"    ensure_ws("/Workspace") = "/Workspace"
 short_name(u)              = snake(split(is_sp_name(u.user_name) && is_filled(u.display_name) ? u.display_name : u.user_name, "@")[0])
@@ -1128,7 +1137,7 @@ is_local_library(p)        = is_set(p) && (starts_with(p, ".") || (p != "" && !i
 #   is_local_library("/Workspace/a.whl") false    is_local_library("dbfs:/a.whl") false
 is_local_dependency(d)     = is_local_library(d) && !is_package(trim_space(d)) && !is_maven(trim_space(d))
 #   is_local_dependency("com.example:lib:1.0") false    is_local_dependency("dist/a.whl") true
-source_abs(s)              = is_abs(s) ? s : abs(escape_glob(dir(file_of(s))) + "/" + s)
+source_abs(s)              = !is_set(s) ? absent : is_abs(s) ? s : abs(escape_glob(dir(file_of(s))) + "/" + s)
 #   a relative artifact source is taken from the folder of its file (prepare.go); an absolute one is kept
 expand_globs(l)            = l.flat_map(f, !valid_glob(f.source) || len(glob(f.source)) == 0 ? [f] : latest_wheels(glob(f.source)).map(g, merge(f, {source: g})))
 # prepare.go:55, 105: a tgz that DABs builds itself; the files whose sources are expanded in initialize
@@ -1151,7 +1160,7 @@ ref_mode(p)        = ref_init.exists(r, matches(p, r)) ? "resolve" : (ref_policy
   ref_mode("bundle.name") "resolve"   ref_mode("resources.jobs.j.name") "defer"
   ref_mode("resources.volumes.v.volume_path") "resolve"   ref_mode("artifacts.a.path") "keep"
 merge_class_of(p)  = len(merge_class.filter(c, matches(p, c[0]))) > 0 ? merge_class.filter(c, matches(p, c[0]))[0][1] : "append"
-  merge_class_of("jobs.j.tasks") "keyed(task_key)"   merge_class_of("resources.jobs.j.grants") "keyed(principal)"
+  merge_class_of("jobs.j.tasks") "keyed(task_key)"   merge_class_of("schemas.s.grants") "keyed(principal)"   merge_class_of("model_services.m.grants") "append"
   merge_class_of("sync.paths") "set"   merge_class_of("jobs.j.environments") "append"
 #   functions added while formalizing part 2
 is_filled(v)        = is_set(v) && v != ""

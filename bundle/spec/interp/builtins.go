@@ -774,6 +774,28 @@ func (in *Interp) foldKeyed(p path, l *Value) *Value {
 			keys = append(keys, k)
 		}
 	}
+	// The key of each element is written: an element without one gets "" (the default label for a
+	// cluster), as Go's fold sets the key field of every element (libs/dyn/merge/elements_by_key.go).
+	for i, x := range out.Elems {
+		if x.K != mapv {
+			continue
+		}
+		if s, ok := x.Get(key).Text(); ok && s == keys[i] {
+			continue
+		}
+		if kv := x.Get(key); kv.K == scalar && kv.Raw != "" && key != "label" {
+			// a key written as a reference keeps its text: it resolves with the element
+			continue
+		}
+		c := &Value{K: mapv, Fields: map[string]*Value{}, Loc: x.Loc, KeyLoc: x.KeyLoc, Anchor: x.Anchor}
+		for _, f := range x.Keys {
+			c.Set(f, x.Fields[f])
+		}
+		kv := Str(keys[i])
+		kv.Loc = x.Get(key).Loc
+		c.Set(key, kv)
+		out.Elems[i] = c
+	}
 	return out
 }
 

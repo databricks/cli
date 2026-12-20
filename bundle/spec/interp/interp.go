@@ -123,6 +123,8 @@ type Interp struct {
 	fileResources map[string][]*Value
 	// rootIncludes is the number of include entries the root file wrote.
 	rootIncludes int
+	// managedFields are the fields a managed rule gave a value, for the report of the values files wrote.
+	managedFields []managedField
 	// loadFailed is set when a file could not be read (L2): the tree is not a bundle and no rule runs.
 	loadFailed bool
 	// skippedLines are the executable rules the stage does not run, by reason (for the report).
@@ -645,19 +647,33 @@ func (in *Interp) layerOf(p path) layerRes {
 	in.layers[key] = res
 	in.giveChildren(p, res.v)
 	if managedBy != nil {
-		// A value a file wrote is reported: the input of the field, which a target may have written (its
-		// parent's layer merges the target in). A parent whose layer is in progress gives the file's value.
-		raw := in.written(p)
-		if len(p) > 0 && !in.lbusy[p[:len(p)-1].String()] {
-			in.layerOf(p[:len(p)-1])
-			raw = in.inputOf(p)
-		}
-		// A user "" is no user value (Go InitializeVolumePaths rejects a non-empty one).
-		if raw.IsSet() && raw.Loc.File != "" && raw.V != "" {
-			in.managedDiag(managedBy, p, raw)
-		}
+		in.managedFields = append(in.managedFields, managedField{managedBy, p})
 	}
 	return res
+}
+
+// managedField is a field a managed rule gave its value.
+type managedField struct {
+	rule *rule
+	path path
+}
+
+// reportManaged reports the managed fields that a file wrote a value for: the input of the field, which
+// a target may have written (the layer of its parent merges the target in). It runs when the tree is
+// computed: a managed field does not wait for the layer of its parent.
+func (in *Interp) reportManaged() {
+	for _, m := range in.managedFields {
+		p := m.path
+		if len(p) > 0 {
+			in.layerOf(p[:len(p)-1])
+		}
+		raw := in.inputOf(p)
+		// A user "" is no user value (Go InitializeVolumePaths rejects a non-empty one).
+		if raw.IsSet() && raw.Loc.File != "" && raw.V != "" {
+			in.managedDiag(m.rule, p, raw)
+		}
+	}
+	in.managedFields = nil
 }
 
 // resolveDeep is a value with the references of its strings resolved, and nothing else done to it: no
@@ -978,7 +994,12 @@ func (in *Interp) resolveLayer(p path, v *Value) *Value {
 		if in.stage != engine.StageInit {
 			return v
 		}
-		return in.resolveRefs(p, v)
+		r := in.resolveRefs(p, v)
+		if r != v && isPureRef(v) && !r.IsFail() {
+			// X8: the value a whole reference took is read against the type of this field
+			return in.normalizeSubstituted(p, r)
+		}
+		return r
 	default:
 	}
 	return v
@@ -1211,6 +1232,7 @@ func (in *Interp) Output() (any, []Diag) {
 			out.Set(k, v)
 		}
 	}
+	in.reportManaged()
 	// L10: once a target is selected, the targets and environments leave the tree.
 	if in.stage != engine.StageLoad && in.final(parsePath("bundle.target")).IsSet() {
 		out.Delete("targets")
