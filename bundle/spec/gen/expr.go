@@ -73,7 +73,14 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 		return c.keysOf(base.path)
 	case *dspec.Accessor:
 		if x.Name == "resolved" {
-			return c.eval(x.X, sc)
+			// the value before the field's own xform: a rule that reads it runs before that xform
+			v, err := c.eval(x.X, sc)
+			if v.path != nil {
+				pre := *v.path
+				pre.pre = true
+				v.path = &pre
+			}
+			return v, err
 		}
 		// "@userconfig" is the value as written. No rule writes the fields this skeleton reads with
 		// it, so the current value is the one written (checked in selectRules by the rule list).
@@ -579,8 +586,17 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 		return val{opt: fmt.Sprintf("s.flag(%s)", goLiteral(lit.Text[1:len(lit.Text)-1])), ty: "string"}, nil
 	case "under", "starts_with", "ends_with", "contains", "rel", "trim", "split", "stat", "read", "lit":
 		return c.stringBuiltin(x.Name, args)
-	case "abs", "dir", "base", "lower", "is_abs", "strip_marks":
+	case "abs", "dir", "base", "lower", "is_abs", "strip_marks", "slash", "ancestors":
 		return c.stringBuiltin(x.Name, args)
+	case "file_of":
+		// file_of(x): the file a list element was written in (its meta, see listGetterCalls)
+		if err := need(1); err != nil {
+			return val{}, err
+		}
+		if args[0].elemMeta == "" {
+			return val{}, errors.New("file_of of a value without a location: only list elements of sync paths are compiled")
+		}
+		return val{opt: "s.fileOf(" + args[0].elemMeta + ")", ty: "string"}, nil
 	case "matches", "replace":
 		return c.regexBuiltin(x.Name, x.Args, args, sc)
 	case "exists", "all":
@@ -666,12 +682,17 @@ func (c *compiler) stringBuiltin(name string, args []val) (val, error) {
 		return val{opt: fmt.Sprintf("rt.Lower(%s)", s[0]), ty: "string"}, nil
 	case "strip_marks":
 		return val{opt: fmt.Sprintf("rt.StripMarks(%s)", s[0]), ty: "string"}, nil
+	case "slash":
+		return val{opt: fmt.Sprintf("rt.Slash(%s)", s[0]), ty: "string"}, nil
+	case "ancestors":
+		return val{opt: fmt.Sprintf("rt.Ancestors(%s)", s[0]), ty: "[]string"}, nil
 	case "trim":
 		return val{opt: fmt.Sprintf("rt.Trim(%s, %s)", s[0], s[1]), ty: "string"}, nil
 	case "split":
 		return val{opt: fmt.Sprintf("rt.Split(%s, %s)", s[0], s[1]), ty: "[]string"}, nil
 	case "stat":
-		return val{opt: fmt.Sprintf("rt.Stat(%s)", s[0]), ty: "string"}, nil
+		// an effect: the engine reads the file system (state.stat)
+		return val{opt: fmt.Sprintf("s.stat(%s)", s[0]), ty: "string"}, nil
 	case "read":
 		return val{opt: fmt.Sprintf("rt.ReadFile(%s)", s[0]), ty: "string"}, nil
 	}
@@ -722,7 +743,7 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 	if err != nil {
 		return val{}, err
 	}
-	var srcOpt string
+	var srcOpt, metaOpt string
 	var elem val
 	switch {
 	case src.keys && src.path != nil:
@@ -730,11 +751,15 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 		srcOpt = c.keysFunc(src.path) + "(" + strings.Join(src.path.keyArgs(), ", ") + ")"
 		elemUnit := src.path.segs[len(src.path.segs)-1].field.Elem.Unit
 		elem = val{path: &ppath{segs: append(append([]pseg(nil), src.path.segs...), pseg{isKey: true, key: "rt.Some(kv)"}), unit: elemUnit}}
+	case src.path != nil && listWithMetas(src.path):
+		// a list of strings that keeps where each element was written: each element carries its meta
+		srcOpt, metaOpt = c.listGetterCalls(src.path)
+		elem = val{opt: "rt.Some(kv)", ty: "string", elemMeta: "elemMeta"}
 	case src.ty == "[]string":
 		srcOpt = c.opt(src)
 		elem = val{opt: "rt.Some(kv)", ty: "string"}
 	default:
-		return val{}, fmt.Errorf("%s of a value that is not a list or a map", x.Name)
+		return val{}, fmt.Errorf("%s of a value that is not a list or a map (ty=%q path=%v)", x.Name, src.ty, src.path != nil && src.path.leaf == nil)
 	}
 	vars := map[string]val{}
 	maps.Copy(vars, sc.vars)
@@ -752,24 +777,52 @@ func (c *compiler) macro(x *dspec.Macro, sc *scope) (val, error) {
 		params = append(params, k+" rt.Opt[string]")
 	}
 	params = append(params, "xs rt.Opt[[]string]")
-	args := strings.Join(sc.keyArgs, ", ")
-	call := fmt.Sprintf("s.%s(%s)", name, strings.TrimPrefix(args+", "+srcOpt, ", "))
+	args := []string{strings.Join(sc.keyArgs, ", "), srcOpt}
+	if metaOpt != "" {
+		params = append(params, "ms []FieldMeta")
+		args = append(args, metaOpt)
+	}
+	call := fmt.Sprintf("s.%s(%s)", name, strings.Join(filterEmpty(args), ", "))
+	sig := strings.Join(params, ", ")
+	// the loop binds the element's meta only when the body reads it, so no variable is unused
+	header := "\tfor _, kv := range xs.V {\n"
+	if metaOpt != "" && strings.Contains(c.opt(body), "elemMeta") {
+		header = "\tfor i, kv := range xs.V {\n\t\telemMeta := metaAt(ms, i)\n"
+	}
 	cond := c.opt(body)
 	switch x.Name {
 	case "all":
-		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n\tfor _, kv := range xs.V {\n\t\tif !rt.Truthy(%s) {\n\t\t\treturn rt.Bool(false)\n\t\t}\n\t}\n\treturn rt.Bool(true)\n}\n\n", name, strings.Join(params, ", "), cond))
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n%s\t\tif !rt.Truthy(%s) {\n\t\t\treturn rt.Bool(false)\n\t\t}\n\t}\n\treturn rt.Bool(true)\n}\n\n", name, sig, header, cond))
 		return boolVal(call), nil
 	case "exists":
-		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n\tfor _, kv := range xs.V {\n\t\tif rt.Truthy(%s) {\n\t\t\treturn rt.Bool(true)\n\t\t}\n\t}\n\treturn rt.Bool(false)\n}\n\n", name, strings.Join(params, ", "), cond))
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[bool] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[bool]{}\n\t}\n%s\t\tif rt.Truthy(%s) {\n\t\t\treturn rt.Bool(true)\n\t\t}\n\t}\n\treturn rt.Bool(false)\n}\n\n", name, sig, header, cond))
 		return boolVal(call), nil
 	case "filter":
 		if elem.ty != "string" {
 			return val{}, errors.New("filter over paths is not in the slice")
 		}
-		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n\tfor _, kv := range xs.V {\n\t\tif rt.Truthy(%s) {\n\t\t\tout = append(out, kv)\n\t\t}\n\t}\n\treturn rt.Some(out)\n}\n\n", name, strings.Join(params, ", "), cond))
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tif rt.Truthy(%s) {\n\t\t\tout = append(out, kv)\n\t\t}\n\t}\n\treturn rt.Some(out)\n}\n\n", name, sig, header, cond))
+		return val{opt: call, ty: "[]string"}, nil
+	case "map":
+		// map over strings: the body is a string; an absent element makes the whole list absent
+		if elem.ty != "string" || body.ty != "string" {
+			return val{}, errors.New("map is only compiled over lists of strings to strings")
+		}
+		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n\tif !xs.Ok {\n\t\treturn rt.Opt[[]string]{}\n\t}\n\tout := []string{}\n%s\t\tv := %s\n\t\tif !v.Ok {\n\t\t\treturn rt.Opt[[]string]{}\n\t\t}\n\t\tout = append(out, v.V)\n\t}\n\treturn rt.Some(out)\n}\n\n", name, sig, header, cond))
 		return val{opt: call, ty: "[]string"}, nil
 	}
 	return val{}, fmt.Errorf("macro %s is not in the slice", x.Name)
+}
+
+// filterEmpty drops the empty arguments of a call.
+func filterEmpty(args []string) []string {
+	var out []string
+	for _, a := range args {
+		if a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // handCall calls a builtin the engine implements in Go: its name is the engine method.

@@ -9,6 +9,7 @@ import (
 type AppDeploymentMeta struct {
 	Self                    FieldMeta
 	F                       [15]FieldMeta
+	CommandMeta             []FieldMeta                 // command
 	DeploymentArtifactsMeta *AppDeploymentArtifactsMeta // deployment_artifacts
 	EnvVarsMeta             []EnvVarMeta                // env_vars
 	GitSourceMeta           *GitSourceMeta              // git_source
@@ -380,10 +381,11 @@ const (
 )
 
 type McpServiceConfigMeta struct {
-	Self                 FieldMeta
-	F                    [3]FieldMeta
-	RateLimitsMeta       []RateLimitMeta                       // rate_limits
-	SourceConnectionMeta *McpServiceConfigSourceConnectionMeta // source_connection
+	Self                     FieldMeta
+	F                        [3]FieldMeta
+	IncludeToolSelectorsMeta []FieldMeta                           // include_tool_selectors
+	RateLimitsMeta           []RateLimitMeta                       // rate_limits
+	SourceConnectionMeta     *McpServiceConfigSourceConnectionMeta // source_connection
 }
 
 const (
@@ -623,8 +625,9 @@ const (
 )
 
 type ModelProviderServiceConfigModelTargetConfigMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self               FieldMeta
+	F                  [3]FieldMeta
+	NativeApiTypesMeta []FieldMeta // native_api_types
 }
 
 const (
@@ -798,8 +801,9 @@ const (
 )
 
 type MonitorDestinationMeta struct {
-	Self FieldMeta
-	F    [1]FieldMeta
+	Self               FieldMeta
+	F                  [1]FieldMeta
+	EmailAddressesMeta []FieldMeta // email_addresses
 }
 
 const (
@@ -807,8 +811,9 @@ const (
 )
 
 type MonitorInferenceLogMeta struct {
-	Self FieldMeta
-	F    [7]FieldMeta
+	Self              FieldMeta
+	F                 [7]FieldMeta
+	GranularitiesMeta []FieldMeta // granularities
 }
 
 const (
@@ -822,8 +827,9 @@ const (
 )
 
 type MonitorMetricMeta struct {
-	Self FieldMeta
-	F    [5]FieldMeta
+	Self             FieldMeta
+	F                [5]FieldMeta
+	InputColumnsMeta []FieldMeta // input_columns
 }
 
 const (
@@ -852,8 +858,9 @@ type MonitorSnapshotMeta struct {
 }
 
 type MonitorTimeSeriesMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self              FieldMeta
+	F                 [2]FieldMeta
+	GranularitiesMeta []FieldMeta // granularities
 }
 
 const (
@@ -1007,6 +1014,7 @@ type ClusterSpecMeta struct {
 	InitScriptsMeta               []InitScriptInfoMeta     // init_scripts
 	SparkConfMeta                 map[string]FieldMeta     // spark_conf
 	SparkEnvVarsMeta              map[string]FieldMeta     // spark_env_vars
+	SshPublicKeysMeta             []FieldMeta              // ssh_public_keys
 	WorkerNodeTypeFlexibilityMeta *NodeTypeFlexibilityMeta // worker_node_type_flexibility
 	WorkloadTypeMeta              *WorkloadTypeMeta        // workload_type
 }
@@ -1104,8 +1112,10 @@ const (
 )
 
 type EnvironmentMeta struct {
-	Self FieldMeta
-	F    [7]FieldMeta
+	Self                 FieldMeta
+	F                    [7]FieldMeta
+	DependenciesMeta     []FieldMeta // dependencies
+	JavaDependenciesMeta []FieldMeta // java_dependencies
 }
 
 const (
@@ -1237,8 +1247,9 @@ const (
 )
 
 type MavenLibraryMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self           FieldMeta
+	F              [3]FieldMeta
+	ExclusionsMeta []FieldMeta // exclusions
 }
 
 const (
@@ -1248,8 +1259,9 @@ const (
 )
 
 type NodeTypeFlexibilityMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self                     FieldMeta
+	F                        [2]FieldMeta
+	AlternateNodeTypeIdsMeta []FieldMeta // alternate_node_type_ids
 }
 
 const (
@@ -1321,10 +1333,11 @@ const (
 )
 
 type ArtifactMeta struct {
-	Self      FieldMeta
-	F         [8]FieldMeta
-	FilesMeta []ArtifactFileMeta // files
-	GitMeta   *ArtifactGitMeta   // git
+	Self        FieldMeta
+	F           [8]FieldMeta
+	FilesMeta   []ArtifactFileMeta // files
+	IncludeMeta []FieldMeta        // include
+	GitMeta     *ArtifactGitMeta   // git
 }
 
 const (
@@ -1465,8 +1478,10 @@ const (
 )
 
 type PythonMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self          FieldMeta
+	F             [3]FieldMeta
+	ResourcesMeta []FieldMeta // resources
+	MutatorsMeta  []FieldMeta // mutators
 }
 
 const (
@@ -1578,6 +1593,7 @@ type RootMeta struct {
 	F                [18]FieldMeta
 	VariablesMeta    map[string]*VariableMeta // variables
 	BundleMeta       *BundleMeta              // bundle
+	IncludeMeta      []FieldMeta              // include
 	WorkspaceMeta    *WorkspaceMeta           // workspace
 	ArtifactsMeta    map[string]*ArtifactMeta // artifacts
 	ResourcesMeta    *ResourcesMeta           // resources
@@ -1627,8 +1643,11 @@ const (
 )
 
 type SyncMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self        FieldMeta
+	F           [3]FieldMeta
+	PathsMeta   []FieldMeta // paths
+	IncludeMeta []FieldMeta // include
+	ExcludeMeta []FieldMeta // exclude
 }
 
 const (
@@ -1838,10 +1857,11 @@ const (
 )
 
 type SyncedTableSpecMeta struct {
-	Self                FieldMeta
-	F                   [9]FieldMeta
-	NewPipelineSpecMeta *NewPipelineSpecMeta              // new_pipeline_spec
-	TypeOverridesMeta   []SyncedTableSpecTypeOverrideMeta // type_overrides
+	Self                  FieldMeta
+	F                     [9]FieldMeta
+	NewPipelineSpecMeta   *NewPipelineSpecMeta              // new_pipeline_spec
+	PrimaryKeyColumnsMeta []FieldMeta                       // primary_key_columns
+	TypeOverridesMeta     []SyncedTableSpecTypeOverrideMeta // type_overrides
 }
 
 const (
@@ -1901,9 +1921,10 @@ const (
 )
 
 type AnomalyDetectionConfigMeta struct {
-	Self                     FieldMeta
-	F                        [2]FieldMeta
-	NotificationSettingsMeta *NotificationSettingsMeta // notification_settings
+	Self                       FieldMeta
+	F                          [2]FieldMeta
+	ExcludedTableFullNamesMeta []FieldMeta               // excluded_table_full_names
+	NotificationSettingsMeta   *NotificationSettingsMeta // notification_settings
 }
 
 const (
@@ -1929,6 +1950,7 @@ type DataProfilingConfigMeta struct {
 	InferenceLogMeta         *InferenceLogConfigMeta         // inference_log
 	NotificationSettingsMeta *NotificationSettingsMeta       // notification_settings
 	ScheduleMeta             *CronScheduleMeta               // schedule
+	SlicingExprsMeta         []FieldMeta                     // slicing_exprs
 	SnapshotMeta             *SnapshotConfigMeta             // snapshot
 	TimeSeriesMeta           *TimeSeriesConfigMeta           // time_series
 }
@@ -1957,8 +1979,9 @@ const (
 )
 
 type DataProfilingCustomMetricMeta struct {
-	Self FieldMeta
-	F    [5]FieldMeta
+	Self             FieldMeta
+	F                [5]FieldMeta
+	InputColumnsMeta []FieldMeta // input_columns
 }
 
 const (
@@ -1984,8 +2007,10 @@ const (
 )
 
 type NotificationDestinationMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self               FieldMeta
+	F                  [3]FieldMeta
+	DestinationIdsMeta []FieldMeta // destination_ids
+	EmailAddressesMeta []FieldMeta // email_addresses
 }
 
 const (
@@ -2027,8 +2052,9 @@ type DurationMeta struct {
 }
 
 type LocationsMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self      FieldMeta
+	F         [3]FieldMeta
+	FilesMeta []FieldMeta // files
 }
 
 const (
@@ -2085,8 +2111,9 @@ const (
 )
 
 type GenieAgentColumnConfigMeta struct {
-	Self FieldMeta
-	F    [7]FieldMeta
+	Self         FieldMeta
+	F            [7]FieldMeta
+	SynonymsMeta []FieldMeta // synonyms
 }
 
 const (
@@ -2218,8 +2245,9 @@ const (
 )
 
 type GenieAgentSqlExpressionMeta struct {
-	Self FieldMeta
-	F    [6]FieldMeta
+	Self         FieldMeta
+	F            [6]FieldMeta
+	SynonymsMeta []FieldMeta // synonyms
 }
 
 const (
@@ -2232,8 +2260,9 @@ const (
 )
 
 type GenieAgentSqlFilterMeta struct {
-	Self FieldMeta
-	F    [5]FieldMeta
+	Self         FieldMeta
+	F            [5]FieldMeta
+	SynonymsMeta []FieldMeta // synonyms
 }
 
 const (
@@ -2255,8 +2284,9 @@ const (
 )
 
 type GenieAgentSqlMeasureMeta struct {
-	Self FieldMeta
-	F    [6]FieldMeta
+	Self         FieldMeta
+	F            [6]FieldMeta
+	SynonymsMeta []FieldMeta // synonyms
 }
 
 const (
@@ -2295,6 +2325,7 @@ type GenieAgentSqlParameterDefaultValueMeta struct {
 	Self           FieldMeta
 	F              [2]FieldMeta
 	ValueRangeMeta *GenieAgentSqlParameterDefaultRangeMeta // value_range
+	ValuesMeta     []FieldMeta                             // values
 }
 
 const (
@@ -2632,8 +2663,9 @@ const (
 )
 
 type DbtTaskMeta struct {
-	Self FieldMeta
-	F    [7]FieldMeta
+	Self         FieldMeta
+	F            [7]FieldMeta
+	CommandsMeta []FieldMeta // commands
 }
 
 const (
@@ -2647,8 +2679,9 @@ const (
 )
 
 type DeltaTableSourceMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self                FieldMeta
+	F                   [3]FieldMeta
+	MergeKeyColumnsMeta []FieldMeta // merge_key_columns
 }
 
 const (
@@ -2794,8 +2827,15 @@ const (
 )
 
 type JobEmailNotificationsMeta struct {
-	Self FieldMeta
-	F    [8]FieldMeta
+	Self                                   FieldMeta
+	F                                      [8]FieldMeta
+	OnDurationWarningThresholdExceededMeta []FieldMeta // on_duration_warning_threshold_exceeded
+	OnFailureMeta                          []FieldMeta // on_failure
+	OnMaintenanceCompleteMeta              []FieldMeta // on_maintenance_complete
+	OnMaintenanceStartMeta                 []FieldMeta // on_maintenance_start
+	OnStartMeta                            []FieldMeta // on_start
+	OnStreamingBacklogExceededMeta         []FieldMeta // on_streaming_backlog_exceeded
+	OnSuccessMeta                          []FieldMeta // on_success
 }
 
 const (
@@ -2834,6 +2874,7 @@ const (
 type JobEnvironmentVariablesSpecMeta struct {
 	Self          FieldMeta
 	F             [2]FieldMeta
+	FilesMeta     []FieldMeta          // files
 	VariablesMeta map[string]FieldMeta // variables
 }
 
@@ -2917,8 +2958,9 @@ const (
 )
 
 type ModelTriggerConfigurationMeta struct {
-	Self FieldMeta
-	F    [5]FieldMeta
+	Self        FieldMeta
+	F           [5]FieldMeta
+	AliasesMeta []FieldMeta // aliases
 }
 
 const (
@@ -2953,8 +2995,12 @@ const (
 )
 
 type PipelineParamsMeta struct {
-	Self FieldMeta
-	F    [5]FieldMeta
+	Self                         FieldMeta
+	F                            [5]FieldMeta
+	FullRefreshSelectionMeta     []FieldMeta // full_refresh_selection
+	RefreshFlowSelectionMeta     []FieldMeta // refresh_flow_selection
+	RefreshSelectionMeta         []FieldMeta // refresh_selection
+	ResetCheckpointSelectionMeta []FieldMeta // reset_checkpoint_selection
 }
 
 const (
@@ -2966,9 +3012,13 @@ const (
 )
 
 type PipelineTaskMeta struct {
-	Self           FieldMeta
-	F              [7]FieldMeta
-	ParametersMeta map[string]FieldMeta // parameters
+	Self                         FieldMeta
+	F                            [7]FieldMeta
+	FullRefreshSelectionMeta     []FieldMeta          // full_refresh_selection
+	ParametersMeta               map[string]FieldMeta // parameters
+	RefreshFlowSelectionMeta     []FieldMeta          // refresh_flow_selection
+	RefreshSelectionMeta         []FieldMeta          // refresh_selection
+	ResetCheckpointSelectionMeta []FieldMeta          // reset_checkpoint_selection
 }
 
 const (
@@ -3046,6 +3096,7 @@ type PythonWheelTaskMeta struct {
 	Self                FieldMeta
 	F                   [4]FieldMeta
 	NamedParametersMeta map[string]FieldMeta // named_parameters
+	ParametersMeta      []FieldMeta          // parameters
 }
 
 const (
@@ -3078,10 +3129,14 @@ const (
 type RunJobTaskMeta struct {
 	Self                  FieldMeta
 	F                     [10]FieldMeta
+	DbtCommandsMeta       []FieldMeta          // dbt_commands
+	JarParamsMeta         []FieldMeta          // jar_params
 	JobParametersMeta     map[string]FieldMeta // job_parameters
 	NotebookParamsMeta    map[string]FieldMeta // notebook_params
 	PipelineParamsMeta    *PipelineParamsMeta  // pipeline_params
 	PythonNamedParamsMeta map[string]FieldMeta // python_named_params
+	PythonParamsMeta      []FieldMeta          // python_params
+	SparkSubmitParamsMeta []FieldMeta          // spark_submit_params
 	SqlParamsMeta         map[string]FieldMeta // sql_params
 }
 
@@ -3099,8 +3154,9 @@ const (
 )
 
 type SparkJarTaskMeta struct {
-	Self FieldMeta
-	F    [4]FieldMeta
+	Self           FieldMeta
+	F              [4]FieldMeta
+	ParametersMeta []FieldMeta // parameters
 }
 
 const (
@@ -3111,8 +3167,9 @@ const (
 )
 
 type SparkPythonTaskMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self           FieldMeta
+	F              [3]FieldMeta
+	ParametersMeta []FieldMeta // parameters
 }
 
 const (
@@ -3122,8 +3179,9 @@ const (
 )
 
 type SparkSubmitTaskMeta struct {
-	Self FieldMeta
-	F    [1]FieldMeta
+	Self           FieldMeta
+	F              [1]FieldMeta
+	ParametersMeta []FieldMeta // parameters
 }
 
 const (
@@ -3131,8 +3189,9 @@ const (
 )
 
 type SparseCheckoutMeta struct {
-	Self FieldMeta
-	F    [1]FieldMeta
+	Self         FieldMeta
+	F            [1]FieldMeta
+	PatternsMeta []FieldMeta // patterns
 }
 
 const (
@@ -3284,8 +3343,9 @@ const (
 )
 
 type SubscriptionAttachmentPageAttachmentMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self        FieldMeta
+	F           [2]FieldMeta
+	PageIdsMeta []FieldMeta // page_ids
 }
 
 const (
@@ -3304,8 +3364,9 @@ const (
 )
 
 type TableUpdateTriggerConfigurationMeta struct {
-	Self FieldMeta
-	F    [4]FieldMeta
+	Self           FieldMeta
+	F              [4]FieldMeta
+	TableNamesMeta []FieldMeta // table_names
 }
 
 const (
@@ -3405,8 +3466,15 @@ const (
 )
 
 type TaskEmailNotificationsMeta struct {
-	Self FieldMeta
-	F    [8]FieldMeta
+	Self                                   FieldMeta
+	F                                      [8]FieldMeta
+	OnDurationWarningThresholdExceededMeta []FieldMeta // on_duration_warning_threshold_exceeded
+	OnFailureMeta                          []FieldMeta // on_failure
+	OnMaintenanceCompleteMeta              []FieldMeta // on_maintenance_complete
+	OnMaintenanceStartMeta                 []FieldMeta // on_maintenance_start
+	OnStartMeta                            []FieldMeta // on_start
+	OnStreamingBacklogExceededMeta         []FieldMeta // on_streaming_backlog_exceeded
+	OnSuccessMeta                          []FieldMeta // on_success
 }
 
 const (
@@ -3722,6 +3790,7 @@ type ml_DeltaTableSourceMeta struct {
 	Self              FieldMeta
 	F                 [7]FieldMeta
 	DatePartitionMeta *DatePartitionMeta // date_partition
+	EntityColumnsMeta []FieldMeta        // entity_columns
 }
 
 const (
@@ -3802,11 +3871,14 @@ const (
 )
 
 type FeatureLookupMeta struct {
-	Self               FieldMeta
-	F                  [7]FieldMeta
-	DefaultValuesMeta  []DefaultValueMeta // default_values
-	LookbackWindowMeta *DurationMeta      // lookback_window
-	RenameOutputsMeta  []RenameOutputMeta // rename_outputs
+	Self                    FieldMeta
+	F                       [7]FieldMeta
+	DefaultValuesMeta       []DefaultValueMeta // default_values
+	FeatureNamesMeta        []FieldMeta        // feature_names
+	LookbackWindowMeta      *DurationMeta      // lookback_window
+	LookupKeysMeta          []FieldMeta        // lookup_keys
+	RenameOutputsMeta       []RenameOutputMeta // rename_outputs
+	TimestampLookupKeysMeta []FieldMeta        // timestamp_lookup_keys
 }
 
 const (
@@ -4049,9 +4121,11 @@ const (
 )
 
 type MaterializationDurationWarningNotificationMeta struct {
-	Self          FieldMeta
-	F             [3]FieldMeta
-	ThresholdMeta *DurationMeta // threshold
+	Self               FieldMeta
+	F                  [3]FieldMeta
+	DestinationIdsMeta []FieldMeta   // destination_ids
+	EmailAddressesMeta []FieldMeta   // email_addresses
+	ThresholdMeta      *DurationMeta // threshold
 }
 
 const (
@@ -4061,8 +4135,10 @@ const (
 )
 
 type MaterializationFailureNotificationMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self               FieldMeta
+	F                  [2]FieldMeta
+	DestinationIdsMeta []FieldMeta // destination_ids
+	EmailAddressesMeta []FieldMeta // email_addresses
 }
 
 const (
@@ -4085,8 +4161,10 @@ const (
 )
 
 type MaterializationSuccessNotificationMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self               FieldMeta
+	F                  [2]FieldMeta
+	DestinationIdsMeta []FieldMeta // destination_ids
+	EmailAddressesMeta []FieldMeta // email_addresses
 }
 
 const (
@@ -4204,8 +4282,9 @@ const (
 )
 
 type PipRequirementsMeta struct {
-	Self FieldMeta
-	F    [1]FieldMeta
+	Self             FieldMeta
+	F                [1]FieldMeta
+	RequirementsMeta []FieldMeta // requirements
 }
 
 const (
@@ -4268,6 +4347,7 @@ type SdpSourceMeta struct {
 	Self              FieldMeta
 	F                 [8]FieldMeta
 	DatePartitionMeta *DatePartitionMeta // date_partition
+	InputTablesMeta   []FieldMeta        // input_tables
 }
 
 const (
@@ -4469,8 +4549,13 @@ const (
 )
 
 type AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsMeta struct {
-	Self FieldMeta
-	F    [6]FieldMeta
+	Self                            FieldMeta
+	F                               [6]FieldMeta
+	CalculatedMetricsMeta           []FieldMeta // calculated_metrics
+	DimensionsMeta                  []FieldMeta // dimensions
+	IncludeSpecificReportSuitesMeta []FieldMeta // include_specific_report_suites
+	MetricsMeta                     []FieldMeta // metrics
+	SegmentsMeta                    []FieldMeta // segments
 }
 
 const (
@@ -4526,8 +4611,9 @@ const (
 )
 
 type ConfluenceConnectorOptionsMeta struct {
-	Self FieldMeta
-	F    [1]FieldMeta
+	Self                        FieldMeta
+	F                           [1]FieldMeta
+	IncludeConfluenceSpacesMeta []FieldMeta // include_confluence_spaces
 }
 
 const (
@@ -4670,8 +4756,10 @@ const (
 )
 
 type FiltersMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self        FieldMeta
+	F           [2]FieldMeta
+	ExcludeMeta []FieldMeta // exclude
+	IncludeMeta []FieldMeta // include
 }
 
 const (
@@ -4689,8 +4777,11 @@ const (
 )
 
 type GoogleAdsCustomReportOptionsMeta struct {
-	Self FieldMeta
-	F    [4]FieldMeta
+	Self               FieldMeta
+	F                  [4]FieldMeta
+	MetricsMeta        []FieldMeta // metrics
+	ResourceFieldsMeta []FieldMeta // resource_fields
+	SegmentsMeta       []FieldMeta // segments
 }
 
 const (
@@ -4790,8 +4881,9 @@ const (
 )
 
 type IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta struct {
-	Self FieldMeta
-	F    [3]FieldMeta
+	Self              FieldMeta
+	F                 [3]FieldMeta
+	CursorColumnsMeta []FieldMeta // cursor_columns
 }
 
 const (
@@ -4824,8 +4916,9 @@ const (
 )
 
 type JiraConnectorOptionsMeta struct {
-	Self FieldMeta
-	F    [1]FieldMeta
+	Self                  FieldMeta
+	F                     [1]FieldMeta
+	IncludeJiraSpacesMeta []FieldMeta // include_jira_spaces
 }
 
 const (
@@ -4850,6 +4943,7 @@ type KafkaOptionsMeta struct {
 	F                    [7]FieldMeta
 	ClientConfigMeta     map[string]FieldMeta // client_config
 	KeyTransformerMeta   *TransformerMeta     // key_transformer
+	TopicsMeta           []FieldMeta          // topics
 	ValueTransformerMeta *TransformerMeta     // value_transformer
 }
 
@@ -4876,8 +4970,9 @@ const (
 )
 
 type LinkedInAdsOptionsLinkedInAdsCustomReportOptionsMeta struct {
-	Self FieldMeta
-	F    [4]FieldMeta
+	Self        FieldMeta
+	F           [4]FieldMeta
+	MetricsMeta []FieldMeta // metrics
 }
 
 const (
@@ -4902,9 +4997,12 @@ const (
 )
 
 type MetaMarketingOptionsMeta struct {
-	Self                    FieldMeta
-	F                       [9]FieldMeta
-	CustomReportOptionsMeta *MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta // custom_report_options
+	Self                         FieldMeta
+	F                            [9]FieldMeta
+	ActionAttributionWindowsMeta []FieldMeta                                               // action_attribution_windows
+	ActionBreakdownsMeta         []FieldMeta                                               // action_breakdowns
+	BreakdownsMeta               []FieldMeta                                               // breakdowns
+	CustomReportOptionsMeta      *MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta // custom_report_options
 }
 
 const (
@@ -4920,8 +5018,11 @@ const (
 )
 
 type MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta struct {
-	Self FieldMeta
-	F    [6]FieldMeta
+	Self                         FieldMeta
+	F                            [6]FieldMeta
+	ActionAttributionWindowsMeta []FieldMeta // action_attribution_windows
+	ActionBreakdownsMeta         []FieldMeta // action_breakdowns
+	BreakdownsMeta               []FieldMeta // breakdowns
 }
 
 const (
@@ -4943,8 +5044,10 @@ const (
 )
 
 type NotificationsMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self                FieldMeta
+	F                   [2]FieldMeta
+	AlertsMeta          []FieldMeta // alerts
+	EmailRecipientsMeta []FieldMeta // email_recipients
 }
 
 const (
@@ -4976,8 +5079,15 @@ const (
 )
 
 type OutlookOptionsMeta struct {
-	Self FieldMeta
-	F    [10]FieldMeta
+	Self                 FieldMeta
+	F                    [10]FieldMeta
+	FolderFilterMeta     []FieldMeta // folder_filter
+	IncludeFoldersMeta   []FieldMeta // include_folders
+	IncludeMailboxesMeta []FieldMeta // include_mailboxes
+	IncludeSendersMeta   []FieldMeta // include_senders
+	IncludeSubjectsMeta  []FieldMeta // include_subjects
+	SenderFilterMeta     []FieldMeta // sender_filter
+	SubjectFilterMeta    []FieldMeta // subject_filter
 }
 
 const (
@@ -5014,6 +5124,7 @@ type PipelineClusterMeta struct {
 	InitScriptsMeta     []InitScriptInfoMeta          // init_scripts
 	SparkConfMeta       map[string]FieldMeta          // spark_conf
 	SparkEnvVarsMeta    map[string]FieldMeta          // spark_env_vars
+	SshPublicKeysMeta   []FieldMeta                   // ssh_public_keys
 }
 
 const (
@@ -5080,8 +5191,9 @@ const (
 )
 
 type PipelineTestEnvironmentMeta struct {
-	Self FieldMeta
-	F    [1]FieldMeta
+	Self             FieldMeta
+	F                [1]FieldMeta
+	DependenciesMeta []FieldMeta // dependencies
 }
 
 const (
@@ -5123,8 +5235,9 @@ const (
 )
 
 type PipelinesEnvironmentMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self             FieldMeta
+	F                [2]FieldMeta
+	DependenciesMeta []FieldMeta // dependencies
 }
 
 const (
@@ -5188,8 +5301,10 @@ const (
 )
 
 type RedditAdsOptionsRedditAdsCustomReportOptionsMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self           FieldMeta
+	F              [2]FieldMeta
+	BreakdownsMeta []FieldMeta // breakdowns
+	FieldsMeta     []FieldMeta // fields
 }
 
 const (
@@ -5331,7 +5446,12 @@ type TableSpecificConfigMeta struct {
 	Self                          FieldMeta
 	F                             [14]FieldMeta
 	AutoFullRefreshPolicyMeta     *AutoFullRefreshPolicyMeta                                                   // auto_full_refresh_policy
+	ClusteringColumnsMeta         []FieldMeta                                                                  // clustering_columns
+	ExcludeColumnsMeta            []FieldMeta                                                                  // exclude_columns
+	IncludeColumnsMeta            []FieldMeta                                                                  // include_columns
+	PrimaryKeysMeta               []FieldMeta                                                                  // primary_keys
 	QueryBasedConnectorConfigMeta *IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta // query_based_connector_config
+	SequenceByMeta                []FieldMeta                                                                  // sequence_by
 	TablePropertiesMeta           map[string]FieldMeta                                                         // table_properties
 	WorkdayReportParametersMeta   *IngestionPipelineDefinitionWorkdayReportParametersMeta                      // workday_report_parameters
 }
@@ -5357,6 +5477,8 @@ type TikTokAdsOptionsMeta struct {
 	Self                    FieldMeta
 	F                       [8]FieldMeta
 	CustomReportOptionsMeta *TikTokAdsOptionsTikTokAdsCustomReportOptionsMeta // custom_report_options
+	DimensionsMeta          []FieldMeta                                       // dimensions
+	MetricsMeta             []FieldMeta                                       // metrics
 }
 
 const (
@@ -5371,8 +5493,10 @@ const (
 )
 
 type TikTokAdsOptionsTikTokAdsCustomReportOptionsMeta struct {
-	Self FieldMeta
-	F    [5]FieldMeta
+	Self           FieldMeta
+	F              [5]FieldMeta
+	DimensionsMeta []FieldMeta // dimensions
+	MetricsMeta    []FieldMeta // metrics
 }
 
 const (
@@ -5592,11 +5716,13 @@ type AppMeta struct {
 	ComputeStatusMeta               *ComputeStatusMeta               // compute_status
 	DefaultGitSourceMeta            *GitSourceMeta                   // default_git_source
 	EffectiveResourcesMeta          []AppResourceMeta                // effective_resources
+	EffectiveUserApiScopesMeta      []FieldMeta                      // effective_user_api_scopes
 	GitRepositoryMeta               *GitRepositoryMeta               // git_repository
 	GitSourceMeta                   *GitSourceMeta                   // git_source
 	PendingDeploymentMeta           *AppDeploymentMeta               // pending_deployment
 	ResourcesMeta                   []AppResourceMeta                // resources
 	TelemetryExportDestinationsMeta []TelemetryExportDestinationMeta // telemetry_export_destinations
+	UserApiScopesMeta               []FieldMeta                      // user_api_scopes
 	LifecycleMeta                   *LifecycleWithStartedMeta        // lifecycle
 	ConfigMeta                      *AppConfigMeta                   // config
 	PermissionsMeta                 []AppPermissionMeta              // permissions
@@ -5650,9 +5776,10 @@ const (
 )
 
 type AppConfigMeta struct {
-	Self    FieldMeta
-	F       [2]FieldMeta
-	EnvMeta []AppEnvVarMeta // env
+	Self        FieldMeta
+	F           [2]FieldMeta
+	CommandMeta []FieldMeta     // command
+	EnvMeta     []AppEnvVarMeta // env
 }
 
 const (
@@ -5726,6 +5853,7 @@ type ClusterMeta struct {
 	InitScriptsMeta               []InitScriptInfoMeta      // init_scripts
 	SparkConfMeta                 map[string]FieldMeta      // spark_conf
 	SparkEnvVarsMeta              map[string]FieldMeta      // spark_env_vars
+	SshPublicKeysMeta             []FieldMeta               // ssh_public_keys
 	WorkerNodeTypeFlexibilityMeta *NodeTypeFlexibilityMeta  // worker_node_type_flexibility
 	WorkloadTypeMeta              *WorkloadTypeMeta         // workload_type
 	LifecycleMeta                 *LifecycleWithStartedMeta // lifecycle
@@ -5980,6 +6108,7 @@ type FeatureMeta struct {
 	CreatedAtMeta        *TimeMeta             // created_at
 	EntitiesMeta         []EntityColumnMeta    // entities
 	FunctionMeta         *FunctionMeta         // function
+	InputsMeta           []FieldMeta           // inputs
 	LineageContextMeta   *LineageContextMeta   // lineage_context
 	SourceMeta           *DataSourceMeta       // source
 	TimeWindowMeta       *TimeWindowMeta       // time_window
@@ -6013,6 +6142,7 @@ type FeatureSpecMeta struct {
 	Self                     FieldMeta
 	F                        [9]FieldMeta
 	LifecycleMeta            *LifecycleMeta            // lifecycle
+	ExcludeColumnsMeta       []FieldMeta               // exclude_columns
 	ExtraPipRequirementsMeta *PipRequirementsMeta      // extra_pip_requirements
 	FeaturesMeta             []FeaturesMeta            // features
 	GrantsMeta               []PrivilegeAssignmentMeta // grants
@@ -6082,17 +6212,18 @@ const (
 )
 
 type InstancePoolMeta struct {
-	Self                      FieldMeta
-	F                         [21]FieldMeta
-	LifecycleMeta             *LifecycleMeta                   // lifecycle
-	AwsAttributesMeta         *InstancePoolAwsAttributesMeta   // aws_attributes
-	AzureAttributesMeta       *InstancePoolAzureAttributesMeta // azure_attributes
-	CustomTagsMeta            map[string]FieldMeta             // custom_tags
-	DiskSpecMeta              *DiskSpecMeta                    // disk_spec
-	GcpAttributesMeta         *InstancePoolGcpAttributesMeta   // gcp_attributes
-	NodeTypeFlexibilityMeta   *NodeTypeFlexibilityMeta         // node_type_flexibility
-	PreloadedDockerImagesMeta []DockerImageMeta                // preloaded_docker_images
-	PermissionsMeta           []InstancePoolPermissionMeta     // permissions
+	Self                       FieldMeta
+	F                          [21]FieldMeta
+	LifecycleMeta              *LifecycleMeta                   // lifecycle
+	AwsAttributesMeta          *InstancePoolAwsAttributesMeta   // aws_attributes
+	AzureAttributesMeta        *InstancePoolAzureAttributesMeta // azure_attributes
+	CustomTagsMeta             map[string]FieldMeta             // custom_tags
+	DiskSpecMeta               *DiskSpecMeta                    // disk_spec
+	GcpAttributesMeta          *InstancePoolGcpAttributesMeta   // gcp_attributes
+	NodeTypeFlexibilityMeta    *NodeTypeFlexibilityMeta         // node_type_flexibility
+	PreloadedDockerImagesMeta  []DockerImageMeta                // preloaded_docker_images
+	PreloadedSparkVersionsMeta []FieldMeta                      // preloaded_spark_versions
+	PermissionsMeta            []InstancePoolPermissionMeta     // permissions
 }
 
 const (
@@ -6208,11 +6339,16 @@ const (
 type JobRunMeta struct {
 	Self                  FieldMeta
 	F                     [20]FieldMeta
+	DbtCommandsMeta       []FieldMeta          // dbt_commands
+	JarParamsMeta         []FieldMeta          // jar_params
 	JobParametersMeta     map[string]FieldMeta // job_parameters
 	NotebookParamsMeta    map[string]FieldMeta // notebook_params
+	OnlyMeta              []FieldMeta          // only
 	PipelineParamsMeta    *PipelineParamsMeta  // pipeline_params
 	PythonNamedParamsMeta map[string]FieldMeta // python_named_params
+	PythonParamsMeta      []FieldMeta          // python_params
 	QueueMeta             *QueueSettingsMeta   // queue
+	SparkSubmitParamsMeta []FieldMeta          // spark_submit_params
 	SqlParamsMeta         map[string]FieldMeta // sql_params
 	LifecycleMeta         *JobRunLifecycleMeta // lifecycle
 }
@@ -6621,10 +6757,13 @@ const (
 )
 
 type PostgresDataApiMeta struct {
-	Self                    FieldMeta
-	F                       [14]FieldMeta
-	LifecycleMeta           *LifecycleMeta // lifecycle
-	JwtCacheMaxLifetimeMeta *DurationMeta  // jwt_cache_max_lifetime
+	Self                         FieldMeta
+	F                            [14]FieldMeta
+	LifecycleMeta                *LifecycleMeta // lifecycle
+	DbExtraSearchPathMeta        []FieldMeta    // db_extra_search_path
+	DbSchemasMeta                []FieldMeta    // db_schemas
+	JwtCacheMaxLifetimeMeta      *DurationMeta  // jwt_cache_max_lifetime
+	ServerCorsAllowedOriginsMeta []FieldMeta    // server_cors_allowed_origins
 }
 
 const (
@@ -6757,12 +6896,13 @@ const (
 )
 
 type PostgresSyncedTableMeta struct {
-	Self                FieldMeta
-	F                   [17]FieldMeta
-	LifecycleMeta       *LifecycleMeta                               // lifecycle
-	ExtraColumnsMeta    []SyncedTableSyncedTableSpecExtraColumnMeta  // extra_columns
-	NewPipelineSpecMeta *postgres_NewPipelineSpecMeta                // new_pipeline_spec
-	TypeOverridesMeta   []SyncedTableSyncedTableSpecTypeOverrideMeta // type_overrides
+	Self                  FieldMeta
+	F                     [17]FieldMeta
+	LifecycleMeta         *LifecycleMeta                               // lifecycle
+	ExtraColumnsMeta      []SyncedTableSyncedTableSpecExtraColumnMeta  // extra_columns
+	NewPipelineSpecMeta   *postgres_NewPipelineSpecMeta                // new_pipeline_spec
+	PrimaryKeyColumnsMeta []FieldMeta                                  // primary_key_columns
+	TypeOverridesMeta     []SyncedTableSyncedTableSpecTypeOverrideMeta // type_overrides
 }
 
 const (
@@ -6794,6 +6934,7 @@ type QualityMonitorMeta struct {
 	InferenceLogMeta             *MonitorInferenceLogMeta             // inference_log
 	NotificationsMeta            *MonitorNotificationsMeta            // notifications
 	ScheduleMeta                 *MonitorCronScheduleMeta             // schedule
+	SlicingExprsMeta             []FieldMeta                          // slicing_exprs
 	SnapshotMeta                 *MonitorSnapshotMeta                 // snapshot
 	TimeSeriesMeta               *MonitorTimeSeriesMeta               // time_series
 }
@@ -7129,9 +7270,11 @@ const (
 )
 
 type AiGatewayGuardrailParametersMeta struct {
-	Self    FieldMeta
-	F       [4]FieldMeta
-	PiiMeta *AiGatewayGuardrailPiiBehaviorMeta // pii
+	Self                FieldMeta
+	F                   [4]FieldMeta
+	InvalidKeywordsMeta []FieldMeta                        // invalid_keywords
+	PiiMeta             *AiGatewayGuardrailPiiBehaviorMeta // pii
+	ValidTopicsMeta     []FieldMeta                        // valid_topics
 }
 
 const (
@@ -7291,8 +7434,10 @@ const (
 )
 
 type EmailNotificationsMeta struct {
-	Self FieldMeta
-	F    [2]FieldMeta
+	Self                FieldMeta
+	F                   [2]FieldMeta
+	OnUpdateFailureMeta []FieldMeta // on_update_failure
+	OnUpdateSuccessMeta []FieldMeta // on_update_success
 }
 
 const (
@@ -7741,6 +7886,8 @@ const (
 type DeltaSyncVectorIndexSpecRequestMeta struct {
 	Self                       FieldMeta
 	F                          [7]FieldMeta
+	ColumnsToIndexMeta         []FieldMeta                 // columns_to_index
+	ColumnsToSyncMeta          []FieldMeta                 // columns_to_sync
 	EmbeddingSourceColumnsMeta []EmbeddingSourceColumnMeta // embedding_source_columns
 	EmbeddingVectorColumnsMeta []EmbeddingVectorColumnMeta // embedding_vector_columns
 }

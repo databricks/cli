@@ -245,10 +245,13 @@ let app_ref_re    = "\$\{resources\.(\w+)\.([^.]+)\.\w+\}"
 # A file whose text is JSON null is not absent for Go: readVariablesFromFile rejects any top-level value that is not an object.
 let overrides_text = stat(bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json") == "absent" ? absent : read(bundle_root + "/.databricks/bundle/" + bundle.target + "/variable-overrides.json")
 let overrides_file = is_set(overrides_text) ? from_json(overrides_text) : absent
-let sync.abs     = sync.paths@resolved.map(p, abs(dir(file_of(p)) / p))
-# shallowest ancestor-or-self of root dir containing every sync.abs: the last such in nearest-first order
-let sync_roots   = flatten([[bundle_root], ancestors(bundle_root)]).filter(a, sync.abs.all(s, under(s, a)))
-let sync.root    = len(sync_roots) > 0 ? sync_roots[len(sync_roots) - 1] : absent
+let sync.abs     = sync.paths@resolved.map(p, abs(dir(file_of(p)) + "/" + p))
+# the nearest ancestor-or-self of the bundle root that contains every sync path: Go takes, per path, the innermost
+# folder that holds it (sync_infer_root.go computeRoot), and the shallowest of those (the bundle root when all are inside)
+let sync_roots   = ancestors(bundle_root + "/x").filter(a, sync.abs.all(s, under(s, a)))
+# no sync paths is the default ["."], the bundle root. It is decided here, not by the default: the include and
+# exclude xforms need the root before sync.paths is defaulted and rewritten (the sync.paths node runs after them)
+let sync.root    = !is_set(sync.paths@resolved) ? bundle_root : len(sync_roots) > 0 ? sync_roots[0] : absent
 #   none → E: not reachable while ancestors reach "/"; Go errors per sync path ("invalid sync path")
 ## 8  FIELDS
 
@@ -300,8 +303,9 @@ bundle.git.origin_url : Str
   default   git.origin_url
 bundle.git.actual_branch : Str
   managed   git.branch
+# Go load_git_details.go:31-33: without a repository the worktree is the sync root, so the path is relative to it
 bundle.git.bundle_root_path : Str
-  managed   rel(git.worktree ?? bundle_root, bundle_root)
+  managed   rel(git.worktree ?? sync.root, bundle_root)
 
 ### sync
 sync.paths : list(Str)
@@ -309,8 +313,8 @@ sync.paths : list(Str)
   xform     .map(p, rel(sync.root, abs(dir(file_of(p)) + "/" + p)))
 sync.{include, exclude} : list(Str)
   xform     .map(p, slash(rel(sync.root, abs(dir(file_of(p)) + "/" + p))))
-  check     inside_base(.)                                                              W  matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)   Δ8
-  check     .@userconfig.all(p, rel(sync.root, dir(file_of(p))) == "." || !(starts_with(p, "!") || ends_with(p, "/") || !contains(p, "/")))   W  pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)   Δ42
+  check     !is_set(.) || inside_base(.)                                                W  matches no file: the pattern resolves outside the sync root (Go validate_sync_patterns.go)   Δ8
+  check     !is_set(.@userconfig) || .@userconfig.all(p, rel(sync.root, dir(file_of(p))) == "." || !(starts_with(p, "!") || ends_with(p, "/") || !contains(p, "/")))   W  pattern of a non-root file is joined to its folder; its meaning changes (Go rewrite_sync_paths.go)   Δ42
 
 ### workspace
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account,

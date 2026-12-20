@@ -370,6 +370,9 @@ func (c *compiler) convFor(p *ppath, v val) string {
 
 // goBase is the Go base type of a leaf path, which the setters and getters use.
 func goBase(p *ppath) string {
+	if listWithMetas(p) {
+		return "[]string"
+	}
 	if p.leaf == nil {
 		return "any"
 	}

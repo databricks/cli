@@ -56,6 +56,7 @@ func Ne[T comparable](x, y Opt[T]) Opt[bool] { return Bool(!x.Ok || !y.Ok || x.V
 
 // Le is a <= b.
 func Le[T cmp.Ordered](a, b Opt[T]) Opt[bool] { return Bool(a.Ok && b.Ok && a.V <= b.V) }
+func Gt[T cmp.Ordered](a, b Opt[T]) Opt[bool] { return Bool(a.Ok && b.Ok && a.V > b.V) }
 
 // Not is !x.
 func Not(x Opt[bool]) Opt[bool] { return Bool(!Truthy(x)) }
@@ -194,6 +195,43 @@ func StripMarks(s Opt[string]) Opt[string] {
 	out, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), s.V)
 	if err != nil {
 		return Opt[string]{}
+	}
+	return Some(out)
+}
+
+// Abs is abs(p): the cleaned absolute path (filepath.Abs). Only a relative p reads the working folder.
+func Abs(p Opt[string]) Opt[string] {
+	if !p.Ok {
+		return p
+	}
+	a, err := filepath.Abs(p.V)
+	if err != nil {
+		return Opt[string]{}
+	}
+	return Some(a)
+}
+
+// Slash is slash(s): the path with the host separators made slashes (filepath.ToSlash).
+func Slash(s Opt[string]) Opt[string] {
+	if !s.Ok {
+		return s
+	}
+	return Some(filepath.ToSlash(s.V))
+}
+
+// Ancestors is ancestors(p): the folders that contain p, nearest first, ending at the root.
+func Ancestors(p Opt[string]) Opt[[]string] {
+	if !p.Ok {
+		return Opt[[]string]{}
+	}
+	var out []string
+	for d := filepath.Dir(p.V); ; {
+		out = append(out, d)
+		up := filepath.Dir(d)
+		if up == d {
+			break
+		}
+		d = up
 	}
 	return Some(out)
 }

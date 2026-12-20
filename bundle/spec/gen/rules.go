@@ -19,6 +19,9 @@ var sliceNodes = []string{
 	"bundle.mode",
 	"bundle.cluster_id",
 	"bundle",
+	"sync.paths",
+	"sync.include",
+	"sync.exclude",
 	"bundle.git.branch",
 	"bundle.git.commit",
 	"bundle.git.origin_url",
@@ -60,7 +63,6 @@ var handBuiltins = map[string]handBuiltin{
 	"var_flag":       {"s.varFlag", "any"},
 	"overrides_file": {"s.overridesFile", "any"},
 	"bundle_root":    {"s.bundleRoot", "string"},
-	"in_ws":          {"s.inWorkspace", "bool"},
 }
 
 // compiler turns the rules of the slice into Go. It inlines lets and functions at the AST level, so
@@ -82,6 +84,8 @@ type compiler struct {
 	// the values a reference in the node may name: a soft edge, dropped when it would close a cycle.
 	reads    map[string]bool
 	refReads map[string]bool
+	// preReads are the shapes read before their field's xform (@resolved), see noteRead.
+	preReads map[string]bool
 }
 
 // val is a compiled expression: a Go expression of type rt.Opt[ty] (scalar), or a path into the
@@ -96,10 +100,14 @@ type val struct {
 	// effect is the name of an effect value ("user", "git"): its fields are read through the
 	// engine's effect accessors, and it is never a path in the tree.
 	effect string
+	// elemMeta is the Go expression of the meta of a list element that keeps its location, for file_of.
+	elemMeta string
 }
 
 // ppath is a path from the root: field and key segments. leaf is the scalar field it ends at.
 type ppath struct {
+	// pre is set for a path read with @resolved: its value is the one before its field's own xform.
+	pre  bool
 	segs []pseg
 	unit *Unit
 	leaf *Field
@@ -153,6 +161,8 @@ type nodeRules struct {
 	reads   map[string]bool
 	// refReads are the soft reads of references (see compiler.refReads)
 	refReads map[string]bool
+	// preReads are the shapes read before their field's xform (@resolved), see noteRead.
+	preReads map[string]bool
 }
 
 // expandHeader turns a header of the spec into the node patterns it names. Relative headers of the
@@ -348,12 +358,14 @@ func emitRules(spec *dspec.File, src string, s *Schema, e *emitter) (string, err
 	for _, n := range nodes {
 		c.reads = map[string]bool{}
 		c.refReads = map[string]bool{}
+		c.preReads = map[string]bool{}
 		body, err := c.compileNode(n)
 		if err != nil {
 			return "", fmt.Errorf("node %s: %w", n.pattern, err)
 		}
 		n.reads = c.reads
 		n.refReads = c.refReads
+		n.preReads = c.preReads
 		bodies = append(bodies, body)
 	}
 	aliases, err := aliasStep(spec, s)
@@ -581,6 +593,14 @@ func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, error) {
 			under := n.pattern == m.pattern || strings.HasPrefix(n.pattern, m.pattern+".")
 			if under && m.pattern != n.pattern && !reach(m.pattern, n.pattern, map[string]bool{}) {
 				deps[n.pattern] = append(deps[n.pattern], m.pattern)
+			}
+		}
+	}
+	// A pre-xform read is the reverse edge: the field's node waits for the reader.
+	for _, n := range nodes {
+		for shape := range n.preReads {
+			if o := owner(shape); o != "" && o != n.pattern && !reach(n.pattern, o, map[string]bool{}) {
+				deps[o] = append(deps[o], n.pattern)
 			}
 		}
 	}

@@ -37,8 +37,58 @@ func (c *compiler) methodName(prefix string, p *ppath) string {
 func (c *compiler) used(name string) bool { return c.usedNames[name] }
 
 // getterCall reads a leaf path. Every path the node reads is recorded, for the order of the nodes.
-func (c *compiler) getterCall(p *ppath) string {
+// noteRead records the shape of a path the node reads, for ordering (see orderNodes).
+func (c *compiler) noteRead(p *ppath) {
+	if p.pre {
+		c.preReads[p.shape()] = true
+		return
+	}
 	c.reads[p.shape()] = true
+}
+
+// listWithMetas is a path to a list of strings that keeps the meta of each element (hasElemMetas).
+func listWithMetas(p *ppath) bool {
+	if len(p.segs) == 0 {
+		return false
+	}
+	f := p.segs[len(p.segs)-1].field
+	return f != nil && hasElemMetas(f)
+}
+
+// listGetterCalls are the calls that read a list of strings and the metas of its elements, aligned
+// with it. Both are generated methods of the path (genListGet).
+func (c *compiler) listGetterCalls(p *ppath) (string, string) {
+	get, metas := c.genListGet(p)
+	c.noteRead(p)
+	keys := strings.Join(p.keyArgs(), ", ")
+	return fmt.Sprintf("s.%s(%s)", get, keys), fmt.Sprintf("s.%s(%s)", metas, keys)
+}
+
+// genListGet emits the value and the element metas of a list of strings at path p. Both nil-check
+// the path like a scalar getter: a missing list is absent, and no metas are returned for it.
+func (c *compiler) genListGet(p *ppath) (string, string) {
+	get, metas := c.methodName("list", p), c.methodName("metas", p)
+	if c.emitted[get] {
+		return get, metas
+	}
+	c.emitted[get] = true
+	ir := c.lower(p, false)
+	w := &walker{c: c, fail: "return rt.Opt[[]string]{}"}
+	leaf := w.walkTo(ir)
+	if leaf == nil {
+		panic("list getter of an object path " + p.shape())
+	}
+	w.line("if %s.F[%s].Pres != Set {\n\t\treturn rt.Opt[[]string]{}\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) rt.Opt[[]string] {\n%s\treturn rt.Some(%s.%s)\n}\n\n", get, keyParams(p), w.sb.String(), w.ci, leaf.Access))
+
+	mw := &walker{c: c, fail: "return nil"}
+	mleaf := mw.walkTo(ir)
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) []FieldMeta {\n%s\t_ = %s\n\treturn %s.%sMeta\n}\n\n", metas, keyParams(p), mw.sb.String(), mw.ci, mw.mi, mleaf.Name))
+	return get, metas
+}
+
+func (c *compiler) getterCall(p *ppath) string {
+	c.noteRead(p)
 	return fmt.Sprintf("s.%s(%s)", c.genGet(p), strings.Join(p.keyArgs(), ", "))
 }
 

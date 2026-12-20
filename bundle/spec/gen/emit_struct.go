@@ -96,6 +96,9 @@ func (e *emitter) childMetaType(f *Field) string {
 		if f.Elem.Kind == KObj {
 			return "[]" + e.id(f.Elem.Unit) + "Meta"
 		}
+		if hasElemMetas(f) {
+			return "[]FieldMeta"
+		}
 	case KMap:
 		if f.Elem.Kind == KObj {
 			return "map[" + f.KeyType + "]*" + e.id(f.Elem.Unit) + "Meta"
@@ -187,6 +190,8 @@ func (e *emitter) emitField(w *strings.Builder, u *Unit, f *Field) error {
 	case KList:
 		if f.Elem.Kind == KObj {
 			e.emitObjectList(w, f, acc, mf)
+		} else if hasElemMetas(f) {
+			fmt.Fprintf(w, "\t\tif x, em, ok := %s(d, v, %s); ok {\n\t\t\t%s = x\n\t\t\tm.%sMeta = em\n\t\t}\n", e.elemsHelper(f), mf, acc, f.Name)
 		} else {
 			fmt.Fprintf(w, "\t\tif x, ok := %s(d, v, %s); ok {\n\t\t\t%s = x\n\t\t}\n", e.plainHelper(f), mf, acc)
 		}
@@ -305,6 +310,30 @@ func (e *emitter) emitObjectMap(w *strings.Builder, f *Field, acc, mf string) {
 
 // plainHelper names the generated decoder of a plain value of type f.GoType, and writes it the first
 // time. The decoder is a function of the field's type, so a list of lists gets one helper per level.
+// hasElemMetas is whether a list of strings keeps the meta of each element: the spec's file_of reads
+// where an element was written (sync paths, include and exclude are relative to that file).
+func hasElemMetas(f *Field) bool {
+	return f.Kind == KList && f.Elem.Kind == KString && f.Elem.GoType == "string"
+}
+
+// elemsHelper is the decoder of a list of strings that also returns the meta of each element. It
+// reads the elements as the plain decoder does, so the two agree on what is kept and what is dropped.
+func (e *emitter) elemsHelper(f *Field) string {
+	name := "decodeElems" + plainIdent(f.GoType)
+	if e.plainFuncs[name] != "" {
+		return name
+	}
+	e.plainFuncs[name] = name
+	fmt.Fprintf(&e.plain, "// %s decodes a %s and the meta of each kept element, aligned with it.\n", name, f.GoType)
+	fmt.Fprintf(&e.plain, "func %s(d *decoder, n *yaml.Node, m *FieldMeta) (%s, []FieldMeta, bool) {\n", name, f.GoType)
+	fmt.Fprintf(&e.plain, "\titems, ok := d.sequence(n, m)\n\tif !ok {\n\t\treturn nil, false\n\t}\n")
+	fmt.Fprintf(&e.plain, "\tout := make(%s, 0, len(items))\n\tmetas := make([]FieldMeta, 0, len(items))\n", f.GoType)
+	fmt.Fprintf(&e.plain, "\tfor _, it := range items {\n\t\td.pushIndex(len(out))\n\t\tvar em FieldMeta\n")
+	fmt.Fprintf(&e.plain, "\t\tif x, ok := d.str(it, &em); ok {\n\t\t\tout = append(out, string(x))\n\t\t\tmetas = append(metas, em)\n\t\t}\n\t\td.pop()\n\t}\n")
+	fmt.Fprintf(&e.plain, "\treturn out, metas, true\n}\n\n")
+	return name
+}
+
 func (e *emitter) plainHelper(f *Field) string {
 	if name, ok := e.plainFuncs[f.GoType]; ok {
 		return name

@@ -79,14 +79,23 @@ func (e *emitter) emitMergeList(u *Unit, f *Field, c, acc string) error {
 	w := &e.merge
 	if f.Elem.Kind != KObj {
 		fmt.Fprintf(w, "\tif sm.F[%s].Pres == Set {\n", c)
+		withMeta := hasElemMetas(f)
 		switch class {
 		case "":
 			fmt.Fprintf(w, "\t\tdst.%s = append(dst.%s, src.%s...)\n", acc, acc, acc)
+			if withMeta {
+				fmt.Fprintf(w, "\t\tdm.%sMeta = append(dm.%sMeta, sm.%sMeta...)\n", f.Name, f.Name, f.Name)
+			}
 		case "set":
 			if !isScalar(f.Elem) || f.Elem.Kind == KAny {
 				return fmt.Errorf("%s.%s: class set needs a list of comparable scalars", u.Name, f.JSON)
 			}
-			fmt.Fprintf(w, "\t\tfor _, x := range src.%s {\n\t\t\tif !slices.Contains(dst.%s, x) {\n\t\t\t\tdst.%s = append(dst.%s, x)\n\t\t\t}\n\t\t}\n", acc, acc, acc, acc)
+			if withMeta {
+				// an element already present keeps the meta of the first one
+				fmt.Fprintf(w, "\t\tfor j, x := range src.%s {\n\t\t\tif !slices.Contains(dst.%s, x) {\n\t\t\t\tdst.%s = append(dst.%s, x)\n\t\t\t\tdm.%sMeta = append(dm.%sMeta, sm.%sMeta[j])\n\t\t\t}\n\t\t}\n", acc, acc, acc, acc, f.Name, f.Name, f.Name)
+			} else {
+				fmt.Fprintf(w, "\t\tfor _, x := range src.%s {\n\t\t\tif !slices.Contains(dst.%s, x) {\n\t\t\t\tdst.%s = append(dst.%s, x)\n\t\t\t}\n\t\t}\n", acc, acc, acc, acc)
+			}
 		default:
 			return fmt.Errorf("%s.%s: class %s is not for a plain list", u.Name, f.JSON, class)
 		}

@@ -33,6 +33,7 @@ import (
 func mergeAppDeployment(dst *apps.AppDeployment, dm *AppDeploymentMeta, src *apps.AppDeployment, sm *AppDeploymentMeta) {
 	if sm.F[fAppDeployment_Command].Pres == Set {
 		dst.Command = append(dst.Command, src.Command...)
+		dm.CommandMeta = append(dm.CommandMeta, sm.CommandMeta...)
 		if dm.F[fAppDeployment_Command].Pres == Absent {
 			dm.F[fAppDeployment_Command] = sm.F[fAppDeployment_Command]
 		}
@@ -706,6 +707,7 @@ func mergeInferenceTableConfig(dst *catalog.InferenceTableConfig, dm *InferenceT
 func mergeMcpServiceConfig(dst *catalog.McpServiceConfig, dm *McpServiceConfigMeta, src *catalog.McpServiceConfig, sm *McpServiceConfigMeta) {
 	if sm.F[fMcpServiceConfig_IncludeToolSelectors].Pres == Set {
 		dst.IncludeToolSelectors = append(dst.IncludeToolSelectors, src.IncludeToolSelectors...)
+		dm.IncludeToolSelectorsMeta = append(dm.IncludeToolSelectorsMeta, sm.IncludeToolSelectorsMeta...)
 		if dm.F[fMcpServiceConfig_IncludeToolSelectors].Pres == Absent {
 			dm.F[fMcpServiceConfig_IncludeToolSelectors] = sm.F[fMcpServiceConfig_IncludeToolSelectors]
 		}
@@ -1221,6 +1223,7 @@ func mergeModelProviderServiceConfigModelTargetConfig(dst *catalog.ModelProvider
 	}
 	if sm.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes].Pres == Set {
 		dst.NativeApiTypes = append(dst.NativeApiTypes, src.NativeApiTypes...)
+		dm.NativeApiTypesMeta = append(dm.NativeApiTypesMeta, sm.NativeApiTypesMeta...)
 		if dm.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes].Pres == Absent {
 			dm.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes] = sm.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes]
 		}
@@ -1465,6 +1468,7 @@ func mergeMonitorDataClassificationConfig(dst *catalog.MonitorDataClassification
 func mergeMonitorDestination(dst *catalog.MonitorDestination, dm *MonitorDestinationMeta, src *catalog.MonitorDestination, sm *MonitorDestinationMeta) {
 	if sm.F[fMonitorDestination_EmailAddresses].Pres == Set {
 		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		dm.EmailAddressesMeta = append(dm.EmailAddressesMeta, sm.EmailAddressesMeta...)
 		if dm.F[fMonitorDestination_EmailAddresses].Pres == Absent {
 			dm.F[fMonitorDestination_EmailAddresses] = sm.F[fMonitorDestination_EmailAddresses]
 		}
@@ -1474,6 +1478,7 @@ func mergeMonitorDestination(dst *catalog.MonitorDestination, dm *MonitorDestina
 func mergeMonitorInferenceLog(dst *catalog.MonitorInferenceLog, dm *MonitorInferenceLogMeta, src *catalog.MonitorInferenceLog, sm *MonitorInferenceLogMeta) {
 	if sm.F[fMonitorInferenceLog_Granularities].Pres == Set {
 		dst.Granularities = append(dst.Granularities, src.Granularities...)
+		dm.GranularitiesMeta = append(dm.GranularitiesMeta, sm.GranularitiesMeta...)
 		if dm.F[fMonitorInferenceLog_Granularities].Pres == Absent {
 			dm.F[fMonitorInferenceLog_Granularities] = sm.F[fMonitorInferenceLog_Granularities]
 		}
@@ -1511,6 +1516,7 @@ func mergeMonitorMetric(dst *catalog.MonitorMetric, dm *MonitorMetricMeta, src *
 	}
 	if sm.F[fMonitorMetric_InputColumns].Pres == Set {
 		dst.InputColumns = append(dst.InputColumns, src.InputColumns...)
+		dm.InputColumnsMeta = append(dm.InputColumnsMeta, sm.InputColumnsMeta...)
 		if dm.F[fMonitorMetric_InputColumns].Pres == Absent {
 			dm.F[fMonitorMetric_InputColumns] = sm.F[fMonitorMetric_InputColumns]
 		}
@@ -1558,6 +1564,7 @@ func mergeMonitorSnapshot(dst *catalog.MonitorSnapshot, dm *MonitorSnapshotMeta,
 func mergeMonitorTimeSeries(dst *catalog.MonitorTimeSeries, dm *MonitorTimeSeriesMeta, src *catalog.MonitorTimeSeries, sm *MonitorTimeSeriesMeta) {
 	if sm.F[fMonitorTimeSeries_Granularities].Pres == Set {
 		dst.Granularities = append(dst.Granularities, src.Granularities...)
+		dm.GranularitiesMeta = append(dm.GranularitiesMeta, sm.GranularitiesMeta...)
 		if dm.F[fMonitorTimeSeries_Granularities].Pres == Absent {
 			dm.F[fMonitorTimeSeries_Granularities] = sm.F[fMonitorTimeSeries_Granularities]
 		}
@@ -1988,6 +1995,7 @@ func mergeClusterSpec(dst *compute.ClusterSpec, dm *ClusterSpecMeta, src *comput
 	}
 	if sm.F[fClusterSpec_SshPublicKeys].Pres == Set {
 		dst.SshPublicKeys = append(dst.SshPublicKeys, src.SshPublicKeys...)
+		dm.SshPublicKeysMeta = append(dm.SshPublicKeysMeta, sm.SshPublicKeysMeta...)
 		if dm.F[fClusterSpec_SshPublicKeys].Pres == Absent {
 			dm.F[fClusterSpec_SshPublicKeys] = sm.F[fClusterSpec_SshPublicKeys]
 		}
@@ -2108,6 +2116,7 @@ func mergeEnvironment(dst *compute.Environment, dm *EnvironmentMeta, src *comput
 	}
 	if sm.F[fEnvironment_Dependencies].Pres == Set {
 		dst.Dependencies = append(dst.Dependencies, src.Dependencies...)
+		dm.DependenciesMeta = append(dm.DependenciesMeta, sm.DependenciesMeta...)
 		if dm.F[fEnvironment_Dependencies].Pres == Absent {
 			dm.F[fEnvironment_Dependencies] = sm.F[fEnvironment_Dependencies]
 		}
@@ -2122,6 +2131,7 @@ func mergeEnvironment(dst *compute.Environment, dm *EnvironmentMeta, src *comput
 	}
 	if sm.F[fEnvironment_JavaDependencies].Pres == Set {
 		dst.JavaDependencies = append(dst.JavaDependencies, src.JavaDependencies...)
+		dm.JavaDependenciesMeta = append(dm.JavaDependenciesMeta, sm.JavaDependenciesMeta...)
 		if dm.F[fEnvironment_JavaDependencies].Pres == Absent {
 			dm.F[fEnvironment_JavaDependencies] = sm.F[fEnvironment_JavaDependencies]
 		}
@@ -2370,6 +2380,7 @@ func mergeMavenLibrary(dst *compute.MavenLibrary, dm *MavenLibraryMeta, src *com
 	}
 	if sm.F[fMavenLibrary_Exclusions].Pres == Set {
 		dst.Exclusions = append(dst.Exclusions, src.Exclusions...)
+		dm.ExclusionsMeta = append(dm.ExclusionsMeta, sm.ExclusionsMeta...)
 		if dm.F[fMavenLibrary_Exclusions].Pres == Absent {
 			dm.F[fMavenLibrary_Exclusions] = sm.F[fMavenLibrary_Exclusions]
 		}
@@ -2383,6 +2394,7 @@ func mergeMavenLibrary(dst *compute.MavenLibrary, dm *MavenLibraryMeta, src *com
 func mergeNodeTypeFlexibility(dst *compute.NodeTypeFlexibility, dm *NodeTypeFlexibilityMeta, src *compute.NodeTypeFlexibility, sm *NodeTypeFlexibilityMeta) {
 	if sm.F[fNodeTypeFlexibility_AlternateNodeTypeIds].Pres == Set {
 		dst.AlternateNodeTypeIds = append(dst.AlternateNodeTypeIds, src.AlternateNodeTypeIds...)
+		dm.AlternateNodeTypeIdsMeta = append(dm.AlternateNodeTypeIdsMeta, sm.AlternateNodeTypeIdsMeta...)
 		if dm.F[fNodeTypeFlexibility_AlternateNodeTypeIds].Pres == Absent {
 			dm.F[fNodeTypeFlexibility_AlternateNodeTypeIds] = sm.F[fNodeTypeFlexibility_AlternateNodeTypeIds]
 		}
@@ -2500,6 +2512,7 @@ func mergeArtifact(dst *config.Artifact, dm *ArtifactMeta, src *config.Artifact,
 	}
 	if sm.F[fArtifact_Include].Pres == Set {
 		dst.Include = append(dst.Include, src.Include...)
+		dm.IncludeMeta = append(dm.IncludeMeta, sm.IncludeMeta...)
 		if dm.F[fArtifact_Include].Pres == Absent {
 			dm.F[fArtifact_Include] = sm.F[fArtifact_Include]
 		}
@@ -2773,12 +2786,14 @@ func mergePyDABs(dst *config.PyDABs, dm *PyDABsMeta, src *config.PyDABs, sm *PyD
 func mergePython(dst *config.Python, dm *PythonMeta, src *config.Python, sm *PythonMeta) {
 	if sm.F[fPython_Resources].Pres == Set {
 		dst.Resources = append(dst.Resources, src.Resources...)
+		dm.ResourcesMeta = append(dm.ResourcesMeta, sm.ResourcesMeta...)
 		if dm.F[fPython_Resources].Pres == Absent {
 			dm.F[fPython_Resources] = sm.F[fPython_Resources]
 		}
 	}
 	if sm.F[fPython_Mutators].Pres == Set {
 		dst.Mutators = append(dst.Mutators, src.Mutators...)
+		dm.MutatorsMeta = append(dm.MutatorsMeta, sm.MutatorsMeta...)
 		if dm.F[fPython_Mutators].Pres == Absent {
 			dm.F[fPython_Mutators] = sm.F[fPython_Mutators]
 		}
@@ -3952,6 +3967,7 @@ func mergeRoot(dst *config.Root, dm *RootMeta, src *config.Root, sm *RootMeta) {
 	}
 	if sm.F[fRoot_Include].Pres == Set {
 		dst.Include = append(dst.Include, src.Include...)
+		dm.IncludeMeta = append(dm.IncludeMeta, sm.IncludeMeta...)
 		if dm.F[fRoot_Include].Pres == Absent {
 			dm.F[fRoot_Include] = sm.F[fRoot_Include]
 		}
@@ -4177,9 +4193,10 @@ func mergeScript(dst *config.Script, dm *ScriptMeta, src *config.Script, sm *Scr
 
 func mergeSync(dst *config.Sync, dm *SyncMeta, src *config.Sync, sm *SyncMeta) {
 	if sm.F[fSync_Paths].Pres == Set {
-		for _, x := range src.Paths {
+		for j, x := range src.Paths {
 			if !slices.Contains(dst.Paths, x) {
 				dst.Paths = append(dst.Paths, x)
+				dm.PathsMeta = append(dm.PathsMeta, sm.PathsMeta[j])
 			}
 		}
 		if dm.F[fSync_Paths].Pres == Absent {
@@ -4187,9 +4204,10 @@ func mergeSync(dst *config.Sync, dm *SyncMeta, src *config.Sync, sm *SyncMeta) {
 		}
 	}
 	if sm.F[fSync_Include].Pres == Set {
-		for _, x := range src.Include {
+		for j, x := range src.Include {
 			if !slices.Contains(dst.Include, x) {
 				dst.Include = append(dst.Include, x)
+				dm.IncludeMeta = append(dm.IncludeMeta, sm.IncludeMeta[j])
 			}
 		}
 		if dm.F[fSync_Include].Pres == Absent {
@@ -4197,9 +4215,10 @@ func mergeSync(dst *config.Sync, dm *SyncMeta, src *config.Sync, sm *SyncMeta) {
 		}
 	}
 	if sm.F[fSync_Exclude].Pres == Set {
-		for _, x := range src.Exclude {
+		for j, x := range src.Exclude {
 			if !slices.Contains(dst.Exclude, x) {
 				dst.Exclude = append(dst.Exclude, x)
+				dm.ExcludeMeta = append(dm.ExcludeMeta, sm.ExcludeMeta[j])
 			}
 		}
 		if dm.F[fSync_Exclude].Pres == Absent {
@@ -4716,6 +4735,7 @@ func mergeSyncedTableSpec(dst *database.SyncedTableSpec, dm *SyncedTableSpecMeta
 	}
 	if sm.F[fSyncedTableSpec_PrimaryKeyColumns].Pres == Set {
 		dst.PrimaryKeyColumns = append(dst.PrimaryKeyColumns, src.PrimaryKeyColumns...)
+		dm.PrimaryKeyColumnsMeta = append(dm.PrimaryKeyColumnsMeta, sm.PrimaryKeyColumnsMeta...)
 		if dm.F[fSyncedTableSpec_PrimaryKeyColumns].Pres == Absent {
 			dm.F[fSyncedTableSpec_PrimaryKeyColumns] = sm.F[fSyncedTableSpec_PrimaryKeyColumns]
 		}
@@ -4845,6 +4865,7 @@ func mergeSyncedTableTriggeredUpdateStatus(dst *database.SyncedTableTriggeredUpd
 func mergeAnomalyDetectionConfig(dst *dataquality.AnomalyDetectionConfig, dm *AnomalyDetectionConfigMeta, src *dataquality.AnomalyDetectionConfig, sm *AnomalyDetectionConfigMeta) {
 	if sm.F[fAnomalyDetectionConfig_ExcludedTableFullNames].Pres == Set {
 		dst.ExcludedTableFullNames = append(dst.ExcludedTableFullNames, src.ExcludedTableFullNames...)
+		dm.ExcludedTableFullNamesMeta = append(dm.ExcludedTableFullNamesMeta, sm.ExcludedTableFullNamesMeta...)
 		if dm.F[fAnomalyDetectionConfig_ExcludedTableFullNames].Pres == Absent {
 			dm.F[fAnomalyDetectionConfig_ExcludedTableFullNames] = sm.F[fAnomalyDetectionConfig_ExcludedTableFullNames]
 		}
@@ -4960,6 +4981,7 @@ func mergeDataProfilingConfig(dst *dataquality.DataProfilingConfig, dm *DataProf
 	}
 	if sm.F[fDataProfilingConfig_SlicingExprs].Pres == Set {
 		dst.SlicingExprs = append(dst.SlicingExprs, src.SlicingExprs...)
+		dm.SlicingExprsMeta = append(dm.SlicingExprsMeta, sm.SlicingExprsMeta...)
 		if dm.F[fDataProfilingConfig_SlicingExprs].Pres == Absent {
 			dm.F[fDataProfilingConfig_SlicingExprs] = sm.F[fDataProfilingConfig_SlicingExprs]
 		}
@@ -5001,6 +5023,7 @@ func mergeDataProfilingCustomMetric(dst *dataquality.DataProfilingCustomMetric, 
 	}
 	if sm.F[fDataProfilingCustomMetric_InputColumns].Pres == Set {
 		dst.InputColumns = append(dst.InputColumns, src.InputColumns...)
+		dm.InputColumnsMeta = append(dm.InputColumnsMeta, sm.InputColumnsMeta...)
 		if dm.F[fDataProfilingCustomMetric_InputColumns].Pres == Absent {
 			dm.F[fDataProfilingCustomMetric_InputColumns] = sm.F[fDataProfilingCustomMetric_InputColumns]
 		}
@@ -5051,6 +5074,7 @@ func mergeInferenceLogConfig(dst *dataquality.InferenceLogConfig, dm *InferenceL
 func mergeNotificationDestination(dst *dataquality.NotificationDestination, dm *NotificationDestinationMeta, src *dataquality.NotificationDestination, sm *NotificationDestinationMeta) {
 	if sm.F[fNotificationDestination_DestinationIds].Pres == Set {
 		dst.DestinationIds = append(dst.DestinationIds, src.DestinationIds...)
+		dm.DestinationIdsMeta = append(dm.DestinationIdsMeta, sm.DestinationIdsMeta...)
 		if dm.F[fNotificationDestination_DestinationIds].Pres == Absent {
 			dm.F[fNotificationDestination_DestinationIds] = sm.F[fNotificationDestination_DestinationIds]
 		}
@@ -5063,6 +5087,7 @@ func mergeNotificationDestination(dst *dataquality.NotificationDestination, dm *
 	}
 	if sm.F[fNotificationDestination_EmailAddresses].Pres == Set {
 		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		dm.EmailAddressesMeta = append(dm.EmailAddressesMeta, sm.EmailAddressesMeta...)
 		if dm.F[fNotificationDestination_EmailAddresses].Pres == Absent {
 			dm.F[fNotificationDestination_EmailAddresses] = sm.F[fNotificationDestination_EmailAddresses]
 		}
@@ -5118,6 +5143,7 @@ func mergeLocations(dst *dynloc.Locations, dm *LocationsMeta, src *dynloc.Locati
 	}
 	if sm.F[fLocations_Files].Pres == Set {
 		dst.Files = append(dst.Files, src.Files...)
+		dm.FilesMeta = append(dm.FilesMeta, sm.FilesMeta...)
 		if dm.F[fLocations_Files].Pres == Absent {
 			dm.F[fLocations_Files] = sm.F[fLocations_Files]
 		}
@@ -5260,6 +5286,7 @@ func mergeGenieAgentColumnConfig(dst *genieagents.GenieAgentColumnConfig, dm *Ge
 	}
 	if sm.F[fGenieAgentColumnConfig_Synonyms].Pres == Set {
 		dst.Synonyms = append(dst.Synonyms, src.Synonyms...)
+		dm.SynonymsMeta = append(dm.SynonymsMeta, sm.SynonymsMeta...)
 		if dm.F[fGenieAgentColumnConfig_Synonyms].Pres == Absent {
 			dm.F[fGenieAgentColumnConfig_Synonyms] = sm.F[fGenieAgentColumnConfig_Synonyms]
 		}
@@ -5502,6 +5529,7 @@ func mergeGenieAgentSqlExpression(dst *genieagents.GenieAgentSqlExpression, dm *
 	}
 	if sm.F[fGenieAgentSqlExpression_Synonyms].Pres == Set {
 		dst.Synonyms = append(dst.Synonyms, src.Synonyms...)
+		dm.SynonymsMeta = append(dm.SynonymsMeta, sm.SynonymsMeta...)
 		if dm.F[fGenieAgentSqlExpression_Synonyms].Pres == Absent {
 			dm.F[fGenieAgentSqlExpression_Synonyms] = sm.F[fGenieAgentSqlExpression_Synonyms]
 		}
@@ -5527,6 +5555,7 @@ func mergeGenieAgentSqlFilter(dst *genieagents.GenieAgentSqlFilter, dm *GenieAge
 	}
 	if sm.F[fGenieAgentSqlFilter_Synonyms].Pres == Set {
 		dst.Synonyms = append(dst.Synonyms, src.Synonyms...)
+		dm.SynonymsMeta = append(dm.SynonymsMeta, sm.SynonymsMeta...)
 		if dm.F[fGenieAgentSqlFilter_Synonyms].Pres == Absent {
 			dm.F[fGenieAgentSqlFilter_Synonyms] = sm.F[fGenieAgentSqlFilter_Synonyms]
 		}
@@ -5567,6 +5596,7 @@ func mergeGenieAgentSqlMeasure(dst *genieagents.GenieAgentSqlMeasure, dm *GenieA
 	}
 	if sm.F[fGenieAgentSqlMeasure_Synonyms].Pres == Set {
 		dst.Synonyms = append(dst.Synonyms, src.Synonyms...)
+		dm.SynonymsMeta = append(dm.SynonymsMeta, sm.SynonymsMeta...)
 		if dm.F[fGenieAgentSqlMeasure_Synonyms].Pres == Absent {
 			dm.F[fGenieAgentSqlMeasure_Synonyms] = sm.F[fGenieAgentSqlMeasure_Synonyms]
 		}
@@ -5622,6 +5652,7 @@ func mergeGenieAgentSqlParameterDefaultValue(dst *genieagents.GenieAgentSqlParam
 	}
 	if sm.F[fGenieAgentSqlParameterDefaultValue_Values].Pres == Set {
 		dst.Values = append(dst.Values, src.Values...)
+		dm.ValuesMeta = append(dm.ValuesMeta, sm.ValuesMeta...)
 		if dm.F[fGenieAgentSqlParameterDefaultValue_Values].Pres == Absent {
 			dm.F[fGenieAgentSqlParameterDefaultValue_Values] = sm.F[fGenieAgentSqlParameterDefaultValue_Values]
 		}
@@ -6203,6 +6234,7 @@ func mergeDbtTask(dst *jobs.DbtTask, dm *DbtTaskMeta, src *jobs.DbtTask, sm *Dbt
 	}
 	if sm.F[fDbtTask_Commands].Pres == Set {
 		dst.Commands = append(dst.Commands, src.Commands...)
+		dm.CommandsMeta = append(dm.CommandsMeta, sm.CommandsMeta...)
 		if dm.F[fDbtTask_Commands].Pres == Absent {
 			dm.F[fDbtTask_Commands] = sm.F[fDbtTask_Commands]
 		}
@@ -6236,6 +6268,7 @@ func mergeDeltaTableSource(dst *jobs.DeltaTableSource, dm *DeltaTableSourceMeta,
 	}
 	if sm.F[fDeltaTableSource_MergeKeyColumns].Pres == Set {
 		dst.MergeKeyColumns = append(dst.MergeKeyColumns, src.MergeKeyColumns...)
+		dm.MergeKeyColumnsMeta = append(dm.MergeKeyColumnsMeta, sm.MergeKeyColumnsMeta...)
 		if dm.F[fDeltaTableSource_MergeKeyColumns].Pres == Absent {
 			dm.F[fDeltaTableSource_MergeKeyColumns] = sm.F[fDeltaTableSource_MergeKeyColumns]
 		}
@@ -6487,42 +6520,49 @@ func mergeJobEmailNotifications(dst *jobs.JobEmailNotifications, dm *JobEmailNot
 	}
 	if sm.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded].Pres == Set {
 		dst.OnDurationWarningThresholdExceeded = append(dst.OnDurationWarningThresholdExceeded, src.OnDurationWarningThresholdExceeded...)
+		dm.OnDurationWarningThresholdExceededMeta = append(dm.OnDurationWarningThresholdExceededMeta, sm.OnDurationWarningThresholdExceededMeta...)
 		if dm.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded].Pres == Absent {
 			dm.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded] = sm.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded]
 		}
 	}
 	if sm.F[fJobEmailNotifications_OnFailure].Pres == Set {
 		dst.OnFailure = append(dst.OnFailure, src.OnFailure...)
+		dm.OnFailureMeta = append(dm.OnFailureMeta, sm.OnFailureMeta...)
 		if dm.F[fJobEmailNotifications_OnFailure].Pres == Absent {
 			dm.F[fJobEmailNotifications_OnFailure] = sm.F[fJobEmailNotifications_OnFailure]
 		}
 	}
 	if sm.F[fJobEmailNotifications_OnMaintenanceComplete].Pres == Set {
 		dst.OnMaintenanceComplete = append(dst.OnMaintenanceComplete, src.OnMaintenanceComplete...)
+		dm.OnMaintenanceCompleteMeta = append(dm.OnMaintenanceCompleteMeta, sm.OnMaintenanceCompleteMeta...)
 		if dm.F[fJobEmailNotifications_OnMaintenanceComplete].Pres == Absent {
 			dm.F[fJobEmailNotifications_OnMaintenanceComplete] = sm.F[fJobEmailNotifications_OnMaintenanceComplete]
 		}
 	}
 	if sm.F[fJobEmailNotifications_OnMaintenanceStart].Pres == Set {
 		dst.OnMaintenanceStart = append(dst.OnMaintenanceStart, src.OnMaintenanceStart...)
+		dm.OnMaintenanceStartMeta = append(dm.OnMaintenanceStartMeta, sm.OnMaintenanceStartMeta...)
 		if dm.F[fJobEmailNotifications_OnMaintenanceStart].Pres == Absent {
 			dm.F[fJobEmailNotifications_OnMaintenanceStart] = sm.F[fJobEmailNotifications_OnMaintenanceStart]
 		}
 	}
 	if sm.F[fJobEmailNotifications_OnStart].Pres == Set {
 		dst.OnStart = append(dst.OnStart, src.OnStart...)
+		dm.OnStartMeta = append(dm.OnStartMeta, sm.OnStartMeta...)
 		if dm.F[fJobEmailNotifications_OnStart].Pres == Absent {
 			dm.F[fJobEmailNotifications_OnStart] = sm.F[fJobEmailNotifications_OnStart]
 		}
 	}
 	if sm.F[fJobEmailNotifications_OnStreamingBacklogExceeded].Pres == Set {
 		dst.OnStreamingBacklogExceeded = append(dst.OnStreamingBacklogExceeded, src.OnStreamingBacklogExceeded...)
+		dm.OnStreamingBacklogExceededMeta = append(dm.OnStreamingBacklogExceededMeta, sm.OnStreamingBacklogExceededMeta...)
 		if dm.F[fJobEmailNotifications_OnStreamingBacklogExceeded].Pres == Absent {
 			dm.F[fJobEmailNotifications_OnStreamingBacklogExceeded] = sm.F[fJobEmailNotifications_OnStreamingBacklogExceeded]
 		}
 	}
 	if sm.F[fJobEmailNotifications_OnSuccess].Pres == Set {
 		dst.OnSuccess = append(dst.OnSuccess, src.OnSuccess...)
+		dm.OnSuccessMeta = append(dm.OnSuccessMeta, sm.OnSuccessMeta...)
 		if dm.F[fJobEmailNotifications_OnSuccess].Pres == Absent {
 			dm.F[fJobEmailNotifications_OnSuccess] = sm.F[fJobEmailNotifications_OnSuccess]
 		}
@@ -6566,6 +6606,7 @@ func mergeJobEnvironmentVariables(dst *jobs.JobEnvironmentVariables, dm *JobEnvi
 func mergeJobEnvironmentVariablesSpec(dst *jobs.JobEnvironmentVariablesSpec, dm *JobEnvironmentVariablesSpecMeta, src *jobs.JobEnvironmentVariablesSpec, sm *JobEnvironmentVariablesSpecMeta) {
 	if sm.F[fJobEnvironmentVariablesSpec_Files].Pres == Set {
 		dst.Files = append(dst.Files, src.Files...)
+		dm.FilesMeta = append(dm.FilesMeta, sm.FilesMeta...)
 		if dm.F[fJobEnvironmentVariablesSpec_Files].Pres == Absent {
 			dm.F[fJobEnvironmentVariablesSpec_Files] = sm.F[fJobEnvironmentVariablesSpec_Files]
 		}
@@ -6682,6 +6723,7 @@ func mergeMaintenanceWindow(dst *jobs.MaintenanceWindow, dm *MaintenanceWindowMe
 func mergeModelTriggerConfiguration(dst *jobs.ModelTriggerConfiguration, dm *ModelTriggerConfigurationMeta, src *jobs.ModelTriggerConfiguration, sm *ModelTriggerConfigurationMeta) {
 	if sm.F[fModelTriggerConfiguration_Aliases].Pres == Set {
 		dst.Aliases = append(dst.Aliases, src.Aliases...)
+		dm.AliasesMeta = append(dm.AliasesMeta, sm.AliasesMeta...)
 		if dm.F[fModelTriggerConfiguration_Aliases].Pres == Absent {
 			dm.F[fModelTriggerConfiguration_Aliases] = sm.F[fModelTriggerConfiguration_Aliases]
 		}
@@ -6752,24 +6794,28 @@ func mergePipelineParams(dst *jobs.PipelineParams, dm *PipelineParamsMeta, src *
 	}
 	if sm.F[fPipelineParams_FullRefreshSelection].Pres == Set {
 		dst.FullRefreshSelection = append(dst.FullRefreshSelection, src.FullRefreshSelection...)
+		dm.FullRefreshSelectionMeta = append(dm.FullRefreshSelectionMeta, sm.FullRefreshSelectionMeta...)
 		if dm.F[fPipelineParams_FullRefreshSelection].Pres == Absent {
 			dm.F[fPipelineParams_FullRefreshSelection] = sm.F[fPipelineParams_FullRefreshSelection]
 		}
 	}
 	if sm.F[fPipelineParams_RefreshFlowSelection].Pres == Set {
 		dst.RefreshFlowSelection = append(dst.RefreshFlowSelection, src.RefreshFlowSelection...)
+		dm.RefreshFlowSelectionMeta = append(dm.RefreshFlowSelectionMeta, sm.RefreshFlowSelectionMeta...)
 		if dm.F[fPipelineParams_RefreshFlowSelection].Pres == Absent {
 			dm.F[fPipelineParams_RefreshFlowSelection] = sm.F[fPipelineParams_RefreshFlowSelection]
 		}
 	}
 	if sm.F[fPipelineParams_RefreshSelection].Pres == Set {
 		dst.RefreshSelection = append(dst.RefreshSelection, src.RefreshSelection...)
+		dm.RefreshSelectionMeta = append(dm.RefreshSelectionMeta, sm.RefreshSelectionMeta...)
 		if dm.F[fPipelineParams_RefreshSelection].Pres == Absent {
 			dm.F[fPipelineParams_RefreshSelection] = sm.F[fPipelineParams_RefreshSelection]
 		}
 	}
 	if sm.F[fPipelineParams_ResetCheckpointSelection].Pres == Set {
 		dst.ResetCheckpointSelection = append(dst.ResetCheckpointSelection, src.ResetCheckpointSelection...)
+		dm.ResetCheckpointSelectionMeta = append(dm.ResetCheckpointSelectionMeta, sm.ResetCheckpointSelectionMeta...)
 		if dm.F[fPipelineParams_ResetCheckpointSelection].Pres == Absent {
 			dm.F[fPipelineParams_ResetCheckpointSelection] = sm.F[fPipelineParams_ResetCheckpointSelection]
 		}
@@ -6783,6 +6829,7 @@ func mergePipelineTask(dst *jobs.PipelineTask, dm *PipelineTaskMeta, src *jobs.P
 	}
 	if sm.F[fPipelineTask_FullRefreshSelection].Pres == Set {
 		dst.FullRefreshSelection = append(dst.FullRefreshSelection, src.FullRefreshSelection...)
+		dm.FullRefreshSelectionMeta = append(dm.FullRefreshSelectionMeta, sm.FullRefreshSelectionMeta...)
 		if dm.F[fPipelineTask_FullRefreshSelection].Pres == Absent {
 			dm.F[fPipelineTask_FullRefreshSelection] = sm.F[fPipelineTask_FullRefreshSelection]
 		}
@@ -6808,18 +6855,21 @@ func mergePipelineTask(dst *jobs.PipelineTask, dm *PipelineTaskMeta, src *jobs.P
 	}
 	if sm.F[fPipelineTask_RefreshFlowSelection].Pres == Set {
 		dst.RefreshFlowSelection = append(dst.RefreshFlowSelection, src.RefreshFlowSelection...)
+		dm.RefreshFlowSelectionMeta = append(dm.RefreshFlowSelectionMeta, sm.RefreshFlowSelectionMeta...)
 		if dm.F[fPipelineTask_RefreshFlowSelection].Pres == Absent {
 			dm.F[fPipelineTask_RefreshFlowSelection] = sm.F[fPipelineTask_RefreshFlowSelection]
 		}
 	}
 	if sm.F[fPipelineTask_RefreshSelection].Pres == Set {
 		dst.RefreshSelection = append(dst.RefreshSelection, src.RefreshSelection...)
+		dm.RefreshSelectionMeta = append(dm.RefreshSelectionMeta, sm.RefreshSelectionMeta...)
 		if dm.F[fPipelineTask_RefreshSelection].Pres == Absent {
 			dm.F[fPipelineTask_RefreshSelection] = sm.F[fPipelineTask_RefreshSelection]
 		}
 	}
 	if sm.F[fPipelineTask_ResetCheckpointSelection].Pres == Set {
 		dst.ResetCheckpointSelection = append(dst.ResetCheckpointSelection, src.ResetCheckpointSelection...)
+		dm.ResetCheckpointSelectionMeta = append(dm.ResetCheckpointSelectionMeta, sm.ResetCheckpointSelectionMeta...)
 		if dm.F[fPipelineTask_ResetCheckpointSelection].Pres == Absent {
 			dm.F[fPipelineTask_ResetCheckpointSelection] = sm.F[fPipelineTask_ResetCheckpointSelection]
 		}
@@ -6951,6 +7001,7 @@ func mergePythonWheelTask(dst *jobs.PythonWheelTask, dm *PythonWheelTaskMeta, sr
 	}
 	if sm.F[fPythonWheelTask_Parameters].Pres == Set {
 		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		dm.ParametersMeta = append(dm.ParametersMeta, sm.ParametersMeta...)
 		if dm.F[fPythonWheelTask_Parameters].Pres == Absent {
 			dm.F[fPythonWheelTask_Parameters] = sm.F[fPythonWheelTask_Parameters]
 		}
@@ -6982,12 +7033,14 @@ func mergeQueueSettings(dst *jobs.QueueSettings, dm *QueueSettingsMeta, src *job
 func mergeRunJobTask(dst *jobs.RunJobTask, dm *RunJobTaskMeta, src *jobs.RunJobTask, sm *RunJobTaskMeta) {
 	if sm.F[fRunJobTask_DbtCommands].Pres == Set {
 		dst.DbtCommands = append(dst.DbtCommands, src.DbtCommands...)
+		dm.DbtCommandsMeta = append(dm.DbtCommandsMeta, sm.DbtCommandsMeta...)
 		if dm.F[fRunJobTask_DbtCommands].Pres == Absent {
 			dm.F[fRunJobTask_DbtCommands] = sm.F[fRunJobTask_DbtCommands]
 		}
 	}
 	if sm.F[fRunJobTask_JarParams].Pres == Set {
 		dst.JarParams = append(dst.JarParams, src.JarParams...)
+		dm.JarParamsMeta = append(dm.JarParamsMeta, sm.JarParamsMeta...)
 		if dm.F[fRunJobTask_JarParams].Pres == Absent {
 			dm.F[fRunJobTask_JarParams] = sm.F[fRunJobTask_JarParams]
 		}
@@ -7053,12 +7106,14 @@ func mergeRunJobTask(dst *jobs.RunJobTask, dm *RunJobTaskMeta, src *jobs.RunJobT
 	}
 	if sm.F[fRunJobTask_PythonParams].Pres == Set {
 		dst.PythonParams = append(dst.PythonParams, src.PythonParams...)
+		dm.PythonParamsMeta = append(dm.PythonParamsMeta, sm.PythonParamsMeta...)
 		if dm.F[fRunJobTask_PythonParams].Pres == Absent {
 			dm.F[fRunJobTask_PythonParams] = sm.F[fRunJobTask_PythonParams]
 		}
 	}
 	if sm.F[fRunJobTask_SparkSubmitParams].Pres == Set {
 		dst.SparkSubmitParams = append(dst.SparkSubmitParams, src.SparkSubmitParams...)
+		dm.SparkSubmitParamsMeta = append(dm.SparkSubmitParamsMeta, sm.SparkSubmitParamsMeta...)
 		if dm.F[fRunJobTask_SparkSubmitParams].Pres == Absent {
 			dm.F[fRunJobTask_SparkSubmitParams] = sm.F[fRunJobTask_SparkSubmitParams]
 		}
@@ -7091,6 +7146,7 @@ func mergeSparkJarTask(dst *jobs.SparkJarTask, dm *SparkJarTaskMeta, src *jobs.S
 	}
 	if sm.F[fSparkJarTask_Parameters].Pres == Set {
 		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		dm.ParametersMeta = append(dm.ParametersMeta, sm.ParametersMeta...)
 		if dm.F[fSparkJarTask_Parameters].Pres == Absent {
 			dm.F[fSparkJarTask_Parameters] = sm.F[fSparkJarTask_Parameters]
 		}
@@ -7104,6 +7160,7 @@ func mergeSparkJarTask(dst *jobs.SparkJarTask, dm *SparkJarTaskMeta, src *jobs.S
 func mergeSparkPythonTask(dst *jobs.SparkPythonTask, dm *SparkPythonTaskMeta, src *jobs.SparkPythonTask, sm *SparkPythonTaskMeta) {
 	if sm.F[fSparkPythonTask_Parameters].Pres == Set {
 		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		dm.ParametersMeta = append(dm.ParametersMeta, sm.ParametersMeta...)
 		if dm.F[fSparkPythonTask_Parameters].Pres == Absent {
 			dm.F[fSparkPythonTask_Parameters] = sm.F[fSparkPythonTask_Parameters]
 		}
@@ -7121,6 +7178,7 @@ func mergeSparkPythonTask(dst *jobs.SparkPythonTask, dm *SparkPythonTaskMeta, sr
 func mergeSparkSubmitTask(dst *jobs.SparkSubmitTask, dm *SparkSubmitTaskMeta, src *jobs.SparkSubmitTask, sm *SparkSubmitTaskMeta) {
 	if sm.F[fSparkSubmitTask_Parameters].Pres == Set {
 		dst.Parameters = append(dst.Parameters, src.Parameters...)
+		dm.ParametersMeta = append(dm.ParametersMeta, sm.ParametersMeta...)
 		if dm.F[fSparkSubmitTask_Parameters].Pres == Absent {
 			dm.F[fSparkSubmitTask_Parameters] = sm.F[fSparkSubmitTask_Parameters]
 		}
@@ -7130,6 +7188,7 @@ func mergeSparkSubmitTask(dst *jobs.SparkSubmitTask, dm *SparkSubmitTaskMeta, sr
 func mergeSparseCheckout(dst *jobs.SparseCheckout, dm *SparseCheckoutMeta, src *jobs.SparseCheckout, sm *SparseCheckoutMeta) {
 	if sm.F[fSparseCheckout_Patterns].Pres == Set {
 		dst.Patterns = append(dst.Patterns, src.Patterns...)
+		dm.PatternsMeta = append(dm.PatternsMeta, sm.PatternsMeta...)
 		if dm.F[fSparseCheckout_Patterns].Pres == Absent {
 			dm.F[fSparseCheckout_Patterns] = sm.F[fSparseCheckout_Patterns]
 		}
@@ -7386,6 +7445,7 @@ func mergeSubscriptionAttachmentDataAttachmentWidget(dst *jobs.SubscriptionAttac
 func mergeSubscriptionAttachmentPageAttachment(dst *jobs.SubscriptionAttachmentPageAttachment, dm *SubscriptionAttachmentPageAttachmentMeta, src *jobs.SubscriptionAttachmentPageAttachment, sm *SubscriptionAttachmentPageAttachmentMeta) {
 	if sm.F[fSubscriptionAttachmentPageAttachment_PageIds].Pres == Set {
 		dst.PageIds = append(dst.PageIds, src.PageIds...)
+		dm.PageIdsMeta = append(dm.PageIdsMeta, sm.PageIdsMeta...)
 		if dm.F[fSubscriptionAttachmentPageAttachment_PageIds].Pres == Absent {
 			dm.F[fSubscriptionAttachmentPageAttachment_PageIds] = sm.F[fSubscriptionAttachmentPageAttachment_PageIds]
 		}
@@ -7418,6 +7478,7 @@ func mergeTableUpdateTriggerConfiguration(dst *jobs.TableUpdateTriggerConfigurat
 	}
 	if sm.F[fTableUpdateTriggerConfiguration_TableNames].Pres == Set {
 		dst.TableNames = append(dst.TableNames, src.TableNames...)
+		dm.TableNamesMeta = append(dm.TableNamesMeta, sm.TableNamesMeta...)
 		if dm.F[fTableUpdateTriggerConfiguration_TableNames].Pres == Absent {
 			dm.F[fTableUpdateTriggerConfiguration_TableNames] = sm.F[fTableUpdateTriggerConfiguration_TableNames]
 		}
@@ -7785,42 +7846,49 @@ func mergeTaskEmailNotifications(dst *jobs.TaskEmailNotifications, dm *TaskEmail
 	}
 	if sm.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded].Pres == Set {
 		dst.OnDurationWarningThresholdExceeded = append(dst.OnDurationWarningThresholdExceeded, src.OnDurationWarningThresholdExceeded...)
+		dm.OnDurationWarningThresholdExceededMeta = append(dm.OnDurationWarningThresholdExceededMeta, sm.OnDurationWarningThresholdExceededMeta...)
 		if dm.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded].Pres == Absent {
 			dm.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded] = sm.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded]
 		}
 	}
 	if sm.F[fTaskEmailNotifications_OnFailure].Pres == Set {
 		dst.OnFailure = append(dst.OnFailure, src.OnFailure...)
+		dm.OnFailureMeta = append(dm.OnFailureMeta, sm.OnFailureMeta...)
 		if dm.F[fTaskEmailNotifications_OnFailure].Pres == Absent {
 			dm.F[fTaskEmailNotifications_OnFailure] = sm.F[fTaskEmailNotifications_OnFailure]
 		}
 	}
 	if sm.F[fTaskEmailNotifications_OnMaintenanceComplete].Pres == Set {
 		dst.OnMaintenanceComplete = append(dst.OnMaintenanceComplete, src.OnMaintenanceComplete...)
+		dm.OnMaintenanceCompleteMeta = append(dm.OnMaintenanceCompleteMeta, sm.OnMaintenanceCompleteMeta...)
 		if dm.F[fTaskEmailNotifications_OnMaintenanceComplete].Pres == Absent {
 			dm.F[fTaskEmailNotifications_OnMaintenanceComplete] = sm.F[fTaskEmailNotifications_OnMaintenanceComplete]
 		}
 	}
 	if sm.F[fTaskEmailNotifications_OnMaintenanceStart].Pres == Set {
 		dst.OnMaintenanceStart = append(dst.OnMaintenanceStart, src.OnMaintenanceStart...)
+		dm.OnMaintenanceStartMeta = append(dm.OnMaintenanceStartMeta, sm.OnMaintenanceStartMeta...)
 		if dm.F[fTaskEmailNotifications_OnMaintenanceStart].Pres == Absent {
 			dm.F[fTaskEmailNotifications_OnMaintenanceStart] = sm.F[fTaskEmailNotifications_OnMaintenanceStart]
 		}
 	}
 	if sm.F[fTaskEmailNotifications_OnStart].Pres == Set {
 		dst.OnStart = append(dst.OnStart, src.OnStart...)
+		dm.OnStartMeta = append(dm.OnStartMeta, sm.OnStartMeta...)
 		if dm.F[fTaskEmailNotifications_OnStart].Pres == Absent {
 			dm.F[fTaskEmailNotifications_OnStart] = sm.F[fTaskEmailNotifications_OnStart]
 		}
 	}
 	if sm.F[fTaskEmailNotifications_OnStreamingBacklogExceeded].Pres == Set {
 		dst.OnStreamingBacklogExceeded = append(dst.OnStreamingBacklogExceeded, src.OnStreamingBacklogExceeded...)
+		dm.OnStreamingBacklogExceededMeta = append(dm.OnStreamingBacklogExceededMeta, sm.OnStreamingBacklogExceededMeta...)
 		if dm.F[fTaskEmailNotifications_OnStreamingBacklogExceeded].Pres == Absent {
 			dm.F[fTaskEmailNotifications_OnStreamingBacklogExceeded] = sm.F[fTaskEmailNotifications_OnStreamingBacklogExceeded]
 		}
 	}
 	if sm.F[fTaskEmailNotifications_OnSuccess].Pres == Set {
 		dst.OnSuccess = append(dst.OnSuccess, src.OnSuccess...)
+		dm.OnSuccessMeta = append(dm.OnSuccessMeta, sm.OnSuccessMeta...)
 		if dm.F[fTaskEmailNotifications_OnSuccess].Pres == Absent {
 			dm.F[fTaskEmailNotifications_OnSuccess] = sm.F[fTaskEmailNotifications_OnSuccess]
 		}
@@ -8508,6 +8576,7 @@ func mergeml_DeltaTableSource(dst *ml.DeltaTableSource, dm *ml_DeltaTableSourceM
 	}
 	if sm.F[fml_DeltaTableSource_EntityColumns].Pres == Set {
 		dst.EntityColumns = append(dst.EntityColumns, src.EntityColumns...)
+		dm.EntityColumnsMeta = append(dm.EntityColumnsMeta, sm.EntityColumnsMeta...)
 		if dm.F[fml_DeltaTableSource_EntityColumns].Pres == Absent {
 			dm.F[fml_DeltaTableSource_EntityColumns] = sm.F[fml_DeltaTableSource_EntityColumns]
 		}
@@ -8617,6 +8686,7 @@ func mergeFeatureLookup(dst *ml.FeatureLookup, dm *FeatureLookupMeta, src *ml.Fe
 	}
 	if sm.F[fFeatureLookup_FeatureNames].Pres == Set {
 		dst.FeatureNames = append(dst.FeatureNames, src.FeatureNames...)
+		dm.FeatureNamesMeta = append(dm.FeatureNamesMeta, sm.FeatureNamesMeta...)
 		if dm.F[fFeatureLookup_FeatureNames].Pres == Absent {
 			dm.F[fFeatureLookup_FeatureNames] = sm.F[fFeatureLookup_FeatureNames]
 		}
@@ -8633,6 +8703,7 @@ func mergeFeatureLookup(dst *ml.FeatureLookup, dm *FeatureLookupMeta, src *ml.Fe
 	}
 	if sm.F[fFeatureLookup_LookupKeys].Pres == Set {
 		dst.LookupKeys = append(dst.LookupKeys, src.LookupKeys...)
+		dm.LookupKeysMeta = append(dm.LookupKeysMeta, sm.LookupKeysMeta...)
 		if dm.F[fFeatureLookup_LookupKeys].Pres == Absent {
 			dm.F[fFeatureLookup_LookupKeys] = sm.F[fFeatureLookup_LookupKeys]
 		}
@@ -8650,6 +8721,7 @@ func mergeFeatureLookup(dst *ml.FeatureLookup, dm *FeatureLookupMeta, src *ml.Fe
 	}
 	if sm.F[fFeatureLookup_TimestampLookupKeys].Pres == Set {
 		dst.TimestampLookupKeys = append(dst.TimestampLookupKeys, src.TimestampLookupKeys...)
+		dm.TimestampLookupKeysMeta = append(dm.TimestampLookupKeysMeta, sm.TimestampLookupKeysMeta...)
 		if dm.F[fFeatureLookup_TimestampLookupKeys].Pres == Absent {
 			dm.F[fFeatureLookup_TimestampLookupKeys] = sm.F[fFeatureLookup_TimestampLookupKeys]
 		}
@@ -9013,12 +9085,14 @@ func mergeLookup(dst *ml.Lookup, dm *LookupMeta, src *ml.Lookup, sm *LookupMeta)
 func mergeMaterializationDurationWarningNotification(dst *ml.MaterializationDurationWarningNotification, dm *MaterializationDurationWarningNotificationMeta, src *ml.MaterializationDurationWarningNotification, sm *MaterializationDurationWarningNotificationMeta) {
 	if sm.F[fMaterializationDurationWarningNotification_DestinationIds].Pres == Set {
 		dst.DestinationIds = append(dst.DestinationIds, src.DestinationIds...)
+		dm.DestinationIdsMeta = append(dm.DestinationIdsMeta, sm.DestinationIdsMeta...)
 		if dm.F[fMaterializationDurationWarningNotification_DestinationIds].Pres == Absent {
 			dm.F[fMaterializationDurationWarningNotification_DestinationIds] = sm.F[fMaterializationDurationWarningNotification_DestinationIds]
 		}
 	}
 	if sm.F[fMaterializationDurationWarningNotification_EmailAddresses].Pres == Set {
 		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		dm.EmailAddressesMeta = append(dm.EmailAddressesMeta, sm.EmailAddressesMeta...)
 		if dm.F[fMaterializationDurationWarningNotification_EmailAddresses].Pres == Absent {
 			dm.F[fMaterializationDurationWarningNotification_EmailAddresses] = sm.F[fMaterializationDurationWarningNotification_EmailAddresses]
 		}
@@ -9035,12 +9109,14 @@ func mergeMaterializationDurationWarningNotification(dst *ml.MaterializationDura
 func mergeMaterializationFailureNotification(dst *ml.MaterializationFailureNotification, dm *MaterializationFailureNotificationMeta, src *ml.MaterializationFailureNotification, sm *MaterializationFailureNotificationMeta) {
 	if sm.F[fMaterializationFailureNotification_DestinationIds].Pres == Set {
 		dst.DestinationIds = append(dst.DestinationIds, src.DestinationIds...)
+		dm.DestinationIdsMeta = append(dm.DestinationIdsMeta, sm.DestinationIdsMeta...)
 		if dm.F[fMaterializationFailureNotification_DestinationIds].Pres == Absent {
 			dm.F[fMaterializationFailureNotification_DestinationIds] = sm.F[fMaterializationFailureNotification_DestinationIds]
 		}
 	}
 	if sm.F[fMaterializationFailureNotification_EmailAddresses].Pres == Set {
 		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		dm.EmailAddressesMeta = append(dm.EmailAddressesMeta, sm.EmailAddressesMeta...)
 		if dm.F[fMaterializationFailureNotification_EmailAddresses].Pres == Absent {
 			dm.F[fMaterializationFailureNotification_EmailAddresses] = sm.F[fMaterializationFailureNotification_EmailAddresses]
 		}
@@ -9083,12 +9159,14 @@ func mergeMaterializationNotifications(dst *ml.MaterializationNotifications, dm 
 func mergeMaterializationSuccessNotification(dst *ml.MaterializationSuccessNotification, dm *MaterializationSuccessNotificationMeta, src *ml.MaterializationSuccessNotification, sm *MaterializationSuccessNotificationMeta) {
 	if sm.F[fMaterializationSuccessNotification_DestinationIds].Pres == Set {
 		dst.DestinationIds = append(dst.DestinationIds, src.DestinationIds...)
+		dm.DestinationIdsMeta = append(dm.DestinationIdsMeta, sm.DestinationIdsMeta...)
 		if dm.F[fMaterializationSuccessNotification_DestinationIds].Pres == Absent {
 			dm.F[fMaterializationSuccessNotification_DestinationIds] = sm.F[fMaterializationSuccessNotification_DestinationIds]
 		}
 	}
 	if sm.F[fMaterializationSuccessNotification_EmailAddresses].Pres == Set {
 		dst.EmailAddresses = append(dst.EmailAddresses, src.EmailAddresses...)
+		dm.EmailAddressesMeta = append(dm.EmailAddressesMeta, sm.EmailAddressesMeta...)
 		if dm.F[fMaterializationSuccessNotification_EmailAddresses].Pres == Absent {
 			dm.F[fMaterializationSuccessNotification_EmailAddresses] = sm.F[fMaterializationSuccessNotification_EmailAddresses]
 		}
@@ -9327,6 +9405,7 @@ func mergeOnlineStoreConfigServingOptimizations(dst *ml.OnlineStoreConfigServing
 func mergePipRequirements(dst *ml.PipRequirements, dm *PipRequirementsMeta, src *ml.PipRequirements, sm *PipRequirementsMeta) {
 	if sm.F[fPipRequirements_Requirements].Pres == Set {
 		dst.Requirements = append(dst.Requirements, src.Requirements...)
+		dm.RequirementsMeta = append(dm.RequirementsMeta, sm.RequirementsMeta...)
 		if dm.F[fPipRequirements_Requirements].Pres == Absent {
 			dm.F[fPipRequirements_Requirements] = sm.F[fPipRequirements_Requirements]
 		}
@@ -9462,6 +9541,7 @@ func mergeSdpSource(dst *ml.SdpSource, dm *SdpSourceMeta, src *ml.SdpSource, sm 
 	}
 	if sm.F[fSdpSource_InputTables].Pres == Set {
 		dst.InputTables = append(dst.InputTables, src.InputTables...)
+		dm.InputTablesMeta = append(dm.InputTablesMeta, sm.InputTablesMeta...)
 		if dm.F[fSdpSource_InputTables].Pres == Absent {
 			dm.F[fSdpSource_InputTables] = sm.F[fSdpSource_InputTables]
 		}
@@ -9797,12 +9877,14 @@ func mergeAdobeAnalyticsOptions(dst *pipelines.AdobeAnalyticsOptions, dm *AdobeA
 func mergeAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(dst *pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions, dm *AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsMeta, src *pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions, sm *AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsMeta) {
 	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics].Pres == Set {
 		dst.CalculatedMetrics = append(dst.CalculatedMetrics, src.CalculatedMetrics...)
+		dm.CalculatedMetricsMeta = append(dm.CalculatedMetricsMeta, sm.CalculatedMetricsMeta...)
 		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics].Pres == Absent {
 			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics]
 		}
 	}
 	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions].Pres == Set {
 		dst.Dimensions = append(dst.Dimensions, src.Dimensions...)
+		dm.DimensionsMeta = append(dm.DimensionsMeta, sm.DimensionsMeta...)
 		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions].Pres == Absent {
 			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions]
 		}
@@ -9813,18 +9895,21 @@ func mergeAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(dst *pipelines.
 	}
 	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites].Pres == Set {
 		dst.IncludeSpecificReportSuites = append(dst.IncludeSpecificReportSuites, src.IncludeSpecificReportSuites...)
+		dm.IncludeSpecificReportSuitesMeta = append(dm.IncludeSpecificReportSuitesMeta, sm.IncludeSpecificReportSuitesMeta...)
 		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites].Pres == Absent {
 			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites]
 		}
 	}
 	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics].Pres == Set {
 		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		dm.MetricsMeta = append(dm.MetricsMeta, sm.MetricsMeta...)
 		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics].Pres == Absent {
 			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics]
 		}
 	}
 	if sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments].Pres == Set {
 		dst.Segments = append(dst.Segments, src.Segments...)
+		dm.SegmentsMeta = append(dm.SegmentsMeta, sm.SegmentsMeta...)
 		if dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments].Pres == Absent {
 			dm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments] = sm.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments]
 		}
@@ -9906,6 +9991,7 @@ func mergeAvroTransformerOptions(dst *pipelines.AvroTransformerOptions, dm *Avro
 func mergeConfluenceConnectorOptions(dst *pipelines.ConfluenceConnectorOptions, dm *ConfluenceConnectorOptionsMeta, src *pipelines.ConfluenceConnectorOptions, sm *ConfluenceConnectorOptionsMeta) {
 	if sm.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces].Pres == Set {
 		dst.IncludeConfluenceSpaces = append(dst.IncludeConfluenceSpaces, src.IncludeConfluenceSpaces...)
+		dm.IncludeConfluenceSpacesMeta = append(dm.IncludeConfluenceSpacesMeta, sm.IncludeConfluenceSpacesMeta...)
 		if dm.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces].Pres == Absent {
 			dm.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces] = sm.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces]
 		}
@@ -10236,12 +10322,14 @@ func mergeFileLibrary(dst *pipelines.FileLibrary, dm *FileLibraryMeta, src *pipe
 func mergeFilters(dst *pipelines.Filters, dm *FiltersMeta, src *pipelines.Filters, sm *FiltersMeta) {
 	if sm.F[fFilters_Exclude].Pres == Set {
 		dst.Exclude = append(dst.Exclude, src.Exclude...)
+		dm.ExcludeMeta = append(dm.ExcludeMeta, sm.ExcludeMeta...)
 		if dm.F[fFilters_Exclude].Pres == Absent {
 			dm.F[fFilters_Exclude] = sm.F[fFilters_Exclude]
 		}
 	}
 	if sm.F[fFilters_Include].Pres == Set {
 		dst.Include = append(dst.Include, src.Include...)
+		dm.IncludeMeta = append(dm.IncludeMeta, sm.IncludeMeta...)
 		if dm.F[fFilters_Include].Pres == Absent {
 			dm.F[fFilters_Include] = sm.F[fFilters_Include]
 		}
@@ -10258,6 +10346,7 @@ func mergeGoogleAdsConfig(dst *pipelines.GoogleAdsConfig, dm *GoogleAdsConfigMet
 func mergeGoogleAdsCustomReportOptions(dst *pipelines.GoogleAdsCustomReportOptions, dm *GoogleAdsCustomReportOptionsMeta, src *pipelines.GoogleAdsCustomReportOptions, sm *GoogleAdsCustomReportOptionsMeta) {
 	if sm.F[fGoogleAdsCustomReportOptions_Metrics].Pres == Set {
 		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		dm.MetricsMeta = append(dm.MetricsMeta, sm.MetricsMeta...)
 		if dm.F[fGoogleAdsCustomReportOptions_Metrics].Pres == Absent {
 			dm.F[fGoogleAdsCustomReportOptions_Metrics] = sm.F[fGoogleAdsCustomReportOptions_Metrics]
 		}
@@ -10268,12 +10357,14 @@ func mergeGoogleAdsCustomReportOptions(dst *pipelines.GoogleAdsCustomReportOptio
 	}
 	if sm.F[fGoogleAdsCustomReportOptions_ResourceFields].Pres == Set {
 		dst.ResourceFields = append(dst.ResourceFields, src.ResourceFields...)
+		dm.ResourceFieldsMeta = append(dm.ResourceFieldsMeta, sm.ResourceFieldsMeta...)
 		if dm.F[fGoogleAdsCustomReportOptions_ResourceFields].Pres == Absent {
 			dm.F[fGoogleAdsCustomReportOptions_ResourceFields] = sm.F[fGoogleAdsCustomReportOptions_ResourceFields]
 		}
 	}
 	if sm.F[fGoogleAdsCustomReportOptions_Segments].Pres == Set {
 		dst.Segments = append(dst.Segments, src.Segments...)
+		dm.SegmentsMeta = append(dm.SegmentsMeta, sm.SegmentsMeta...)
 		if dm.F[fGoogleAdsCustomReportOptions_Segments].Pres == Absent {
 			dm.F[fGoogleAdsCustomReportOptions_Segments] = sm.F[fGoogleAdsCustomReportOptions_Segments]
 		}
@@ -10480,6 +10571,7 @@ func mergeIngestionPipelineDefinitionFanoutOptions(dst *pipelines.IngestionPipel
 func mergeIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(dst *pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig, dm *IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta, src *pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig, sm *IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta) {
 	if sm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns].Pres == Set {
 		dst.CursorColumns = append(dst.CursorColumns, src.CursorColumns...)
+		dm.CursorColumnsMeta = append(dm.CursorColumnsMeta, sm.CursorColumnsMeta...)
 		if dm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns].Pres == Absent {
 			dm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns] = sm.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns]
 		}
@@ -10537,6 +10629,7 @@ func mergeIngestionPipelineDefinitionWorkdayReportParametersQueryKeyValue(dst *p
 func mergeJiraConnectorOptions(dst *pipelines.JiraConnectorOptions, dm *JiraConnectorOptionsMeta, src *pipelines.JiraConnectorOptions, sm *JiraConnectorOptionsMeta) {
 	if sm.F[fJiraConnectorOptions_IncludeJiraSpaces].Pres == Set {
 		dst.IncludeJiraSpaces = append(dst.IncludeJiraSpaces, src.IncludeJiraSpaces...)
+		dm.IncludeJiraSpacesMeta = append(dm.IncludeJiraSpacesMeta, sm.IncludeJiraSpacesMeta...)
 		if dm.F[fJiraConnectorOptions_IncludeJiraSpaces].Pres == Absent {
 			dm.F[fJiraConnectorOptions_IncludeJiraSpaces] = sm.F[fJiraConnectorOptions_IncludeJiraSpaces]
 		}
@@ -10606,6 +10699,7 @@ func mergeKafkaOptions(dst *pipelines.KafkaOptions, dm *KafkaOptionsMeta, src *p
 	}
 	if sm.F[fKafkaOptions_Topics].Pres == Set {
 		dst.Topics = append(dst.Topics, src.Topics...)
+		dm.TopicsMeta = append(dm.TopicsMeta, sm.TopicsMeta...)
 		if dm.F[fKafkaOptions_Topics].Pres == Absent {
 			dm.F[fKafkaOptions_Topics] = sm.F[fKafkaOptions_Topics]
 		}
@@ -10656,6 +10750,7 @@ func mergeLinkedInAdsOptionsLinkedInAdsCustomReportOptions(dst *pipelines.Linked
 	}
 	if sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics].Pres == Set {
 		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		dm.MetricsMeta = append(dm.MetricsMeta, sm.MetricsMeta...)
 		if dm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics].Pres == Absent {
 			dm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics] = sm.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics]
 		}
@@ -10679,12 +10774,14 @@ func mergeMarketoOptions(dst *pipelines.MarketoOptions, dm *MarketoOptionsMeta, 
 func mergeMetaMarketingOptions(dst *pipelines.MetaMarketingOptions, dm *MetaMarketingOptionsMeta, src *pipelines.MetaMarketingOptions, sm *MetaMarketingOptionsMeta) {
 	if sm.F[fMetaMarketingOptions_ActionAttributionWindows].Pres == Set {
 		dst.ActionAttributionWindows = append(dst.ActionAttributionWindows, src.ActionAttributionWindows...)
+		dm.ActionAttributionWindowsMeta = append(dm.ActionAttributionWindowsMeta, sm.ActionAttributionWindowsMeta...)
 		if dm.F[fMetaMarketingOptions_ActionAttributionWindows].Pres == Absent {
 			dm.F[fMetaMarketingOptions_ActionAttributionWindows] = sm.F[fMetaMarketingOptions_ActionAttributionWindows]
 		}
 	}
 	if sm.F[fMetaMarketingOptions_ActionBreakdowns].Pres == Set {
 		dst.ActionBreakdowns = append(dst.ActionBreakdowns, src.ActionBreakdowns...)
+		dm.ActionBreakdownsMeta = append(dm.ActionBreakdownsMeta, sm.ActionBreakdownsMeta...)
 		if dm.F[fMetaMarketingOptions_ActionBreakdowns].Pres == Absent {
 			dm.F[fMetaMarketingOptions_ActionBreakdowns] = sm.F[fMetaMarketingOptions_ActionBreakdowns]
 		}
@@ -10695,6 +10792,7 @@ func mergeMetaMarketingOptions(dst *pipelines.MetaMarketingOptions, dm *MetaMark
 	}
 	if sm.F[fMetaMarketingOptions_Breakdowns].Pres == Set {
 		dst.Breakdowns = append(dst.Breakdowns, src.Breakdowns...)
+		dm.BreakdownsMeta = append(dm.BreakdownsMeta, sm.BreakdownsMeta...)
 		if dm.F[fMetaMarketingOptions_Breakdowns].Pres == Absent {
 			dm.F[fMetaMarketingOptions_Breakdowns] = sm.F[fMetaMarketingOptions_Breakdowns]
 		}
@@ -10730,12 +10828,14 @@ func mergeMetaMarketingOptions(dst *pipelines.MetaMarketingOptions, dm *MetaMark
 func mergeMetaMarketingOptionsMetaMarketingCustomReportOptions(dst *pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions, dm *MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta, src *pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions, sm *MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta) {
 	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows].Pres == Set {
 		dst.ActionAttributionWindows = append(dst.ActionAttributionWindows, src.ActionAttributionWindows...)
+		dm.ActionAttributionWindowsMeta = append(dm.ActionAttributionWindowsMeta, sm.ActionAttributionWindowsMeta...)
 		if dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows].Pres == Absent {
 			dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows]
 		}
 	}
 	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns].Pres == Set {
 		dst.ActionBreakdowns = append(dst.ActionBreakdowns, src.ActionBreakdowns...)
+		dm.ActionBreakdownsMeta = append(dm.ActionBreakdownsMeta, sm.ActionBreakdownsMeta...)
 		if dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns].Pres == Absent {
 			dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns]
 		}
@@ -10746,6 +10846,7 @@ func mergeMetaMarketingOptionsMetaMarketingCustomReportOptions(dst *pipelines.Me
 	}
 	if sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns].Pres == Set {
 		dst.Breakdowns = append(dst.Breakdowns, src.Breakdowns...)
+		dm.BreakdownsMeta = append(dm.BreakdownsMeta, sm.BreakdownsMeta...)
 		if dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns].Pres == Absent {
 			dm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns] = sm.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns]
 		}
@@ -10770,12 +10871,14 @@ func mergeNotebookLibrary(dst *pipelines.NotebookLibrary, dm *NotebookLibraryMet
 func mergeNotifications(dst *pipelines.Notifications, dm *NotificationsMeta, src *pipelines.Notifications, sm *NotificationsMeta) {
 	if sm.F[fNotifications_Alerts].Pres == Set {
 		dst.Alerts = append(dst.Alerts, src.Alerts...)
+		dm.AlertsMeta = append(dm.AlertsMeta, sm.AlertsMeta...)
 		if dm.F[fNotifications_Alerts].Pres == Absent {
 			dm.F[fNotifications_Alerts] = sm.F[fNotifications_Alerts]
 		}
 	}
 	if sm.F[fNotifications_EmailRecipients].Pres == Set {
 		dst.EmailRecipients = append(dst.EmailRecipients, src.EmailRecipients...)
+		dm.EmailRecipientsMeta = append(dm.EmailRecipientsMeta, sm.EmailRecipientsMeta...)
 		if dm.F[fNotifications_EmailRecipients].Pres == Absent {
 			dm.F[fNotifications_EmailRecipients] = sm.F[fNotifications_EmailRecipients]
 		}
@@ -10831,36 +10934,42 @@ func mergeOutlookOptions(dst *pipelines.OutlookOptions, dm *OutlookOptionsMeta, 
 	}
 	if sm.F[fOutlookOptions_FolderFilter].Pres == Set {
 		dst.FolderFilter = append(dst.FolderFilter, src.FolderFilter...)
+		dm.FolderFilterMeta = append(dm.FolderFilterMeta, sm.FolderFilterMeta...)
 		if dm.F[fOutlookOptions_FolderFilter].Pres == Absent {
 			dm.F[fOutlookOptions_FolderFilter] = sm.F[fOutlookOptions_FolderFilter]
 		}
 	}
 	if sm.F[fOutlookOptions_IncludeFolders].Pres == Set {
 		dst.IncludeFolders = append(dst.IncludeFolders, src.IncludeFolders...)
+		dm.IncludeFoldersMeta = append(dm.IncludeFoldersMeta, sm.IncludeFoldersMeta...)
 		if dm.F[fOutlookOptions_IncludeFolders].Pres == Absent {
 			dm.F[fOutlookOptions_IncludeFolders] = sm.F[fOutlookOptions_IncludeFolders]
 		}
 	}
 	if sm.F[fOutlookOptions_IncludeMailboxes].Pres == Set {
 		dst.IncludeMailboxes = append(dst.IncludeMailboxes, src.IncludeMailboxes...)
+		dm.IncludeMailboxesMeta = append(dm.IncludeMailboxesMeta, sm.IncludeMailboxesMeta...)
 		if dm.F[fOutlookOptions_IncludeMailboxes].Pres == Absent {
 			dm.F[fOutlookOptions_IncludeMailboxes] = sm.F[fOutlookOptions_IncludeMailboxes]
 		}
 	}
 	if sm.F[fOutlookOptions_IncludeSenders].Pres == Set {
 		dst.IncludeSenders = append(dst.IncludeSenders, src.IncludeSenders...)
+		dm.IncludeSendersMeta = append(dm.IncludeSendersMeta, sm.IncludeSendersMeta...)
 		if dm.F[fOutlookOptions_IncludeSenders].Pres == Absent {
 			dm.F[fOutlookOptions_IncludeSenders] = sm.F[fOutlookOptions_IncludeSenders]
 		}
 	}
 	if sm.F[fOutlookOptions_IncludeSubjects].Pres == Set {
 		dst.IncludeSubjects = append(dst.IncludeSubjects, src.IncludeSubjects...)
+		dm.IncludeSubjectsMeta = append(dm.IncludeSubjectsMeta, sm.IncludeSubjectsMeta...)
 		if dm.F[fOutlookOptions_IncludeSubjects].Pres == Absent {
 			dm.F[fOutlookOptions_IncludeSubjects] = sm.F[fOutlookOptions_IncludeSubjects]
 		}
 	}
 	if sm.F[fOutlookOptions_SenderFilter].Pres == Set {
 		dst.SenderFilter = append(dst.SenderFilter, src.SenderFilter...)
+		dm.SenderFilterMeta = append(dm.SenderFilterMeta, sm.SenderFilterMeta...)
 		if dm.F[fOutlookOptions_SenderFilter].Pres == Absent {
 			dm.F[fOutlookOptions_SenderFilter] = sm.F[fOutlookOptions_SenderFilter]
 		}
@@ -10871,6 +10980,7 @@ func mergeOutlookOptions(dst *pipelines.OutlookOptions, dm *OutlookOptionsMeta, 
 	}
 	if sm.F[fOutlookOptions_SubjectFilter].Pres == Set {
 		dst.SubjectFilter = append(dst.SubjectFilter, src.SubjectFilter...)
+		dm.SubjectFilterMeta = append(dm.SubjectFilterMeta, sm.SubjectFilterMeta...)
 		if dm.F[fOutlookOptions_SubjectFilter].Pres == Absent {
 			dm.F[fOutlookOptions_SubjectFilter] = sm.F[fOutlookOptions_SubjectFilter]
 		}
@@ -11025,6 +11135,7 @@ func mergePipelineCluster(dst *pipelines.PipelineCluster, dm *PipelineClusterMet
 	}
 	if sm.F[fPipelineCluster_SshPublicKeys].Pres == Set {
 		dst.SshPublicKeys = append(dst.SshPublicKeys, src.SshPublicKeys...)
+		dm.SshPublicKeysMeta = append(dm.SshPublicKeysMeta, sm.SshPublicKeysMeta...)
 		if dm.F[fPipelineCluster_SshPublicKeys].Pres == Absent {
 			dm.F[fPipelineCluster_SshPublicKeys] = sm.F[fPipelineCluster_SshPublicKeys]
 		}
@@ -11119,6 +11230,7 @@ func mergePipelineLibrary(dst *pipelines.PipelineLibrary, dm *PipelineLibraryMet
 func mergePipelineTestEnvironment(dst *pipelines.PipelineTestEnvironment, dm *PipelineTestEnvironmentMeta, src *pipelines.PipelineTestEnvironment, sm *PipelineTestEnvironmentMeta) {
 	if sm.F[fPipelineTestEnvironment_Dependencies].Pres == Set {
 		dst.Dependencies = append(dst.Dependencies, src.Dependencies...)
+		dm.DependenciesMeta = append(dm.DependenciesMeta, sm.DependenciesMeta...)
 		if dm.F[fPipelineTestEnvironment_Dependencies].Pres == Absent {
 			dm.F[fPipelineTestEnvironment_Dependencies] = sm.F[fPipelineTestEnvironment_Dependencies]
 		}
@@ -11184,6 +11296,7 @@ func mergePipelineTrigger(dst *pipelines.PipelineTrigger, dm *PipelineTriggerMet
 func mergePipelinesEnvironment(dst *pipelines.PipelinesEnvironment, dm *PipelinesEnvironmentMeta, src *pipelines.PipelinesEnvironment, sm *PipelinesEnvironmentMeta) {
 	if sm.F[fPipelinesEnvironment_Dependencies].Pres == Set {
 		dst.Dependencies = append(dst.Dependencies, src.Dependencies...)
+		dm.DependenciesMeta = append(dm.DependenciesMeta, sm.DependenciesMeta...)
 		if dm.F[fPipelinesEnvironment_Dependencies].Pres == Absent {
 			dm.F[fPipelinesEnvironment_Dependencies] = sm.F[fPipelinesEnvironment_Dependencies]
 		}
@@ -11278,12 +11391,14 @@ func mergeRedditAdsOptions(dst *pipelines.RedditAdsOptions, dm *RedditAdsOptions
 func mergeRedditAdsOptionsRedditAdsCustomReportOptions(dst *pipelines.RedditAdsOptionsRedditAdsCustomReportOptions, dm *RedditAdsOptionsRedditAdsCustomReportOptionsMeta, src *pipelines.RedditAdsOptionsRedditAdsCustomReportOptions, sm *RedditAdsOptionsRedditAdsCustomReportOptionsMeta) {
 	if sm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns].Pres == Set {
 		dst.Breakdowns = append(dst.Breakdowns, src.Breakdowns...)
+		dm.BreakdownsMeta = append(dm.BreakdownsMeta, sm.BreakdownsMeta...)
 		if dm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns].Pres == Absent {
 			dm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns] = sm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns]
 		}
 	}
 	if sm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields].Pres == Set {
 		dst.Fields = append(dst.Fields, src.Fields...)
+		dm.FieldsMeta = append(dm.FieldsMeta, sm.FieldsMeta...)
 		if dm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields].Pres == Absent {
 			dm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields] = sm.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields]
 		}
@@ -11559,6 +11674,7 @@ func mergeTableSpecificConfig(dst *pipelines.TableSpecificConfig, dm *TableSpeci
 	}
 	if sm.F[fTableSpecificConfig_ClusteringColumns].Pres == Set {
 		dst.ClusteringColumns = append(dst.ClusteringColumns, src.ClusteringColumns...)
+		dm.ClusteringColumnsMeta = append(dm.ClusteringColumnsMeta, sm.ClusteringColumnsMeta...)
 		if dm.F[fTableSpecificConfig_ClusteringColumns].Pres == Absent {
 			dm.F[fTableSpecificConfig_ClusteringColumns] = sm.F[fTableSpecificConfig_ClusteringColumns]
 		}
@@ -11569,18 +11685,21 @@ func mergeTableSpecificConfig(dst *pipelines.TableSpecificConfig, dm *TableSpeci
 	}
 	if sm.F[fTableSpecificConfig_ExcludeColumns].Pres == Set {
 		dst.ExcludeColumns = append(dst.ExcludeColumns, src.ExcludeColumns...)
+		dm.ExcludeColumnsMeta = append(dm.ExcludeColumnsMeta, sm.ExcludeColumnsMeta...)
 		if dm.F[fTableSpecificConfig_ExcludeColumns].Pres == Absent {
 			dm.F[fTableSpecificConfig_ExcludeColumns] = sm.F[fTableSpecificConfig_ExcludeColumns]
 		}
 	}
 	if sm.F[fTableSpecificConfig_IncludeColumns].Pres == Set {
 		dst.IncludeColumns = append(dst.IncludeColumns, src.IncludeColumns...)
+		dm.IncludeColumnsMeta = append(dm.IncludeColumnsMeta, sm.IncludeColumnsMeta...)
 		if dm.F[fTableSpecificConfig_IncludeColumns].Pres == Absent {
 			dm.F[fTableSpecificConfig_IncludeColumns] = sm.F[fTableSpecificConfig_IncludeColumns]
 		}
 	}
 	if sm.F[fTableSpecificConfig_PrimaryKeys].Pres == Set {
 		dst.PrimaryKeys = append(dst.PrimaryKeys, src.PrimaryKeys...)
+		dm.PrimaryKeysMeta = append(dm.PrimaryKeysMeta, sm.PrimaryKeysMeta...)
 		if dm.F[fTableSpecificConfig_PrimaryKeys].Pres == Absent {
 			dm.F[fTableSpecificConfig_PrimaryKeys] = sm.F[fTableSpecificConfig_PrimaryKeys]
 		}
@@ -11609,6 +11728,7 @@ func mergeTableSpecificConfig(dst *pipelines.TableSpecificConfig, dm *TableSpeci
 	}
 	if sm.F[fTableSpecificConfig_SequenceBy].Pres == Set {
 		dst.SequenceBy = append(dst.SequenceBy, src.SequenceBy...)
+		dm.SequenceByMeta = append(dm.SequenceByMeta, sm.SequenceByMeta...)
 		if dm.F[fTableSpecificConfig_SequenceBy].Pres == Absent {
 			dm.F[fTableSpecificConfig_SequenceBy] = sm.F[fTableSpecificConfig_SequenceBy]
 		}
@@ -11661,6 +11781,7 @@ func mergeTikTokAdsOptions(dst *pipelines.TikTokAdsOptions, dm *TikTokAdsOptions
 	}
 	if sm.F[fTikTokAdsOptions_Dimensions].Pres == Set {
 		dst.Dimensions = append(dst.Dimensions, src.Dimensions...)
+		dm.DimensionsMeta = append(dm.DimensionsMeta, sm.DimensionsMeta...)
 		if dm.F[fTikTokAdsOptions_Dimensions].Pres == Absent {
 			dm.F[fTikTokAdsOptions_Dimensions] = sm.F[fTikTokAdsOptions_Dimensions]
 		}
@@ -11671,6 +11792,7 @@ func mergeTikTokAdsOptions(dst *pipelines.TikTokAdsOptions, dm *TikTokAdsOptions
 	}
 	if sm.F[fTikTokAdsOptions_Metrics].Pres == Set {
 		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		dm.MetricsMeta = append(dm.MetricsMeta, sm.MetricsMeta...)
 		if dm.F[fTikTokAdsOptions_Metrics].Pres == Absent {
 			dm.F[fTikTokAdsOptions_Metrics] = sm.F[fTikTokAdsOptions_Metrics]
 		}
@@ -11696,12 +11818,14 @@ func mergeTikTokAdsOptionsTikTokAdsCustomReportOptions(dst *pipelines.TikTokAdsO
 	}
 	if sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions].Pres == Set {
 		dst.Dimensions = append(dst.Dimensions, src.Dimensions...)
+		dm.DimensionsMeta = append(dm.DimensionsMeta, sm.DimensionsMeta...)
 		if dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions].Pres == Absent {
 			dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions] = sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions]
 		}
 	}
 	if sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics].Pres == Set {
 		dst.Metrics = append(dst.Metrics, src.Metrics...)
+		dm.MetricsMeta = append(dm.MetricsMeta, sm.MetricsMeta...)
 		if dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics].Pres == Absent {
 			dm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics] = sm.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics]
 		}
@@ -12216,6 +12340,7 @@ func mergeApp(dst *resources.App, dm *AppMeta, src *resources.App, sm *AppMeta) 
 	}
 	if sm.F[fApp_EffectiveUserApiScopes].Pres == Set {
 		dst.App.EffectiveUserApiScopes = append(dst.App.EffectiveUserApiScopes, src.App.EffectiveUserApiScopes...)
+		dm.EffectiveUserApiScopesMeta = append(dm.EffectiveUserApiScopesMeta, sm.EffectiveUserApiScopesMeta...)
 		if dm.F[fApp_EffectiveUserApiScopes].Pres == Absent {
 			dm.F[fApp_EffectiveUserApiScopes] = sm.F[fApp_EffectiveUserApiScopes]
 		}
@@ -12318,6 +12443,7 @@ func mergeApp(dst *resources.App, dm *AppMeta, src *resources.App, sm *AppMeta) 
 	}
 	if sm.F[fApp_UserApiScopes].Pres == Set {
 		dst.App.UserApiScopes = append(dst.App.UserApiScopes, src.App.UserApiScopes...)
+		dm.UserApiScopesMeta = append(dm.UserApiScopesMeta, sm.UserApiScopesMeta...)
 		if dm.F[fApp_UserApiScopes].Pres == Absent {
 			dm.F[fApp_UserApiScopes] = sm.F[fApp_UserApiScopes]
 		}
@@ -12385,6 +12511,7 @@ func mergeApp(dst *resources.App, dm *AppMeta, src *resources.App, sm *AppMeta) 
 func mergeAppConfig(dst *resources.AppConfig, dm *AppConfigMeta, src *resources.AppConfig, sm *AppConfigMeta) {
 	if sm.F[fAppConfig_Command].Pres == Set {
 		dst.Command = append(dst.Command, src.Command...)
+		dm.CommandMeta = append(dm.CommandMeta, sm.CommandMeta...)
 		if dm.F[fAppConfig_Command].Pres == Absent {
 			dm.F[fAppConfig_Command] = sm.F[fAppConfig_Command]
 		}
@@ -12746,6 +12873,7 @@ func mergeCluster(dst *resources.Cluster, dm *ClusterMeta, src *resources.Cluste
 	}
 	if sm.F[fCluster_SshPublicKeys].Pres == Set {
 		dst.ClusterSpec.SshPublicKeys = append(dst.ClusterSpec.SshPublicKeys, src.ClusterSpec.SshPublicKeys...)
+		dm.SshPublicKeysMeta = append(dm.SshPublicKeysMeta, sm.SshPublicKeysMeta...)
 		if dm.F[fCluster_SshPublicKeys].Pres == Absent {
 			dm.F[fCluster_SshPublicKeys] = sm.F[fCluster_SshPublicKeys]
 		}
@@ -13435,6 +13563,7 @@ func mergeFeature(dst *resources.Feature, dm *FeatureMeta, src *resources.Featur
 	}
 	if sm.F[fFeature_Inputs].Pres == Set {
 		dst.Feature.Inputs = append(dst.Feature.Inputs, src.Feature.Inputs...)
+		dm.InputsMeta = append(dm.InputsMeta, sm.InputsMeta...)
 		if dm.F[fFeature_Inputs].Pres == Absent {
 			dm.F[fFeature_Inputs] = sm.F[fFeature_Inputs]
 		}
@@ -13512,6 +13641,7 @@ func mergeFeatureSpec(dst *resources.FeatureSpec, dm *FeatureSpecMeta, src *reso
 	}
 	if sm.F[fFeatureSpec_ExcludeColumns].Pres == Set {
 		dst.FeatureSpec.ExcludeColumns = append(dst.FeatureSpec.ExcludeColumns, src.FeatureSpec.ExcludeColumns...)
+		dm.ExcludeColumnsMeta = append(dm.ExcludeColumnsMeta, sm.ExcludeColumnsMeta...)
 		if dm.F[fFeatureSpec_ExcludeColumns].Pres == Absent {
 			dm.F[fFeatureSpec_ExcludeColumns] = sm.F[fFeatureSpec_ExcludeColumns]
 		}
@@ -13831,6 +13961,7 @@ func mergeInstancePool(dst *resources.InstancePool, dm *InstancePoolMeta, src *r
 	}
 	if sm.F[fInstancePool_PreloadedSparkVersions].Pres == Set {
 		dst.CreateInstancePool.PreloadedSparkVersions = append(dst.CreateInstancePool.PreloadedSparkVersions, src.CreateInstancePool.PreloadedSparkVersions...)
+		dm.PreloadedSparkVersionsMeta = append(dm.PreloadedSparkVersionsMeta, sm.PreloadedSparkVersionsMeta...)
 		if dm.F[fInstancePool_PreloadedSparkVersions].Pres == Absent {
 			dm.F[fInstancePool_PreloadedSparkVersions] = sm.F[fInstancePool_PreloadedSparkVersions]
 		}
@@ -14206,6 +14337,7 @@ func mergeJobRun(dst *resources.JobRun, dm *JobRunMeta, src *resources.JobRun, s
 	}
 	if sm.F[fJobRun_DbtCommands].Pres == Set {
 		dst.RunNow.DbtCommands = append(dst.RunNow.DbtCommands, src.RunNow.DbtCommands...)
+		dm.DbtCommandsMeta = append(dm.DbtCommandsMeta, sm.DbtCommandsMeta...)
 		if dm.F[fJobRun_DbtCommands].Pres == Absent {
 			dm.F[fJobRun_DbtCommands] = sm.F[fJobRun_DbtCommands]
 		}
@@ -14220,6 +14352,7 @@ func mergeJobRun(dst *resources.JobRun, dm *JobRunMeta, src *resources.JobRun, s
 	}
 	if sm.F[fJobRun_JarParams].Pres == Set {
 		dst.RunNow.JarParams = append(dst.RunNow.JarParams, src.RunNow.JarParams...)
+		dm.JarParamsMeta = append(dm.JarParamsMeta, sm.JarParamsMeta...)
 		if dm.F[fJobRun_JarParams].Pres == Absent {
 			dm.F[fJobRun_JarParams] = sm.F[fJobRun_JarParams]
 		}
@@ -14260,6 +14393,7 @@ func mergeJobRun(dst *resources.JobRun, dm *JobRunMeta, src *resources.JobRun, s
 	}
 	if sm.F[fJobRun_Only].Pres == Set {
 		dst.RunNow.Only = append(dst.RunNow.Only, src.RunNow.Only...)
+		dm.OnlyMeta = append(dm.OnlyMeta, sm.OnlyMeta...)
 		if dm.F[fJobRun_Only].Pres == Absent {
 			dm.F[fJobRun_Only] = sm.F[fJobRun_Only]
 		}
@@ -14295,6 +14429,7 @@ func mergeJobRun(dst *resources.JobRun, dm *JobRunMeta, src *resources.JobRun, s
 	}
 	if sm.F[fJobRun_PythonParams].Pres == Set {
 		dst.RunNow.PythonParams = append(dst.RunNow.PythonParams, src.RunNow.PythonParams...)
+		dm.PythonParamsMeta = append(dm.PythonParamsMeta, sm.PythonParamsMeta...)
 		if dm.F[fJobRun_PythonParams].Pres == Absent {
 			dm.F[fJobRun_PythonParams] = sm.F[fJobRun_PythonParams]
 		}
@@ -14311,6 +14446,7 @@ func mergeJobRun(dst *resources.JobRun, dm *JobRunMeta, src *resources.JobRun, s
 	}
 	if sm.F[fJobRun_SparkSubmitParams].Pres == Set {
 		dst.RunNow.SparkSubmitParams = append(dst.RunNow.SparkSubmitParams, src.RunNow.SparkSubmitParams...)
+		dm.SparkSubmitParamsMeta = append(dm.SparkSubmitParamsMeta, sm.SparkSubmitParamsMeta...)
 		if dm.F[fJobRun_SparkSubmitParams].Pres == Absent {
 			dm.F[fJobRun_SparkSubmitParams] = sm.F[fJobRun_SparkSubmitParams]
 		}
@@ -15406,6 +15542,7 @@ func mergePostgresDataApi(dst *resources.PostgresDataApi, dm *PostgresDataApiMet
 	}
 	if sm.F[fPostgresDataApi_DbExtraSearchPath].Pres == Set {
 		dst.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath = append(dst.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath, src.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath...)
+		dm.DbExtraSearchPathMeta = append(dm.DbExtraSearchPathMeta, sm.DbExtraSearchPathMeta...)
 		if dm.F[fPostgresDataApi_DbExtraSearchPath].Pres == Absent {
 			dm.F[fPostgresDataApi_DbExtraSearchPath] = sm.F[fPostgresDataApi_DbExtraSearchPath]
 		}
@@ -15416,6 +15553,7 @@ func mergePostgresDataApi(dst *resources.PostgresDataApi, dm *PostgresDataApiMet
 	}
 	if sm.F[fPostgresDataApi_DbSchemas].Pres == Set {
 		dst.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas = append(dst.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas, src.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas...)
+		dm.DbSchemasMeta = append(dm.DbSchemasMeta, sm.DbSchemasMeta...)
 		if dm.F[fPostgresDataApi_DbSchemas].Pres == Absent {
 			dm.F[fPostgresDataApi_DbSchemas] = sm.F[fPostgresDataApi_DbSchemas]
 		}
@@ -15440,6 +15578,7 @@ func mergePostgresDataApi(dst *resources.PostgresDataApi, dm *PostgresDataApiMet
 	}
 	if sm.F[fPostgresDataApi_ServerCorsAllowedOrigins].Pres == Set {
 		dst.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins = append(dst.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins, src.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins...)
+		dm.ServerCorsAllowedOriginsMeta = append(dm.ServerCorsAllowedOriginsMeta, sm.ServerCorsAllowedOriginsMeta...)
 		if dm.F[fPostgresDataApi_ServerCorsAllowedOrigins].Pres == Absent {
 			dm.F[fPostgresDataApi_ServerCorsAllowedOrigins] = sm.F[fPostgresDataApi_ServerCorsAllowedOrigins]
 		}
@@ -15833,6 +15972,7 @@ func mergePostgresSyncedTable(dst *resources.PostgresSyncedTable, dm *PostgresSy
 	}
 	if sm.F[fPostgresSyncedTable_PrimaryKeyColumns].Pres == Set {
 		dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns = append(dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns, src.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns...)
+		dm.PrimaryKeyColumnsMeta = append(dm.PrimaryKeyColumnsMeta, sm.PrimaryKeyColumnsMeta...)
 		if dm.F[fPostgresSyncedTable_PrimaryKeyColumns].Pres == Absent {
 			dm.F[fPostgresSyncedTable_PrimaryKeyColumns] = sm.F[fPostgresSyncedTable_PrimaryKeyColumns]
 		}
@@ -15951,6 +16091,7 @@ func mergeQualityMonitor(dst *resources.QualityMonitor, dm *QualityMonitorMeta, 
 	}
 	if sm.F[fQualityMonitor_SlicingExprs].Pres == Set {
 		dst.CreateMonitor.SlicingExprs = append(dst.CreateMonitor.SlicingExprs, src.CreateMonitor.SlicingExprs...)
+		dm.SlicingExprsMeta = append(dm.SlicingExprsMeta, sm.SlicingExprsMeta...)
 		if dm.F[fQualityMonitor_SlicingExprs].Pres == Absent {
 			dm.F[fQualityMonitor_SlicingExprs] = sm.F[fQualityMonitor_SlicingExprs]
 		}
@@ -16837,6 +16978,7 @@ func mergeAiGatewayConfig(dst *serving.AiGatewayConfig, dm *AiGatewayConfigMeta,
 func mergeAiGatewayGuardrailParameters(dst *serving.AiGatewayGuardrailParameters, dm *AiGatewayGuardrailParametersMeta, src *serving.AiGatewayGuardrailParameters, sm *AiGatewayGuardrailParametersMeta) {
 	if sm.F[fAiGatewayGuardrailParameters_InvalidKeywords].Pres == Set {
 		dst.InvalidKeywords = append(dst.InvalidKeywords, src.InvalidKeywords...)
+		dm.InvalidKeywordsMeta = append(dm.InvalidKeywordsMeta, sm.InvalidKeywordsMeta...)
 		if dm.F[fAiGatewayGuardrailParameters_InvalidKeywords].Pres == Absent {
 			dm.F[fAiGatewayGuardrailParameters_InvalidKeywords] = sm.F[fAiGatewayGuardrailParameters_InvalidKeywords]
 		}
@@ -16857,6 +16999,7 @@ func mergeAiGatewayGuardrailParameters(dst *serving.AiGatewayGuardrailParameters
 	}
 	if sm.F[fAiGatewayGuardrailParameters_ValidTopics].Pres == Set {
 		dst.ValidTopics = append(dst.ValidTopics, src.ValidTopics...)
+		dm.ValidTopicsMeta = append(dm.ValidTopicsMeta, sm.ValidTopicsMeta...)
 		if dm.F[fAiGatewayGuardrailParameters_ValidTopics].Pres == Absent {
 			dm.F[fAiGatewayGuardrailParameters_ValidTopics] = sm.F[fAiGatewayGuardrailParameters_ValidTopics]
 		}
@@ -17093,12 +17236,14 @@ func mergeDatabricksModelServingConfig(dst *serving.DatabricksModelServingConfig
 func mergeEmailNotifications(dst *serving.EmailNotifications, dm *EmailNotificationsMeta, src *serving.EmailNotifications, sm *EmailNotificationsMeta) {
 	if sm.F[fEmailNotifications_OnUpdateFailure].Pres == Set {
 		dst.OnUpdateFailure = append(dst.OnUpdateFailure, src.OnUpdateFailure...)
+		dm.OnUpdateFailureMeta = append(dm.OnUpdateFailureMeta, sm.OnUpdateFailureMeta...)
 		if dm.F[fEmailNotifications_OnUpdateFailure].Pres == Absent {
 			dm.F[fEmailNotifications_OnUpdateFailure] = sm.F[fEmailNotifications_OnUpdateFailure]
 		}
 	}
 	if sm.F[fEmailNotifications_OnUpdateSuccess].Pres == Set {
 		dst.OnUpdateSuccess = append(dst.OnUpdateSuccess, src.OnUpdateSuccess...)
+		dm.OnUpdateSuccessMeta = append(dm.OnUpdateSuccessMeta, sm.OnUpdateSuccessMeta...)
 		if dm.F[fEmailNotifications_OnUpdateSuccess].Pres == Absent {
 			dm.F[fEmailNotifications_OnUpdateSuccess] = sm.F[fEmailNotifications_OnUpdateSuccess]
 		}
@@ -17965,12 +18110,14 @@ func mergeVariable(dst *variable.Variable, dm *VariableMeta, src *variable.Varia
 func mergeDeltaSyncVectorIndexSpecRequest(dst *vectorsearch.DeltaSyncVectorIndexSpecRequest, dm *DeltaSyncVectorIndexSpecRequestMeta, src *vectorsearch.DeltaSyncVectorIndexSpecRequest, sm *DeltaSyncVectorIndexSpecRequestMeta) {
 	if sm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex].Pres == Set {
 		dst.ColumnsToIndex = append(dst.ColumnsToIndex, src.ColumnsToIndex...)
+		dm.ColumnsToIndexMeta = append(dm.ColumnsToIndexMeta, sm.ColumnsToIndexMeta...)
 		if dm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex].Pres == Absent {
 			dm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex] = sm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex]
 		}
 	}
 	if sm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync].Pres == Set {
 		dst.ColumnsToSync = append(dst.ColumnsToSync, src.ColumnsToSync...)
+		dm.ColumnsToSyncMeta = append(dm.ColumnsToSyncMeta, sm.ColumnsToSyncMeta...)
 		if dm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync].Pres == Absent {
 			dm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync] = sm.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync]
 		}

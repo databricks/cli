@@ -41,8 +41,9 @@ func (d *decoder) decodeAppDeployment(n *yaml.Node, dst *apps.AppDeployment, m *
 		case "command":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAppDeployment_Command])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAppDeployment_Command]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAppDeployment_Command]); ok {
 				dst.Command = x
+				m.CommandMeta = em
 			}
 			d.pop()
 		case "create_time":
@@ -1235,8 +1236,9 @@ func (d *decoder) decodeMcpServiceConfig(n *yaml.Node, dst *catalog.McpServiceCo
 		case "include_tool_selectors":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMcpServiceConfig_IncludeToolSelectors])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMcpServiceConfig_IncludeToolSelectors]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMcpServiceConfig_IncludeToolSelectors]); ok {
 				dst.IncludeToolSelectors = x
+				m.IncludeToolSelectorsMeta = em
 			}
 			d.pop()
 		case "rate_limits":
@@ -2043,8 +2045,9 @@ func (d *decoder) decodeModelProviderServiceConfigModelTargetConfig(n *yaml.Node
 		case "native_api_types":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fModelProviderServiceConfigModelTargetConfig_NativeApiTypes]); ok {
 				dst.NativeApiTypes = x
+				m.NativeApiTypesMeta = em
 			}
 			d.pop()
 		default:
@@ -2526,8 +2529,9 @@ func (d *decoder) decodeMonitorDestination(n *yaml.Node, dst *catalog.MonitorDes
 		case "email_addresses":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMonitorDestination_EmailAddresses])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMonitorDestination_EmailAddresses]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMonitorDestination_EmailAddresses]); ok {
 				dst.EmailAddresses = x
+				m.EmailAddressesMeta = em
 			}
 			d.pop()
 		default:
@@ -2544,8 +2548,9 @@ func (d *decoder) decodeMonitorInferenceLog(n *yaml.Node, dst *catalog.MonitorIn
 		case "granularities":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMonitorInferenceLog_Granularities])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMonitorInferenceLog_Granularities]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMonitorInferenceLog_Granularities]); ok {
 				dst.Granularities = x
+				m.GranularitiesMeta = em
 			}
 			d.pop()
 		case "label_col":
@@ -2611,8 +2616,9 @@ func (d *decoder) decodeMonitorMetric(n *yaml.Node, dst *catalog.MonitorMetric, 
 		case "input_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMonitorMetric_InputColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMonitorMetric_InputColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMonitorMetric_InputColumns]); ok {
 				dst.InputColumns = x
+				m.InputColumnsMeta = em
 			}
 			d.pop()
 		case "name":
@@ -2690,8 +2696,9 @@ func (d *decoder) decodeMonitorTimeSeries(n *yaml.Node, dst *catalog.MonitorTime
 		case "granularities":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMonitorTimeSeries_Granularities])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMonitorTimeSeries_Granularities]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMonitorTimeSeries_Granularities]); ok {
 				dst.Granularities = x
+				m.GranularitiesMeta = em
 			}
 			d.pop()
 		case "timestamp_col":
@@ -3433,8 +3440,9 @@ func (d *decoder) decodeClusterSpec(n *yaml.Node, dst *compute.ClusterSpec, m *C
 		case "ssh_public_keys":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fClusterSpec_SshPublicKeys])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fClusterSpec_SshPublicKeys]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fClusterSpec_SshPublicKeys]); ok {
 				dst.SshPublicKeys = x
+				m.SshPublicKeysMeta = em
 			}
 			d.pop()
 		case "total_initial_remote_disk_size":
@@ -3648,8 +3656,9 @@ func (d *decoder) decodeEnvironment(n *yaml.Node, dst *compute.Environment, m *E
 		case "dependencies":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fEnvironment_Dependencies])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fEnvironment_Dependencies]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fEnvironment_Dependencies]); ok {
 				dst.Dependencies = x
+				m.DependenciesMeta = em
 			}
 			d.pop()
 		case "environment_version":
@@ -3669,8 +3678,9 @@ func (d *decoder) decodeEnvironment(n *yaml.Node, dst *compute.Environment, m *E
 		case "java_dependencies":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fEnvironment_JavaDependencies])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fEnvironment_JavaDependencies]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fEnvironment_JavaDependencies]); ok {
 				dst.JavaDependencies = x
+				m.JavaDependenciesMeta = em
 			}
 			d.pop()
 		case "project_environment":
@@ -4092,8 +4102,9 @@ func (d *decoder) decodeMavenLibrary(n *yaml.Node, dst *compute.MavenLibrary, m 
 		case "exclusions":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMavenLibrary_Exclusions])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMavenLibrary_Exclusions]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMavenLibrary_Exclusions]); ok {
 				dst.Exclusions = x
+				m.ExclusionsMeta = em
 			}
 			d.pop()
 		case "repo":
@@ -4117,8 +4128,9 @@ func (d *decoder) decodeNodeTypeFlexibility(n *yaml.Node, dst *compute.NodeTypeF
 		case "alternate_node_type_ids":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fNodeTypeFlexibility_AlternateNodeTypeIds])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fNodeTypeFlexibility_AlternateNodeTypeIds]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fNodeTypeFlexibility_AlternateNodeTypeIds]); ok {
 				dst.AlternateNodeTypeIds = x
+				m.AlternateNodeTypeIdsMeta = em
 			}
 			d.pop()
 		case "aws_context_id":
@@ -4366,8 +4378,9 @@ func (d *decoder) decodeArtifact(n *yaml.Node, dst *config.Artifact, m *Artifact
 		case "include":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fArtifact_Include])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fArtifact_Include]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fArtifact_Include]); ok {
 				dst.Include = x
+				m.IncludeMeta = em
 			}
 			d.pop()
 		case "git":
@@ -4874,15 +4887,17 @@ func (d *decoder) decodePython(n *yaml.Node, dst *config.Python, m *PythonMeta) 
 		case "resources":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPython_Resources])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPython_Resources]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPython_Resources]); ok {
 				dst.Resources = x
+				m.ResourcesMeta = em
 			}
 			d.pop()
 		case "mutators":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPython_Mutators])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPython_Mutators]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPython_Mutators]); ok {
 				dst.Mutators = x
+				m.MutatorsMeta = em
 			}
 			d.pop()
 		case "venv_path":
@@ -6168,8 +6183,9 @@ func (d *decoder) decodeRoot(n *yaml.Node, dst *config.Root, m *RootMeta) {
 		case "include":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fRoot_Include])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fRoot_Include]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fRoot_Include]); ok {
 				dst.Include = x
+				m.IncludeMeta = em
 			}
 			d.pop()
 		case "workspace":
@@ -6449,22 +6465,25 @@ func (d *decoder) decodeSync(n *yaml.Node, dst *config.Sync, m *SyncMeta) {
 		case "paths":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSync_Paths])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSync_Paths]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSync_Paths]); ok {
 				dst.Paths = x
+				m.PathsMeta = em
 			}
 			d.pop()
 		case "include":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSync_Include])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSync_Include]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSync_Include]); ok {
 				dst.Include = x
+				m.IncludeMeta = em
 			}
 			d.pop()
 		case "exclude":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSync_Exclude])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSync_Exclude]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSync_Exclude]); ok {
 				dst.Exclude = x
+				m.ExcludeMeta = em
 			}
 			d.pop()
 		default:
@@ -7358,8 +7377,9 @@ func (d *decoder) decodeSyncedTableSpec(n *yaml.Node, dst *database.SyncedTableS
 		case "primary_key_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSyncedTableSpec_PrimaryKeyColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSyncedTableSpec_PrimaryKeyColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSyncedTableSpec_PrimaryKeyColumns]); ok {
 				dst.PrimaryKeyColumns = x
+				m.PrimaryKeyColumnsMeta = em
 			}
 			d.pop()
 		case "scheduling_policy":
@@ -7574,8 +7594,9 @@ func (d *decoder) decodeAnomalyDetectionConfig(n *yaml.Node, dst *dataquality.An
 		case "excluded_table_full_names":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAnomalyDetectionConfig_ExcludedTableFullNames])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAnomalyDetectionConfig_ExcludedTableFullNames]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAnomalyDetectionConfig_ExcludedTableFullNames]); ok {
 				dst.ExcludedTableFullNames = x
+				m.ExcludedTableFullNamesMeta = em
 			}
 			d.pop()
 		case "notification_settings":
@@ -7767,8 +7788,9 @@ func (d *decoder) decodeDataProfilingConfig(n *yaml.Node, dst *dataquality.DataP
 		case "slicing_exprs":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fDataProfilingConfig_SlicingExprs])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fDataProfilingConfig_SlicingExprs]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fDataProfilingConfig_SlicingExprs]); ok {
 				dst.SlicingExprs = x
+				m.SlicingExprsMeta = em
 			}
 			d.pop()
 		case "snapshot":
@@ -7828,8 +7850,9 @@ func (d *decoder) decodeDataProfilingCustomMetric(n *yaml.Node, dst *dataquality
 		case "input_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fDataProfilingCustomMetric_InputColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fDataProfilingCustomMetric_InputColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fDataProfilingCustomMetric_InputColumns]); ok {
 				dst.InputColumns = x
+				m.InputColumnsMeta = em
 			}
 			d.pop()
 		case "name":
@@ -7920,8 +7943,9 @@ func (d *decoder) decodeNotificationDestination(n *yaml.Node, dst *dataquality.N
 		case "destination_ids":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fNotificationDestination_DestinationIds])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fNotificationDestination_DestinationIds]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fNotificationDestination_DestinationIds]); ok {
 				dst.DestinationIds = x
+				m.DestinationIdsMeta = em
 			}
 			d.pop()
 		case "destination_user_ids":
@@ -7934,8 +7958,9 @@ func (d *decoder) decodeNotificationDestination(n *yaml.Node, dst *dataquality.N
 		case "email_addresses":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fNotificationDestination_EmailAddresses])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fNotificationDestination_EmailAddresses]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fNotificationDestination_EmailAddresses]); ok {
 				dst.EmailAddresses = x
+				m.EmailAddressesMeta = em
 			}
 			d.pop()
 		default:
@@ -8031,8 +8056,9 @@ func (d *decoder) decodeLocations(n *yaml.Node, dst *dynloc.Locations, m *Locati
 		case "files":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fLocations_Files])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fLocations_Files]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fLocations_Files]); ok {
 				dst.Files = x
+				m.FilesMeta = em
 			}
 			d.pop()
 		case "locations":
@@ -8272,8 +8298,9 @@ func (d *decoder) decodeGenieAgentColumnConfig(n *yaml.Node, dst *genieagents.Ge
 		case "synonyms":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fGenieAgentColumnConfig_Synonyms])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fGenieAgentColumnConfig_Synonyms]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fGenieAgentColumnConfig_Synonyms]); ok {
 				dst.Synonyms = x
+				m.SynonymsMeta = em
 			}
 			d.pop()
 		default:
@@ -8782,8 +8809,9 @@ func (d *decoder) decodeGenieAgentSqlExpression(n *yaml.Node, dst *genieagents.G
 		case "synonyms":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fGenieAgentSqlExpression_Synonyms])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fGenieAgentSqlExpression_Synonyms]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fGenieAgentSqlExpression_Synonyms]); ok {
 				dst.Synonyms = x
+				m.SynonymsMeta = em
 			}
 			d.pop()
 		default:
@@ -8828,8 +8856,9 @@ func (d *decoder) decodeGenieAgentSqlFilter(n *yaml.Node, dst *genieagents.Genie
 		case "synonyms":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fGenieAgentSqlFilter_Synonyms])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fGenieAgentSqlFilter_Synonyms]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fGenieAgentSqlFilter_Synonyms]); ok {
 				dst.Synonyms = x
+				m.SynonymsMeta = em
 			}
 			d.pop()
 		default:
@@ -8906,8 +8935,9 @@ func (d *decoder) decodeGenieAgentSqlMeasure(n *yaml.Node, dst *genieagents.Geni
 		case "synonyms":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fGenieAgentSqlMeasure_Synonyms])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fGenieAgentSqlMeasure_Synonyms]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fGenieAgentSqlMeasure_Synonyms]); ok {
 				dst.Synonyms = x
+				m.SynonymsMeta = em
 			}
 			d.pop()
 		default:
@@ -9003,8 +9033,9 @@ func (d *decoder) decodeGenieAgentSqlParameterDefaultValue(n *yaml.Node, dst *ge
 		case "values":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fGenieAgentSqlParameterDefaultValue_Values])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fGenieAgentSqlParameterDefaultValue_Values]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fGenieAgentSqlParameterDefaultValue_Values]); ok {
 				dst.Values = x
+				m.ValuesMeta = em
 			}
 			d.pop()
 		default:
@@ -10164,8 +10195,9 @@ func (d *decoder) decodeDbtTask(n *yaml.Node, dst *jobs.DbtTask, m *DbtTaskMeta)
 		case "commands":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fDbtTask_Commands])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fDbtTask_Commands]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fDbtTask_Commands]); ok {
 				dst.Commands = x
+				m.CommandsMeta = em
 			}
 			d.pop()
 		case "profiles_directory":
@@ -10224,8 +10256,9 @@ func (d *decoder) decodeDeltaTableSource(n *yaml.Node, dst *jobs.DeltaTableSourc
 		case "merge_key_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fDeltaTableSource_MergeKeyColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fDeltaTableSource_MergeKeyColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fDeltaTableSource_MergeKeyColumns]); ok {
 				dst.MergeKeyColumns = x
+				m.MergeKeyColumnsMeta = em
 			}
 			d.pop()
 		case "table_name":
@@ -10693,50 +10726,57 @@ func (d *decoder) decodeJobEmailNotifications(n *yaml.Node, dst *jobs.JobEmailNo
 		case "on_duration_warning_threshold_exceeded":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobEmailNotifications_OnDurationWarningThresholdExceeded]); ok {
 				dst.OnDurationWarningThresholdExceeded = x
+				m.OnDurationWarningThresholdExceededMeta = em
 			}
 			d.pop()
 		case "on_failure":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobEmailNotifications_OnFailure])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobEmailNotifications_OnFailure]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobEmailNotifications_OnFailure]); ok {
 				dst.OnFailure = x
+				m.OnFailureMeta = em
 			}
 			d.pop()
 		case "on_maintenance_complete":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobEmailNotifications_OnMaintenanceComplete])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobEmailNotifications_OnMaintenanceComplete]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobEmailNotifications_OnMaintenanceComplete]); ok {
 				dst.OnMaintenanceComplete = x
+				m.OnMaintenanceCompleteMeta = em
 			}
 			d.pop()
 		case "on_maintenance_start":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobEmailNotifications_OnMaintenanceStart])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobEmailNotifications_OnMaintenanceStart]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobEmailNotifications_OnMaintenanceStart]); ok {
 				dst.OnMaintenanceStart = x
+				m.OnMaintenanceStartMeta = em
 			}
 			d.pop()
 		case "on_start":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobEmailNotifications_OnStart])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobEmailNotifications_OnStart]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobEmailNotifications_OnStart]); ok {
 				dst.OnStart = x
+				m.OnStartMeta = em
 			}
 			d.pop()
 		case "on_streaming_backlog_exceeded":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobEmailNotifications_OnStreamingBacklogExceeded])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobEmailNotifications_OnStreamingBacklogExceeded]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobEmailNotifications_OnStreamingBacklogExceeded]); ok {
 				dst.OnStreamingBacklogExceeded = x
+				m.OnStreamingBacklogExceededMeta = em
 			}
 			d.pop()
 		case "on_success":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobEmailNotifications_OnSuccess])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobEmailNotifications_OnSuccess]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobEmailNotifications_OnSuccess]); ok {
 				dst.OnSuccess = x
+				m.OnSuccessMeta = em
 			}
 			d.pop()
 		default:
@@ -10811,8 +10851,9 @@ func (d *decoder) decodeJobEnvironmentVariablesSpec(n *yaml.Node, dst *jobs.JobE
 		case "files":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobEnvironmentVariablesSpec_Files])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobEnvironmentVariablesSpec_Files]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobEnvironmentVariablesSpec_Files]); ok {
 				dst.Files = x
+				m.FilesMeta = em
 			}
 			d.pop()
 		case "variables":
@@ -11063,8 +11104,9 @@ func (d *decoder) decodeModelTriggerConfiguration(n *yaml.Node, dst *jobs.ModelT
 		case "aliases":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fModelTriggerConfiguration_Aliases])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fModelTriggerConfiguration_Aliases]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fModelTriggerConfiguration_Aliases]); ok {
 				dst.Aliases = x
+				m.AliasesMeta = em
 			}
 			d.pop()
 		case "condition":
@@ -11196,29 +11238,33 @@ func (d *decoder) decodePipelineParams(n *yaml.Node, dst *jobs.PipelineParams, m
 		case "full_refresh_selection":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineParams_FullRefreshSelection])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineParams_FullRefreshSelection]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineParams_FullRefreshSelection]); ok {
 				dst.FullRefreshSelection = x
+				m.FullRefreshSelectionMeta = em
 			}
 			d.pop()
 		case "refresh_flow_selection":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineParams_RefreshFlowSelection])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineParams_RefreshFlowSelection]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineParams_RefreshFlowSelection]); ok {
 				dst.RefreshFlowSelection = x
+				m.RefreshFlowSelectionMeta = em
 			}
 			d.pop()
 		case "refresh_selection":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineParams_RefreshSelection])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineParams_RefreshSelection]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineParams_RefreshSelection]); ok {
 				dst.RefreshSelection = x
+				m.RefreshSelectionMeta = em
 			}
 			d.pop()
 		case "reset_checkpoint_selection":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineParams_ResetCheckpointSelection])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineParams_ResetCheckpointSelection]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineParams_ResetCheckpointSelection]); ok {
 				dst.ResetCheckpointSelection = x
+				m.ResetCheckpointSelectionMeta = em
 			}
 			d.pop()
 		default:
@@ -11242,8 +11288,9 @@ func (d *decoder) decodePipelineTask(n *yaml.Node, dst *jobs.PipelineTask, m *Pi
 		case "full_refresh_selection":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineTask_FullRefreshSelection])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineTask_FullRefreshSelection]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineTask_FullRefreshSelection]); ok {
 				dst.FullRefreshSelection = x
+				m.FullRefreshSelectionMeta = em
 			}
 			d.pop()
 		case "parameters":
@@ -11279,22 +11326,25 @@ func (d *decoder) decodePipelineTask(n *yaml.Node, dst *jobs.PipelineTask, m *Pi
 		case "refresh_flow_selection":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineTask_RefreshFlowSelection])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineTask_RefreshFlowSelection]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineTask_RefreshFlowSelection]); ok {
 				dst.RefreshFlowSelection = x
+				m.RefreshFlowSelectionMeta = em
 			}
 			d.pop()
 		case "refresh_selection":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineTask_RefreshSelection])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineTask_RefreshSelection]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineTask_RefreshSelection]); ok {
 				dst.RefreshSelection = x
+				m.RefreshSelectionMeta = em
 			}
 			d.pop()
 		case "reset_checkpoint_selection":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineTask_ResetCheckpointSelection])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineTask_ResetCheckpointSelection]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineTask_ResetCheckpointSelection]); ok {
 				dst.ResetCheckpointSelection = x
+				m.ResetCheckpointSelectionMeta = em
 			}
 			d.pop()
 		default:
@@ -11563,8 +11613,9 @@ func (d *decoder) decodePythonWheelTask(n *yaml.Node, dst *jobs.PythonWheelTask,
 		case "parameters":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPythonWheelTask_Parameters])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPythonWheelTask_Parameters]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPythonWheelTask_Parameters]); ok {
 				dst.Parameters = x
+				m.ParametersMeta = em
 			}
 			d.pop()
 		default:
@@ -11631,15 +11682,17 @@ func (d *decoder) decodeRunJobTask(n *yaml.Node, dst *jobs.RunJobTask, m *RunJob
 		case "dbt_commands":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fRunJobTask_DbtCommands])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fRunJobTask_DbtCommands]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fRunJobTask_DbtCommands]); ok {
 				dst.DbtCommands = x
+				m.DbtCommandsMeta = em
 			}
 			d.pop()
 		case "jar_params":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fRunJobTask_JarParams])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fRunJobTask_JarParams]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fRunJobTask_JarParams]); ok {
 				dst.JarParams = x
+				m.JarParamsMeta = em
 			}
 			d.pop()
 		case "job_id":
@@ -11732,15 +11785,17 @@ func (d *decoder) decodeRunJobTask(n *yaml.Node, dst *jobs.RunJobTask, m *RunJob
 		case "python_params":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fRunJobTask_PythonParams])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fRunJobTask_PythonParams]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fRunJobTask_PythonParams]); ok {
 				dst.PythonParams = x
+				m.PythonParamsMeta = em
 			}
 			d.pop()
 		case "spark_submit_params":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fRunJobTask_SparkSubmitParams])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fRunJobTask_SparkSubmitParams]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fRunJobTask_SparkSubmitParams]); ok {
 				dst.SparkSubmitParams = x
+				m.SparkSubmitParamsMeta = em
 			}
 			d.pop()
 		case "sql_params":
@@ -11794,8 +11849,9 @@ func (d *decoder) decodeSparkJarTask(n *yaml.Node, dst *jobs.SparkJarTask, m *Sp
 		case "parameters":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSparkJarTask_Parameters])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSparkJarTask_Parameters]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSparkJarTask_Parameters]); ok {
 				dst.Parameters = x
+				m.ParametersMeta = em
 			}
 			d.pop()
 		case "run_as_repl":
@@ -11819,8 +11875,9 @@ func (d *decoder) decodeSparkPythonTask(n *yaml.Node, dst *jobs.SparkPythonTask,
 		case "parameters":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSparkPythonTask_Parameters])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSparkPythonTask_Parameters]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSparkPythonTask_Parameters]); ok {
 				dst.Parameters = x
+				m.ParametersMeta = em
 			}
 			d.pop()
 		case "python_file":
@@ -11851,8 +11908,9 @@ func (d *decoder) decodeSparkSubmitTask(n *yaml.Node, dst *jobs.SparkSubmitTask,
 		case "parameters":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSparkSubmitTask_Parameters])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSparkSubmitTask_Parameters]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSparkSubmitTask_Parameters]); ok {
 				dst.Parameters = x
+				m.ParametersMeta = em
 			}
 			d.pop()
 		default:
@@ -11869,8 +11927,9 @@ func (d *decoder) decodeSparseCheckout(n *yaml.Node, dst *jobs.SparseCheckout, m
 		case "patterns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSparseCheckout_Patterns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSparseCheckout_Patterns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSparseCheckout_Patterns]); ok {
 				dst.Patterns = x
+				m.PatternsMeta = em
 			}
 			d.pop()
 		default:
@@ -12372,8 +12431,9 @@ func (d *decoder) decodeSubscriptionAttachmentPageAttachment(n *yaml.Node, dst *
 		case "page_ids":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSubscriptionAttachmentPageAttachment_PageIds])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSubscriptionAttachmentPageAttachment_PageIds]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSubscriptionAttachmentPageAttachment_PageIds]); ok {
 				dst.PageIds = x
+				m.PageIdsMeta = em
 			}
 			d.pop()
 		case "page_selection":
@@ -12436,8 +12496,9 @@ func (d *decoder) decodeTableUpdateTriggerConfiguration(n *yaml.Node, dst *jobs.
 		case "table_names":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTableUpdateTriggerConfiguration_TableNames])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTableUpdateTriggerConfiguration_TableNames]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTableUpdateTriggerConfiguration_TableNames]); ok {
 				dst.TableNames = x
+				m.TableNamesMeta = em
 			}
 			d.pop()
 		case "wait_after_last_change_seconds":
@@ -12936,50 +12997,57 @@ func (d *decoder) decodeTaskEmailNotifications(n *yaml.Node, dst *jobs.TaskEmail
 		case "on_duration_warning_threshold_exceeded":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTaskEmailNotifications_OnDurationWarningThresholdExceeded]); ok {
 				dst.OnDurationWarningThresholdExceeded = x
+				m.OnDurationWarningThresholdExceededMeta = em
 			}
 			d.pop()
 		case "on_failure":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTaskEmailNotifications_OnFailure])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTaskEmailNotifications_OnFailure]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTaskEmailNotifications_OnFailure]); ok {
 				dst.OnFailure = x
+				m.OnFailureMeta = em
 			}
 			d.pop()
 		case "on_maintenance_complete":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTaskEmailNotifications_OnMaintenanceComplete])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTaskEmailNotifications_OnMaintenanceComplete]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTaskEmailNotifications_OnMaintenanceComplete]); ok {
 				dst.OnMaintenanceComplete = x
+				m.OnMaintenanceCompleteMeta = em
 			}
 			d.pop()
 		case "on_maintenance_start":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTaskEmailNotifications_OnMaintenanceStart])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTaskEmailNotifications_OnMaintenanceStart]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTaskEmailNotifications_OnMaintenanceStart]); ok {
 				dst.OnMaintenanceStart = x
+				m.OnMaintenanceStartMeta = em
 			}
 			d.pop()
 		case "on_start":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTaskEmailNotifications_OnStart])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTaskEmailNotifications_OnStart]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTaskEmailNotifications_OnStart]); ok {
 				dst.OnStart = x
+				m.OnStartMeta = em
 			}
 			d.pop()
 		case "on_streaming_backlog_exceeded":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTaskEmailNotifications_OnStreamingBacklogExceeded])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTaskEmailNotifications_OnStreamingBacklogExceeded]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTaskEmailNotifications_OnStreamingBacklogExceeded]); ok {
 				dst.OnStreamingBacklogExceeded = x
+				m.OnStreamingBacklogExceededMeta = em
 			}
 			d.pop()
 		case "on_success":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTaskEmailNotifications_OnSuccess])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTaskEmailNotifications_OnSuccess]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTaskEmailNotifications_OnSuccess]); ok {
 				dst.OnSuccess = x
+				m.OnSuccessMeta = em
 			}
 			d.pop()
 		default:
@@ -14105,8 +14173,9 @@ func (d *decoder) decodeml_DeltaTableSource(n *yaml.Node, dst *ml.DeltaTableSour
 		case "entity_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fml_DeltaTableSource_EntityColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fml_DeltaTableSource_EntityColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fml_DeltaTableSource_EntityColumns]); ok {
 				dst.EntityColumns = x
+				m.EntityColumnsMeta = em
 			}
 			d.pop()
 		case "filter_condition":
@@ -14344,8 +14413,9 @@ func (d *decoder) decodeFeatureLookup(n *yaml.Node, dst *ml.FeatureLookup, m *Fe
 		case "feature_names":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fFeatureLookup_FeatureNames])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fFeatureLookup_FeatureNames]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fFeatureLookup_FeatureNames]); ok {
 				dst.FeatureNames = x
+				m.FeatureNamesMeta = em
 			}
 			d.pop()
 		case "lookback_window":
@@ -14362,8 +14432,9 @@ func (d *decoder) decodeFeatureLookup(n *yaml.Node, dst *ml.FeatureLookup, m *Fe
 		case "lookup_keys":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fFeatureLookup_LookupKeys])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fFeatureLookup_LookupKeys]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fFeatureLookup_LookupKeys]); ok {
 				dst.LookupKeys = x
+				m.LookupKeysMeta = em
 			}
 			d.pop()
 		case "rename_outputs":
@@ -14398,8 +14469,9 @@ func (d *decoder) decodeFeatureLookup(n *yaml.Node, dst *ml.FeatureLookup, m *Fe
 		case "timestamp_lookup_keys":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fFeatureLookup_TimestampLookupKeys])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fFeatureLookup_TimestampLookupKeys]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fFeatureLookup_TimestampLookupKeys]); ok {
 				dst.TimestampLookupKeys = x
+				m.TimestampLookupKeysMeta = em
 			}
 			d.pop()
 		default:
@@ -15118,15 +15190,17 @@ func (d *decoder) decodeMaterializationDurationWarningNotification(n *yaml.Node,
 		case "destination_ids":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMaterializationDurationWarningNotification_DestinationIds])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMaterializationDurationWarningNotification_DestinationIds]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMaterializationDurationWarningNotification_DestinationIds]); ok {
 				dst.DestinationIds = x
+				m.DestinationIdsMeta = em
 			}
 			d.pop()
 		case "email_addresses":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMaterializationDurationWarningNotification_EmailAddresses])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMaterializationDurationWarningNotification_EmailAddresses]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMaterializationDurationWarningNotification_EmailAddresses]); ok {
 				dst.EmailAddresses = x
+				m.EmailAddressesMeta = em
 			}
 			d.pop()
 		case "threshold":
@@ -15152,15 +15226,17 @@ func (d *decoder) decodeMaterializationFailureNotification(n *yaml.Node, dst *ml
 		case "destination_ids":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMaterializationFailureNotification_DestinationIds])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMaterializationFailureNotification_DestinationIds]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMaterializationFailureNotification_DestinationIds]); ok {
 				dst.DestinationIds = x
+				m.DestinationIdsMeta = em
 			}
 			d.pop()
 		case "email_addresses":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMaterializationFailureNotification_EmailAddresses])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMaterializationFailureNotification_EmailAddresses]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMaterializationFailureNotification_EmailAddresses]); ok {
 				dst.EmailAddresses = x
+				m.EmailAddressesMeta = em
 			}
 			d.pop()
 		default:
@@ -15221,15 +15297,17 @@ func (d *decoder) decodeMaterializationSuccessNotification(n *yaml.Node, dst *ml
 		case "destination_ids":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMaterializationSuccessNotification_DestinationIds])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMaterializationSuccessNotification_DestinationIds]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMaterializationSuccessNotification_DestinationIds]); ok {
 				dst.DestinationIds = x
+				m.DestinationIdsMeta = em
 			}
 			d.pop()
 		case "email_addresses":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMaterializationSuccessNotification_EmailAddresses])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMaterializationSuccessNotification_EmailAddresses]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMaterializationSuccessNotification_EmailAddresses]); ok {
 				dst.EmailAddresses = x
+				m.EmailAddressesMeta = em
 			}
 			d.pop()
 		default:
@@ -15631,8 +15709,9 @@ func (d *decoder) decodePipRequirements(n *yaml.Node, dst *ml.PipRequirements, m
 		case "requirements":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipRequirements_Requirements])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipRequirements_Requirements]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipRequirements_Requirements]); ok {
 				dst.Requirements = x
+				m.RequirementsMeta = em
 			}
 			d.pop()
 		default:
@@ -15834,8 +15913,9 @@ func (d *decoder) decodeSdpSource(n *yaml.Node, dst *ml.SdpSource, m *SdpSourceM
 		case "input_tables":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fSdpSource_InputTables])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fSdpSource_InputTables]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fSdpSource_InputTables]); ok {
 				dst.InputTables = x
+				m.InputTablesMeta = em
 			}
 			d.pop()
 		case "output_table":
@@ -16417,15 +16497,17 @@ func (d *decoder) decodeAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(n
 		case "calculated_metrics":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_CalculatedMetrics]); ok {
 				dst.CalculatedMetrics = x
+				m.CalculatedMetricsMeta = em
 			}
 			d.pop()
 		case "dimensions":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Dimensions]); ok {
 				dst.Dimensions = x
+				m.DimensionsMeta = em
 			}
 			d.pop()
 		case "include_all_report_suites":
@@ -16438,22 +16520,25 @@ func (d *decoder) decodeAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(n
 		case "include_specific_report_suites":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_IncludeSpecificReportSuites]); ok {
 				dst.IncludeSpecificReportSuites = x
+				m.IncludeSpecificReportSuitesMeta = em
 			}
 			d.pop()
 		case "metrics":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Metrics]); ok {
 				dst.Metrics = x
+				m.MetricsMeta = em
 			}
 			d.pop()
 		case "segments":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions_Segments]); ok {
 				dst.Segments = x
+				m.SegmentsMeta = em
 			}
 			d.pop()
 		default:
@@ -16606,8 +16691,9 @@ func (d *decoder) decodeConfluenceConnectorOptions(n *yaml.Node, dst *pipelines.
 		case "include_confluence_spaces":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fConfluenceConnectorOptions_IncludeConfluenceSpaces]); ok {
 				dst.IncludeConfluenceSpaces = x
+				m.IncludeConfluenceSpacesMeta = em
 			}
 			d.pop()
 		default:
@@ -17127,15 +17213,17 @@ func (d *decoder) decodeFilters(n *yaml.Node, dst *pipelines.Filters, m *Filters
 		case "exclude":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fFilters_Exclude])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fFilters_Exclude]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fFilters_Exclude]); ok {
 				dst.Exclude = x
+				m.ExcludeMeta = em
 			}
 			d.pop()
 		case "include":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fFilters_Include])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fFilters_Include]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fFilters_Include]); ok {
 				dst.Include = x
+				m.IncludeMeta = em
 			}
 			d.pop()
 		default:
@@ -17170,8 +17258,9 @@ func (d *decoder) decodeGoogleAdsCustomReportOptions(n *yaml.Node, dst *pipeline
 		case "metrics":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fGoogleAdsCustomReportOptions_Metrics])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fGoogleAdsCustomReportOptions_Metrics]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fGoogleAdsCustomReportOptions_Metrics]); ok {
 				dst.Metrics = x
+				m.MetricsMeta = em
 			}
 			d.pop()
 		case "resource":
@@ -17184,15 +17273,17 @@ func (d *decoder) decodeGoogleAdsCustomReportOptions(n *yaml.Node, dst *pipeline
 		case "resource_fields":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fGoogleAdsCustomReportOptions_ResourceFields])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fGoogleAdsCustomReportOptions_ResourceFields]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fGoogleAdsCustomReportOptions_ResourceFields]); ok {
 				dst.ResourceFields = x
+				m.ResourceFieldsMeta = em
 			}
 			d.pop()
 		case "segments":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fGoogleAdsCustomReportOptions_Segments])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fGoogleAdsCustomReportOptions_Segments]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fGoogleAdsCustomReportOptions_Segments]); ok {
 				dst.Segments = x
+				m.SegmentsMeta = em
 			}
 			d.pop()
 		default:
@@ -17559,8 +17650,9 @@ func (d *decoder) decodeIngestionPipelineDefinitionTableSpecificConfigQueryBased
 		case "cursor_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig_CursorColumns]); ok {
 				dst.CursorColumns = x
+				m.CursorColumnsMeta = em
 			}
 			d.pop()
 		case "deletion_condition":
@@ -17679,8 +17771,9 @@ func (d *decoder) decodeJiraConnectorOptions(n *yaml.Node, dst *pipelines.JiraCo
 		case "include_jira_spaces":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJiraConnectorOptions_IncludeJiraSpaces])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJiraConnectorOptions_IncludeJiraSpaces]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJiraConnectorOptions_IncludeJiraSpaces]); ok {
 				dst.IncludeJiraSpaces = x
+				m.IncludeJiraSpacesMeta = em
 			}
 			d.pop()
 		default:
@@ -17798,8 +17891,9 @@ func (d *decoder) decodeKafkaOptions(n *yaml.Node, dst *pipelines.KafkaOptions, 
 		case "topics":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fKafkaOptions_Topics])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fKafkaOptions_Topics]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fKafkaOptions_Topics]); ok {
 				dst.Topics = x
+				m.TopicsMeta = em
 			}
 			d.pop()
 		case "value_transformer":
@@ -17877,8 +17971,9 @@ func (d *decoder) decodeLinkedInAdsOptionsLinkedInAdsCustomReportOptions(n *yaml
 		case "metrics":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fLinkedInAdsOptionsLinkedInAdsCustomReportOptions_Metrics]); ok {
 				dst.Metrics = x
+				m.MetricsMeta = em
 			}
 			d.pop()
 		case "time_granularity":
@@ -17927,15 +18022,17 @@ func (d *decoder) decodeMetaMarketingOptions(n *yaml.Node, dst *pipelines.MetaMa
 		case "action_attribution_windows":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMetaMarketingOptions_ActionAttributionWindows])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMetaMarketingOptions_ActionAttributionWindows]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMetaMarketingOptions_ActionAttributionWindows]); ok {
 				dst.ActionAttributionWindows = x
+				m.ActionAttributionWindowsMeta = em
 			}
 			d.pop()
 		case "action_breakdowns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMetaMarketingOptions_ActionBreakdowns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMetaMarketingOptions_ActionBreakdowns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMetaMarketingOptions_ActionBreakdowns]); ok {
 				dst.ActionBreakdowns = x
+				m.ActionBreakdownsMeta = em
 			}
 			d.pop()
 		case "action_report_time":
@@ -17948,8 +18045,9 @@ func (d *decoder) decodeMetaMarketingOptions(n *yaml.Node, dst *pipelines.MetaMa
 		case "breakdowns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMetaMarketingOptions_Breakdowns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMetaMarketingOptions_Breakdowns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMetaMarketingOptions_Breakdowns]); ok {
 				dst.Breakdowns = x
+				m.BreakdownsMeta = em
 			}
 			d.pop()
 		case "custom_insights_lookback_window":
@@ -18005,15 +18103,17 @@ func (d *decoder) decodeMetaMarketingOptionsMetaMarketingCustomReportOptions(n *
 		case "action_attribution_windows":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionAttributionWindows]); ok {
 				dst.ActionAttributionWindows = x
+				m.ActionAttributionWindowsMeta = em
 			}
 			d.pop()
 		case "action_breakdowns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_ActionBreakdowns]); ok {
 				dst.ActionBreakdowns = x
+				m.ActionBreakdownsMeta = em
 			}
 			d.pop()
 		case "action_report_time":
@@ -18026,8 +18126,9 @@ func (d *decoder) decodeMetaMarketingOptionsMetaMarketingCustomReportOptions(n *
 		case "breakdowns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fMetaMarketingOptionsMetaMarketingCustomReportOptions_Breakdowns]); ok {
 				dst.Breakdowns = x
+				m.BreakdownsMeta = em
 			}
 			d.pop()
 		case "level":
@@ -18076,15 +18177,17 @@ func (d *decoder) decodeNotifications(n *yaml.Node, dst *pipelines.Notifications
 		case "alerts":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fNotifications_Alerts])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fNotifications_Alerts]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fNotifications_Alerts]); ok {
 				dst.Alerts = x
+				m.AlertsMeta = em
 			}
 			d.pop()
 		case "email_recipients":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fNotifications_EmailRecipients])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fNotifications_EmailRecipients]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fNotifications_EmailRecipients]); ok {
 				dst.EmailRecipients = x
+				m.EmailRecipientsMeta = em
 			}
 			d.pop()
 		default:
@@ -18183,43 +18286,49 @@ func (d *decoder) decodeOutlookOptions(n *yaml.Node, dst *pipelines.OutlookOptio
 		case "folder_filter":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fOutlookOptions_FolderFilter])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fOutlookOptions_FolderFilter]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fOutlookOptions_FolderFilter]); ok {
 				dst.FolderFilter = x
+				m.FolderFilterMeta = em
 			}
 			d.pop()
 		case "include_folders":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fOutlookOptions_IncludeFolders])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fOutlookOptions_IncludeFolders]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fOutlookOptions_IncludeFolders]); ok {
 				dst.IncludeFolders = x
+				m.IncludeFoldersMeta = em
 			}
 			d.pop()
 		case "include_mailboxes":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fOutlookOptions_IncludeMailboxes])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fOutlookOptions_IncludeMailboxes]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fOutlookOptions_IncludeMailboxes]); ok {
 				dst.IncludeMailboxes = x
+				m.IncludeMailboxesMeta = em
 			}
 			d.pop()
 		case "include_senders":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fOutlookOptions_IncludeSenders])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fOutlookOptions_IncludeSenders]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fOutlookOptions_IncludeSenders]); ok {
 				dst.IncludeSenders = x
+				m.IncludeSendersMeta = em
 			}
 			d.pop()
 		case "include_subjects":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fOutlookOptions_IncludeSubjects])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fOutlookOptions_IncludeSubjects]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fOutlookOptions_IncludeSubjects]); ok {
 				dst.IncludeSubjects = x
+				m.IncludeSubjectsMeta = em
 			}
 			d.pop()
 		case "sender_filter":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fOutlookOptions_SenderFilter])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fOutlookOptions_SenderFilter]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fOutlookOptions_SenderFilter]); ok {
 				dst.SenderFilter = x
+				m.SenderFilterMeta = em
 			}
 			d.pop()
 		case "start_date":
@@ -18232,8 +18341,9 @@ func (d *decoder) decodeOutlookOptions(n *yaml.Node, dst *pipelines.OutlookOptio
 		case "subject_filter":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fOutlookOptions_SubjectFilter])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fOutlookOptions_SubjectFilter]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fOutlookOptions_SubjectFilter]); ok {
 				dst.SubjectFilter = x
+				m.SubjectFilterMeta = em
 			}
 			d.pop()
 		default:
@@ -18477,8 +18587,9 @@ func (d *decoder) decodePipelineCluster(n *yaml.Node, dst *pipelines.PipelineClu
 		case "ssh_public_keys":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineCluster_SshPublicKeys])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineCluster_SshPublicKeys]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineCluster_SshPublicKeys]); ok {
 				dst.SshPublicKeys = x
+				m.SshPublicKeysMeta = em
 			}
 			d.pop()
 		default:
@@ -18635,8 +18746,9 @@ func (d *decoder) decodePipelineTestEnvironment(n *yaml.Node, dst *pipelines.Pip
 		case "dependencies":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelineTestEnvironment_Dependencies])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelineTestEnvironment_Dependencies]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelineTestEnvironment_Dependencies]); ok {
 				dst.Dependencies = x
+				m.DependenciesMeta = em
 			}
 			d.pop()
 		default:
@@ -18752,8 +18864,9 @@ func (d *decoder) decodePipelinesEnvironment(n *yaml.Node, dst *pipelines.Pipeli
 		case "dependencies":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPipelinesEnvironment_Dependencies])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPipelinesEnvironment_Dependencies]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPipelinesEnvironment_Dependencies]); ok {
 				dst.Dependencies = x
+				m.DependenciesMeta = em
 			}
 			d.pop()
 		case "environment_version":
@@ -18928,15 +19041,17 @@ func (d *decoder) decodeRedditAdsOptionsRedditAdsCustomReportOptions(n *yaml.Nod
 		case "breakdowns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Breakdowns]); ok {
 				dst.Breakdowns = x
+				m.BreakdownsMeta = em
 			}
 			d.pop()
 		case "fields":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fRedditAdsOptionsRedditAdsCustomReportOptions_Fields]); ok {
 				dst.Fields = x
+				m.FieldsMeta = em
 			}
 			d.pop()
 		default:
@@ -19388,8 +19503,9 @@ func (d *decoder) decodeTableSpecificConfig(n *yaml.Node, dst *pipelines.TableSp
 		case "clustering_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTableSpecificConfig_ClusteringColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTableSpecificConfig_ClusteringColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTableSpecificConfig_ClusteringColumns]); ok {
 				dst.ClusteringColumns = x
+				m.ClusteringColumnsMeta = em
 			}
 			d.pop()
 		case "enable_auto_clustering":
@@ -19402,22 +19518,25 @@ func (d *decoder) decodeTableSpecificConfig(n *yaml.Node, dst *pipelines.TableSp
 		case "exclude_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTableSpecificConfig_ExcludeColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTableSpecificConfig_ExcludeColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTableSpecificConfig_ExcludeColumns]); ok {
 				dst.ExcludeColumns = x
+				m.ExcludeColumnsMeta = em
 			}
 			d.pop()
 		case "include_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTableSpecificConfig_IncludeColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTableSpecificConfig_IncludeColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTableSpecificConfig_IncludeColumns]); ok {
 				dst.IncludeColumns = x
+				m.IncludeColumnsMeta = em
 			}
 			d.pop()
 		case "primary_keys":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTableSpecificConfig_PrimaryKeys])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTableSpecificConfig_PrimaryKeys]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTableSpecificConfig_PrimaryKeys]); ok {
 				dst.PrimaryKeys = x
+				m.PrimaryKeysMeta = em
 			}
 			d.pop()
 		case "query_based_connector_config":
@@ -19455,8 +19574,9 @@ func (d *decoder) decodeTableSpecificConfig(n *yaml.Node, dst *pipelines.TableSp
 		case "sequence_by":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTableSpecificConfig_SequenceBy])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTableSpecificConfig_SequenceBy]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTableSpecificConfig_SequenceBy]); ok {
 				dst.SequenceBy = x
+				m.SequenceByMeta = em
 			}
 			d.pop()
 		case "source_metadata_column":
@@ -19532,8 +19652,9 @@ func (d *decoder) decodeTikTokAdsOptions(n *yaml.Node, dst *pipelines.TikTokAdsO
 		case "dimensions":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTikTokAdsOptions_Dimensions])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTikTokAdsOptions_Dimensions]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTikTokAdsOptions_Dimensions]); ok {
 				dst.Dimensions = x
+				m.DimensionsMeta = em
 			}
 			d.pop()
 		case "lookback_window_days":
@@ -19546,8 +19667,9 @@ func (d *decoder) decodeTikTokAdsOptions(n *yaml.Node, dst *pipelines.TikTokAdsO
 		case "metrics":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTikTokAdsOptions_Metrics])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTikTokAdsOptions_Metrics]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTikTokAdsOptions_Metrics]); ok {
 				dst.Metrics = x
+				m.MetricsMeta = em
 			}
 			d.pop()
 		case "query_lifetime":
@@ -19592,15 +19714,17 @@ func (d *decoder) decodeTikTokAdsOptionsTikTokAdsCustomReportOptions(n *yaml.Nod
 		case "dimensions":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Dimensions]); ok {
 				dst.Dimensions = x
+				m.DimensionsMeta = em
 			}
 			d.pop()
 		case "metrics":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fTikTokAdsOptionsTikTokAdsCustomReportOptions_Metrics]); ok {
 				dst.Metrics = x
+				m.MetricsMeta = em
 			}
 			d.pop()
 		case "query_lifetime":
@@ -20493,8 +20617,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 		case "effective_user_api_scopes":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fApp_EffectiveUserApiScopes])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fApp_EffectiveUserApiScopes]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fApp_EffectiveUserApiScopes]); ok {
 				dst.App.EffectiveUserApiScopes = x
+				m.EffectiveUserApiScopesMeta = em
 			}
 			d.pop()
 		case "forward_user_access_token":
@@ -20668,8 +20793,9 @@ func (d *decoder) decodeApp(n *yaml.Node, dst *resources.App, m *AppMeta) {
 		case "user_api_scopes":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fApp_UserApiScopes])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fApp_UserApiScopes]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fApp_UserApiScopes]); ok {
 				dst.App.UserApiScopes = x
+				m.UserApiScopesMeta = em
 			}
 			d.pop()
 		case "id":
@@ -20765,8 +20891,9 @@ func (d *decoder) decodeAppConfig(n *yaml.Node, dst *resources.AppConfig, m *App
 		case "command":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAppConfig_Command])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAppConfig_Command]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAppConfig_Command]); ok {
 				dst.Command = x
+				m.CommandMeta = em
 			}
 			d.pop()
 		case "env":
@@ -21374,8 +21501,9 @@ func (d *decoder) decodeCluster(n *yaml.Node, dst *resources.Cluster, m *Cluster
 		case "ssh_public_keys":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fCluster_SshPublicKeys])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fCluster_SshPublicKeys]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fCluster_SshPublicKeys]); ok {
 				dst.ClusterSpec.SshPublicKeys = x
+				m.SshPublicKeysMeta = em
 			}
 			d.pop()
 		case "total_initial_remote_disk_size":
@@ -22573,8 +22701,9 @@ func (d *decoder) decodeFeature(n *yaml.Node, dst *resources.Feature, m *Feature
 		case "inputs":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fFeature_Inputs])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fFeature_Inputs]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fFeature_Inputs]); ok {
 				dst.Feature.Inputs = x
+				m.InputsMeta = em
 			}
 			d.pop()
 		case "lineage_context":
@@ -22684,8 +22813,9 @@ func (d *decoder) decodeFeatureSpec(n *yaml.Node, dst *resources.FeatureSpec, m 
 		case "exclude_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fFeatureSpec_ExcludeColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fFeatureSpec_ExcludeColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fFeatureSpec_ExcludeColumns]); ok {
 				dst.FeatureSpec.ExcludeColumns = x
+				m.ExcludeColumnsMeta = em
 			}
 			d.pop()
 		case "extra_pip_requirements":
@@ -23198,8 +23328,9 @@ func (d *decoder) decodeInstancePool(n *yaml.Node, dst *resources.InstancePool, 
 		case "preloaded_spark_versions":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fInstancePool_PreloadedSparkVersions])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fInstancePool_PreloadedSparkVersions]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fInstancePool_PreloadedSparkVersions]); ok {
 				dst.CreateInstancePool.PreloadedSparkVersions = x
+				m.PreloadedSparkVersionsMeta = em
 			}
 			d.pop()
 		case "remote_disk_throughput":
@@ -23767,8 +23898,9 @@ func (d *decoder) decodeJobRun(n *yaml.Node, dst *resources.JobRun, m *JobRunMet
 		case "dbt_commands":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobRun_DbtCommands])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobRun_DbtCommands]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobRun_DbtCommands]); ok {
 				dst.RunNow.DbtCommands = x
+				m.DbtCommandsMeta = em
 			}
 			d.pop()
 		case "duration_target":
@@ -23788,8 +23920,9 @@ func (d *decoder) decodeJobRun(n *yaml.Node, dst *resources.JobRun, m *JobRunMet
 		case "jar_params":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobRun_JarParams])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobRun_JarParams]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobRun_JarParams]); ok {
 				dst.RunNow.JarParams = x
+				m.JarParamsMeta = em
 			}
 			d.pop()
 		case "job_id":
@@ -23848,8 +23981,9 @@ func (d *decoder) decodeJobRun(n *yaml.Node, dst *resources.JobRun, m *JobRunMet
 		case "only":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobRun_Only])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobRun_Only]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobRun_Only]); ok {
 				dst.RunNow.Only = x
+				m.OnlyMeta = em
 			}
 			d.pop()
 		case "performance_target":
@@ -23896,8 +24030,9 @@ func (d *decoder) decodeJobRun(n *yaml.Node, dst *resources.JobRun, m *JobRunMet
 		case "python_params":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobRun_PythonParams])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobRun_PythonParams]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobRun_PythonParams]); ok {
 				dst.RunNow.PythonParams = x
+				m.PythonParamsMeta = em
 			}
 			d.pop()
 		case "queue":
@@ -23914,8 +24049,9 @@ func (d *decoder) decodeJobRun(n *yaml.Node, dst *resources.JobRun, m *JobRunMet
 		case "spark_submit_params":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fJobRun_SparkSubmitParams])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fJobRun_SparkSubmitParams]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fJobRun_SparkSubmitParams]); ok {
 				dst.RunNow.SparkSubmitParams = x
+				m.SparkSubmitParamsMeta = em
 			}
 			d.pop()
 		case "sql_params":
@@ -25857,8 +25993,9 @@ func (d *decoder) decodePostgresDataApi(n *yaml.Node, dst *resources.PostgresDat
 		case "db_extra_search_path":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPostgresDataApi_DbExtraSearchPath])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPostgresDataApi_DbExtraSearchPath]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPostgresDataApi_DbExtraSearchPath]); ok {
 				dst.PostgresDataApiConfig.DataApiDataApiSpec.DbExtraSearchPath = x
+				m.DbExtraSearchPathMeta = em
 			}
 			d.pop()
 		case "db_max_rows":
@@ -25871,8 +26008,9 @@ func (d *decoder) decodePostgresDataApi(n *yaml.Node, dst *resources.PostgresDat
 		case "db_schemas":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPostgresDataApi_DbSchemas])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPostgresDataApi_DbSchemas]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPostgresDataApi_DbSchemas]); ok {
 				dst.PostgresDataApiConfig.DataApiDataApiSpec.DbSchemas = x
+				m.DbSchemasMeta = em
 			}
 			d.pop()
 		case "jwt_cache_max_lifetime":
@@ -25903,8 +26041,9 @@ func (d *decoder) decodePostgresDataApi(n *yaml.Node, dst *resources.PostgresDat
 		case "server_cors_allowed_origins":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPostgresDataApi_ServerCorsAllowedOrigins])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPostgresDataApi_ServerCorsAllowedOrigins]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPostgresDataApi_ServerCorsAllowedOrigins]); ok {
 				dst.PostgresDataApiConfig.DataApiDataApiSpec.ServerCorsAllowedOrigins = x
+				m.ServerCorsAllowedOriginsMeta = em
 			}
 			d.pop()
 		case "server_timing_enabled":
@@ -26577,8 +26716,9 @@ func (d *decoder) decodePostgresSyncedTable(n *yaml.Node, dst *resources.Postgre
 		case "primary_key_columns":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fPostgresSyncedTable_PrimaryKeyColumns])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fPostgresSyncedTable_PrimaryKeyColumns]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fPostgresSyncedTable_PrimaryKeyColumns]); ok {
 				dst.PostgresSyncedTableConfig.SyncedTableSyncedTableSpec.PrimaryKeyColumns = x
+				m.PrimaryKeyColumnsMeta = em
 			}
 			d.pop()
 		case "scheduling_policy":
@@ -26776,8 +26916,9 @@ func (d *decoder) decodeQualityMonitor(n *yaml.Node, dst *resources.QualityMonit
 		case "slicing_exprs":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fQualityMonitor_SlicingExprs])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fQualityMonitor_SlicingExprs]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fQualityMonitor_SlicingExprs]); ok {
 				dst.CreateMonitor.SlicingExprs = x
+				m.SlicingExprsMeta = em
 			}
 			d.pop()
 		case "snapshot":
@@ -28328,8 +28469,9 @@ func (d *decoder) decodeAiGatewayGuardrailParameters(n *yaml.Node, dst *serving.
 		case "invalid_keywords":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAiGatewayGuardrailParameters_InvalidKeywords])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAiGatewayGuardrailParameters_InvalidKeywords]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAiGatewayGuardrailParameters_InvalidKeywords]); ok {
 				dst.InvalidKeywords = x
+				m.InvalidKeywordsMeta = em
 			}
 			d.pop()
 		case "pii":
@@ -28353,8 +28495,9 @@ func (d *decoder) decodeAiGatewayGuardrailParameters(n *yaml.Node, dst *serving.
 		case "valid_topics":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fAiGatewayGuardrailParameters_ValidTopics])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fAiGatewayGuardrailParameters_ValidTopics]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fAiGatewayGuardrailParameters_ValidTopics]); ok {
 				dst.ValidTopics = x
+				m.ValidTopicsMeta = em
 			}
 			d.pop()
 		default:
@@ -28817,15 +28960,17 @@ func (d *decoder) decodeEmailNotifications(n *yaml.Node, dst *serving.EmailNotif
 		case "on_update_failure":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fEmailNotifications_OnUpdateFailure])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fEmailNotifications_OnUpdateFailure]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fEmailNotifications_OnUpdateFailure]); ok {
 				dst.OnUpdateFailure = x
+				m.OnUpdateFailureMeta = em
 			}
 			d.pop()
 		case "on_update_success":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fEmailNotifications_OnUpdateSuccess])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fEmailNotifications_OnUpdateSuccess]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fEmailNotifications_OnUpdateSuccess]); ok {
 				dst.OnUpdateSuccess = x
+				m.OnUpdateSuccessMeta = em
 			}
 			d.pop()
 		default:
@@ -30435,15 +30580,17 @@ func (d *decoder) decodeDeltaSyncVectorIndexSpecRequest(n *yaml.Node, dst *vecto
 		case "columns_to_index":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToIndex]); ok {
 				dst.ColumnsToIndex = x
+				m.ColumnsToIndexMeta = em
 			}
 			d.pop()
 		case "columns_to_sync":
 			d.pushKey(k.Value)
 			d.duplicate(k, &m.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync])
-			if x, ok := decodeValueSlicestring(d, v, &m.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync]); ok {
+			if x, em, ok := decodeElemsSlicestring(d, v, &m.F[fDeltaSyncVectorIndexSpecRequest_ColumnsToSync]); ok {
 				dst.ColumnsToSync = x
+				m.ColumnsToSyncMeta = em
 			}
 			d.pop()
 		case "embedding_source_columns":
@@ -30661,21 +30808,23 @@ func (d *decoder) decodeAzureKeyVaultSecretScopeMetadata(n *yaml.Node, dst *work
 	}
 }
 
-func decodeValueSlicestring(d *decoder, n *yaml.Node, m *FieldMeta) ([]string, bool) {
+func decodeElemsSlicestring(d *decoder, n *yaml.Node, m *FieldMeta) ([]string, []FieldMeta, bool) {
 	items, ok := d.sequence(n, m)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
 	out := make([]string, 0, len(items))
+	metas := make([]FieldMeta, 0, len(items))
 	for _, it := range items {
 		d.pushIndex(len(out))
 		var em FieldMeta
 		if x, ok := d.str(it, &em); ok {
 			out = append(out, string(x))
+			metas = append(metas, em)
 		}
 		d.pop()
 	}
-	return out, true
+	return out, metas, true
 }
 
 func decodeValueSlicecatalogPrivilege(d *decoder, n *yaml.Node, m *FieldMeta) ([]catalog.Privilege, bool) {
@@ -30797,6 +30946,23 @@ func decodeValueMapSliceSliceint(d *decoder, n *yaml.Node, m *FieldMeta) (map[st
 		var em FieldMeta
 		if x, ok := decodeValueSliceSliceint(d, vv, &em); ok {
 			out[kk.Value] = x
+		}
+		d.pop()
+	}
+	return out, true
+}
+
+func decodeValueSlicestring(d *decoder, n *yaml.Node, m *FieldMeta) ([]string, bool) {
+	items, ok := d.sequence(n, m)
+	if !ok {
+		return nil, false
+	}
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		d.pushIndex(len(out))
+		var em FieldMeta
+		if x, ok := d.str(it, &em); ok {
+			out = append(out, string(x))
 		}
 		d.pop()
 	}

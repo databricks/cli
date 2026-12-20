@@ -47,10 +47,42 @@ func (s *state) overridesFile() rt.Opt[any] {
 	return rt.Some(v)
 }
 
-// inWorkspace is in_ws. It is false here: the sync root it also needs is not modeled, and the
-// engine does not run on a Databricks runtime.
-func (s *state) inWorkspace() rt.Opt[bool] {
-	return rt.Bool(false)
+// stat is stat(p): "absent", "file" or "dir" for the path on this machine. A notebook is not told
+// apart from a file here.
+func (s *state) stat(p rt.Opt[string]) rt.Opt[string] {
+	if !p.Ok {
+		return rt.Opt[string]{}
+	}
+	fi, err := os.Stat(p.V)
+	switch {
+	case err != nil:
+		return rt.Some("absent")
+	case fi.IsDir():
+		return rt.Some("dir")
+	}
+	return rt.Some("file")
+}
+
+// fileOf is file_of: the file a value was written in. A value with no location (a default, or a value
+// the engine set) is taken as written in the root file: the spec's defaults are relative to the
+// bundle root (sync.paths ["."]). The root file is the first file the load decodes.
+func (s *state) fileOf(m FieldMeta) rt.Opt[string] {
+	file, _, _ := s.meta.Loc(m.Pos)
+	if file == "" {
+		file, _, _ = s.meta.Loc(Pos{File: 1})
+	}
+	if file == "" {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(file)
+}
+
+// metaAt is the meta of element i of a list, or the zero meta when the list has none for it.
+func metaAt(ms []FieldMeta, i int) FieldMeta {
+	if i < len(ms) {
+		return ms[i]
+	}
+	return FieldMeta{}
 }
 
 // bundleRoot is bundle_root: the folder that holds the root bundle file, as the caller gave it.
