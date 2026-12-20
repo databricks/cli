@@ -42,6 +42,8 @@ type state struct {
 	diags Diagnostics
 	// refUpd is the queue of reference updates of one round (refs.go).
 	refUpd []func()
+	// perm is the state of the permission steps (step_permissions.go).
+	perm permChain
 }
 
 // env reads an environment variable: absent when it is not set.

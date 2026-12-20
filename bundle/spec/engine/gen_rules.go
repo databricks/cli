@@ -98,6 +98,10 @@ func (s *state) runSelectRules() {
 	if s.failed() {
 		return
 	}
+	s.stepSelectPermissions()
+	if s.failed() {
+		return
+	}
 }
 
 func (s *state) runRules() {
@@ -116,6 +120,10 @@ func (s *state) runRules() {
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_current_user_domain_friendly_name()
 	s.rule_workspace_sync_mode()
+	for _, k0 := range s.keysResourcesDashboards().V {
+		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0))
+	}
+	s.stepRunAs()
 	s.rule_workspace_root_path()
 	s.rule_workspace_file_path()
 	s.rule_workspace_artifact_path()
@@ -449,9 +457,6 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesGenieSpaces().V {
 		s.rule_resources_genie_spaces_x_serialized_space(rt.Some(k0))
 	}
-	for _, k0 := range s.keysResourcesDashboards().V {
-		s.rule_resources_dashboards_x_embed_credentials(rt.Some(k0))
-	}
 	for _, k0 := range s.keysResourcesSqlWarehouses().V {
 		s.rule_resources_sql_warehouses_x_auto_stop_mins(rt.Some(k0))
 	}
@@ -476,6 +481,8 @@ func (s *state) runRules() {
 	for _, k0 := range s.keysResourcesApps().V {
 		s.rule_resources_apps_x_description(rt.Some(k0))
 	}
+	s.stepPermissions()
+	s.stepPermissionAdvice()
 }
 
 func (s *state) runAliases() {
@@ -32599,6 +32606,27 @@ func (s *state) keysVariables() rt.Opt[[]string] {
 	return rt.Some(keys)
 }
 
+func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return rt.Some([]string{})
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return rt.Some([]string{})
+	}
+	keys := make([]string, 0, len(mc3))
+	for k := range mc3 {
+		if mm4[k] != nil {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return rt.Some(keys)
+}
+
 func (s *state) keysResourcesApps() rt.Opt[[]string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -33069,27 +33097,6 @@ func (s *state) keysResourcesAlerts() rt.Opt[[]string] {
 		return rt.Some([]string{})
 	}
 	mc3, mm4 := c1.Alerts, m2.AlertsMeta
-	if mc3 == nil || mm4 == nil {
-		return rt.Some([]string{})
-	}
-	keys := make([]string, 0, len(mc3))
-	for k := range mc3 {
-		if mm4[k] != nil {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	return rt.Some(keys)
-}
-
-func (s *state) keysResourcesDashboards() rt.Opt[[]string] {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Resources
-	m2 := m0.ResourcesMeta
-	if m2 == nil {
-		return rt.Some([]string{})
-	}
-	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
 	if mc3 == nil || mm4 == nil {
 		return rt.Some([]string{})
 	}

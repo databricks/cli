@@ -53,11 +53,10 @@ var diffCases = []diffCase{
 
 // Shared reasons. A case with a difference that is not listed here fails the test.
 const (
-	reasonResourceStateE   = "spec check: mentions_user on resource_path and state_path is an E; Go checks only root_path and derives the others (spec-vs-Go)"
-	reasonFirstApplicable  = "spec lists the W 'no path segment names the current user' next to the E on root_path; Go reports only the first failing check of a field (spec-vs-Go)"
-	reasonTargetShorthand  = "spec L8 (Δ4): a target variable written as a scalar is its default; this skeleton does not compile targets.*.variables, so the value is dropped with a warning"
-	reasonTaskOrder        = "Go sorts merged tasks by task_key (merge_job_tasks.go); the spec's sorted_by_task_key xform rewrites a list of structs, which the skeleton does not compile"
-	reasonPermissionsMacro = "spec line 335: permissions.exists over the root permissions list (a list of objects) is not compiled"
+	reasonResourceStateE  = "spec check: mentions_user on resource_path and state_path is an E; Go checks only root_path and derives the others (spec-vs-Go)"
+	reasonFirstApplicable = "spec lists the W 'no path segment names the current user' next to the E on root_path; Go reports only the first failing check of a field (spec-vs-Go)"
+	reasonTargetShorthand = "spec L8 (Δ4): a target variable written as a scalar is its default; this skeleton does not compile targets.*.variables, so the value is dropped with a warning"
+	reasonTaskOrder       = "Go sorts merged tasks by task_key (merge_job_tasks.go); the spec's sorted_by_task_key xform rewrites a list of structs, which the skeleton does not compile"
 )
 
 // expectedDiffs lists the differences that are known and explained: the key is the case name
@@ -69,7 +68,6 @@ var expectedDiffs = map[string]string{
 	"04_variables/dev":       reasonTargetShorthand + "; " + reasonResourceStateE,
 	"05_coercions/dev":       reasonResourceStateE + "; " + reasonFirstApplicable,
 	"08_task_merge/dev":      reasonTaskOrder,
-	"14_user_names/prod":     reasonPermissionsMacro,
 	"15_variable_refs/dev":   reasonTargetShorthand + "; " + reasonResourceStateE,
 }
 

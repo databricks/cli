@@ -15,6 +15,7 @@ var OwnedFields = []string{
 	"bundle.git.origin_url",
 	"bundle.mode",
 	"bundle.target",
+	"permissions",
 	"presets.jobs_max_concurrent_runs",
 	"presets.name_prefix",
 	"presets.pipelines_development",
@@ -22,23 +23,31 @@ var OwnedFields = []string{
 	"presets.trigger_pause_status",
 	"resources.alerts.*.display_name",
 	"resources.alerts.*.file_path",
+	"resources.alerts.*.permissions",
+	"resources.alerts.*.run_as",
 	"resources.apps.*.description",
 	"resources.apps.*.name",
+	"resources.apps.*.permissions",
 	"resources.apps.*.source_code_path",
 	"resources.apps.*.thumbnail_path",
 	"resources.catalogs.*.name",
 	"resources.cluster_policies.*.name",
+	"resources.cluster_policies.*.permissions",
 	"resources.clusters.*.autotermination_minutes",
 	"resources.clusters.*.cluster_name",
 	"resources.clusters.*.custom_tags",
+	"resources.clusters.*.permissions",
 	"resources.dashboards.*.display_name",
 	"resources.dashboards.*.embed_credentials",
 	"resources.dashboards.*.file_path",
 	"resources.dashboards.*.parent_path",
+	"resources.dashboards.*.permissions",
 	"resources.dashboards.*.serialized_dashboard",
 	"resources.database_catalogs.*.name",
 	"resources.database_instances.*.name",
+	"resources.database_instances.*.permissions",
 	"resources.experiments.*.name",
+	"resources.experiments.*.permissions",
 	"resources.experiments.*.tags",
 	"resources.external_locations.*.name",
 	"resources.feature_specs.*.name",
@@ -46,11 +55,14 @@ var OwnedFields = []string{
 	"resources.genie_agents.*.display_name",
 	"resources.genie_agents.*.name",
 	"resources.genie_agents.*.parent_path",
+	"resources.genie_agents.*.permissions",
 	"resources.genie_spaces.*.parent_path",
+	"resources.genie_spaces.*.permissions",
 	"resources.genie_spaces.*.serialized_space",
 	"resources.genie_spaces.*.title",
 	"resources.instance_pools.*.custom_tags",
 	"resources.instance_pools.*.instance_pool_name",
+	"resources.instance_pools.*.permissions",
 	"resources.jobs.*.continuous",
 	"resources.jobs.*.continuous.pause_status",
 	"resources.jobs.*.deployment",
@@ -60,7 +72,9 @@ var OwnedFields = []string{
 	"resources.jobs.*.format",
 	"resources.jobs.*.max_concurrent_runs",
 	"resources.jobs.*.name",
+	"resources.jobs.*.permissions",
 	"resources.jobs.*.queue",
+	"resources.jobs.*.run_as",
 	"resources.jobs.*.schedule",
 	"resources.jobs.*.schedule.pause_status",
 	"resources.jobs.*.tags",
@@ -83,7 +97,9 @@ var OwnedFields = []string{
 	"resources.jobs.*.trigger",
 	"resources.jobs.*.trigger.pause_status",
 	"resources.model_serving_endpoints.*.name",
+	"resources.model_serving_endpoints.*.permissions",
 	"resources.models.*.name",
+	"resources.models.*.permissions",
 	"resources.models.*.tags",
 	"resources.pipelines.*.channel",
 	"resources.pipelines.*.continuous",
@@ -95,26 +111,33 @@ var OwnedFields = []string{
 	"resources.pipelines.*.libraries[*].glob.include",
 	"resources.pipelines.*.libraries[*].notebook.path",
 	"resources.pipelines.*.name",
+	"resources.pipelines.*.permissions",
 	"resources.pipelines.*.root_path",
+	"resources.pipelines.*.run_as",
 	"resources.pipelines.*.tags",
 	"resources.pipelines.*.testing.environment.dependencies[*]",
 	"resources.pipelines.*.testing.sources[*].glob.include",
 	"resources.postgres_projects.*.display_name",
+	"resources.postgres_projects.*.permissions",
 	"resources.registered_models.*.name",
 	"resources.schemas.*.name",
 	"resources.secret_scopes.*.name",
+	"resources.secret_scopes.*.permissions",
 	"resources.secrets.*.name",
 	"resources.sql_warehouses.*.auto_stop_mins",
 	"resources.sql_warehouses.*.enable_photon",
 	"resources.sql_warehouses.*.max_num_clusters",
 	"resources.sql_warehouses.*.name",
+	"resources.sql_warehouses.*.permissions",
 	"resources.sql_warehouses.*.spot_instance_policy",
 	"resources.synced_database_tables.*.name",
 	"resources.vector_search_endpoints.*.name",
+	"resources.vector_search_endpoints.*.permissions",
 	"resources.vector_search_indexes.*.name",
 	"resources.volumes.*.name",
 	"resources.volumes.*.volume_path",
 	"resources.volumes.*.volume_type",
+	"run_as",
 	"sync.exclude",
 	"sync.include",
 	"sync.paths",
@@ -140,6 +163,7 @@ var OwnedRules = map[int]bool{
 	117: true, // bundle, workspace, artifacts, resources, sync, permissions, presets#input#1
 	122: true, // bundle.mode#input#1
 	124: true, // bundle.cluster_id#input#1
+	126: true, // run_as#input#1
 	268: true, // targets#default#1
 	285: true, // bundle.target#managed#1
 	286: true, // bundle.target#check#1
@@ -172,6 +196,7 @@ var OwnedRules = map[int]bool{
 	345: true, // workspace.root_path#check#4
 	346: true, // workspace.root_path#check#5
 	347: true, // workspace.root_path#check#6
+	348: true, // workspace.root_path#check#7
 	349: true, // workspace.root_path#check#8
 	350: true, // workspace.root_path#check#9
 	352: true, // workspace.file_path#default#1
@@ -201,6 +226,20 @@ var OwnedRules = map[int]bool{
 	405: true, // presets.trigger_pause_status#xform#1
 	406: true, // presets.trigger_pause_status#check#1
 	408: true, // presets.pipelines_development#default#1
+	412: true, // permissions[*].level#check#1
+	414: true, // permissions#check#1
+	415: true, // permissions#check#2
+	416: true, // permissions#check#3
+	418: true, // run_as#check#1
+	419: true, // run_as#check#2
+	420: true, // run_as#check#3
+	421: true, // run_as#check#4
+	422: true, // run_as#check#5
+	423: true, // run_as#check#6
+	424: true, // run_as#check#7
+	456: true, // resources.*.*.permissions#xform#1
+	457: true, // resources.*.*.permissions#check#1
+	458: true, // resources.*.*.permissions#check#2
 	471: true, // resources.*.*.name#xform#1
 	473: true, // resources.*.*.display_name#xform#1
 	475: true, // resources.*.*.title#xform#1
@@ -226,17 +265,20 @@ var OwnedRules = map[int]bool{
 	575: true, // jobs.*.queue#default#1
 	578: true, // jobs.*.{schedule, continuous, trigger, triggers[*]}.pause_status#xform#1
 	580: true, // jobs.*.{schedule, continuous, trigger}#fill#1
+	584: true, // jobs.*.run_as#default#1
 	601: true, // jobs.*.deployment#managed#1
 	603: true, // jobs.*.format#managed#1
 	606: true, // jobs.*.edit_mode#managed#1
 	616: true, // pipelines.*.edition#default#1
 	617: true, // pipelines.*.channel#default#1
+	618: true, // pipelines.*.run_as#default#1
 	620: true, // pipelines.*.continuous#xform#1
 	621: true, // pipelines.*.continuous#check#1
 	623: true, // pipelines.*.development#xform#1
 	624: true, // pipelines.*.development#check#1
 	625: true, // pipelines.*.development#check#2
 	645: true, // pipelines.*.deployment#managed#1
+	722: true, // alerts.*.run_as#default#1
 	730: true, // dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space#default#1
 	731: true, // dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space#xform#1
 	732: true, // dashboards.*.serialized_dashboard, genie_spaces.*.serialized_space#check#1
@@ -255,7 +297,32 @@ var OwnedRules = map[int]bool{
 	807: true, // artifacts.*.path#default#1
 	833: true, // bundle.environment#check#1
 	836: true, // bundle.cluster_id#check#3
+	845: true, // run_as#check#8
+	846: true, // run_as#check#9
 }
 
 // stepRules are the rules the steps claim, by rule id: a step reports its diagnostics with them.
-var stepRules = map[string]Rule{}
+var stepRules = map[string]Rule{
+	"bundle, workspace, artifacts, resources, sync, permissions, presets#input#1": {Line: 117, Marker: ""},
+	"run_as#input#1":                    {Line: 126, Marker: ""},
+	"workspace.root_path#check#7":       {Line: 348, Marker: ""},
+	"permissions[*].level#check#1":      {Line: 412, Marker: ""},
+	"permissions#check#1":               {Line: 414, Marker: ""},
+	"permissions#check#2":               {Line: 415, Marker: "Δ51"},
+	"permissions#check#3":               {Line: 416, Marker: "Δ51"},
+	"run_as#check#1":                    {Line: 418, Marker: ""},
+	"run_as#check#2":                    {Line: 419, Marker: ""},
+	"run_as#check#3":                    {Line: 420, Marker: ""},
+	"run_as#check#4":                    {Line: 421, Marker: ""},
+	"run_as#check#5":                    {Line: 422, Marker: ""},
+	"run_as#check#6":                    {Line: 423, Marker: ""},
+	"run_as#check#7":                    {Line: 424, Marker: ""},
+	"resources.*.*.permissions#xform#1": {Line: 456, Marker: ""},
+	"resources.*.*.permissions#check#1": {Line: 457, Marker: "Δ20"},
+	"resources.*.*.permissions#check#2": {Line: 458, Marker: "Δ23"},
+	"jobs.*.run_as#default#1":           {Line: 584, Marker: ""},
+	"pipelines.*.run_as#default#1":      {Line: 618, Marker: ""},
+	"alerts.*.run_as#default#1":         {Line: 722, Marker: ""},
+	"run_as#check#8":                    {Line: 845, Marker: ""},
+	"run_as#check#9":                    {Line: 846, Marker: ""},
+}

@@ -36,6 +36,19 @@ var expectedDiffs = []expectedDiff{
 		path:   "resources.jobs.*.edit_mode",
 		reason: "the CLI value wins and the user is told; Go overwrites silently",
 	},
+	{
+		marker: "Δ20",
+		reason: "a permission entry without a level or a principal is dropped and the user is told; Go drops it silently",
+	},
+	{
+		marker: "Δ23",
+		reason: "a permission entry with several principals keeps the first and the user is told; Go keeps the first silently",
+	},
+	{
+		marker: "Δ51",
+		path:   "permissions",
+		reason: "top-level permissions that reach no level of a resource type are skipped and the user is told; Go skips them silently",
+	},
 }
 
 // expectedFor is the entry that explains a diagnostic of the new side, or nil. The id is the rule's

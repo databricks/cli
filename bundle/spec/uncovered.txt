@@ -17,7 +17,6 @@ variables#check#2
 variables#check#3
 variables.*.lookup#input#1
 bundle.git#input#1
-run_as#input#1
 jobs.*.tasks[*]#check#1
 jobs.*.job_clusters[*]#check#1
 jobs.*.parameters[*]#check#1
@@ -36,7 +35,6 @@ bundle.name#check#2
 bundle.engine#check#1
 bundle.terraform#check#1
 workspace.{host, profile, auth_type, metadata_service_url, client_id, google_service_account,#check#1
-workspace.root_path#check#7
 workspace.file_path#check#4
 workspace.artifact_path#check#1
 variables.*.value#check#2
@@ -49,17 +47,6 @@ variables.*.sensitive#check#1
 variables.*.sensitive#check#2
 flag --var k=v#check#1
 flag --var k=v#check#2
-permissions[*].level#check#1
-permissions#check#1
-permissions#check#2
-permissions#check#3
-run_as#check#1
-run_as#check#2
-run_as#check#3
-run_as#check#4
-run_as#check#5
-run_as#check#6
-run_as#check#7
 scripts.*.content#check#1
 scripts.*.env.*#check#1
 resources.*.*#check#2
@@ -67,9 +54,6 @@ resources.*.*#check#3
 resources.*.*#check#4
 resources.*.*#check#5
 resources.*.*.**#drop#1
-resources.*.*.permissions#xform#1
-resources.*.*.permissions#check#1
-resources.*.*.permissions#check#2
 resources.*.*.permissions#check#3
 resources.*.*.grants[*]#check#1
 resources.*.*.grants[*]#check#2
@@ -106,7 +90,6 @@ jobs.*.job_clusters[*].new_cluster.workload_type.clients.{notebooks,jobs}#defaul
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include#check#1
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path#check#1
 jobs.*.triggers[*]#fill#1
-jobs.*.run_as#default#1
 jobs.*.tasks[*]†.existing_cluster_id#xform#1
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}#drop#1
 jobs.*.tasks[*]†.dbt_task.source#default#1
@@ -116,12 +99,10 @@ jobs.*.tasks[*]†.spark_python_task.source#default#1
 jobs.*.tasks[*]†.sql_task.file.source#default#1
 jobs.*.tasks[*].python_wheel_task#check#1
 jobs.*.tasks[*].python_wheel_task#check#2
-pipelines.*.run_as#default#1
 pipelines.*.development#check#3
 pipelines.*.libraries[*].notebook.path#check#1
 pipelines.*.libraries[*].file.path#check#1
 pipelines.*.lifecycle.depends_on#xform#1
-alerts.*.run_as#default#1
 alerts.*.schedule.pause_status#default#1
 alerts.* with file_path#default#1
 alerts.* with file_path#check#1
@@ -171,5 +152,3 @@ targets#alias#1
 targets#check#1
 experimental.immutable_folder#check#1
 presets.source_linked_deployment#check#1
-run_as#check#8
-run_as#check#9
