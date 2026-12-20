@@ -53,7 +53,7 @@ func (c *compiler) refWalkers() string {
 		fmt.Fprintf(&sb, "// refsOf%s queues the reference updates of a %s (see refs.go). m is nil when the value has no meta.\n", id, u.Name)
 		fmt.Fprintf(&sb, "func (s *state) refsOf%s(o *%s, m *%sMeta) {\n", id, u.GoType, id)
 		if pending {
-			fmt.Fprintf(&sb, "\tif m != nil {\n\t\tfor i := range m.F {\n\t\t\tif m.F[i].Ref == 0 || m.F[i].Pres != Set || refPending%s[i] == \"\" {\n\t\t\t\tcontinue\n\t\t\t}\n", id)
+			fmt.Fprintf(&sb, "\tif m != nil {\n\t\tfor i := range m.F {\n\t\t\tif m.F[i].Ref(s.meta) == 0 || m.F[i].Pres() != Set || refPending%s[i] == \"\" {\n\t\t\t\tcontinue\n\t\t\t}\n", id)
 			fmt.Fprintf(&sb, "\t\t\tif d := s.refPending(&m.F[i], refPending%s[i]); d != nil {\n", id)
 			// The decoder of the unit sets the one field of the mapping. It also writes the unit's own
 			// meta, which is kept, and it warns about a key that is written twice, so the field's meta

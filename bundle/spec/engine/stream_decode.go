@@ -115,7 +115,7 @@ func (d *sdec) sfloat(v int32, fm *FieldMeta) (float64, bool) {
 func (d *sdec) sobject(v int32, fm *FieldMeta) (int32, bool) {
 	v = d.at(v)
 	if d.ev[v].Kind == yamlevent.KindMapStart {
-		fm.Pos, fm.Pres = d.spos(v), Set
+		fm.place(d.meta, d.spos(v), Set)
 		return d.smerged(v), true
 	}
 	n := d.node(v)
@@ -219,7 +219,7 @@ func (o *mergedMap) addAll(m, skip int32) {
 func (d *sdec) ssequence(v int32, fm *FieldMeta) (int32, bool) {
 	v = d.at(v)
 	if d.ev[v].Kind == yamlevent.KindSeqStart {
-		fm.Pos, fm.Pres = d.spos(v), Set
+		fm.place(d.meta, d.spos(v), Set)
 		return v, true
 	}
 	n := d.node(v)
@@ -233,7 +233,7 @@ func (d *sdec) sunknown(k int32) {
 }
 
 func (d *sdec) sduplicate(k int32, fm *FieldMeta) {
-	if fm.Pres != Absent {
+	if fm.Pres() != Absent {
 		n := d.node(k)
 		d.duplicate(&n, fm)
 	}
@@ -252,7 +252,7 @@ func (d *sdec) sanyField(v int32, fm *FieldMeta) (any, bool) {
 		d.null(&n, fm, "value", false)
 		return nil, false
 	}
-	fm.Pos, fm.Pres = d.spos(v), Set
+	fm.place(d.meta, d.spos(v), Set)
 	return d.sanyValue(v), true
 }
 

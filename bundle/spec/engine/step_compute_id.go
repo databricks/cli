@@ -15,17 +15,17 @@ const computeIDDeprecated = "compute_id is deprecated, please use cluster_id ins
 //spec:claims bundle.cluster_id#alias#1
 func (s *state) stepComputeID() {
 	b := &s.cfg.Bundle
-	if bm := s.root.BundleMeta; bm != nil && bm.F[fBundle_ComputeId].Pres == Set {
-		s.report(stepRule("bundle.cluster_id#alias#1"), diag.Warning, computeIDDeprecated, bm.F[fBundle_ComputeId].Pos, "bundle", "compute_id")
+	if bm := s.root.BundleMeta; bm != nil && bm.F[fBundle_ComputeId].Pres() == Set {
+		s.report(stepRule("bundle.cluster_id#alias#1"), diag.Warning, computeIDDeprecated, bm.F[fBundle_ComputeId].Pos(s.meta), "bundle", "compute_id")
 		s.foldComputeID(&b.ClusterId, &bm.F[fBundle_ClusterId], &b.ComputeId, &bm.F[fBundle_ComputeId])
 		s.ver[fRoot_Bundle]++
 	}
 	for k, t := range s.cfg.Targets {
-		if tm := s.root.TargetsMeta[k]; t != nil && tm != nil && tm.F[fTarget_ComputeId].Pres == Set {
+		if tm := s.root.TargetsMeta[k]; t != nil && tm != nil && tm.F[fTarget_ComputeId].Pres() == Set {
 			if s.targetComputeID == nil {
 				s.targetComputeID = map[string]Pos{}
 			}
-			s.targetComputeID[k] = tm.F[fTarget_ComputeId].Pos
+			s.targetComputeID[k] = tm.F[fTarget_ComputeId].Pos(s.meta)
 			s.foldComputeID(&t.ClusterId, &tm.F[fTarget_ClusterId], &t.ComputeId, &tm.F[fTarget_ComputeId])
 		}
 	}

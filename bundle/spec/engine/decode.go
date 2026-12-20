@@ -109,15 +109,15 @@ func isPureRef(s string) bool {
 
 // setRef records s as the pending reference of fm.
 func (d *decoder) setRef(fm *FieldMeta, s string) {
-	fm.Ref = int32(len(d.meta.Refs))
+	fm.setRef(d.meta, int32(len(d.meta.Refs)))
 	d.meta.Refs = append(d.meta.Refs, s)
 	d.meta.RefSeen = true
 }
 
 // null records an explicit null. The normalizer warns for scalars; containers accept null silently.
 func (d *decoder) null(n *yaml.Node, fm *FieldMeta, expected string, warn bool) {
-	fm.Pres = Null
-	fm.Pos = d.pos(n)
+	fm.setPres(Null)
+	fm.setPos(d.meta, d.pos(n))
 	if warn {
 		d.warn(n, fmt.Sprintf("expected a %s value, found null", expected))
 	}
@@ -139,8 +139,8 @@ func (d *decoder) str(n *yaml.Node, fm *FieldMeta) (string, bool) {
 		}
 		text, ok := scalarText(n)
 		if ok {
-			fm.Pos = d.pos(n)
-			fm.Pres = Set
+			fm.setPos(d.meta, d.pos(n))
+			fm.setPres(Set)
 			if strings.Contains(text, "${") {
 				d.setRef(fm, text)
 			}
@@ -200,15 +200,15 @@ func (d *decoder) boolean(n *yaml.Node, fm *FieldMeta) (bool, bool) {
 			return false, false
 		case "!!bool":
 			b, _ := boolValue(n.Value)
-			fm.Pos, fm.Pres = d.pos(n), Set
+			fm.place(d.meta, d.pos(n), Set)
 			return b, true
 		case "!!str":
 			if b, ok := boolValue(n.Value); ok {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				return b, true
 			}
 			if isPureRef(n.Value) {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				d.setRef(fm, n.Value)
 				return false, false
 			}
@@ -228,13 +228,13 @@ func (d *decoder) integer(n *yaml.Node, fm *FieldMeta) (int64, bool) {
 			return 0, false
 		case "!!int":
 			if i, ok := intValue(n.Value); ok {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				return i, true
 			}
 		case "!!float":
 			f, err := strconv.ParseFloat(n.Value, 64)
 			if err == nil && f == float64(int64(f)) {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				return int64(f), true
 			}
 			if err == nil {
@@ -243,11 +243,11 @@ func (d *decoder) integer(n *yaml.Node, fm *FieldMeta) (int64, bool) {
 			}
 		case "!!str":
 			if i, err := strconv.ParseInt(n.Value, 10, 64); err == nil {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				return i, true
 			}
 			if isPureRef(n.Value) {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				d.setRef(fm, n.Value)
 				return 0, false
 			}
@@ -269,20 +269,20 @@ func (d *decoder) float(n *yaml.Node, fm *FieldMeta) (float64, bool) {
 			return 0, false
 		case "!!float", "!!int":
 			if f, err := strconv.ParseFloat(n.Value, 64); err == nil {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				return f, true
 			}
 			if i, ok := intValue(n.Value); ok {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				return float64(i), true
 			}
 		case "!!str":
 			if f, err := strconv.ParseFloat(n.Value, 64); err == nil {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				return f, true
 			}
 			if isPureRef(n.Value) {
-				fm.Pos, fm.Pres = d.pos(n), Set
+				fm.place(d.meta, d.pos(n), Set)
 				d.setRef(fm, n.Value)
 				return 0, false
 			}
@@ -300,13 +300,13 @@ func (d *decoder) object(n *yaml.Node, fm *FieldMeta) (*yaml.Node, bool) {
 	n = deref(n)
 	switch {
 	case n.Kind == yaml.MappingNode:
-		fm.Pos, fm.Pres = d.pos(n), Set
+		fm.place(d.meta, d.pos(n), Set)
 		return n, true
 	case n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null":
 		d.null(n, fm, "map", false)
 		return nil, false
 	case n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str" && isPureRef(n.Value):
-		fm.Pos, fm.Pres = d.pos(n), Set
+		fm.place(d.meta, d.pos(n), Set)
 		d.setRef(fm, n.Value)
 		return nil, false
 	}
@@ -319,7 +319,7 @@ func (d *decoder) sequence(n *yaml.Node, fm *FieldMeta) ([]*yaml.Node, bool) {
 	n = deref(n)
 	switch {
 	case n.Kind == yaml.SequenceNode:
-		fm.Pos, fm.Pres = d.pos(n), Set
+		fm.place(d.meta, d.pos(n), Set)
 		items := make([]*yaml.Node, len(n.Content))
 		for i, c := range n.Content {
 			items[i] = deref(c)
@@ -329,7 +329,7 @@ func (d *decoder) sequence(n *yaml.Node, fm *FieldMeta) ([]*yaml.Node, bool) {
 		d.null(n, fm, "sequence", false)
 		return nil, false
 	case n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str" && isPureRef(n.Value):
-		fm.Pos, fm.Pres = d.pos(n), Set
+		fm.place(d.meta, d.pos(n), Set)
 		d.setRef(fm, n.Value)
 		return nil, false
 	}
@@ -344,10 +344,10 @@ func (d *decoder) unknown(k *yaml.Node) {
 
 // duplicate warns when a key that was already written is written again. The last one wins.
 func (d *decoder) duplicate(k *yaml.Node, fm *FieldMeta) {
-	if fm.Pres == Absent {
+	if fm.Pres() == Absent {
 		return
 	}
-	d.warn(k, fmt.Sprintf("duplicate key %q (first defined at line %d, column %d)", k.Value, fm.Pos.Line, fm.Pos.Col))
+	d.warn(k, fmt.Sprintf("duplicate key %q (first defined at line %d, column %d)", k.Value, fm.Pos(d.meta).Line, fm.Pos(d.meta).Col))
 }
 
 // anyValue converts a node to the untyped value of a field of type any: a map, a list or a scalar.

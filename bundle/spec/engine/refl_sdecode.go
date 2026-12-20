@@ -27,7 +27,7 @@ func (d *sdec) sreflInto(n int32, dst, m any) {
 }
 
 func (d *sdec) sreflStruct(n int32, st *reflStruct, dst, m reflect.Value) {
-	*reflMeta(m.Field(0)) = FieldMeta{Pos: d.spos(n), Pres: Set}
+	*reflMeta(m.Field(0)) = placed(d.meta, d.spos(n), Set)
 	metas := m.Field(1)
 	for k, end := n+1, d.ev[n].End; k < end; k = d.after(k + 1) {
 		v := k + 1
@@ -212,7 +212,7 @@ func (d *sdec) sreflPlain(v int32, t *reflType, dst reflect.Value, fm *FieldMeta
 			if prev, dup := seen[name]; dup {
 				d.sduplicate(kk, &prev)
 			}
-			seen[name] = FieldMeta{Pos: d.spos(kk), Pres: Set}
+			seen[name] = placed(d.meta, d.spos(kk), Set)
 			d.pushKey(name)
 			var em FieldMeta
 			if t.strs {

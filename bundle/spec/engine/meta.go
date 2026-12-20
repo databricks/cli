@@ -6,7 +6,7 @@
 // generated per type), so a lookup is an index, not a map access. A field whose type is a struct
 // has a child meta pointer, a slice of structs a slice of child metas parallel to the Go slice,
 // and a map of structs a map of child meta pointers; they are nil or empty when absent, so an
-// unset object costs nothing. A FieldMeta is 20 bytes: a file index, line and column, a presence
+// unset object costs nothing. A FieldMeta holds a file index, line and column, a presence
 // (absent, set or explicit null), where the input of the field is, and an index into Meta.Refs for a
 // pending ${...} reference or into the table of the kept input.
 // One meta per decoded value is the price of location-aware diagnostics: a bundle with 2,000 jobs
@@ -49,29 +49,67 @@ const (
 	inList
 )
 
-// FieldMeta is the meta of one field.
+// FieldMeta is the meta of one field. It is read and written through its methods, so its layout is
+// this file's alone. The ones that read or write the place or the reference take the Meta of the load.
 type FieldMeta struct {
-	Pos  Pos
-	Pres Presence
-	In   Input
-	// Ref indexes Meta.Refs: the as-written text of a value that holds a ${...} reference. 0 is none.
-	// With In it indexes the table of the kept input.
-	Ref int32
+	pos  Pos
+	pres Presence
+	in   Input
+	// ref indexes Meta.Refs: the as-written text of a value that holds a ${...} reference. 0 is none.
+	// With in it indexes the table of the kept input.
+	ref int32
+}
+
+// metaSet is the meta of a field that is set and has no place: a value a rule or a step wrote.
+var metaSet = FieldMeta{pres: Set}
+
+// placed is the meta of a field written at pos.
+func placed(_ *Meta, pos Pos, pres Presence) FieldMeta {
+	return FieldMeta{pos: pos, pres: pres}
+}
+
+// Pres is whether the field was written.
+func (fm FieldMeta) Pres() Presence { return fm.pres }
+
+// In is where the input of the field is.
+func (fm FieldMeta) In() Input { return fm.in }
+
+// Pos is where the field was written; its Line is 0 when the field has no place.
+func (fm FieldMeta) Pos(_ *Meta) Pos { return fm.pos }
+
+// Ref indexes Meta.Refs, or with In the table of the kept input. 0 is none.
+func (fm FieldMeta) Ref(_ *Meta) int32 { return fm.ref }
+
+// hasRef is whether Ref is not 0.
+func (fm FieldMeta) hasRef() bool { return fm.ref != 0 }
+
+func (fm *FieldMeta) setPres(p Presence) { fm.pres = p }
+
+func (fm *FieldMeta) setIn(in Input) { fm.in = in }
+
+func (fm *FieldMeta) setPos(_ *Meta, pos Pos) { fm.pos = pos }
+
+func (fm *FieldMeta) setRef(_ *Meta, ref int32) { fm.ref = ref }
+
+// place records that the field was written at pos.
+func (fm *FieldMeta) place(m *Meta, pos Pos, pres Presence) {
+	fm.setPos(m, pos)
+	fm.setPres(pres)
 }
 
 // wrote marks the field as written by a rule: the working value is set and has no location, as a
 // value Go's mutators write has none. The input stays where keep put it.
-func (fm *FieldMeta) wrote() {
-	fm.Pos = Pos{}
-	fm.Pres = Set
-	if fm.In == inWorking {
-		fm.Ref = 0
+func (fm *FieldMeta) wrote(m *Meta) {
+	fm.setPos(m, Pos{})
+	fm.setPres(Set)
+	if fm.In() == inWorking {
+		fm.setRef(m, 0)
 	}
 }
 
 // hasInput reports whether the files gave the field a value.
-func (fm *FieldMeta) hasInput() bool {
-	return fm.In != inWorking || fm.Pres == Set && fm.Pos.Line != 0
+func (fm FieldMeta) hasInput(m *Meta) bool {
+	return fm.In() != inWorking || fm.Pres() == Set && fm.Pos(m).Line != 0
 }
 
 // keptList is the input of a list of strings: the list and the metas of its elements.
@@ -121,56 +159,56 @@ func (m *Meta) Loc(p Pos) (file string, line, col int) {
 
 // keepText keeps the input of a string field before a rule writes it: old is the value a file gave.
 func (m *Meta) keepText(fm *FieldMeta, old string) {
-	if fm.In != inWorking || fm.Pres != Set || fm.Pos.Line == 0 {
+	if !fm.keeps(m) {
 		return
 	}
-	if fm.Ref == 0 {
-		fm.Ref = int32(len(m.Refs))
+	if fm.Ref(m) == 0 {
+		fm.setRef(m, int32(len(m.Refs)))
 		m.Refs = append(m.Refs, old)
 	}
-	fm.In = inText
+	fm.setIn(inText)
 }
 
 // keepValue is keepText for a field that is not a string. The caller tests keeps first, so that
 // a write to a field without an input does not box the value.
 func (m *Meta) keepValue(fm *FieldMeta, old any) {
-	fm.Ref = int32(len(m.Kept))
+	fm.setRef(m, int32(len(m.Kept)))
 	m.Kept = append(m.Kept, old)
-	fm.In = inValue
+	fm.setIn(inValue)
 }
 
 // keeps reports whether a write to the field has an input to keep.
-func (fm *FieldMeta) keeps() bool {
-	return fm.In == inWorking && fm.Pres == Set && fm.Pos.Line != 0
+func (fm FieldMeta) keeps(m *Meta) bool {
+	return fm.In() == inWorking && fm.Pres() == Set && fm.Pos(m).Line != 0
 }
 
 // keepList is keepText for a list of strings. The list and the metas are not copied: a rule that
 // writes a list writes a new one.
 func (m *Meta) keepList(fm *FieldMeta, old []string, metas []FieldMeta) {
-	if !fm.keeps() {
+	if !fm.keeps(m) {
 		return
 	}
-	fm.Ref = int32(len(m.KeptLists))
+	fm.setRef(m, int32(len(m.KeptLists)))
 	m.KeptLists = append(m.KeptLists, keptList{v: old, m: metas})
-	fm.In = inList
+	fm.setIn(inList)
 }
 
 // inputText is the input of a string field that a rule has written.
-func (m *Meta) inputText(fm *FieldMeta) string { return m.Refs[fm.Ref] }
+func (m *Meta) inputText(fm *FieldMeta) string { return m.Refs[fm.Ref(m)] }
 
 // inputAny is the input of a field of any kind that a rule has written.
 func (m *Meta) inputAny(fm *FieldMeta) any {
-	if fm.In == inText {
-		return m.Refs[fm.Ref]
+	if fm.In() == inText {
+		return m.Refs[fm.Ref(m)]
 	}
-	return m.Kept[fm.Ref]
+	return m.Kept[fm.Ref(m)]
 }
 
 // replaced gives a scalar field the meta of the later file that wrote it: the later value wins and
 // is where the field is reported, the earlier places come after it.
 func (m *Meta) replaced(dm *FieldMeta, sm FieldMeta) {
-	if dm.Pres != Absent {
-		m.also(sm.Pos, dm.Pos)
+	if dm.Pres() != Absent {
+		m.also(sm.Pos(m), dm.Pos(m))
 	}
 	*dm = sm
 }
@@ -178,20 +216,20 @@ func (m *Meta) replaced(dm *FieldMeta, sm FieldMeta) {
 // kept gives an object, a list or a map its meta when a later file wrote it too: it stays where it
 // was first written with a value, and the later place is added. A null before it is a place of it.
 func (m *Meta) kept(dm *FieldMeta, sm FieldMeta) {
-	if dm.Pres == Set {
-		m.also(dm.Pos, sm.Pos)
+	if dm.Pres() == Set {
+		m.also(dm.Pos(m), sm.Pos(m))
 		return
 	}
-	m.also(sm.Pos, dm.Pos)
+	m.also(sm.Pos(m), dm.Pos(m))
 	*dm = sm
 }
 
 // null is kept for a field a later file wrote with a null: the value stays, and the null is one
 // more place of it, or its only one when nothing was written before.
 func (m *Meta) null(dm *FieldMeta, sm FieldMeta) {
-	if dm.Pres == Absent {
+	if dm.Pres() == Absent {
 		*dm = sm
 		return
 	}
-	m.also(dm.Pos, sm.Pos)
+	m.also(dm.Pos(m), sm.Pos(m))
 }

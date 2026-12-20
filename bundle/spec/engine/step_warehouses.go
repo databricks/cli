@@ -32,7 +32,7 @@ func (s *state) stepWarehouseTags() {
 		}
 		if w.Tags == nil {
 			w.Tags = &sql.EndpointTags{}
-			m.F[fSqlWarehouse_Tags].wrote()
+			m.F[fSqlWarehouse_Tags].wrote(s.meta)
 		}
 		if m.TagsMeta == nil {
 			m.TagsMeta = &EndpointTagsMeta{}
@@ -44,14 +44,14 @@ func (s *state) stepWarehouseTags() {
 			}
 			w.Tags.CustomTags = append(w.Tags.CustomTags, sql.EndpointTagPair{Key: nk, Value: s.fn_tag_value(rt.Some(tags[key])).V})
 			pair := EndpointTagPairMeta{}
-			pair.F[fEndpointTagPair_Key].wrote()
-			pair.F[fEndpointTagPair_Value].wrote()
+			pair.F[fEndpointTagPair_Key].wrote(s.meta)
+			pair.F[fEndpointTagPair_Value].wrote(s.meta)
 			// the metas stay parallel to the list
 			for len(m.TagsMeta.CustomTagsMeta) < len(w.Tags.CustomTags)-1 {
 				m.TagsMeta.CustomTagsMeta = append(m.TagsMeta.CustomTagsMeta, EndpointTagPairMeta{})
 			}
 			m.TagsMeta.CustomTagsMeta = append(m.TagsMeta.CustomTagsMeta, pair)
-			m.TagsMeta.F[fEndpointTags_CustomTags].wrote()
+			m.TagsMeta.F[fEndpointTags_CustomTags].wrote(s.meta)
 		}
 	}
 	s.ver[fRoot_Resources]++

@@ -565,7 +565,7 @@ func (s *state) refAny(v any, name string) (any, bool) {
 // decoder, or nil when the reference does not resolve now. The decoder applies the same coercions
 // and warnings as for a value of a file (X8), at the location of the reference, as Go does.
 func (s *state) refPending(fm *FieldMeta, name string) *sdec {
-	text := s.meta.Refs[fm.Ref]
+	text := s.meta.Refs[fm.Ref(s.meta)]
 	s.refPush(name)
 	defer s.refPop()
 	v, st := s.refString(text, s.refSeen[:1])
@@ -577,8 +577,8 @@ func (s *state) refPending(fm *FieldMeta, name string) *sdec {
 		return nil
 	}
 	// the decoder pushes the field's key itself
-	d := &sdec{meta: s.meta, file: fm.Pos.File, path: slices.Clone(s.refPath[:len(s.refPath)-1])}
-	e := yamlevent.Event{Line: fm.Pos.Line, Col: fm.Pos.Col}
+	d := &sdec{meta: s.meta, file: fm.Pos(s.meta).File, path: slices.Clone(s.refPath[:len(s.refPath)-1])}
+	e := yamlevent.Event{Line: fm.Pos(s.meta).Line, Col: fm.Pos(s.meta).Col}
 	d.open(e, yamlevent.KindMapStart)
 	d.scalar(e, yamlevent.KindKey, yamlevent.TagStr, name)
 	d.anyEvents(v, e)

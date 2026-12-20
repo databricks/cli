@@ -40,7 +40,7 @@ func (c *compiler) scalarMapOf(p *ppath) (scalarMap, error) {
 		w := &walker{c: c, fail: "return false"}
 		w.walkTo(ir)
 		w.line("if !k.Ok {\n\t\treturn false\n\t}")
-		w.line("_, ok := %s.%s[k.V]\n\treturn ok && %s.%s[k.V].Pres == Set", w.ci, mf.Access, w.mi, meta)
+		w.line("_, ok := %s.%s[k.V]\n\treturn ok && %s.%s[k.V].Pres() == Set", w.ci, mf.Access, w.mi, meta)
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sk rt.Opt[string]) bool {\n%s}\n\n", hasName, keys, sep, w.sb.String()))
 	}
 	getName := c.methodName("entryGet", p)
@@ -49,7 +49,7 @@ func (c *compiler) scalarMapOf(p *ppath) (scalarMap, error) {
 		w := &walker{c: c, fail: "return rt.Opt[" + elem + "]{}"}
 		w.walkTo(ir)
 		w.line("if !k.Ok {\n\t\treturn rt.Opt[%s]{}\n\t}", elem)
-		w.line("v, ok := %s.%s[k.V]\n\tif !ok || %s.%s[k.V].Pres != Set {\n\t\treturn rt.Opt[%s]{}\n\t}\n\treturn rt.Some(v)", w.ci, mf.Access, w.mi, meta, elem)
+		w.line("v, ok := %s.%s[k.V]\n\tif !ok || %s.%s[k.V].Pres() != Set {\n\t\treturn rt.Opt[%s]{}\n\t}\n\treturn rt.Some(v)", w.ci, mf.Access, w.mi, meta, elem)
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sk rt.Opt[string]) rt.Opt[%s] {\n%s}\n\n", getName, keys, sep, elem, w.sb.String()))
 	}
 	setName := c.methodName("entrySet", p)
@@ -62,7 +62,7 @@ func (c *compiler) scalarMapOf(p *ppath) (scalarMap, error) {
 		w.line("if %s.%s == nil {\n\t\t%s.%s = map[string]%s{}\n\t}", w.ci, mf.Access, w.ci, mf.Access, elem)
 		w.line("if %s.%s == nil {\n\t\t%s.%s = map[string]FieldMeta{}\n\t}", w.mi, meta, w.mi, meta)
 		w.line("if !v.Ok {\n\t\tdelete(%s.%s, k.V)\n\t\tdelete(%s.%s, k.V)\n\t\treturn\n\t}", w.ci, mf.Access, w.mi, meta)
-		w.line("%s.%s[k.V] = %s(v.V)\n\t%s.%s[k.V] = FieldMeta{Pres: Set}", w.ci, mf.Access, elem, w.mi, meta)
+		w.line("%s.%s[k.V] = %s(v.V)\n\t%s.%s[k.V] = metaSet", w.ci, mf.Access, elem, w.mi, meta)
 		c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s%sk rt.Opt[string], v rt.Opt[%s]) {\n%s}\n\n", setName, keys, sep, elem, w.sb.String()))
 	}
 	return scalarMap{has: hasName, set: setName, get: getName}, nil
@@ -111,7 +111,7 @@ func (c *compiler) mapPresentOf(p *ppath) (string, error) {
 	w := &walker{c: c, fail: "return false"}
 	w.walkTo(c.lower(parent, false))
 	idx := c.emitterConst(p.segs[n-1].owner, mf)
-	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s\treturn %s.F[%s].Pres == Set || len(%s.%s) > 0\n}\n\n",
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) bool {\n%s\treturn %s.F[%s].Pres() == Set || len(%s.%s) > 0\n}\n\n",
 		name, keyParams(p), w.sb.String(), w.mi, idx, w.ci, mf.Access))
 	return name, nil
 }

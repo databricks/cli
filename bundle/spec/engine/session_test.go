@@ -94,7 +94,7 @@ targets:
 	// the old name of the target is folded into cluster_id at load, as Go does
 	assert.Equal(t, "c3", res.Target.ClusterId)
 	assert.Empty(t, res.Target.ComputeId)
-	assert.Equal(t, Set, res.TargetMeta.F[fTarget_ClusterId].Pres)
+	assert.Equal(t, Set, res.TargetMeta.F[fTarget_ClusterId].Pres())
 	assert.Nil(t, se.Config().Targets)
 	// what the caller needs for its client is in the tree before Init
 	assert.Equal(t, "https://acme.test", se.Config().Workspace.Host)

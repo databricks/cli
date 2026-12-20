@@ -30,8 +30,8 @@ func TestPathBuiltinsUseSlashes(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := &state{dir: c.dir, sep: c.sep, meta: &Meta{Files: []string{"", c.root, c.inc}}}
 			rootFile := rt.Concat(rt.Concat(s.bundleRoot(), rt.Some("/")), rt.Some("databricks.yml"))
-			inRoot := s.fileOf(FieldMeta{Pos: Pos{File: 1, Line: 1, Col: 1}, Pres: Set})
-			inInclude := s.fileOf(FieldMeta{Pos: Pos{File: 2, Line: 1, Col: 1}, Pres: Set})
+			inRoot := s.fileOf(placed(nil, Pos{File: 1, Line: 1, Col: 1}, Set))
+			inInclude := s.fileOf(placed(nil, Pos{File: 2, Line: 1, Col: 1}, Set))
 
 			// file_of(.) == root_file, the expression of spec lines 85 to 89
 			assert.True(t, rt.Truthy(rt.Eq(inRoot, rootFile)), "%s == %s", inRoot.V, rootFile.V)
@@ -120,7 +120,7 @@ func TestArtifactPathsWithBackslashes(t *testing.T) {
 			for _, src := range c.sources {
 				a.Files = append(a.Files, config.ArtifactFile{Source: src})
 			}
-			s.artifactSources(a, &ArtifactMeta{Self: FieldMeta{Pos: Pos{File: 1, Line: 1, Col: 1}, Pres: Set}})
+			s.artifactSources(a, &ArtifactMeta{Self: placed(nil, Pos{File: 1, Line: 1, Col: 1}, Set)})
 			var got []string
 			for _, f := range a.Files {
 				got = append(got, f.Source)
@@ -148,14 +148,14 @@ func TestOsAbs(t *testing.T) {
 // match is written relative to that folder with slashes.
 func TestPipelineLibraryPatternWithBackslashes(t *testing.T) {
 	s := &state{sep: '\\', meta: &Meta{Files: []string{"", `C:\b\x\databricks.yml`, `C:\b\x\resources\p.yml`}}}
-	dir, pattern := s.libraryPattern(FieldMeta{Pos: Pos{File: 2, Line: 3, Col: 1}, Pres: Set}, `nb\*.py`)
+	dir, pattern := s.libraryPattern(placed(nil, Pos{File: 2, Line: 3, Col: 1}, Set), `nb\*.py`)
 	assert.Equal(t, "C:/b/x/resources", dir)
 	assert.Equal(t, "C:/b/x/resources/nb/*.py", pattern)
 	assert.Equal(t, `C:\b\x\resources\nb\*.py`, s.native(pattern))
 	rel, ok := s.relTo(dir, `C:\b\x\resources\nb\a.py`)
 	assert.True(t, ok)
 	assert.Equal(t, "nb/a.py", rel)
-	_, pattern = s.libraryPattern(FieldMeta{Pos: Pos{File: 2, Line: 3, Col: 1}, Pres: Set}, "../src/*.sql")
+	_, pattern = s.libraryPattern(placed(nil, Pos{File: 2, Line: 3, Col: 1}, Set), "../src/*.sql")
 	assert.Equal(t, "C:/b/x/src/*.sql", pattern)
 }
 

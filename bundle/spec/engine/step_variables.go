@@ -56,9 +56,9 @@ func (s *state) stepTargetVariables() {
 			s.root.VariablesMeta[k] = vm
 		}
 		switch {
-		case tvm.F[fTargetVariable_Lookup].Pres == Set:
+		case tvm.F[fTargetVariable_Lookup].Pres() == Set:
 			v.Lookup, vm.LookupMeta, vm.F[fVariable_Lookup] = tv.Lookup, tvm.LookupMeta, tvm.F[fTargetVariable_Lookup]
-		case tvm.F[fTargetVariable_Default].Pres == Set:
+		case tvm.F[fTargetVariable_Default].Pres() == Set:
 			v.Lookup, vm.LookupMeta, vm.F[fVariable_Lookup] = nil, nil, FieldMeta{}
 		}
 	}

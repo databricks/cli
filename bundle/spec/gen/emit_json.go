@@ -106,15 +106,15 @@ func (j *jsonEmitter) field(u *Unit, f *Field) string {
 		}
 		helper := fmt.Sprintf("e.zero(%s, %s, %q, ", key, fm, zeroLiteral(f.Kind))
 		if f.Kind == KString {
-			helper = fmt.Sprintf("e.zeroString(%s, %s.Pres, `\"\"`, ", key, fm)
+			helper = fmt.Sprintf("e.zeroString(%s, %s.Pres(), `\"\"`, ", key, fm)
 		}
 		switch {
 		case forced != "":
-			fmt.Fprintf(&w, " else if forced := %s; forced || %s.Pres != Absent {\n\t\t%sforced, %t, %t)\n\t}", forced, fm, helper, forceEmpty, sent)
+			fmt.Fprintf(&w, " else if forced := %s; forced || %s.Pres() != Absent {\n\t\t%sforced, %t, %t)\n\t}", forced, fm, helper, forceEmpty, sent)
 		case forceEmpty || sent:
-			fmt.Fprintf(&w, " else if %s.Pres != Absent {\n\t\t%sfalse, %t, %t)\n\t}", fm, helper, forceEmpty, sent)
+			fmt.Fprintf(&w, " else if %s.Pres() != Absent {\n\t\t%sfalse, %t, %t)\n\t}", fm, helper, forceEmpty, sent)
 		case f.Kind != KString:
-			fmt.Fprintf(&w, " else if %s.Ref != 0 {\n\t\t%sfalse, false, false)\n\t}", fm, helper)
+			fmt.Fprintf(&w, " else if %s.Ref(e.meta) != 0 {\n\t\t%sfalse, false, false)\n\t}", fm, helper)
 		default:
 			// an empty string with omitempty, in a struct that cannot list it as sent, is never written
 		}
@@ -146,9 +146,9 @@ func (j *jsonEmitter) field(u *Unit, f *Field) string {
 // has no omitempty or the struct lists what it sends.
 func nilCase(fm, key string, forceEmpty, sent bool) string {
 	if forceEmpty || sent {
-		return fmt.Sprintf(" else if %s.Pres != Absent {\n\t\te.absent(%s, %s, %t, %t)\n\t}\n", fm, key, fm, forceEmpty, sent)
+		return fmt.Sprintf(" else if %s.Pres() != Absent {\n\t\te.absent(%s, %s, %t, %t)\n\t}\n", fm, key, fm, forceEmpty, sent)
 	}
-	return fmt.Sprintf(" else if %s.Ref != 0 {\n\t\te.absent(%s, %s, false, false)\n\t}\n", fm, key, fm)
+	return fmt.Sprintf(" else if %s.Ref(e.meta) != 0 {\n\t\te.absent(%s, %s, false, false)\n\t}\n", fm, key, fm)
 }
 
 // container is the code that appends a list or a map that is not nil. acc is the value and meta

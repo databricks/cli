@@ -44,7 +44,7 @@ resources:
 	assert.Equal(t, rt.Some("/Users/${bundle.name}/files"), s.getUserWorkspaceFilePath())
 	assert.True(t, s.hasUserWorkspaceFilePath())
 	fm := meta.Root.WorkspaceMeta.F[fWorkspace_FilePath]
-	assert.Zero(t, fm.Pos.Line, "the value the xform wrote has no location")
+	assert.Zero(t, fm.Pos(s.meta).Line, "the value the xform wrote has no location")
 
 	// a field no file wrote has no input, whatever a rule gives it
 	assert.NotEmpty(t, cfg.Workspace.StatePath)
@@ -69,8 +69,8 @@ func inputTexts(s *state, v []string, m []FieldMeta) []string {
 	out := make([]string, len(v))
 	for i := range v {
 		out[i] = v[i]
-		if i < len(m) && m[i].Ref != 0 {
-			out[i] = s.meta.Refs[m[i].Ref]
+		if i < len(m) && m[i].Ref(s.meta) != 0 {
+			out[i] = s.meta.Refs[m[i].Ref(s.meta)]
 		}
 	}
 	return out
@@ -87,14 +87,14 @@ func TestInputRuleWrite(t *testing.T) {
 	s.setInBundleClusterId(rt.Some("z"))
 	assert.False(t, s.hasUserBundleClusterId(), "a field no file wrote has no input")
 
-	*fm = FieldMeta{Pres: Set, Pos: Pos{File: 1, Line: 3, Col: 1}}
+	*fm = placed(nil, Pos{File: 1, Line: 3, Col: 1}, Set)
 	cfg.Bundle.ClusterId = "a"
 	s.setInBundleClusterId(rt.Some("a"))
-	assert.Equal(t, int32(3), fm.Pos.Line, "the same value keeps its location")
+	assert.Equal(t, int32(3), fm.Pos(s.meta).Line, "the same value keeps its location")
 	assert.True(t, s.hasUserBundleClusterId())
 
 	s.setInBundleClusterId(rt.Some("b"))
-	assert.Zero(t, fm.Pos.Line)
+	assert.Zero(t, fm.Pos(s.meta).Line)
 	assert.Equal(t, "b", meta.inputText(fm), "the value of the target is the input")
 	assert.Equal(t, "b", cfg.Bundle.ClusterId)
 
