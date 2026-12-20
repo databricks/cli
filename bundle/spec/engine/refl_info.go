@@ -71,6 +71,10 @@ type reflField struct {
 	forceSend []int
 	// class is the merge class of a list (scAppend, scSet, scKeyed).
 	class uint8
+	// records is whether the old pipeline's tree keeps a zero written to the field (spec §4, N7):
+	// the field has no omitempty, or the struct that declares it has ForceSendFields. A pointer and
+	// a value of type any record too, which their type says.
+	records bool
 }
 
 type reflStruct struct {
@@ -210,7 +214,7 @@ func buildReflStruct(t, meta reflect.Type, sch int32) *reflStruct {
 			continue
 		}
 		ft := &types[len(st.fields)]
-		f := reflField{name: c.key, goName: c.sf.Name, index: c.index, t: ft, meta: -1}
+		f := reflField{name: c.key, goName: c.sf.Name, index: c.index, t: ft, meta: -1, records: !c.omit || c.forceSend != nil}
 		fsch := int32(-1)
 		if sch >= 0 {
 			if sf := schemaTypes[sch].field(c.key); sf != nil {

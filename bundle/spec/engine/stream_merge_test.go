@@ -277,3 +277,55 @@ targets:
 	assert.InDelta(t, 3.0, at(tree, "targets.dev.variables.full.default"), 0)
 	assert.Equal(t, "from inc", at(tree, "targets.dev.variables.full.description"))
 }
+
+// A zero written to a field that does not record it is absent once the files are merged: an
+// included file's zero takes the earlier value away, a target's zero changes nothing. A field that
+// records keeps its zero (spec §4, N7).
+func TestWrittenZeros(t *testing.T) {
+	dir := writeBundle(t, map[string]string{
+		"databricks.yml": `bundle:
+  name: b
+  git:
+    branch: main
+include: [inc.yml]
+workspace:
+  root_path: /root
+  file_path: /files
+resources:
+  jobs:
+    j:
+      max_concurrent_runs: 3
+      timeout_seconds: 5
+targets:
+  t:
+    bundle:
+      git:
+        branch: ""
+    workspace:
+      file_path: ""
+    resources:
+      jobs:
+        j:
+          timeout_seconds: 0
+`,
+		"inc.yml": `workspace:
+  root_path: ""
+resources:
+  jobs:
+    j:
+      max_concurrent_runs: 0
+`,
+	})
+	cfg, meta, diags := LoadAt(t.Context(), dir, StageTarget, Inputs{Target: "t"})
+	require.NotNil(t, cfg, "%v", diags)
+	assert.Empty(t, cfg.Workspace.RootPath)
+	assert.Empty(t, places(t, meta, dir, "workspace.root_path"))
+	assert.Equal(t, "/files", cfg.Workspace.FilePath)
+	assert.Equal(t, "main", cfg.Bundle.Git.Branch)
+	j := cfg.Resources.Jobs["j"]
+	assert.Equal(t, 0, j.MaxConcurrentRuns)
+	assert.Contains(t, j.ForceSendFields, "MaxConcurrentRuns")
+	assert.Equal(t, []string{"inc.yml:6:28", "databricks.yml:12:28"}, places(t, meta, dir, "resources.jobs.j.max_concurrent_runs"))
+	assert.Equal(t, 0, j.TimeoutSeconds)
+	assert.Contains(t, j.ForceSendFields, "TimeoutSeconds")
+}

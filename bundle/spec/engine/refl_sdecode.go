@@ -51,6 +51,14 @@ func (d *sdec) sreflField(v int32, f *reflField, dst, m reflect.Value, fm *Field
 	case rObj:
 		mv, ok := d.sobject(v, fm)
 		if !ok {
+			if fm.Pres() == Null && !t.ptr && f.records && d.src != nil {
+				// A struct that is not a pointer, in a struct that records what is written, is an
+				// empty block when a file writes it as null (spec §4, N7).
+				fm.setPres(Set)
+				cm := reflect.New(t.metaTyp)
+				*reflMeta(cm.Elem().Field(0)) = *fm
+				m.Field(f.meta).Set(cm)
+			}
 			return
 		}
 		cm := reflect.New(t.metaTyp)
@@ -94,8 +102,18 @@ func (d *sdec) sreflField(v int32, f *reflField, dst, m reflect.Value, fm *Field
 			d.sreflPlain(v, t, reflAt(dst, f.index), fm)
 		}
 	default:
-		if ok, zero := d.sreflScalar(v, t, reflAt(dst, f.index), fm); ok && zero && f.forceSend != nil {
+		ok, zero := d.sreflScalar(v, t, reflAt(dst, f.index), fm)
+		switch {
+		case !ok || !zero:
+		case f.forceSend != nil:
 			rt.AddForceSend(reflAt(dst, f.forceSend).Addr().Interface().(*[]string), f.goName)
+		case !f.records && !t.ptr && t.kind < rAny && d.src != nil:
+			// The old pipeline's tree does not keep a zero written to a field that does not record
+			// it: once the files are merged the field is absent (spec §4, N7). A target's zero is
+			// absent before the target is merged, so there it changes nothing.
+			*fm = FieldMeta{}
+		default:
+			// a written zero that stays
 		}
 	}
 }
