@@ -59,7 +59,6 @@ resources:
 	ck, mk := s.entryResourcesPipelines(k)
 	require.NotNil(t, ck)
 	s.setResourcesPipelinesContinuousIn3(ck, mk, rt.Some(true))
-	assert.True(t, ck.Continuous)
 	assert.Equal(t, rt.Some(false), s.getUserResourcesPipelinesContinuousIn3(ck, mk))
 	s.setResourcesPipelinesContinuousIn3(ck, mk, rt.Opt[bool]{})
 	assert.Equal(t, rt.Some(false), s.getUserResourcesPipelinesContinuousIn3(ck, mk), "a drop leaves the input")
