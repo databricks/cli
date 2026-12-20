@@ -2,6 +2,7 @@ package engine
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -111,15 +112,67 @@ func (s *state) bundleRoot() rt.Opt[string] {
 	return rt.Some(s.slash(s.dir))
 }
 
+// native is a spec path as a path of this machine: with its separators (filepath.FromSlash).
+func (s *state) native(p string) string {
+	if s.sep != 0 && s.sep != '/' {
+		return strings.ReplaceAll(p, "/", string(s.sep))
+	}
+	if s.sep == '/' {
+		return p
+	}
+	return filepath.FromSlash(p)
+}
+
+// windows reports whether the paths of the machine are Windows paths.
+func (s *state) windows() bool {
+	if s.sep != 0 {
+		return s.sep == '\\'
+	}
+	return filepath.Separator == '\\'
+}
+
+// osAbs reports whether a slash path is absolute for the machine, as Go filepath.IsAbs: on Windows
+// a drive path ("C:/x") or a UNC path ("//host/share"), where a path with only a leading slash has
+// no drive and is not absolute; elsewhere a leading slash.
+func (s *state) osAbs(p string) bool {
+	if !s.windows() {
+		return strings.HasPrefix(p, "/")
+	}
+	if len(p) >= 3 && p[1] == ':' && p[2] == '/' {
+		return true
+	}
+	return strings.HasPrefix(p, "//") && len(p) > 2 && p[2] != '/'
+}
+
+// joinSlash joins a folder and a path below it, both slash paths, and cleans the result as Go
+// filepath.Join does on the machine: the two leading slashes of a UNC folder stay.
+func joinSlash(dir, rel string) string {
+	p := path.Join(dir, rel)
+	if strings.HasPrefix(dir, "//") && !strings.HasPrefix(p, "//") {
+		p = "/" + p
+	}
+	return p
+}
+
+// absIn is a path a file wrote as an absolute slash path: a path that is not absolute for the
+// machine is taken from dir. The separators of the machine in it are slashes afterwards.
+func (s *state) absIn(dir, p string) string {
+	p = s.slash(p)
+	if s.osAbs(p) {
+		return p
+	}
+	return joinSlash(dir, p)
+}
+
 // nativePaths writes the fields that hold a path of this machine with its separators, as the old
 // pipeline does (artifacts/prepare.go joins them with filepath.Join). The rules compute them as slash
 // paths.
 func (s *state) nativePaths() {
 	for _, a := range s.cfg.Artifacts {
 		if a != nil {
-			a.Path = filepath.FromSlash(a.Path)
+			a.Path = s.native(a.Path)
 			for i := range a.Files {
-				a.Files[i].Source = filepath.FromSlash(a.Files[i].Source)
+				a.Files[i].Source = s.native(a.Files[i].Source)
 			}
 		}
 	}

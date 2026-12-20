@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
@@ -83,4 +84,77 @@ resources:
 	assert.Equal(t, []string{"app", "shared"}, cfg.Sync.Paths)
 	assert.Equal(t, []string{"shared/*.txt"}, cfg.Sync.Exclude)
 	assert.Equal(t, "/Workspace/Users/"+testUser.UserName+"/.bundle/b/default/files/shared/main.py", cfg.Resources.Jobs["j"].Tasks[0].SparkPythonTask.PythonFile)
+}
+
+// The steps that join and compare paths compute on slash paths and use the separators of the
+// machine only where they read the disk and in the two fields the engine writes as paths of the
+// machine. The state is given the Windows separator and Windows paths, as in
+// TestPathBuiltinsUseSlashes; the same sources on a POSIX machine are the control.
+func TestArtifactPathsWithBackslashes(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		sep     rune
+		file    string
+		sources []string
+		want    []string
+		path    string
+		wheels  string
+		native  string
+	}{
+		{
+			"windows", '\\', `C:\b\x\databricks.yml`,
+			[]string{`dist\*.whl`, `..\out\a.whl`, `C:\abs\a.whl`, `\\host\share\a.whl`, "sub/b.whl", `\rooted\c.whl`},
+			[]string{"C:/b/x/dist/*.whl", "C:/b/out/a.whl", "C:/abs/a.whl", "//host/share/a.whl", "C:/b/x/sub/b.whl", "C:/b/x/rooted/c.whl"},
+			`C:\b\x\pkg`, "C:/b/x/pkg/dist/*.whl", `C:\b\x\pkg\dist\*.whl`,
+		},
+		{
+			"posix", '/', "/b/x/databricks.yml",
+			[]string{"dist/*.whl", "../out/a.whl", "/abs/a.whl", "sub/b.whl"},
+			[]string{"/b/x/dist/*.whl", "/b/out/a.whl", "/abs/a.whl", "/b/x/sub/b.whl"},
+			"/b/x/pkg", "/b/x/pkg/dist/*.whl", "/b/x/pkg/dist/*.whl",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := &state{sep: c.sep, meta: &Meta{Files: []string{"", c.file}}}
+			a := &config.Artifact{}
+			for _, src := range c.sources {
+				a.Files = append(a.Files, config.ArtifactFile{Source: src})
+			}
+			s.artifactSources(a, &ArtifactMeta{Self: FieldMeta{Pos: Pos{File: 1, Line: 1, Col: 1}, Pres: Set}})
+			var got []string
+			for _, f := range a.Files {
+				got = append(got, f.Source)
+			}
+			assert.Equal(t, c.want, got)
+
+			// the files default of a wheel artifact, and the form the engine writes at the end
+			assert.Equal(t, c.wheels, wheelFiles(s.slash(c.path)))
+			assert.Equal(t, c.native, s.native(c.wheels))
+		})
+	}
+}
+
+func TestOsAbs(t *testing.T) {
+	win, posix := &state{sep: '\\'}, &state{sep: '/'}
+	for p, want := range map[string]bool{"C:/x": true, "c:/": true, "//host/share": true, "/x": false, "x/y": false, "C:x": false, "///x": false} {
+		assert.Equal(t, want, win.osAbs(p), p)
+	}
+	for p, want := range map[string]bool{"/x": true, "x": false, "C:/x": false} {
+		assert.Equal(t, want, posix.osAbs(p), p)
+	}
+}
+
+// The pattern of a pipeline library is relative to the folder of the file that wrote it, and a
+// match is written relative to that folder with slashes.
+func TestPipelineLibraryPatternWithBackslashes(t *testing.T) {
+	s := &state{sep: '\\', meta: &Meta{Files: []string{"", `C:\b\x\databricks.yml`, `C:\b\x\resources\p.yml`}}}
+	dir, pattern := s.libraryPattern(FieldMeta{Pos: Pos{File: 2, Line: 3, Col: 1}, Pres: Set}, `nb\*.py`)
+	assert.Equal(t, "C:/b/x/resources", dir)
+	assert.Equal(t, "C:/b/x/resources/nb/*.py", pattern)
+	assert.Equal(t, `C:\b\x\resources\nb\*.py`, s.native(pattern))
+	rel, ok := s.relTo(dir, `C:\b\x\resources\nb\a.py`)
+	assert.True(t, ok)
+	assert.Equal(t, "nb/a.py", rel)
+	_, pattern = s.libraryPattern(FieldMeta{Pos: Pos{File: 2, Line: 3, Col: 1}, Pres: Set}, "../src/*.sql")
+	assert.Equal(t, "C:/b/x/src/*.sql", pattern)
 }

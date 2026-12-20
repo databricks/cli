@@ -3,6 +3,7 @@ package engine
 import (
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 
@@ -188,19 +189,14 @@ func (s *state) prepareArtifact(name string, a *config.Artifact, m *ArtifactMeta
 
 	// Go takes the folder of the file that wrote the artifact; the artifact a step added has no
 	// file, and its files are the default below, which is absolute.
-	dir := filepath.Dir(filepath.FromSlash(s.fileOf(m.Self).V))
-	for i := range a.Files {
-		if src := filepath.FromSlash(a.Files[i].Source); !filepath.IsAbs(src) {
-			a.Files[i].Source = s.slash(filepath.Join(dir, src))
-		}
-	}
+	s.artifactSources(a, m)
 
 	if a.Type == config.ArtifactPythonWheel {
 		if a.BuildCommand == "" && len(a.Files) == 0 {
 			a.BuildCommand, m.F[fArtifact_Build] = python.GetExecutable()+" setup.py bdist_wheel", FieldMeta{Pres: Set}
 		}
 		if len(a.Files) == 0 {
-			a.Files = []config.ArtifactFile{{Source: s.slash(filepath.Join(filepath.FromSlash(a.Path), "dist", "*.whl"))}}
+			a.Files = []config.ArtifactFile{{Source: wheelFiles(s.slash(a.Path))}}
 			m.FilesMeta = []ArtifactFileMeta{{Self: FieldMeta{Pres: Set}}}
 			m.FilesMeta[0].F[fArtifactFile_Source] = FieldMeta{Pres: Set}
 			m.F[fArtifact_Files] = FieldMeta{Pres: Set}
@@ -215,6 +211,22 @@ func (s *state) prepareArtifact(name string, a *config.Artifact, m *ArtifactMeta
 	}
 }
 
+// artifactSources makes the sources of the files of an artifact absolute: a source that is not
+// absolute for the machine is taken from the folder of the file that wrote the artifact (Go
+// artifacts.Prepare). The paths are slash paths here; the engine writes them with the separators of
+// the machine at the end (nativePaths).
+func (s *state) artifactSources(a *config.Artifact, m *ArtifactMeta) {
+	dir := path.Dir(s.fileOf(m.Self).V)
+	for i := range a.Files {
+		a.Files[i].Source = s.absIn(dir, a.Files[i].Source)
+	}
+}
+
+// wheelFiles is the files default of a wheel artifact: the wheels its build leaves in dist.
+func wheelFiles(artifactPath string) string {
+	return joinSlash(artifactPath, "dist/*.whl")
+}
+
 // expandArtifactFiles replaces the files of an artifact by the files their patterns match (Go
 // artifacts.expandGlobs). An entry whose one match is its own source is kept whole; the others
 // become one entry per match, with the location of the entry that made them.
@@ -227,7 +239,7 @@ func (s *state) expandArtifactFiles(name string, a *config.Artifact, m *Artifact
 	failed := false
 	for i := range a.Files {
 		fm := m.FilesMeta[i]
-		source := filepath.FromSlash(a.Files[i].Source)
+		source := s.native(a.Files[i].Source)
 		matches, err := filepath.Glob(source)
 		if err == nil {
 			matches = patchwheel.FilterLatestWheels(s.ctx, matches)
@@ -259,7 +271,7 @@ func (s *state) expandArtifactFiles(name string, a *config.Artifact, m *Artifact
 func (s *state) reportArtifactGlob(name string, i int, source string, fm ArtifactFileMeta, message string) {
 	pos := fm.F[fArtifactFile_Source].Pos
 	if pos.Line > 0 {
-		if rel, err := filepath.Rel(filepath.Dir(filepath.FromSlash(s.fileOf(fm.F[fArtifactFile_Source]).V)), source); err == nil {
+		if rel, err := filepath.Rel(s.native(path.Dir(s.fileOf(fm.F[fArtifactFile_Source]).V)), source); err == nil {
 			source = rel
 		}
 	}

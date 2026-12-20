@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/databricks/cli/bundle/spec/rt"
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -86,18 +87,18 @@ func (s *state) libraryMatches(lib *pipelines.PipelineLibrary, m *PipelineLibrar
 	if !isLocalPath(p) {
 		return nil, false
 	}
-	dir := filepath.Dir(filepath.FromSlash(s.fileOf(fm).V))
-	found, err := filepath.Glob(filepath.Join(dir, filepath.FromSlash(p)))
+	dir, pattern := s.libraryPattern(fm, p)
+	found, err := filepath.Glob(s.native(pattern))
 	if err != nil || len(found) == 0 {
 		return nil, false
 	}
 	found = patchwheel.FilterLatestWheels(s.ctx, found)
 	for i, f := range found {
-		rel, err := filepath.Rel(dir, f)
-		if err != nil {
+		rel, ok := s.relTo(dir, f)
+		if !ok {
 			return nil, false
 		}
-		found[i] = filepath.ToSlash(rel)
+		found[i] = rel
 	}
 	if len(found) == 1 && found[0] == p {
 		return nil, false
@@ -130,4 +131,17 @@ func isLocalPath(p string) bool {
 		return false
 	}
 	return !path.IsAbs(p)
+}
+
+// libraryPattern is the pattern of a library path as an absolute slash path, and the folder it is
+// relative to: the folder of the file that wrote the path.
+func (s *state) libraryPattern(fm FieldMeta, p string) (dir, pattern string) {
+	dir = path.Dir(s.fileOf(fm).V)
+	return dir, joinSlash(dir, s.slash(p))
+}
+
+// relTo is a path of the machine relative to the slash folder dir, as a slash path.
+func (s *state) relTo(dir, file string) (string, bool) {
+	rel := rt.Rel(rt.Some(dir), rt.Some(s.slash(file)))
+	return rel.V, rel.Ok
 }
