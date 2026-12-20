@@ -48,6 +48,8 @@ type state struct {
 	refErrs    []refError
 	refFailure refError
 	refSeen    []string
+	// ran marks the nodes that run once, on demand or in their turn (gen/strata.go).
+	ran [onceNodes]bool
 }
 
 // env reads an environment variable: absent when it is not set.

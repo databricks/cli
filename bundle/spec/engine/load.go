@@ -61,7 +61,6 @@ func LoadAt(bundleRoot string, stage Stage, in Inputs) (*config.Root, *Meta, Dia
 		// the old pipeline sets the current user just before Initialize, not during the load
 		s.setCurrentUser()
 		s.runRules()
-		s.resolveRefs()
 		s.nativePaths()
 	}
 	diags = append(diags, s.diags...)

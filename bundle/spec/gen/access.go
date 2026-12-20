@@ -109,6 +109,9 @@ func (c *compiler) genListGet(p *ppath) (string, string) {
 
 func (c *compiler) getterCall(p *ppath) string {
 	c.noteRead(p)
+	if c.strReads != nil && p.leaf != nil && p.leaf.Kind == KString && !p.pre && !p.user {
+		c.strReads[p.shape()] = p
+	}
 	return fmt.Sprintf("s.%s(%s)", c.genGet(p), strings.Join(p.keyArgs(), ", "))
 }
 
@@ -518,17 +521,35 @@ func (c *compiler) setObjFunc(p *ppath) string {
 	return "s." + name
 }
 
-// resolveFunc resolves the references of a string leaf, in place. The value is read, its references
-// are looked up by the engine's ref lookup, and the result is written back.
+// resolveFunc resolves the references of a string leaf, in place. The value is written without
+// touching its meta: a resolved value keeps the location of the reference, as in Go, so it is still
+// a value a file wrote (@userconfig).
 func (c *compiler) resolveFunc(p *ppath) string {
 	name := c.methodName("resolve", p)
 	if c.emitted[name] {
 		return "s." + name
 	}
 	c.emitted[name] = true
-	get := c.getterCall(p)
-	set := c.setFunc(p)
-	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n\tv := %s\n\tif !v.Ok {\n\t\treturn\n\t}\n\tr := s.resolveText(v)\n\tif r.V != v.V {\n\t\t%s(%s)\n\t}\n}\n\n",
-		name, keyParams(p), get, set, argList(append(p.keyArgs(), "r")...)))
+	c.noteRead(p)
+	ir := c.lower(p, false)
+	w := &walker{c: c, fail: "return"}
+	leaf := w.walkTo(ir)
+	var lv string
+	switch {
+	case w.elem != nil:
+		w.line("_ = %s", w.mi)
+		lv = w.elem.val()
+	case leaf == nil:
+		panic("resolve of an object path " + p.shape())
+	default:
+		lv = w.ci + "." + leaf.Access
+		if leaf.Ptr {
+			w.line("if %s == nil {\n\t\treturn\n\t}", lv)
+			lv = "*" + lv
+		}
+		w.line("if %s.F[%s].Pres != Set {\n\t\treturn\n\t}", w.mi, c.emitterConst(lastOwner(ir), leaf))
+	}
+	w.line("if r := s.resolveText(rt.Some(string(%s))); r.V != string(%s) {\n\t\t%s = %s(r.V)\n\t}", lv, lv, lv, valType(leaf))
+	c.methods = append(c.methods, fmt.Sprintf("func (s *state) %s(%s) {\n%s}\n\n", name, keyParams(p), w.sb.String()))
 	return "s." + name
 }

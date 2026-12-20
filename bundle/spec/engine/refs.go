@@ -198,6 +198,8 @@ func (s *state) refGet(key string) (any, refStatus) {
 	}
 	switch root {
 	case "bundle", "workspace":
+		// the value must be final: the node that makes it runs now if it has not run yet
+		s.ensureRef(key)
 		v, st := s.refTyped(key)
 		if st == refUnknown {
 			return s.refMissing(key)
@@ -381,6 +383,27 @@ func scalarRefText(v any) (string, bool) {
 	return "", false
 }
 
+// fieldText is the text a string field takes from the value of a whole-value reference: a scalar
+// as Go's normalizer writes it into a string field (a float in plain decimal form, where a float
+// inside a string is formatted by fmt, see scalarRefText). A null, a map or a list is not a text.
+func fieldText(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case bool:
+		return strconv.FormatBool(x), true
+	case int64:
+		return strconv.FormatInt(x, 10), true
+	case int:
+		return strconv.Itoa(x), true
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64), true
+	case json.Number:
+		return x.String(), true
+	}
+	return "", false
+}
+
 // reportRef records the error of the lookup in progress for the field name of the value the walkers
 // are at ("" when the value itself is the field).
 func (s *state) reportRef(name string) {
@@ -409,10 +432,7 @@ func (s *state) refText(v, name string) string {
 		s.reportRef("")
 		return v
 	}
-	if t, ok := nv.(string); ok {
-		return t
-	}
-	if t, ok := scalarRefText(nv); ok && nv != nil {
+	if t, ok := fieldText(nv); ok {
 		return t
 	}
 	return v
@@ -564,10 +584,7 @@ func (s *state) resolveText(v rt.Opt[string]) rt.Opt[string] {
 	if st != refOK {
 		return v
 	}
-	if t, ok := nv.(string); ok {
-		return rt.Some(t)
-	}
-	if t, ok := scalarRefText(nv); ok && nv != nil {
+	if t, ok := fieldText(nv); ok {
 		return rt.Some(t)
 	}
 	return v

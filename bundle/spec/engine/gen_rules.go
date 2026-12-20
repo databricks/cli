@@ -110,8 +110,6 @@ func (s *state) runRules() {
 	s.rule_bundle_git_actual_branch()
 	s.rule_sync_paths()
 	s.rule_bundle_git_bundle_root_path()
-	s.rule_sync_include()
-	s.rule_sync_exclude()
 	s.rule_workspace_current_user_short_name()
 	s.rule_workspace_current_user_domain_friendly_name()
 	s.rule_workspace_sync_mode()
@@ -120,6 +118,9 @@ func (s *state) runRules() {
 	s.rule_workspace_artifact_path()
 	s.rule_workspace_resource_path()
 	s.rule_workspace_state_path()
+	s.resolveRefs()
+	s.rule_sync_include()
+	s.rule_sync_exclude()
 	s.rule_presets_name_prefix()
 	s.rule_presets_tags()
 	s.rule_presets_jobs_max_concurrent_runs()
@@ -468,6 +469,41 @@ func (s *state) runRules() {
 	}
 }
 
+const onceNodes = 15
+
+func (s *state) ensureRef(path string) {
+	switch path {
+	case "bundle.deployment.lock.enabled":
+		s.rule_bundle_deployment_lock_enabled()
+	case "bundle.git.branch":
+		s.rule_bundle_git_branch()
+	case "bundle.git.commit":
+		s.rule_bundle_git_commit()
+	case "bundle.git.origin_url":
+		s.rule_bundle_git_origin_url()
+	case "bundle.git.actual_branch":
+		s.rule_bundle_git_actual_branch()
+	case "bundle.git.bundle_root_path":
+		s.rule_bundle_git_bundle_root_path()
+	case "workspace.current_user.short_name":
+		s.rule_workspace_current_user_short_name()
+	case "workspace.current_user.domain_friendly_name":
+		s.rule_workspace_current_user_domain_friendly_name()
+	case "workspace.sync_mode":
+		s.rule_workspace_sync_mode()
+	case "workspace.root_path":
+		s.rule_workspace_root_path()
+	case "workspace.file_path":
+		s.rule_workspace_file_path()
+	case "workspace.artifact_path":
+		s.rule_workspace_artifact_path()
+	case "workspace.resource_path":
+		s.rule_workspace_resource_path()
+	case "workspace.state_path":
+		s.rule_workspace_state_path()
+	}
+}
+
 func (s *state) runAliases() {
 }
 
@@ -584,6 +620,11 @@ func (s *state) rule_select_bundle_environment() {
 }
 
 func (s *state) rule_bundle_deployment_lock_enabled() {
+	if s.ran[0] {
+		return
+	}
+	s.ran[0] = true
+	s.resolveBundleMode()
 	if rt.Truthy(rt.Eq(s.getBundleMode(), rt.Some(`development`))) {
 		if !s.getBundleDeploymentLockEnabled().Ok {
 			s.setBundleDeploymentLockEnabled(rt.Bool(false))
@@ -592,6 +633,11 @@ func (s *state) rule_bundle_deployment_lock_enabled() {
 }
 
 func (s *state) rule_bundle_git_branch() {
+	if s.ran[1] {
+		return
+	}
+	s.ran[1] = true
+	s.resolveBundleGitBranch()
 	if !s.getBundleGitBranch().Ok {
 		s.setBundleGitBranch(s.gitField("branch"))
 		s.resolveBundleGitBranch()
@@ -599,6 +645,11 @@ func (s *state) rule_bundle_git_branch() {
 }
 
 func (s *state) rule_bundle_git_commit() {
+	if s.ran[2] {
+		return
+	}
+	s.ran[2] = true
+	s.resolveBundleGitCommit()
 	if !s.getBundleGitCommit().Ok {
 		s.setBundleGitCommit(s.gitField("commit"))
 		s.resolveBundleGitCommit()
@@ -606,6 +657,11 @@ func (s *state) rule_bundle_git_commit() {
 }
 
 func (s *state) rule_bundle_git_origin_url() {
+	if s.ran[3] {
+		return
+	}
+	s.ran[3] = true
+	s.resolveBundleGitOriginUrl()
 	if !s.getBundleGitOriginUrl().Ok {
 		s.setBundleGitOriginUrl(s.gitField("origin_url"))
 		s.resolveBundleGitOriginUrl()
@@ -613,16 +669,31 @@ func (s *state) rule_bundle_git_origin_url() {
 }
 
 func (s *state) rule_bundle_git_actual_branch() {
+	if s.ran[4] {
+		return
+	}
+	s.ran[4] = true
+	s.resolveBundleGitActualBranch()
 	s.setBundleGitActualBranch(s.gitField("branch"))
 	s.resolveBundleGitActualBranch()
 }
 
 func (s *state) rule_bundle_git_bundle_root_path() {
+	if s.ran[6] {
+		return
+	}
+	s.ran[6] = true
+	s.rule_sync_paths()
+	s.resolveBundleGitBundleRootPath()
 	s.setBundleGitBundleRootPath(rt.Rel(rt.Or(s.gitField("worktree"), rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter26(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter29(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{}))), s.bundleRoot()))
 	s.resolveBundleGitBundleRootPath()
 }
 
 func (s *state) rule_sync_paths() {
+	if s.ran[5] {
+		return
+	}
+	s.ran[5] = true
 	if !s.getSyncPaths().Ok {
 		s.setSyncPaths(rt.Some([]string{rt.Some(`.`).V}))
 	}
@@ -650,16 +721,32 @@ func (s *state) rule_sync_exclude() {
 }
 
 func (s *state) rule_workspace_current_user_short_name() {
+	if s.ran[7] {
+		return
+	}
+	s.ran[7] = true
+	s.resolveWorkspaceCurrentUserShortName()
 	s.setWorkspaceCurrentUserShortName(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond(rt.Truthy(rt.And(rt.Matches(s.userField("user_name"), re5()), rt.And(rt.IsSet(s.userField("display_name")), rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re6(), `_`), rt.Some(`_`)))
 	s.resolveWorkspaceCurrentUserShortName()
 }
 
 func (s *state) rule_workspace_current_user_domain_friendly_name() {
+	if s.ran[8] {
+		return
+	}
+	s.ran[8] = true
+	s.resolveWorkspaceCurrentUserDomainFriendlyName()
 	s.setWorkspaceCurrentUserDomainFriendlyName(rt.Lower(rt.ReplaceAll(rt.StripMarks(rt.Trim(rt.ReplaceAll(rt.Lower(rt.At(rt.Split(rt.Cond(rt.Truthy(rt.And(rt.Matches(s.userField("user_name"), re5()), rt.And(rt.IsSet(s.userField("display_name")), rt.Ne(s.userField("display_name"), rt.Some(``))))), s.userField("display_name"), s.userField("user_name")), rt.Some(`@`)), 0)), re6(), `_`), rt.Some(`_`))), re7(), `-`)))
 	s.resolveWorkspaceCurrentUserDomainFriendlyName()
 }
 
 func (s *state) rule_workspace_sync_mode() {
+	if s.ran[9] {
+		return
+	}
+	s.ran[9] = true
+	s.rule_sync_paths()
+	s.resolveBundleMode()
 	if !s.getWorkspaceSyncMode().Ok {
 		s.setWorkspaceSyncMode(rt.Cond(rt.Truthy(rt.Eq(s.getExperimentalImmutableFolder(), rt.Bool(true))), rt.Some(`immutable`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(true))), rt.Some(`in-place`), rt.Cond(rt.Truthy(rt.Eq(s.getPresetsSourceLinkedDeployment(), rt.Bool(false))), rt.Some(`overwrite`), rt.Cond(rt.Truthy(rt.And(rt.And(rt.And(rt.And(rt.IsSet(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V)), rt.Ne(s.env(rt.Some(`DATABRICKS_RUNTIME_VERSION`).V), rt.Some(``))), rt.Eq(s.stat(rt.Some(`/databricks`)), rt.Some(`dir`))), rt.StartsWith(rt.Cond(rt.Truthy(rt.Not(rt.Bool(s.hasSyncPaths()))), s.bundleRoot(), rt.Cond(rt.Truthy(rt.Gt(rt.Len(s.macroFilter69(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`))))), rt.Some(int64(0)))), rt.At(s.macroFilter72(rt.Ancestors(rt.Concat(s.bundleRoot(), rt.Some(`/x`)))), 0), rt.Opt[string]{})), rt.Some(`/Workspace/`))), rt.Eq(s.getBundleMode(), rt.Some(`development`)))), rt.Some(`in-place`), rt.Opt[string]{})))))
 		s.resolveWorkspaceSyncMode()
@@ -672,6 +759,14 @@ func (s *state) rule_workspace_sync_mode() {
 }
 
 func (s *state) rule_workspace_root_path() {
+	if s.ran[10] {
+		return
+	}
+	s.ran[10] = true
+	s.rule_workspace_current_user_short_name()
+	s.resolveBundleMode()
+	s.resolveBundleTarget()
+	s.resolveWorkspaceCurrentUserUserName()
 	if !s.getWorkspaceRootPath().Ok {
 		s.setWorkspaceRootPath(rt.Some(`~/.bundle/${bundle.name}/${bundle.target}`))
 		s.resolveWorkspaceRootPath()
@@ -705,6 +800,12 @@ func (s *state) rule_workspace_root_path() {
 }
 
 func (s *state) rule_workspace_file_path() {
+	if s.ran[11] {
+		return
+	}
+	s.ran[11] = true
+	s.rule_workspace_root_path()
+	s.rule_workspace_sync_mode()
 	if !s.getWorkspaceFilePath().Ok {
 		s.setWorkspaceFilePath(rt.Cond(rt.Truthy(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))), rt.Concat(rt.Some(`${resources.internal_immutable_snapshots.immutable.full_path}`), rt.Some(`/files`)), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`files`)), re8(), `/`), re9(), `$1`)))
 		s.resolveWorkspaceFilePath()
@@ -723,6 +824,12 @@ func (s *state) rule_workspace_file_path() {
 }
 
 func (s *state) rule_workspace_artifact_path() {
+	if s.ran[12] {
+		return
+	}
+	s.ran[12] = true
+	s.rule_workspace_root_path()
+	s.rule_workspace_sync_mode()
 	if !s.getWorkspaceArtifactPath().Ok {
 		s.setWorkspaceArtifactPath(rt.Cond(rt.Truthy(rt.Eq(s.getWorkspaceSyncMode(), rt.Some(`immutable`))), rt.Concat(rt.Some(`${resources.internal_immutable_snapshots.immutable.full_path}`), rt.Some(`/artifacts`)), rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`artifacts`)), re8(), `/`), re9(), `$1`)))
 		s.resolveWorkspaceArtifactPath()
@@ -732,6 +839,14 @@ func (s *state) rule_workspace_artifact_path() {
 }
 
 func (s *state) rule_workspace_resource_path() {
+	if s.ran[13] {
+		return
+	}
+	s.ran[13] = true
+	s.rule_workspace_current_user_short_name()
+	s.rule_workspace_root_path()
+	s.resolveBundleMode()
+	s.resolveWorkspaceCurrentUserUserName()
 	if !s.getWorkspaceResourcePath().Ok {
 		s.setWorkspaceResourcePath(rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`resources`)), re8(), `/`), re9(), `$1`))
 		s.resolveWorkspaceResourcePath()
@@ -747,6 +862,14 @@ func (s *state) rule_workspace_resource_path() {
 }
 
 func (s *state) rule_workspace_state_path() {
+	if s.ran[14] {
+		return
+	}
+	s.ran[14] = true
+	s.rule_workspace_current_user_short_name()
+	s.rule_workspace_root_path()
+	s.resolveBundleMode()
+	s.resolveWorkspaceCurrentUserUserName()
 	if !s.getWorkspaceStatePath().Ok {
 		s.setWorkspaceStatePath(rt.ReplaceAll(rt.ReplaceAll(rt.Concat(rt.Concat(s.getWorkspaceRootPath(), rt.Some(`/`)), rt.Some(`state`)), re8(), `/`), re9(), `$1`))
 		s.resolveWorkspaceStatePath()
@@ -1853,7 +1976,7 @@ var refPendingAppDeployment = [...]string{
 func (s *state) refsOfAppDeployment(o *apps.AppDeployment, m *AppDeploymentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAppDeployment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAppDeployment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAppDeployment[i]); n != nil {
@@ -1977,7 +2100,7 @@ var refPendingAppHealthCheck = [...]string{
 func (s *state) refsOfAppHealthCheck(o *apps.AppHealthCheck, m *AppHealthCheckMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAppHealthCheck[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAppHealthCheck[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAppHealthCheck[i]); n != nil {
@@ -2022,7 +2145,7 @@ var refPendingAppResource = [...]string{
 func (s *state) refsOfAppResource(o *apps.AppResource, m *AppResourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAppResource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAppResource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAppResource[i]); n != nil {
@@ -2250,7 +2373,7 @@ var refPendingApplicationStatus = [...]string{
 func (s *state) refsOfApplicationStatus(o *apps.ApplicationStatus, m *ApplicationStatusMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingApplicationStatus[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingApplicationStatus[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingApplicationStatus[i]); n != nil {
@@ -2280,7 +2403,7 @@ var refPendingComputeStatus = [...]string{
 func (s *state) refsOfComputeStatus(o *apps.ComputeStatus, m *ComputeStatusMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingComputeStatus[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingComputeStatus[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingComputeStatus[i]); n != nil {
@@ -2323,7 +2446,7 @@ var refPendingGitRepository = [...]string{
 func (s *state) refsOfGitRepository(o *apps.GitRepository, m *GitRepositoryMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGitRepository[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGitRepository[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGitRepository[i]); n != nil {
@@ -2353,7 +2476,7 @@ var refPendingGitSource = [...]string{
 func (s *state) refsOfGitSource(o *apps.GitSource, m *GitSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGitSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGitSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGitSource[i]); n != nil {
@@ -2401,7 +2524,7 @@ var refPendingTelemetryExportDestination = [...]string{
 func (s *state) refsOfTelemetryExportDestination(o *apps.TelemetryExportDestination, m *TelemetryExportDestinationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTelemetryExportDestination[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTelemetryExportDestination[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTelemetryExportDestination[i]); n != nil {
@@ -2482,7 +2605,7 @@ var refPendingEncryptionDetails = [...]string{
 func (s *state) refsOfEncryptionDetails(o *catalog.EncryptionDetails, m *EncryptionDetailsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEncryptionDetails[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEncryptionDetails[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEncryptionDetails[i]); n != nil {
@@ -2515,7 +2638,7 @@ var refPendingEncryptionSettings = [...]string{
 func (s *state) refsOfEncryptionSettings(o *catalog.EncryptionSettings, m *EncryptionSettingsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEncryptionSettings[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEncryptionSettings[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEncryptionSettings[i]); n != nil {
@@ -2559,7 +2682,7 @@ var refPendingFileEventQueue = [...]string{
 func (s *state) refsOfFileEventQueue(o *catalog.FileEventQueue, m *FileEventQueueMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFileEventQueue[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFileEventQueue[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFileEventQueue[i]); n != nil {
@@ -2647,7 +2770,7 @@ var refPendingInferenceTableConfig = [...]string{
 func (s *state) refsOfInferenceTableConfig(o *catalog.InferenceTableConfig, m *InferenceTableConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingInferenceTableConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingInferenceTableConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingInferenceTableConfig[i]); n != nil {
@@ -2682,7 +2805,7 @@ var refPendingMcpServiceConfig = [...]string{
 func (s *state) refsOfMcpServiceConfig(o *catalog.McpServiceConfig, m *McpServiceConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMcpServiceConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMcpServiceConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMcpServiceConfig[i]); n != nil {
@@ -2744,7 +2867,7 @@ var refPendingMcpServiceConfigSourceConnection = [...]string{
 func (s *state) refsOfMcpServiceConfigSourceConnection(o *catalog.McpServiceConfigSourceConnection, m *McpServiceConfigSourceConnectionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMcpServiceConfigSourceConnection[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMcpServiceConfigSourceConnection[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMcpServiceConfigSourceConnection[i]); n != nil {
@@ -2801,7 +2924,7 @@ var refPendingModelProviderServiceConfig = [...]string{
 func (s *state) refsOfModelProviderServiceConfig(o *catalog.ModelProviderServiceConfig, m *ModelProviderServiceConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfig[i]); n != nil {
@@ -2952,7 +3075,7 @@ var refPendingModelProviderServiceConfigAmazonBedrockProviderConfig = [...]strin
 func (s *state) refsOfModelProviderServiceConfigAmazonBedrockProviderConfig(o *catalog.ModelProviderServiceConfigAmazonBedrockProviderConfig, m *ModelProviderServiceConfigAmazonBedrockProviderConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigAmazonBedrockProviderConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigAmazonBedrockProviderConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigAmazonBedrockProviderConfig[i]); n != nil {
@@ -2986,7 +3109,7 @@ var refPendingModelProviderServiceConfigAmazonBedrockProviderDirectConfig = [...
 func (s *state) refsOfModelProviderServiceConfigAmazonBedrockProviderDirectConfig(o *catalog.ModelProviderServiceConfigAmazonBedrockProviderDirectConfig, m *ModelProviderServiceConfigAmazonBedrockProviderDirectConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigAmazonBedrockProviderDirectConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigAmazonBedrockProviderDirectConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigAmazonBedrockProviderDirectConfig[i]); n != nil {
@@ -3032,7 +3155,7 @@ var refPendingModelProviderServiceConfigAnthropicProviderConfig = [...]string{
 func (s *state) refsOfModelProviderServiceConfigAnthropicProviderConfig(o *catalog.ModelProviderServiceConfigAnthropicProviderConfig, m *ModelProviderServiceConfigAnthropicProviderConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigAnthropicProviderConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigAnthropicProviderConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigAnthropicProviderConfig[i]); n != nil {
@@ -3074,7 +3197,7 @@ var refPendingModelProviderServiceConfigAnthropicProviderDirectConfig = [...]str
 func (s *state) refsOfModelProviderServiceConfigAnthropicProviderDirectConfig(o *catalog.ModelProviderServiceConfigAnthropicProviderDirectConfig, m *ModelProviderServiceConfigAnthropicProviderDirectConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigAnthropicProviderDirectConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigAnthropicProviderDirectConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigAnthropicProviderDirectConfig[i]); n != nil {
@@ -3110,7 +3233,7 @@ var refPendingModelProviderServiceConfigAwsAccessKey = [...]string{
 func (s *state) refsOfModelProviderServiceConfigAwsAccessKey(o *catalog.ModelProviderServiceConfigAwsAccessKey, m *ModelProviderServiceConfigAwsAccessKeyMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigAwsAccessKey[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigAwsAccessKey[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigAwsAccessKey[i]); n != nil {
@@ -3146,7 +3269,7 @@ var refPendingModelProviderServiceConfigAzureOpenAiProviderConfig = [...]string{
 func (s *state) refsOfModelProviderServiceConfigAzureOpenAiProviderConfig(o *catalog.ModelProviderServiceConfigAzureOpenAiProviderConfig, m *ModelProviderServiceConfigAzureOpenAiProviderConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigAzureOpenAiProviderConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigAzureOpenAiProviderConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigAzureOpenAiProviderConfig[i]); n != nil {
@@ -3181,7 +3304,7 @@ var refPendingModelProviderServiceConfigAzureOpenAiProviderDirectConfig = [...]s
 func (s *state) refsOfModelProviderServiceConfigAzureOpenAiProviderDirectConfig(o *catalog.ModelProviderServiceConfigAzureOpenAiProviderDirectConfig, m *ModelProviderServiceConfigAzureOpenAiProviderDirectConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigAzureOpenAiProviderDirectConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigAzureOpenAiProviderDirectConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigAzureOpenAiProviderDirectConfig[i]); n != nil {
@@ -3235,7 +3358,7 @@ var refPendingModelProviderServiceConfigCustomProviderApiKeyHeaderAuth = [...]st
 func (s *state) refsOfModelProviderServiceConfigCustomProviderApiKeyHeaderAuth(o *catalog.ModelProviderServiceConfigCustomProviderApiKeyHeaderAuth, m *ModelProviderServiceConfigCustomProviderApiKeyHeaderAuthMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigCustomProviderApiKeyHeaderAuth[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigCustomProviderApiKeyHeaderAuth[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigCustomProviderApiKeyHeaderAuth[i]); n != nil {
@@ -3271,7 +3394,7 @@ var refPendingModelProviderServiceConfigCustomProviderConfig = [...]string{
 func (s *state) refsOfModelProviderServiceConfigCustomProviderConfig(o *catalog.ModelProviderServiceConfigCustomProviderConfig, m *ModelProviderServiceConfigCustomProviderConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigCustomProviderConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigCustomProviderConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigCustomProviderConfig[i]); n != nil {
@@ -3305,7 +3428,7 @@ var refPendingModelProviderServiceConfigCustomProviderDirectConfig = [...]string
 func (s *state) refsOfModelProviderServiceConfigCustomProviderDirectConfig(o *catalog.ModelProviderServiceConfigCustomProviderDirectConfig, m *ModelProviderServiceConfigCustomProviderDirectConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigCustomProviderDirectConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigCustomProviderDirectConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigCustomProviderDirectConfig[i]); n != nil {
@@ -3350,7 +3473,7 @@ var refPendingModelProviderServiceConfigEntraServicePrincipal = [...]string{
 func (s *state) refsOfModelProviderServiceConfigEntraServicePrincipal(o *catalog.ModelProviderServiceConfigEntraServicePrincipal, m *ModelProviderServiceConfigEntraServicePrincipalMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigEntraServicePrincipal[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigEntraServicePrincipal[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigEntraServicePrincipal[i]); n != nil {
@@ -3389,7 +3512,7 @@ var refPendingModelProviderServiceConfigGeminiEnterpriseProviderConfig = [...]st
 func (s *state) refsOfModelProviderServiceConfigGeminiEnterpriseProviderConfig(o *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderConfig, m *ModelProviderServiceConfigGeminiEnterpriseProviderConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigGeminiEnterpriseProviderConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigGeminiEnterpriseProviderConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigGeminiEnterpriseProviderConfig[i]); n != nil {
@@ -3423,7 +3546,7 @@ var refPendingModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig = [
 func (s *state) refsOfModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig(o *catalog.ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig, m *ModelProviderServiceConfigGeminiEnterpriseProviderDirectConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigGeminiEnterpriseProviderDirectConfig[i]); n != nil {
@@ -3471,7 +3594,7 @@ var refPendingModelProviderServiceConfigMicrosoftFoundryProviderConfig = [...]st
 func (s *state) refsOfModelProviderServiceConfigMicrosoftFoundryProviderConfig(o *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderConfig, m *ModelProviderServiceConfigMicrosoftFoundryProviderConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigMicrosoftFoundryProviderConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigMicrosoftFoundryProviderConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigMicrosoftFoundryProviderConfig[i]); n != nil {
@@ -3506,7 +3629,7 @@ var refPendingModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig = [
 func (s *state) refsOfModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig(o *catalog.ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig, m *ModelProviderServiceConfigMicrosoftFoundryProviderDirectConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigMicrosoftFoundryProviderDirectConfig[i]); n != nil {
@@ -3560,7 +3683,7 @@ var refPendingModelProviderServiceConfigModelTargetConfig = [...]string{
 func (s *state) refsOfModelProviderServiceConfigModelTargetConfig(o *catalog.ModelProviderServiceConfigModelTargetConfig, m *ModelProviderServiceConfigModelTargetConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigModelTargetConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigModelTargetConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigModelTargetConfig[i]); n != nil {
@@ -3601,7 +3724,7 @@ var refPendingModelProviderServiceConfigOpenAiProviderConfig = [...]string{
 func (s *state) refsOfModelProviderServiceConfigOpenAiProviderConfig(o *catalog.ModelProviderServiceConfigOpenAiProviderConfig, m *ModelProviderServiceConfigOpenAiProviderConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigOpenAiProviderConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigOpenAiProviderConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigOpenAiProviderConfig[i]); n != nil {
@@ -3634,7 +3757,7 @@ var refPendingModelProviderServiceConfigOpenAiProviderDirectConfig = [...]string
 func (s *state) refsOfModelProviderServiceConfigOpenAiProviderDirectConfig(o *catalog.ModelProviderServiceConfigOpenAiProviderDirectConfig, m *ModelProviderServiceConfigOpenAiProviderDirectConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigOpenAiProviderDirectConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigOpenAiProviderDirectConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigOpenAiProviderDirectConfig[i]); n != nil {
@@ -3673,7 +3796,7 @@ var refPendingModelProviderServiceConfigProviderPricingConfig = [...]string{
 func (s *state) refsOfModelProviderServiceConfigProviderPricingConfig(o *catalog.ModelProviderServiceConfigProviderPricingConfig, m *ModelProviderServiceConfigProviderPricingConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigProviderPricingConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigProviderPricingConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigProviderPricingConfig[i]); n != nil {
@@ -3697,7 +3820,7 @@ var refPendingModelProviderServiceConfigProviderSecret = [...]string{
 func (s *state) refsOfModelProviderServiceConfigProviderSecret(o *catalog.ModelProviderServiceConfigProviderSecret, m *ModelProviderServiceConfigProviderSecretMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderServiceConfigProviderSecret[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderServiceConfigProviderSecret[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderServiceConfigProviderSecret[i]); n != nil {
@@ -3747,7 +3870,7 @@ var refPendingModelServiceConfig = [...]string{
 func (s *state) refsOfModelServiceConfig(o *catalog.ModelServiceConfig, m *ModelServiceConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelServiceConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelServiceConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelServiceConfig[i]); n != nil {
@@ -3810,7 +3933,7 @@ var refPendingModelServiceConfigDestinationConfig = [...]string{
 func (s *state) refsOfModelServiceConfigDestinationConfig(o *catalog.ModelServiceConfigDestinationConfig, m *ModelServiceConfigDestinationConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelServiceConfigDestinationConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelServiceConfigDestinationConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelServiceConfigDestinationConfig[i]); n != nil {
@@ -3867,7 +3990,7 @@ var refPendingModelServiceConfigExternalModelConfig = [...]string{
 func (s *state) refsOfModelServiceConfigExternalModelConfig(o *catalog.ModelServiceConfigExternalModelConfig, m *ModelServiceConfigExternalModelConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelServiceConfigExternalModelConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelServiceConfigExternalModelConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelServiceConfigExternalModelConfig[i]); n != nil {
@@ -3900,7 +4023,7 @@ var refPendingModelServiceConfigFallbackConfig = [...]string{
 func (s *state) refsOfModelServiceConfigFallbackConfig(o *catalog.ModelServiceConfigFallbackConfig, m *ModelServiceConfigFallbackConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelServiceConfigFallbackConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelServiceConfigFallbackConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelServiceConfigFallbackConfig[i]); n != nil {
@@ -3957,7 +4080,7 @@ var refPendingModelServiceConfigRoutingConfig = [...]string{
 func (s *state) refsOfModelServiceConfigRoutingConfig(o *catalog.ModelServiceConfigRoutingConfig, m *ModelServiceConfigRoutingConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelServiceConfigRoutingConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelServiceConfigRoutingConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelServiceConfigRoutingConfig[i]); n != nil {
@@ -4019,7 +4142,7 @@ var refPendingMonitorDataClassificationConfig = [...]string{
 func (s *state) refsOfMonitorDataClassificationConfig(o *catalog.MonitorDataClassificationConfig, m *MonitorDataClassificationConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMonitorDataClassificationConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMonitorDataClassificationConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMonitorDataClassificationConfig[i]); n != nil {
@@ -4043,7 +4166,7 @@ var refPendingMonitorDestination = [...]string{
 func (s *state) refsOfMonitorDestination(o *catalog.MonitorDestination, m *MonitorDestinationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMonitorDestination[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMonitorDestination[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMonitorDestination[i]); n != nil {
@@ -4078,7 +4201,7 @@ var refPendingMonitorInferenceLog = [...]string{
 func (s *state) refsOfMonitorInferenceLog(o *catalog.MonitorInferenceLog, m *MonitorInferenceLogMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMonitorInferenceLog[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMonitorInferenceLog[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMonitorInferenceLog[i]); n != nil {
@@ -4131,7 +4254,7 @@ var refPendingMonitorMetric = [...]string{
 func (s *state) refsOfMonitorMetric(o *catalog.MonitorMetric, m *MonitorMetricMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMonitorMetric[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMonitorMetric[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMonitorMetric[i]); n != nil {
@@ -4179,7 +4302,7 @@ var refPendingMonitorNotifications = [...]string{
 func (s *state) refsOfMonitorNotifications(o *catalog.MonitorNotifications, m *MonitorNotificationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMonitorNotifications[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMonitorNotifications[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMonitorNotifications[i]); n != nil {
@@ -4224,7 +4347,7 @@ var refPendingMonitorTimeSeries = [...]string{
 func (s *state) refsOfMonitorTimeSeries(o *catalog.MonitorTimeSeries, m *MonitorTimeSeriesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMonitorTimeSeries[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMonitorTimeSeries[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMonitorTimeSeries[i]); n != nil {
@@ -4262,7 +4385,7 @@ var refPendingPrivilegeAssignment = [...]string{
 func (s *state) refsOfPrivilegeAssignment(o *catalog.PrivilegeAssignment, m *PrivilegeAssignmentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPrivilegeAssignment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPrivilegeAssignment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPrivilegeAssignment[i]); n != nil {
@@ -4301,7 +4424,7 @@ var refPendingRateLimit = [...]string{
 func (s *state) refsOfRateLimit(o *catalog.RateLimit, m *RateLimitMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRateLimit[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRateLimit[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRateLimit[i]); n != nil {
@@ -4334,7 +4457,7 @@ var refPendingRegisteredModelAlias = [...]string{
 func (s *state) refsOfRegisteredModelAlias(o *catalog.RegisteredModelAlias, m *RegisteredModelAliasMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRegisteredModelAlias[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRegisteredModelAlias[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRegisteredModelAlias[i]); n != nil {
@@ -4398,7 +4521,7 @@ var refPendingAutoScale = [...]string{
 func (s *state) refsOfAutoScale(o *compute.AutoScale, m *AutoScaleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAutoScale[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAutoScale[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAutoScale[i]); n != nil {
@@ -4427,7 +4550,7 @@ var refPendingAwsAttributes = [...]string{
 func (s *state) refsOfAwsAttributes(o *compute.AwsAttributes, m *AwsAttributesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAwsAttributes[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAwsAttributes[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAwsAttributes[i]); n != nil {
@@ -4465,7 +4588,7 @@ var refPendingAzureAttributes = [...]string{
 func (s *state) refsOfAzureAttributes(o *compute.AzureAttributes, m *AzureAttributesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAzureAttributes[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAzureAttributes[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAzureAttributes[i]); n != nil {
@@ -4505,7 +4628,7 @@ var refPendingClientsTypes = [...]string{
 func (s *state) refsOfClientsTypes(o *compute.ClientsTypes, m *ClientsTypesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingClientsTypes[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingClientsTypes[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingClientsTypes[i]); n != nil {
@@ -4531,7 +4654,7 @@ var refPendingClusterLogConf = [...]string{
 func (s *state) refsOfClusterLogConf(o *compute.ClusterLogConf, m *ClusterLogConfMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingClusterLogConf[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingClusterLogConf[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingClusterLogConf[i]); n != nil {
@@ -4604,7 +4727,7 @@ var refPendingClusterSpec = [...]string{
 func (s *state) refsOfClusterSpec(o *compute.ClusterSpec, m *ClusterSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingClusterSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingClusterSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingClusterSpec[i]); n != nil {
@@ -4828,7 +4951,7 @@ var refPendingDiskSpec = [...]string{
 func (s *state) refsOfDiskSpec(o *compute.DiskSpec, m *DiskSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDiskSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDiskSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDiskSpec[i]); n != nil {
@@ -4879,7 +5002,7 @@ var refPendingDockerImage = [...]string{
 func (s *state) refsOfDockerImage(o *compute.DockerImage, m *DockerImageMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDockerImage[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDockerImage[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDockerImage[i]); n != nil {
@@ -4916,7 +5039,7 @@ var refPendingEnvironment = [...]string{
 func (s *state) refsOfEnvironment(o *compute.Environment, m *EnvironmentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEnvironment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEnvironment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEnvironment[i]); n != nil {
@@ -4980,7 +5103,7 @@ var refPendingGcpAttributes = [...]string{
 func (s *state) refsOfGcpAttributes(o *compute.GcpAttributes, m *GcpAttributesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGcpAttributes[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGcpAttributes[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGcpAttributes[i]); n != nil {
@@ -5028,7 +5151,7 @@ var refPendingInitScriptInfo = [...]string{
 func (s *state) refsOfInitScriptInfo(o *compute.InitScriptInfo, m *InitScriptInfoMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingInitScriptInfo[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingInitScriptInfo[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingInitScriptInfo[i]); n != nil {
@@ -5115,7 +5238,7 @@ var refPendingInstancePoolAwsAttributes = [...]string{
 func (s *state) refsOfInstancePoolAwsAttributes(o *compute.InstancePoolAwsAttributes, m *InstancePoolAwsAttributesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingInstancePoolAwsAttributes[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingInstancePoolAwsAttributes[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingInstancePoolAwsAttributes[i]); n != nil {
@@ -5148,7 +5271,7 @@ var refPendingInstancePoolAzureAttributes = [...]string{
 func (s *state) refsOfInstancePoolAzureAttributes(o *compute.InstancePoolAzureAttributes, m *InstancePoolAzureAttributesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingInstancePoolAzureAttributes[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingInstancePoolAzureAttributes[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingInstancePoolAzureAttributes[i]); n != nil {
@@ -5178,7 +5301,7 @@ var refPendingInstancePoolGcpAttributes = [...]string{
 func (s *state) refsOfInstancePoolGcpAttributes(o *compute.InstancePoolGcpAttributes, m *InstancePoolGcpAttributesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingInstancePoolGcpAttributes[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingInstancePoolGcpAttributes[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingInstancePoolGcpAttributes[i]); n != nil {
@@ -5210,7 +5333,7 @@ var refPendingLibrary = [...]string{
 func (s *state) refsOfLibrary(o *compute.Library, m *LibraryMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLibrary[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLibrary[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLibrary[i]); n != nil {
@@ -5288,7 +5411,7 @@ var refPendingMavenLibrary = [...]string{
 func (s *state) refsOfMavenLibrary(o *compute.MavenLibrary, m *MavenLibraryMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMavenLibrary[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMavenLibrary[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMavenLibrary[i]); n != nil {
@@ -5329,7 +5452,7 @@ var refPendingNodeTypeFlexibility = [...]string{
 func (s *state) refsOfNodeTypeFlexibility(o *compute.NodeTypeFlexibility, m *NodeTypeFlexibilityMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingNodeTypeFlexibility[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingNodeTypeFlexibility[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingNodeTypeFlexibility[i]); n != nil {
@@ -5385,7 +5508,7 @@ var refPendingS3StorageInfo = [...]string{
 func (s *state) refsOfS3StorageInfo(o *compute.S3StorageInfo, m *S3StorageInfoMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingS3StorageInfo[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingS3StorageInfo[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingS3StorageInfo[i]); n != nil {
@@ -5433,7 +5556,7 @@ var refPendingWorkloadType = [...]string{
 func (s *state) refsOfWorkloadType(o *compute.WorkloadType, m *WorkloadTypeMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingWorkloadType[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingWorkloadType[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingWorkloadType[i]); n != nil {
@@ -5472,7 +5595,7 @@ var refPendingArtifact = [...]string{
 func (s *state) refsOfArtifact(o *config.Artifact, m *ArtifactMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingArtifact[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingArtifact[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingArtifact[i]); n != nil {
@@ -5569,7 +5692,7 @@ var refPendingBundle = [...]string{
 func (s *state) refsOfBundle(o *config.Bundle, m *BundleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingBundle[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingBundle[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingBundle[i]); n != nil {
@@ -5643,7 +5766,7 @@ var refPendingDeployment = [...]string{
 func (s *state) refsOfDeployment(o *config.Deployment, m *DeploymentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDeployment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDeployment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDeployment[i]); n != nil {
@@ -5684,7 +5807,7 @@ var refPendingExperimental = [...]string{
 func (s *state) refsOfExperimental(o *config.Experimental, m *ExperimentalMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingExperimental[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingExperimental[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingExperimental[i]); n != nil {
@@ -5754,7 +5877,7 @@ var refPendingLock = [...]string{
 func (s *state) refsOfLock(o *config.Lock, m *LockMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLock[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLock[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLock[i]); n != nil {
@@ -5782,7 +5905,7 @@ var refPendingPresets = [...]string{
 func (s *state) refsOfPresets(o *config.Presets, m *PresetsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPresets[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPresets[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPresets[i]); n != nil {
@@ -5827,7 +5950,7 @@ var refPendingPyDABs = [...]string{
 func (s *state) refsOfPyDABs(o *config.PyDABs, m *PyDABsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPyDABs[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPyDABs[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPyDABs[i]); n != nil {
@@ -5852,7 +5975,7 @@ var refPendingPython = [...]string{
 func (s *state) refsOfPython(o *config.Python, m *PythonMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPython[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPython[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPython[i]); n != nil {
@@ -5945,7 +6068,7 @@ var refPendingResources = [...]string{
 func (s *state) refsOfResources(o *config.Resources, m *ResourcesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingResources[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingResources[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingResources[i]); n != nil {
@@ -6840,7 +6963,7 @@ var refPendingRoot = [...]string{
 func (s *state) refsOfRoot(o *config.Root, m *RootMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRoot[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRoot[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRoot[i]); n != nil {
@@ -7060,7 +7183,7 @@ var refPendingScript = [...]string{
 func (s *state) refsOfScript(o *config.Script, m *ScriptMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingScript[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingScript[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingScript[i]); n != nil {
@@ -7104,7 +7227,7 @@ var refPendingSync = [...]string{
 func (s *state) refsOfSync(o *config.Sync, m *SyncMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSync[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSync[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSync[i]); n != nil {
@@ -7171,7 +7294,7 @@ var refPendingTarget = [...]string{
 func (s *state) refsOfTarget(o *config.Target, m *TargetMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTarget[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTarget[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTarget[i]); n != nil {
@@ -7328,7 +7451,7 @@ var refPendingUser = [...]string{
 func (s *state) refsOfUser(o *config.User, m *UserMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingUser[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingUser[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingUser[i]); n != nil {
@@ -7460,7 +7583,7 @@ var refPendingWorkspace = [...]string{
 func (s *state) refsOfWorkspace(o *config.Workspace, m *WorkspaceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingWorkspace[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingWorkspace[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingWorkspace[i]); n != nil {
@@ -7577,7 +7700,7 @@ var refPendingDeltaTableSyncInfo = [...]string{
 func (s *state) refsOfDeltaTableSyncInfo(o *database.DeltaTableSyncInfo, m *DeltaTableSyncInfoMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDeltaTableSyncInfo[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDeltaTableSyncInfo[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDeltaTableSyncInfo[i]); n != nil {
@@ -7617,7 +7740,7 @@ var refPendingSyncedTableContinuousUpdateStatus = [...]string{
 func (s *state) refsOfSyncedTableContinuousUpdateStatus(o *database.SyncedTableContinuousUpdateStatus, m *SyncedTableContinuousUpdateStatusMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTableContinuousUpdateStatus[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTableContinuousUpdateStatus[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTableContinuousUpdateStatus[i]); n != nil {
@@ -7653,7 +7776,7 @@ var refPendingSyncedTableFailedStatus = [...]string{
 func (s *state) refsOfSyncedTableFailedStatus(o *database.SyncedTableFailedStatus, m *SyncedTableFailedStatusMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTableFailedStatus[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTableFailedStatus[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTableFailedStatus[i]); n != nil {
@@ -7684,7 +7807,7 @@ var refPendingSyncedTablePipelineProgress = [...]string{
 func (s *state) refsOfSyncedTablePipelineProgress(o *database.SyncedTablePipelineProgress, m *SyncedTablePipelineProgressMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTablePipelineProgress[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTablePipelineProgress[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTablePipelineProgress[i]); n != nil {
@@ -7711,7 +7834,7 @@ var refPendingSyncedTablePosition = [...]string{
 func (s *state) refsOfSyncedTablePosition(o *database.SyncedTablePosition, m *SyncedTablePositionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTablePosition[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTablePosition[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTablePosition[i]); n != nil {
@@ -7750,7 +7873,7 @@ var refPendingSyncedTableProvisioningStatus = [...]string{
 func (s *state) refsOfSyncedTableProvisioningStatus(o *database.SyncedTableProvisioningStatus, m *SyncedTableProvisioningStatusMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTableProvisioningStatus[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTableProvisioningStatus[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTableProvisioningStatus[i]); n != nil {
@@ -7787,7 +7910,7 @@ var refPendingSyncedTableSpec = [...]string{
 func (s *state) refsOfSyncedTableSpec(o *database.SyncedTableSpec, m *SyncedTableSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTableSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTableSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTableSpec[i]); n != nil {
@@ -7860,7 +7983,7 @@ var refPendingSyncedTableSpecTypeOverride = [...]string{
 func (s *state) refsOfSyncedTableSpecTypeOverride(o *database.SyncedTableSpecTypeOverride, m *SyncedTableSpecTypeOverrideMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTableSpecTypeOverride[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTableSpecTypeOverride[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTableSpecTypeOverride[i]); n != nil {
@@ -7894,7 +8017,7 @@ var refPendingSyncedTableStatus = [...]string{
 func (s *state) refsOfSyncedTableStatus(o *database.SyncedTableStatus, m *SyncedTableStatusMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTableStatus[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTableStatus[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTableStatus[i]); n != nil {
@@ -7973,7 +8096,7 @@ var refPendingSyncedTableTriggeredUpdateStatus = [...]string{
 func (s *state) refsOfSyncedTableTriggeredUpdateStatus(o *database.SyncedTableTriggeredUpdateStatus, m *SyncedTableTriggeredUpdateStatusMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTableTriggeredUpdateStatus[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTableTriggeredUpdateStatus[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTableTriggeredUpdateStatus[i]); n != nil {
@@ -8010,7 +8133,7 @@ var refPendingAnomalyDetectionConfig = [...]string{
 func (s *state) refsOfAnomalyDetectionConfig(o *dataquality.AnomalyDetectionConfig, m *AnomalyDetectionConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAnomalyDetectionConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAnomalyDetectionConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAnomalyDetectionConfig[i]); n != nil {
@@ -8074,7 +8197,7 @@ var refPendingDataProfilingConfig = [...]string{
 func (s *state) refsOfDataProfilingConfig(o *dataquality.DataProfilingConfig, m *DataProfilingConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDataProfilingConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDataProfilingConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDataProfilingConfig[i]); n != nil {
@@ -8204,7 +8327,7 @@ var refPendingDataProfilingCustomMetric = [...]string{
 func (s *state) refsOfDataProfilingCustomMetric(o *dataquality.DataProfilingCustomMetric, m *DataProfilingCustomMetricMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDataProfilingCustomMetric[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDataProfilingCustomMetric[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDataProfilingCustomMetric[i]); n != nil {
@@ -8251,7 +8374,7 @@ var refPendingInferenceLogConfig = [...]string{
 func (s *state) refsOfInferenceLogConfig(o *dataquality.InferenceLogConfig, m *InferenceLogConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingInferenceLogConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingInferenceLogConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingInferenceLogConfig[i]); n != nil {
@@ -8303,7 +8426,7 @@ var refPendingNotificationDestination = [...]string{
 func (s *state) refsOfNotificationDestination(o *dataquality.NotificationDestination, m *NotificationDestinationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingNotificationDestination[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingNotificationDestination[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingNotificationDestination[i]); n != nil {
@@ -8350,7 +8473,7 @@ var refPendingNotificationSettings = [...]string{
 func (s *state) refsOfNotificationSettings(o *dataquality.NotificationSettings, m *NotificationSettingsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingNotificationSettings[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingNotificationSettings[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingNotificationSettings[i]); n != nil {
@@ -8395,7 +8518,7 @@ var refPendingTimeSeriesConfig = [...]string{
 func (s *state) refsOfTimeSeriesConfig(o *dataquality.TimeSeriesConfig, m *TimeSeriesConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTimeSeriesConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTimeSeriesConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTimeSeriesConfig[i]); n != nil {
@@ -8438,7 +8561,7 @@ var refPendingLocations = [...]string{
 func (s *state) refsOfLocations(o *dynloc.Locations, m *LocationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLocations[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLocations[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLocations[i]); n != nil {
@@ -8477,7 +8600,7 @@ var refPendingReferences = [...]string{
 func (s *state) refsOfReferences(o *dynref.References, m *ReferencesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingReferences[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingReferences[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingReferences[i]); n != nil {
@@ -8525,7 +8648,7 @@ var refPendingGenieAgentBenchmarkQuestion = [...]string{
 func (s *state) refsOfGenieAgentBenchmarkQuestion(o *genieagents.GenieAgentBenchmarkQuestion, m *GenieAgentBenchmarkQuestionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentBenchmarkQuestion[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentBenchmarkQuestion[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentBenchmarkQuestion[i]); n != nil {
@@ -8575,7 +8698,7 @@ var refPendingGenieAgentBenchmarks = [...]string{
 func (s *state) refsOfGenieAgentBenchmarks(o *genieagents.GenieAgentBenchmarks, m *GenieAgentBenchmarksMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentBenchmarks[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentBenchmarks[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentBenchmarks[i]); n != nil {
@@ -8619,7 +8742,7 @@ var refPendingGenieAgentColumnConfig = [...]string{
 func (s *state) refsOfGenieAgentColumnConfig(o *genieagents.GenieAgentColumnConfig, m *GenieAgentColumnConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentColumnConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentColumnConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentColumnConfig[i]); n != nil {
@@ -8663,7 +8786,7 @@ var refPendingGenieAgentConfig = [...]string{
 func (s *state) refsOfGenieAgentConfig(o *genieagents.GenieAgentConfig, m *GenieAgentConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentConfig[i]); n != nil {
@@ -8707,7 +8830,7 @@ var refPendingGenieAgentDefinition = [...]string{
 func (s *state) refsOfGenieAgentDefinition(o *genieagents.GenieAgentDefinition, m *GenieAgentDefinitionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentDefinition[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentDefinition[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentDefinition[i]); n != nil {
@@ -8767,7 +8890,7 @@ var refPendingGenieAgentExampleQuestionSql = [...]string{
 func (s *state) refsOfGenieAgentExampleQuestionSql(o *genieagents.GenieAgentExampleQuestionSql, m *GenieAgentExampleQuestionSqlMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentExampleQuestionSql[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentExampleQuestionSql[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentExampleQuestionSql[i]); n != nil {
@@ -8823,7 +8946,7 @@ var refPendingGenieAgentInstructions = [...]string{
 func (s *state) refsOfGenieAgentInstructions(o *genieagents.GenieAgentInstructions, m *GenieAgentInstructionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentInstructions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentInstructions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentInstructions[i]); n != nil {
@@ -8909,7 +9032,7 @@ var refPendingGenieAgentJoinSpec = [...]string{
 func (s *state) refsOfGenieAgentJoinSpec(o *genieagents.GenieAgentJoinSpec, m *GenieAgentJoinSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentJoinSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentJoinSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentJoinSpec[i]); n != nil {
@@ -8969,7 +9092,7 @@ var refPendingGenieAgentResources = [...]string{
 func (s *state) refsOfGenieAgentResources(o *genieagents.GenieAgentResources, m *GenieAgentResourcesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentResources[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentResources[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentResources[i]); n != nil {
@@ -9070,7 +9193,7 @@ var refPendingGenieAgentSqlExpression = [...]string{
 func (s *state) refsOfGenieAgentSqlExpression(o *genieagents.GenieAgentSqlExpression, m *GenieAgentSqlExpressionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentSqlExpression[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentSqlExpression[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentSqlExpression[i]); n != nil {
@@ -9120,7 +9243,7 @@ var refPendingGenieAgentSqlFilter = [...]string{
 func (s *state) refsOfGenieAgentSqlFilter(o *genieagents.GenieAgentSqlFilter, m *GenieAgentSqlFilterMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentSqlFilter[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentSqlFilter[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentSqlFilter[i]); n != nil {
@@ -9176,7 +9299,7 @@ var refPendingGenieAgentSqlMeasure = [...]string{
 func (s *state) refsOfGenieAgentSqlMeasure(o *genieagents.GenieAgentSqlMeasure, m *GenieAgentSqlMeasureMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentSqlMeasure[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentSqlMeasure[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentSqlMeasure[i]); n != nil {
@@ -9226,7 +9349,7 @@ var refPendingGenieAgentSqlParameter = [...]string{
 func (s *state) refsOfGenieAgentSqlParameter(o *genieagents.GenieAgentSqlParameter, m *GenieAgentSqlParameterMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentSqlParameter[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentSqlParameter[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentSqlParameter[i]); n != nil {
@@ -9278,7 +9401,7 @@ var refPendingGenieAgentSqlParameterDefaultValue = [...]string{
 func (s *state) refsOfGenieAgentSqlParameterDefaultValue(o *genieagents.GenieAgentSqlParameterDefaultValue, m *GenieAgentSqlParameterDefaultValueMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentSqlParameterDefaultValue[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentSqlParameterDefaultValue[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentSqlParameterDefaultValue[i]); n != nil {
@@ -9324,7 +9447,7 @@ var refPendingGenieAgentSqlSnippets = [...]string{
 func (s *state) refsOfGenieAgentSqlSnippets(o *genieagents.GenieAgentSqlSnippets, m *GenieAgentSqlSnippetsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentSqlSnippets[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentSqlSnippets[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentSqlSnippets[i]); n != nil {
@@ -9399,7 +9522,7 @@ var refPendingGenieAgentTable = [...]string{
 func (s *state) refsOfGenieAgentTable(o *genieagents.GenieAgentTable, m *GenieAgentTableMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgentTable[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgentTable[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgentTable[i]); n != nil {
@@ -9464,7 +9587,7 @@ var refPendingComplexValue = [...]string{
 func (s *state) refsOfComplexValue(o *iam.ComplexValue, m *ComplexValueMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingComplexValue[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingComplexValue[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingComplexValue[i]); n != nil {
@@ -9512,7 +9635,7 @@ var refPendingAiClassifyFunction = [...]string{
 func (s *state) refsOfAiClassifyFunction(o *jobs.AiClassifyFunction, m *AiClassifyFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiClassifyFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiClassifyFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiClassifyFunction[i]); n != nil {
@@ -9551,7 +9674,7 @@ var refPendingAiClassifyFunctionInlineLabels = [...]string{
 func (s *state) refsOfAiClassifyFunctionInlineLabels(o *jobs.AiClassifyFunctionInlineLabels, m *AiClassifyFunctionInlineLabelsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiClassifyFunctionInlineLabels[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiClassifyFunctionInlineLabels[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiClassifyFunctionInlineLabels[i]); n != nil {
@@ -9602,7 +9725,7 @@ var refPendingAiExtractFunction = [...]string{
 func (s *state) refsOfAiExtractFunction(o *jobs.AiExtractFunction, m *AiExtractFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiExtractFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiExtractFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiExtractFunction[i]); n != nil {
@@ -9643,7 +9766,7 @@ var refPendingAiFunctionTask = [...]string{
 func (s *state) refsOfAiFunctionTask(o *jobs.AiFunctionTask, m *AiFunctionTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiFunctionTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiFunctionTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiFunctionTask[i]); n != nil {
@@ -9718,7 +9841,7 @@ var refPendingAiParseDocumentFunction = [...]string{
 func (s *state) refsOfAiParseDocumentFunction(o *jobs.AiParseDocumentFunction, m *AiParseDocumentFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiParseDocumentFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiParseDocumentFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiParseDocumentFunction[i]); n != nil {
@@ -9762,7 +9885,7 @@ var refPendingAiRuntimeTask = [...]string{
 func (s *state) refsOfAiRuntimeTask(o *jobs.AiRuntimeTask, m *AiRuntimeTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiRuntimeTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiRuntimeTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiRuntimeTask[i]); n != nil {
@@ -9828,7 +9951,7 @@ var refPendingAlertTask = [...]string{
 func (s *state) refsOfAlertTask(o *jobs.AlertTask, m *AlertTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAlertTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAlertTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAlertTask[i]); n != nil {
@@ -9902,7 +10025,7 @@ var refPendingCleanRoomsNotebookTask = [...]string{
 func (s *state) refsOfCleanRoomsNotebookTask(o *jobs.CleanRoomsNotebookTask, m *CleanRoomsNotebookTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingCleanRoomsNotebookTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingCleanRoomsNotebookTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingCleanRoomsNotebookTask[i]); n != nil {
@@ -9956,7 +10079,7 @@ var refPendingComputeConfig = [...]string{
 func (s *state) refsOfComputeConfig(o *jobs.ComputeConfig, m *ComputeConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingComputeConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingComputeConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingComputeConfig[i]); n != nil {
@@ -9986,7 +10109,7 @@ var refPendingComputeSpec = [...]string{
 func (s *state) refsOfComputeSpec(o *jobs.ComputeSpec, m *ComputeSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingComputeSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingComputeSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingComputeSpec[i]); n != nil {
@@ -10031,7 +10154,7 @@ var refPendingContinuous = [...]string{
 func (s *state) refsOfContinuous(o *jobs.Continuous, m *ContinuousMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingContinuous[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingContinuous[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingContinuous[i]); n != nil {
@@ -10070,7 +10193,7 @@ var refPendingContinuousTriggerConfiguration = [...]string{
 func (s *state) refsOfContinuousTriggerConfiguration(o *jobs.ContinuousTriggerConfiguration, m *ContinuousTriggerConfigurationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingContinuousTriggerConfiguration[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingContinuousTriggerConfiguration[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingContinuousTriggerConfiguration[i]); n != nil {
@@ -10106,7 +10229,7 @@ var refPendingjobs_CronSchedule = [...]string{
 func (s *state) refsOfjobs_CronSchedule(o *jobs.CronSchedule, m *jobs_CronScheduleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingjobs_CronSchedule[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingjobs_CronSchedule[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingjobs_CronSchedule[i]); n != nil {
@@ -10158,7 +10281,7 @@ var refPendingDashboardTask = [...]string{
 func (s *state) refsOfDashboardTask(o *jobs.DashboardTask, m *DashboardTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDashboardTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDashboardTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDashboardTask[i]); n != nil {
@@ -10212,7 +10335,7 @@ var refPendingDbtCloudTask = [...]string{
 func (s *state) refsOfDbtCloudTask(o *jobs.DbtCloudTask, m *DbtCloudTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDbtCloudTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDbtCloudTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDbtCloudTask[i]); n != nil {
@@ -10248,7 +10371,7 @@ var refPendingDbtTask = [...]string{
 func (s *state) refsOfDbtTask(o *jobs.DbtTask, m *DbtTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDbtTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDbtTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDbtTask[i]); n != nil {
@@ -10301,7 +10424,7 @@ var refPendingDeltaTableSource = [...]string{
 func (s *state) refsOfDeltaTableSource(o *jobs.DeltaTableSource, m *DeltaTableSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDeltaTableSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDeltaTableSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDeltaTableSource[i]); n != nil {
@@ -10342,7 +10465,7 @@ var refPendingDeploymentSpec = [...]string{
 func (s *state) refsOfDeploymentSpec(o *jobs.DeploymentSpec, m *DeploymentSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDeploymentSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDeploymentSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDeploymentSpec[i]); n != nil {
@@ -10379,7 +10502,7 @@ var refPendingFileArrivalTriggerConfiguration = [...]string{
 func (s *state) refsOfFileArrivalTriggerConfiguration(o *jobs.FileArrivalTriggerConfiguration, m *FileArrivalTriggerConfigurationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFileArrivalTriggerConfiguration[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFileArrivalTriggerConfiguration[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFileArrivalTriggerConfiguration[i]); n != nil {
@@ -10407,7 +10530,7 @@ var refPendingForEachTask = [...]string{
 func (s *state) refsOfForEachTask(o *jobs.ForEachTask, m *ForEachTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingForEachTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingForEachTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingForEachTask[i]); n != nil {
@@ -10440,7 +10563,7 @@ var refPendingGenAiComputeTask = [...]string{
 func (s *state) refsOfGenAiComputeTask(o *jobs.GenAiComputeTask, m *GenAiComputeTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenAiComputeTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenAiComputeTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenAiComputeTask[i]); n != nil {
@@ -10502,7 +10625,7 @@ var refPendingjobs_GitSource = [...]string{
 func (s *state) refsOfjobs_GitSource(o *jobs.GitSource, m *jobs_GitSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingjobs_GitSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingjobs_GitSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingjobs_GitSource[i]); n != nil {
@@ -10569,7 +10692,7 @@ var refPendingJobCluster = [...]string{
 func (s *state) refsOfJobCluster(o *jobs.JobCluster, m *JobClusterMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobCluster[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobCluster[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobCluster[i]); n != nil {
@@ -10623,7 +10746,7 @@ var refPendingJobCompletionTriggerConfiguration = [...]string{
 func (s *state) refsOfJobCompletionTriggerConfiguration(o *jobs.JobCompletionTriggerConfiguration, m *JobCompletionTriggerConfigurationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobCompletionTriggerConfiguration[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobCompletionTriggerConfiguration[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobCompletionTriggerConfiguration[i]); n != nil {
@@ -10698,7 +10821,7 @@ var refPendingJobEmailNotifications = [...]string{
 func (s *state) refsOfJobEmailNotifications(o *jobs.JobEmailNotifications, m *JobEmailNotificationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobEmailNotifications[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobEmailNotifications[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobEmailNotifications[i]); n != nil {
@@ -10799,7 +10922,7 @@ var refPendingJobEnvironment = [...]string{
 func (s *state) refsOfJobEnvironment(o *jobs.JobEnvironment, m *JobEnvironmentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobEnvironment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobEnvironment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobEnvironment[i]); n != nil {
@@ -10835,7 +10958,7 @@ var refPendingJobEnvironmentVariables = [...]string{
 func (s *state) refsOfJobEnvironmentVariables(o *jobs.JobEnvironmentVariables, m *JobEnvironmentVariablesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobEnvironmentVariables[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobEnvironmentVariables[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobEnvironmentVariables[i]); n != nil {
@@ -10872,7 +10995,7 @@ var refPendingJobEnvironmentVariablesSpec = [...]string{
 func (s *state) refsOfJobEnvironmentVariablesSpec(o *jobs.JobEnvironmentVariablesSpec, m *JobEnvironmentVariablesSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobEnvironmentVariablesSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobEnvironmentVariablesSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobEnvironmentVariablesSpec[i]); n != nil {
@@ -10923,7 +11046,7 @@ var refPendingJobNotificationSettings = [...]string{
 func (s *state) refsOfJobNotificationSettings(o *jobs.JobNotificationSettings, m *JobNotificationSettingsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobNotificationSettings[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobNotificationSettings[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobNotificationSettings[i]); n != nil {
@@ -10980,7 +11103,7 @@ var refPendingJobsHealthRule = [...]string{
 func (s *state) refsOfJobsHealthRule(o *jobs.JobsHealthRule, m *JobsHealthRuleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobsHealthRule[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobsHealthRule[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobsHealthRule[i]); n != nil {
@@ -11010,7 +11133,7 @@ var refPendingJobsHealthRules = [...]string{
 func (s *state) refsOfJobsHealthRules(o *jobs.JobsHealthRules, m *JobsHealthRulesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobsHealthRules[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobsHealthRules[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobsHealthRules[i]); n != nil {
@@ -11051,7 +11174,7 @@ var refPendingMaintenanceWindow = [...]string{
 func (s *state) refsOfMaintenanceWindow(o *jobs.MaintenanceWindow, m *MaintenanceWindowMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMaintenanceWindow[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMaintenanceWindow[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMaintenanceWindow[i]); n != nil {
@@ -11083,7 +11206,7 @@ var refPendingModelTriggerConfiguration = [...]string{
 func (s *state) refsOfModelTriggerConfiguration(o *jobs.ModelTriggerConfiguration, m *ModelTriggerConfigurationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelTriggerConfiguration[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelTriggerConfiguration[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelTriggerConfiguration[i]); n != nil {
@@ -11124,7 +11247,7 @@ var refPendingNotebookTask = [...]string{
 func (s *state) refsOfNotebookTask(o *jobs.NotebookTask, m *NotebookTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingNotebookTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingNotebookTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingNotebookTask[i]); n != nil {
@@ -11172,7 +11295,7 @@ var refPendingPeriodicTriggerConfiguration = [...]string{
 func (s *state) refsOfPeriodicTriggerConfiguration(o *jobs.PeriodicTriggerConfiguration, m *PeriodicTriggerConfigurationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPeriodicTriggerConfiguration[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPeriodicTriggerConfiguration[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPeriodicTriggerConfiguration[i]); n != nil {
@@ -11203,7 +11326,7 @@ var refPendingPipelineParams = [...]string{
 func (s *state) refsOfPipelineParams(o *jobs.PipelineParams, m *PipelineParamsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineParams[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineParams[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineParams[i]); n != nil {
@@ -11276,7 +11399,7 @@ var refPendingPipelineTask = [...]string{
 func (s *state) refsOfPipelineTask(o *jobs.PipelineTask, m *PipelineTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineTask[i]); n != nil {
@@ -11362,7 +11485,7 @@ var refPendingPowerBiModel = [...]string{
 func (s *state) refsOfPowerBiModel(o *jobs.PowerBiModel, m *PowerBiModelMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPowerBiModel[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPowerBiModel[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPowerBiModel[i]); n != nil {
@@ -11415,7 +11538,7 @@ var refPendingPowerBiTask = [...]string{
 func (s *state) refsOfPowerBiTask(o *jobs.PowerBiTask, m *PowerBiTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPowerBiTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPowerBiTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPowerBiTask[i]); n != nil {
@@ -11471,7 +11594,7 @@ var refPendingPythonOperatorTask = [...]string{
 func (s *state) refsOfPythonOperatorTask(o *jobs.PythonOperatorTask, m *PythonOperatorTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPythonOperatorTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPythonOperatorTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPythonOperatorTask[i]); n != nil {
@@ -11525,7 +11648,7 @@ var refPendingPythonWheelTask = [...]string{
 func (s *state) refsOfPythonWheelTask(o *jobs.PythonWheelTask, m *PythonWheelTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPythonWheelTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPythonWheelTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPythonWheelTask[i]); n != nil {
@@ -11593,7 +11716,7 @@ var refPendingQueueSettings = [...]string{
 func (s *state) refsOfQueueSettings(o *jobs.QueueSettings, m *QueueSettingsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingQueueSettings[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingQueueSettings[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingQueueSettings[i]); n != nil {
@@ -11626,7 +11749,7 @@ var refPendingRunJobTask = [...]string{
 func (s *state) refsOfRunJobTask(o *jobs.RunJobTask, m *RunJobTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRunJobTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRunJobTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRunJobTask[i]); n != nil {
@@ -11764,7 +11887,7 @@ var refPendingSparkJarTask = [...]string{
 func (s *state) refsOfSparkJarTask(o *jobs.SparkJarTask, m *SparkJarTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSparkJarTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSparkJarTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSparkJarTask[i]); n != nil {
@@ -11805,7 +11928,7 @@ var refPendingSparkPythonTask = [...]string{
 func (s *state) refsOfSparkPythonTask(o *jobs.SparkPythonTask, m *SparkPythonTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSparkPythonTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSparkPythonTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSparkPythonTask[i]); n != nil {
@@ -11846,7 +11969,7 @@ var refPendingSparkSubmitTask = [...]string{
 func (s *state) refsOfSparkSubmitTask(o *jobs.SparkSubmitTask, m *SparkSubmitTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSparkSubmitTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSparkSubmitTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSparkSubmitTask[i]); n != nil {
@@ -11881,7 +12004,7 @@ var refPendingSparseCheckout = [...]string{
 func (s *state) refsOfSparseCheckout(o *jobs.SparseCheckout, m *SparseCheckoutMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSparseCheckout[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSparseCheckout[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSparseCheckout[i]); n != nil {
@@ -11916,7 +12039,7 @@ var refPendingSqlConditionConfiguration = [...]string{
 func (s *state) refsOfSqlConditionConfiguration(o *jobs.SqlConditionConfiguration, m *SqlConditionConfigurationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSqlConditionConfiguration[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSqlConditionConfiguration[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSqlConditionConfiguration[i]); n != nil {
@@ -11971,7 +12094,7 @@ var refPendingSqlTask = [...]string{
 func (s *state) refsOfSqlTask(o *jobs.SqlTask, m *SqlTaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSqlTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSqlTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSqlTask[i]); n != nil {
@@ -12050,7 +12173,7 @@ var refPendingSqlTaskAlert = [...]string{
 func (s *state) refsOfSqlTaskAlert(o *jobs.SqlTaskAlert, m *SqlTaskAlertMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSqlTaskAlert[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSqlTaskAlert[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSqlTaskAlert[i]); n != nil {
@@ -12095,7 +12218,7 @@ var refPendingSqlTaskDashboard = [...]string{
 func (s *state) refsOfSqlTaskDashboard(o *jobs.SqlTaskDashboard, m *SqlTaskDashboardMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSqlTaskDashboard[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSqlTaskDashboard[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSqlTaskDashboard[i]); n != nil {
@@ -12168,7 +12291,7 @@ var refPendingSubscription = [...]string{
 func (s *state) refsOfSubscription(o *jobs.Subscription, m *SubscriptionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSubscription[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSubscription[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSubscription[i]); n != nil {
@@ -12222,7 +12345,7 @@ var refPendingSubscriptionAttachment = [...]string{
 func (s *state) refsOfSubscriptionAttachment(o *jobs.SubscriptionAttachment, m *SubscriptionAttachmentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSubscriptionAttachment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSubscriptionAttachment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSubscriptionAttachment[i]); n != nil {
@@ -12265,7 +12388,7 @@ var refPendingSubscriptionAttachmentDataAttachment = [...]string{
 func (s *state) refsOfSubscriptionAttachmentDataAttachment(o *jobs.SubscriptionAttachmentDataAttachment, m *SubscriptionAttachmentDataAttachmentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSubscriptionAttachmentDataAttachment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSubscriptionAttachmentDataAttachment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSubscriptionAttachmentDataAttachment[i]); n != nil {
@@ -12318,7 +12441,7 @@ var refPendingSubscriptionAttachmentPageAttachment = [...]string{
 func (s *state) refsOfSubscriptionAttachmentPageAttachment(o *jobs.SubscriptionAttachmentPageAttachment, m *SubscriptionAttachmentPageAttachmentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSubscriptionAttachmentPageAttachment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSubscriptionAttachmentPageAttachment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSubscriptionAttachmentPageAttachment[i]); n != nil {
@@ -12367,7 +12490,7 @@ var refPendingTableUpdateTriggerConfiguration = [...]string{
 func (s *state) refsOfTableUpdateTriggerConfiguration(o *jobs.TableUpdateTriggerConfiguration, m *TableUpdateTriggerConfigurationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTableUpdateTriggerConfiguration[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTableUpdateTriggerConfiguration[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTableUpdateTriggerConfiguration[i]); n != nil {
@@ -12439,7 +12562,7 @@ var refPendingTask = [...]string{
 func (s *state) refsOfTask(o *jobs.Task, m *TaskMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTask[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTask[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTask[i]); n != nil {
@@ -12777,7 +12900,7 @@ var refPendingTaskEmailNotifications = [...]string{
 func (s *state) refsOfTaskEmailNotifications(o *jobs.TaskEmailNotifications, m *TaskEmailNotificationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTaskEmailNotifications[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTaskEmailNotifications[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTaskEmailNotifications[i]); n != nil {
@@ -12880,7 +13003,7 @@ var refPendingTaskNotificationSettings = [...]string{
 func (s *state) refsOfTaskNotificationSettings(o *jobs.TaskNotificationSettings, m *TaskNotificationSettingsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTaskNotificationSettings[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTaskNotificationSettings[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTaskNotificationSettings[i]); n != nil {
@@ -12912,7 +13035,7 @@ var refPendingTriggerConfiguration = [...]string{
 func (s *state) refsOfTriggerConfiguration(o *jobs.TriggerConfiguration, m *TriggerConfigurationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTriggerConfiguration[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTriggerConfiguration[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTriggerConfiguration[i]); n != nil {
@@ -13020,7 +13143,7 @@ var refPendingTriggerConfigurationOverrides = [...]string{
 func (s *state) refsOfTriggerConfigurationOverrides(o *jobs.TriggerConfigurationOverrides, m *TriggerConfigurationOverridesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTriggerConfigurationOverrides[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTriggerConfigurationOverrides[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTriggerConfigurationOverrides[i]); n != nil {
@@ -13064,7 +13187,7 @@ var refPendingTriggerSettings = [...]string{
 func (s *state) refsOfTriggerSettings(o *jobs.TriggerSettings, m *TriggerSettingsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTriggerSettings[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTriggerSettings[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTriggerSettings[i]); n != nil {
@@ -13163,7 +13286,7 @@ var refPendingWebhookNotifications = [...]string{
 func (s *state) refsOfWebhookNotifications(o *jobs.WebhookNotifications, m *WebhookNotificationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingWebhookNotifications[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingWebhookNotifications[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingWebhookNotifications[i]); n != nil {
@@ -13323,7 +13446,7 @@ var refPendingAggregationFunction = [...]string{
 func (s *state) refsOfAggregationFunction(o *ml.AggregationFunction, m *AggregationFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAggregationFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAggregationFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAggregationFunction[i]); n != nil {
@@ -13510,7 +13633,7 @@ var refPendingApproxCountDistinctFunction = [...]string{
 func (s *state) refsOfApproxCountDistinctFunction(o *ml.ApproxCountDistinctFunction, m *ApproxCountDistinctFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingApproxCountDistinctFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingApproxCountDistinctFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingApproxCountDistinctFunction[i]); n != nil {
@@ -13539,7 +13662,7 @@ var refPendingApproxPercentileFunction = [...]string{
 func (s *state) refsOfApproxPercentileFunction(o *ml.ApproxPercentileFunction, m *ApproxPercentileFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingApproxPercentileFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingApproxPercentileFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingApproxPercentileFunction[i]); n != nil {
@@ -13599,7 +13722,7 @@ var refPendingml_CronSchedule = [...]string{
 func (s *state) refsOfml_CronSchedule(o *ml.CronSchedule, m *ml_CronScheduleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingml_CronSchedule[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingml_CronSchedule[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingml_CronSchedule[i]); n != nil {
@@ -13632,7 +13755,7 @@ var refPendingCustomUdf = [...]string{
 func (s *state) refsOfCustomUdf(o *ml.CustomUdf, m *CustomUdfMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingCustomUdf[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingCustomUdf[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingCustomUdf[i]); n != nil {
@@ -13683,7 +13806,7 @@ var refPendingDataSource = [...]string{
 func (s *state) refsOfDataSource(o *ml.DataSource, m *DataSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDataSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDataSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDataSource[i]); n != nil {
@@ -13804,7 +13927,7 @@ var refPendingml_DeltaTableSource = [...]string{
 func (s *state) refsOfml_DeltaTableSource(o *ml.DeltaTableSource, m *ml_DeltaTableSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingml_DeltaTableSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingml_DeltaTableSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingml_DeltaTableSource[i]); n != nil {
@@ -13863,7 +13986,7 @@ var refPendingEntityBinding = [...]string{
 func (s *state) refsOfEntityBinding(o *ml.EntityBinding, m *EntityBindingMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEntityBinding[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEntityBinding[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEntityBinding[i]); n != nil {
@@ -13911,7 +14034,7 @@ var refPendingExperimentTraceLocation = [...]string{
 func (s *state) refsOfExperimentTraceLocation(o *ml.ExperimentTraceLocation, m *ExperimentTraceLocationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingExperimentTraceLocation[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingExperimentTraceLocation[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingExperimentTraceLocation[i]); n != nil {
@@ -13947,7 +14070,7 @@ var refPendingFeatureFunction = [...]string{
 func (s *state) refsOfFeatureFunction(o *ml.FeatureFunction, m *FeatureFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFeatureFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFeatureFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFeatureFunction[i]); n != nil {
@@ -14008,7 +14131,7 @@ var refPendingFeatureLookup = [...]string{
 func (s *state) refsOfFeatureLookup(o *ml.FeatureLookup, m *FeatureLookupMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFeatureLookup[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFeatureLookup[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFeatureLookup[i]); n != nil {
@@ -14117,7 +14240,7 @@ var refPendingFeatureViewSource = [...]string{
 func (s *state) refsOfFeatureViewSource(o *ml.FeatureViewSource, m *FeatureViewSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFeatureViewSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFeatureViewSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFeatureViewSource[i]); n != nil {
@@ -14160,7 +14283,7 @@ var refPendingFeatures = [...]string{
 func (s *state) refsOfFeatures(o *ml.Features, m *FeaturesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFeatures[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFeatures[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFeatures[i]); n != nil {
@@ -14221,7 +14344,7 @@ var refPendingFirstDistinctFunction = [...]string{
 func (s *state) refsOfFirstDistinctFunction(o *ml.FirstDistinctFunction, m *FirstDistinctFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFirstDistinctFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFirstDistinctFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFirstDistinctFunction[i]); n != nil {
@@ -14248,7 +14371,7 @@ var refPendingFirstFunction = [...]string{
 func (s *state) refsOfFirstFunction(o *ml.FirstFunction, m *FirstFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFirstFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFirstFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFirstFunction[i]); n != nil {
@@ -14276,7 +14399,7 @@ var refPendingFirstNFunction = [...]string{
 func (s *state) refsOfFirstNFunction(o *ml.FirstNFunction, m *FirstNFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFirstNFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFirstNFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFirstNFunction[i]); n != nil {
@@ -14303,7 +14426,7 @@ var refPendingFlatSchema = [...]string{
 func (s *state) refsOfFlatSchema(o *ml.FlatSchema, m *FlatSchemaMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFlatSchema[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFlatSchema[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFlatSchema[i]); n != nil {
@@ -14349,7 +14472,7 @@ var refPendingFunction = [...]string{
 func (s *state) refsOfFunction(o *ml.Function, m *FunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFunction[i]); n != nil {
@@ -14447,7 +14570,7 @@ var refPendingIcebergTableSource = [...]string{
 func (s *state) refsOfIcebergTableSource(o *ml.IcebergTableSource, m *IcebergTableSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingIcebergTableSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingIcebergTableSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingIcebergTableSource[i]); n != nil {
@@ -14501,7 +14624,7 @@ var refPendingInputReference = [...]string{
 func (s *state) refsOfInputReference(o *ml.InputReference, m *InputReferenceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingInputReference[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingInputReference[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingInputReference[i]); n != nil {
@@ -14535,7 +14658,7 @@ var refPendingJobContext = [...]string{
 func (s *state) refsOfJobContext(o *ml.JobContext, m *JobContextMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobContext[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobContext[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobContext[i]); n != nil {
@@ -14560,7 +14683,7 @@ var refPendingKafkaSource = [...]string{
 func (s *state) refsOfKafkaSource(o *ml.KafkaSource, m *KafkaSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingKafkaSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingKafkaSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingKafkaSource[i]); n != nil {
@@ -14617,7 +14740,7 @@ var refPendingLastDistinctFunction = [...]string{
 func (s *state) refsOfLastDistinctFunction(o *ml.LastDistinctFunction, m *LastDistinctFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLastDistinctFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLastDistinctFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLastDistinctFunction[i]); n != nil {
@@ -14644,7 +14767,7 @@ var refPendingLastFunction = [...]string{
 func (s *state) refsOfLastFunction(o *ml.LastFunction, m *LastFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLastFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLastFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLastFunction[i]); n != nil {
@@ -14672,7 +14795,7 @@ var refPendingLastNFunction = [...]string{
 func (s *state) refsOfLastNFunction(o *ml.LastNFunction, m *LastNFunctionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLastNFunction[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLastNFunction[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLastNFunction[i]); n != nil {
@@ -14700,7 +14823,7 @@ var refPendingLineageContext = [...]string{
 func (s *state) refsOfLineageContext(o *ml.LineageContext, m *LineageContextMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLineageContext[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLineageContext[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLineageContext[i]); n != nil {
@@ -14734,7 +14857,7 @@ var refPendingLookup = [...]string{
 func (s *state) refsOfLookup(o *ml.Lookup, m *LookupMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLookup[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLookup[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLookup[i]); n != nil {
@@ -14783,7 +14906,7 @@ var refPendingMaterializationDurationWarningNotification = [...]string{
 func (s *state) refsOfMaterializationDurationWarningNotification(o *ml.MaterializationDurationWarningNotification, m *MaterializationDurationWarningNotificationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMaterializationDurationWarningNotification[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMaterializationDurationWarningNotification[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMaterializationDurationWarningNotification[i]); n != nil {
@@ -14836,7 +14959,7 @@ var refPendingMaterializationFailureNotification = [...]string{
 func (s *state) refsOfMaterializationFailureNotification(o *ml.MaterializationFailureNotification, m *MaterializationFailureNotificationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMaterializationFailureNotification[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMaterializationFailureNotification[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMaterializationFailureNotification[i]); n != nil {
@@ -14884,7 +15007,7 @@ var refPendingMaterializationNotifications = [...]string{
 func (s *state) refsOfMaterializationNotifications(o *ml.MaterializationNotifications, m *MaterializationNotificationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMaterializationNotifications[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMaterializationNotifications[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMaterializationNotifications[i]); n != nil {
@@ -14936,7 +15059,7 @@ var refPendingMaterializationSuccessNotification = [...]string{
 func (s *state) refsOfMaterializationSuccessNotification(o *ml.MaterializationSuccessNotification, m *MaterializationSuccessNotificationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMaterializationSuccessNotification[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMaterializationSuccessNotification[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMaterializationSuccessNotification[i]); n != nil {
@@ -14992,7 +15115,7 @@ var refPendingMaterializedFeature = [...]string{
 func (s *state) refsOfMaterializedFeature(o *ml.MaterializedFeature, m *MaterializedFeatureMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMaterializedFeature[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMaterializedFeature[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMaterializedFeature[i]); n != nil {
@@ -15172,7 +15295,7 @@ var refPendingOnlineStoreConfig = [...]string{
 func (s *state) refsOfOnlineStoreConfig(o *ml.OnlineStoreConfig, m *OnlineStoreConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingOnlineStoreConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingOnlineStoreConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingOnlineStoreConfig[i]); n != nil {
@@ -15217,7 +15340,7 @@ var refPendingOnlineStoreConfigServingOptimizations = [...]string{
 func (s *state) refsOfOnlineStoreConfigServingOptimizations(o *ml.OnlineStoreConfigServingOptimizations, m *OnlineStoreConfigServingOptimizationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingOnlineStoreConfigServingOptimizations[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingOnlineStoreConfigServingOptimizations[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingOnlineStoreConfigServingOptimizations[i]); n != nil {
@@ -15241,7 +15364,7 @@ var refPendingPipRequirements = [...]string{
 func (s *state) refsOfPipRequirements(o *ml.PipRequirements, m *PipRequirementsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipRequirements[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipRequirements[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipRequirements[i]); n != nil {
@@ -15285,7 +15408,7 @@ var refPendingRequestSource = [...]string{
 func (s *state) refsOfRequestSource(o *ml.RequestSource, m *RequestSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRequestSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRequestSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRequestSource[i]); n != nil {
@@ -15322,7 +15445,7 @@ var refPendingRollingWindow = [...]string{
 func (s *state) refsOfRollingWindow(o *ml.RollingWindow, m *RollingWindowMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRollingWindow[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRollingWindow[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRollingWindow[i]); n != nil {
@@ -15368,7 +15491,7 @@ var refPendingSawtoothWindow = [...]string{
 func (s *state) refsOfSawtoothWindow(o *ml.SawtoothWindow, m *SawtoothWindowMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSawtoothWindow[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSawtoothWindow[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSawtoothWindow[i]); n != nil {
@@ -15441,7 +15564,7 @@ var refPendingSdpSource = [...]string{
 func (s *state) refsOfSdpSource(o *ml.SdpSource, m *SdpSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSdpSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSdpSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSdpSource[i]); n != nil {
@@ -15504,7 +15627,7 @@ var refPendingSecondaryKeys = [...]string{
 func (s *state) refsOfSecondaryKeys(o *ml.SecondaryKeys, m *SecondaryKeysMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSecondaryKeys[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSecondaryKeys[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSecondaryKeys[i]); n != nil {
@@ -15538,7 +15661,7 @@ var refPendingSlidingWindow = [...]string{
 func (s *state) refsOfSlidingWindow(o *ml.SlidingWindow, m *SlidingWindowMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSlidingWindow[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSlidingWindow[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSlidingWindow[i]); n != nil {
@@ -15586,7 +15709,7 @@ var refPendingSourceLateness = [...]string{
 func (s *state) refsOfSourceLateness(o *ml.SourceLateness, m *SourceLatenessMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSourceLateness[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSourceLateness[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSourceLateness[i]); n != nil {
@@ -15631,7 +15754,7 @@ var refPendingStreamSource = [...]string{
 func (s *state) refsOfStreamSource(o *ml.StreamSource, m *StreamSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingStreamSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingStreamSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingStreamSource[i]); n != nil {
@@ -15677,7 +15800,7 @@ var refPendingStreamingMode = [...]string{
 func (s *state) refsOfStreamingMode(o *ml.StreamingMode, m *StreamingModeMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingStreamingMode[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingStreamingMode[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingStreamingMode[i]); n != nil {
@@ -15715,7 +15838,7 @@ var refPendingTableTrigger = [...]string{
 func (s *state) refsOfTableTrigger(o *ml.TableTrigger, m *TableTriggerMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTableTrigger[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTableTrigger[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTableTrigger[i]); n != nil {
@@ -15765,7 +15888,7 @@ var refPendingTimeWindow = [...]string{
 func (s *state) refsOfTimeWindow(o *ml.TimeWindow, m *TimeWindowMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTimeWindow[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTimeWindow[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTimeWindow[i]); n != nil {
@@ -15850,7 +15973,7 @@ var refPendingTumblingWindow = [...]string{
 func (s *state) refsOfTumblingWindow(o *ml.TumblingWindow, m *TumblingWindowMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTumblingWindow[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTumblingWindow[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTumblingWindow[i]); n != nil {
@@ -15922,7 +16045,7 @@ var refPendingAdobeAnalyticsOptions = [...]string{
 func (s *state) refsOfAdobeAnalyticsOptions(o *pipelines.AdobeAnalyticsOptions, m *AdobeAnalyticsOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAdobeAnalyticsOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAdobeAnalyticsOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAdobeAnalyticsOptions[i]); n != nil {
@@ -15963,7 +16086,7 @@ var refPendingAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions = [...]stri
 func (s *state) refsOfAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions(o *pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions, m *AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions[i]); n != nil {
@@ -16042,7 +16165,7 @@ var refPendingApiSourceConnectorConfig = [...]string{
 func (s *state) refsOfApiSourceConnectorConfig(o *pipelines.ApiSourceConnectorConfig, m *ApiSourceConnectorConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingApiSourceConnectorConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingApiSourceConnectorConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingApiSourceConnectorConfig[i]); n != nil {
@@ -16081,7 +16204,7 @@ var refPendingApiSourceConnectorOptions = [...]string{
 func (s *state) refsOfApiSourceConnectorOptions(o *pipelines.ApiSourceConnectorOptions, m *ApiSourceConnectorOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingApiSourceConnectorOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingApiSourceConnectorOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingApiSourceConnectorOptions[i]); n != nil {
@@ -16121,7 +16244,7 @@ var refPendingAutoFullRefreshPolicy = [...]string{
 func (s *state) refsOfAutoFullRefreshPolicy(o *pipelines.AutoFullRefreshPolicy, m *AutoFullRefreshPolicyMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAutoFullRefreshPolicy[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAutoFullRefreshPolicy[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAutoFullRefreshPolicy[i]); n != nil {
@@ -16145,7 +16268,7 @@ var refPendingAvroTransformerOptions = [...]string{
 func (s *state) refsOfAvroTransformerOptions(o *pipelines.AvroTransformerOptions, m *AvroTransformerOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAvroTransformerOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAvroTransformerOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAvroTransformerOptions[i]); n != nil {
@@ -16187,7 +16310,7 @@ var refPendingConfluenceConnectorOptions = [...]string{
 func (s *state) refsOfConfluenceConnectorOptions(o *pipelines.ConfluenceConnectorOptions, m *ConfluenceConnectorOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingConfluenceConnectorOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingConfluenceConnectorOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingConfluenceConnectorOptions[i]); n != nil {
@@ -16251,7 +16374,7 @@ var refPendingConnectorOptions = [...]string{
 func (s *state) refsOfConnectorOptions(o *pipelines.ConnectorOptions, m *ConnectorOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingConnectorOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingConnectorOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingConnectorOptions[i]); n != nil {
@@ -16486,7 +16609,7 @@ var refPendingFileIngestionOptions = [...]string{
 func (s *state) refsOfFileIngestionOptions(o *pipelines.FileIngestionOptions, m *FileIngestionOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFileIngestionOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFileIngestionOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFileIngestionOptions[i]); n != nil {
@@ -16567,7 +16690,7 @@ var refPendingFilters = [...]string{
 func (s *state) refsOfFilters(o *pipelines.Filters, m *FiltersMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFilters[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFilters[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFilters[i]); n != nil {
@@ -16621,7 +16744,7 @@ var refPendingGoogleAdsCustomReportOptions = [...]string{
 func (s *state) refsOfGoogleAdsCustomReportOptions(o *pipelines.GoogleAdsCustomReportOptions, m *GoogleAdsCustomReportOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGoogleAdsCustomReportOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGoogleAdsCustomReportOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGoogleAdsCustomReportOptions[i]); n != nil {
@@ -16682,7 +16805,7 @@ var refPendingGoogleAdsOptions = [...]string{
 func (s *state) refsOfGoogleAdsOptions(o *pipelines.GoogleAdsOptions, m *GoogleAdsOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGoogleAdsOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGoogleAdsOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGoogleAdsOptions[i]); n != nil {
@@ -16721,7 +16844,7 @@ var refPendingGoogleDriveOptions = [...]string{
 func (s *state) refsOfGoogleDriveOptions(o *pipelines.GoogleDriveOptions, m *GoogleDriveOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGoogleDriveOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGoogleDriveOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGoogleDriveOptions[i]); n != nil {
@@ -16762,7 +16885,7 @@ var refPendingIngestionConfig = [...]string{
 func (s *state) refsOfIngestionConfig(o *pipelines.IngestionConfig, m *IngestionConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingIngestionConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingIngestionConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingIngestionConfig[i]); n != nil {
@@ -16813,7 +16936,7 @@ var refPendingIngestionGatewayPipelineDefinition = [...]string{
 func (s *state) refsOfIngestionGatewayPipelineDefinition(o *pipelines.IngestionGatewayPipelineDefinition, m *IngestionGatewayPipelineDefinitionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingIngestionGatewayPipelineDefinition[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingIngestionGatewayPipelineDefinition[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingIngestionGatewayPipelineDefinition[i]); n != nil {
@@ -16866,7 +16989,7 @@ var refPendingIngestionPipelineDefinition = [...]string{
 func (s *state) refsOfIngestionPipelineDefinition(o *pipelines.IngestionPipelineDefinition, m *IngestionPipelineDefinitionMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingIngestionPipelineDefinition[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingIngestionPipelineDefinition[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingIngestionPipelineDefinition[i]); n != nil {
@@ -16966,7 +17089,7 @@ var refPendingIngestionPipelineDefinitionFanoutOptions = [...]string{
 func (s *state) refsOfIngestionPipelineDefinitionFanoutOptions(o *pipelines.IngestionPipelineDefinitionFanoutOptions, m *IngestionPipelineDefinitionFanoutOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingIngestionPipelineDefinitionFanoutOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingIngestionPipelineDefinitionFanoutOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingIngestionPipelineDefinitionFanoutOptions[i]); n != nil {
@@ -17011,7 +17134,7 @@ var refPendingIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorC
 func (s *state) refsOfIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig(o *pipelines.IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig, m *IngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingIngestionPipelineDefinitionTableSpecificConfigQueryBasedConnectorConfig[i]); n != nil {
@@ -17051,7 +17174,7 @@ var refPendingIngestionPipelineDefinitionWorkdayReportParameters = [...]string{
 func (s *state) refsOfIngestionPipelineDefinitionWorkdayReportParameters(o *pipelines.IngestionPipelineDefinitionWorkdayReportParameters, m *IngestionPipelineDefinitionWorkdayReportParametersMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingIngestionPipelineDefinitionWorkdayReportParameters[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingIngestionPipelineDefinitionWorkdayReportParameters[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingIngestionPipelineDefinitionWorkdayReportParameters[i]); n != nil {
@@ -17116,7 +17239,7 @@ var refPendingJiraConnectorOptions = [...]string{
 func (s *state) refsOfJiraConnectorOptions(o *pipelines.JiraConnectorOptions, m *JiraConnectorOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJiraConnectorOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJiraConnectorOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJiraConnectorOptions[i]); n != nil {
@@ -17151,7 +17274,7 @@ var refPendingJsonTransformerOptions = [...]string{
 func (s *state) refsOfJsonTransformerOptions(o *pipelines.JsonTransformerOptions, m *JsonTransformerOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJsonTransformerOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJsonTransformerOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJsonTransformerOptions[i]); n != nil {
@@ -17191,7 +17314,7 @@ var refPendingKafkaOptions = [...]string{
 func (s *state) refsOfKafkaOptions(o *pipelines.KafkaOptions, m *KafkaOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingKafkaOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingKafkaOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingKafkaOptions[i]); n != nil {
@@ -17266,7 +17389,7 @@ var refPendingLinkedInAdsOptions = [...]string{
 func (s *state) refsOfLinkedInAdsOptions(o *pipelines.LinkedInAdsOptions, m *LinkedInAdsOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLinkedInAdsOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLinkedInAdsOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLinkedInAdsOptions[i]); n != nil {
@@ -17303,7 +17426,7 @@ var refPendingLinkedInAdsOptionsLinkedInAdsCustomReportOptions = [...]string{
 func (s *state) refsOfLinkedInAdsOptionsLinkedInAdsCustomReportOptions(o *pipelines.LinkedInAdsOptionsLinkedInAdsCustomReportOptions, m *LinkedInAdsOptionsLinkedInAdsCustomReportOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLinkedInAdsOptionsLinkedInAdsCustomReportOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLinkedInAdsOptionsLinkedInAdsCustomReportOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLinkedInAdsOptionsLinkedInAdsCustomReportOptions[i]); n != nil {
@@ -17372,7 +17495,7 @@ var refPendingMetaMarketingOptions = [...]string{
 func (s *state) refsOfMetaMarketingOptions(o *pipelines.MetaMarketingOptions, m *MetaMarketingOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMetaMarketingOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMetaMarketingOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMetaMarketingOptions[i]); n != nil {
@@ -17452,7 +17575,7 @@ var refPendingMetaMarketingOptionsMetaMarketingCustomReportOptions = [...]string
 func (s *state) refsOfMetaMarketingOptionsMetaMarketingCustomReportOptions(o *pipelines.MetaMarketingOptionsMetaMarketingCustomReportOptions, m *MetaMarketingOptionsMetaMarketingCustomReportOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMetaMarketingOptionsMetaMarketingCustomReportOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMetaMarketingOptionsMetaMarketingCustomReportOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMetaMarketingOptionsMetaMarketingCustomReportOptions[i]); n != nil {
@@ -17525,7 +17648,7 @@ var refPendingNotifications = [...]string{
 func (s *state) refsOfNotifications(o *pipelines.Notifications, m *NotificationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingNotifications[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingNotifications[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingNotifications[i]); n != nil {
@@ -17571,7 +17694,7 @@ var refPendingOneDriveOptions = [...]string{
 func (s *state) refsOfOneDriveOptions(o *pipelines.OneDriveOptions, m *OneDriveOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingOneDriveOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingOneDriveOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingOneDriveOptions[i]); n != nil {
@@ -17611,7 +17734,7 @@ var refPendingOperationTimeWindow = [...]string{
 func (s *state) refsOfOperationTimeWindow(o *pipelines.OperationTimeWindow, m *OperationTimeWindowMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingOperationTimeWindow[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingOperationTimeWindow[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingOperationTimeWindow[i]); n != nil {
@@ -17655,7 +17778,7 @@ var refPendingOutlookOptions = [...]string{
 func (s *state) refsOfOutlookOptions(o *pipelines.OutlookOptions, m *OutlookOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingOutlookOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingOutlookOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingOutlookOptions[i]); n != nil {
@@ -17783,7 +17906,7 @@ var refPendingPipelineCluster = [...]string{
 func (s *state) refsOfPipelineCluster(o *pipelines.PipelineCluster, m *PipelineClusterMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineCluster[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineCluster[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineCluster[i]); n != nil {
@@ -17944,7 +18067,7 @@ var refPendingPipelineClusterAutoscale = [...]string{
 func (s *state) refsOfPipelineClusterAutoscale(o *pipelines.PipelineClusterAutoscale, m *PipelineClusterAutoscaleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineClusterAutoscale[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineClusterAutoscale[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineClusterAutoscale[i]); n != nil {
@@ -17989,7 +18112,7 @@ var refPendingPipelineLibrary = [...]string{
 func (s *state) refsOfPipelineLibrary(o *pipelines.PipelineLibrary, m *PipelineLibraryMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineLibrary[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineLibrary[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineLibrary[i]); n != nil {
@@ -18055,7 +18178,7 @@ var refPendingPipelineTestEnvironment = [...]string{
 func (s *state) refsOfPipelineTestEnvironment(o *pipelines.PipelineTestEnvironment, m *PipelineTestEnvironmentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineTestEnvironment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineTestEnvironment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineTestEnvironment[i]); n != nil {
@@ -18090,7 +18213,7 @@ var refPendingPipelineTestSource = [...]string{
 func (s *state) refsOfPipelineTestSource(o *pipelines.PipelineTestSource, m *PipelineTestSourceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineTestSource[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineTestSource[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineTestSource[i]); n != nil {
@@ -18124,7 +18247,7 @@ var refPendingPipelineTesting = [...]string{
 func (s *state) refsOfPipelineTesting(o *pipelines.PipelineTesting, m *PipelineTestingMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineTesting[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineTesting[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineTesting[i]); n != nil {
@@ -18175,7 +18298,7 @@ var refPendingPipelineTrigger = [...]string{
 func (s *state) refsOfPipelineTrigger(o *pipelines.PipelineTrigger, m *PipelineTriggerMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelineTrigger[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelineTrigger[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelineTrigger[i]); n != nil {
@@ -18217,7 +18340,7 @@ var refPendingPipelinesEnvironment = [...]string{
 func (s *state) refsOfPipelinesEnvironment(o *pipelines.PipelinesEnvironment, m *PipelinesEnvironmentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipelinesEnvironment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipelinesEnvironment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipelinesEnvironment[i]); n != nil {
@@ -18255,7 +18378,7 @@ var refPendingPostgresCatalogConfig = [...]string{
 func (s *state) refsOfPostgresCatalogConfig(o *pipelines.PostgresCatalogConfig, m *PostgresCatalogConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresCatalogConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresCatalogConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresCatalogConfig[i]); n != nil {
@@ -18298,7 +18421,7 @@ var refPendingProtobufTransformerOptions = [...]string{
 func (s *state) refsOfProtobufTransformerOptions(o *pipelines.ProtobufTransformerOptions, m *ProtobufTransformerOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingProtobufTransformerOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingProtobufTransformerOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingProtobufTransformerOptions[i]); n != nil {
@@ -18347,7 +18470,7 @@ var refPendingRedditAdsOptions = [...]string{
 func (s *state) refsOfRedditAdsOptions(o *pipelines.RedditAdsOptions, m *RedditAdsOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRedditAdsOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRedditAdsOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRedditAdsOptions[i]); n != nil {
@@ -18384,7 +18507,7 @@ var refPendingRedditAdsOptionsRedditAdsCustomReportOptions = [...]string{
 func (s *state) refsOfRedditAdsOptionsRedditAdsCustomReportOptions(o *pipelines.RedditAdsOptionsRedditAdsCustomReportOptions, m *RedditAdsOptionsRedditAdsCustomReportOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRedditAdsOptionsRedditAdsCustomReportOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRedditAdsOptionsRedditAdsCustomReportOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRedditAdsOptionsRedditAdsCustomReportOptions[i]); n != nil {
@@ -18430,7 +18553,7 @@ var refPendingReportSpec = [...]string{
 func (s *state) refsOfReportSpec(o *pipelines.ReportSpec, m *ReportSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingReportSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingReportSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingReportSpec[i]); n != nil {
@@ -18476,7 +18599,7 @@ var refPendingRestartWindow = [...]string{
 func (s *state) refsOfRestartWindow(o *pipelines.RestartWindow, m *RestartWindowMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRestartWindow[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRestartWindow[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRestartWindow[i]); n != nil {
@@ -18526,7 +18649,7 @@ var refPendingSchemaRegistryConfig = [...]string{
 func (s *state) refsOfSchemaRegistryConfig(o *pipelines.SchemaRegistryConfig, m *SchemaRegistryConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSchemaRegistryConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSchemaRegistryConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSchemaRegistryConfig[i]); n != nil {
@@ -18567,7 +18690,7 @@ var refPendingSchemaSpec = [...]string{
 func (s *state) refsOfSchemaSpec(o *pipelines.SchemaSpec, m *SchemaSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSchemaSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSchemaSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSchemaSpec[i]); n != nil {
@@ -18630,7 +18753,7 @@ var refPendingSharepointOptions = [...]string{
 func (s *state) refsOfSharepointOptions(o *pipelines.SharepointOptions, m *SharepointOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSharepointOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSharepointOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSharepointOptions[i]); n != nil {
@@ -18669,7 +18792,7 @@ var refPendingSmartsheetOptions = [...]string{
 func (s *state) refsOfSmartsheetOptions(o *pipelines.SmartsheetOptions, m *SmartsheetOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSmartsheetOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSmartsheetOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSmartsheetOptions[i]); n != nil {
@@ -18693,7 +18816,7 @@ var refPendingSourceCatalogConfig = [...]string{
 func (s *state) refsOfSourceCatalogConfig(o *pipelines.SourceCatalogConfig, m *SourceCatalogConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSourceCatalogConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSourceCatalogConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSourceCatalogConfig[i]); n != nil {
@@ -18731,7 +18854,7 @@ var refPendingSourceConfig = [...]string{
 func (s *state) refsOfSourceConfig(o *pipelines.SourceConfig, m *SourceConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSourceConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSourceConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSourceConfig[i]); n != nil {
@@ -18783,7 +18906,7 @@ var refPendingTableSpec = [...]string{
 func (s *state) refsOfTableSpec(o *pipelines.TableSpec, m *TableSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTableSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTableSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTableSpec[i]); n != nil {
@@ -18853,7 +18976,7 @@ var refPendingTableSpecificConfig = [...]string{
 func (s *state) refsOfTableSpecificConfig(o *pipelines.TableSpecificConfig, m *TableSpecificConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTableSpecificConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTableSpecificConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTableSpecificConfig[i]); n != nil {
@@ -18987,7 +19110,7 @@ var refPendingTikTokAdsOptions = [...]string{
 func (s *state) refsOfTikTokAdsOptions(o *pipelines.TikTokAdsOptions, m *TikTokAdsOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTikTokAdsOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTikTokAdsOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTikTokAdsOptions[i]); n != nil {
@@ -19053,7 +19176,7 @@ var refPendingTikTokAdsOptionsTikTokAdsCustomReportOptions = [...]string{
 func (s *state) refsOfTikTokAdsOptionsTikTokAdsCustomReportOptions(o *pipelines.TikTokAdsOptionsTikTokAdsCustomReportOptions, m *TikTokAdsOptionsTikTokAdsCustomReportOptionsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTikTokAdsOptionsTikTokAdsCustomReportOptions[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTikTokAdsOptionsTikTokAdsCustomReportOptions[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTikTokAdsOptionsTikTokAdsCustomReportOptions[i]); n != nil {
@@ -19107,7 +19230,7 @@ var refPendingTransformer = [...]string{
 func (s *state) refsOfTransformer(o *pipelines.Transformer, m *TransformerMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTransformer[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTransformer[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTransformer[i]); n != nil {
@@ -19173,7 +19296,7 @@ var refPendingDailySchedule = [...]string{
 func (s *state) refsOfDailySchedule(o *postgres.DailySchedule, m *DailyScheduleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDailySchedule[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDailySchedule[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDailySchedule[i]); n != nil {
@@ -19199,7 +19322,7 @@ var refPendingEndpointGroupSpec = [...]string{
 func (s *state) refsOfEndpointGroupSpec(o *postgres.EndpointGroupSpec, m *EndpointGroupSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEndpointGroupSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEndpointGroupSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEndpointGroupSpec[i]); n != nil {
@@ -19223,7 +19346,7 @@ var refPendingEndpointSettings = [...]string{
 func (s *state) refsOfEndpointSettings(o *postgres.EndpointSettings, m *EndpointSettingsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEndpointSettings[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEndpointSettings[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEndpointSettings[i]); n != nil {
@@ -19263,7 +19386,7 @@ var refPendingMonthlySchedule = [...]string{
 func (s *state) refsOfMonthlySchedule(o *postgres.MonthlySchedule, m *MonthlyScheduleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMonthlySchedule[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMonthlySchedule[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMonthlySchedule[i]); n != nil {
@@ -19315,7 +19438,7 @@ var refPendingProjectDefaultEndpointSettings = [...]string{
 func (s *state) refsOfProjectDefaultEndpointSettings(o *postgres.ProjectDefaultEndpointSettings, m *ProjectDefaultEndpointSettingsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingProjectDefaultEndpointSettings[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingProjectDefaultEndpointSettings[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingProjectDefaultEndpointSettings[i]); n != nil {
@@ -19365,7 +19488,7 @@ var refPendingRoleAttributes = [...]string{
 func (s *state) refsOfRoleAttributes(o *postgres.RoleAttributes, m *RoleAttributesMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRoleAttributes[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRoleAttributes[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRoleAttributes[i]); n != nil {
@@ -19392,7 +19515,7 @@ var refPendingScheduleCadence = [...]string{
 func (s *state) refsOfScheduleCadence(o *postgres.ScheduleCadence, m *ScheduleCadenceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingScheduleCadence[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingScheduleCadence[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingScheduleCadence[i]); n != nil {
@@ -19464,7 +19587,7 @@ var refPendingSyncedTableSyncedTableSpecTypeOverride = [...]string{
 func (s *state) refsOfSyncedTableSyncedTableSpecTypeOverride(o *postgres.SyncedTableSyncedTableSpecTypeOverride, m *SyncedTableSyncedTableSpecTypeOverrideMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedTableSyncedTableSpecTypeOverride[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedTableSyncedTableSpecTypeOverride[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedTableSyncedTableSpecTypeOverride[i]); n != nil {
@@ -19494,7 +19617,7 @@ var refPendingWeeklySchedule = [...]string{
 func (s *state) refsOfWeeklySchedule(o *postgres.WeeklySchedule, m *WeeklyScheduleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingWeeklySchedule[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingWeeklySchedule[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingWeeklySchedule[i]); n != nil {
@@ -19527,7 +19650,7 @@ var refPendingAlert = [...]string{
 func (s *state) refsOfAlert(o *resources.Alert, m *AlertMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAlert[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAlert[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAlert[i]); n != nil {
@@ -19687,7 +19810,7 @@ var refPendingApp = [...]string{
 func (s *state) refsOfApp(o *resources.App, m *AppMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingApp[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingApp[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingApp[i]); n != nil {
@@ -19958,7 +20081,7 @@ var refPendingAppConfig = [...]string{
 func (s *state) refsOfAppConfig(o *resources.AppConfig, m *AppConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAppConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAppConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAppConfig[i]); n != nil {
@@ -20042,7 +20165,7 @@ var refPendingCatalog = [...]string{
 func (s *state) refsOfCatalog(o *resources.Catalog, m *CatalogMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingCatalog[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingCatalog[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingCatalog[i]); n != nil {
@@ -20183,7 +20306,7 @@ var refPendingCluster = [...]string{
 func (s *state) refsOfCluster(o *resources.Cluster, m *ClusterMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingCluster[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingCluster[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingCluster[i]); n != nil {
@@ -20467,7 +20590,7 @@ var refPendingClusterPolicy = [...]string{
 func (s *state) refsOfClusterPolicy(o *resources.ClusterPolicy, m *ClusterPolicyMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingClusterPolicy[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingClusterPolicy[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingClusterPolicy[i]); n != nil {
@@ -20572,7 +20695,7 @@ var refPendingDashboard = [...]string{
 func (s *state) refsOfDashboard(o *resources.Dashboard, m *DashboardMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDashboard[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDashboard[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDashboard[i]); n != nil {
@@ -20669,7 +20792,7 @@ var refPendingDataQualityMonitor = [...]string{
 func (s *state) refsOfDataQualityMonitor(o *resources.DataQualityMonitor, m *DataQualityMonitorMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDataQualityMonitor[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDataQualityMonitor[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDataQualityMonitor[i]); n != nil {
@@ -20733,7 +20856,7 @@ var refPendingDatabaseCatalog = [...]string{
 func (s *state) refsOfDatabaseCatalog(o *resources.DatabaseCatalog, m *DatabaseCatalogMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDatabaseCatalog[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDatabaseCatalog[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDatabaseCatalog[i]); n != nil {
@@ -20799,7 +20922,7 @@ var refPendingDatabaseInstance = [...]string{
 func (s *state) refsOfDatabaseInstance(o *resources.DatabaseInstance, m *DatabaseInstanceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDatabaseInstance[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDatabaseInstance[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDatabaseInstance[i]); n != nil {
@@ -20966,7 +21089,7 @@ var refPendingExternalLocation = [...]string{
 func (s *state) refsOfExternalLocation(o *resources.ExternalLocation, m *ExternalLocationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingExternalLocation[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingExternalLocation[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingExternalLocation[i]); n != nil {
@@ -21066,7 +21189,7 @@ var refPendingFeature = [...]string{
 func (s *state) refsOfFeature(o *resources.Feature, m *FeatureMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFeature[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFeature[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFeature[i]); n != nil {
@@ -21209,7 +21332,7 @@ var refPendingFeatureSpec = [...]string{
 func (s *state) refsOfFeatureSpec(o *resources.FeatureSpec, m *FeatureSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFeatureSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFeatureSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFeatureSpec[i]); n != nil {
@@ -21309,7 +21432,7 @@ var refPendingGenieAgent = [...]string{
 func (s *state) refsOfGenieAgent(o *resources.GenieAgent, m *GenieAgentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieAgent[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieAgent[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieAgent[i]); n != nil {
@@ -21414,7 +21537,7 @@ var refPendingGenieSpace = [...]string{
 func (s *state) refsOfGenieSpace(o *resources.GenieSpace, m *GenieSpaceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingGenieSpace[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingGenieSpace[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingGenieSpace[i]); n != nil {
@@ -21506,7 +21629,7 @@ var refPendingInstancePool = [...]string{
 func (s *state) refsOfInstancePool(o *resources.InstancePool, m *InstancePoolMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingInstancePool[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingInstancePool[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingInstancePool[i]); n != nil {
@@ -21692,7 +21815,7 @@ var refPendingJob = [...]string{
 func (s *state) refsOfJob(o *resources.Job, m *JobMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJob[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJob[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJob[i]); n != nil {
@@ -22019,7 +22142,7 @@ var refPendingJobRun = [...]string{
 func (s *state) refsOfJobRun(o *resources.JobRun, m *JobRunMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobRun[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobRun[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobRun[i]); n != nil {
@@ -22206,7 +22329,7 @@ var refPendingJobRunLifecycle = [...]string{
 func (s *state) refsOfJobRunLifecycle(o *resources.JobRunLifecycle, m *JobRunLifecycleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobRunLifecycle[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobRunLifecycle[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobRunLifecycle[i]); n != nil {
@@ -22273,7 +22396,7 @@ var refPendingJobRunTrigger = [...]string{
 func (s *state) refsOfJobRunTrigger(o *resources.JobRunTrigger, m *JobRunTriggerMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobRunTrigger[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobRunTrigger[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobRunTrigger[i]); n != nil {
@@ -22306,7 +22429,7 @@ var refPendingJobRunTriggersState = [...]string{
 func (s *state) refsOfJobRunTriggersState(o *resources.JobRunTriggersState, m *JobRunTriggersStateMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingJobRunTriggersState[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingJobRunTriggersState[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingJobRunTriggersState[i]); n != nil {
@@ -22364,7 +22487,7 @@ var refPendingLifecycle = [...]string{
 func (s *state) refsOfLifecycle(o *resources.Lifecycle, m *LifecycleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLifecycle[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLifecycle[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLifecycle[i]); n != nil {
@@ -22407,7 +22530,7 @@ var refPendingLifecycleWithStarted = [...]string{
 func (s *state) refsOfLifecycleWithStarted(o *resources.LifecycleWithStarted, m *LifecycleWithStartedMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingLifecycleWithStarted[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingLifecycleWithStarted[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingLifecycleWithStarted[i]); n != nil {
@@ -22449,7 +22572,7 @@ var refPendingMaterializationSet = [...]string{
 func (s *state) refsOfMaterializationSet(o *resources.MaterializationSet, m *MaterializationSetMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMaterializationSet[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMaterializationSet[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMaterializationSet[i]); n != nil {
@@ -22510,7 +22633,7 @@ var refPendingMcpService = [...]string{
 func (s *state) refsOfMcpService(o *resources.McpService, m *McpServiceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMcpService[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMcpService[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMcpService[i]); n != nil {
@@ -22587,7 +22710,7 @@ var refPendingMlflowExperiment = [...]string{
 func (s *state) refsOfMlflowExperiment(o *resources.MlflowExperiment, m *MlflowExperimentMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMlflowExperiment[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMlflowExperiment[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMlflowExperiment[i]); n != nil {
@@ -22692,7 +22815,7 @@ var refPendingMlflowModel = [...]string{
 func (s *state) refsOfMlflowModel(o *resources.MlflowModel, m *MlflowModelMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingMlflowModel[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingMlflowModel[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingMlflowModel[i]); n != nil {
@@ -22788,7 +22911,7 @@ var refPendingModelProviderService = [...]string{
 func (s *state) refsOfModelProviderService(o *resources.ModelProviderService, m *ModelProviderServiceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelProviderService[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelProviderService[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelProviderService[i]); n != nil {
@@ -22864,7 +22987,7 @@ var refPendingModelService = [...]string{
 func (s *state) refsOfModelService(o *resources.ModelService, m *ModelServiceMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelService[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelService[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelService[i]); n != nil {
@@ -22946,7 +23069,7 @@ var refPendingModelServingEndpoint = [...]string{
 func (s *state) refsOfModelServingEndpoint(o *resources.ModelServingEndpoint, m *ModelServingEndpointMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingModelServingEndpoint[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingModelServingEndpoint[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingModelServingEndpoint[i]); n != nil {
@@ -23135,7 +23258,7 @@ var refPendingPipeline = [...]string{
 func (s *state) refsOfPipeline(o *resources.Pipeline, m *PipelineMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPipeline[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPipeline[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPipeline[i]); n != nil {
@@ -23435,7 +23558,7 @@ var refPendingPostgresBranch = [...]string{
 func (s *state) refsOfPostgresBranch(o *resources.PostgresBranch, m *PostgresBranchMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresBranch[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresBranch[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresBranch[i]); n != nil {
@@ -23517,7 +23640,7 @@ var refPendingPostgresCatalog = [...]string{
 func (s *state) refsOfPostgresCatalog(o *resources.PostgresCatalog, m *PostgresCatalogMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresCatalog[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresCatalog[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresCatalog[i]); n != nil {
@@ -23572,7 +23695,7 @@ var refPendingPostgresDataApi = [...]string{
 func (s *state) refsOfPostgresDataApi(o *resources.PostgresDataApi, m *PostgresDataApiMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresDataApi[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresDataApi[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresDataApi[i]); n != nil {
@@ -23663,7 +23786,7 @@ var refPendingPostgresDatabase = [...]string{
 func (s *state) refsOfPostgresDatabase(o *resources.PostgresDatabase, m *PostgresDatabaseMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresDatabase[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresDatabase[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresDatabase[i]); n != nil {
@@ -23722,7 +23845,7 @@ var refPendingPostgresEndpoint = [...]string{
 func (s *state) refsOfPostgresEndpoint(o *resources.PostgresEndpoint, m *PostgresEndpointMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresEndpoint[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresEndpoint[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresEndpoint[i]); n != nil {
@@ -23804,7 +23927,7 @@ var refPendingPostgresProject = [...]string{
 func (s *state) refsOfPostgresProject(o *resources.PostgresProject, m *PostgresProjectMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresProject[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresProject[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresProject[i]); n != nil {
@@ -23913,7 +24036,7 @@ var refPendingPostgresRole = [...]string{
 func (s *state) refsOfPostgresRole(o *resources.PostgresRole, m *PostgresRoleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresRole[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresRole[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresRole[i]); n != nil {
@@ -23988,7 +24111,7 @@ var refPendingPostgresSnapshotSchedule = [...]string{
 func (s *state) refsOfPostgresSnapshotSchedule(o *resources.PostgresSnapshotSchedule, m *PostgresSnapshotScheduleMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresSnapshotSchedule[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresSnapshotSchedule[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresSnapshotSchedule[i]); n != nil {
@@ -24053,7 +24176,7 @@ var refPendingPostgresSyncedTable = [...]string{
 func (s *state) refsOfPostgresSyncedTable(o *resources.PostgresSyncedTable, m *PostgresSyncedTableMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingPostgresSyncedTable[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingPostgresSyncedTable[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingPostgresSyncedTable[i]); n != nil {
@@ -24178,7 +24301,7 @@ var refPendingQualityMonitor = [...]string{
 func (s *state) refsOfQualityMonitor(o *resources.QualityMonitor, m *QualityMonitorMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingQualityMonitor[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingQualityMonitor[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingQualityMonitor[i]); n != nil {
@@ -24322,7 +24445,7 @@ var refPendingRegisteredModel = [...]string{
 func (s *state) refsOfRegisteredModel(o *resources.RegisteredModel, m *RegisteredModelMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRegisteredModel[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRegisteredModel[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRegisteredModel[i]); n != nil {
@@ -24429,7 +24552,7 @@ var refPendingSchema = [...]string{
 func (s *state) refsOfSchema(o *resources.Schema, m *SchemaMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSchema[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSchema[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSchema[i]); n != nil {
@@ -24525,7 +24648,7 @@ var refPendingSecret = [...]string{
 func (s *state) refsOfSecret(o *resources.Secret, m *SecretMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSecret[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSecret[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSecret[i]); n != nil {
@@ -24646,7 +24769,7 @@ var refPendingSecretScope = [...]string{
 func (s *state) refsOfSecretScope(o *resources.SecretScope, m *SecretScopeMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSecretScope[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSecretScope[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSecretScope[i]); n != nil {
@@ -24733,7 +24856,7 @@ var refPendingSnapshot = [...]string{
 func (s *state) refsOfSnapshot(o *resources.Snapshot, m *SnapshotMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSnapshot[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSnapshot[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSnapshot[i]); n != nil {
@@ -24811,7 +24934,7 @@ var refPendingSqlWarehouse = [...]string{
 func (s *state) refsOfSqlWarehouse(o *resources.SqlWarehouse, m *SqlWarehouseMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSqlWarehouse[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSqlWarehouse[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSqlWarehouse[i]); n != nil {
@@ -24926,7 +25049,7 @@ var refPendingSyncedDatabaseTable = [...]string{
 func (s *state) refsOfSyncedDatabaseTable(o *resources.SyncedDatabaseTable, m *SyncedDatabaseTableMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingSyncedDatabaseTable[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingSyncedDatabaseTable[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingSyncedDatabaseTable[i]); n != nil {
@@ -25003,7 +25126,7 @@ var refPendingVectorSearchEndpoint = [...]string{
 func (s *state) refsOfVectorSearchEndpoint(o *resources.VectorSearchEndpoint, m *VectorSearchEndpointMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingVectorSearchEndpoint[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingVectorSearchEndpoint[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingVectorSearchEndpoint[i]); n != nil {
@@ -25089,7 +25212,7 @@ var refPendingVectorSearchIndex = [...]string{
 func (s *state) refsOfVectorSearchIndex(o *resources.VectorSearchIndex, m *VectorSearchIndexMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingVectorSearchIndex[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingVectorSearchIndex[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingVectorSearchIndex[i]); n != nil {
@@ -25179,7 +25302,7 @@ var refPendingVolume = [...]string{
 func (s *state) refsOfVolume(o *resources.Volume, m *VolumeMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingVolume[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingVolume[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingVolume[i]); n != nil {
@@ -25269,7 +25392,7 @@ var refPendingAiGatewayConfig = [...]string{
 func (s *state) refsOfAiGatewayConfig(o *serving.AiGatewayConfig, m *AiGatewayConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiGatewayConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiGatewayConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiGatewayConfig[i]); n != nil {
@@ -25349,7 +25472,7 @@ var refPendingAiGatewayGuardrailParameters = [...]string{
 func (s *state) refsOfAiGatewayGuardrailParameters(o *serving.AiGatewayGuardrailParameters, m *AiGatewayGuardrailParametersMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiGatewayGuardrailParameters[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiGatewayGuardrailParameters[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiGatewayGuardrailParameters[i]); n != nil {
@@ -25411,7 +25534,7 @@ var refPendingAiGatewayGuardrails = [...]string{
 func (s *state) refsOfAiGatewayGuardrails(o *serving.AiGatewayGuardrails, m *AiGatewayGuardrailsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiGatewayGuardrails[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiGatewayGuardrails[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiGatewayGuardrails[i]); n != nil {
@@ -25453,7 +25576,7 @@ var refPendingAiGatewayInferenceTableConfig = [...]string{
 func (s *state) refsOfAiGatewayInferenceTableConfig(o *serving.AiGatewayInferenceTableConfig, m *AiGatewayInferenceTableConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiGatewayInferenceTableConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiGatewayInferenceTableConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiGatewayInferenceTableConfig[i]); n != nil {
@@ -25487,7 +25610,7 @@ var refPendingAiGatewayRateLimit = [...]string{
 func (s *state) refsOfAiGatewayRateLimit(o *serving.AiGatewayRateLimit, m *AiGatewayRateLimitMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiGatewayRateLimit[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiGatewayRateLimit[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiGatewayRateLimit[i]); n != nil {
@@ -25520,7 +25643,7 @@ var refPendingAiGatewayUsageTrackingConfig = [...]string{
 func (s *state) refsOfAiGatewayUsageTrackingConfig(o *serving.AiGatewayUsageTrackingConfig, m *AiGatewayUsageTrackingConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAiGatewayUsageTrackingConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAiGatewayUsageTrackingConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAiGatewayUsageTrackingConfig[i]); n != nil {
@@ -25592,7 +25715,7 @@ var refPendingAutoCaptureConfigInput = [...]string{
 func (s *state) refsOfAutoCaptureConfigInput(o *serving.AutoCaptureConfigInput, m *AutoCaptureConfigInputMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAutoCaptureConfigInput[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAutoCaptureConfigInput[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAutoCaptureConfigInput[i]); n != nil {
@@ -25647,7 +25770,7 @@ var refPendingCustomProviderConfig = [...]string{
 func (s *state) refsOfCustomProviderConfig(o *serving.CustomProviderConfig, m *CustomProviderConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingCustomProviderConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingCustomProviderConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingCustomProviderConfig[i]); n != nil {
@@ -25705,7 +25828,7 @@ var refPendingEmailNotifications = [...]string{
 func (s *state) refsOfEmailNotifications(o *serving.EmailNotifications, m *EmailNotificationsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEmailNotifications[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEmailNotifications[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEmailNotifications[i]); n != nil {
@@ -25754,7 +25877,7 @@ var refPendingEndpointCoreConfigInput = [...]string{
 func (s *state) refsOfEndpointCoreConfigInput(o *serving.EndpointCoreConfigInput, m *EndpointCoreConfigInputMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEndpointCoreConfigInput[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEndpointCoreConfigInput[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEndpointCoreConfigInput[i]); n != nil {
@@ -25847,7 +25970,7 @@ var refPendingExternalModel = [...]string{
 func (s *state) refsOfExternalModel(o *serving.ExternalModel, m *ExternalModelMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingExternalModel[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingExternalModel[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingExternalModel[i]); n != nil {
@@ -25961,7 +26084,7 @@ var refPendingFallbackConfig = [...]string{
 func (s *state) refsOfFallbackConfig(o *serving.FallbackConfig, m *FallbackConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingFallbackConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingFallbackConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingFallbackConfig[i]); n != nil {
@@ -26045,7 +26168,7 @@ var refPendingserving_RateLimit = [...]string{
 func (s *state) refsOfserving_RateLimit(o *serving.RateLimit, m *serving_RateLimitMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingserving_RateLimit[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingserving_RateLimit[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingserving_RateLimit[i]); n != nil {
@@ -26075,7 +26198,7 @@ var refPendingRoute = [...]string{
 func (s *state) refsOfRoute(o *serving.Route, m *RouteMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingRoute[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingRoute[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingRoute[i]); n != nil {
@@ -26115,7 +26238,7 @@ var refPendingServedEntityInput = [...]string{
 func (s *state) refsOfServedEntityInput(o *serving.ServedEntityInput, m *ServedEntityInputMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingServedEntityInput[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingServedEntityInput[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingServedEntityInput[i]); n != nil {
@@ -26188,7 +26311,7 @@ var refPendingServedModelInput = [...]string{
 func (s *state) refsOfServedModelInput(o *serving.ServedModelInput, m *ServedModelInputMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingServedModelInput[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingServedModelInput[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingServedModelInput[i]); n != nil {
@@ -26247,7 +26370,7 @@ var refPendingTelemetryConfig = [...]string{
 func (s *state) refsOfTelemetryConfig(o *serving.TelemetryConfig, m *TelemetryConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTelemetryConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTelemetryConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTelemetryConfig[i]); n != nil {
@@ -26303,7 +26426,7 @@ var refPendingTelemetryInferenceTableConfig = [...]string{
 func (s *state) refsOfTelemetryInferenceTableConfig(o *serving.TelemetryInferenceTableConfig, m *TelemetryInferenceTableConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTelemetryInferenceTableConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTelemetryInferenceTableConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTelemetryInferenceTableConfig[i]); n != nil {
@@ -26330,7 +26453,7 @@ var refPendingTrafficConfig = [...]string{
 func (s *state) refsOfTrafficConfig(o *serving.TrafficConfig, m *TrafficConfigMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTrafficConfig[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTrafficConfig[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTrafficConfig[i]); n != nil {
@@ -26427,7 +26550,7 @@ var refPendingAlertV2Evaluation = [...]string{
 func (s *state) refsOfAlertV2Evaluation(o *sql.AlertV2Evaluation, m *AlertV2EvaluationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAlertV2Evaluation[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAlertV2Evaluation[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAlertV2Evaluation[i]); n != nil {
@@ -26489,7 +26612,7 @@ var refPendingAlertV2Notification = [...]string{
 func (s *state) refsOfAlertV2Notification(o *sql.AlertV2Notification, m *AlertV2NotificationMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAlertV2Notification[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAlertV2Notification[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAlertV2Notification[i]); n != nil {
@@ -26531,7 +26654,7 @@ var refPendingAlertV2Operand = [...]string{
 func (s *state) refsOfAlertV2Operand(o *sql.AlertV2Operand, m *AlertV2OperandMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAlertV2Operand[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAlertV2Operand[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAlertV2Operand[i]); n != nil {
@@ -26586,7 +26709,7 @@ var refPendingAlertV2OperandValue = [...]string{
 func (s *state) refsOfAlertV2OperandValue(o *sql.AlertV2OperandValue, m *AlertV2OperandValueMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingAlertV2OperandValue[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingAlertV2OperandValue[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingAlertV2OperandValue[i]); n != nil {
@@ -26661,7 +26784,7 @@ var refPendingEndpointTags = [...]string{
 func (s *state) refsOfEndpointTags(o *sql.EndpointTags, m *EndpointTagsMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEndpointTags[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEndpointTags[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEndpointTags[i]); n != nil {
@@ -26748,7 +26871,7 @@ var refPendingTargetVariable = [...]string{
 func (s *state) refsOfTargetVariable(o *variable.TargetVariable, m *TargetVariableMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingTargetVariable[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingTargetVariable[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingTargetVariable[i]); n != nil {
@@ -26794,7 +26917,7 @@ var refPendingVariable = [...]string{
 func (s *state) refsOfVariable(o *variable.Variable, m *VariableMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingVariable[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingVariable[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingVariable[i]); n != nil {
@@ -26842,7 +26965,7 @@ var refPendingDeltaSyncVectorIndexSpecRequest = [...]string{
 func (s *state) refsOfDeltaSyncVectorIndexSpecRequest(o *vectorsearch.DeltaSyncVectorIndexSpecRequest, m *DeltaSyncVectorIndexSpecRequestMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDeltaSyncVectorIndexSpecRequest[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDeltaSyncVectorIndexSpecRequest[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDeltaSyncVectorIndexSpecRequest[i]); n != nil {
@@ -26932,7 +27055,7 @@ var refPendingDirectAccessVectorIndexSpec = [...]string{
 func (s *state) refsOfDirectAccessVectorIndexSpec(o *vectorsearch.DirectAccessVectorIndexSpec, m *DirectAccessVectorIndexSpecMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingDirectAccessVectorIndexSpec[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingDirectAccessVectorIndexSpec[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingDirectAccessVectorIndexSpec[i]); n != nil {
@@ -27005,7 +27128,7 @@ var refPendingEmbeddingVectorColumn = [...]string{
 func (s *state) refsOfEmbeddingVectorColumn(o *vectorsearch.EmbeddingVectorColumn, m *EmbeddingVectorColumnMeta) {
 	if m != nil {
 		for i := range m.F {
-			if m.F[i].Ref == 0 || refPendingEmbeddingVectorColumn[i] == "" {
+			if m.F[i].Ref == 0 || m.F[i].Pres != Set || refPendingEmbeddingVectorColumn[i] == "" {
 				continue
 			}
 			if d, n := s.refPending(&m.F[i], refPendingEmbeddingVectorColumn[i]); n != nil {
@@ -27515,13 +27638,17 @@ func (s *state) setBundleMode(v rt.Opt[string]) {
 }
 
 func (s *state) resolveBundleMode() {
-	v := s.getBundleMode()
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleMode(r)
+	if m2.F[fBundle_Mode].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Mode))); r.V != string(c1.Mode) {
+		c1.Mode = config.Mode(r.V)
 	}
 }
 
@@ -27601,13 +27728,17 @@ func (s *state) setBundleClusterId(v rt.Opt[string]) {
 }
 
 func (s *state) resolveBundleClusterId() {
-	v := s.getBundleClusterId()
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleClusterId(r)
+	if m2.F[fBundle_ClusterId].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.ClusterId))); r.V != string(c1.ClusterId) {
+		c1.ClusterId = string(r.V)
 	}
 }
 
@@ -27732,13 +27863,17 @@ func (s *state) setBundleTarget(v rt.Opt[string]) {
 }
 
 func (s *state) resolveBundleTarget() {
-	v := s.getBundleTarget()
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleTarget(r)
+	if m2.F[fBundle_Target].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Target))); r.V != string(c1.Target) {
+		c1.Target = string(r.V)
 	}
 }
 
@@ -27888,27 +28023,18 @@ func (s *state) setBundleEnvironment(v rt.Opt[string]) {
 	}
 }
 
-func (s *state) getBundleEnvironment() rt.Opt[string] {
+func (s *state) resolveBundleEnvironment() {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
 	m2 := m0.BundleMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
-	}
-	if m2.F[fBundle_Environment].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c1.Environment))
-}
-
-func (s *state) resolveBundleEnvironment() {
-	v := s.getBundleEnvironment()
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleEnvironment(r)
+	if m2.F[fBundle_Environment].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.Environment))); r.V != string(c1.Environment) {
+		c1.Environment = string(r.V)
 	}
 }
 
@@ -27986,6 +28112,26 @@ func (s *state) setBundleGitBranch(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveBundleGitBranch() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return
+	}
+	if m4.F[fGit_Branch].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.Branch))); r.V != string(c3.Branch) {
+		c3.Branch = string(r.V)
+	}
+}
+
 func (s *state) getBundleGitBranch() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -28002,17 +28148,6 @@ func (s *state) getBundleGitBranch() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c3.Branch))
-}
-
-func (s *state) resolveBundleGitBranch() {
-	v := s.getBundleGitBranch()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleGitBranch(r)
-	}
 }
 
 func (s *state) setBundleGitCommit(v rt.Opt[string]) {
@@ -28036,6 +28171,26 @@ func (s *state) setBundleGitCommit(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveBundleGitCommit() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return
+	}
+	if m4.F[fGit_Commit].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.Commit))); r.V != string(c3.Commit) {
+		c3.Commit = string(r.V)
+	}
+}
+
 func (s *state) getBundleGitCommit() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -28052,17 +28207,6 @@ func (s *state) getBundleGitCommit() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c3.Commit))
-}
-
-func (s *state) resolveBundleGitCommit() {
-	v := s.getBundleGitCommit()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleGitCommit(r)
-	}
 }
 
 func (s *state) setBundleGitOriginUrl(v rt.Opt[string]) {
@@ -28086,6 +28230,26 @@ func (s *state) setBundleGitOriginUrl(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveBundleGitOriginUrl() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return
+	}
+	if m4.F[fGit_OriginUrl].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.OriginURL))); r.V != string(c3.OriginURL) {
+		c3.OriginURL = string(r.V)
+	}
+}
+
 func (s *state) getBundleGitOriginUrl() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -28102,17 +28266,6 @@ func (s *state) getBundleGitOriginUrl() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c3.OriginURL))
-}
-
-func (s *state) resolveBundleGitOriginUrl() {
-	v := s.getBundleGitOriginUrl()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleGitOriginUrl(r)
-	}
 }
 
 func (s *state) setBundleGitActualBranch(v rt.Opt[string]) {
@@ -28136,32 +28289,23 @@ func (s *state) setBundleGitActualBranch(v rt.Opt[string]) {
 	}
 }
 
-func (s *state) getBundleGitActualBranch() rt.Opt[string] {
+func (s *state) resolveBundleGitActualBranch() {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
 	m2 := m0.BundleMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	c3 := &c1.Git
 	m4 := m2.GitMeta
 	if m4 == nil {
-		return rt.Opt[string]{}
-	}
-	if m4.F[fGit_ActualBranch].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c3.ActualBranch))
-}
-
-func (s *state) resolveBundleGitActualBranch() {
-	v := s.getBundleGitActualBranch()
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleGitActualBranch(r)
+	if m4.F[fGit_ActualBranch].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.ActualBranch))); r.V != string(c3.ActualBranch) {
+		c3.ActualBranch = string(r.V)
 	}
 }
 
@@ -28303,32 +28447,23 @@ func (s *state) setBundleGitBundleRootPath(v rt.Opt[string]) {
 	}
 }
 
-func (s *state) getBundleGitBundleRootPath() rt.Opt[string] {
+func (s *state) resolveBundleGitBundleRootPath() {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
 	m2 := m0.BundleMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	c3 := &c1.Git
 	m4 := m2.GitMeta
 	if m4 == nil {
-		return rt.Opt[string]{}
-	}
-	if m4.F[fGit_BundleRootPath].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c3.BundleRootPath))
-}
-
-func (s *state) resolveBundleGitBundleRootPath() {
-	v := s.getBundleGitBundleRootPath()
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setBundleGitBundleRootPath(r)
+	if m4.F[fGit_BundleRootPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.BundleRootPath))); r.V != string(c3.BundleRootPath) {
+		c3.BundleRootPath = string(r.V)
 	}
 }
 
@@ -29077,35 +29212,26 @@ func (s *state) setWorkspaceCurrentUserShortName(v rt.Opt[string]) {
 	}
 }
 
-func (s *state) getWorkspaceCurrentUserShortName() rt.Opt[string] {
+func (s *state) resolveWorkspaceCurrentUserShortName() {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if c1.CurrentUser == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	c3 := c1.CurrentUser
 	m4 := m2.CurrentUserMeta
 	if m4 == nil {
-		return rt.Opt[string]{}
-	}
-	if m4.F[fUser_ShortName].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c3.ShortName))
-}
-
-func (s *state) resolveWorkspaceCurrentUserShortName() {
-	v := s.getWorkspaceCurrentUserShortName()
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setWorkspaceCurrentUserShortName(r)
+	if m4.F[fUser_ShortName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.ShortName))); r.V != string(c3.ShortName) {
+		c3.ShortName = string(r.V)
 	}
 }
 
@@ -29133,35 +29259,26 @@ func (s *state) setWorkspaceCurrentUserDomainFriendlyName(v rt.Opt[string]) {
 	}
 }
 
-func (s *state) getWorkspaceCurrentUserDomainFriendlyName() rt.Opt[string] {
+func (s *state) resolveWorkspaceCurrentUserDomainFriendlyName() {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
 	m2 := m0.WorkspaceMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if c1.CurrentUser == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	c3 := c1.CurrentUser
 	m4 := m2.CurrentUserMeta
 	if m4 == nil {
-		return rt.Opt[string]{}
-	}
-	if m4.F[fUser_DomainFriendlyName].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c3.DomainFriendlyName))
-}
-
-func (s *state) resolveWorkspaceCurrentUserDomainFriendlyName() {
-	v := s.getWorkspaceCurrentUserDomainFriendlyName()
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setWorkspaceCurrentUserDomainFriendlyName(r)
+	if m4.F[fUser_DomainFriendlyName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.DomainFriendlyName))); r.V != string(c3.DomainFriendlyName) {
+		c3.DomainFriendlyName = string(r.V)
 	}
 }
 
@@ -29298,6 +29415,21 @@ func (s *state) setWorkspaceSyncMode(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveWorkspaceSyncMode() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_SyncMode].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.SyncMode))); r.V != string(c1.SyncMode) {
+		c1.SyncMode = config.SyncMode(r.V)
+	}
+}
+
 func (s *state) getWorkspaceSyncMode() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -29309,17 +29441,6 @@ func (s *state) getWorkspaceSyncMode() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.SyncMode))
-}
-
-func (s *state) resolveWorkspaceSyncMode() {
-	v := s.getWorkspaceSyncMode()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setWorkspaceSyncMode(r)
-	}
 }
 
 func (s *state) macroMap73(xs rt.Opt[[]string], ms []FieldMeta) rt.Opt[[]string] {
@@ -29420,6 +29541,21 @@ func (s *state) setWorkspaceRootPath(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveWorkspaceRootPath() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_RootPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.RootPath))); r.V != string(c1.RootPath) {
+		c1.RootPath = string(r.V)
+	}
+}
+
 func (s *state) getWorkspaceRootPath() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -29431,17 +29567,6 @@ func (s *state) getWorkspaceRootPath() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.RootPath))
-}
-
-func (s *state) resolveWorkspaceRootPath() {
-	v := s.getWorkspaceRootPath()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setWorkspaceRootPath(r)
-	}
 }
 
 func (s *state) getWorkspaceCurrentUserUserName() rt.Opt[string] {
@@ -29476,6 +29601,27 @@ func (s *state) getUserWorkspaceRootPath() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.RootPath))
+}
+
+func (s *state) getWorkspaceCurrentUserShortName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fUser_ShortName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.ShortName))
 }
 
 func (s *state) macroExists79(xs rt.Opt[[]string]) rt.Opt[bool] {
@@ -29658,6 +29804,21 @@ func (s *state) setWorkspaceFilePath(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveWorkspaceFilePath() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_FilePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.FilePath))); r.V != string(c1.FilePath) {
+		c1.FilePath = string(r.V)
+	}
+}
+
 func (s *state) getWorkspaceFilePath() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -29669,17 +29830,6 @@ func (s *state) getWorkspaceFilePath() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.FilePath))
-}
-
-func (s *state) resolveWorkspaceFilePath() {
-	v := s.getWorkspaceFilePath()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setWorkspaceFilePath(r)
-	}
 }
 
 func (s *state) hasUserWorkspaceFilePath() bool {
@@ -29712,6 +29862,21 @@ func (s *state) setWorkspaceArtifactPath(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveWorkspaceArtifactPath() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_ArtifactPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.ArtifactPath))); r.V != string(c1.ArtifactPath) {
+		c1.ArtifactPath = string(r.V)
+	}
+}
+
 func (s *state) getWorkspaceArtifactPath() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -29723,17 +29888,6 @@ func (s *state) getWorkspaceArtifactPath() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.ArtifactPath))
-}
-
-func (s *state) resolveWorkspaceArtifactPath() {
-	v := s.getWorkspaceArtifactPath()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setWorkspaceArtifactPath(r)
-	}
 }
 
 func (s *state) setWorkspaceResourcePath(v rt.Opt[string]) {
@@ -29752,6 +29906,21 @@ func (s *state) setWorkspaceResourcePath(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveWorkspaceResourcePath() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_ResourcePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.ResourcePath))); r.V != string(c1.ResourcePath) {
+		c1.ResourcePath = string(r.V)
+	}
+}
+
 func (s *state) getWorkspaceResourcePath() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -29763,17 +29932,6 @@ func (s *state) getWorkspaceResourcePath() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.ResourcePath))
-}
-
-func (s *state) resolveWorkspaceResourcePath() {
-	v := s.getWorkspaceResourcePath()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setWorkspaceResourcePath(r)
-	}
 }
 
 func (s *state) setWorkspaceStatePath(v rt.Opt[string]) {
@@ -29792,6 +29950,21 @@ func (s *state) setWorkspaceStatePath(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolveWorkspaceStatePath() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fWorkspace_StatePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.StatePath))); r.V != string(c1.StatePath) {
+		c1.StatePath = string(r.V)
+	}
+}
+
 func (s *state) getWorkspaceStatePath() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Workspace
@@ -29803,17 +29976,6 @@ func (s *state) getWorkspaceStatePath() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.StatePath))
-}
-
-func (s *state) resolveWorkspaceStatePath() {
-	v := s.getWorkspaceStatePath()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setWorkspaceStatePath(r)
-	}
 }
 
 func (s *state) setVariablesValue(k0 rt.Opt[string], v rt.Opt[any]) {
@@ -29876,6 +30038,21 @@ func (s *state) setDPresetsNamePrefix(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolvePresetsNamePrefix() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fPresets_NamePrefix].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.NamePrefix))); r.V != string(c1.NamePrefix) {
+		c1.NamePrefix = string(r.V)
+	}
+}
+
 func (s *state) getPresetsNamePrefix() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Presets
@@ -29887,17 +30064,6 @@ func (s *state) getPresetsNamePrefix() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.NamePrefix))
-}
-
-func (s *state) resolvePresetsNamePrefix() {
-	v := s.getPresetsNamePrefix()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDPresetsNamePrefix(r)
-	}
 }
 
 func (s *state) setPresetsNamePrefix(v rt.Opt[string]) {
@@ -29936,6 +30102,27 @@ func (s *state) hasWorkspaceCurrentUserDomainFriendlyName() bool {
 	}
 	_ = c3
 	return true
+}
+
+func (s *state) getWorkspaceCurrentUserDomainFriendlyName() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if c1.CurrentUser == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fUser_DomainFriendlyName].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.DomainFriendlyName))
 }
 
 func (s *state) entryHasPresetsTags(k rt.Opt[string]) bool {
@@ -30164,6 +30351,21 @@ func (s *state) setDPresetsTriggerPauseStatus(v rt.Opt[string]) {
 	}
 }
 
+func (s *state) resolvePresetsTriggerPauseStatus() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Presets
+	m2 := m0.PresetsMeta
+	if m2 == nil {
+		return
+	}
+	if m2.F[fPresets_TriggerPauseStatus].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c1.TriggerPauseStatus))); r.V != string(c1.TriggerPauseStatus) {
+		c1.TriggerPauseStatus = string(r.V)
+	}
+}
+
 func (s *state) getPresetsTriggerPauseStatus() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Presets
@@ -30175,17 +30377,6 @@ func (s *state) getPresetsTriggerPauseStatus() rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c1.TriggerPauseStatus))
-}
-
-func (s *state) resolvePresetsTriggerPauseStatus() {
-	v := s.getPresetsTriggerPauseStatus()
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDPresetsTriggerPauseStatus(r)
-	}
 }
 
 func (s *state) hasPresetsTriggerPauseStatus() bool {
@@ -30300,13 +30491,28 @@ func (s *state) setResourcesAppsName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesAppsName(k0 rt.Opt[string]) {
-	v := s.getResourcesAppsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesAppsName(k0, r)
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fApp_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.App.Name))); r.V != string(c5.App.Name) {
+		c5.App.Name = string(r.V)
 	}
 }
 
@@ -30359,13 +30565,28 @@ func (s *state) setResourcesCatalogsName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesCatalogsName(k0 rt.Opt[string]) {
-	v := s.getResourcesCatalogsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesCatalogsName(k0, r)
+	mc3, mm4 := c1.Catalogs, m2.CatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fCatalog_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateCatalog.Name))); r.V != string(c5.CreateCatalog.Name) {
+		c5.CreateCatalog.Name = string(r.V)
 	}
 }
 
@@ -30418,13 +30639,28 @@ func (s *state) setResourcesClusterPoliciesName(k0 rt.Opt[string], v rt.Opt[stri
 }
 
 func (s *state) resolveResourcesClusterPoliciesName(k0 rt.Opt[string]) {
-	v := s.getResourcesClusterPoliciesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesClusterPoliciesName(k0, r)
+	mc3, mm4 := c1.ClusterPolicies, m2.ClusterPoliciesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fClusterPolicy_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreatePolicy.Name))); r.V != string(c5.CreatePolicy.Name) {
+		c5.CreatePolicy.Name = string(r.V)
 	}
 }
 
@@ -30477,13 +30713,28 @@ func (s *state) setResourcesDatabaseCatalogsName(k0 rt.Opt[string], v rt.Opt[str
 }
 
 func (s *state) resolveResourcesDatabaseCatalogsName(k0 rt.Opt[string]) {
-	v := s.getResourcesDatabaseCatalogsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesDatabaseCatalogsName(k0, r)
+	mc3, mm4 := c1.DatabaseCatalogs, m2.DatabaseCatalogsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fDatabaseCatalog_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.DatabaseCatalog.Name))); r.V != string(c5.DatabaseCatalog.Name) {
+		c5.DatabaseCatalog.Name = string(r.V)
 	}
 }
 
@@ -30536,13 +30787,28 @@ func (s *state) setResourcesDatabaseInstancesName(k0 rt.Opt[string], v rt.Opt[st
 }
 
 func (s *state) resolveResourcesDatabaseInstancesName(k0 rt.Opt[string]) {
-	v := s.getResourcesDatabaseInstancesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesDatabaseInstancesName(k0, r)
+	mc3, mm4 := c1.DatabaseInstances, m2.DatabaseInstancesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fDatabaseInstance_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.DatabaseInstance.Name))); r.V != string(c5.DatabaseInstance.Name) {
+		c5.DatabaseInstance.Name = string(r.V)
 	}
 }
 
@@ -30595,13 +30861,28 @@ func (s *state) setResourcesExperimentsName(k0 rt.Opt[string], v rt.Opt[string])
 }
 
 func (s *state) resolveResourcesExperimentsName(k0 rt.Opt[string]) {
-	v := s.getResourcesExperimentsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesExperimentsName(k0, r)
+	mc3, mm4 := c1.Experiments, m2.ExperimentsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fMlflowExperiment_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateExperiment.Name))); r.V != string(c5.CreateExperiment.Name) {
+		c5.CreateExperiment.Name = string(r.V)
 	}
 }
 
@@ -30654,13 +30935,28 @@ func (s *state) setResourcesExternalLocationsName(k0 rt.Opt[string], v rt.Opt[st
 }
 
 func (s *state) resolveResourcesExternalLocationsName(k0 rt.Opt[string]) {
-	v := s.getResourcesExternalLocationsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesExternalLocationsName(k0, r)
+	mc3, mm4 := c1.ExternalLocations, m2.ExternalLocationsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fExternalLocation_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateExternalLocation.Name))); r.V != string(c5.CreateExternalLocation.Name) {
+		c5.CreateExternalLocation.Name = string(r.V)
 	}
 }
 
@@ -30713,13 +31009,28 @@ func (s *state) setResourcesFeatureSpecsName(k0 rt.Opt[string], v rt.Opt[string]
 }
 
 func (s *state) resolveResourcesFeatureSpecsName(k0 rt.Opt[string]) {
-	v := s.getResourcesFeatureSpecsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesFeatureSpecsName(k0, r)
+	mc3, mm4 := c1.FeatureSpecs, m2.FeatureSpecsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fFeatureSpec_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.FeatureSpec.Name))); r.V != string(c5.FeatureSpec.Name) {
+		c5.FeatureSpec.Name = string(r.V)
 	}
 }
 
@@ -30772,13 +31083,28 @@ func (s *state) setResourcesFeaturesName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesFeaturesName(k0 rt.Opt[string]) {
-	v := s.getResourcesFeaturesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesFeaturesName(k0, r)
+	mc3, mm4 := c1.Features, m2.FeaturesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fFeature_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.Feature.Name))); r.V != string(c5.Feature.Name) {
+		c5.Feature.Name = string(r.V)
 	}
 }
 
@@ -30831,13 +31157,28 @@ func (s *state) setResourcesGenieAgentsName(k0 rt.Opt[string], v rt.Opt[string])
 }
 
 func (s *state) resolveResourcesGenieAgentsName(k0 rt.Opt[string]) {
-	v := s.getResourcesGenieAgentsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesGenieAgentsName(k0, r)
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fGenieAgent_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.GenieAgentConfig.GenieAgent.Name))); r.V != string(c5.GenieAgentConfig.GenieAgent.Name) {
+		c5.GenieAgentConfig.GenieAgent.Name = string(r.V)
 	}
 }
 
@@ -30890,13 +31231,28 @@ func (s *state) setResourcesJobsName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesJobsName(k0 rt.Opt[string]) {
-	v := s.getResourcesJobsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsName(k0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fJob_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.JobSettings.Name))); r.V != string(c5.JobSettings.Name) {
+		c5.JobSettings.Name = string(r.V)
 	}
 }
 
@@ -30978,13 +31334,28 @@ func (s *state) setResourcesModelServingEndpointsName(k0 rt.Opt[string], v rt.Op
 }
 
 func (s *state) resolveResourcesModelServingEndpointsName(k0 rt.Opt[string]) {
-	v := s.getResourcesModelServingEndpointsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesModelServingEndpointsName(k0, r)
+	mc3, mm4 := c1.ModelServingEndpoints, m2.ModelServingEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fModelServingEndpoint_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateServingEndpoint.Name))); r.V != string(c5.CreateServingEndpoint.Name) {
+		c5.CreateServingEndpoint.Name = string(r.V)
 	}
 }
 
@@ -31037,13 +31408,28 @@ func (s *state) setResourcesModelsName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesModelsName(k0 rt.Opt[string]) {
-	v := s.getResourcesModelsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesModelsName(k0, r)
+	mc3, mm4 := c1.Models, m2.ModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fMlflowModel_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateModelRequest.Name))); r.V != string(c5.CreateModelRequest.Name) {
+		c5.CreateModelRequest.Name = string(r.V)
 	}
 }
 
@@ -31096,13 +31482,28 @@ func (s *state) setResourcesPipelinesName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesPipelinesName(k0 rt.Opt[string]) {
-	v := s.getResourcesPipelinesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesName(k0, r)
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fPipeline_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreatePipeline.Name))); r.V != string(c5.CreatePipeline.Name) {
+		c5.CreatePipeline.Name = string(r.V)
 	}
 }
 
@@ -31155,13 +31556,28 @@ func (s *state) setResourcesRegisteredModelsName(k0 rt.Opt[string], v rt.Opt[str
 }
 
 func (s *state) resolveResourcesRegisteredModelsName(k0 rt.Opt[string]) {
-	v := s.getResourcesRegisteredModelsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesRegisteredModelsName(k0, r)
+	mc3, mm4 := c1.RegisteredModels, m2.RegisteredModelsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fRegisteredModel_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateRegisteredModelRequest.Name))); r.V != string(c5.CreateRegisteredModelRequest.Name) {
+		c5.CreateRegisteredModelRequest.Name = string(r.V)
 	}
 }
 
@@ -31233,13 +31649,28 @@ func (s *state) setResourcesSchemasName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesSchemasName(k0 rt.Opt[string]) {
-	v := s.getResourcesSchemasName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesSchemasName(k0, r)
+	mc3, mm4 := c1.Schemas, m2.SchemasMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fSchema_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateSchema.Name))); r.V != string(c5.CreateSchema.Name) {
+		c5.CreateSchema.Name = string(r.V)
 	}
 }
 
@@ -31292,13 +31723,28 @@ func (s *state) setResourcesSecretScopesName(k0 rt.Opt[string], v rt.Opt[string]
 }
 
 func (s *state) resolveResourcesSecretScopesName(k0 rt.Opt[string]) {
-	v := s.getResourcesSecretScopesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesSecretScopesName(k0, r)
+	mc3, mm4 := c1.SecretScopes, m2.SecretScopesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fSecretScope_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.Name))); r.V != string(c5.Name) {
+		c5.Name = string(r.V)
 	}
 }
 
@@ -31351,13 +31797,28 @@ func (s *state) setResourcesSecretsName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesSecretsName(k0 rt.Opt[string]) {
-	v := s.getResourcesSecretsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesSecretsName(k0, r)
+	mc3, mm4 := c1.Secrets, m2.SecretsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fSecret_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.Secret.Name))); r.V != string(c5.Secret.Name) {
+		c5.Secret.Name = string(r.V)
 	}
 }
 
@@ -31410,13 +31871,28 @@ func (s *state) setResourcesSqlWarehousesName(k0 rt.Opt[string], v rt.Opt[string
 }
 
 func (s *state) resolveResourcesSqlWarehousesName(k0 rt.Opt[string]) {
-	v := s.getResourcesSqlWarehousesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesSqlWarehousesName(k0, r)
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fSqlWarehouse_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateWarehouseRequest.Name))); r.V != string(c5.CreateWarehouseRequest.Name) {
+		c5.CreateWarehouseRequest.Name = string(r.V)
 	}
 }
 
@@ -31469,13 +31945,28 @@ func (s *state) setResourcesSyncedDatabaseTablesName(k0 rt.Opt[string], v rt.Opt
 }
 
 func (s *state) resolveResourcesSyncedDatabaseTablesName(k0 rt.Opt[string]) {
-	v := s.getResourcesSyncedDatabaseTablesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesSyncedDatabaseTablesName(k0, r)
+	mc3, mm4 := c1.SyncedDatabaseTables, m2.SyncedDatabaseTablesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fSyncedDatabaseTable_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.SyncedDatabaseTable.Name))); r.V != string(c5.SyncedDatabaseTable.Name) {
+		c5.SyncedDatabaseTable.Name = string(r.V)
 	}
 }
 
@@ -31528,13 +32019,28 @@ func (s *state) setResourcesVectorSearchEndpointsName(k0 rt.Opt[string], v rt.Op
 }
 
 func (s *state) resolveResourcesVectorSearchEndpointsName(k0 rt.Opt[string]) {
-	v := s.getResourcesVectorSearchEndpointsName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesVectorSearchEndpointsName(k0, r)
+	mc3, mm4 := c1.VectorSearchEndpoints, m2.VectorSearchEndpointsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fVectorSearchEndpoint_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateEndpoint.Name))); r.V != string(c5.CreateEndpoint.Name) {
+		c5.CreateEndpoint.Name = string(r.V)
 	}
 }
 
@@ -31587,13 +32093,28 @@ func (s *state) setResourcesVectorSearchIndexesName(k0 rt.Opt[string], v rt.Opt[
 }
 
 func (s *state) resolveResourcesVectorSearchIndexesName(k0 rt.Opt[string]) {
-	v := s.getResourcesVectorSearchIndexesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesVectorSearchIndexesName(k0, r)
+	mc3, mm4 := c1.VectorSearchIndexes, m2.VectorSearchIndexesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fVectorSearchIndex_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateVectorIndexRequest.Name))); r.V != string(c5.CreateVectorIndexRequest.Name) {
+		c5.CreateVectorIndexRequest.Name = string(r.V)
 	}
 }
 
@@ -31646,13 +32167,28 @@ func (s *state) setResourcesVolumesName(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveResourcesVolumesName(k0 rt.Opt[string]) {
-	v := s.getResourcesVolumesName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesVolumesName(k0, r)
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fVolume_Name].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateVolumeRequestContent.Name))); r.V != string(c5.CreateVolumeRequestContent.Name) {
+		c5.CreateVolumeRequestContent.Name = string(r.V)
 	}
 }
 
@@ -31705,13 +32241,28 @@ func (s *state) setResourcesAlertsDisplayName(k0 rt.Opt[string], v rt.Opt[string
 }
 
 func (s *state) resolveResourcesAlertsDisplayName(k0 rt.Opt[string]) {
-	v := s.getResourcesAlertsDisplayName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesAlertsDisplayName(k0, r)
+	mc3, mm4 := c1.Alerts, m2.AlertsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fAlert_DisplayName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.AlertV2.DisplayName))); r.V != string(c5.AlertV2.DisplayName) {
+		c5.AlertV2.DisplayName = string(r.V)
 	}
 }
 
@@ -31764,13 +32315,28 @@ func (s *state) setResourcesDashboardsDisplayName(k0 rt.Opt[string], v rt.Opt[st
 }
 
 func (s *state) resolveResourcesDashboardsDisplayName(k0 rt.Opt[string]) {
-	v := s.getResourcesDashboardsDisplayName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesDashboardsDisplayName(k0, r)
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fDashboard_DisplayName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.DashboardConfig.DisplayName))); r.V != string(c5.DashboardConfig.DisplayName) {
+		c5.DashboardConfig.DisplayName = string(r.V)
 	}
 }
 
@@ -31848,13 +32414,28 @@ func (s *state) setResourcesGenieAgentsDisplayName(k0 rt.Opt[string], v rt.Opt[s
 }
 
 func (s *state) resolveResourcesGenieAgentsDisplayName(k0 rt.Opt[string]) {
-	v := s.getResourcesGenieAgentsDisplayName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesGenieAgentsDisplayName(k0, r)
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fGenieAgent_DisplayName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.GenieAgentConfig.GenieAgent.DisplayName))); r.V != string(c5.GenieAgentConfig.GenieAgent.DisplayName) {
+		c5.GenieAgentConfig.GenieAgent.DisplayName = string(r.V)
 	}
 }
 
@@ -31907,13 +32488,28 @@ func (s *state) setResourcesPostgresProjectsDisplayName(k0 rt.Opt[string], v rt.
 }
 
 func (s *state) resolveResourcesPostgresProjectsDisplayName(k0 rt.Opt[string]) {
-	v := s.getResourcesPostgresProjectsDisplayName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPostgresProjectsDisplayName(k0, r)
+	mc3, mm4 := c1.PostgresProjects, m2.PostgresProjectsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fPostgresProject_DisplayName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.PostgresProjectConfig.ProjectSpec.DisplayName))); r.V != string(c5.PostgresProjectConfig.ProjectSpec.DisplayName) {
+		c5.PostgresProjectConfig.ProjectSpec.DisplayName = string(r.V)
 	}
 }
 
@@ -31966,13 +32562,28 @@ func (s *state) setResourcesGenieSpacesTitle(k0 rt.Opt[string], v rt.Opt[string]
 }
 
 func (s *state) resolveResourcesGenieSpacesTitle(k0 rt.Opt[string]) {
-	v := s.getResourcesGenieSpacesTitle(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesGenieSpacesTitle(k0, r)
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fGenieSpace_Title].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.GenieSpaceConfig.Title))); r.V != string(c5.GenieSpaceConfig.Title) {
+		c5.GenieSpaceConfig.Title = string(r.V)
 	}
 }
 
@@ -32025,13 +32636,28 @@ func (s *state) setResourcesClustersClusterName(k0 rt.Opt[string], v rt.Opt[stri
 }
 
 func (s *state) resolveResourcesClustersClusterName(k0 rt.Opt[string]) {
-	v := s.getResourcesClustersClusterName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesClustersClusterName(k0, r)
+	mc3, mm4 := c1.Clusters, m2.ClustersMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fCluster_ClusterName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.ClusterSpec.ClusterName))); r.V != string(c5.ClusterSpec.ClusterName) {
+		c5.ClusterSpec.ClusterName = string(r.V)
 	}
 }
 
@@ -32084,13 +32710,28 @@ func (s *state) setResourcesInstancePoolsInstancePoolName(k0 rt.Opt[string], v r
 }
 
 func (s *state) resolveResourcesInstancePoolsInstancePoolName(k0 rt.Opt[string]) {
-	v := s.getResourcesInstancePoolsInstancePoolName(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesInstancePoolsInstancePoolName(k0, r)
+	mc3, mm4 := c1.InstancePools, m2.InstancePoolsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fInstancePool_InstancePoolName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateInstancePool.InstancePoolName))); r.V != string(c5.CreateInstancePool.InstancePoolName) {
+		c5.CreateInstancePool.InstancePoolName = string(r.V)
 	}
 }
 
@@ -32914,6 +33555,32 @@ func (s *state) setDResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[st
 	}
 }
 
+func (s *state) resolveResourcesDashboardsParentPath(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fDashboard_ParentPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.DashboardConfig.ParentPath))); r.V != string(c5.DashboardConfig.ParentPath) {
+		c5.DashboardConfig.ParentPath = string(r.V)
+	}
+}
+
 func (s *state) getResourcesDashboardsParentPath(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -32936,17 +33603,6 @@ func (s *state) getResourcesDashboardsParentPath(k0 rt.Opt[string]) rt.Opt[strin
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.DashboardConfig.ParentPath))
-}
-
-func (s *state) resolveResourcesDashboardsParentPath(k0 rt.Opt[string]) {
-	v := s.getResourcesDashboardsParentPath(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDResourcesDashboardsParentPath(k0, r)
-	}
 }
 
 func (s *state) setResourcesDashboardsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
@@ -33002,6 +33658,32 @@ func (s *state) setDResourcesGenieSpacesParentPath(k0 rt.Opt[string], v rt.Opt[s
 	}
 }
 
+func (s *state) resolveResourcesGenieSpacesParentPath(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.GenieSpaces, m2.GenieSpacesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fGenieSpace_ParentPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.GenieSpaceConfig.ParentPath))); r.V != string(c5.GenieSpaceConfig.ParentPath) {
+		c5.GenieSpaceConfig.ParentPath = string(r.V)
+	}
+}
+
 func (s *state) getResourcesGenieSpacesParentPath(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -33024,17 +33706,6 @@ func (s *state) getResourcesGenieSpacesParentPath(k0 rt.Opt[string]) rt.Opt[stri
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.GenieSpaceConfig.ParentPath))
-}
-
-func (s *state) resolveResourcesGenieSpacesParentPath(k0 rt.Opt[string]) {
-	v := s.getResourcesGenieSpacesParentPath(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDResourcesGenieSpacesParentPath(k0, r)
-	}
 }
 
 func (s *state) setResourcesGenieSpacesParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
@@ -33090,6 +33761,32 @@ func (s *state) setDResourcesGenieAgentsParentPath(k0 rt.Opt[string], v rt.Opt[s
 	}
 }
 
+func (s *state) resolveResourcesGenieAgentsParentPath(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.GenieAgents, m2.GenieAgentsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fGenieAgent_ParentPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.GenieAgentConfig.GenieAgent.ParentPath))); r.V != string(c5.GenieAgentConfig.GenieAgent.ParentPath) {
+		c5.GenieAgentConfig.GenieAgent.ParentPath = string(r.V)
+	}
+}
+
 func (s *state) getResourcesGenieAgentsParentPath(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -33112,17 +33809,6 @@ func (s *state) getResourcesGenieAgentsParentPath(k0 rt.Opt[string]) rt.Opt[stri
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.GenieAgentConfig.GenieAgent.ParentPath))
-}
-
-func (s *state) resolveResourcesGenieAgentsParentPath(k0 rt.Opt[string]) {
-	v := s.getResourcesGenieAgentsParentPath(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDResourcesGenieAgentsParentPath(k0, r)
-	}
 }
 
 func (s *state) setResourcesGenieAgentsParentPath(k0 rt.Opt[string], v rt.Opt[string]) {
@@ -33503,13 +34189,44 @@ func (s *state) setResourcesJobsTasksEachNotebookTaskNotebookPath(k0 rt.Opt[stri
 }
 
 func (s *state) resolveResourcesJobsTasksEachNotebookTaskNotebookPath(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachNotebookTaskNotebookPath(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachNotebookTaskNotebookPath(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.NotebookTask == nil {
+		return
+	}
+	c9 := c7.NotebookTask
+	m10 := m8.NotebookTaskMeta
+	if m10 == nil {
+		return
+	}
+	if m10.F[fNotebookTask_NotebookPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.NotebookPath))); r.V != string(c9.NotebookPath) {
+		c9.NotebookPath = string(r.V)
 	}
 }
 
@@ -33889,13 +34606,57 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPath
 }
 
 func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPath(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPath(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachForEachTaskTaskNotebookTaskNotebookPath(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.ForEachTask == nil {
+		return
+	}
+	c9 := c7.ForEachTask
+	m10 := m8.ForEachTaskMeta
+	if m10 == nil {
+		return
+	}
+	c11 := &c9.Task
+	m12 := m10.TaskMeta
+	if m12 == nil {
+		return
+	}
+	if c11.NotebookTask == nil {
+		return
+	}
+	c13 := c11.NotebookTask
+	m14 := m12.NotebookTaskMeta
+	if m14 == nil {
+		return
+	}
+	if m14.F[fNotebookTask_NotebookPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c13.NotebookPath))); r.V != string(c13.NotebookPath) {
+		c13.NotebookPath = string(r.V)
 	}
 }
 
@@ -34223,13 +34984,44 @@ func (s *state) setResourcesPipelinesLibrariesEachNotebookPath(k0 rt.Opt[string]
 }
 
 func (s *state) resolveResourcesPipelinesLibrariesEachNotebookPath(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesPipelinesLibrariesEachNotebookPath(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesLibrariesEachNotebookPath(k0, i0, r)
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.CreatePipeline.Libraries) {
+		return
+	}
+	c7 := &c5.CreatePipeline.Libraries[i0]
+	if i0 >= len(m6.LibrariesMeta) {
+		return
+	}
+	m8 := &m6.LibrariesMeta[i0]
+	if c7.Notebook == nil {
+		return
+	}
+	c9 := c7.Notebook
+	m10 := m8.NotebookMeta
+	if m10 == nil {
+		return
+	}
+	if m10.F[fNotebookLibrary_Path].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.Path))); r.V != string(c9.Path) {
+		c9.Path = string(r.V)
 	}
 }
 
@@ -34557,13 +35349,44 @@ func (s *state) setResourcesJobsTasksEachSparkPythonTaskPythonFile(k0 rt.Opt[str
 }
 
 func (s *state) resolveResourcesJobsTasksEachSparkPythonTaskPythonFile(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachSparkPythonTaskPythonFile(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachSparkPythonTaskPythonFile(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.SparkPythonTask == nil {
+		return
+	}
+	c9 := c7.SparkPythonTask
+	m10 := m8.SparkPythonTaskMeta
+	if m10 == nil {
+		return
+	}
+	if m10.F[fSparkPythonTask_PythonFile].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.PythonFile))); r.V != string(c9.PythonFile) {
+		c9.PythonFile = string(r.V)
 	}
 }
 
@@ -35271,13 +36094,57 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFil
 }
 
 func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFile(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFile(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachForEachTaskTaskSparkPythonTaskPythonFile(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.ForEachTask == nil {
+		return
+	}
+	c9 := c7.ForEachTask
+	m10 := m8.ForEachTaskMeta
+	if m10 == nil {
+		return
+	}
+	c11 := &c9.Task
+	m12 := m10.TaskMeta
+	if m12 == nil {
+		return
+	}
+	if c11.SparkPythonTask == nil {
+		return
+	}
+	c13 := c11.SparkPythonTask
+	m14 := m12.SparkPythonTaskMeta
+	if m14 == nil {
+		return
+	}
+	if m14.F[fSparkPythonTask_PythonFile].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c13.PythonFile))); r.V != string(c13.PythonFile) {
+		c13.PythonFile = string(r.V)
 	}
 }
 
@@ -35965,13 +36832,52 @@ func (s *state) setResourcesJobsTasksEachSqlTaskFilePath(k0 rt.Opt[string], i0 i
 }
 
 func (s *state) resolveResourcesJobsTasksEachSqlTaskFilePath(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachSqlTaskFilePath(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachSqlTaskFilePath(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.SqlTask == nil {
+		return
+	}
+	c9 := c7.SqlTask
+	m10 := m8.SqlTaskMeta
+	if m10 == nil {
+		return
+	}
+	if c9.File == nil {
+		return
+	}
+	c11 := c9.File
+	m12 := m10.FileMeta
+	if m12 == nil {
+		return
+	}
+	if m12.F[fSqlTaskFile_Path].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c11.Path))); r.V != string(c11.Path) {
+		c11.Path = string(r.V)
 	}
 }
 
@@ -36711,13 +37617,65 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePath(k0 rt.Op
 }
 
 func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePath(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePath(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachForEachTaskTaskSqlTaskFilePath(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.ForEachTask == nil {
+		return
+	}
+	c9 := c7.ForEachTask
+	m10 := m8.ForEachTaskMeta
+	if m10 == nil {
+		return
+	}
+	c11 := &c9.Task
+	m12 := m10.TaskMeta
+	if m12 == nil {
+		return
+	}
+	if c11.SqlTask == nil {
+		return
+	}
+	c13 := c11.SqlTask
+	m14 := m12.SqlTaskMeta
+	if m14 == nil {
+		return
+	}
+	if c13.File == nil {
+		return
+	}
+	c15 := c13.File
+	m16 := m14.FileMeta
+	if m16 == nil {
+		return
+	}
+	if m16.F[fSqlTaskFile_Path].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c15.Path))); r.V != string(c15.Path) {
+		c15.Path = string(r.V)
 	}
 }
 
@@ -37373,13 +38331,44 @@ func (s *state) setResourcesJobsTasksEachAlertTaskWorkspacePath(k0 rt.Opt[string
 }
 
 func (s *state) resolveResourcesJobsTasksEachAlertTaskWorkspacePath(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachAlertTaskWorkspacePath(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachAlertTaskWorkspacePath(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.AlertTask == nil {
+		return
+	}
+	c9 := c7.AlertTask
+	m10 := m8.AlertTaskMeta
+	if m10 == nil {
+		return
+	}
+	if m10.F[fAlertTask_WorkspacePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.WorkspacePath))); r.V != string(c9.WorkspacePath) {
+		c9.WorkspacePath = string(r.V)
 	}
 }
 
@@ -38087,13 +39076,57 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePath(k
 }
 
 func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePath(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePath(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachForEachTaskTaskAlertTaskWorkspacePath(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.ForEachTask == nil {
+		return
+	}
+	c9 := c7.ForEachTask
+	m10 := m8.ForEachTaskMeta
+	if m10 == nil {
+		return
+	}
+	c11 := &c9.Task
+	m12 := m10.TaskMeta
+	if m12 == nil {
+		return
+	}
+	if c11.AlertTask == nil {
+		return
+	}
+	c13 := c11.AlertTask
+	m14 := m12.AlertTaskMeta
+	if m14 == nil {
+		return
+	}
+	if m14.F[fAlertTask_WorkspacePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c13.WorkspacePath))); r.V != string(c13.WorkspacePath) {
+		c13.WorkspacePath = string(r.V)
 	}
 }
 
@@ -38749,13 +39782,44 @@ func (s *state) setResourcesJobsTasksEachLibrariesEachRequirements(k0 rt.Opt[str
 }
 
 func (s *state) resolveResourcesJobsTasksEachLibrariesEachRequirements(k0 rt.Opt[string], i0 int, i1 int) {
-	v := s.getResourcesJobsTasksEachLibrariesEachRequirements(k0, i0, i1)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachLibrariesEachRequirements(k0, i0, i1, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if i1 >= len(c7.Libraries) {
+		return
+	}
+	c9 := &c7.Libraries[i1]
+	if i1 >= len(m8.LibrariesMeta) {
+		return
+	}
+	m10 := &m8.LibrariesMeta[i1]
+	if m10.F[fLibrary_Requirements].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.Requirements))); r.V != string(c9.Requirements) {
+		c9.Requirements = string(r.V)
 	}
 }
 
@@ -39463,13 +40527,57 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirement
 }
 
 func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirements(k0 rt.Opt[string], i0 int, i1 int) {
-	v := s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirements(k0, i0, i1)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachForEachTaskTaskLibrariesEachRequirements(k0, i0, i1, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.ForEachTask == nil {
+		return
+	}
+	c9 := c7.ForEachTask
+	m10 := m8.ForEachTaskMeta
+	if m10 == nil {
+		return
+	}
+	c11 := &c9.Task
+	m12 := m10.TaskMeta
+	if m12 == nil {
+		return
+	}
+	if i1 >= len(c11.Libraries) {
+		return
+	}
+	c13 := &c11.Libraries[i1]
+	if i1 >= len(m12.LibrariesMeta) {
+		return
+	}
+	m14 := &m12.LibrariesMeta[i1]
+	if m14.F[fLibrary_Requirements].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c13.Requirements))); r.V != string(c13.Requirements) {
+		c13.Requirements = string(r.V)
 	}
 }
 
@@ -40125,13 +41233,44 @@ func (s *state) setResourcesJobsEnvironmentsEachSpecProjectEnvironment(k0 rt.Opt
 }
 
 func (s *state) resolveResourcesJobsEnvironmentsEachSpecProjectEnvironment(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsEnvironmentsEachSpecProjectEnvironment(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsEnvironmentsEachSpecProjectEnvironment(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Environments) {
+		return
+	}
+	c7 := &c5.JobSettings.Environments[i0]
+	if i0 >= len(m6.EnvironmentsMeta) {
+		return
+	}
+	m8 := &m6.EnvironmentsMeta[i0]
+	if c7.Spec == nil {
+		return
+	}
+	c9 := c7.Spec
+	m10 := m8.SpecMeta
+	if m10 == nil {
+		return
+	}
+	if m10.F[fEnvironment_ProjectEnvironment].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.ProjectEnvironment))); r.V != string(c9.ProjectEnvironment) {
+		c9.ProjectEnvironment = string(r.V)
 	}
 }
 
@@ -40787,13 +41926,44 @@ func (s *state) setResourcesPipelinesLibrariesEachFilePath(k0 rt.Opt[string], i0
 }
 
 func (s *state) resolveResourcesPipelinesLibrariesEachFilePath(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesPipelinesLibrariesEachFilePath(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesLibrariesEachFilePath(k0, i0, r)
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.CreatePipeline.Libraries) {
+		return
+	}
+	c7 := &c5.CreatePipeline.Libraries[i0]
+	if i0 >= len(m6.LibrariesMeta) {
+		return
+	}
+	m8 := &m6.LibrariesMeta[i0]
+	if c7.File == nil {
+		return
+	}
+	c9 := c7.File
+	m10 := m8.FileMeta
+	if m10 == nil {
+		return
+	}
+	if m10.F[fFileLibrary_Path].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.Path))); r.V != string(c9.Path) {
+		c9.Path = string(r.V)
 	}
 }
 
@@ -41449,13 +42619,44 @@ func (s *state) setResourcesJobsTasksEachDbtTaskProjectDirectory(k0 rt.Opt[strin
 }
 
 func (s *state) resolveResourcesJobsTasksEachDbtTaskProjectDirectory(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachDbtTaskProjectDirectory(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachDbtTaskProjectDirectory(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.DbtTask == nil {
+		return
+	}
+	c9 := c7.DbtTask
+	m10 := m8.DbtTaskMeta
+	if m10 == nil {
+		return
+	}
+	if m10.F[fDbtTask_ProjectDirectory].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.ProjectDirectory))); r.V != string(c9.ProjectDirectory) {
+		c9.ProjectDirectory = string(r.V)
 	}
 }
 
@@ -41835,13 +43036,57 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectory(
 }
 
 func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectory(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectory(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachForEachTaskTaskDbtTaskProjectDirectory(k0, i0, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.ForEachTask == nil {
+		return
+	}
+	c9 := c7.ForEachTask
+	m10 := m8.ForEachTaskMeta
+	if m10 == nil {
+		return
+	}
+	c11 := &c9.Task
+	m12 := m10.TaskMeta
+	if m12 == nil {
+		return
+	}
+	if c11.DbtTask == nil {
+		return
+	}
+	c13 := c11.DbtTask
+	m14 := m12.DbtTaskMeta
+	if m14 == nil {
+		return
+	}
+	if m14.F[fDbtTask_ProjectDirectory].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c13.ProjectDirectory))); r.V != string(c13.ProjectDirectory) {
+		c13.ProjectDirectory = string(r.V)
 	}
 }
 
@@ -42105,13 +43350,28 @@ func (s *state) setResourcesPipelinesRootPath(k0 rt.Opt[string], v rt.Opt[string
 }
 
 func (s *state) resolveResourcesPipelinesRootPath(k0 rt.Opt[string]) {
-	v := s.getResourcesPipelinesRootPath(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesRootPath(k0, r)
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fPipeline_RootPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreatePipeline.RootPath))); r.V != string(c5.CreatePipeline.RootPath) {
+		c5.CreatePipeline.RootPath = string(r.V)
 	}
 }
 
@@ -42375,13 +43635,28 @@ func (s *state) setResourcesAppsSourceCodePath(k0 rt.Opt[string], v rt.Opt[strin
 }
 
 func (s *state) resolveResourcesAppsSourceCodePath(k0 rt.Opt[string]) {
-	v := s.getResourcesAppsSourceCodePath(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesAppsSourceCodePath(k0, r)
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fApp_SourceCodePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.App.SourceCodePath))); r.V != string(c5.App.SourceCodePath) {
+		c5.App.SourceCodePath = string(r.V)
 	}
 }
 
@@ -42709,13 +43984,44 @@ func (s *state) setResourcesPipelinesLibrariesEachGlobInclude(k0 rt.Opt[string],
 }
 
 func (s *state) resolveResourcesPipelinesLibrariesEachGlobInclude(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesPipelinesLibrariesEachGlobInclude(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesLibrariesEachGlobInclude(k0, i0, r)
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.CreatePipeline.Libraries) {
+		return
+	}
+	c7 := &c5.CreatePipeline.Libraries[i0]
+	if i0 >= len(m6.LibrariesMeta) {
+		return
+	}
+	m8 := &m6.LibrariesMeta[i0]
+	if c7.Glob == nil {
+		return
+	}
+	c9 := c7.Glob
+	m10 := m8.GlobMeta
+	if m10 == nil {
+		return
+	}
+	if m10.F[fPathPattern_Include].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.Include))); r.V != string(c9.Include) {
+		c9.Include = string(r.V)
 	}
 }
 
@@ -43075,13 +44381,52 @@ func (s *state) setResourcesPipelinesTestingSourcesEachGlobInclude(k0 rt.Opt[str
 }
 
 func (s *state) resolveResourcesPipelinesTestingSourcesEachGlobInclude(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesPipelinesTestingSourcesEachGlobInclude(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesTestingSourcesEachGlobInclude(k0, i0, r)
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.CreatePipeline.Testing == nil {
+		return
+	}
+	c7 := c5.CreatePipeline.Testing
+	m8 := m6.TestingMeta
+	if m8 == nil {
+		return
+	}
+	if i0 >= len(c7.Sources) {
+		return
+	}
+	c9 := &c7.Sources[i0]
+	if i0 >= len(m8.SourcesMeta) {
+		return
+	}
+	m10 := &m8.SourcesMeta[i0]
+	if c9.Glob == nil {
+		return
+	}
+	c11 := c9.Glob
+	m12 := m10.GlobMeta
+	if m12 == nil {
+		return
+	}
+	if m12.F[fPathPattern_Include].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c11.Include))); r.V != string(c11.Include) {
+		c11.Include = string(r.V)
 	}
 }
 
@@ -43263,13 +44608,28 @@ func (s *state) setResourcesDashboardsFilePath(k0 rt.Opt[string], v rt.Opt[strin
 }
 
 func (s *state) resolveResourcesDashboardsFilePath(k0 rt.Opt[string]) {
-	v := s.getResourcesDashboardsFilePath(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesDashboardsFilePath(k0, r)
+	mc3, mm4 := c1.Dashboards, m2.DashboardsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fDashboard_FilePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.FilePath))); r.V != string(c5.FilePath) {
+		c5.FilePath = string(r.V)
 	}
 }
 
@@ -43451,13 +44811,28 @@ func (s *state) setResourcesAppsThumbnailPath(k0 rt.Opt[string], v rt.Opt[string
 }
 
 func (s *state) resolveResourcesAppsThumbnailPath(k0 rt.Opt[string]) {
-	v := s.getResourcesAppsThumbnailPath(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesAppsThumbnailPath(k0, r)
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fApp_ThumbnailPath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.ThumbnailPath))); r.V != string(c5.ThumbnailPath) {
+		c5.ThumbnailPath = string(r.V)
 	}
 }
 
@@ -43803,13 +45178,28 @@ func (s *state) setResourcesAlertsFilePath(k0 rt.Opt[string], v rt.Opt[string]) 
 }
 
 func (s *state) resolveResourcesAlertsFilePath(k0 rt.Opt[string]) {
-	v := s.getResourcesAlertsFilePath(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesAlertsFilePath(k0, r)
+	mc3, mm4 := c1.Alerts, m2.AlertsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fAlert_FilePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.FilePath))); r.V != string(c5.FilePath) {
+		c5.FilePath = string(r.V)
 	}
 }
 
@@ -44055,13 +45445,44 @@ func (s *state) setResourcesJobsTasksEachLibrariesEachWhl(k0 rt.Opt[string], i0 
 }
 
 func (s *state) resolveResourcesJobsTasksEachLibrariesEachWhl(k0 rt.Opt[string], i0 int, i1 int) {
-	v := s.getResourcesJobsTasksEachLibrariesEachWhl(k0, i0, i1)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachLibrariesEachWhl(k0, i0, i1, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if i1 >= len(c7.Libraries) {
+		return
+	}
+	c9 := &c7.Libraries[i1]
+	if i1 >= len(m8.LibrariesMeta) {
+		return
+	}
+	m10 := &m8.LibrariesMeta[i1]
+	if m10.F[fLibrary_Whl].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.Whl))); r.V != string(c9.Whl) {
+		c9.Whl = string(r.V)
 	}
 }
 
@@ -44359,13 +45780,57 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskLibrariesEachWhl(k0 rt.O
 }
 
 func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskLibrariesEachWhl(k0 rt.Opt[string], i0 int, i1 int) {
-	v := s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachWhl(k0, i0, i1)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachForEachTaskTaskLibrariesEachWhl(k0, i0, i1, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.ForEachTask == nil {
+		return
+	}
+	c9 := c7.ForEachTask
+	m10 := m8.ForEachTaskMeta
+	if m10 == nil {
+		return
+	}
+	c11 := &c9.Task
+	m12 := m10.TaskMeta
+	if m12 == nil {
+		return
+	}
+	if i1 >= len(c11.Libraries) {
+		return
+	}
+	c13 := &c11.Libraries[i1]
+	if i1 >= len(m12.LibrariesMeta) {
+		return
+	}
+	m14 := &m12.LibrariesMeta[i1]
+	if m14.F[fLibrary_Whl].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c13.Whl))); r.V != string(c13.Whl) {
+		c13.Whl = string(r.V)
 	}
 }
 
@@ -44611,13 +46076,44 @@ func (s *state) setResourcesJobsTasksEachLibrariesEachJar(k0 rt.Opt[string], i0 
 }
 
 func (s *state) resolveResourcesJobsTasksEachLibrariesEachJar(k0 rt.Opt[string], i0 int, i1 int) {
-	v := s.getResourcesJobsTasksEachLibrariesEachJar(k0, i0, i1)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachLibrariesEachJar(k0, i0, i1, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if i1 >= len(c7.Libraries) {
+		return
+	}
+	c9 := &c7.Libraries[i1]
+	if i1 >= len(m8.LibrariesMeta) {
+		return
+	}
+	m10 := &m8.LibrariesMeta[i1]
+	if m10.F[fLibrary_Jar].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c9.Jar))); r.V != string(c9.Jar) {
+		c9.Jar = string(r.V)
 	}
 }
 
@@ -44915,13 +46411,57 @@ func (s *state) setResourcesJobsTasksEachForEachTaskTaskLibrariesEachJar(k0 rt.O
 }
 
 func (s *state) resolveResourcesJobsTasksEachForEachTaskTaskLibrariesEachJar(k0 rt.Opt[string], i0 int, i1 int) {
-	v := s.getResourcesJobsTasksEachForEachTaskTaskLibrariesEachJar(k0, i0, i1)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTasksEachForEachTaskTaskLibrariesEachJar(k0, i0, i1, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Tasks) {
+		return
+	}
+	c7 := &c5.JobSettings.Tasks[i0]
+	if i0 >= len(m6.TasksMeta) {
+		return
+	}
+	m8 := &m6.TasksMeta[i0]
+	if c7.ForEachTask == nil {
+		return
+	}
+	c9 := c7.ForEachTask
+	m10 := m8.ForEachTaskMeta
+	if m10 == nil {
+		return
+	}
+	c11 := &c9.Task
+	m12 := m10.TaskMeta
+	if m12 == nil {
+		return
+	}
+	if i1 >= len(c11.Libraries) {
+		return
+	}
+	c13 := &c11.Libraries[i1]
+	if i1 >= len(m12.LibrariesMeta) {
+		return
+	}
+	m14 := &m12.LibrariesMeta[i1]
+	if m14.F[fLibrary_Jar].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c13.Jar))); r.V != string(c13.Jar) {
+		c13.Jar = string(r.V)
 	}
 }
 
@@ -45177,13 +46717,45 @@ func (s *state) setResourcesJobsEnvironmentsEachSpecDependenciesEach(k0 rt.Opt[s
 }
 
 func (s *state) resolveResourcesJobsEnvironmentsEachSpecDependenciesEach(k0 rt.Opt[string], i0 int, i1 int) {
-	v := s.getResourcesJobsEnvironmentsEachSpecDependenciesEach(k0, i0, i1)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsEnvironmentsEachSpecDependenciesEach(k0, i0, i1, r)
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if i0 >= len(c5.JobSettings.Environments) {
+		return
+	}
+	c7 := &c5.JobSettings.Environments[i0]
+	if i0 >= len(m6.EnvironmentsMeta) {
+		return
+	}
+	m8 := &m6.EnvironmentsMeta[i0]
+	if c7.Spec == nil {
+		return
+	}
+	c9 := c7.Spec
+	m10 := m8.SpecMeta
+	if m10 == nil {
+		return
+	}
+	if i1 >= len(c9.Dependencies) {
+		return
+	}
+	_ = m10
+	if r := s.resolveText(rt.Some(string(c9.Dependencies[i1]))); r.V != string(c9.Dependencies[i1]) {
+		c9.Dependencies[i1] = string(r.V)
 	}
 }
 
@@ -45489,13 +47061,37 @@ func (s *state) setResourcesPipelinesEnvironmentDependenciesEach(k0 rt.Opt[strin
 }
 
 func (s *state) resolveResourcesPipelinesEnvironmentDependenciesEach(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesPipelinesEnvironmentDependenciesEach(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesEnvironmentDependenciesEach(k0, i0, r)
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.CreatePipeline.Environment == nil {
+		return
+	}
+	c7 := c5.CreatePipeline.Environment
+	m8 := m6.EnvironmentMeta
+	if m8 == nil {
+		return
+	}
+	if i0 >= len(c7.Dependencies) {
+		return
+	}
+	_ = m8
+	if r := s.resolveText(rt.Some(string(c7.Dependencies[i0]))); r.V != string(c7.Dependencies[i0]) {
+		c7.Dependencies[i0] = string(r.V)
 	}
 }
 
@@ -45751,13 +47347,45 @@ func (s *state) setResourcesPipelinesTestingEnvironmentDependenciesEach(k0 rt.Op
 }
 
 func (s *state) resolveResourcesPipelinesTestingEnvironmentDependenciesEach(k0 rt.Opt[string], i0 int) {
-	v := s.getResourcesPipelinesTestingEnvironmentDependenciesEach(k0, i0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesTestingEnvironmentDependenciesEach(k0, i0, r)
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.CreatePipeline.Testing == nil {
+		return
+	}
+	c7 := c5.CreatePipeline.Testing
+	m8 := m6.TestingMeta
+	if m8 == nil {
+		return
+	}
+	if c7.Environment == nil {
+		return
+	}
+	c9 := c7.Environment
+	m10 := m8.EnvironmentMeta
+	if m10 == nil {
+		return
+	}
+	if i0 >= len(c9.Dependencies) {
+		return
+	}
+	_ = m10
+	if r := s.resolveText(rt.Some(string(c9.Dependencies[i0]))); r.V != string(c9.Dependencies[i0]) {
+		c9.Dependencies[i0] = string(r.V)
 	}
 }
 
@@ -45837,13 +47465,23 @@ func (s *state) setArtifactsPath(k0 rt.Opt[string], v rt.Opt[string]) {
 }
 
 func (s *state) resolveArtifactsPath(k0 rt.Opt[string]) {
-	v := s.getArtifactsPath(k0)
-	if !v.Ok {
+	c0, m0 := s.cfg, s.root
+	mc1, mm2 := c0.Artifacts, m0.ArtifactsMeta
+	if mc1 == nil || mm2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setArtifactsPath(k0, r)
+	if !k0.Ok {
+		return
+	}
+	c3, m4 := mc1[k0.V], mm2[k0.V]
+	if c3 == nil || m4 == nil {
+		return
+	}
+	if m4.F[fArtifact_Path].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.Path))); r.V != string(c3.Path) {
+		c3.Path = string(r.V)
 	}
 }
 
@@ -46020,6 +47658,40 @@ func (s *state) setResourcesJobsSchedulePauseStatus(k0 rt.Opt[string], v rt.Opt[
 	}
 }
 
+func (s *state) resolveResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.JobSettings.Schedule == nil {
+		return
+	}
+	c7 := c5.JobSettings.Schedule
+	m8 := m6.ScheduleMeta
+	if m8 == nil {
+		return
+	}
+	if m8.F[fjobs_CronSchedule_PauseStatus].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c7.PauseStatus))); r.V != string(c7.PauseStatus) {
+		c7.PauseStatus = jobs.PauseStatus(r.V)
+	}
+}
+
 func (s *state) getResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -46050,17 +47722,6 @@ func (s *state) getResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) rt.Opt[st
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c7.PauseStatus))
-}
-
-func (s *state) resolveResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) {
-	v := s.getResourcesJobsSchedulePauseStatus(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsSchedulePauseStatus(k0, r)
-	}
 }
 
 func (s *state) hasResourcesJobsSchedulePauseStatus(k0 rt.Opt[string]) bool {
@@ -46128,6 +47789,40 @@ func (s *state) setResourcesJobsContinuousPauseStatus(k0 rt.Opt[string], v rt.Op
 	}
 }
 
+func (s *state) resolveResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.JobSettings.Continuous == nil {
+		return
+	}
+	c7 := c5.JobSettings.Continuous
+	m8 := m6.ContinuousMeta
+	if m8 == nil {
+		return
+	}
+	if m8.F[fContinuous_PauseStatus].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c7.PauseStatus))); r.V != string(c7.PauseStatus) {
+		c7.PauseStatus = jobs.PauseStatus(r.V)
+	}
+}
+
 func (s *state) getResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -46158,17 +47853,6 @@ func (s *state) getResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) rt.Opt[
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c7.PauseStatus))
-}
-
-func (s *state) resolveResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) {
-	v := s.getResourcesJobsContinuousPauseStatus(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsContinuousPauseStatus(k0, r)
-	}
 }
 
 func (s *state) hasResourcesJobsContinuousPauseStatus(k0 rt.Opt[string]) bool {
@@ -46236,6 +47920,40 @@ func (s *state) setResourcesJobsTriggerPauseStatus(k0 rt.Opt[string], v rt.Opt[s
 	}
 }
 
+func (s *state) resolveResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.Jobs, m2.JobsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if c5.JobSettings.Trigger == nil {
+		return
+	}
+	c7 := c5.JobSettings.Trigger
+	m8 := m6.TriggerMeta
+	if m8 == nil {
+		return
+	}
+	if m8.F[fTriggerSettings_PauseStatus].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c7.PauseStatus))); r.V != string(c7.PauseStatus) {
+		c7.PauseStatus = jobs.PauseStatus(r.V)
+	}
+}
+
 func (s *state) getResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -46266,17 +47984,6 @@ func (s *state) getResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) rt.Opt[str
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c7.PauseStatus))
-}
-
-func (s *state) resolveResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) {
-	v := s.getResourcesJobsTriggerPauseStatus(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsTriggerPauseStatus(k0, r)
-	}
 }
 
 func (s *state) hasResourcesJobsTriggerPauseStatus(k0 rt.Opt[string]) bool {
@@ -46394,46 +48101,37 @@ func (s *state) setResourcesJobsDeploymentKind(k0 rt.Opt[string], v rt.Opt[strin
 	}
 }
 
-func (s *state) getResourcesJobsDeploymentKind(k0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) resolveResourcesJobsDeploymentKind(k0 rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	mc3, mm4 := c1.Jobs, m2.JobsMeta
 	if mc3 == nil || mm4 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if !k0.Ok {
-		return rt.Opt[string]{}
+		return
 	}
 	c5, m6 := mc3[k0.V], mm4[k0.V]
 	if c5 == nil || m6 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if c5.JobSettings.Deployment == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	c7 := c5.JobSettings.Deployment
 	m8 := m6.DeploymentMeta
 	if m8 == nil {
-		return rt.Opt[string]{}
-	}
-	if m8.F[fJobDeployment_Kind].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c7.Kind))
-}
-
-func (s *state) resolveResourcesJobsDeploymentKind(k0 rt.Opt[string]) {
-	v := s.getResourcesJobsDeploymentKind(k0)
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsDeploymentKind(k0, r)
+	if m8.F[fJobDeployment_Kind].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c7.Kind))); r.V != string(c7.Kind) {
+		c7.Kind = jobs.JobDeploymentKind(r.V)
 	}
 }
 
@@ -46469,46 +48167,37 @@ func (s *state) setResourcesJobsDeploymentMetadataFilePath(k0 rt.Opt[string], v 
 	}
 }
 
-func (s *state) getResourcesJobsDeploymentMetadataFilePath(k0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) resolveResourcesJobsDeploymentMetadataFilePath(k0 rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	mc3, mm4 := c1.Jobs, m2.JobsMeta
 	if mc3 == nil || mm4 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if !k0.Ok {
-		return rt.Opt[string]{}
+		return
 	}
 	c5, m6 := mc3[k0.V], mm4[k0.V]
 	if c5 == nil || m6 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if c5.JobSettings.Deployment == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	c7 := c5.JobSettings.Deployment
 	m8 := m6.DeploymentMeta
 	if m8 == nil {
-		return rt.Opt[string]{}
-	}
-	if m8.F[fJobDeployment_MetadataFilePath].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c7.MetadataFilePath))
-}
-
-func (s *state) resolveResourcesJobsDeploymentMetadataFilePath(k0 rt.Opt[string]) {
-	v := s.getResourcesJobsDeploymentMetadataFilePath(k0)
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsDeploymentMetadataFilePath(k0, r)
+	if m8.F[fJobDeployment_MetadataFilePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c7.MetadataFilePath))); r.V != string(c7.MetadataFilePath) {
+		c7.MetadataFilePath = string(r.V)
 	}
 }
 
@@ -46536,38 +48225,29 @@ func (s *state) setResourcesJobsFormat(k0 rt.Opt[string], v rt.Opt[string]) {
 	}
 }
 
-func (s *state) getResourcesJobsFormat(k0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) resolveResourcesJobsFormat(k0 rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	mc3, mm4 := c1.Jobs, m2.JobsMeta
 	if mc3 == nil || mm4 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if !k0.Ok {
-		return rt.Opt[string]{}
+		return
 	}
 	c5, m6 := mc3[k0.V], mm4[k0.V]
 	if c5 == nil || m6 == nil {
-		return rt.Opt[string]{}
-	}
-	if m6.F[fJob_Format].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c5.JobSettings.Format))
-}
-
-func (s *state) resolveResourcesJobsFormat(k0 rt.Opt[string]) {
-	v := s.getResourcesJobsFormat(k0)
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsFormat(k0, r)
+	if m6.F[fJob_Format].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.JobSettings.Format))); r.V != string(c5.JobSettings.Format) {
+		c5.JobSettings.Format = jobs.Format(r.V)
 	}
 }
 
@@ -46702,38 +48382,29 @@ func (s *state) setResourcesJobsEditMode(k0 rt.Opt[string], v rt.Opt[string]) {
 	}
 }
 
-func (s *state) getResourcesJobsEditMode(k0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) resolveResourcesJobsEditMode(k0 rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	mc3, mm4 := c1.Jobs, m2.JobsMeta
 	if mc3 == nil || mm4 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if !k0.Ok {
-		return rt.Opt[string]{}
+		return
 	}
 	c5, m6 := mc3[k0.V], mm4[k0.V]
 	if c5 == nil || m6 == nil {
-		return rt.Opt[string]{}
-	}
-	if m6.F[fJob_EditMode].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c5.JobSettings.EditMode))
-}
-
-func (s *state) resolveResourcesJobsEditMode(k0 rt.Opt[string]) {
-	v := s.getResourcesJobsEditMode(k0)
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesJobsEditMode(k0, r)
+	if m6.F[fJob_EditMode].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.JobSettings.EditMode))); r.V != string(c5.JobSettings.EditMode) {
+		c5.JobSettings.EditMode = jobs.JobEditMode(r.V)
 	}
 }
 
@@ -46791,6 +48462,32 @@ func (s *state) setDResourcesPipelinesEdition(k0 rt.Opt[string], v rt.Opt[string
 	}
 }
 
+func (s *state) resolveResourcesPipelinesEdition(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fPipeline_Edition].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreatePipeline.Edition))); r.V != string(c5.CreatePipeline.Edition) {
+		c5.CreatePipeline.Edition = string(r.V)
+	}
+}
+
 func (s *state) getResourcesPipelinesEdition(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -46813,17 +48510,6 @@ func (s *state) getResourcesPipelinesEdition(k0 rt.Opt[string]) rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.CreatePipeline.Edition))
-}
-
-func (s *state) resolveResourcesPipelinesEdition(k0 rt.Opt[string]) {
-	v := s.getResourcesPipelinesEdition(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDResourcesPipelinesEdition(k0, r)
-	}
 }
 
 func (s *state) setDResourcesPipelinesChannel(k0 rt.Opt[string], v rt.Opt[string]) {
@@ -46855,6 +48541,32 @@ func (s *state) setDResourcesPipelinesChannel(k0 rt.Opt[string], v rt.Opt[string
 	}
 }
 
+func (s *state) resolveResourcesPipelinesChannel(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fPipeline_Channel].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreatePipeline.Channel))); r.V != string(c5.CreatePipeline.Channel) {
+		c5.CreatePipeline.Channel = string(r.V)
+	}
+}
+
 func (s *state) getResourcesPipelinesChannel(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -46877,17 +48589,6 @@ func (s *state) getResourcesPipelinesChannel(k0 rt.Opt[string]) rt.Opt[string] {
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.CreatePipeline.Channel))
-}
-
-func (s *state) resolveResourcesPipelinesChannel(k0 rt.Opt[string]) {
-	v := s.getResourcesPipelinesChannel(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDResourcesPipelinesChannel(k0, r)
-	}
 }
 
 func (s *state) setResourcesPipelinesContinuous(k0 rt.Opt[string], v rt.Opt[bool]) {
@@ -47166,46 +48867,37 @@ func (s *state) setResourcesPipelinesDeploymentKind(k0 rt.Opt[string], v rt.Opt[
 	}
 }
 
-func (s *state) getResourcesPipelinesDeploymentKind(k0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) resolveResourcesPipelinesDeploymentKind(k0 rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
 	if mc3 == nil || mm4 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if !k0.Ok {
-		return rt.Opt[string]{}
+		return
 	}
 	c5, m6 := mc3[k0.V], mm4[k0.V]
 	if c5 == nil || m6 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if c5.CreatePipeline.Deployment == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	c7 := c5.CreatePipeline.Deployment
 	m8 := m6.DeploymentMeta
 	if m8 == nil {
-		return rt.Opt[string]{}
-	}
-	if m8.F[fPipelineDeployment_Kind].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c7.Kind))
-}
-
-func (s *state) resolveResourcesPipelinesDeploymentKind(k0 rt.Opt[string]) {
-	v := s.getResourcesPipelinesDeploymentKind(k0)
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesDeploymentKind(k0, r)
+	if m8.F[fPipelineDeployment_Kind].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c7.Kind))); r.V != string(c7.Kind) {
+		c7.Kind = pipelines.DeploymentKind(r.V)
 	}
 }
 
@@ -47241,46 +48933,37 @@ func (s *state) setResourcesPipelinesDeploymentMetadataFilePath(k0 rt.Opt[string
 	}
 }
 
-func (s *state) getResourcesPipelinesDeploymentMetadataFilePath(k0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) resolveResourcesPipelinesDeploymentMetadataFilePath(k0 rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	mc3, mm4 := c1.Pipelines, m2.PipelinesMeta
 	if mc3 == nil || mm4 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if !k0.Ok {
-		return rt.Opt[string]{}
+		return
 	}
 	c5, m6 := mc3[k0.V], mm4[k0.V]
 	if c5 == nil || m6 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if c5.CreatePipeline.Deployment == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	c7 := c5.CreatePipeline.Deployment
 	m8 := m6.DeploymentMeta
 	if m8 == nil {
-		return rt.Opt[string]{}
-	}
-	if m8.F[fPipelineDeployment_MetadataFilePath].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c7.MetadataFilePath))
-}
-
-func (s *state) resolveResourcesPipelinesDeploymentMetadataFilePath(k0 rt.Opt[string]) {
-	v := s.getResourcesPipelinesDeploymentMetadataFilePath(k0)
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesPipelinesDeploymentMetadataFilePath(k0, r)
+	if m8.F[fPipelineDeployment_MetadataFilePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c7.MetadataFilePath))); r.V != string(c7.MetadataFilePath) {
+		c7.MetadataFilePath = string(r.V)
 	}
 }
 
@@ -47934,6 +49617,32 @@ func (s *state) setDResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string], 
 	}
 }
 
+func (s *state) resolveResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.SqlWarehouses, m2.SqlWarehousesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fSqlWarehouse_SpotInstancePolicy].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateWarehouseRequest.SpotInstancePolicy))); r.V != string(c5.CreateWarehouseRequest.SpotInstancePolicy) {
+		c5.CreateWarehouseRequest.SpotInstancePolicy = sql.SpotInstancePolicy(r.V)
+	}
+}
+
 func (s *state) getResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -47956,17 +49665,6 @@ func (s *state) getResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string]) r
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.CreateWarehouseRequest.SpotInstancePolicy))
-}
-
-func (s *state) resolveResourcesSqlWarehousesSpotInstancePolicy(k0 rt.Opt[string]) {
-	v := s.getResourcesSqlWarehousesSpotInstancePolicy(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDResourcesSqlWarehousesSpotInstancePolicy(k0, r)
-	}
 }
 
 func (s *state) setDResourcesClustersAutoterminationMinutes(k0 rt.Opt[string], v rt.Opt[int64]) {
@@ -48046,6 +49744,32 @@ func (s *state) setResourcesVolumesVolumeType(k0 rt.Opt[string], v rt.Opt[string
 	}
 }
 
+func (s *state) resolveResourcesVolumesVolumeType(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.Volumes, m2.VolumesMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fVolume_VolumeType].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.CreateVolumeRequestContent.VolumeType))); r.V != string(c5.CreateVolumeRequestContent.VolumeType) {
+		c5.CreateVolumeRequestContent.VolumeType = catalog.VolumeType(r.V)
+	}
+}
+
 func (s *state) getResourcesVolumesVolumeType(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -48068,17 +49792,6 @@ func (s *state) getResourcesVolumesVolumeType(k0 rt.Opt[string]) rt.Opt[string] 
 		return rt.Opt[string]{}
 	}
 	return rt.Some(string(c5.CreateVolumeRequestContent.VolumeType))
-}
-
-func (s *state) resolveResourcesVolumesVolumeType(k0 rt.Opt[string]) {
-	v := s.getResourcesVolumesVolumeType(k0)
-	if !v.Ok {
-		return
-	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesVolumesVolumeType(k0, r)
-	}
 }
 
 func (s *state) getResourcesVolumesCatalogName(k0 rt.Opt[string]) rt.Opt[string] {
@@ -48153,38 +49866,29 @@ func (s *state) setResourcesVolumesVolumePath(k0 rt.Opt[string], v rt.Opt[string
 	}
 }
 
-func (s *state) getResourcesVolumesVolumePath(k0 rt.Opt[string]) rt.Opt[string] {
+func (s *state) resolveResourcesVolumesVolumePath(k0 rt.Opt[string]) {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
 	m2 := m0.ResourcesMeta
 	if m2 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	mc3, mm4 := c1.Volumes, m2.VolumesMeta
 	if mc3 == nil || mm4 == nil {
-		return rt.Opt[string]{}
+		return
 	}
 	if !k0.Ok {
-		return rt.Opt[string]{}
+		return
 	}
 	c5, m6 := mc3[k0.V], mm4[k0.V]
 	if c5 == nil || m6 == nil {
-		return rt.Opt[string]{}
-	}
-	if m6.F[fVolume_VolumePath].Pres != Set {
-		return rt.Opt[string]{}
-	}
-	return rt.Some(string(c5.VolumePath))
-}
-
-func (s *state) resolveResourcesVolumesVolumePath(k0 rt.Opt[string]) {
-	v := s.getResourcesVolumesVolumePath(k0)
-	if !v.Ok {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setResourcesVolumesVolumePath(k0, r)
+	if m6.F[fVolume_VolumePath].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.VolumePath))); r.V != string(c5.VolumePath) {
+		c5.VolumePath = string(r.V)
 	}
 }
 
@@ -48217,6 +49921,32 @@ func (s *state) setDResourcesAppsDescription(k0 rt.Opt[string], v rt.Opt[string]
 	}
 }
 
+func (s *state) resolveResourcesAppsDescription(k0 rt.Opt[string]) {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Resources
+	m2 := m0.ResourcesMeta
+	if m2 == nil {
+		return
+	}
+	mc3, mm4 := c1.Apps, m2.AppsMeta
+	if mc3 == nil || mm4 == nil {
+		return
+	}
+	if !k0.Ok {
+		return
+	}
+	c5, m6 := mc3[k0.V], mm4[k0.V]
+	if c5 == nil || m6 == nil {
+		return
+	}
+	if m6.F[fApp_Description].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c5.App.Description))); r.V != string(c5.App.Description) {
+		c5.App.Description = string(r.V)
+	}
+}
+
 func (s *state) getResourcesAppsDescription(k0 rt.Opt[string]) rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Resources
@@ -48241,14 +49971,26 @@ func (s *state) getResourcesAppsDescription(k0 rt.Opt[string]) rt.Opt[string] {
 	return rt.Some(string(c5.App.Description))
 }
 
-func (s *state) resolveResourcesAppsDescription(k0 rt.Opt[string]) {
-	v := s.getResourcesAppsDescription(k0)
-	if !v.Ok {
+func (s *state) resolveWorkspaceCurrentUserUserName() {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Workspace
+	m2 := m0.WorkspaceMeta
+	if m2 == nil {
 		return
 	}
-	r := s.resolveText(v)
-	if r.V != v.V {
-		s.setDResourcesAppsDescription(k0, r)
+	if c1.CurrentUser == nil {
+		return
+	}
+	c3 := c1.CurrentUser
+	m4 := m2.CurrentUserMeta
+	if m4 == nil {
+		return
+	}
+	if m4.F[fUser_UserName].Pres != Set {
+		return
+	}
+	if r := s.resolveText(rt.Some(string(c3.User.UserName))); r.V != string(c3.User.UserName) {
+		c3.User.UserName = string(r.V)
 	}
 }
 
@@ -49166,6 +50908,19 @@ func (s *state) getBundleName() rt.Opt[string] {
 	return rt.Some(string(c1.Name))
 }
 
+func (s *state) getBundleEnvironment() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	if m2.F[fBundle_Environment].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c1.Environment))
+}
+
 func (s *state) getBundleTerraformExecPath() rt.Opt[string] {
 	c0, m0 := s.cfg, s.root
 	c1 := &c0.Bundle
@@ -49198,6 +50953,42 @@ func (s *state) getBundleForce() rt.Opt[bool] {
 		return rt.Opt[bool]{}
 	}
 	return rt.Some(bool(c1.Force))
+}
+
+func (s *state) getBundleGitBundleRootPath() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_BundleRootPath].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.BundleRootPath))
+}
+
+func (s *state) getBundleGitActualBranch() rt.Opt[string] {
+	c0, m0 := s.cfg, s.root
+	c1 := &c0.Bundle
+	m2 := m0.BundleMeta
+	if m2 == nil {
+		return rt.Opt[string]{}
+	}
+	c3 := &c1.Git
+	m4 := m2.GitMeta
+	if m4 == nil {
+		return rt.Opt[string]{}
+	}
+	if m4.F[fGit_ActualBranch].Pres != Set {
+		return rt.Opt[string]{}
+	}
+	return rt.Some(string(c3.ActualBranch))
 }
 
 func (s *state) getBundleComputeId() rt.Opt[string] {

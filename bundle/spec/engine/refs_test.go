@@ -161,9 +161,9 @@ variables:
 resources:
   jobs:
     j:
-      max_concurrent_runs: ${var.word}
+      timeout_seconds: ${var.word}
 `)
-	assert.Equal(t, 0, cfg.Resources.Jobs["j"].MaxConcurrentRuns)
+	assert.Equal(t, 0, cfg.Resources.Jobs["j"].TimeoutSeconds)
 	var got []string
 	for _, d := range ds {
 		if d.Rule.Line == refRuleNormalize {
@@ -171,7 +171,7 @@ resources:
 		}
 	}
 	// Go's normalizer says the same at the same path, after the substitution (X8)
-	assert.Equal(t, []string{`cannot parse "abc" as an integer at resources.jobs.j.max_concurrent_runs`}, got)
+	assert.Equal(t, []string{`cannot parse "abc" as an integer at resources.jobs.j.timeout_seconds`}, got)
 }
 
 func TestRefsErrors(t *testing.T) {
@@ -295,4 +295,56 @@ func TestRefsNoneSeen(t *testing.T) {
 	assert.True(t, meta.RefSeen)
 	_, meta, _ = loadText(t, refBundleHead+"variables:\n  m:\n    default:\n      k: ${bundle.name}\n")
 	assert.True(t, meta.RefSeen)
+}
+
+// A reference names a value that a node later in the order makes: the lookup runs that node first.
+func TestRefsOrderOnDemand(t *testing.T) {
+	cfg, _, ds := loadText(t, refBundleHead+`
+variables:
+  p:
+    default: ${workspace.state_path}/x
+workspace:
+  file_path: ${var.p}/files
+`)
+	assert.Empty(t, refDiags(ds, diag.Error))
+	assert.Equal(t, "/Workspace/Users/steve@example.com/.bundle/refs/default/state", cfg.Workspace.StatePath)
+	assert.Equal(t, "/Workspace/Users/steve@example.com/.bundle/refs/default/state/x/files", cfg.Workspace.FilePath)
+}
+
+// The rules after the rounds read resolved values: the mode comes from a variable, and the
+// development defaults follow from it.
+func TestRefsOrderLateRulesReadResolved(t *testing.T) {
+	cfg, _, ds := loadText(t, refBundleHead+`
+variables:
+  m:
+    default: development
+  n:
+    default: job
+targets:
+  default:
+    mode: ${var.m}
+resources:
+  jobs:
+    j:
+      name: ${var.n}
+`)
+	assert.Empty(t, refDiags(ds, diag.Error))
+	assert.Equal(t, config.Development, cfg.Bundle.Mode)
+	assert.Equal(t, "[dev steve] job", cfg.Resources.Jobs["j"].Name)
+}
+
+// An xform of a value that references name runs on the text as written, as Go's mutators before
+// its resolution do: a workspace path that starts with a reference gets no /Workspace prefix
+// (prepend_workspace_prefix.go), and one that starts with a slash gets it.
+func TestRefsOrderXformOnTextAsWritten(t *testing.T) {
+	cfg, _, _ := loadText(t, refBundleHead+`
+variables:
+  root:
+    default: /Users/${workspace.current_user.userName}
+workspace:
+  root_path: ${var.root}/a
+  state_path: /Users/${workspace.current_user.userName}/state
+`)
+	assert.Equal(t, "/Users/steve@example.com/a", cfg.Workspace.RootPath)
+	assert.Equal(t, "/Workspace/Users/steve@example.com/state", cfg.Workspace.StatePath)
 }
