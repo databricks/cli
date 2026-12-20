@@ -146,6 +146,7 @@ var handBuiltins = map[string]handBuiltin{
 	"var_flag":       {"s.varFlag", "any"},
 	"overrides_file": {"s.overridesFile", "any"},
 	"bundle_root":    {"s.bundleRoot", "string"},
+	"res_ref":        {"s.resRef", "string"},
 }
 
 // compiler turns the rules of the slice into Go. It inlines lets and functions at the AST level, so

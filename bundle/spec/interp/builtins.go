@@ -419,9 +419,11 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	case "schema":
 		return in.schemaFacts(c, argExprs[0])
 	}
-	// Builtins that need the workspace, the Terraform schema, or a value the interpreter does not
-	// model yet (cli_version, command, lookup, cluster_get, list_by_name, script_exit, defs,
-	// file_resources, latest_wheels, count, sum, ref_sites, refs_in, valid_glob) end here.
+	if v, ok := in.moreBuiltins(name, arg); ok {
+		return v
+	}
+	// The builtins that need the workspace or run a command (cluster_get, list_by_name, script_exit)
+	// end here: the harness has no fake for them.
 	return Fail(unsupported + "builtin " + name)
 }
 
@@ -673,29 +675,6 @@ func sortValues(xs *Value) *Value {
 	return out
 }
 
-// schemaFacts is schema(path) (LANG builtins): a map of the facts. Only type is modeled here, so the
-// other facts are absent (the field is not in the map), and a rule that reads one stays unsupported.
-func (in *Interp) schemaFacts(c *ctx, arg dspec.Expr) *Value {
-	var p path
-	if _, isThis := arg.(dspec.This); isThis {
-		if !c.hasField {
-			return Fail(unsupported + "schema of . outside a field")
-		}
-		p = c.field
-	} else {
-		s, ok := c.eval(arg).Text()
-		if !ok {
-			return Fail(unsupported + "schema of a value")
-		}
-		p = parsePath(s)
-	}
-	m := NewMap()
-	if t := schemaType(p); t != "" {
-		m.Set("type", Str(t))
-	}
-	return m
-}
-
 // merge is the kernel merge of spec §4 (N1, N2, N6 for maps and scalars; lists by merge class).
 func (in *Interp) merge(p path, a, b *Value) *Value {
 	if a.IsFail() {
@@ -711,7 +690,9 @@ func (in *Interp) merge(p path, a, b *Value) *Value {
 		return a
 	}
 	if a.K == mapv && b.K == mapv {
+		// N6: the result keeps the location of a
 		out := NewMap()
+		out.Loc, out.KeyLoc = a.Loc, a.KeyLoc
 		for _, k := range a.Keys {
 			out.Set(k, a.Fields[k])
 		}

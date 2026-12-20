@@ -1,0 +1,297 @@
+package interp
+
+import (
+	"context"
+	pathpkg "path"
+	"reflect"
+	"strings"
+
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/internal/validation/generated"
+	"github.com/databricks/cli/bundle/spec/dspec"
+	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/bundle/terraform_dabs_map"
+	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/patchwheel"
+	"github.com/databricks/cli/libs/structs/structpath"
+)
+
+// schemaPattern is a concrete path as the generated schema tables name it: a key of a Go map is "*"
+// and a list element is "[*]" (the patterns of bundle/internal/validation/generated). ok is false for
+// a path that is not in the config.
+func schemaPattern(p path) (string, bool) {
+	var b strings.Builder
+	t := schemaRoot
+	for i, s := range p {
+		t = deref(t)
+		switch {
+		case s.IsIdx:
+			if t.Kind() != reflect.Slice {
+				return "", false
+			}
+			b.WriteString("[*]")
+			t = t.Elem()
+			continue
+		case t.Kind() == reflect.Map:
+			t = t.Elem()
+			if i > 0 {
+				b.WriteByte('.')
+			}
+			b.WriteByte('*')
+		case t.Kind() == reflect.Struct:
+			f, ok := jsonField(t, s.Key)
+			if !ok {
+				return "", false
+			}
+			t = f.Type
+			if i > 0 {
+				b.WriteByte('.')
+			}
+			b.WriteString(s.Key)
+		default:
+			return "", false
+		}
+	}
+	return b.String(), true
+}
+
+// schemaFacts is schema(path) (LANG builtins): the facts of a field as a map {type, enum, required,
+// sensitive, zero, tf_only}. A fact that does not hold for the field is absent. The tables are the
+// repo's own: the generated required and enum fields, the sensitive fields of the resource configs and
+// the Terraform-only fields.
+func (in *Interp) schemaFacts(c *ctx, arg dspec.Expr) *Value {
+	var p path
+	if _, isThis := arg.(dspec.This); isThis {
+		if !c.hasField {
+			return Fail("schema of . outside a field")
+		}
+		p = c.field
+	} else {
+		v := c.eval(arg)
+		if v.IsFail() {
+			return v
+		}
+		s, ok := v.Text()
+		if !ok {
+			return NewMap()
+		}
+		p = refPath(s)
+	}
+	m := NewMap()
+	if t := schemaType(p); t != "" {
+		m.Set("type", Str(t))
+	}
+	if z := schemaZero(p); z != nil {
+		m.Set("zero", z)
+	}
+	if len(p) > 0 && !p[len(p)-1].IsIdx {
+		if parent, ok := schemaPattern(p[:len(p)-1]); ok {
+			for _, f := range generated.RequiredFields[parent] {
+				if f == p[len(p)-1].Key {
+					m.Set("required", Bool(true))
+				}
+			}
+		}
+	}
+	if pat, ok := schemaPattern(p); ok {
+		if vals, ok := generated.EnumFields[pat]; ok {
+			m.Set("enum", StrList(vals))
+		}
+	}
+	if len(p) > 3 && p[0].Key == "resources" {
+		if field, err := structpath.ParsePath(p[3:].String()); err == nil {
+			for _, rule := range dresources.GetResourceConfig(p[1].Key).SensitiveFields {
+				if field.HasPatternPrefix(rule.Field) {
+					m.Set("sensitive", Bool(true))
+				}
+			}
+			if terraform_dabs_map.TerraformOnlyFields[p[1].Key].Contains(field) {
+				m.Set("tf_only", Bool(true))
+			}
+		}
+	}
+	return m
+}
+
+// schemaZero is the zero value of a struct field of the schema (X7: a known field without a value
+// reads as its zero value): "" for a string, 0, false, an empty map or list. nil for a path that is not
+// a struct field, or whose type has no zero the tree can hold (an any field).
+func schemaZero(p path) *Value {
+	t, isField := typeAt(p)
+	if !isField {
+		return nil
+	}
+	t = deref(t)
+	if t.Kind() == reflect.Struct && nativeStringTypes[t.PkgPath()+"."+t.Name()] {
+		return Str("")
+	}
+	switch typeName(t) {
+	case "string":
+		return Str("")
+	case "bool":
+		return Bool(false)
+	case "int":
+		return Int(0)
+	case "float":
+		return Float(0)
+	case "map", "object":
+		return NewMap()
+	case "list":
+		return &Value{K: list}
+	}
+	return nil
+}
+
+// fileDefs records what one file defines, for defs and file_resources: the path of every key of a map
+// (a key written with an explicit null counts, LANG precise definition 11), and the resources.
+func (in *Interp) fileDefs(file string, p path, v *Value) {
+	if v.K != mapv {
+		return
+	}
+	for _, k := range v.Keys {
+		cp := p.with(seg{Key: k})
+		in.defs[cp.String()]++
+		// resources.T.K, at the root or in a target
+		if n := len(cp); n >= 3 && cp[n-3].Key == "resources" && (n == 3 || (n == 5 && (cp[0].Key == "targets" || cp[0].Key == "environments"))) {
+			r := NewMap()
+			r.Set("type", Str(cp[n-2].Key))
+			r.Set("key", Str(k))
+			in.fileResources[file] = append(in.fileResources[file], r)
+		}
+		in.fileDefs(file, cp, v.Fields[k])
+	}
+}
+
+// refSites is ref_sites(prefix) (LANG precise definition 7): the paths of the fields whose as-written
+// string holds a reference that starts with prefix, at a segment boundary. var.X counts as
+// variables.X.value. The fields of the targets and the variables.*.value copies are not sites; the
+// fields of the selected target are, at the paths they are merged into.
+func (in *Interp) refSites(prefix string) *Value {
+	out := &Value{K: list}
+	var walk func(p path, v *Value)
+	walk = func(p path, v *Value) {
+		switch v.K {
+		case mapv:
+			for _, k := range v.Keys {
+				if len(p) == 0 && (k == "targets" || k == "environments") {
+					continue
+				}
+				if len(p) == 2 && p[0].Key == "variables" && k == "value" {
+					continue
+				}
+				walk(p.with(seg{Key: k}), v.Fields[k])
+			}
+		case list:
+			for i, e := range v.Elems {
+				walk(p.with(seg{Idx: i, IsIdx: true}), e)
+			}
+		case scalar:
+			s, ok := v.V.(string)
+			if !ok {
+				return
+			}
+			for _, r := range rt.Refs(s) {
+				name := refPath(r).String()
+				if name == prefix || strings.HasPrefix(name, prefix+".") || strings.HasPrefix(name, prefix+"[") {
+					out.Elems = append(out.Elems, Str(p.String()))
+					return
+				}
+			}
+		default:
+		}
+	}
+	walk(nil, in.tree)
+	if t := in.final(parsePath("bundle.target")); t.IsSet() {
+		name, _ := t.Text()
+		tv := in.written(path{{Key: "targets"}, {Key: name}})
+		for _, k := range tv.Keys {
+			walk(path{{Key: k}}, tv.Fields[k])
+		}
+	}
+	return out
+}
+
+// refsIn is refs_in(v): the references in every string of the subtree v, as path strings, in the
+// order of the tree.
+func refsIn(v, out *Value) {
+	switch v.K {
+	case mapv:
+		for _, k := range v.Keys {
+			refsIn(v.Fields[k], out)
+		}
+	case list:
+		for _, e := range v.Elems {
+			refsIn(e, out)
+		}
+	case scalar:
+		s := v.Raw
+		if s == "" {
+			s, _ = v.V.(string)
+		}
+		for _, r := range rt.Refs(s) {
+			out.Elems = append(out.Elems, Str(r))
+		}
+	default:
+	}
+}
+
+// moreBuiltins are the builtins that read the files, the schema tables, the repo's helpers or the
+// running CLI. ok is false for a name that is not one of them.
+func (in *Interp) moreBuiltins(name string, arg func(int) *Value) (*Value, bool) {
+	switch name {
+	case "segments":
+		s := strOf(arg(0))
+		if rs := rt.Refs(s); len(rs) > 0 {
+			s = rs[0]
+		}
+		out := &Value{K: list}
+		for _, sg := range parsePath(s) {
+			if sg.IsIdx {
+				out.Elems = append(out.Elems, Int(int64(sg.Idx)))
+			} else {
+				out.Elems = append(out.Elems, Str(sg.Key))
+			}
+		}
+		return out, true
+	case "sum":
+		var n int64
+		for _, e := range arg(0).Elems {
+			i, _ := e.V.(int64)
+			n += i
+		}
+		return Int(n), true
+	case "count":
+		return Int(int64(len(arg(0).Elems))), true
+	case "cli_version":
+		return Str(build.GetInfo().Version), true
+	case "cli_is_dev":
+		// verify_cli_version.go: the prerelease of the version is exactly "dev"
+		_, pre, _ := strings.Cut(build.GetInfo().Version, "-")
+		pre, _, _ = strings.Cut(pre, "+")
+		return Bool(pre == "dev"), true
+	case "command":
+		// The harness runs Initialize as validate does; no command is an input of the engine yet.
+		return Str("validate"), true
+	case "defs":
+		return Int(int64(in.defs[refPath(strOf(arg(0))).String()])), true
+	case "file_resources":
+		return &Value{K: list, Elems: in.fileResources[strOf(arg(0))]}, true
+	case "ref_sites":
+		return in.refSites(strOf(arg(0))), true
+	case "refs_in":
+		out := &Value{K: list}
+		refsIn(arg(0), out)
+		return out, true
+	case "valid_glob":
+		_, err := pathpkg.Match(strOf(arg(0)), "")
+		return Bool(err == nil), true
+	case "latest_wheels":
+		var paths []string
+		for _, e := range arg(0).Elems {
+			paths = append(paths, strOf(e))
+		}
+		// The helper logs with its context and nothing else; an evaluation has none to give it.
+		return StrList(patchwheel.FilterLatestWheels(context.TODO(), paths)), true
+	}
+	return nil, false
+}

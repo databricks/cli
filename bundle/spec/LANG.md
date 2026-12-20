@@ -72,6 +72,13 @@ kind, `check` included. A rule never creates its parent.
   reads `bundle.target` this way.
 - A path with `*` or `[*]` in the middle is the list of the values under every match:
   `resources.apps.*.source_code_path` is the source code path of every app that has one.
+- A function argument that is a path (a name, or a field or an element of one) is passed as the path:
+  the body reads its fields, and their accessors, as it reads any path. `has_compute(task)` reads
+  `task.new_cluster@userconfig`, and does not need the final value of the whole task. `.` and any
+  other expression are passed as their value.
+- `F@userconfig` after the load is the input of F: the value the files give it after the target merge,
+  with its references as written. A value a rule wrote, a default included, has no location and is
+  absent. In an `input` rule it is the value of the files before the target merge.
 - `res` and `task` are paths: `res.git_source` is that field of the enclosing resource, read as any
   path is. `task` is the innermost task (the task of a `for_each_task`, when the field is in one).
 
@@ -165,6 +172,14 @@ Added after round 2 (accepted by the user):
 - `defs(path)` number of places (file locations) that define the value at `path` before target merge.
   `file_resources(file)` list of `{type, key}` for resources defined in that file, targets included.
 - `list_by_name(kind, name)` ids of workspace objects of that kind with that name (effect).
+
+## Managed
+
+`managed <expr> [when <expr>]  [E|W message]`. The CLI's value replaces any value of the field. A value
+a file wrote is reported: an error, or a warning when the rule says `W`, with the rule's message when
+it has one (the default text names the field). A value written as `""` is no user value. A managed
+field is not resolved and has no xform; it does not wait for the layer of its parent, so an input
+rule of the parent may read it.
 
 ## Alias
 

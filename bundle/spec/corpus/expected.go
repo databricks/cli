@@ -4,49 +4,74 @@ import (
 	"github.com/databricks/cli/bundle/spec/engine"
 )
 
-// expectedDiff is a difference the spec makes on purpose: the Δn marker of the rule that emits the
-// diagnostic, the path pattern it applies to ("" for any), and a one-line reason. A diagnostic of the
-// new side whose rule carries the marker is an expected difference, not a mismatch.
+// expectedDiff is a difference the spec makes on purpose: the Δn marker of the rule behind it, the path
+// pattern it applies to ("" for any), and a one-line reason. A diagnostic of the new side whose rule
+// carries the marker is an expected difference, not a mismatch. An entry with a class names a
+// difference of the config instead (the class key of the comparison).
 type expectedDiff struct {
 	marker string
 	path   string
+	class  string
 	reason string
 }
 
 // expectedDiffs is the table of deliberate differences that the corpus can see. Each entry names a
-// marker of the spec; the marker's own rationale is kept with the spec, not here.
+// marker of the spec; the marker's own rationale is kept with the spec, not here. A diagnostic whose
+// rule has a marker that is not in the table is a mismatch.
 var expectedDiffs = []expectedDiff{
-	{
-		marker: "Δ6a",
-		path:   "resources.jobs.*.deployment",
-		reason: "the CLI value wins and the user is told; Go overwrites silently",
-	},
-	{
-		marker: "Δ6a",
-		path:   "resources.pipelines.*.deployment",
-		reason: "the CLI value wins and the user is told; Go overwrites silently",
-	},
-	{
-		marker: "Δ29",
-		path:   "resources.jobs.*.format",
-		reason: "the CLI value wins and the user is told; Go overwrites silently",
-	},
-	{
-		marker: "Δ29",
-		path:   "resources.jobs.*.edit_mode",
-		reason: "the CLI value wins and the user is told; Go overwrites silently",
-	},
+	{marker: "Δ2", reason: "an element of a keyed list without its key is reported; Go merges all such elements into one silently"},
+	{marker: "Δ4", reason: "a map given to a non-complex variable in a target is its default, with a warning"},
+	{marker: "Δ4", class: "missing in new at targets.*.variables.*.type", reason: "Go copies type: complex into the target variable when the same file defines the variable; the spec keeps the target as written (the copy depends on the file split)"},
+	{marker: "Δ5", reason: "compute_id and cluster_id both set: compute_id is used and the user is told"},
+	{marker: "Δ6a", path: "resources.jobs.*.deployment", reason: "the CLI value wins and the user is told; Go overwrites silently"},
+	{marker: "Δ6a", path: "resources.pipelines.*.deployment", reason: "the CLI value wins and the user is told; Go overwrites silently"},
+	{marker: "Δ7", reason: "a secret value that comes from a variable definition or a variable with a default is reported"},
+	{marker: "Δ8", reason: "a sync pattern that resolves outside the sync root matches nothing, with a warning"},
+	{marker: "Δ9", reason: "a workspace root that is not absolute is an error"},
+	{marker: "Δ11", reason: "the variable overrides file: not an object is an error, an unknown key is a warning"},
+	{marker: "Δ12", reason: "an embedded reference to a map, a list, an absent value or a null is reported"},
+	{marker: "Δ15", reason: "a UC name that matches two bundle catalogs or schemas is an error"},
+	{marker: "Δ17", reason: "an alert parent_path outside /Workspace is sent as written, with a warning"},
+	{marker: "Δ20", reason: "a permission entry without a level or a principal is dropped, with a warning"},
+	{marker: "Δ21", reason: "two apps with one source code path are an error"},
+	{marker: "Δ23", reason: "a permission entry with several principals keeps the first, with a warning"},
+	{marker: "Δ27", reason: "an exact /Workspace or /Volumes root is prefixed again, with a warning"},
+	{marker: "Δ29", path: "resources.jobs.*.format", reason: "the CLI value wins and the user is told; Go overwrites silently"},
+	{marker: "Δ29", path: "resources.jobs.*.edit_mode", reason: "the CLI value wins and the user is told; Go overwrites silently"},
+	{marker: "Δ41", reason: "an include entry that names a file with glob characters loads that file, with a warning"},
+	{marker: "Δ42", reason: "a sync pattern of an included file is joined to its folder, with a warning when its meaning changes"},
+	{marker: "Δ43", reason: "the deprecated environment variables BUNDLE_ROOT and DATABRICKS_BUNDLE_ENV are reported"},
+	{marker: "Δ44", reason: "** in a pipeline library path matches one directory level, with a warning"},
+	{marker: "Δ45", reason: "a development root path without the user name as a path segment is reported"},
+	{marker: "Δ46", reason: "an include entry that is not a YAML or JSON file is an error at the entry"},
+	{marker: "Δ48", reason: "a pipeline flag that the presets override is reported"},
+	{marker: "Δ49", reason: "a variable made sensitive over an explicit false is reported"},
+	{marker: "Δ50", reason: "a cluster field or a schedule that the rules drop is reported"},
+	{marker: "Δ51", reason: "top-level permissions that do not reach a resource type are reported"},
 }
 
 // expectedFor is the entry that explains a diagnostic of the new side, or nil. The id is the rule's
 // marker; a rule without a marker explains nothing.
 func expectedFor(d engine.Diagnostic) *expectedDiff {
+	if d.Rule.Marker == "" {
+		return nil
+	}
 	for i := range expectedDiffs {
 		e := &expectedDiffs[i]
-		if d.Rule.Marker != e.marker {
+		if e.class != "" || d.Rule.Marker != e.marker {
 			continue
 		}
 		if e.path == "" || e.path == diagPath(d.Diagnostic) {
+			return e
+		}
+	}
+	return nil
+}
+
+// expectedClass is the entry that explains a difference of the config by its class, or nil.
+func expectedClass(class string) *expectedDiff {
+	for i := range expectedDiffs {
+		if e := &expectedDiffs[i]; e.class != "" && e.class == class {
 			return e
 		}
 	}

@@ -76,7 +76,10 @@ func fromInterp(ds []interp.Diag) engine.Diagnostics {
 // two typed configs are compared as JSON, as configDiffs does for the typed engine.
 func interpDiffs(old, tree any) []diff {
 	var root config.Root
-	if err := convert.ToTyped(&root, toDyn(tree)); err != nil {
+	// A value a rule wrote is read against the type of its field first, as the old pipeline reads the
+	// tree after each mutator (an int in a float field, a number in a string field).
+	v, _ := convert.Normalize(&root, toDyn(tree))
+	if err := convert.ToTyped(&root, v); err != nil {
 		return []diff{{Class: "config: interp tree does not fit the config types", Message: err.Error()}}
 	}
 	return configDiffs(old, &root)

@@ -68,7 +68,7 @@ type rule struct {
 // Interp runs the spec on one bundle.
 type Interp struct {
 	inputs engine.Inputs
-	// typed is false when the files are not read against the schema (see build).
+	// typed is false when the files are not read against the schema (see newInterp).
 	typed  bool
 	dir    string
 	stage  engine.Stage
@@ -102,6 +102,12 @@ type Interp struct {
 	Diags       []Diag
 	// includeFiles are the files the include entries named, relative to the bundle root.
 	includeFiles []string
+	// modes are the modes of the references seen (refMode).
+	modes map[string]string
+	// defs counts the files that define each path, and fileResources lists the resources each file
+	// defines (the builtins defs and file_resources).
+	defs          map[string]int
+	fileResources map[string][]*Value
 	// rootIncludes is the number of include entries the root file wrote.
 	rootIncludes int
 	// skippedLines are the executable rules the stage does not run, by reason (for the report).
@@ -111,31 +117,34 @@ type Interp struct {
 // New parses the spec source, loads the bundle at dir and returns the interpreter for stage. The
 // rules that the stage runs are the ones of its phases; the others are not compiled for it.
 func New(specSrc, dir string, stage engine.Stage, in engine.Inputs) (*Interp, error) {
-	return build(specSrc, dir, stage, in, true)
+	return newInterp(specSrc, dir, stage, in, true)
 }
 
-// build is New; typed says whether the files are read against the schema of the bundle config (L2).
+// newInterp is New; typed says whether the files are read against the schema of the bundle config (L2).
 // A test of the rule kinds runs a small spec over fields the schema does not have, without it.
-func build(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed bool) (*Interp, error) {
+func newInterp(specSrc, dir string, stage engine.Stage, in engine.Inputs, typed bool) (*Interp, error) {
 	f := dspec.Parse(specSrc)
 	_, known := dspec.Statuses(f)
 	it := &Interp{
-		inputs:      in,
-		typed:       typed,
-		dir:         rt.SlashPath(dir),
-		stage:       stage,
-		lets:        map[string]dspec.Def{},
-		funcs:       map[string]dspec.Def{},
-		parsed:      map[string]dspec.Expr{},
-		memoF:       map[string]*Value{},
-		memoR:       map[string]*Value{},
-		pre:         map[string]*Value{},
-		busy:        map[string]bool{},
-		layers:      map[string]layerRes{},
-		lbusy:       map[string]bool{},
-		overlay:     map[string]*Value{},
-		Unsupported: map[string]int{},
-		skipped:     map[string]int{},
+		inputs:        in,
+		typed:         typed,
+		dir:           rt.SlashPath(dir),
+		stage:         stage,
+		lets:          map[string]dspec.Def{},
+		funcs:         map[string]dspec.Def{},
+		parsed:        map[string]dspec.Expr{},
+		memoF:         map[string]*Value{},
+		memoR:         map[string]*Value{},
+		pre:           map[string]*Value{},
+		busy:          map[string]bool{},
+		layers:        map[string]layerRes{},
+		lbusy:         map[string]bool{},
+		overlay:       map[string]*Value{},
+		Unsupported:   map[string]int{},
+		skipped:       map[string]int{},
+		modes:         map[string]string{},
+		defs:          map[string]int{},
+		fileResources: map[string][]*Value{},
 	}
 	for _, d := range f.Lets {
 		it.lets[d.Name] = d
@@ -478,6 +487,26 @@ func (in *Interp) written(p path) *Value {
 	return v
 }
 
+// userValue is F@userconfig after the load: the input of the field (the value of the files after the
+// target merge) when a file wrote it, else absent. A value a rule wrote has no location.
+func (in *Interp) userValue(p path) *Value {
+	if in.lbusy[p.String()] {
+		return in.written(p)
+	}
+	in.layerOf(p)
+	v, ok := in.pre[p.String()]
+	if !ok {
+		v = in.written(p)
+	}
+	if v.IsFail() {
+		return v
+	}
+	if !v.IsSet() || v.Loc.File == "" {
+		return Abs
+	}
+	return v
+}
+
 // final is the final value of a path (spec §0). A cycle is reported and the value is a failure.
 func (in *Interp) final(p path) *Value {
 	key := p.String()
@@ -550,7 +579,8 @@ func (in *Interp) layerOf(p path) layerRes {
 		raw := in.written(p)
 		in.pre[key] = raw
 		res = layerRes{v: in.runValue(r, p, raw, false), managed: true}
-		if raw.IsSet() && raw.Loc.File != "" {
+		// A user "" is no user value (Go InitializeVolumePaths rejects a non-empty one).
+		if raw.IsSet() && raw.Loc.File != "" && raw.V != "" {
 			in.managedDiag(r, p, raw)
 		}
 	} else {
@@ -801,7 +831,11 @@ func (in *Interp) managedDiag(r *rule, p path, raw *Value) {
 	if r.sev == 'W' {
 		sev = diag.Warning
 	}
-	in.Diags = append(in.Diags, Diag{Severity: sev, Summary: "managed by the CLI: " + p.String(), Path: p, Loc: raw.Loc, Rule: r.Rule})
+	summary := "managed by the CLI: " + p.String()
+	if len(r.msgParts) > 0 {
+		summary = in.message(in.ctxFor(r, p, raw, false), r)
+	}
+	in.Diags = append(in.Diags, Diag{Severity: sev, Summary: summary, Path: p, Loc: raw.Loc, Rule: r.Rule})
 }
 
 // resolveLayer is resolve (spec §5) for a leaf, and the children of a container: each child is its
