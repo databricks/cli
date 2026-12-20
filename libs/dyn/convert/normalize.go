@@ -136,7 +136,8 @@ func isAnchorContainer(v dyn.Value) bool {
 
 // UnknownFieldWarning is the warning for key, a field that the struct at path doesn't
 // have. hasValueFrom reports whether the struct has a value_from field, which a
-// valueFrom key gets a more helpful message for.
+// valueFrom key gets a more helpful message for. The texts are repeated in
+// libs/sdkgo/normalize.go; keep them in sync.
 func UnknownFieldWarning(key dyn.Value, hasValueFrom bool, path dyn.Path) diag.Diagnostic {
 	name := key.MustString()
 	if name == "valueFrom" && hasValueFrom {
