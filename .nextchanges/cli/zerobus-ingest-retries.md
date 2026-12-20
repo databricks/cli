@@ -1,1 +1,1 @@
-* Print a line on stderr when `databricks zerobus ingest` retries a batch, warn when a retried batch may be written twice, and send the CLI version as the Zerobus user agent.
+* Print a line on stderr when `databricks zerobus ingest` retries a batch, warn when a retried batch may be written twice, and send the CLI version as the Zerobus user agent. ([#9207](https://github.com/databricks/cli/pull/9207))
