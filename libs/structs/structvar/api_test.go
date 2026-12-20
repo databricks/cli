@@ -205,6 +205,28 @@ func TestMergeElementsByKey(t *testing.T) {
 	assert.Equal(t, "b", c.Tasks[1].Key)
 }
 
+type apiParameter struct {
+	Default string `json:"default"`
+	Name    string `json:"name"`
+}
+
+type apiParameters struct {
+	Parameters []apiParameter `json:"parameters,omitempty"`
+}
+
+func TestMergeElementsByKeySetsAnEmptyKeyOfAFieldWithoutOmitempty(t *testing.T) {
+	var c apiParameters
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("parameters:\n  - default: first\n  - default: second\n"), &c)
+	require.NoError(t, err)
+	err = sv.MergeElementsByKey(structpath.MustParsePath("parameters"), "name", func(v structvar.View) string {
+		s, _ := v.AsString()
+		return s
+	}, false)
+	require.NoError(t, err)
+	require.Len(t, c.Parameters, 1)
+	assert.Equal(t, map[string]any{"default": "second", "name": ""}, sv.View().Written().Lookup(structpath.MustParsePath("parameters[0]")).AsAny())
+}
+
 func TestDeleteBelowAMissingValueCreatesNothing(t *testing.T) {
 	c, sv := decodeAPI(t, "name: x\n")
 	require.NoError(t, sv.Delete(structpath.MustParsePath("queue.enabled")))
