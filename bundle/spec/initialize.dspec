@@ -24,6 +24,10 @@
 #   xform     function of the resolved value. At most one per field; `|>` composes inside it.
 #             A step that Go runs on the text before it resolves references (the workspace paths, §8) is an xform
 #             that decides on the text as written (F@userconfig, a Raw op) and writes the resolved value.
+#             An xform or a drop does not apply to a field of a type other than string whose value is still one whole
+#             reference (to a resource, resolved at deploy): the reference is the value. Go's typed mutators see
+#             the zero value there, and what they write is discarded for the reference (libs/dyn/convert/
+#             from_typed.go:94, 211, 259, 334, 361, 388); on a string field the mutator's text is the value.
 #   drop      F is absent in the result when the guard holds.
 #   managed   value owned by the CLI. A user value is error E-managed, or W when the rule says so (the CLI value wins);
 #             a user "" is no user value (Go InitializeVolumePaths). Excludes default and xform.
@@ -160,7 +164,9 @@ apps.*.resources[*]
   check     is_filled(.name@userconfig)                                 W  app resource has no name; all such resources are merged into one, as Go does silently   Δ2
 jobs.*.tasks : list
   xform     sorted_by_task_key(.)
-N4  classes: merge_class (§7). label of keyed(label) is lowercased; absent = "default"; other absent keys are ""
+N4  classes: merge_class (§7). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
+    The fold writes the key into each element: an element without a key has the key "" (a cluster the label "default")
+    in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
 N5  the same classes fold duplicates inside a single list
 N6  locations: result keeps a's and accumulates b's; a scalar keeps b's first
 
@@ -183,7 +189,10 @@ X7  a reference to a key that no map has, or to a field the schema does not have
       diagnostic: Go's lookup error is then not a missing key, and dyn.MapByPattern drops it (libs/dyn/visit_map.go:84,
       called from resolve_variable_references.go:275). Go drops the other substitutions of that pass with it; here the
       other references of the config still resolve.   Δ52
-X8  the substituted value is normalized against the field type (L2)
+X8  a value substituted for a whole reference is read against the type of the field at the reference site, as the
+      value of a file is at load (L2): a value of the wrong kind → W "expected <kind>, found <kind>" + dropped; a key
+      the type does not have → W "unknown field: <key>" + dropped; a scalar is converted to the type of its field.
+      Go normalizes the tree again after each round (resolve_variable_references.go:318-321).   (kernel)
 
 ## 6  EFFECTS   an effect runs only when a demanded value needs it and its inputs are clean
 # Effects return values, and a failed effect is a failure value (LANG "Effects and failure"). The rules below
@@ -220,14 +229,16 @@ let ref_init        = ["^resources[.]volumes[.][^.]+[.]volume_path$"]
 let ref_root        = "_*\p{L}+([-_]*[\p{L}\p{N}]+)*"
 let ref_seg         = "_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*"
 let ref_re          = "\$\{" + ref_root + "([.]" + ref_seg + "(\[[0-9]+\])*)*(\[[0-9]+\])*\}"
+# grants are folded by principal, and their privileges deduplicated, for the seven types of Go's
+# grantResourceTypes (resourcemutator/merge_grants.go:13-21); the grants of any other type are an append list
 let merge_class     = [
   ["^jobs[.][^.]+[.]tasks$", "keyed(task_key)"],
   ["^jobs[.][^.]+[.]job_clusters$", "keyed(job_cluster_key)"],
   ["^jobs[.][^.]+[.]parameters$", "keyed(name)"],
   ["^apps[.][^.]+[.]resources$", "keyed(name)"],
   ["^pipelines[.][^.]+[.]clusters$", "keyed(label)"],
-  ["^(.*[.])?grants$", "keyed(principal)"],
-  ["^(.*[.])?privileges$", "set"],
+  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants$", "keyed(principal)"],
+  ["^(catalogs|schemas|external_locations|secrets|volumes|registered_models|vector_search_indexes)[.][^.]+[.]grants\[[0-9]+\][.]privileges$", "set"],
   ["^(.*[.])?permissions$", "set"],
   ["^sync[.](paths|include|exclude)$", "set"]
   ]
@@ -332,12 +343,16 @@ bundle.cluster_id : Str
   check     !(bundle.mode == "production" && is_filled(cluster_flag))                  W  cluster override for mode: production is not recommended (Go override_compute.go, checked before DATABRICKS_CLUSTER_ID)
 bundle.deployment.lock.enabled : bool
   default   false                                                                       when dev
+# Go load_git_details.go:41-55: a value written as "" is no value (the typed field is compared with "")
 bundle.git.branch : Str
   default   git.branch
+  xform     git.branch              when .@userconfig == ""
 bundle.git.commit : Str
   default   git.commit
+  xform     git.commit              when .@userconfig == ""
 bundle.git.origin_url : Str
   default   git.origin_url
+  xform     git.origin_url          when .@userconfig == ""
 bundle.git.actual_branch : Str
   managed   git.branch
 # Go load_git_details.go:31-33: without a repository the worktree is the sync root, so the path is relative to it
@@ -518,11 +533,12 @@ resources.*.* : map
 # not write one (config/resources.go:222-224). The CLI adds them at deploy, outside this spec (§14).
 resources : map
   check     len(.internal_immutable_snapshots@userconfig) == 0                          E  Internal resources cannot be set in bundle configuration
-# drop_empty_strings.go: omitempty string fields; lifecycle (any depth) and apps.*.description are exempt.
-# "optional" = a string struct field whose JSON tag has omitempty or omitzero (libs/dyn/convert struct_info.go
-# ForceEmpty is false); not a schema fact in LANG, and not checked field by field (report, Unsure 7). Map values are not struct fields.
-resources.*.*.** : optional Str   Δ30
-  drop      when . == "" && !matches(field, "^resources[.][^.]+[.][^.]+[.]lifecycle([.]|$)") && !matches(field, "^resources[.]apps[.][^.]+[.]description$")   (§10 E11)
+# drop_empty_strings.go:38-60: a string field that is optional and holds "" is dropped; lifecycle (any depth) and
+# apps.*.description are exempt. Optional is a schema fact: a struct field whose JSON tag has omitempty or omitzero
+# (libs/dyn/convert/struct_info.go:147-149, ForceEmpty is false). A map value and a list element are not struct
+# fields, and a required string keeps its "" (jobs.*.tasks[*].task_key, a tag value).
+resources.*.*.** : Str
+  drop      when . == "" && schema(.).optional == true && !matches(field, "^resources[.][^.]+[.][^.]+[.]lifecycle([.]|$)") && !matches(field, "^resources[.]apps[.][^.]+[.]description$")   (§10 E11)
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
 resources.*.*.permissions : list                (type in perm_levels §11)
   xform     permission_result(., type, permissions, me)                                       (§10 E14)
@@ -575,7 +591,7 @@ alerts.*.parent_path : Tmpl
   default   workspace.resource_path
   check     under(., "/Workspace")                            W  alert parent_path is sent without /Workspace (Go has no prefix for alerts)   Δ17
 
-# class uc_name (capture_uc_dependencies.go, runs in ProcessStaticResources after the name prefix): a literal UC name
+# class uc_name (capture_uc_dependencies.go, runs in ProcessStaticResources before the name prefix): a literal UC name
 # equal to the name of a bundle catalog or schema becomes a reference to it. A catalog is found by its name; a schema by
 # its name and by the catalog written in the same resource (findSchema), so a schema of another catalog is not captured.
 # Ambiguity is an error (Δ15). Dotted UC names (vector_search_indexes, features, feature_specs) are not converted here (Δ33).
@@ -624,29 +640,36 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # Every rule: not local (POSIX-absolute, URL scheme) → unchanged; jobs with git_source: unchanged (LP below).
 # local_abs(.) = absolute path from the file where written (funcs). Every kind except local outside is checked inside sync.root.
 # The checks read the path before the xform (.@resolved): the final value is the remote path. Go checks a path in
-# initialize (TranslatePaths, initialize.go:256), with these texts (translate_paths.go:209, 247, 298); a path that still
-# holds a reference (to a resource) is not a local path yet and is not checked here.
+# initialize (TranslatePaths, initialize.go:256), with these texts (translate_paths.go:151, 209-226, 247, 277-283, 298,
+# 324-327); a path that still holds a reference (to a resource) is not a local path yet and is not checked here.
+# Go names a path in a message as NormalizePaths left it (normalize_paths.go:86-131): relative to the bundle root and
+# cleaned (root_rel); a folder is named relative to the sync root, with the text of the failed stat. Go stops at the
+# first path that fails. The two kind errors have Go's text only in part: Go's names the config path of the field
+# (expected a notebook for "<path>" but got a file: file at <file> is not a notebook; expected a file for "<path>" but
+# got a notebook: file at <file> is a notebook).
 {jobs.*.tasks[*]†.notebook_task.notebook_path, pipelines.*.libraries[*].notebook.path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {.@resolved} not found
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
+  check     stat(local_abs(.@resolved)) != "absent" || !contains(base(.@resolved), ".") when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {root_rel(.@resolved)} not found
+  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + nb_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(nb_exts, ", ")}]
+  check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_set(nb_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(nb_exts, ", ")}]
   check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E not a notebook
   xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {.@resolved} not found
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E file {root_rel(.@resolved)} not found
   check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E a notebook where a file is expected
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path} : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E directory {.@resolved} not found
-  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E not a directory
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E stat {rel(sync.root, local_abs(.@resolved))}: no such file or directory
+  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E {local_abs(.@resolved)} is not a directory
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
   xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 # kind local (Go LocalRelative): dashboards, genie spaces and alerts file_path are not uploaded, only made relative
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path : Tmpl
-  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path is not contained in sync root path
+  check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(type == "jobs" && is_set(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path
   xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 # local outside (no "./"): wheels and jars
 jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
@@ -656,9 +679,9 @@ jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
   xform     dot_rel(rel(sync.root, local_abs(.)))                   when is_local_dependency(.) && !(type == "jobs" && is_set(res.git_source))   deferred: keep
 # kind localdir (artifacts.*.path, §8 artifacts): ! is a directory → E; → absolute local path
 artifacts.*.path : Str
-  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved)                                 E directory {.@resolved} not found
-  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved)                                 E not a directory
-  xform     local_abs(.)                                            when is_local(.)                                          deferred: keep
+  check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved)                                 E directory {root_rel(.@resolved)} not found
+  check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved)                                 E expected {root_rel(.@resolved)} to be a directory but found a file
+  xform     is_filled(.) ? local_abs(.) : bundle_root               when is_local(.)                                          deferred: keep
 
 ### resources.jobs
 jobs.*.name : Tmpl
@@ -763,6 +786,8 @@ let bundle_root     = (is_set(root_env) && !(is_set(home_dir) && under(home_dir,
                     && bundle_names.exists(n, exists(abs(root_env) / n))) ? abs(root_env) : nearest_root(".")
 # libs/python GetExecutable: "python" on Windows (OS=Windows_NT), else "python3"
 let python_exe = env("OS") == "Windows_NT" ? "python" : "python3"
+# libs/notebook/ext.go Extensions
+let nb_exts    = [".py", ".r", ".scala", ".sql", ".ipynb"]
 # bundle/libraries/local_path.go pep440Regex and packageRegex
 let pep440_re  = "(\d+!)?\d+(\.\d+)*([-_.]?(a|b|rc)\d+)?([-_.]?post\d+)?([-_.]?dev\d+)?(\+[a-zA-Z0-9]+([-_.][a-zA-Z0-9]+)*)?"
 let package_re = "^[a-zA-Z0-9\-_]+\s?(\[.*\])?\s?((==|!=|<=|>=|~=|>|<)\s?" + pep440_re + "(\.\*)?,?)*$"
@@ -881,10 +906,15 @@ apps.*
 apps.*.resources[*]
   check     !app_permission_gap(., key)                                                         W  referenced resource has permissions that omit the app service principal
 apps.*.config.env[*]                         check is_set(.value) || is_set(.value_from)   E  app environment variable {to_json(.name)} must set value or value_from
+# configure_app_thumbnail.go:30-80 (initialize.go:263, after TranslatePaths): the image at thumbnail_path, read under
+# the sync root, base64-encoded; it must be a PNG or a JPEG of at most 250000 bytes. A thumbnail a file wrote is
+# rejected (:96-112, initialize.go:32). The three checks are about the content the field would hold; Go reports them
+# at the location of thumbnail_path.
 apps.*.thumbnail : Str
-  managed   base64(read(..thumbnail_path))   when is_set(..thumbnail_path)
-  check     !is_set(.) || starts_with(., "iVBORw0KGgo") || starts_with(., "/9j/")       E thumbnail is not PNG or JPEG
-  check     !is_set(.) || len(read(..thumbnail_path)) <= 250000                          E thumbnail over 250000 bytes
+  managed   thumb_ok(..thumbnail_path) ? base64(read(sync.root + "/" + ..thumbnail_path)) : absent   E  thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead
+  check     stat(sync.root + "/" + ..thumbnail_path) != "absent"                        when thumb_set(..thumbnail_path)   E  failed to read app thumbnail {..thumbnail_path}: open {..thumbnail_path}: no such file or directory
+  check     thumb_image(sync.root + "/" + ..thumbnail_path)                             when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent"   E  app thumbnail {..thumbnail_path} must be a PNG or JPEG image, got {thumb_type(sync.root + "/" + ..thumbnail_path)}
+  check     thumb_size(sync.root + "/" + ..thumbnail_path) <= 250000                    when thumb_set(..thumbnail_path) && stat(sync.root + "/" + ..thumbnail_path) != "absent" && thumb_image(sync.root + "/" + ..thumbnail_path)   E  app thumbnail {..thumbnail_path} is {thumb_size(sync.root + "/" + ..thumbnail_path)} bytes, larger than the limit of 250000 bytes
 model_serving_endpoints.*.config.served_entities
   alias     ..served_models                  W Using served_models is deprecated
   check     !(is_set(.@userconfig) && is_set(..served_models@userconfig))                             E  Cannot use both served_models and served_entities
@@ -924,35 +954,48 @@ job_runs.*.lifecycle.triggers[*]
 # Go validate/required.go:38-80: a map of the config is checked for the required fields of its schema type; each one
 # that is missing or null is reported at the map, by name (a check that yields a list reports once per element).
 ** : any                                     check is_map(.) ? (schema(.).required_fields ?? []).filter(f, !is_set(.[f])) : []     W  required field "{each}" is not set
-# Go validate/enum.go:75
-** : enum field (schema)                     check !is_filled(.) || !is_kind(., "string") || has_ref(.) || !is_set(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
+# Go validate/enum.go:42-75: every string in an enum field that holds no reference, a "" too
+** : enum field (schema)                     check !is_kind(., "string") || has_ref(.) || !is_set(schema(.).enum) || . in schema(.).enum      W  invalid value "{.}" for enum field. Valid values are [{join(schema(.).enum, " ")}]
 
 ### artifacts
+# Go artifacts/prepare.go (artifacts.Prepare, initialize.go:279, after TranslatePaths made the path absolute).
+# InsertPythonArtifact (:112-150): with no artifacts section, a task with a local library and a setup.py in the root
+# give the wheel artifact of the root.
 artifacts : map
   default   {python_artifact: {type: "whl", path: bundle_root}}
               when (resources.jobs.*.tasks[*].libraries[*].exists(l, is_local_library(first_filled(first_filled(l.whl, l.jar), first_filled(l.egg, l.requirements))))
                     || keys(resources.jobs).exists(k, len(resources.jobs[k].tasks[*]) > 0 && resources.jobs[k].environments[*].spec.dependencies[*].exists(d, is_local_dependency(d))))
                    && exists(bundle_root / "setup.py")
-# class local_path(localdir), outside
+# class local_path(localdir), outside. A path written as "" is no path (prepare.go:76-78)
 artifacts.*.path : Str
   default   bundle_root
-artifacts.*.dynamic_version : bool           default true   when ..type == "whl" && presets.artifacts_dynamic_version
-# artifacts/prepare.go: the wheel build default looks at the files as written, before the wheel default files;
-# len, so files: [] counts as none (prepare.go len(Files) == 0)
+# mutator/artifacts_dynamic_version.go:25-35: the preset sets the field on every wheel artifact a file wrote, over a
+# written false. It runs before artifacts.Prepare adds the artifact of a wheel project (initialize.go:273, 279),
+# which so gets none: that artifact has no type a file wrote.
+artifacts.*.dynamic_version : bool
+  xform     true                    when ..type == "whl" && presets.artifacts_dynamic_version && is_set(..type@userconfig)
+# prepare.go:80-84: the wheel build default looks at the files as written, before the wheel default files; len, so
+# files: [] counts as none, and a build written as "" is no build (the typed field is compared with "")
 artifacts.*.build : Str
   default   python_exe + " setup.py bdist_wheel"   when ..type == "whl" && len(..files@userconfig ?? []) == 0
-# prepare.go expandGlobs runs in initialize (artifacts.Prepare), for files with no build and not a native tgz.
-# native = tgz with include (non-empty) or git (§10 E13). A build is set when its string is not empty (BuildCommand != "").
+  xform     python_exe + " setup.py bdist_wheel"   when .@userconfig == "" && ..type == "whl" && len(..files@userconfig ?? []) == 0
+# prepare.go:66-109. A relative source is taken from the folder of its file. A wheel without files gets the wheels of
+# its dist folder (:86-93), also for files: []. expandGlobs (expand_globs.go) runs in initialize for files with no
+# build that are not of a native tgz (a tgz with a non-empty include, or git: DABs builds it, §10 E13): each source is
+# replaced by its matches, wheels of one distribution reduced to the latest; a source that matches nothing, or is no
+# pattern, stays and is reported at the source (a list check reports a value of its field at that value), with the
+# text Go gives (the source relative to the folder of its file).
 artifacts.*.files : list
   default   [{source: escape_glob(..path) + "/dist/*.whl"}]    when ..type == "whl"   Δ47
-  xform     (len(. ?? []) == 0 && ..type == "whl") ? [{source: escape_glob(..path) + "/dist/*.whl"}] : (is_filled(..build) || (..type == "tgz" && (len(..include ?? []) > 0 || is_set(..git)))) ? .map(f, merge(f, {source: source_abs(f.source)})) : expand_globs(.map(f, merge(f, {source: source_abs(f.source)})))   (§10 E13)
-#   files: [] on a wheel gets the default source too (prepare.go len(Files) == 0); with the build default set it is not expanded
-  check     len(. ?? []) > 0 || is_filled(..build)                                       E  misconfigured artifact: build or files
-  check     is_filled(..build) || (.@resolved ?? []).map(f, source_abs(f.source)).all(s, len(glob(s)) > 0)    E  no matching files
-# prepare.go: a native tgz takes no build command and needs a files entry naming its output path
+  xform     (len(. ?? []) == 0 && ..type == "whl") ? [{source: escape_glob(..path) + "/dist/*.whl"}] : globs_expand(artifacts[key]) ? expand_globs(.map(f, merge(f, {source: source_abs(f.source)}))) : .map(f, merge(f, {source: source_abs(f.source)}))   (§10 E13)
+  check     len(. ?? []) > 0 || is_filled(..build)                                       when is_set(artifacts[key])   E  misconfigured artifact: please specify 'build' or 'files' property
+  check     globs_expand(artifacts[key]) ? .map(f, f.source).filter(g, stat(g) == "absent" && (!valid_glob(g) || len(glob(g)) == 0)) : []   E  {rel(dir(file_of(each)), each)}: {valid_glob(each) ? "no matching files" : "syntax error in pattern"}
+# prepare.go:38-63: a native tgz takes no build command and needs a files entry naming its output path; an artifact
+# written with no value is not one
 artifacts.*
-  check     !(.type == "tgz" && (len(.include ?? []) > 0 || is_set(.git))) || !is_filled(.build)     E  build cannot be combined with git or include
-  check     !(.type == "tgz" && (len(.include ?? []) > 0 || is_set(.git))) || len(.files ?? []) > 0  E  tgz artifact needs a files entry naming the output path
+  check     !(native_tgz(.) && is_filled(.build))                                        E  artifact "{key}": `build` cannot be combined with `git`/`include`
+  check     !(native_tgz(.) && len(.files ?? []) == 0)                                   E  artifact "{key}": a tgz artifact needs a `files` entry naming the output path
+  check     is_set(.)                                                                    E  Artifact not properly configured
 
 ### compatibility
 # Deprecated names, legacy switches and a test hook. Each reads as Go reads it, so a bundle that used it keeps its result.
@@ -1052,8 +1095,9 @@ ws_path(raw, v)            = needs_ws(raw) ? "/Workspace" + v : v
 #   needs_ws("${var.root}/x") = false    needs_ws("~/x") = false
 # translate_paths.go:203-288 path.Join(remoteRoot, rel): the sync root itself is the remote root
 remote_of(r)               = r == "." ? remote_root : remote_root + "/" + r
-# initialize_volume_paths.go:62-79: a part that is one whole reference to a resource field is that field's string
-res_ref(s)                 = (is_pure_ref(s) && segments(s)[0] == "resources" && is_kind(at(s), "string")) ? at(s) : s
+# initialize_volume_paths.go:62-79: a part that is one whole reference to a resource field is that field's string;
+# a part that is not written is "" (the typed field)
+res_ref(s)                 = !is_set(s) ? "" : (is_pure_ref(s) && segments(s)[0] == "resources" && is_kind(at(s), "string")) ? at(s) : s
 ensure_ws(p)               = (p == "/Workspace" || starts_with(p, "/Workspace/") || starts_with(p, "${")) ? p : path_join("/Workspace", p)
 #   ensure_ws("Users/a") = "/Workspace/Users/a"    ensure_ws("/Volumes/v") = "/Workspace/Volumes/v"    ensure_ws("/Workspace") = "/Workspace"
 short_name(u)              = snake(split(is_sp_name(u.user_name) && is_filled(u.display_name) ? u.display_name : u.user_name, "@")[0])
@@ -1093,9 +1137,12 @@ is_local_library(p)        = is_set(p) && (starts_with(p, ".") || (p != "" && !i
 #   is_local_library("/Workspace/a.whl") false    is_local_library("dbfs:/a.whl") false
 is_local_dependency(d)     = is_local_library(d) && !is_package(trim_space(d)) && !is_maven(trim_space(d))
 #   is_local_dependency("com.example:lib:1.0") false    is_local_dependency("dist/a.whl") true
-source_abs(s)              = is_abs(s) ? s : abs(escape_glob(dir(file_of(s))) + "/" + s)
+source_abs(s)              = !is_set(s) ? absent : is_abs(s) ? s : abs(escape_glob(dir(file_of(s))) + "/" + s)
 #   a relative artifact source is taken from the folder of its file (prepare.go); an absolute one is kept
-expand_globs(l)            = l.flat_map(f, latest_wheels(glob(source_abs(f.source))).map(g, merge(f, {source: g})))
+expand_globs(l)            = l.flat_map(f, !valid_glob(f.source) || len(glob(f.source)) == 0 ? [f] : latest_wheels(glob(f.source)).map(g, merge(f, {source: g})))
+# prepare.go:55, 105: a tgz that DABs builds itself; the files whose sources are expanded in initialize
+native_tgz(a)              = a.type == "tgz" && (len(a.include ?? []) > 0 || is_set(a.git))
+globs_expand(a)            = !is_filled(a.build) && !native_tgz(a)
 #   with dist/a-1.0-py3-none-any.whl and dist/a-2.0-py3-none-any.whl and a non-wheel b.txt: the 2.0 wheel and b.txt
 #   functions added while formalizing part 1
 # Bodies are expressions; each example line is a test (§12). Indented lines are examples, not definitions.
@@ -1113,7 +1160,7 @@ ref_mode(p)        = ref_init.exists(r, matches(p, r)) ? "resolve" : (ref_policy
   ref_mode("bundle.name") "resolve"   ref_mode("resources.jobs.j.name") "defer"
   ref_mode("resources.volumes.v.volume_path") "resolve"   ref_mode("artifacts.a.path") "keep"
 merge_class_of(p)  = len(merge_class.filter(c, matches(p, c[0]))) > 0 ? merge_class.filter(c, matches(p, c[0]))[0][1] : "append"
-  merge_class_of("jobs.j.tasks") "keyed(task_key)"   merge_class_of("resources.jobs.j.grants") "keyed(principal)"
+  merge_class_of("jobs.j.tasks") "keyed(task_key)"   merge_class_of("schemas.s.grants") "keyed(principal)"   merge_class_of("model_services.m.grants") "append"
   merge_class_of("sync.paths") "set"   merge_class_of("jobs.j.environments") "append"
 #   functions added while formalizing part 2
 is_filled(v)        = is_set(v) && v != ""
@@ -1252,6 +1299,12 @@ has_compute(t) = is_set(t.new_cluster@userconfig) || is_set(t.existing_cluster_i
 #   has_compute({new_cluster: {}})                 true
 #   has_compute({notebook_task: {}})               false
 
+# a local path as Go's messages name it: relative to the bundle root, cleaned (normalize_paths.go:86-131)
+root_rel(p) = rel(bundle_root, local_abs(p))
+#   with p written in resources/jobs.yml as "./a.py":   root_rel(p)   "resources/a.py"
+# the notebook extension a file next to path p has, the first of nb_exts (translate_paths.go:214-222)
+nb_ext(p)   = nb_exts.filter(e, stat(p + e) != "absent")[0]
+
 # directory of the file where p was written (the root dir for Python values)
 file_dir(p) = dir(file_of(p))
 
@@ -1292,11 +1345,12 @@ dep_target(r) = len(split(r, ".")) == 1 ? (len(keys(res_user).filter(t, is_set(r
 #   dep_target("jobs.foo.grants")   "jobs.foo.grants"
 
 # UC name capture (capture_uc_dependencies.go, §8 class uc_name). A catalog is found by its name (findCatalog, resolved,
-# catalogs are not prefixed). A schema is found by its name after the name prefix (ApplyPresets runs first) and by its
+# catalogs are not prefixed). A schema is found by its name as resolved, before the name prefix (the capture is in
+# applyNormalizeMutators, resource_mutator.go:189, which runs before ApplyPresets, :229, 234, 42), and by its
 # catalog_name as written and resolved, before the schema's own rewrite (findSchema). An empty name finds nothing.
 catalog_hits(v)    = is_filled(v) ? keys(resources.catalogs).filter(k, resources.catalogs[k].name@resolved == v).map(k, "catalogs." + k) : []
 #   with catalogs.c1.name = "main":   catalog_hits("main") = ["catalogs.c1"]    catalog_hits("x") = []
-schema_hits(v, c)  = is_filled(v) && is_filled(c) ? keys(resources.schemas).filter(k, resources.schemas[k].name == v && resources.schemas[k].catalog_name@resolved == c).map(k, "schemas." + k) : []
+schema_hits(v, c)  = is_filled(v) && is_filled(c) ? keys(resources.schemas).filter(k, resources.schemas[k].name@resolved == v && resources.schemas[k].catalog_name@resolved == c).map(k, "schemas." + k) : []
 #   with schemas.s.name "sch" and catalog_name "main":   schema_hits("sch", "main") = ["schemas.s"]    schema_hits("sch", "x") = []
 uc_ref(hits, v)    = len(hits) == 1 ? "${resources." + hits[0] + ".name}" : v
 #   uc_ref(["catalogs.c1"], "main") = "${resources.catalogs.c1.name}"    uc_ref([], "main") = "main"
@@ -1446,6 +1500,14 @@ lib_expand(l)     = (!is_set(lib_field(l)) || !lib_is_local(l[lib_field(l)].path
                   : lib_matches(l[lib_field(l)].path).map(m, merge(l, to_map([[lib_field(l), merge(l[lib_field(l)], {path: rel(dir(file_of(l[lib_field(l)].path)), m)})]])))
 #   with src/a.py and src/b.py next to the file:   lib_expand({file: {path: "src/*.py"}})   [{file: {path: "src/a.py"}}, {file: {path: "src/b.py"}}]
 #   lib_expand({file: {path: "nope/*.py"}})   [{file: {path: "nope/*.py"}}]    lib_expand({jar: "x.jar"})   [{jar: "x.jar"}]
+
+# configure_app_thumbnail.go: the file f is a PNG or a JPEG; the thumbnail path p (relative to the sync root) names an
+# image that may be sent
+thumb_type(f)      = content_type(read(f))
+thumb_size(f)      = byte_len(read(f))
+thumb_image(f)     = thumb_type(f) in ["image/png", "image/jpeg"]
+thumb_set(p)       = is_filled(p) && !has_ref(p)
+thumb_ok(p)        = thumb_set(p) && stat(sync.root + "/" + p) != "absent" && thumb_image(sync.root + "/" + p) && thumb_size(sync.root + "/" + p) <= 250000
 
 # managed triggers_state key/value pairs: the resource's value triggers
 value_triggers(r)  = (r.lifecycle.triggers ?? []).filter(t, is_set(t.on_value_change))

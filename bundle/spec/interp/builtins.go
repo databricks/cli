@@ -3,6 +3,7 @@ package interp
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -361,6 +362,10 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 		return Str(base64.StdEncoding.EncodeToString([]byte(strOf(arg(0)))))
 	case "strip_marks":
 		return Str(stripMarks(strOf(arg(0))))
+	case "byte_len":
+		return Int(int64(len(strOf(arg(0)))))
+	case "content_type":
+		return Str(http.DetectContentType([]byte(strOf(arg(0)))))
 	case "satisfies":
 		v, err := semver.NewVersion(strOf(arg(0)))
 		if err != nil {
@@ -768,6 +773,28 @@ func (in *Interp) foldKeyed(p path, l *Value) *Value {
 			out.Elems = append(out.Elems, x)
 			keys = append(keys, k)
 		}
+	}
+	// The key of each element is written: an element without one gets "" (the default label for a
+	// cluster), as Go's fold sets the key field of every element (libs/dyn/merge/elements_by_key.go).
+	for i, x := range out.Elems {
+		if x.K != mapv {
+			continue
+		}
+		if s, ok := x.Get(key).Text(); ok && s == keys[i] {
+			continue
+		}
+		if kv := x.Get(key); kv.K == scalar && kv.Raw != "" && key != "label" {
+			// a key written as a reference keeps its text: it resolves with the element
+			continue
+		}
+		c := &Value{K: mapv, Fields: map[string]*Value{}, Loc: x.Loc, KeyLoc: x.KeyLoc, Anchor: x.Anchor}
+		for _, f := range x.Keys {
+			c.Set(f, x.Fields[f])
+		}
+		kv := Str(keys[i])
+		kv.Loc = x.Get(key).Loc
+		c.Set(key, kv)
+		out.Elems[i] = c
 	}
 	return out
 }

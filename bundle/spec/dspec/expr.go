@@ -102,7 +102,7 @@ var Builtins = setOf(`is_set has_ref is_pure_ref refs segments lit len keys valu
 	matches lower upper split join base64 satisfies min max sort unique lookup cluster_get type_of
 	first_set first_filled count sum is_kind at flatten replace trim ancestors file_of to_map version strip_ext command schema merge
 	fail failed reason list_by_name cli_version cli_is_dev from_json ref_sites refs_in strip_marks text
-	valid_glob latest_wheels script_exit defs file_resources parse`)
+	valid_glob latest_wheels script_exit defs file_resources parse byte_len content_type`)
 
 // Macros are the list macros of the language.
 var Macros = setOf("all exists exists_one filter map flat_map closure")

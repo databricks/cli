@@ -178,3 +178,23 @@ func resolveText(text string, lookup func(string) (rt.Opt[string], bool)) string
 	}
 	return text
 }
+
+// normalizeSubstituted is X8: the value substituted for a whole reference is read against the type of
+// the field p it was written in, as the value of a file is at load (L2): a value of the wrong kind
+// and a key the type does not have are dropped with a warning, a scalar is converted. Go normalizes
+// the tree again after each round of resolution (resolve_variable_references.go:318-321).
+func (in *Interp) normalizeSubstituted(p path, v *Value) *Value {
+	if !in.typed {
+		return v
+	}
+	t, _ := typeAt(p)
+	if t == nilType {
+		return v
+	}
+	n, ok := in.normalize(t, p, v)
+	if !ok {
+		return Abs
+	}
+	n.Raw = v.Raw
+	return n
+}

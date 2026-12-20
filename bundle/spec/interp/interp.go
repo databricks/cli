@@ -123,6 +123,8 @@ type Interp struct {
 	fileResources map[string][]*Value
 	// rootIncludes is the number of include entries the root file wrote.
 	rootIncludes int
+	// managedFields are the fields a managed rule gave a value, for the report of the values files wrote.
+	managedFields []managedField
 	// loadFailed is set when a file could not be read (L2): the tree is not a bundle and no rule runs.
 	loadFailed bool
 	// skippedLines are the executable rules the stage does not run, by reason (for the report).
@@ -605,15 +607,13 @@ func (in *Interp) layerOf(p path) layerRes {
 	in.lbusy[key] = true
 	parentExists := len(p) == 0 || in.exists(p[:len(p)-1])
 	var res layerRes
+	var managedBy *rule
 	if r := in.managedRule(p, parentExists); r != nil {
 		// The CLI value wins; a user value is reported.
 		raw := in.written(p)
 		in.pre[key] = raw
 		res = layerRes{v: in.runValue(r, p, raw, false), managed: true}
-		// A user "" is no user value (Go InitializeVolumePaths rejects a non-empty one).
-		if raw.IsSet() && raw.Loc.File != "" && raw.V != "" {
-			in.managedDiag(r, p, raw)
-		}
+		managedBy = r
 	} else {
 		// The parent's layer gives this field its input. A parent whose own layer is in progress (its
 		// input rule reads this field) gives nothing yet, and the field reads the file's value.
@@ -646,7 +646,34 @@ func (in *Interp) layerOf(p path) layerRes {
 	delete(in.lbusy, key)
 	in.layers[key] = res
 	in.giveChildren(p, res.v)
+	if managedBy != nil {
+		in.managedFields = append(in.managedFields, managedField{managedBy, p})
+	}
 	return res
+}
+
+// managedField is a field a managed rule gave its value.
+type managedField struct {
+	rule *rule
+	path path
+}
+
+// reportManaged reports the managed fields that a file wrote a value for: the input of the field, which
+// a target may have written (the layer of its parent merges the target in). It runs when the tree is
+// computed: a managed field does not wait for the layer of its parent.
+func (in *Interp) reportManaged() {
+	for _, m := range in.managedFields {
+		p := m.path
+		if len(p) > 0 {
+			in.layerOf(p[:len(p)-1])
+		}
+		raw := in.inputOf(p)
+		// A user "" is no user value (Go InitializeVolumePaths rejects a non-empty one).
+		if raw.IsSet() && raw.Loc.File != "" && raw.V != "" {
+			in.managedDiag(m.rule, p, raw)
+		}
+	}
+	in.managedFields = nil
 }
 
 // resolveDeep is a value with the references of its strings resolved, and nothing else done to it: no
@@ -813,6 +840,9 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 	}
 	final = res
 	in.memoR[key] = res
+	if in.keptWholeRef(p, res) {
+		return res, res
+	}
 	if r := in.pick(p, "xform", res); r != nil {
 		final = in.runValue(r, p, res, false)
 	}
@@ -820,6 +850,20 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 		final = Abs
 	}
 	return res, in.origin(final, key)
+}
+
+// keptWholeRef reports whether v is one whole reference that is not resolved now, in a field of a type
+// other than string (spec §0): no xform and no drop applies to it. Go's typed mutators see the zero
+// value of such a field, and what they write is discarded for the reference when the typed tree is
+// read back (libs/dyn/convert/from_typed.go: struct, map, slice, bool, int and float keep a pure
+// reference; a string takes the typed text).
+func (in *Interp) keptWholeRef(p path, v *Value) bool {
+	if !in.typed || !isPureRef(v) || !in.isDeferred(v) {
+		return false
+	}
+	t, _ := typeAt(p)
+	t = deref(t)
+	return t != nilType && t.Kind() != reflect.String && t.Kind() != reflect.Interface
 }
 
 // origin stamps a failure created at this field, so that E-effect is reported once, at its origin.
@@ -950,7 +994,12 @@ func (in *Interp) resolveLayer(p path, v *Value) *Value {
 		if in.stage != engine.StageInit {
 			return v
 		}
-		return in.resolveRefs(p, v)
+		r := in.resolveRefs(p, v)
+		if r != v && isPureRef(v) && !r.IsFail() {
+			// X8: the value a whole reference took is read against the type of this field
+			return in.normalizeSubstituted(p, r)
+		}
+		return r
 	default:
 	}
 	return v
@@ -1076,7 +1125,12 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 		for _, e := range v.Elems {
 			ec := c.with(map[string]*Value{"each": e})
 			in.Fired[r.Line]++
-			in.Diags = append(in.Diags, Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: p, Loc: dot.Loc, Rule: r.Rule})
+			// an element that is a value of the field is reported at its own path
+			at, loc := p, dot.Loc
+			if sub, ok := pathOf(dot, e, p); ok {
+				at, loc = sub, e.Loc
+			}
+			in.Diags = append(in.Diags, Diag{Severity: severityOf(r.sev), Summary: in.message(ec, r), Path: at, Loc: loc, Rule: r.Rule})
 		}
 		return
 	}
@@ -1086,6 +1140,34 @@ func (in *Interp) checkOne(r *rule, p path, dot *Value) {
 	}
 	in.Fired[r.Line]++
 	in.Diags = append(in.Diags, Diag{Severity: severityOf(r.sev), Summary: in.message(c, r), Path: p, Loc: dot.Loc, Rule: r.Rule})
+}
+
+// pathOf is the path of the value e inside the value v at p, when e is one of the values below v
+// (the same value, not an equal one).
+func pathOf(v, e *Value, p path) (path, bool) {
+	switch v.K {
+	case mapv:
+		for _, k := range v.Keys {
+			c := v.Fields[k]
+			if c == e {
+				return p.with(seg{Key: k}), true
+			}
+			if sub, ok := pathOf(c, e, p.with(seg{Key: k})); ok {
+				return sub, true
+			}
+		}
+	case list:
+		for i, c := range v.Elems {
+			if c == e {
+				return p.with(seg{Idx: i, IsIdx: true}), true
+			}
+			if sub, ok := pathOf(c, e, p.with(seg{Idx: i, IsIdx: true})); ok {
+				return sub, true
+			}
+		}
+	default:
+	}
+	return nil, false
 }
 
 // RuleLines are the spec lines of the rules this stage runs, with the kind and the header of each: the
@@ -1150,6 +1232,7 @@ func (in *Interp) Output() (any, []Diag) {
 			out.Set(k, v)
 		}
 	}
+	in.reportManaged()
 	// L10: once a target is selected, the targets and environments leave the tree.
 	if in.stage != engine.StageLoad && in.final(parsePath("bundle.target")).IsSet() {
 		out.Delete("targets")
