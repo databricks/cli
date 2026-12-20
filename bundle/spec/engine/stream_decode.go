@@ -5,11 +5,11 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/spec/streammerge"
+	"github.com/databricks/cli/bundle/spec/yamlevent"
 	"go.yaml.in/yaml/v4"
 )
 
-// The stream load decodes a file from its event stream (bundle/spec/streammerge) instead of a node
+// The stream load decodes a file from its event stream (bundle/spec/yamlevent) instead of a node
 // tree: the generated sdecode functions (gen_sdecode.go) walk the flat array of events by index, so a
 // file costs its events and the values it decodes, and no node. An alias is the index of the value it
 // names, so it is read in place. The scalar rules are the node decoder's own: a scalar event is handed
@@ -19,23 +19,23 @@ import (
 // the node decoder it falls back to.
 type sdec struct {
 	decoder
-	ev  []streammerge.Event
+	ev  []yamlevent.Event
 	buf []byte
 }
 
 var streamTags = [...]string{
-	streammerge.TagStr:       "!!str",
-	streammerge.TagNull:      "!!null",
-	streammerge.TagBool:      "!!bool",
-	streammerge.TagInt:       "!!int",
-	streammerge.TagFloat:     "!!float",
-	streammerge.TagTimestamp: "!!timestamp",
-	streammerge.TagMerge:     "!!merge",
+	yamlevent.TagStr:       "!!str",
+	yamlevent.TagNull:      "!!null",
+	yamlevent.TagBool:      "!!bool",
+	yamlevent.TagInt:       "!!int",
+	yamlevent.TagFloat:     "!!float",
+	yamlevent.TagTimestamp: "!!timestamp",
+	yamlevent.TagMerge:     "!!merge",
 }
 
 // at follows an alias to the value it names.
 func (d *sdec) at(v int32) int32 {
-	if d.ev[v].Kind == streammerge.KindAlias {
+	if d.ev[v].Kind == yamlevent.KindAlias {
 		return d.ev[v].End
 	}
 	return v
@@ -43,7 +43,7 @@ func (d *sdec) at(v int32) int32 {
 
 // after is the index of the event that follows the value at v.
 func (d *sdec) after(v int32) int32 {
-	if k := d.ev[v].Kind; k == streammerge.KindMapStart || k == streammerge.KindSeqStart {
+	if k := d.ev[v].Kind; k == yamlevent.KindMapStart || k == yamlevent.KindSeqStart {
 		return d.ev[v].End + 1
 	}
 	return v + 1
@@ -82,9 +82,9 @@ func (d *sdec) node(v int32) yaml.Node {
 	e := &d.ev[v]
 	n := yaml.Node{Line: int(e.Line), Column: int(e.Col)}
 	switch e.Kind {
-	case streammerge.KindMapStart:
+	case yamlevent.KindMapStart:
 		n.Kind, n.Tag = yaml.MappingNode, "!!map"
-	case streammerge.KindSeqStart:
+	case yamlevent.KindSeqStart:
 		n.Kind, n.Tag = yaml.SequenceNode, "!!seq"
 	default:
 		n.Kind, n.Tag, n.Value = yaml.ScalarNode, streamTags[e.Tag], string(d.raw(v))
@@ -94,14 +94,14 @@ func (d *sdec) node(v int32) yaml.Node {
 
 // tree is the value at v as a node tree: for the few values a rule rewrites as nodes.
 func (d *sdec) tree(v int32) *yaml.Node {
-	if e := &d.ev[v]; e.Kind == streammerge.KindAlias {
+	if e := &d.ev[v]; e.Kind == yamlevent.KindAlias {
 		// an alias stays one, with its own position, as the library gives it
 		return &yaml.Node{Kind: yaml.AliasNode, Line: int(e.Line), Column: int(e.Col), Alias: d.tree(e.End)}
 	}
 	n := d.node(v)
-	if e := &d.ev[v]; e.Kind == streammerge.KindMapStart || e.Kind == streammerge.KindSeqStart {
+	if e := &d.ev[v]; e.Kind == yamlevent.KindMapStart || e.Kind == yamlevent.KindSeqStart {
 		for c := v + 1; c < e.End; c = d.after(c) {
-			if d.ev[c].Kind == streammerge.KindKey {
+			if d.ev[c].Kind == yamlevent.KindKey {
 				k := d.node(c)
 				n.Content = append(n.Content, &k)
 				continue
@@ -135,7 +135,7 @@ func (d *sdec) sfloat(v int32, fm *FieldMeta) (float64, bool) {
 // sobject is decoder.object: the index of the map of a struct field, or false.
 func (d *sdec) sobject(v int32, fm *FieldMeta) (int32, bool) {
 	v = d.at(v)
-	if d.ev[v].Kind == streammerge.KindMapStart {
+	if d.ev[v].Kind == yamlevent.KindMapStart {
 		fm.Pos, fm.Pres = d.spos(v), Set
 		return v, true
 	}
@@ -147,7 +147,7 @@ func (d *sdec) sobject(v int32, fm *FieldMeta) (int32, bool) {
 // ssequence is decoder.sequence: the index of the list of a list field, or false.
 func (d *sdec) ssequence(v int32, fm *FieldMeta) (int32, bool) {
 	v = d.at(v)
-	if d.ev[v].Kind == streammerge.KindSeqStart {
+	if d.ev[v].Kind == yamlevent.KindSeqStart {
 		fm.Pos, fm.Pres = d.spos(v), Set
 		return v, true
 	}
@@ -170,7 +170,7 @@ func (d *sdec) sduplicate(k int32, fm *FieldMeta) {
 
 func (d *sdec) sisNull(v int32) bool {
 	e := &d.ev[d.at(v)]
-	return e.Kind == streammerge.KindScalar && e.Tag == streammerge.TagNull
+	return e.Kind == yamlevent.KindScalar && e.Tag == yamlevent.TagNull
 }
 
 // sanyField is decoder.anyField.
@@ -190,13 +190,13 @@ func (d *sdec) sanyValue(v int32) any {
 	v = d.at(v)
 	e := &d.ev[v]
 	switch e.Kind {
-	case streammerge.KindMapStart:
+	case yamlevent.KindMapStart:
 		out := make(map[string]any, d.entries(v))
 		for k := v + 1; k < e.End; k = d.after(k + 1) {
 			out[string(d.raw(k))] = d.sanyValue(k + 1)
 		}
 		return out
-	case streammerge.KindSeqStart:
+	case yamlevent.KindSeqStart:
 		out := make([]any, 0, d.count(v))
 		for it := v + 1; it < e.End; it = d.after(it) {
 			out = append(out, d.sanyValue(it))
@@ -205,7 +205,7 @@ func (d *sdec) sanyValue(v int32) any {
 	default:
 		// a scalar
 	}
-	if e.Tag == streammerge.TagStr || e.Tag == streammerge.TagTimestamp || e.Tag == streammerge.TagMerge {
+	if e.Tag == yamlevent.TagStr || e.Tag == yamlevent.TagTimestamp || e.Tag == yamlevent.TagMerge {
 		s := string(d.raw(v))
 		if strings.Contains(s, "${") {
 			d.meta.RefSeen = true
@@ -219,7 +219,7 @@ func (d *sdec) sanyValue(v int32) any {
 // streamFile is a file read for the stream load: its stream, or its node tree when the tokenizer does
 // not take the file (the node decoder then reads it, and reports what is wrong with it).
 type streamFile struct {
-	s   *streammerge.Stream
+	s   *yamlevent.Stream
 	doc *yaml.Node
 	err error
 }
@@ -229,7 +229,7 @@ func readStream(path string) streamFile {
 	if err != nil {
 		return streamFile{err: err}
 	}
-	if s, _, err := streammerge.Tokenize(path, data); err == nil {
+	if s, _, err := yamlevent.Tokenize(path, data); err == nil {
 		return streamFile{s: s}
 	}
 	doc, err := parseFile(path)
@@ -245,7 +245,7 @@ func decodeStream(meta *Meta, path string, f streamFile) (*config.Root, *RootMet
 	d := &sdec{meta: meta, file: int32(len(meta.Files) - 1), ev: f.s.Events, buf: f.s.Buf}
 	cfg := &config.Root{}
 	m := &RootMeta{}
-	if len(d.ev) == 0 || d.ev[0].Kind != streammerge.KindMapStart {
+	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {
 		return cfg, m, &d.decoder
 	}
 	d.sdecodeRoot(0, cfg, m)

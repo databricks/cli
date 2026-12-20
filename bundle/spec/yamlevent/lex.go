@@ -1,4 +1,4 @@
-package streammerge
+package yamlevent
 
 import (
 	"bytes"
@@ -36,8 +36,8 @@ func lexYAML(src []byte, s *Stream) error {
 	if bytes.IndexByte(src, '\t') >= 0 || bytes.IndexByte(src, '\r') >= 0 || bytes.HasPrefix(src, []byte("\xef\xbb\xbf")) {
 		return errFallback
 	}
-	// Close to one event per 12 bytes of bundle YAML; a good guess saves the regrowth copies.
-	l := &lexer{src: src, buf: src, line: 1, ev: make([]Event, 0, len(src)/12+4)}
+	// Bundle YAML has two to three events per line; a good guess saves the regrowth copies.
+	l := &lexer{src: src, buf: src, line: 1, ev: make([]Event, 0, 3*bytes.Count(src, []byte{'\n'})+16)}
 	if err := l.document(); err != nil {
 		return err
 	}

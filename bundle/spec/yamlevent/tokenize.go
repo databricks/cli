@@ -1,10 +1,11 @@
-package streammerge
+package yamlevent
 
 import (
 	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -193,7 +194,7 @@ func (s *Stream) check() ([]Diag, error) {
 			case TagMerge:
 				top.special = true
 			default:
-				return diags, s.fail(i, "invalid key tag: !!%s", tagName(e.Tag))
+				return diags, s.fail(i, "invalid key tag: !!%s", e.Tag.String())
 			}
 			keys = append(keys, i)
 		case KindAlias:
@@ -236,26 +237,23 @@ func (s *Stream) checkScalar(i int32) error {
 	e := &s.Events[i]
 	switch e.Tag {
 	case TagBool, TagInt, TagFloat:
-		if _, ok := scalarValue(e.Tag, s.Text(i)).(string); ok {
-			return s.fail(i, "invalid %s value: %v", tagName(e.Tag), s.Text(i))
+		if _, ok := Value(e.Tag, s.Text(i)).(string); ok {
+			return s.fail(i, "invalid %s value: %v", e.Tag.String(), s.Text(i))
 		}
 	case TagStr, TagNull, TagTimestamp, TagMerge:
 	}
 	return nil
 }
 
-func tagName(t Tag) string {
-	return [...]string{"str", "null", "bool", "int", "float", "timestamp", "merge"}[t]
-}
-
 // duplicates reports the keys of one map that repeat an earlier key, at the later key (the value of
 // the later one is used). A second merge key is an error.
 func (s *Stream) duplicates(keys []int32, stack []frame) (diags []Diag, dup bool, err error) {
 	merges := 0
-	// A large map (the jobs of a bundle) is checked with a hash; a small one by comparing its keys.
-	var seen map[string]int32
+	// A large map (the jobs of a bundle) is checked by sorting its keys, which allocates no string per
+	// key; a small one by comparing its keys.
+	var seen map[int32]int32
 	if len(keys) > 16 {
-		seen = make(map[string]int32, len(keys))
+		seen = s.sortedDuplicates(keys)
 	}
 	for j, k := range keys {
 		if s.Events[k].Tag == TagMerge {
@@ -265,17 +263,15 @@ func (s *Stream) duplicates(keys []int32, stack []frame) (diags []Diag, dup bool
 			}
 			continue
 		}
-		text := s.bytes(k)
+		text := s.Bytes(k)
 		prev := int32(-1)
-		if seen != nil {
-			if p, ok := seen[string(text)]; ok {
+		if len(keys) > 16 {
+			if p, ok := seen[k]; ok {
 				prev = p
-			} else {
-				seen[string(text)] = k
 			}
 		} else {
 			for _, q := range keys[:j] {
-				if s.Events[q].Tag != TagMerge && bytes.Equal(s.bytes(q), text) {
+				if s.Events[q].Tag != TagMerge && bytes.Equal(s.Bytes(q), text) {
 					prev = q
 					break
 				}
@@ -293,6 +289,34 @@ func (s *Stream) duplicates(keys []int32, stack []frame) (diags []Diag, dup bool
 		}
 	}
 	return diags, dup, nil
+}
+
+// sortedDuplicates maps each key of keys that repeats an earlier one to the first one, nil when none
+// repeats. Merge keys are not compared.
+func (s *Stream) sortedDuplicates(keys []int32) map[int32]int32 {
+	sorted := slices.Clone(keys)
+	slices.SortFunc(sorted, func(a, b int32) int {
+		if c := bytes.Compare(s.Bytes(a), s.Bytes(b)); c != 0 {
+			return c
+		}
+		return int(a - b)
+	})
+	var out map[int32]int32
+	for i := 1; i < len(sorted); i++ {
+		a, b := sorted[i-1], sorted[i]
+		if s.Events[b].Tag == TagMerge || !bytes.Equal(s.Bytes(a), s.Bytes(b)) {
+			continue
+		}
+		if out == nil {
+			out = map[int32]int32{}
+		}
+		first := a
+		if p, ok := out[a]; ok {
+			first = p
+		}
+		out[b] = first
+	}
+	return out
 }
 
 // pathOf is the path of key k of the innermost open map, from the open containers. The mappings a
@@ -318,7 +342,7 @@ func (s *Stream) pathOf(stack []frame, k int32) string {
 			if sb.Len() > 0 {
 				sb.WriteByte('.')
 			}
-			sb.Write(s.bytes(key))
+			sb.Write(s.Bytes(key))
 		case merged:
 			// the index in a merge key's list of maps
 			merged = false

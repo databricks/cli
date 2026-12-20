@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle/spec/streammerge"
+	"github.com/databricks/cli/bundle/spec/yamlevent"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,9 +30,9 @@ func TestStreamDecoderMatchesNodeDecoder(t *testing.T) {
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		require.NoError(t, err)
-		s, _, err := streammerge.Tokenize(f, data)
+		s, _, err := yamlevent.Tokenize(f, data)
 		doc, perr := parseFile(f)
-		if err != nil || perr != nil || len(s.Events) == 0 || s.Events[0].Kind != streammerge.KindMapStart {
+		if err != nil || perr != nil || len(s.Events) == 0 || s.Events[0].Kind != yamlevent.KindMapStart {
 			continue
 		}
 		compared++
