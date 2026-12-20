@@ -62,7 +62,7 @@ func camel(s string) string {
 	return sb.String()
 }
 
-// emitter writes the generated files of the decoder, the meta types and the merge functions.
+// emitter writes the generated files of the meta types and the merge functions.
 type emitter struct {
 	s     *Schema
 	ident map[string]string
@@ -71,11 +71,6 @@ type emitter struct {
 	equal strings.Builder
 	// eqDone tracks units whose equality is generated (for the set class).
 	eqDone map[string]bool
-	// sdecode holds the generated decoders (emit_stream.go), splain those of plain values, and
-	// splainFuncs their names by Go type.
-	sdecode     strings.Builder
-	splain      strings.Builder
-	splainFuncs map[string]string
 }
 
 func (e *emitter) id(u *Unit) string { return e.ident[u.Name] }
@@ -153,9 +148,6 @@ func sendsWrittenZero(f *Field) bool {
 	return forceSendable(f)
 }
 
-// scalarDecoder is the decoder helper of a scalar kind (see decode.go).
-var scalarDecoder = map[Kind]string{KString: "str", KBool: "boolean", KInt: "integer", KFloat: "float", KAny: "anyField"}
-
 // keyExpr is the Go expression of a map key of f from a key text s: a named key type converts it.
 func keyExpr(f *Field, s string) string {
 	if f.KeyType == "string" {
@@ -164,17 +156,6 @@ func keyExpr(f *Field, s string) string {
 	return f.KeyType + "(" + s + ")"
 }
 
-// scalarConv converts a value of a scalar decoder to the element type of f. A value of type any
-// needs no conversion.
-func scalarConv(f *Field, x string) string {
-	if f.Kind == KAny {
-		return x
-	}
-	return fmt.Sprintf("%s(%s)", strings.TrimPrefix(f.GoType, "*"), x)
-}
-
-// plainHelper names the generated decoder of a plain value of type f.GoType, and writes it the first
-// time. The decoder is a function of the field's type, so a list of lists gets one helper per level.
 // hasElemMetas is whether a list of strings keeps the meta of each element: the spec's file_of reads
 // where an element was written (sync paths, include and exclude are relative to that file).
 func hasElemMetas(f *Field) bool {

@@ -145,8 +145,8 @@ func largeFiles(b *testing.B) (*Meta, []string) {
 	return meta, meta.Files[2:]
 }
 
-// BenchmarkPassTokenize is the event stream of the 20 files, and BenchmarkPassDecodeStream the generated
-// stream decoder over them: together the per-file work of the stream load.
+// BenchmarkPassTokenize is the event stream of the 20 files, and BenchmarkPassDecodeStream the
+// decoder over them: together the per-file work of the stream load.
 func BenchmarkPassTokenize(b *testing.B) {
 	_, files := largeFiles(b)
 	b.ReportAllocs()
@@ -174,11 +174,7 @@ func BenchmarkPassDecodeStream(b *testing.B) {
 	for b.Loop() {
 		for i, f := range read {
 			d := &sdec{meta: meta, file: int32(i + 2), ev: f.Events, buf: f.Buf}
-			if generatedDecode {
-				d.sdecodeRoot(0, &config.Root{}, &RootMeta{})
-			} else {
-				d.sreflRoot(0, &config.Root{}, &RootMeta{})
-			}
+			d.sreflRoot(0, &config.Root{}, &RootMeta{})
 			if len(d.diags) > 0 {
 				b.Fatal(d.diags)
 			}

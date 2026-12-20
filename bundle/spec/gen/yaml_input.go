@@ -235,9 +235,6 @@ func shorthandFunc(spec *dspec.File) (string, error) {
 	return "", errors.New("the spec has no input rule of targets.*.variables.*")
 }
 
-// variableTypeName is the Go type of the elements of the root's variables map.
-const variableTypeName = "*variable.Variable"
-
 // emptyVariable is set when the spec has the rule that a variable written with no value is an empty
 // definition (variables.* default {}): the decoder then keeps such an entry as an empty variable
 // instead of dropping it with the null.

@@ -614,7 +614,7 @@ func (d *sdec) scalar(at yamlevent.Event, k yamlevent.Kind, tag yamlevent.Tag, t
 	d.ev = append(d.ev, at)
 }
 
-// anyEvents appends a free-form value as events at a position, for the generated decoders.
+// anyEvents appends a free-form value as events at a position, for the decoder.
 func (d *sdec) anyEvents(v any, at yamlevent.Event) {
 	switch x := v.(type) {
 	case nil:

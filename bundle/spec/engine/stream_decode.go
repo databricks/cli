@@ -11,7 +11,7 @@ import (
 )
 
 // A file is decoded from its event stream (bundle/spec/yamlevent), not from a node tree: the
-// generated sdecode functions (gen_sdecode.go) walk the flat array of events by index, so a file costs
+// decoder (refl_sdecode.go) walks the flat array of events by index, so a file costs
 // its events and the values it decodes, and no node. An alias is the index of the value it names, so
 // it is read in place. The scalar rules (decode.go) read a scalar event as a node on the stack.
 
@@ -386,10 +386,6 @@ func evKeysAmong(n evNode, shapes [][]string) bool {
 	return false
 }
 
-// generatedDecode selects the generated decoder (gen_sdecode.go) over the reflection decoder: the
-// test that compares the two sets it.
-var generatedDecode bool
-
 // readStream reads a file as an event stream. A file the lexer of yamlevent does not read is read by
 // the YAML library there, so the error of a file that is not YAML is the library's.
 func readStream(path string) (*yamlevent.Stream, error) {
@@ -410,10 +406,6 @@ func decodeStream(meta *Meta, path string, s *yamlevent.Stream) (*config.Root, *
 	if len(d.ev) == 0 || d.ev[0].Kind != yamlevent.KindMapStart {
 		return cfg, m, &d.decoder
 	}
-	if generatedDecode {
-		d.sdecodeRoot(0, cfg, m)
-	} else {
-		d.sreflRoot(0, cfg, m)
-	}
+	d.sreflRoot(0, cfg, m)
 	return cfg, m, &d.decoder
 }

@@ -1,4 +1,4 @@
-// Command gen generates the typed decoder, merge and rule code of bundle/spec/engine from the
+// Command gen generates the meta types, the merge and the rule code of bundle/spec/engine from the
 // dspec spec (bundle/spec/initialize.dspec) and the Go types of bundle/config. It runs at generate
 // time only: reflection reads the config types here, and the generated code has none.
 //
@@ -55,16 +55,13 @@ func run(specPath, outDir string, shrink bool) error {
 	fmt.Printf("schema: %d units reachable from the config root\n", len(schema.Order))
 
 	emptyVariable = emptyVariableRule(results)
-	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}, splainFuncs: map[string]string{}}
+	e := &emitter{s: schema, ident: idents(schema.Sorted()), eqDone: map[string]bool{}}
 	units := schema.Sorted()
 	if err := e.emitTypes(units); err != nil {
 		return err
 	}
 	for _, u := range units {
 		if err := e.emitMerge(u); err != nil {
-			return err
-		}
-		if err := e.emitStreamDecode(u); err != nil {
 			return err
 		}
 	}
@@ -103,7 +100,6 @@ func run(specPath, outDir string, shrink bool) error {
 		{"gen_locate.go", e.emitLocate(units)},
 		{"gen_rules.go", rules},
 		{"gen_schema.go", flat},
-		{"gen_sdecode.go", e.sdecode.String() + e.splain.String()},
 		{"gen_input.go", input},
 	}
 	for _, f := range files {
