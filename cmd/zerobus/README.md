@@ -112,12 +112,13 @@ databricks zerobus ingest main.default.events --path events.jsonl -p SERVICE_PRI
 code=$?
 case $code in
   0)  echo "all records written" ;;
-  16) echo "partially written: read the message, then send only the records it names" ;;
+  16) echo "partially written: follow the next step in the message" ;;
   17) echo "service unavailable: check the table before you run again" ;;
   12) echo "fix the client ID or secret of the service principal" ;;
   13) echo "check the table name and the grants of the service principal" ;;
   *)  echo "exit code $code: read the message before you run again" ;;
 esac
+exit $code
 ```
 
 Exit 1 can also follow a full write, when printing the result fails.
@@ -149,7 +150,7 @@ records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not h
 ```
 
 If the server refused the batch, or the CLI did not send it (for example a
-token error), it was not written. The message says what to fix before you send
+token error before any attempt of the batch was sent), it was not written. The message says what to fix before you send
 the rest:
 
 ```
@@ -192,7 +193,7 @@ printed as text, and warnings go to stderr.
 
 `message` is for people and can change. Scripts use `exit_code` and `records`.
 
-`records` is there when the write failed: the check of the records before the
+`records` is there when the write failed: the size and UTF-8 check before the
 first batch, the client setup, or a batch. Each range is `[first, last]`.
 Records are numbered from 1 in input order; this is not the line number. A
 range is left out when it is empty. `failed_outcome` says what happened to the
@@ -262,9 +263,10 @@ The command help is the source; this table copies it.
 | 130 | interrupted (Ctrl-C); the batch in flight may or may not have been written, and the rest were not sent |
 
 Codes 12, 13, 14, 15 and 17 come only before any batch is confirmed written; a
-failure after one or more written batches is 16. Each error message says which
-records were written, which failed, and what to do before you send them again.
-Run the command with --debug to see the underlying error.
+failure after one or more written batches is 16 (an interrupt stays 130). Each
+write error message says which records were written, which failed, and what to
+do before you send them again. Run the command with --debug to see the
+underlying error.
 
 ## Other formats
 
