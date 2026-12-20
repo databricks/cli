@@ -177,7 +177,11 @@ func warnMaybeDuplicated(ctx context.Context, ranges []zb.DuplicateRange) {
 		}
 		labels = append(labels, label)
 	}
-	logdiag.LogDiag(ctx, diag.Warningf("%s may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.", strings.Join(labels, ", "))[0])
+	batch := "the batch was"
+	if len(ranges) > 1 {
+		batch = "each batch was"
+	}
+	logdiag.LogDiag(ctx, diag.Warningf("%s may be in the table more than once: %s retried after an attempt that may have written it. Check the table for duplicates.", strings.Join(labels, ", "), batch)[0])
 }
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.

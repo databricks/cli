@@ -588,7 +588,7 @@ func TestWarnMaybeDuplicatedNamesEveryBatch(t *testing.T) {
 		{First: 3, Last: 4, Batch: 2},
 	})
 
-	assert.Contains(t, stderr.String(), "records 1-2 (batch 1), records 3-4 (batch 2) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.")
+	assert.Contains(t, stderr.String(), "records 1-2 (batch 1), records 3-4 (batch 2) may be in the table more than once: each batch was retried after an attempt that may have written it. Check the table for duplicates.")
 }
 
 func TestResolveClientSetsConfigUsed(t *testing.T) {
