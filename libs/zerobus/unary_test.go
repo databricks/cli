@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func (w *failingWriter) IngestRecords(ctx context.Context, records [][]byte) (*s
 
 type retryingWriter struct {
 	attempts *attemptTracker
-	retryAt  int
+	retryAt  []int
 	failAt   int
 	calls    int
 }
@@ -94,7 +95,7 @@ func (w *retryingWriter) IngestRecords(ctx context.Context, _ [][]byte) (*sdk.Un
 	if _, err := w.attempts.GetHeaders(ctx, w.attempts.Table); err != nil {
 		return nil, err
 	}
-	if call == w.retryAt {
+	if slices.Contains(w.retryAt, call) {
 		if _, err := w.attempts.GetHeaders(ctx, w.attempts.Table); err != nil {
 			return nil, err
 		}
@@ -506,7 +507,7 @@ func TestWriteBatchesReportsSuccessfulRetryRange(t *testing.T) {
 	attempts.logRetry = func(line string) {
 		retryLines = append(retryLines, line)
 	}
-	writer := &retryingWriter{attempts: attempts, retryAt: 0, failAt: -1}
+	writer := &retryingWriter{attempts: attempts, retryAt: []int{0}, failAt: -1}
 
 	count, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{{[]byte("1"), []byte("2")}}, func(string) {})
 	require.NoError(t, err)
@@ -518,7 +519,7 @@ func TestWriteBatchesReportsSuccessfulRetryRange(t *testing.T) {
 func TestWriteBatchesRetryWithoutConnectionIsNotDuplicated(t *testing.T) {
 	attempts := newTestTracker(false)
 	attempts.token = "tok"
-	writer := &retryingWriter{attempts: attempts, retryAt: 0, failAt: -1}
+	writer := &retryingWriter{attempts: attempts, retryAt: []int{0}, failAt: -1}
 
 	_, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{{[]byte("1")}})
 	require.NoError(t, err)
@@ -528,7 +529,7 @@ func TestWriteBatchesRetryWithoutConnectionIsNotDuplicated(t *testing.T) {
 func TestWriteBatchesIncludesDuplicateRangesInFailure(t *testing.T) {
 	attempts := newTestTracker(true)
 	attempts.token = "tok"
-	writer := &retryingWriter{attempts: attempts, retryAt: 1, failAt: 2}
+	writer := &retryingWriter{attempts: attempts, retryAt: []int{1}, failAt: 2}
 	batches := [][][]byte{{[]byte("1")}, {[]byte("2")}, {[]byte("3")}}
 
 	_, _, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(string) {})
@@ -541,6 +542,45 @@ func TestWriteBatchesIncludesDuplicateRangesInFailure(t *testing.T) {
 		Outcome:         BatchUnknown,
 		MaybeDuplicated: []DuplicateRange{{First: 2, Last: 2, Batch: 2}},
 	}, writeErr.Progress)
+}
+
+func TestWriteBatchesKeepsDuplicateRangesOfAllRetriedBatches(t *testing.T) {
+	// The retried batches have 2 and 3 records, so a range spans several records
+	// and the second one starts after the first.
+	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4"), []byte("5")}, {[]byte("6")}}
+	wantRanges := []DuplicateRange{
+		{First: 1, Last: 2, Batch: 1},
+		{First: 3, Last: 5, Batch: 2},
+	}
+	for _, tc := range []struct {
+		name   string
+		failAt int
+	}{
+		{
+			name:   "all batches are written",
+			failAt: -1,
+		},
+		{
+			name:   "a later batch fails",
+			failAt: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attempts := newTestTracker(true)
+			attempts.token = "tok"
+			writer := &retryingWriter{attempts: attempts, retryAt: []int{0, 1}, failAt: tc.failAt}
+
+			_, maybeDuplicated, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches)
+			if tc.failAt < 0 {
+				require.NoError(t, err)
+				assert.Equal(t, wantRanges, maybeDuplicated)
+				return
+			}
+			writeErr, ok := errors.AsType[*WriteError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, wantRanges, writeErr.Progress.MaybeDuplicated)
+		})
+	}
 }
 
 func TestWriteBatchesInterrupted(t *testing.T) {

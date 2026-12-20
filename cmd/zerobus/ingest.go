@@ -183,7 +183,7 @@ func warnMaybeDuplicated(ctx context.Context, ranges []zb.DuplicateRange) {
 	if records == 1 {
 		verb = "was"
 	}
-	message := fmt.Sprintf("%s %s sent more than once and may be in the table two times. Check the table for duplicates.", strings.Join(labels, ", "), verb)
+	message := fmt.Sprintf("%s %s sent more than once and may be in the table more than once. Check the table for duplicates.", strings.Join(labels, ", "), verb)
 	logdiag.LogDiag(ctx, diag.Warningf("%s", message)[0])
 }
 
