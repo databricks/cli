@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
@@ -26,5 +25,5 @@ func acceptedCreateFailed(requestedID, id string, state any, err error) error {
 	if requestedID == "" {
 		return err
 	}
-	return createdPartially(id, state, fmt.Errorf("waiting for its create operation failed: %w", err))
+	return createdPartially(id, state, "waiting for its create operation", err)
 }

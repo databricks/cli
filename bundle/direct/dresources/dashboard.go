@@ -301,7 +301,7 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 		})
 		if err != nil {
 			// Recorded as unpublished, so the next deploy publishes it.
-			return "", nil, createdPartially(createResp.DashboardId, unpublished(config), fmt.Errorf("publishing it failed: %w", err))
+			return "", nil, createdPartially(createResp.DashboardId, unpublished(config), "publishing it", err)
 		}
 	}
 
@@ -376,7 +376,7 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 		if err != nil {
 			// The update moved the etag. Recording it keeps the next plan from reporting the
 			// dashboard as modified remotely, and the next deploy republishes it.
-			return nil, updatedPartially(unpublished(config), fmt.Errorf("publishing it failed: %w", err))
+			return nil, updatedPartially(unpublished(config), "publishing it", err)
 		}
 	}
 
