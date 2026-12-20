@@ -129,7 +129,8 @@ batches of up to about 10 MB and sent one after another. Each batch lands
 completely or not at all, so input up to 10 MB is all-or-nothing.
 
 The SDK retries retryable failures, such as a timeout. A batch that is
-retried after a timeout can be written twice, so delivery is at-least-once.
+retried after a timeout or a lost connection can be written twice, so delivery
+is at-least-once.
 
 If a batch fails, the command stops. It reports which records were written,
 which batch failed, and which records were not sent. Records are numbered from
@@ -144,7 +145,7 @@ retries, throttling, an internal or unexpected error, or a canceled call), the
 batch may or may not have been written. Check the table first:
 
 ```
-records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: ...: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written
+records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written
 ```
 
 If the server refused the batch, or the CLI did not send it (for example a
@@ -152,19 +153,22 @@ token error), it was not written. The message says what to fix before you send
 the rest:
 
 ```
-records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: ...: rpc error: code = NotFound desc = no table. Fix the table name, then send only records 3-5 again
+records 1-2 written; records 3-4 (batch 2 of 3) failed and were not written; record 5 was not sent: Zerobus reports that the table main.default.events doesn't exist (server message: "no table"). Check the table name, then send only records 3-5 again
 ```
 
-In these samples, `...` marks the error text from the SDK that is left out.
+Do not re-run the whole input: records 1-2 would be written twice. Run the
+command with `--debug` to see the underlying error.
 
-Do not re-run the whole input: records 1-2 would be written twice.
+Ctrl-C stops the write and exits 130. The message names the records that were
+written, as for exit 16; the batch in flight may or may not have been written.
+A second Ctrl-C stops the command at once, without the message.
 
 ## Output
 
 On success, the command prints one line:
 
 ```
-Ingested 500 records (42310 bytes) into main.default.events in 1 unary batch(es) in 120 ms.
+Ingested 500 records (42310 bytes) into main.default.events in 1 batch in 120 ms.
 ```
 
 With `--output json`, it prints the same result as JSON:
@@ -181,8 +185,10 @@ With `--output json`, it prints the same result as JSON:
 
 ## JSON errors
 
-With `--output json`, errors are printed to stdout as a JSON object with the
-exit code. Bundle diagnostics and flag and argument errors are printed as text.
+With `--output json`, errors that the command reports, including argument
+errors such as a missing table name or both `--records` and `--path`, are
+printed to stdout as a JSON object with the exit code. Unknown flags are
+printed as text, and warnings go to stderr.
 
 `message` is for people and can change. Scripts use `exit_code` and `records`.
 
@@ -205,7 +211,7 @@ written (the message is the first one in the Delivery section):
 {
   "error": {
     "exit_code": 16,
-    "message": "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: ...: rpc error: code = Unavailable desc = down. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
+    "message": "records 1-2 written; records 3-4 (batch 2 of 3) failed, so they may or may not have been written; record 5 was not sent: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written",
     "records": {
       "written": [
         1,
@@ -244,18 +250,21 @@ The command help is the source; this table copies it.
 | Code | Meaning |
 | --- | --- |
 | 0 | all records written |
-| 1 | unexpected error or flag error |
-| 10 | configuration error: the profile has no zerobus_endpoint, or it is not valid (not https, no numeric workspace ID first, or for another workspace than the profile's workspace_id); the profile can't be loaded, is an account profile, or is a service principal profile with no host (and DATABRICKS_HOST is not set); --target or --environment is set; the command runs in a bundle directory without --profile; or the token storage setting (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid |
-| 11 | the profile is not an OAuth M2M (service principal) profile, or a credential comes from an environment variable |
+| 1 | unexpected error, a flag or argument error, or a failure that has no code below |
+| 10 | configuration error: the profile has no zerobus_endpoint, or it is not valid (not https, not a host that starts with a numeric workspace ID, or for another workspace than the profile's workspace_id); the config file or the profile can't be loaded, or the profile is an account profile, has no valid host, or (with DATABRICKS_HOST unset) no host; the workspace host is not found or its TLS certificate is not valid; --target or --environment is set; the command runs in a bundle directory without --profile; or the token storage setting (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid |
+| 11 | the profile is not an OAuth M2M (service principal) profile, sets another auth_type, or a credential comes from an environment variable |
 | 12 | the service principal's client ID or secret was rejected |
-| 13 | the token request was denied (no grant on the table, or no such table), or Zerobus rejected the request for the table |
+| 13 | the token request was denied (no grant on the table, or no such table), or Zerobus denied the service principal access to the table |
 | 14 | Zerobus reports that the table does not exist (rare: after a token was issued) |
 | 15 | input not valid (including an unknown file extension or --format), or the server rejected a record; no records were written |
 | 16 | a failure after one or more batches were written; the failed batch was not written or may or may not have been written, and the rest were not sent |
-| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; if the service failed, the first batch may or may not have been written |
+| 17 | the Zerobus service or the workspace token endpoint is unavailable, throttled or unreachable (a host that is found but doesn't answer); if the service failed after the connection was made, the first batch may or may not have been written |
+| 130 | interrupted (Ctrl-C); the batch in flight may or may not have been written, and the rest were not sent |
 
 Codes 12, 13, 14, 15 and 17 come only before any batch is confirmed written; a
-failure after one or more written batches is 16.
+failure after one or more written batches is 16. Each error message says which
+records were written, which failed, and what to do before you send them again.
+Run the command with --debug to see the underlying error.
 
 ## Other formats
 
